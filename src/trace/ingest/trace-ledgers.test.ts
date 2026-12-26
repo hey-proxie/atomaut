@@ -33,7 +33,7 @@ test("GH LEDGER (#3516): the run reads the gh ledgers after the transcripts, key
   const call = ({ time, resource, cost, id = "worker-9001" }: GhCallOptions) => ["2026-10-04T" + time + "Z", "a11ign-ai-workers", resource, cost, 0, "issue view", "w1AX", shell, ...(id ? [id] : [])].join("\t");
   const ledgerFile = join(directory, "gh-calls.tsv");
   writeFileSync(ledgerFile, `${[call({ time: "10:00:15", resource: "graphql", cost: 3 }), call({ time: "10:00:15", resource: "graphql?", cost: "" }), call({ time: "11:30:00", resource: "core", cost: "" }), call({ time: "10:00:15", resource: "graphql", cost: "", id: null })].join("\n")}\n`);
-  const input = { root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], now: at("2026-10-04T12:00:00Z") };
+  const input = { codexRoot: null, root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], now: at("2026-10-04T12:00:00Z") };
   const first = ingestTranscripts(input);
   assert.deepEqual([first.report.ghCalls?.added, first.report.ghCalls?.calls], [4, 4]);
   const calls = first.store.events.filter((event) => event.kind === "gh_call");
@@ -56,7 +56,7 @@ test("LIGHT RUNS (HEY-403): no run of the clock's `--ingest` reads the store who
   const unreadablePromptLog = join(directory, "prompt-session-log");
   mkdirSync(unreadablePromptLog);
   const fullReads: string[] = [];
-  const run = (now: string) => ingestTranscripts({ root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], promptLogs: [unreadablePromptLog], now: at(now), light: true }, (path) => {
+  const run = (now: string) => ingestTranscripts({ codexRoot: null, root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], promptLogs: [unreadablePromptLog], now: at(now), light: true }, (path) => {
     fullReads.push(path);
     return readStore(path);
   });
@@ -121,7 +121,7 @@ test("DEFERRAL (#3510): through ingestTranscripts the same state holds the trans
   writeFileSync(join(directory, "projects", "p", "orchestrator.jsonl"), ORCHESTRATOR);
   const logFile = join(directory, DEFERRAL_LOG_FILE);
   writeFileSync(logFile, deferralLogText([SPAN]));
-  const input = { root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), deferralLogs: [logFile], now: at("2026-10-04T12:00:00Z") };
+  const input = { codexRoot: null, root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), deferralLogs: [logFile], now: at("2026-10-04T12:00:00Z") };
   assert.equal(ingestTranscripts(input).report.deferrals?.added, 1);
   const second = ingestTranscripts(input);
   assert.deepEqual([second.report.deferrals?.read, second.report.deferrals?.unchanged, second.report.read], [0, 1, 0]);

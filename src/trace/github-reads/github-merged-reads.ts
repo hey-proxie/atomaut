@@ -96,7 +96,7 @@ function fillTrackers(trackerOf: Map<number, TrackerClass>, { rows, rowRepo, dec
   }
 }
 
-function trackerClassOf(body: string | null | undefined, declaration: ProjectDeclaration): TrackerClass {
+function trackerClassOf(body: string | null, declaration: ProjectDeclaration): TrackerClass {
   if (typeof body !== "string") return "unclassified";
   const { tracker, unreadable } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
   if (unreadable) return "unclassified";

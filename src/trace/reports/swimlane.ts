@@ -314,7 +314,7 @@ function turnBar(turn: TraceEvent): Bar | null {
   const cost = typeof turn.costUsd === "number" ? `$${turn.costUsd.toFixed(COST_DECIMALS)}` : "$?";
   const cause = turn.cause ?? "no order recorded";
   const model = turn.model ?? "model unknown";
-  return { id: turn.id, lane, kind: "turn", from: turn.at - span, to: turn.at, costUsd: turn.costUsd ?? null, cause, model, text: `${cost} ${cause} ${model}`,
+  return { id: turn.id, lane, kind: "turn", from: turn.at - span, to: turn.at, costUsd: turn.costUsd ?? undefined, cause, model, text: `${cost} ${cause} ${model}`,
     ...((turn.wallClockMs ?? null) === null ? { note: "no duration recorded: drawn as a tick" } : {}) };
 }
 

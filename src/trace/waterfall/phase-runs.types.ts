@@ -8,6 +8,7 @@ import type { Built, Context, Cut } from "./index.types.ts";
 export type CutInput = { phase: string; label: string; from: number; to: number | null; note?: string; };
 
 /** A pull request's opening event, which may carry whether it was opened as a draft. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored opened event holds draft as null when the read could not say, and as an absent key on a line written before the field
 export type DraftedEvent = TraceEvent & { draft?: boolean | null };
 
 /** Whether labels name their pull request, which is so when the row has more than one. */
