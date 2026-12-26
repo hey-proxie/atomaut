@@ -47,3 +47,27 @@ test("HEY-450: no round is kept for without one that does not fit, and a run hel
   const session = entry("A", { sessionWait: "a session holds it" });
   assert.equal(waitNote(session, [UNFIT, session]), "a session holds it");
 });
+
+testEach("HEY-450: a run held for a reason of its own is not said to be held for a round", [
+  { name: "a session", over: { sessionWait: "a session holds it" } },
+  { name: "an unread plan", over: { pathsFailure: "boom" } },
+  { name: "unread blockers", over: { blockersFailure: { error: "boom", retryAt: 0 } } },
+  { name: "its CI spend", over: { ciHold: { reason: "its CI spend" } } },
+  { name: "its repository", over: { repoHold: { repo: "atomaut", reason: "held" } } },
+  { name: "a paused step", over: { stepBase: { step: 1, url: PULL.url, changesRequested: "h1" } } },
+], ({ over }) => {
+  const held = entry("A", over);
+  assert.equal(roundKeptFor(held, [UNFIT, held]), null);
+});
+
+test("HEY-450: a released CI hold is no reason of its own", () => {
+  const held = entry("A", { ciHold: { reason: "its CI spend", released: true } });
+  assert.equal(roundKeptFor(held, [UNFIT, held]), UNFIT);
+});
+
+test("HEY-450: a batch with an urgent member that can start is not held for a round, and one whose urgent member cannot is", () => {
+  const low = entry("A", { batch: "b1" });
+  const urgent = (over: Record<string, unknown> = {}) => entry("B", { batch: "b1", ticket: { key: "B", priority: 1 }, ...over });
+  assert.equal(roundKeptFor(low, [UNFIT, low, urgent()]), null);
+  assert.equal(roundKeptFor(low, [UNFIT, low, urgent({ sessionWait: "held" })]), UNFIT);
+});

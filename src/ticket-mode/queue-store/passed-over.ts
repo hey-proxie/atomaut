@@ -1,6 +1,6 @@
 // @ts-check
 /** module: whether a walk of the start order passes a run over: it does not fit the host (HEY-143), or room is kept for a round on an open pull request that did not (HEY-450). */
-import { isHeldForRounds, isOpenPullRound } from "../board-view/open-pull-rounds.ts";
+import { isOpenPullRound, isRunHeldForRounds } from "../board-view/open-pull-rounds.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import type { FitCheck, Offer } from "./queue.types.ts";
@@ -11,7 +11,7 @@ import type { FitCheck, Offer } from "./queue.types.ts";
  */
 export function isPassedOver(offer: Offer, entry: Entry): boolean {
   if (offer.runs.has(runOf(entry))) return false;
-  if (offer.roomFor.size > 0 && isHeldForRounds(entry)) return true;
+  if (offer.roomFor.size > 0 && isRunHeldForRounds([...offer.ready].filter((each) => runOf(each) === runOf(entry)))) return true;
   const isUnfit = isHeldAsUnfit(entry, offer.unfit, offer.fits);
   if (isUnfit && isOpenPullRound(entry)) offer.roomFor.add(runOf(entry));
   return isUnfit;

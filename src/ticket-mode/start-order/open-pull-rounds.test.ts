@@ -65,8 +65,24 @@ test("HEY-450: a batch whose run has its slot is not asked again whether it fits
   const queue = run.store.get();
   const batch = queue.entries.map((entry) => (["NBF-1", "NBF-2"].includes(entry.ticket.key) ? { ...entry, batch: "b1", blockers: [], blockersReadAt: 0, paths: [] } : entry)).filter(({ ticket }) => ticket.key !== "NBF-3");
   const asked: string[] = [];
-  const started = nextStarts({ ...queue, entries: batch }, { load: 0, cores: 4, fits: (entry) => asked.push(entry.ticket.key) === 1 });
+  const isFirstAsked = (entry: Entry): boolean => {
+    asked.push(entry.ticket.key);
+    return asked.length === 1;
+  };
+  const started = nextStarts({ ...queue, entries: batch }, { load: 0, cores: 4, fits: isFirstAsked });
   assert.deepEqual([asked, started.map(({ ticket }) => ticket.key)], [["NBF-1"], ["NBF-1", "NBF-2"]]);
+});
+
+/** Fits the run of `entry` unless it is NBF-3, the round. */
+const isNotTheRound = (entry: Entry): boolean => entry.ticket.key !== "NBF-3";
+
+test("HEY-450: a batch with an urgent ticket starts whole past a round that does not fit, its other members queued first too", () => {
+  const run = shortBoard({ "NBF-2": { priority: URGENT }, "NBF-3": { priority: URGENT, entry: ROUND } });
+  const queue = run.store.get();
+  const entries = queue.entries.map((entry) => (["NBF-1", "NBF-2"].includes(entry.ticket.key) ? { ...entry, batch: "b1", blockers: [], blockersReadAt: 0, paths: [] } : entry));
+  const [live, low, urgent, round] = entries;
+  const started = nextStarts({ ...queue, entries: [live!, round!, low!, urgent!] }, { load: 0, cores: 4, fits: isNotTheRound });
+  assert.deepEqual(started.map(({ ticket }) => ticket.key), ["NBF-1", "NBF-2"]);
 });
 
 test("HEY-450: a round held for its ticket's CI spend keeps no room", async () => {
