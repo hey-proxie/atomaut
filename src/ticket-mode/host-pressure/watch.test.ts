@@ -4,40 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { RunProcess } from "./run-processes.types.ts";
+import { setSignals } from "../board-signals/store.ts";
 import type { HostSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { PressureWatch } from "./watch.ts";
-import type { Undo, StopTold, Grow } from "./watch.types.ts";
+import { FIRST, LOOK_MS, MB, move, pane, proc, reap, rig, SECOND } from "./watch.test.support.ts";
+import type { Undo, Grow, Successive } from "./watch.types.ts";
 
-const FIRST = "agent-org-run-HEY_1";
-const SECOND = "agent-org-run-HEY_2";
 const THIRD = "agent-org-run-HEY_3";
-const LOOK_MS = 5_000;
-const MB = 1024 ** 2;
-
-/**
- * A run's pane: its shell (the parent is outside the scope), its agent, a tool's shell and a command below it, which `reader` says more of. The pids are `first` to `first + 3` and the run is `unit`.
- *
- * @param unit the run's unit
- * @param first the pid of the shell
- * @param reader what the command below the tool's shell is
- */
-const pane = (unit: string, first: number, reader: Partial<RunProcess> = {}): RunProcess[] => [
-  proc({ pid: first, ppid: 1, unit, command: "bash" }), proc({ pid: first + 1, ppid: first, unit, command: "claude" }), proc({ pid: first + 2, ppid: first + 1, unit, command: "bash -c tool" }),
-  proc({ pid: first + 3, ppid: first + 2, unit, command: "reader", ...reader }),
-];
-
-/**
- * One process, in the pane scope of its run or, with `budget`, in a heavy command's.
- *
- * @param made what the process is: its pid, its parent and its run's unit, and what else it names
- */
-function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProcess>): RunProcess {
-  const isBudget = made.budget === true;
-  return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, reapedTicks: 0, scope: isBudget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget: isBudget, ...made };
-}
 
 /**
  * The first run's reader reads 300 MB at each look, and the other run's reader is idle: what the host holds, and what to call before each look to grow it.
@@ -47,68 +21,6 @@ function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProce
 function heavyA(host: ReturnType<typeof rig>): Undo {
   host.put(...pane(FIRST, 10, { command: "ugrep -rli foresay .", diskBytes: 5 * GB }), ...pane(SECOND, 20));
   return () => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
-}
-
-/**
- * A watch over a made-up host: the processes it reads, the starts held, the frozen runs, and what it signalled, logged, told and wrote.
- *
- */
-function rig() {
-  const stateDirectory = temporaryDirectory("watch-");
-  const table = new Map<number, RunProcess>();
-  const sent: string[] = [];
-  const stops: StopTold[] = [];
-  const told: string[] = [];
-  const logged: string[] = [];
-  const state = { held: 1, frozen: [] as string[], reused: new Set<number>(), disk: null as number | null };
-  const watch = new PressureWatch({
-    stateDir: stateDirectory,
-    processes: async (scopes) => table.values().filter((each) => scopes.includes(each.scope)).toArray(),
-    startOf: async (pid) => (state.reused.has(pid) ? 99_999 : table.get(pid)?.started ?? null),
-    hostDisk: async () => (state.disk === null ? null : { read: state.disk, written: 0 }),
-    held: () => state.held,
-    frozen: () => state.frozen,
-    signal: (pid, signal) => void sent.push(`${signal} ${pid}`),
-    stopped: (unit, body) => void stops.push({ unit, body }),
-    tell: (unit, text) => void told.push(`${unit}: ${text}`),
-    log: (line) => void logged.push(line),
-  });
-  let at = 0;
-  const look = async (over: Partial<HostSample> = {}): Promise<void> => {
-    const keys = new Set(table.values().map(({ scope, unit }) => `${unit}|${scope}`));
-    const scopes = keys.values().map((each) => each.split("|") as [string, string]).toArray();
-    await watch.onSample(hostSample({ at: (at += LOOK_MS), scopes: scopes.map(([unit, scope]) => scopeSample({ unit, scope, bytes: GB })), ...over }));
-  };
-  const looks = async (count: number, grow: Grow, over: Partial<HostSample> = {}): Promise<void> => {
-    for (let done = 0; done < count; done += 1) { grow(); await look(over); }
-  };
-  const put = (...processes: RunProcess[]): void => { for (const each of processes) table.set(each.pid, each) };
-  const signals = () => loadSignals(stateDirectory);
-  return { watch, table, sent, stops, told, logged, state, look, looks, put, signals, stateDir: stateDirectory };
-}
-
-/**
- * End the process `pid` and have its parent reap it: the kernel adds what it moved on the disk to the parent's figure.
- *
- * @param host the made-up host the process is on
- */
-function reap(host: ReturnType<typeof rig>): void {
-  const pid = 13;
-  const { ppid, diskBytes } = host.table.get(pid)!;
-  host.table.delete(pid);
-  move(host, ppid, diskBytes);
-}
-
-/**
- * Add `by` to what the process `pid` of the made-up host has moved on the disk.
- *
- * @param host the made-up host the process is on
- * @param pid the process
- * @param by the bytes it moves
- */
-function move(host: ReturnType<typeof rig>, pid: number, by: number): void {
-  const each = host.table.get(pid)!;
-  host.table.set(pid, { ...each, diskBytes: each.diskBytes + by });
 }
 
 const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io: stall(90, 86) } };
@@ -365,4 +277,188 @@ test("HEY-351: a parent's own CPU time is counted in full while its children end
   };
   await host.looks(10 * MINUTE_LOOKS + 1, grow, CPU_SOME);
   assert.deepEqual(host.sent, ["SIGTERM 12"]);
+});
+
+/**
+ * A first run whose tool's shell (pid 12) has nothing below it yet, beside an idle second run.
+ *
+ * @param host the made-up host the runs are put on
+ */
+function bareShell(host: ReturnType<typeof rig>): void {
+  host.put(...pane(FIRST, 10).slice(0, 3), ...pane(SECOND, 20));
+}
+
+/** How many looks each reader of a loop lives. */
+const READER_LOOKS = 24;
+
+/**
+ * The growth of a shell whose readers follow one another, each reading 300 MB a look and then reaped into it. The first reader is pid 100.
+ *
+ * @param host the made-up host the shell is on
+ */
+function oneAfterAnother(host: ReturnType<typeof rig>): Grow {
+  return successive({
+    start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 12, unit: FIRST, command: `sha256sum big${100 + nth}` })),
+    work: (nth) => move(host, 100 + nth, 300 * MB),
+    end: (nth) => reap(host, 100 + nth),
+  });
+}
+
+/** The pid of the `nth` wrapper that `make` starts; its reader has the next one. */
+const shellOf = (nth: number): number => 100 + 2 * nth;
+
+/**
+ * The growth of `make` (pid 13) that runs one `sh` after another, each with a reader below it; both end together.
+ *
+ * @param host the made-up host `make` is on
+ */
+function wrappedOneAfterAnother(host: ReturnType<typeof rig>): Grow {
+  const end = (nth: number): void => {
+    reap(host, shellOf(nth) + 1);
+    reap(host, shellOf(nth));
+  };
+  return successive({
+    start: (nth) => host.put(proc({ pid: shellOf(nth), ppid: 13, unit: FIRST, command: "sh" }), proc({ pid: shellOf(nth) + 1, ppid: shellOf(nth), unit: FIRST })),
+    work: (nth) => move(host, shellOf(nth) + 1, 300 * MB),
+    end,
+  });
+}
+
+/**
+ * The growth of a shell whose children follow one another, each using 450 CPU ticks a look, which the kernel keeps apart from the shell's.
+ *
+ * @param host the made-up host the shell is on
+ */
+function burnersOneAfterAnother(host: ReturnType<typeof rig>): Grow {
+  return successive({
+    start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 12, unit: FIRST })),
+    work: (nth) => host.put({ ...host.table.get(100 + nth)!, cpuTicks: host.table.get(100 + nth)!.cpuTicks + 450 }),
+    end: (nth) => void host.table.delete(100 + nth),
+  });
+}
+
+/**
+ * Looks at a shell that starts one child after another, each living {@link READER_LOOKS} looks: `start` puts the child of the next number, `work` is what it does at a look, `end` takes it off.
+ *
+ * @param child the child's start, its work at one look and its end, each by its number from 0
+ */
+function successive(child: Successive): Grow {
+  let looks = 0;
+  const next = (nth: number): void => {
+    if (nth > 0) child.end(nth - 1);
+    child.start(nth);
+  };
+  return () => {
+    const nth = Math.floor(looks / READER_LOOKS);
+    if (looks % READER_LOOKS === 0) next(nth);
+    child.work(nth);
+    looks += 1;
+  };
+}
+
+test("HEY-381: a shell whose readers follow one another is named at 5 minutes with the whole amount, and at 10 it is stopped with the reader that runs", async () => {
+  const host = rig();
+  bareShell(host);
+  const grow = oneAfterAnother(host);
+  await host.looks(5 * MINUTE_LOOKS + 1, grow, IO_FULL);
+  assert.equal(host.signals()[0]!.reason, "HEY-1's command `bash -c tool` (pid 12) moved 17.6 GB in 5 min while io full held 1 start; the board stops it at 10 min");
+  await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 12", "SIGTERM 105"]);
+  assert.deepEqual(host.stops.map(({ body }) => [body.pid, body.command, body.figure]), [[12, "bash -c tool", "35.2 GB"]]);
+  assert.match(host.told[0]!, /The board stopped your command `bash -c tool` \(pid 12\)/);
+});
+
+test("HEY-381: of two long readers one after the other, the first is stopped alone and the shell with the second", async () => {
+  const host = rig();
+  bareShell(host);
+  host.put(proc({ pid: 13, ppid: 12, unit: FIRST }));
+  await host.looks(10 * MINUTE_LOOKS + 1, () => move(host, 13, 300 * MB), IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 13"]);
+  reap(host);
+  host.put(proc({ pid: 14, ppid: 12, unit: FIRST }));
+  await host.looks(10 * MINUTE_LOOKS + 1, () => move(host, 14, 300 * MB), IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 13", "SIGTERM 12", "SIGTERM 14"]);
+});
+
+test("HEY-381: a shell is not stopped after one heavy reader ended and a light command follows", async () => {
+  const host = rig();
+  bareShell(host);
+  host.put(proc({ pid: 13, ppid: 12, unit: FIRST }));
+  await host.looks(5 * MINUTE_LOOKS, () => move(host, 13, 300 * MB), IO_FULL);
+  reap(host);
+  host.put(proc({ pid: 14, ppid: 12, unit: FIRST }));
+  await host.looks(5 * MINUTE_LOOKS + 1, () => move(host, 14, MB), IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 14"]);
+});
+
+test("HEY-381: what ended readers moved before the hold does not make their shell a loop", async () => {
+  const host = rig();
+  bareShell(host);
+  host.put(proc({ pid: 13, ppid: 12, unit: FIRST, diskBytes: 50 * GB }), proc({ pid: 14, ppid: 12, unit: FIRST, diskBytes: 50 * GB }), proc({ pid: 15, ppid: 12, unit: FIRST }));
+  await host.look(IO_FULL);
+  reap(host, 13);
+  reap(host, 14);
+  await host.looks(10 * MINUTE_LOOKS, () => move(host, 15, MB), IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 15"]);
+});
+
+test("HEY-381: a loop with no reader running at 10 minutes is still stopped", async () => {
+  const host = rig();
+  bareShell(host);
+  const grow = oneAfterAnother(host);
+  await host.looks(10 * MINUTE_LOOKS, grow, IO_FULL);
+  reap(host, 104);
+  await host.look(IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 12"]);
+});
+
+test("HEY-381: after a loop is stopped, SIGKILL 10 s later goes only to those of its processes that still live with their start time", async () => {
+  const host = rig();
+  bareShell(host);
+  const grow = oneAfterAnother(host);
+  host.put(proc({ pid: 50, ppid: 12, unit: FIRST }), proc({ pid: 51, ppid: 50, unit: FIRST }));
+  await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 12", "SIGTERM 50", "SIGTERM 51", "SIGTERM 105"]);
+  host.table.delete(50);
+  host.state.reused.add(51);
+  host.sent.length = 0;
+  await host.looks(2, () => {}, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGKILL 12", "SIGKILL 105"]);
+});
+
+test("HEY-381: a reader below a wrapper is counted once, as one child of the command that starts the wrappers", async () => {
+  const host = rig();
+  bareShell(host);
+  host.put(proc({ pid: 13, ppid: 12, unit: FIRST, command: "make" }));
+  const grow = wrappedOneAfterAnother(host);
+  await host.looks(5 * MINUTE_LOOKS + 1, grow, IO_FULL);
+  assert.match(host.signals()[0]!.reason, /^HEY-1's command `make` \(pid 13\) moved 17\.6 GB in 5 min /);
+});
+
+test("HEY-381: a wrapper and its reader that ended together are one child, so one heavy wrapped command does not make its parent a loop", async () => {
+  const host = rig();
+  bareShell(host);
+  host.put(proc({ pid: 13, ppid: 12, unit: FIRST, command: "sh" }), proc({ pid: 14, ppid: 13, unit: FIRST }));
+  await host.looks(4 * MINUTE_LOOKS, () => { move(host, 13, 150 * MB); move(host, 14, 150 * MB); }, IO_FULL);
+  reap(host, 14);
+  reap(host, 13);
+  host.put(proc({ pid: 15, ppid: 12, unit: FIRST }));
+  await host.looks(6 * MINUTE_LOOKS + 1, () => move(host, 15, MB), IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 15"]);
+});
+
+test("HEY-381: a command that follows one the board stopped under the same shell is stopped with the shell, but one already stopped is not its parent's fault", async () => {
+  const host = rig();
+  bareShell(host);
+  host.put(proc({ pid: 13, ppid: 12, unit: FIRST }));
+  await host.looks(20 * MINUTE_LOOKS + 3, () => move(host, 13, 300 * MB), IO_FULL);
+  assert.deepEqual(host.sent.filter((each) => each.startsWith("SIGTERM")), ["SIGTERM 13", "SIGTERM 13"]);
+});
+
+test("HEY-381: a loop that used the CPU through successive children is stopped on a cpu hold", async () => {
+  const host = rig();
+  bareShell(host);
+  const grow = burnersOneAfterAnother(host);
+  await host.looks(10 * MINUTE_LOOKS + 1, grow, CPU_SOME);
+  assert.deepEqual(host.sent, ["SIGTERM 12", "SIGTERM 105"]);
 });
