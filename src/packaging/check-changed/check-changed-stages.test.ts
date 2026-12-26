@@ -149,9 +149,19 @@ test("stages in this process: each failure is named in the stages' order, a stag
   assert.match(describeRun(answer), /^check:changed: FAILED: lint, tests in /);
 });
 
-test("the command's tests start after typecheck, and no other stage waits", () => {
-  const waits = stagesOf(repository(), PLAN).map((stage) => [stage.name, stage.kind === "inline" ? stage.after : undefined]);
-  assert.deepEqual(waits, [["lint", undefined], ["typecheck", undefined], ["changesets", undefined], ["leaks", undefined], ["tests", "typecheck"]]);
+test("the command's tests start after typecheck, and its typed lint after typecheck and a lint that is a program", () => {
+  const root = repository();
+  mkdirSync(join(root, "node_modules", "eslint"), { recursive: true });
+  writeFileSync(join(root, "node_modules", "eslint", "package.json"), JSON.stringify({ name: "eslint" }));
+  writeFileSync(join(root, "a.ts"), "");
+  mkdirSync(join(root, "src"));
+  writeFileSync(join(root, "src", "a.ts"), "");
+  const waitsOf = (plan: CheckPlan) => stagesOf(root, plan).map((stage) => [stage.name, stage.kind === "inline" ? stage.after : undefined]);
+  const first = [["lint", undefined], ["typecheck", undefined], ["changesets", undefined], ["leaks", undefined]];
+  const typed: CheckPlan = { ...PLAN, changed: ["src/a.ts"] };
+  assert.deepEqual(waitsOf(typed), [...first, ["lint:types", ["typecheck"]], ["tests", "typecheck"]]);
+  assert.deepEqual(waitsOf({ ...typed, lint: { kind: "files", files: ["src/a.ts"] } }), [...first, ["lint:types", ["typecheck", "lint"]], ["tests", "typecheck"]]);
+  assert.deepEqual(waitsOf({ ...PLAN, lint: { kind: "files", files: ["a.ts"] } }), [...first, ["lint:types", undefined], ["tests", "typecheck"]], "with no typed file the tests do not wait for lint");
 });
 
 test("an `after` that names no child stage fails the run, which says the name, before any stage runs", async () => {
@@ -159,6 +169,11 @@ test("an `after` that names no child stage fails the run, which says the name, b
   const stages: Stage[] = [inline("typecheck", () => { ran.push("typecheck"); return 0; }), { kind: "inline", name: "tests", after: "typecheck", run: () => 0 }];
   await assert.rejects(runStages(stages), /the tests stage starts after "typecheck", which names no child stage/);
   assert.deepEqual(ran, []);
+});
+
+test("a list in `after` with a name that is no child stage fails the run, which says that name", async () => {
+  const stages: Stage[] = [inline("lint", () => 0), { kind: "inline", name: "lint:types", after: ["typecheck"], run: () => 0 }];
+  await assert.rejects(runStages(stages), /the lint:types stage starts after "typecheck", which names no child stage/);
 });
 
 test("a run whose selection fell back is recorded as `fallback`", async () => {
