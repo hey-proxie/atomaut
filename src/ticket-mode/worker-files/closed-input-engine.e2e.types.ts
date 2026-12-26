@@ -10,3 +10,15 @@ export type EngineCase = Readonly<{
 
 /** A request body of the Messages API, as far as the stand-in server reads it. */
 export type MessagesRequest = Readonly<{ stream?: boolean; messages?: { content: string | { type: string; content?: string | { text?: string }[] }[] }[] }>;
+
+/** The content block of a reply of the stand-in. */
+export type ReplyBlock = Readonly<{ type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: object }>;
+
+/** A running stand-in: where it listens, what the command printed, and how it is stopped. */
+export type StandIn = Readonly<{ url: string; printed: () => string; close: () => void }>;
+
+/** What each case's session printed. */
+export type Sessions = Readonly<Record<"set" | "unset" | "missing" | "unreadable" | "hook" | "inherited", Promise<string>>>;
+
+/** Where the sessions are kept once started. */
+export type SessionCache = { sessions?: Sessions };
