@@ -80,7 +80,7 @@ test("A11-116: a stacked run whose blocker has no pull request yet is told its b
 
 test("a drafts-on brief opens a draft: step 6 runs pr:open with --draft, names the ticket's keys, and its outcome example is draft-pr", () => {
   const brief = briefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", attachments: [], clones, worktreeCommand: "/node /tool/src/bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  assert.ok(brief.includes(`6. Push the branch and open ONE DRAFT pull request per repository you changed: write its body to a file, then run \`/node /tool/src/bin.ts pr:open create --draft --title "<type>(<scope>): <what changed>" --body-file <file>\`. The body links ${ticket.url}, and names the ticket \`Closes NBF-1270\` when this pull request completes it (its done-when is fully met), so the tracker closes the ticket when it merges.`), "A11-92: the closing keyword is asked for a completing pull request");
+  assert.ok(brief.includes(`6. Push the branch and open ONE DRAFT pull request per repository you changed: write its body to a file, then run \`/node /tool/src/bin.ts pr:open create --draft --title "<type>(<scope>): <what changed>" --body-file <file>\`. Open it only with that command, never with \`gh\` directly: this holds over any line under "On this machine" that names another way, since an older notes file may still have one. The body links ${ticket.url}, and names the ticket \`Closes NBF-1270\` when this pull request completes it (its done-when is fully met), so the tracker closes the ticket when it merges.`), "A11-92: the closing keyword is asked for a completing pull request");
   assert.ok(brief.includes("`Outside-Region: <path> — <reason>`"), "a path outside the plan's Region is declared in the body");
   assert.equal(brief.includes("gh pr create"), false, "the brief no longer tells a worker to open its pull request with gh");
   assert.equal(brief, briefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", attachments: [], clones, worktreeCommand: "/node /tool/src/bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", drafts: true }), "an absent flag is the same as true");
@@ -160,4 +160,17 @@ test("the worker brief asks for the pull request body to say which version of th
   assert.ok(work(READ).includes("`Worked against the ticket as updated 2026-10-21T09:30:00.000Z`"));
   assert.equal(work().includes("Worked against the ticket"), false, "no updatedAt, no line to copy");
   assert.equal(work(ticketReadOf({ description: "x" }, 1)).includes("Worked against the ticket"), false);
+});
+
+/** Asserts that `brief` keeps the machine's `notes` and that its step 6 rules out any other way to open the pull request than its command. */
+function assertOnlyPrOpen(brief: string, notes: string) {
+  assert.ok(brief.includes(notes), "the machine's notes are still in the brief as they are");
+  assert.match(brief, /^6\. .*--body-file <file>`\. Open it only with that command, never with `gh` directly: this holds over any line under "On this machine" that names another way, since an older notes file may still have one\. The body links /m);
+}
+
+test("HEY-423: step 6 says the pull request is opened only with pr:open, over an older machine note that names gh, on a drafts and a ready brief", () => {
+  const notes = "- **Opening a pull request:** use `gh pr create`, ready and not draft.";
+  const options = { ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", notes };
+  assertOnlyPrOpen(briefText({ ...options, drafts: true }), notes);
+  assertOnlyPrOpen(briefText({ ...options, drafts: false }), notes);
 });

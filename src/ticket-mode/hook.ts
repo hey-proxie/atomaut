@@ -312,7 +312,7 @@ function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
  */
 function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookResult | null {
   const { ready = false } = options;
-  if (!ready && !/--draft\b/.test(command) && canRun(command, readCommand(command), GH_OPEN)) return refuse("open the pull request as a draft: `gh pr create --draft`");
+  if (!ready && !/--draft\b/.test(command) && canRun(command, readCommand(command), GH_OPEN)) return refuse("open the pull request as a draft: run the brief's `pr:open create` command with `--draft`");
   const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch ?? (() => "main")) : null;
   if (stacked !== null) return refuse(stacked);
   const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);
