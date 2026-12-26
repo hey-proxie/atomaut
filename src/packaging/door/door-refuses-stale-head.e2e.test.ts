@@ -7,14 +7,14 @@
  * 6394ec2b98ac vs 7317a73c3bfb). The door then refused the right review of the real head as "already has a review at an equal patch", because
  * it compared the review's `commit_id` (the head) and not the commit its body names. Both halves are one hole.
  *
- * The cases, the stand-in `gh` and the mutants are in `../door-stale-head/stale-head-cases.ts`. The other mutants run in `door-stale-head-mutants-*.e2e.test.ts`: one file may start at most 50 programs, and a
+ * The cases, the stand-in `gh` and the mutants are in `../door-stale-head/stale-head-cases-fixture.ts`. The other mutants run in `door-stale-head-mutants-*.e2e.test.ts`: one file may start at most 50 programs, and a
  * mutant runs every case.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MOVED_ON, REVIEWED } from "../door-stale-head/stale-head-fixture.ts";
 import { CASES, CASES_WITHOUT_JQ, DOOR, EXIT_HEAD_MOVED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, MISTYPED, NEEDS_JQ, UNREADABLE_MUTANTS, assertMutantsBreakTheirCases, mendedOpener, mistyped,
-  mistypedFile, openerNaming, posted, reviewAt, runDoor } from "../door-stale-head/stale-head-cases.ts";
+  mistypedFile, openerNaming, posted, reviewAt, runDoor } from "../door-stale-head/stale-head-cases-fixture.ts";
 import type { DoorRun } from "./door-refuses-stale-head.types.ts";
 
 for (const [name, assertCase] of Object.entries(CASES)) test(name, { skip: CASES_WITHOUT_JQ.has(assertCase) ? false : NEEDS_JQ }, () => assertCase(DOOR));

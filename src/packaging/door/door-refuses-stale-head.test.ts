@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DOOR, EXIT_HEAD_MOVED, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, READING_MUTANTS, STALE_HEAD_MUTANTS, UNREADABLE_MUTANTS } from "../door-stale-head/stale-head-cases.ts";
+import { DOOR, EXIT_HEAD_MOVED, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, READING_MUTANTS, STALE_HEAD_MUTANTS, UNREADABLE_MUTANTS } from "../door-stale-head/stale-head-cases-fixture.ts";
 
 test("the new code is its own: not 0, and none of the codes the door already had", () => {
   for (const other of [0, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED]) assert.notEqual(EXIT_HEAD_MOVED, other);
