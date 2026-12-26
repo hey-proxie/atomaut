@@ -4,12 +4,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
 import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { syncPullMerges } from "../pull-merges/sweep.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
 import { dismiss, enqueue, find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
@@ -170,15 +172,35 @@ test("HEY-348: a round queued after a held decision and dropped before it starte
   assertDroppedRoundNamesDecision({ stateOnly: false });
 });
 
-test("HEY-379: a decision held on a parked run that is dismissed before its pull request merges is one item, before the merge and after it", () => {
-  const unparked = replace(held(), KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined }));
-  const gone = dismiss(unparked, KEY, LATER);
+/** The run of `held()` once its workspace is closed, which is what lets it be dismissed. */
+const unparked = (): Queue => replace(held(), KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined }));
+
+test("HEY-379: a decision held on a parked run that is dismissed before its pull request merges is one item, and recording the merge on the board changes nothing", () => {
+  const gone = dismiss(unparked(), KEY, LATER);
   assert.equal(find(gone, KEY), undefined);
   const listed = signalsOf(gone);
   assert.equal(listed.length, 1, "listed at the dismissal");
   const [item] = listed;
   assert.deepEqual([item.kind, item.key, item.since, item.target], ["round-not-done", KEY, LATER, `${PULL} decisions 2026-12-22T23:50:00.000Z`]);
-  assert.match(item.reason, new RegExp(`its run was dismissed while hey-proxie/atomaut #2603 was open, so what was asked is not done: "${DECISION}"`));
+  assert.match(item.reason, new RegExp(String.raw`\(${KEY}'s workspace is open\), and its run was dismissed while hey-proxie/atomaut #2603 was open, so what was asked is not done: "${DECISION}"`));
   const merged = merge(gone, PULL, LATER + 1);
+  assert.deepEqual(merged.runLog, gone.runLog);
   assert.deepEqual(signalsOf(merged, LATER + 2), listed);
+});
+
+test("HEY-379: a run dismissed while the code host is being asked about its pull request keeps the item as the dismissal listed it, when the answer is that it merged", async () => {
+  let queue = unparked();
+  let listed: ReturnType<typeof signalsOf> = [];
+  const codeHost = createFakeCodeHost();
+  codeHost.readPullMerge = async () => {
+    queue = dismiss(queue, KEY, LATER);
+    listed = signalsOf(queue);
+    return { state: "merged", mergedAt: null, mergeCommit: null, closedAt: null };
+  };
+  const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
+  const stateDirectory = temporaryDirectory("held-decisions-");
+  await syncPullMerges({ store, codeHost, now: () => LATER + 1, settings: { stateDir: stateDirectory, worktreeRoot: stateDirectory }, deps: {} } as unknown as PoolContext);
+  assert.equal(queue.runLog?.[KEY]?.at(-1)?.kind, "merged");
+  assert.equal(listed.length, 1);
+  assert.deepEqual(signalsOf(queue), listed);
 });

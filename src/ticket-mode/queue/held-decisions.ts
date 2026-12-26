@@ -37,13 +37,13 @@ function withoutPlannerRequeues(log: readonly RunEvent[]): readonly RunEvent[] {
   });
 }
 
-/** `held` with `event` read into its open decision. */
+/** `held` with `event` read into its open decision. A merge logged after a dismissal that listed it changes nothing: the item's target is what it was filed by (HEY-379). */
 function walked(held: HeldDecisions, event: RunEvent): HeldDecisions {
   const { open, passed } = held;
   if (event.kind === "decision-held" && event.step === "held") return { passed, open: { reason: event.reason, why: event.why, ...(event.atWork === undefined ? {} : { atWork: event.atWork }), merges: open?.merges ?? [] } };
   if (open === null) return held;
   if (event.kind === "dismissed") return event.left === undefined ? held : { passed, open: { ...open, left: { url: event.left, at: event.at } } };
-  if (event.kind === "merged") return { passed, open: { ...open, merges: [...open.merges, { url: event.url, at: event.at }] } };
+  if (event.kind === "merged") return open.left === undefined ? { passed, open: { ...open, merges: [...open.merges, { url: event.url, at: event.at }] } } : held;
   if (doesQueueRun(event)) return { open: null, passed: open.merges.length > 0 ? [...passed, open] : passed };
   return doesAnswer(event) ? { open: null, passed } : held;
 }
