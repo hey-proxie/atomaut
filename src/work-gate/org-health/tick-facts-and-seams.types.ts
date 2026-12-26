@@ -1,3 +1,4 @@
+import type { DecideInput } from "../tick/tick-decisions-and-flags/decide-orders.types.ts";
 import type { readAgents } from "../../agents/herdr-agents.ts";
 import type { readFleetCaptures } from "./fleet-and-idle-facts.ts";
 import type { liftedWaits, releaseHoldViaModule, waitStanding, waitTickFacts } from "./wait-reads-and-hold-lifts.ts";
@@ -46,7 +47,7 @@ export type OrgHealthIo = {
 
 /** The tick's raw reads and decisions that `orgHealthNow` turns into its orders. */
 // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate hands the claimed rows comments from GitHub, and null is a refused read (readClaimedRowComments, work-gate/reads.ts:300-306, via claimedCommentsForClock), while undefined is a caller that does not ask (the org-health.ts:98 contract, which the tests use)
-export type OrgHealthTickInput = { prsRead: any[] | null; keyedPrsRead?: any[]; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; decideArgs: any; decided: any[]; held?: HeldOrder[]; pools?: import("../../org-health/claim-and-tick-readings.types.ts").PoolReading[]; };
+export type OrgHealthTickInput = { prsRead: any[] | null; keyedPrsRead?: any[]; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; decideArgs: DecideInput; decided: any[]; held?: HeldOrder[]; pools?: import("../../org-health/claim-and-tick-readings.types.ts").PoolReading[]; };
 
 /** An order the gate withheld this tick, by the subject it names. */
 export type HeldOrder = { subject: string; };
@@ -54,7 +55,7 @@ export type HeldOrder = { subject: string; };
 /** The landed facts' readings: the reads, the decision's args, and the waits' standing. */
 export type LandedFactsSeams = Readonly<{
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the same GitHub read as OrgHealthTickInput.claimedComments: null when refused (readClaimedRowComments), undefined when the caller does not ask
-  prs: any[]; prsRead: any[] | null; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments: any[] | null | undefined; decideArgs: any; decided: any[];
+  prs: any[]; prsRead: any[] | null; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments: any[] | null | undefined; decideArgs: DecideInput; decided: any[];
   held: HeldOrder[] | undefined; holdStands: HoldStandsCheck | undefined; stale: import("../../holds/wait-condition.types.ts").StaleWait[];
   required: any; claimFacts: any; readHolderAgents: typeof readAgents; now: number; primaryDrift: any; claimRefusals: any;
 }>;

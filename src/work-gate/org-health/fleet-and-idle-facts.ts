@@ -71,8 +71,8 @@ export function fleetWaitingFacts(openRows: any[] | null, labJobs: string[] | nu
  * @param input.rowBranches the branch of each row
  * @param input.openRows the open rows
  */
-export function shelvingListOf({ readyRows, prFiles, rowBranches, openRows }: ShelvingInput): Map<number, string> {
-  return new Map(partitionUnclaimed(readyRows, prFiles, { rowBranches, openRows }).blocked.map((b) => [b.number, b.reason]));
+export function shelvingListOf({ readyRows, prFiles = [], rowBranches, openRows }: ShelvingInput): Map<number, string> {
+  return new Map(partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, openRows }).blocked.map((b) => [b.number, b.reason]));
 }
 
 /**

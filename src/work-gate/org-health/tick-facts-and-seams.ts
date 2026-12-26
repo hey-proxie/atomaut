@@ -12,6 +12,7 @@ import { redSinceOf } from "../../org-health/overdue-readings.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { readAgents } from "../../agents/herdr-agents.ts";
 import { readLatestMerge, primaryStandingSince, readTeamAccess } from "../../org-health/sweep-readings.ts";
+import type { DecideInput } from "../tick/tick-decisions-and-flags/decide-orders.types.ts";
 import type { SweepFact } from "../../org-health/sweep-readings.types.ts";
 import { orgHealthTick } from "../../org-health/fleet-build-readings.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
@@ -296,11 +297,11 @@ const factOrNothing = <K extends string, T>(key: K, read: T | undefined): Partia
  * @param opts.holdStands whether a hold still excuses a pull request
  * @param opts.stale the waits that stand although their condition is true
  */
-function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands: isHoldStanding, stale }: WorkLandOptions): WorkThatCouldLand {
+function workThatCouldLand({ prs, required, readyRows, prFiles = [], rowBranches, openRows }: DecideInput, { holdStands: isHoldStanding, stale }: WorkLandOptions): WorkThatCouldLand {
   const staleReadyRows = stale.filter((s) => s.item.kind === "row" && s.item.labels.includes(READY_LABEL)).length;
   return {
-    greenPrs: isHoldStanding ? greenCountWithLapsedHoldsLifted(prs, required, isHoldStanding) : greenUnheldPrNumbers(prs, required).length,
-    claimableRows: partitionUnclaimed(readyRows, prFiles, { rowBranches, openRows }).offerable.length + staleReadyRows,
+    greenPrs: isHoldStanding ? greenCountWithLapsedHoldsLifted(prs, required ?? null, isHoldStanding) : greenUnheldPrNumbers(prs, required ?? null).length,
+    claimableRows: partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, openRows }).offerable.length + staleReadyRows,
   };
 }
 
