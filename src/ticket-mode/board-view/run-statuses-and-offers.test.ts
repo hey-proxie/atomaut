@@ -139,3 +139,12 @@ test("a review run shows as Reviewing while it works, and its reviewed pull requ
   assert.equal(runStatus(reviewed), "ready-to-merge");
   assert.equal(runStatus({ ...reviewed, pullStates: { [url]: "merged" } }), "completed");
 });
+
+test("HEY-206: a partial run with a pull request open offers Respond although its ticket is completed, whoever completed it, and not when it is canceled, merged or on drafts", () => {
+  const url = "https://github.com/a11ign/agent-org/pull/145";
+  const partial = { outcome: { kind: "ready-pr", prs: [{ url }] }, partial: "step 2 of 3", pullStates: { [url]: "open" }, trackerState: "completed" };
+  const offers = (fields: Record<string, unknown>) => runActions(phaseRun("finished", { ...partial, ...fields })).includes("respond");
+  assert.deepEqual([offers({}), offers({ completedBy: "person" }), offers({ workspace: "w1", pane: "w1:p1" })], [true, true, true]);
+  assert.deepEqual([offers({ trackerState: "canceled" }), offers({ trackerState: "duplicate" }), offers({ pullStates: { [url]: "merged" } }), offers({ partial: undefined }), offers({ outcome: { kind: "draft-pr", prs: [{ url }] } })],
+    [false, false, false, false, false]);
+});

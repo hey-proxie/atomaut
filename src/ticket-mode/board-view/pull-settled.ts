@@ -1,7 +1,7 @@
 // @ts-check
 /** Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. The page loads this folder as one script, so a name is exported once, here. */
 import { canonicalPull } from "./pull-url.ts";
-import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
+import { openPulls, pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
 import type { RunStatus } from "./view-types-and-filters.types.ts";
 
 /**
@@ -19,6 +19,15 @@ export function isCompletedEarly(entry: ViewEntry): boolean {
   const isLaterStepOpen = ((entry.steps ?? []).length > 0 || entry.continues !== undefined) && pullsOf(entry).length > 0 && settled === null;
   return isPartialMerged || isLaterStepOpen;
 }
+
+/**
+ * Whether a finished partial run still has a pull request open although the tracker reads its ticket Completed (HEY-206): the pull request's feedback still needs an answer, whoever completed the ticket, so a
+ * person's Respond acts on it. Not for drafts, whose Respond is the approval a Completed ticket refuses. PURE.
+ *
+ * @param entry the run, with its outcome, its pull requests and the tracker's state of its ticket
+ */
+export const isCompletedWithPartialOpen = (entry: ViewEntry): boolean =>
+  entry.phase === "finished" && entry.partial !== undefined && entry.trackerState === "completed" && entry.outcome?.kind !== "draft-pr" && openPulls(entry).length > 0;
 
 /**
  * A finished run's status from its pull requests alone, once each has merged or closed: completed when any merged, cancelled when every one

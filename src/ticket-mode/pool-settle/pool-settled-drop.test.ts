@@ -108,3 +108,23 @@ test("HEY-158: a review round on a partial run, holding the steps that remain, i
   await made.pool.tick();
   assert.equal(isOnQueue(made), true);
 });
+
+/** NBF-1 queued as a round with `fields`, on a ticket moved to `state`, and whether a tick kept it. */
+async function isKept(fields: Record<string, unknown>, state: string): Promise<boolean> {
+  const fake = tracker("NBF-1");
+  const made = poolFixture({ keys: ["NBF-1"], source: fake });
+  const queue = made.store.get();
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0], review: [{ repo: "agent-org", url: "https://github.com/a11ign/agent-org/pull/145" }], ...fields }] });
+  await fake.setState?.("NBF-1", state);
+  await made.pool.tick();
+  return isOnQueue(made);
+}
+
+test("HEY-206: a person's round on a partial run with no recorded step is kept when its ticket is Done, and dropped when it is Canceled", async () => {
+  const partial = { asked: true, partial: "step 1 of 3" };
+  assert.deepEqual([await isKept(partial, "Done"), await isKept(partial, "Canceled")], [true, false]);
+});
+
+test("HEY-206: a round on a run that is not partial, and one on a partial run that nobody asked for, are dropped when the ticket is Done", async () => {
+  assert.deepEqual([await isKept({ asked: true }, "Done"), await isKept({ partial: "step 1 of 3" }, "Done")], [false, false]);
+});

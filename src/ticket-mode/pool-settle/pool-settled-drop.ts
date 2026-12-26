@@ -14,7 +14,7 @@ const ABANDONED: ReadonlySet<string> = new Set(["canceled", "duplicate"]);
 
 /**
  * The entries whose ticket is not Done, Canceled or a duplicate (HEY-158). Each other entry is taken off the queue, with the run log's `removed` event and a line in the board's log: starting it would hold a slot and the
- * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. A queued pass of a repeating step, and a run for what remains of a merged partial one (HEY-225), are taken off for a Canceled or duplicate ticket only (HEY-301). Nor is another later step of a partial run checked, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `context.readMs` says so and
+ * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. A queued pass of a repeating step, a run for what remains of a merged partial one (HEY-225) and a person's Respond on a partial run (HEY-206) are taken off for a Canceled or duplicate ticket only (HEY-301). Nor is another later step of a partial run checked, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `context.readMs` says so and
  * keeps every entry, so a tracker outage never holds the board (A11-364). `context` is the pool's context and `entries` the queued runs about to start.
  * @param context the pool's context, which gives the read's time limit
  * @param entries the queued runs about to start
@@ -30,11 +30,12 @@ export async function withoutSettled(context: PoolContext, entries: readonly Ent
   return entries.filter(({ ticket }) => !settled.has(ticket.key));
 }
 
-/** The ticket states that take `entry` off the queue instead of starting it: none for a talk session, a round that holds its next step or a later step of a partial run, and {@link ABANDONED} for a pass of a repeating step or a continuation of a partial run (HEY-225). PURE. */
+/** The ticket states that take `entry` off the queue instead of starting it: none for a talk session, a round that holds its next step or a later step of a partial run, and {@link ABANDONED} for a pass of a repeating step, a continuation of a partial run (HEY-225) or a person's Respond on a partial run (HEY-206). PURE. */
 function droppedIn(entry: Entry): ReadonlySet<string> {
   if (entry.talk === true || entry.afterRound !== undefined) return new Set();
   if (passOfRun(entry) !== null || entry.continues !== undefined) return ABANDONED;
-  return (entry.steps ?? []).length === 0 ? SETTLED : new Set();
+  if ((entry.steps ?? []).length > 0) return new Set();
+  return entry.asked === true && entry.partial !== undefined ? ABANDONED : SETTLED;
 }
 
 /**
