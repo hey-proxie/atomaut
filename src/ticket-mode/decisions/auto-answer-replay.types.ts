@@ -1,7 +1,11 @@
 import type { Answerer, Source } from "./auto-answer.types.ts";
 
 /** One past question: the ticket it was asked on, when, the question as the run wrote it, the item it named, the person's answer, and the sources the answerer would have read then. The person's answer is taken out of the sources, so the replay never scores a copy of the answer it is checking against. */
-export type ReplayCase = Readonly<{ ticket: string; askedAt: string; question: string; escalation?: string; personAnswer: string; sources: readonly Source[] }>;
+export type ReplayCase = Readonly<{
+  ticket: string; askedAt: string; question: string; escalation?: string; personAnswer: string; sources: readonly Source[];
+  /** The ticket's whole description as it stood when it was asked, for the never list: the `the ticket` source is cut to the answerer's budget. */
+  description?: string;
+}>;
 
 /** What the judge said: whether the automatic answer agrees with the person's, and why. The reason is kept on each case, so a reviewer can check every verdict. */
 export type Judgement = Readonly<{ agrees: boolean; why: string }>;

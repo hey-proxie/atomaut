@@ -314,6 +314,8 @@ test("A11-343: a round for a check the ticket's Decisions call unrelated is unco
   assert.deepEqual([plain.heads[URL_1]?.step, plain.uncounted], ["round", false], "CONTROL: no Decision, so the round counts");
   const otherCheck = await unrelated("Do the work.\n\n## Decisions\n\n- `lint` is red on main and unrelated to this change.\n");
   assert.deepEqual([otherCheck.heads[URL_1]?.step, otherCheck.uncounted], ["round", false], "CONTROL: a Decision about another check does not exempt this one");
+  const automatic = await unrelated(UNRELATED_DECISION.replace("## Decisions", "## Decisions (automatic answer, 2026-10-25)"));
+  assert.deepEqual([automatic.heads[URL_1]?.step, automatic.uncounted], ["round", false], "HEY-52: an automatic answer exempts no check");
 });
 
 test("A11-343: a check a rerun found red again stays uncounted at the next head, so the board's rounds are not used up on a failure no one fixes here", async () => {

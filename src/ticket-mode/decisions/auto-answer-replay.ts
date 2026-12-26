@@ -100,7 +100,7 @@ export async function replay(cases: readonly ReplayCase[], dependencies: ReplayD
  */
 export async function replayCase(each: ReplayCase, { ask, model, judge, threshold }: ReplayDependencies): Promise<CaseResult> {
   const { ticket, askedAt, question, escalation, personAnswer, sources } = each;
-  const asked = { question, escalation, sources, ticket: sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
+  const asked = { question, escalation, sources, ticket: each.description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
   const barred = barredQuestion(asked);
   if (barred !== null) return { ticket, askedAt, result: "not-tried", why: barred };
   const decided = await answerQuestion({ ...asked, ask, model, threshold });

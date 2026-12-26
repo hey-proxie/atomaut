@@ -4,7 +4,8 @@ import { AUTOMATIC_RANK, withoutAutomaticAnswers } from "./entry.ts";
 import { readFileSync } from "node:fs";
 import { changeApartFromRecords, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { decliningSentence } from "../board-filing/descent/declined.ts";
-import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
+import { decisionsChangeSince, rereviewBrief } from "../pool-reviewers/reviewer-start-attempts.ts";
+import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { closeDecisionOf } from "../pull-routes/pull-close-decision.ts";
@@ -57,4 +58,13 @@ test("HEY-52: an automatic answer declines no finding", () => {
 
 test("HEY-52: the deciding agent's briefs know how an automatic entry ranks", () => {
   for (const file of ["standoff-brief.ts", "cap-brief.ts", "cycle-brief.ts"]) assert.match(readFileSync(new URL(`../round-limits/${file}`, import.meta.url), "utf8"), /\$\{AUTOMATIC_RANK\}/, file);
+});
+
+test("HEY-52: an automatic entry supports no claim that a person decided something", () => {
+  const url = "https://linear.app/x/issue/A11-2";
+  const claim = { author: "w", url: "u", text: `The chairman decided it: ${url}` };
+  const answers = { replies: [claim], changed: [], decided: [], amended: [], session: [], askedDecision: false };
+  const unsupportedWith = (description: string) => rereviewBrief({} as ReviewBrief, { ticket: { url, description } } as Entry, answers).rereview?.unsupported;
+  assert.deepEqual(unsupportedWith(AUTOMATIC), [claim.text]);
+  assert.equal(unsupportedWith(PERSON), undefined, "a person's Decisions support a claim that links the ticket");
 });

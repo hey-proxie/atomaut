@@ -118,3 +118,9 @@ test("A11-438: a source that is there and cannot be read throws, naming it, rath
   assert.throws(readsFrom(join(directory, "none"), join(directory, "folder")), (error: unknown) => error instanceof UnreadableSource && error.message.includes("AGENTS.md could not be read"), "a repository doc");
   assert.deepEqual(readsFrom(join(directory, "none"), join(directory, "none"))().map(({ label }) => label), ["the ticket A11-2"], "nothing there, nothing read, nothing thrown");
 });
+
+test("HEY-52: the ticket's and the parent's own automatic answers are no source", () => {
+  const description = "Do the thing.\n\n## Decisions (automatic answer, 2026-11-02)\n\n* **Answer:** what the model said before\n";
+  const sources = sourcesFor({ entry: run({ ticket: { ...ticket, description } }), parent: { key: "A11-1", description, url: "u" }, ticketDir: "/nowhere", folder: "/nowhere", others: [] });
+  assert.deepEqual(sources.map(({ text }) => text), ["Do the thing.", "Do the thing."]);
+});

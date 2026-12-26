@@ -41,6 +41,8 @@ test("A11-438: a replayed question goes through the live gate, prompt and thresh
   const quoting = asked({ question: `May I change this: ${decision}?`, sources: [...sources, { label: "the ticket A11-2", text: `## Decisions (Ann, 2026-11-01)\n\n* **Decision:** ${decision}` }] });
   const quoted = await replayCase(quoting, dependencies("agent-org"));
   assert.equal(quoted.result, "not-tried", "a quote of the case's own ticket's decision");
+  const whole = asked({ question: quoting.question, description: quoting.sources.at(-1)?.text });
+  assert.equal((await replayCase(whole, dependencies("agent-org"))).result, "not-tried", "read from the whole description, which the source may cut");
 });
 
 test("A11-438: an answerer that fails parks the question, and a judge that fails counts the answer as not agreeing", async () => {

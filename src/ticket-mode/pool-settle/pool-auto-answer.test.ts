@@ -294,3 +294,24 @@ test("HEY-52: an answer herdr will not take parks the question; the entry stays,
   const { description } = made.held;
   assert.match(description, /\(automatic answer,[\s\S]*\(the chairman,/);
 });
+
+test("HEY-52: a tracker that cannot edit a ticket's text parks the question and sends the run nothing", async () => {
+  const model = answering(SURE);
+  const made = answerFixture({ parent: PARENT, tickets: ON, answerer: model.answerer, withoutUpdate: true });
+  await made.endsOn(ASKED);
+  await settled();
+  assert.equal(made.entry("NBF-1").phase, "finished");
+  assert.equal(made.prompts().length, 0);
+});
+
+test("HEY-52: a later automatic answer that cannot be sent neither closes nor overrules the earlier one", async () => {
+  const made = await asking(SURE);
+  made.status.set(herdrName("NBF-1"), "working");
+  await made.pool.tick();
+  Object.assign(made.control, { refuseMessage: "agent_blocked" });
+  await made.endsOn({ kind: "needs-human", reason: "Which folder holds the toast?" });
+  await settled();
+  assert.equal(made.asked.length, 2);
+  assert.equal(made.entry("NBF-1").autoAnswer?.closedAt, undefined);
+  assert.equal(made.entry("NBF-1").autoAnswer?.overruledAt, undefined);
+});
