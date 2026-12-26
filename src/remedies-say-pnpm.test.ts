@@ -51,6 +51,7 @@ const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `/m;
 
 /** Where npm is the point, by file: how many lines, and why. The count is pinned, and so is every name. */
 const EXEMPT: Record<string, ExemptEntry> = {
+  "src/ticket-mode/jobserver/one-process.ts": { lines: 1, why: "recogniser (HEY-434): `npx` is one of the wrappers a `budget run` command is read through, and no reader is told to run it" },
   "src/acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts": { lines: 1, why: "recognisers: `npx atomaut <command>` is the consumer's spelling of the bin, and an acceptance still says `npx`/`npm`" },
   "src/ticket-mode/hook.ts": { lines: 2, why: "recogniser (A11-467): `npx atomaut mcp` is one way a run could start the person's MCP server, so the refusal of it names `npx` as a wrapper, in its pattern and in the comment above it" },
   "src/pulls/pr-open.ts": { lines: 1, why: "recogniser: a `Mutation:` line written `npm run mutate` in an older PR body still runs" },

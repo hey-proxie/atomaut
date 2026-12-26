@@ -11,7 +11,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { BYTES_PER_GB, gigabytes } from "./budget.ts";
+import { BYTES_PER_GB, gigabytes, singleBytes } from "./budget.ts";
 import type { Ask, HoldAsk } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
 import { keptHeld } from "./share-hold.ts";
@@ -122,6 +122,7 @@ function localShare(seams: ShareSeams, ask: Ask, estimate: Estimate): Share {
 
 /** The jobs and memory that `budget` gives `ask`. PURE. */
 function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
+  if (ask.single === true) return { jobs: 1, memoryBytes: ask.memoryBytes ?? singleBytes(budget.memoryBytes) };
   const free = Math.max(1, budget.jobs);
   const declared = ask.elastic === true ? Math.min(ask.jobs ?? free, free) : (ask.jobs ?? free);
   const perJob = ask.jobs === undefined || ask.memoryBytes === undefined ? BYTES_PER_GB : ask.memoryBytes / ask.jobs;

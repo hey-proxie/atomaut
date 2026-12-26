@@ -15,7 +15,7 @@
  * with the run's last scope; a person's shell has no run, so one of theirs ends after {@link DETACHED_IDLE_MS} with no heartbeat.
  */
 import { commandKey, expectedPeak, expectedPerJob } from "../host-pressure/peaks.ts";
-import { budgetFor, BYTES_PER_GB, gigabytes, memoryRoom, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
+import { budgetFor, BYTES_PER_GB, gigabytes, memoryRoom, neverFits, shortOfMemory, singleBytes, tokensFor, waitReason } from "./budget.ts";
 import type { Budget, Look, Wanted } from "./index.types.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, owedJobs, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
 import type { SmallLease } from "./index.types.ts";
@@ -61,6 +61,12 @@ const PASSED = { passed: true } as const;
 /** Whether an ask is for a lease whose holder asks again: one that says `elastic`, and is not `detached` or `single`, which have no process that could. PURE. */
 const isElasticAsk = ({ elastic, detached, single }: Ask): boolean => elastic === true && detached !== true && single !== true;
 
+/** `ask` as the desk reads it: a `single` one is one job whatever `--jobs` it named (HEY-434), listed by the memory it names when it names one. PURE. */
+function asOneProcess(ask: Ask): Ask {
+  if (ask.single !== true) return ask;
+  return { ...ask, jobs: ask.memoryBytes === undefined ? 1 : undefined, minJobs: undefined };
+}
+
 /** The least `ask` could ever be given, which decides whether the host could give it at all: the `--min-jobs` it named, else its jobs, and the memory it named for each of them. An elastic ask starts on what is free. PURE. */
 function narrowest(ask: Ask): Wanted {
   const { jobs, minJobs, memoryBytes = 0 } = ask;
@@ -86,9 +92,10 @@ export class Desk {
     return budgetFor(asker, this.#look());
   }
 
-  /** Give `ask` its lease, refuse it, or keep it until it fits; `reply` is told which. Those who already wait have their turn first. */
-  acquire(ask: Ask, reply: Reply): Pending {
+  /** Give the ask of `request` its lease, refuse it, or keep it until it fits; `reply` is told which. Those who already wait have their turn first. */
+  acquire(request: Ask, reply: Reply): Pending {
     this.serve();
+    const ask = asOneProcess(request);
     const unit = this.#seams.unitOf(ask.pid);
     const since = this.#seams.now();
     const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...(ask.single === true ? { single: true as const } : {}) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
@@ -280,8 +287,8 @@ export class Desk {
   /** What `waiter` asks for on `look`: the jobs it declared, cut to the memory that is free, and the memory those jobs take (HEY-246). */
   #sizedBy(waiter: Waiter, look: Look): Wanted {
     const { ask } = waiter;
-    if (ask.single === true && ask.memoryBytes !== undefined) return { jobs: 1, memoryBytes: ask.memoryBytes };
     const budget = budgetFor(waiter.asker, look);
+    if (ask.single === true) return { jobs: 1, memoryBytes: ask.memoryBytes ?? this.#singleTotal(ask.name, budget, look) };
     const free = Math.max(1, budget.jobs);
     const perJob = this.#perJob(ask, ask.jobs ?? free);
     const declared = isElasticAsk(ask) ? Math.min(ask.jobs ?? free, free) : (ask.jobs ?? free);
@@ -289,6 +296,13 @@ export class Desk {
     const fits = Math.floor(this.#room(budget, look) / perJob);
     if (fits >= 1) return { jobs: Math.min(declared, fits), memoryBytes: Math.round(Math.min(declared, fits) * perJob) };
     return { jobs: 1, memoryBytes: Math.round(look.ledger.length === 0 ? loneBytes(perJob, budget) : perJob) };
+  }
+
+  /** The total a `single` process of the command `name` that names no memory is given on `look`, whose budget is `budget`: what the command was measured to take in all, since one process takes the whole peak (HEY-434). */
+  #singleTotal(name: string, budget: Budget, look: Look): number {
+    const learnt = expectedPeak(this.#seams.peaks(), [commandKey(name)])?.memoryBytes;
+    if (learnt === undefined) return singleBytes(this.#room(budget, look));
+    return look.ledger.length === 0 ? loneBytes(learnt, budget) : learnt;
   }
 
   /** Why the host cannot give `waiter` what is `wanted` now, or null when it can. */

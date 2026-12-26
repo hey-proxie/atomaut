@@ -95,6 +95,9 @@ export const memoryRoom = (look: ReadLook): number => Math.max(0, free(look).mem
 const free = ({ ledger, sample, runs }: ReadLook): TokensAndMemory => ({ tokens: freeTokens(ledger, sample, runs), memory: freeMemory(ledger, sample) });
 
 
+/** The memory of a `single` process that names none and has no history (HEY-434): two, so its cap leaves Node the default heap it has under a wide lease, cut to the `room` there is, never under a gigabyte. PURE. */
+export const singleBytes = (room: number): number => Math.max(BYTES_PER_GB, Math.min(2 * BYTES_PER_GB, room));
+
 /** Why the `jobs` and `memoryBytes` wanted could never be given to `asker` on the host of `sample`, or null. PURE. */
 export function neverFits(asker: Asker, { jobs, memoryBytes }: Wanted, sample: Sample): string | null {
   if ("unavailable" in sample) return null;
