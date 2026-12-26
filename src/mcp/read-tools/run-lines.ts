@@ -101,15 +101,15 @@ function numberOf(url: string): string {
 
 /**
  * The first seven characters of a commit, or none for a merge that has no commit. PURE.
- * @param commit the commit's full SHA, or null
+ * @param commit the commit's full SHA when the log holds one, anything else for none
  */
-const shortSha = (commit: string | null | undefined): string => (typeof commit === "string" ? commit.slice(0, 7) : "");
+const shortSha = (commit: unknown): string => (typeof commit === "string" ? commit.slice(0, 7) : "");
 
 /**
  * The time of an ISO time as `HH:MMZ`, or none when the host did not say (HEY-171). PURE.
- * @param iso the ISO time, or null
+ * @param iso the ISO time when the log holds one, anything else for none
  */
-const clockOf = (iso: string | null | undefined): string => {
+const clockOf = (iso: unknown): string => {
   const clock = typeof iso === "string" ? /T(\d\d:\d\d)/.exec(iso)?.[1] : undefined;
   return clock === undefined ? "" : `${clock}Z`;
 };

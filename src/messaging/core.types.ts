@@ -67,9 +67,6 @@ export type LedgerExtraBound = Readonly<{ context: Effects; event: MessagingEven
 /** The result of reading one raw event: the event, or the error that said it is malformed. */
 export type EventRead = { event: MessagingEvent } | { error: unknown };
 
-/** A raw event as far as its key goes, which a malformed event may still carry. */
-export type KeyedRaw = { key?: unknown } | null | undefined;
-
 /** What the ledger writer is built from: the ledger, the provider, the fold of the ledger and the asks. */
 export type LedgerWriterSite = {
   ledger: ReturnType<typeof createLedger>;

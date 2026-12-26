@@ -114,6 +114,7 @@ export function boardTruthOfferCount(readings: Reading[]): number | null {
  * compare it against: no reading, which is not "clear" and not "unknown" (a stated unknown here would repeat every tick forever).
  * @param pairs the declared copy pairs, `null` for a read that could not run
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the copies read gives null when it could not run (readDeclaredCopies) and this function gives undefined for a tree with nothing to compare, two facts the tick reads apart (facts.copies undefined is a caller that does not ask)
 function copiesToCompare(pairs: CopyPair[] | null): CopyPair[] | null | undefined {
   if (pairs !== null && pairs.length > 0 && pairs.every((pair) => pair.originalText === null)) return undefined;
   return pairs;

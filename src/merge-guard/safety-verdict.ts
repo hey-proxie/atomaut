@@ -45,6 +45,7 @@ export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 export function lookupTestsFirstFacts(
   pr: TestsFirstPull,
   { run, enabled = readTestsFirstFlag(), repo: repository = REPO }: TestsFirstOptions = {},
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tests-first read from GitHub gives null when it failed (lookup) and undefined when there is nothing to ask (flag off, or no closed row names a test), two facts this returns apart
 ): TestsFirstFacts | null | undefined {
   if (!enabled) return undefined;
   const rows = closedRowsOf(pr.body ?? "", repository);

@@ -93,7 +93,7 @@ export async function linesLoggedByWatch(fleetStatePath: string): Promise<string
   const { readers } = readersFor({ github: healthy(), fleetStatePath });
   const logged: string[] = [];
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
-  await runWatch({ github: {}, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES, log: (line) => { logged.push(line); } });
+  await runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES, log: (line) => { logged.push(line); } });
   return logged;
 }
 
