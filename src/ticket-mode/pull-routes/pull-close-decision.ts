@@ -16,7 +16,7 @@ const escaped = (text: string): string => RegExp.escape(text);
  * @param pull the pull request the decision must name
  */
 export function closeDecisionOf(description: string | null, pull: ClosingPull): string | null {
-  const decisions = decisionsOf(description);
+  const decisions = decisionsOf(description ?? undefined);
   if (decisions === null) return null;
   const names = namesOf(pull);
   return linesOf(decisions).find(({ text, fenced }) => !fenced && names.test(text) && CLOSE_WORD.test(text))?.text.trim() ?? null;

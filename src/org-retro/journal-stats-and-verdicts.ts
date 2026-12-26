@@ -317,7 +317,7 @@ function stockFigures({ reads, now, window, readings }: { reads: ReportReads; no
   return {
     unwaited: stock.unwaited, untiered: stock.untiered,
     blocking: topBlockerOf(reads.blockingRecord, now), circularWaits: circularWaitsOf(reads.blockingRecord, now),
-    idleClaims: incidentSummary(reads.idleClaims), idleClaimedHours: stock.idleClaimedHours,
+    idleClaims: incidentSummary(reads.idleClaims ?? null), idleClaimedHours: stock.idleClaimedHours,
     mergedRowOpen: mergedRowOpenSummary(reads.mergedRowOpen ?? undefined), inertOptions: inertOptionSummary(reads.inertOptions ?? undefined),
     safetyDenials: safetyCheckDenialSummary(reads.safetyDenials ?? undefined), sharedFailures: { wakes: lines === null ? null : sharedFailureWakes(lines), notSameFailure: closed === null ? null : notSameFailureClosures(closed, window) } satisfies SharedFailures,
     underspecified: stock.underspecified, specLintRefused: specLintRefusalsOf(parsedFailureLedger(reads.failureLedger), window),

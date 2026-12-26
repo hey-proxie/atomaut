@@ -58,7 +58,7 @@ const refused = (why: string): Parsed => ({ kind: "refused", why });
  * @param description the ticket's description, or null or undefined when it has none
  */
 export function figureOfDescription(description: string | null): Parsed {
-  const section = doneWhenOf(description);
+  const section = doneWhenOf(description ?? undefined);
   const line = section === null ? null : FIGURE_LINE.exec(section);
   return line === null ? { kind: "none" } : parseFigureText(line[1]);
 }
