@@ -363,8 +363,10 @@ test("on an org host the launcher host:install owns is not rewritten by the fix:
   const row = judgeShellCommand(reading, { ...sandbox.context, orgHost: true });
   assert.equal(row.ok, false);
   assert.match(row.fix ?? "", /^run `node ~\/\.atomaut\/tool\/current\/src\/bin\.ts host:install`/);
+  assert.match(row.fix ?? "", /If it stops at the gh wrapper .*tool\/current\/src\/bin\.ts tool:check --fix` first$/);
   const result = fixShellCommand(reading, { ...sandbox.fix, orgHost: true });
   assert.match(result.refused ?? "", /is the launcher `atomaut host:install` owns on this host/);
+  assert.match(result.refused ?? "", /\(after `tool:check --fix`, if it stops at the gh wrapper/);
   assert.equal(readFileSync(stale, "utf8"), text);
   assert.deepEqual(backupsIn(sandbox.binDir), []);
 });
