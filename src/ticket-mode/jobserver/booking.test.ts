@@ -52,7 +52,8 @@ test("HEY-446: an ask that names far more than its command's history is booked a
 
 test("HEY-446: two peaks do not lower a booking, and three do", () => {
   const ask = { ...APART, jobs: 8, memoryBytes: 16 * GB };
-  assert.deepEqual(figures(leaseFor(SMALL.slice(0, 2), ask)), [8, 16 * GB, undefined]);
+  const two = SMALL.slice(0, 2);
+  assert.deepEqual(figures(leaseFor(two, ask)), [8, 16 * GB, undefined]);
   assert.equal(leaseFor(SMALL, ask).allowedBytes, 16 * GB);
 });
 
