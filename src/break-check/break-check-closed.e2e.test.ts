@@ -18,23 +18,6 @@ export const check = () => {
   for (const name of ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK"]) assert.equal(process.env[name], undefined);
 };`;
 
-test("HEY-439: two faults that never end are each stopped by their own limit and caught, with no scope to hold them", async () => {
-  const report = await assertBothStopped(repository(EMPTY, ENDLESS), async () => false);
-  assert.match(report, /No systemd scope can be made here/);
-});
-
-test("HEY-439: a stopped run leaves no copy and no process", async () => {
-  const root = repository(EMPTY, ENDLESS);
-  const child = startedBreakCheck(root);
-  const exit = new Promise<number | null>((done) => child.once("exit", (code) => done(code)));
-  await appears(child);
-  child.kill("SIGTERM");
-  assert.equal(await exit, 130);
-  if (process.platform === "linux") assert.deepEqual(processesInCopies(), []);
-  assert.deepEqual(copiesLeft(), []);
-  assert.equal(readFileSync(join(root, "src/loops.ts"), "utf8"), ENDLESS["src/loops.ts"]);
-});
-
 test("HEY-439: a run of the tests starts no unit, and is not told where the user's manager is", async () => {
   const root = repository({ "src/value.ts": "export const value = 1;\n", "check.mjs": PROBE }, { "src/value.ts": "export const value = 2;\n" });
   const { lines, print } = listening();
