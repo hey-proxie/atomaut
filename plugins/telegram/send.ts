@@ -89,9 +89,8 @@ function checkSettings({ token, chatId, announcementsChatId }: ChatSettingsWithT
   if (announcementsChatId === null || announcementsChatId === "") throw new TypeError("createTelegramProvider: announcementsChatId, when given, must be a chat id");
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null announcements chat must still fall back to the chairman's chat, which a default parameter would not do
-function destinationsOf({ chatId, announcementsChatId }: ChatIds): Destinations {
-  const chatFor: ChatFor = { [AUDIENCE.ask]: chatId, [AUDIENCE.announcement]: announcementsChatId ?? chatId };
+function destinationsOf({ chatId, announcementsChatId = chatId }: ChatIds): Destinations {
+  const chatFor: ChatFor = { [AUDIENCE.ask]: chatId, [AUDIENCE.announcement]: announcementsChatId };
   return { chatFor, destinations: new Set(Object.values(chatFor).map(String)).size };
 }
 
