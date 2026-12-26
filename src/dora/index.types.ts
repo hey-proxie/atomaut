@@ -10,8 +10,8 @@ export type Repository = { repo: string, release: { kind: "npm", package: string
  * `commit` is null when it could not be resolved, and for a release older than the window, which no change in it can be in
  */
 export type Release = { id: string, publishedAt: string, commit: string | null, deprecated: boolean };
-/** `paths` null: the file list was truncated; `body` is the pull request's description, absent when the reader did not read it */
-export type MergedPr = { number: number, mergedAt: string, mergeCommit: string | null, paths: string[] | null, body?: string | null };
+/** `paths` null: the file list was truncated; `body` is the pull request's description, `null` when it has none */
+export type MergedPr = { number: number, mergedAt: string, mergeCommit: string | null, paths: string[] | null, body: string | null };
 /** `fixCommit`: the merge commit of the pull request that closed it, merged at `fixMergedAt` */
 export type Regression = { number: number, openedAt: string, closedAt: string | null, fixCommit: string | null, fixMergedAt: string | null };
 /**

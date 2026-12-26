@@ -196,7 +196,7 @@ test("the summary is the count and the first three refs; an unread population is
   assert.equal(many.length, 5);
   assert.deepEqual(mergedRowOpenSummary(many), { count: 5, first: many.slice(0, 3).map((i) => i.ref) });
   assert.deepEqual(mergedRowOpenSummary([]), { count: 0, first: [] });
-  assert.equal(mergedRowOpenSummary(null), null);
+  assert.equal(mergedRowOpenSummary(), null);
   assert.equal(mergedRowOpenSummary(undefined), null);
 });
 

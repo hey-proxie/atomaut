@@ -32,7 +32,7 @@ const rowName = (row: RowReference) => `${row.repo ?? ""}#${row.number}`;
  * A refused read is UNKNOWN and never a pass, because "could not ask" is not "no defect label".
  * CI's acceptance step has no reader on purpose, so with none the verdict says NOT CHECKED rather than pass.
  * @param given the pull request's body and the rows it closes
- * @param given.body the body text, or null
+ * @param given.body the body text
  * @param given.rows the rows the body's `Closes` names; empty for `Closes: none`, or when that line is missing or malformed, which `closes` refuses in its own words
  * @param given.rowLabels reads a row's label names and throws when the read is refused; absent when the caller cannot ask
  */
@@ -106,12 +106,12 @@ function refusalLine(reading: ClassLineReading, defects: RowReference[]): string
 /**
  * Every `Class:` line in a body. `malformed` keeps the lines that NAME the field and miss its shape, so a refusal can quote them and a
  * count never silently drops one.
- * @param body the pull request body; null or undefined reads as empty
+ * @param body the pull request body
  */
-export function classLinesIn(body: string | null | undefined): ClassLineReading {
+export function classLinesIn(body: string): ClassLineReading {
   const declared: ClassDeclaration[] = [];
   const malformed: string[] = [];
-  const lines = String(body ?? "").split(/\r\n|\r|\n/);
+  const lines = body.split(/\r\n|\r|\n/);
   for (const line of lines) recordClassLine(line, declared, malformed);
   return { declared, malformed };
 }

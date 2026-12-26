@@ -122,7 +122,7 @@ test("a check run's annotations, the pull request a commit came from and a workf
 test("the API budget is seeded, and a refused operation is named in the world's failures", () => {
   const host = createFakeCodeHost();
   assert.equal(host.rows!.apiBudgetOf({ repo: REPO, run: refused }), null, "no pool read is null, never a zero");
-  const pool = { remaining: 4000, limit: 5000, used: 1000, resetInMinutes: 30 };
+  const pool = { remaining: 4000, limit: 5000, used: 1000, resetInMinutes: 30, resource: null, resetAt: null };
   host.rowsWorld.tail.queue.budget = { core: pool, graphql: null };
   assert.deepEqual(host.rows!.apiBudgetOf({ repo: REPO, run: refused }), { core: pool, graphql: null });
   host.rowsWorld.failures.set("mainShaOf", new Error("HTTP 502"));

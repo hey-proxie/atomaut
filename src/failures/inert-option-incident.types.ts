@@ -1,7 +1,7 @@
 import type { ConsumerDeclaration } from "../project/consumer-declaration.types.ts";
 
 /** A merged pull request of `repo` with the acceptance text it added (`null`: it could not be read, which is unknown and never "no declaration"). `body` is read only for the switch row. */
-export type MergedOptionPr = { repo: string, number: number, mergedAt?: string | null, acceptanceText: string | null, body?: string | null };
+export type MergedOptionPr = { repo: string, number: number, mergedAt: string | null, acceptanceText: string | null, body: string | null };
 
 /** What the consumer's file holds at the key: `absent`, or `holds` with the value it wrote. */
 export type FoundValue = { state: "absent" } | { state: "holds", value: unknown };

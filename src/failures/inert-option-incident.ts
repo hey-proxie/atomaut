@@ -93,7 +93,7 @@ function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteInci
  * The row the pull request's `Closes: none -- <reason>` names as the consumer's switch row, or `null`. A row in prose elsewhere in the body is not read.
  * @param body the pull request's body, or null when it has none
  */
-function switchRowOf(body: string | null | undefined): string | null {
+function switchRowOf(body: string | null): string | null {
   const line = (body ?? "").split(/\r?\n/).find((text) => /^\s*Closes:\s*none\b/i.test(text));
   return line === undefined ? null : NAMED_ROW.exec(line)?.[0] ?? null;
 }
@@ -112,10 +112,10 @@ const foundText = (found: FoundValue) => (found.state === "absent" ? "absent" : 
 
 /**
  * What the daily pass prints: counts and the first refs. `null` is a population nobody could read (`unknown`, never 0).
- * @param reading the reading to summarise, or null when none was taken
+ * @param reading the reading to summarise, or left out when none was taken
  */
-export function inertOptionSummary(reading: InertOptionReading | null | undefined): InertOptionSummary | null {
-  if (reading === null || reading === undefined) return null;
+export function inertOptionSummary(reading?: InertOptionReading): InertOptionSummary | null {
+  if (reading === undefined) return null;
   const details = reading.incidents.slice(0, FIRST_REFS).map((incident) => {
     const fix = incident.switchRow === null ? "file the consumer's switch row" : `the consumer's switch row is ${incident.switchRow}`;
     return `${incident.ref}: ${incident.consumer}:${incident.path} \`${incident.key}\` must be \`${incident.wanted}\`, ${foundText(incident.found)}, ${incident.openMinutes} minutes after the merge; ${fix}`;

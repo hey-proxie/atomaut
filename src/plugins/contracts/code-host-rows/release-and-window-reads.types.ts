@@ -101,7 +101,7 @@ export interface RowsReleaseReads {
    * @param request.number the pull request's number
    * @param request.run the runner the read is made with
    */
-  pullMergeOf(request: { repo: string; number: number; run: RowsRun }): { mergeCommit?: { oid?: string } | null; mergedAt?: string | null };
+  pullMergeOf(request: { repo: string; number: number; run: RowsRun }): { mergeCommit: { oid?: string } | null; mergedAt: string | null };
 
   /**
    * One page of the repository's issues, from the cursor `after` or the first: GraphQL's response, whose shape is the caller's to check.

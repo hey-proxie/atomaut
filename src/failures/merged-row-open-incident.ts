@@ -126,9 +126,9 @@ const FIRST_REFS = 3;
 
 /**
  * What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0).
- * @param incidents the incidents of one reading, or `null` when none could be read
+ * @param incidents the incidents of one reading, or left out when none could be read
  */
-export function mergedRowOpenSummary(incidents: MergedRowOpenIncident[] | null | undefined): MergedRowOpenSummary | null {
-  if (incidents === null || incidents === undefined) return null;
+export function mergedRowOpenSummary(incidents?: MergedRowOpenIncident[]): MergedRowOpenSummary | null {
+  if (incidents === undefined) return null;
   return { count: incidents.length, first: incidents.slice(0, FIRST_REFS).map(({ ref }) => ref) };
 }
