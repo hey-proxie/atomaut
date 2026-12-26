@@ -2,7 +2,7 @@
 import { open, stat } from "node:fs/promises";
 import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane } from "../../accounts/account-limit-message.ts";
 import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";

@@ -11,7 +11,7 @@ import { idleFillQueueView } from "../idle-fill/figures.ts";
 import { startPlaces } from "../start-order/start-place.ts";
 import { shortRunTurns } from "../short-run-turn/turn.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { rereviewedBlocks } from "../board-view/rereviewing.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { ListTicket, QueueEntryView, RepositoryHoldField, RereviewingField, StartPlaceField, ViewBoard } from "./queue-view.types.ts";

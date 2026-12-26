@@ -6,7 +6,7 @@ import { requeueStopped } from "./queue-pins.ts";
 import { FAILED_RETRY, isFallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
 import { finish, markRunning } from "./queue-transitions.ts";
 import { logEvent } from "./run-log.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { LostRequeue, AdoptedPane, CrashedEntry } from "./queue-readopt.types.ts";
 
 /** How a run is ended when its herdr workspace is gone after a restart. */

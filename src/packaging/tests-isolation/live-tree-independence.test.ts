@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ChildOutput, TapLineRecord, Verdicts } from "./live-tree-independence.types.ts";
 
 const run = promisify(execFile);

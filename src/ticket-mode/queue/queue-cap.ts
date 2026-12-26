@@ -8,7 +8,7 @@ import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { find, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { WaitingInput, CapPlannerFeedback, CapDecisionAt, TicketWaitEndAt, OpenTicketWait } from "./queue-cap.types.ts";
 import { isAwaitingDeclaration } from "../board-view/declaration-wait.ts";
 

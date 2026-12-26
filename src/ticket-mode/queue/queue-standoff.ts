@@ -5,7 +5,7 @@ import { find, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { countStandoffSettled } from "./interventions.ts";
 import { logEvent, REREVIEW_REASONS_MAX, shortReason } from "./run-log.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PlannerDecisionAt, RereviewRecord, Standoff, StandoffEntry, StandoffRound, Contest } from "./queue-standoff.types.ts";
 
 /**

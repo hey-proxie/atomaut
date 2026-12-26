@@ -11,7 +11,7 @@ import { logEvent, shortReason } from "./run-log.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, isWriterLive } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
 import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchOptions, WatchTiming, WatchedNow, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";

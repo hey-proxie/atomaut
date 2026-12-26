@@ -13,7 +13,7 @@ import { execFile } from "node:child_process";
 import { homedir, hostname } from "node:os";
 import { requeueStopped } from "../queue/queue-pins.ts";
 import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PaneLoginState, LoginRead, Status, LoginHold, LoginResume, ClaudeLoginReads } from "./claude-login.types.ts";
 import type { ClaudeRun, ExecErrorFields, LoggedInShape } from "./claude-login.types.ts";
 

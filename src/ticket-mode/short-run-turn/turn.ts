@@ -14,7 +14,7 @@ import { isDecidingRound, writerRole } from "./roles.ts";
 import { isAllowanceHolding, walkStarts, writerToStart } from "../queue-store/queue.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ShortRunTurn, Waiting } from "./turn.types.ts";
 import { repositoryHoldReason } from "../repo-holds/holds.ts";
 

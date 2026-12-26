@@ -36,7 +36,7 @@ import { transcriptBackground } from "../background-work/transcript-background.t
 import { BACKGROUND_WAIT_MS, deadlineOf } from "../wait-on/wait-note.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { lookAtReviewers } from "./owed-look.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart-reading.ts";
 import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";

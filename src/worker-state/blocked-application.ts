@@ -3,7 +3,7 @@
  */
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import { DEFAULT_ANSWERER, MANAGER_SEATS, decidedBy } from "../decisions/decided-by.ts";
 import type { Declaration, RowComment } from "./index.types.ts";
 import type { BlockedApplyDependencies, BlockedOutcome, BlockerEdgeDependencies, BlockerEdgeTarget, LabelDependencies, ReasonComment } from "./blocked-application.types.ts";

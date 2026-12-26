@@ -1,6 +1,6 @@
 import { closeCheck, EVIDENCE_CHARS, type ChecksFile } from "./checks.ts";
 import type { ReadAgain } from "./read-again.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /** The soonest and the latest a check is read again after a `read-again`: an hour stops a run at every refresh, 7 days is the longest a single wait should hide a check. */
 export const READ_AGAIN_MIN_MS = 60 * 60_000;

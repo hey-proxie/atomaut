@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf } from "./ledger.ts";
 import type { CiLedger } from "./ledger.types.ts";

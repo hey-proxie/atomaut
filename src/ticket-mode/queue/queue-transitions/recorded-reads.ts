@@ -10,7 +10,7 @@ import { hasLogEvent, logEvent } from "../run-log.ts";
 import { isPathsUnread } from "../start-reads.ts";
 import { noteListedStops } from "../queue-blocker-wait.ts";
 import { onStepBranches } from "../queue-step-branches.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { VerdictNotPostedGiven } from "./recorded-reads.types.ts";
 import { replace, SETTLED, type Entry, type Queue } from "../queue-entries-and-outcomes.ts";
 

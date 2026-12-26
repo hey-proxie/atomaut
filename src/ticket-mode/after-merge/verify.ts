@@ -5,7 +5,7 @@ import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { capabilityOf, CAPABILITY_CHARS } from "./capability.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { MigrationEntry, VerifyOutcome } from "./verify.types.ts";
 

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../../lib/test-each.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ClassifiedEntry, HostCheckFixture, HostEdit, ParseAttempt, ProblemFinding, UnclassifiedFixture, UnitNamed } from "./host-project-paths.types.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
 

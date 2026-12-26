@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { performRelease } from "../../wake/ci-class-and-spares.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CloneReading, CloneRefusal, ExecCall, GitCall, KeptWorktree, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest } from "./wake-release-other-tracker.types.ts";
 
 const NOW = Date.parse("2026-10-11T10:00:00Z");

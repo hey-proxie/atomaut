@@ -6,7 +6,7 @@ import { pullLabel } from "./pull-label.ts";
 import { notMergingPulls, isSpeakingOfMerge } from "./pull-readiness.ts";
 import { isParked } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { HeadMark, MarkWatchFlow } from "./not-merging.types.ts";
 
 /** How long a pull request may be approved and green, mergeable and out of the merge queue before the card says it is not merging. */

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/attempt.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { countedRun, withCompletedJobs } from "./total.ts";
 import type { CountedRun } from "./total.types.ts";
