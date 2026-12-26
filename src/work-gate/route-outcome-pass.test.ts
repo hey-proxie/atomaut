@@ -11,7 +11,7 @@ import { escalationLogLine } from "../routes/engineer-escalation.ts";
 import { routeEngineer, type RouteRow } from "../routes/engineer-route.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
-import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
+import type { ClosedRow } from "../trace/reports/haiku-tier-report.types.ts";
 import { readStore, type TraceEvent } from "../trace/store.ts";
 import { GRACE_MS, HORIZON_MS, ROWS_PER_TICK, readStoreFor, routeOutcomePass } from "./route-outcome-pass.ts";
 import type { PullEventsOptions, RigBreak, RigOptions, RigToggles, RouteOutcomePassInput, RouteOutcomeRecord } from "./route-outcome-pass.types.ts";

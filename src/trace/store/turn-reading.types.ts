@@ -1,5 +1,5 @@
 import type { Rec } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
-import type { Previous } from "../ingest-state.types.ts";
+import type { Previous } from "../ingest/ingest-state.types.ts";
 import type { ToolCall, ToolRead } from "./index.types.ts";
 
 /** One API message of a transcript: its id, the positions of its first and last records, and the record that holds it. */

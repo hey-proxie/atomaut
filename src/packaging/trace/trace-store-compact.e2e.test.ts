@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { stateFileFor, emptyState } from "../../trace/ingest-state.ts";
+import { stateFileFor, emptyState } from "../../trace/ingest/ingest-state.ts";
 import { DIRTY, scratch, write } from "./trace-store-compact.test.support.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));

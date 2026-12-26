@@ -21,7 +21,7 @@ import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import { REPO as REPO_OF_TRACKER } from "../../project/project-identity.ts";
 import { closedRowOf, readClosedRows, windowStartOf, measuresOf, reportLines, stopRule, summarise, firstHaikuStart, median, CLOSED_ROWS_LIMIT, MIN_RATE_ROWS,
-  type RowMeasures } from "../../trace/haiku-tier-report.ts";
+  type RowMeasures } from "../../trace/reports/haiku-tier-report.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "haiku-tier-"));
 after(() => { rmSync(SCRATCH, { recursive: true, force: true }); });

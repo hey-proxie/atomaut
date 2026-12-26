@@ -1,7 +1,7 @@
 /**
  * HEY-92 (ADR 0019 step 3): COST TRACING LEFT ROW MODE, AND THE TICKET-SIDE PROGRAMS THAT LOAD IT STILL FIND THE HOST FILE THEIR OWN WAY.
  *
- * `outcomes/reviewer-tokens.ts` used to import `trace/codex-turns.ts`, so `trace/store.ts`, and the import graph `check:changed` selects by (which counts type imports and paths in strings) reached row mode's
+ * `outcomes/reviewer-tokens.ts` used to import `trace/pricing/codex-turns.ts`, so `trace/store.ts`, and the import graph `check:changed` selects by (which counts type imports and paths in strings) reached row mode's
  * `plugins/row-mode.ts` from there. That module registers a host-file reader that falls back to the checkout's own `host.json` when `$ATOMAUT_HOST` is unset. The ticket's decision (Owner, 2026-12-15) is that this
  * fallback was a side effect and not a contract: a ticket-side program that loads cost tracing reads the host file `$ATOMAUT_HOST` names, else the defaults, and registers nothing by importing. Three
  * claims, each run in a child process, one per entry point that loads cost tracing:
