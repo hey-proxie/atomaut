@@ -7,6 +7,8 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { handInstallCommand, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { main } from "./herdr-scratch.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { serving, hostMachine, onHost, scratchHerdr, lines, readRows, refusedDownload } from "./herdr-scratch.test.support.ts";
 
 test("HEY-19: herdrRows is the herdr row and the version row, and a herdr that is not there is the failing herdr row alone", () => {
@@ -61,4 +63,17 @@ test("HEY-19: a directory with the PATH separator in its name is refused with ex
   assert.equal(result.code, 2);
   assert.match(result.err ?? "", /PATH separator/);
   assert.deepEqual([stub.asked, readdirSync(host.cwd)], [[], []]);
+});
+
+/** The downloaded `file` answers the pin, so the install places it, and the placed `herdr` then prints an older version. */
+const scratchPrintsOld: StandIn = ({ file }) => {
+  if (file === "herdr.download") return { stdout: `herdr ${TOOL_HERDR_VERSION}\n` };
+  return file === "herdr" ? { stdout: "herdr 0.9.1\n" } : undefined;
+};
+
+test("HEY-19: a scratch herdr that prints another version than the pin fails the command, naming what it printed", async () => {
+  const host = hostMachine();
+  const result = await onHost(host, () => answeringPrograms(scratchPrintsOld, () => main([host.out], { download: serving().download })));
+  assert.equal(result.code, 1);
+  assert.match(result.err ?? "", /the scratch herdr prints "herdr 0\.9\.1", not herdr/);
 });
