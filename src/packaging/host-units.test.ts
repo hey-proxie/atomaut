@@ -4,7 +4,7 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import "./host-units-project.ts";
@@ -14,6 +14,12 @@ import { unitState, unitDrift, systemdUserAvailable } from "../host-units/host-d
 import { driftReport, hostUnitsNotChecked, hostUnitsInstall, hostUnitDrift, permissionModeDrift } from "../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+/** No case is about a repository: where the program `file` is `git`, it says this is none. */
+const standIn: StandIn = ({ file }) => (file === "git" ? ({ status: 128, stderr: "fatal: not a git repository\n" }) : undefined);
+after(standInForFile(standIn));
 
 test("#1858: a shipped unit that was never installed is the finding", () => {
   const state = unitState("a11ign-fleet-gated-nightly.timer", {
