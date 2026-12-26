@@ -45,6 +45,7 @@ test("newestConclusion: no run of that name, an empty rollup and a null rollup a
   assert.equal(newestConclusion(CANCELLED_THEN_SUCCESS, "mergeSafety"), null);
   assert.equal(newestConclusion([], "gate"), null);
   assert.equal(newestConclusion(null, "gate"), null);
+  assert.equal(newestConclusion(undefined, "gate"), null);
 });
 
 test("newestConclusion: an UNTIMED entry never outranks a timed one -- absence is not newness", () => {

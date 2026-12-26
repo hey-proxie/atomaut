@@ -68,6 +68,7 @@ export type PullFeedback = Readonly<{
    * What the newest review on the head commit that approves or requests changes says (contract 1.13), by every account but `self`, the reviewer's included (`approvedAtHead` leaves the accounts in `alsoIgnore` out):
    * `approved`, `changes-requested`, or null when no review takes a side on the head. Absent when the host does not say.
    */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the GitHub plugin gives null when no review takes a side (plugins/github/pulls/pull-feedback.ts verdictAtHeadOf), and a host that does not say leaves it out (contract 1.13)
   verdictAtHead?: "approved" | "changes-requested" | null;
   /**
    * The newest conversation comment by an account one of the `reviewComments` given to {@link CodeHost.readPullFeedback} names, whose body starts with its text once trimmed, posted or last edited after the head arrived (contract 4.2), or null when there

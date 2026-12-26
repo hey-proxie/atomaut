@@ -11,7 +11,7 @@ export type BatchWorkerResult = { status: number | null; stderr: string; spawnEr
 export type CalledExec = { file: string; args: readonly string[]; options: ExecOptions };
 
 /** A refusal read back from a thrown error: its code, status, signal and messages, each when there is one. */
-export type RefusalDetail = { code?: string; status: number | null; signal: string | null; stderr?: string; message?: string };
+export type RefusalDetail = { code?: string; status: number | null; signal?: string; stderr?: string; message?: string };
 
 /** The `code` a thrown error may carry, such as `ETIMEDOUT`. */
 export type CodedError = { code?: string };

@@ -1,11 +1,11 @@
 // @ts-check
 
-import type { CancellableCheck, CheckRunEntry, CheckRunRead, NamedCheckRun, NewestRun, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
+import type { CancellableCheck, CheckRollup, CheckRunEntry, NamedCheckRun, NewestRun, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
 
 /** A run still in flight reports this rather than null, so it must not be read as a completion time. */
 export const ZERO_DATE = "0001-01-01T00:00:00Z";
 
-const real = (v: unknown): string => (typeof v === "string" && v !== ZERO_DATE ? v : "");
+const real = (v: StampedTimes["completedAt"]) => (v && v !== ZERO_DATE ? v : "");
 
 /**
  * When a run last said anything. `completedAt` if it has finished, else `startedAt`.
@@ -112,7 +112,7 @@ export const SUCCESS = "success";
  * @param runs the check runs of one head
  * @param name the check's name
  */
-export function newestConclusion(runs: CheckRunRead[] | null, name: string): string | null {
+export function newestConclusion(runs: CheckRollup, name: string): string | null {
   const newest = newestRun(runs, name);
   return newest === null ? null : normaliseConclusion(newest.conclusion);
 }
@@ -125,7 +125,7 @@ export function newestConclusion(runs: CheckRunRead[] | null, name: string): str
  * @param runs the check runs of one head
  * @param name the check's name
  */
-export function newestRun(runs: CheckRunRead[] | null, name: string): NewestRun | null {
+export function newestRun(runs: CheckRollup, name: string): NewestRun | null {
   const matching = (runs ?? []).filter((run) => run?.name === name);
   if (matching.length === 0) return null;
   let best = matching[0];
@@ -144,8 +144,9 @@ export function newestRun(runs: CheckRunRead[] | null, name: string): NewestRun 
  * @param conclusion the conclusion as one API or the other spelled it
  * @returns lower-cased, with every spelling of absence collapsed to `null`
  */
-export function normaliseConclusion(conclusion: unknown): string | null {
-  return typeof conclusion === "string" && conclusion !== "" ? conclusion.toLowerCase() : null;
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- REST check runs give null for a run still in flight, and a commit status in a rollup has no conclusion at all
+export function normaliseConclusion(conclusion: string | null | undefined): string | null {
+  return conclusion ? conclusion.toLowerCase() : null;
 }
 
 const ROLL_UP_CHECK = /(^|[\s/])gate$/i;

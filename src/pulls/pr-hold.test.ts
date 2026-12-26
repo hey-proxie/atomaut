@@ -46,7 +46,7 @@ const heldPr = (over: HeldPrOver = {}): HeldPrFixture => ({
 });
 
 const tick = (over: TickOver) =>
-  holderOrdersOf({ prs: over.prs ?? [heldPr()], agents: over.agents, declarations: over.declarations ?? new Map(),
+  holderOrdersOf({ prs: over.prs ?? [heldPr()], agents: over.refused ? null : over.agents ?? listing("idle"), declarations: over.declarations ?? new Map(),
     memory: over.memory ?? {}, now: HELD_AT + over.at * MINUTE });
 
 /**
@@ -57,7 +57,7 @@ const tick = (over: TickOver) =>
  * @param over.declarations what each holder has declared it waits on
  * @param over.prs the pull requests the ticks read
  */
-function ticks(at: number[], over: TicksOver) {
+function ticks(at: number[], over: TicksOver = {}) {
   let memory: MemoryByHold = {};
   return at.map((minute) => {
     const result = tick({ ...over, memory, at: minute });
@@ -67,7 +67,7 @@ function ticks(at: number[], over: TicksOver) {
 }
 
 test("an idle holder is woken ONCE, at 30 minutes, with the pull request and the hold named, and never again by later idle ticks", () => {
-  const run = ticks([0, 10, HOLDER_IDLE_MINUTES, HOLDER_IDLE_MINUTES + 10, HOLDER_IDLE_MINUTES + 20], { agents: listing("idle") });
+  const run = ticks([0, 10, HOLDER_IDLE_MINUTES, HOLDER_IDLE_MINUTES + 10, HOLDER_IDLE_MINUTES + 20]);
   assert.deepEqual(run.map((t) => t.orders.length), [0, 0, 1, 0, 0]);
   const [wake] = run[2].orders;
   assert.equal(wake.session, HOLDER);
@@ -80,12 +80,12 @@ test("an idle holder is woken ONCE, at 30 minutes, with the pull request and the
 });
 
 test("control: the same holder one minute short of 30 is not woken", () => {
-  const [short] = ticks([HOLDER_IDLE_MINUTES - 1], { agents: listing("idle") });
+  const [short] = ticks([HOLDER_IDLE_MINUTES - 1]);
   assert.deepEqual(short.orders, []);
-  const first = tick({ agents: listing("idle"), at: 0 });
-  const second = tick({ agents: listing("idle"), memory: first.memory, at: HOLDER_IDLE_MINUTES - 1 });
+  const first = tick({ at: 0 });
+  const second = tick({ memory: first.memory, at: HOLDER_IDLE_MINUTES - 1 });
   assert.deepEqual(second.orders, [], "the clock started at the first idle tick, and 29 minutes is short");
-  assert.equal(tick({ agents: listing("idle"), memory: first.memory, at: HOLDER_IDLE_MINUTES }).orders.length, 1, "and 30 is not");
+  assert.equal(tick({ memory: first.memory, at: HOLDER_IDLE_MINUTES }).orders.length, 1, "and 30 is not");
 });
 
 test("after the second 30 minutes `orchestrator` is asked to decide, once, and the hold's label is left where it was", () => {
@@ -93,7 +93,7 @@ test("after the second 30 minutes `orchestrator` is asked to decide, once, and t
   const before = JSON.stringify(prs);
   const woken = HOLDER_IDLE_MINUTES;
   const decided = woken + HOLDER_ESCALATE_MINUTES;
-  const run = ticks([0, woken, woken + 15, decided, decided + 10, decided + 60], { agents: listing("idle"), prs });
+  const run = ticks([0, woken, woken + 15, decided, decided + 10, decided + 60], { prs });
   assert.deepEqual(run.map((t) => t.orders.map((o) => o.session)), [[], [HOLDER], [], ["orchestrator"], [], []]);
   const [decision] = run[3].orders;
   assert.equal(decision.cause, HOLD_HOLDER_CAUSE);
@@ -107,14 +107,14 @@ test("after the second 30 minutes `orchestrator` is asked to decide, once, and t
 
 test("the holder that works after its wake is not woken again, and is asked about only if it goes idle for the full window after the wake", () => {
   const woken = HOLDER_IDLE_MINUTES;
-  let memory: MemoryByHold = tick({ agents: listing("idle"), at: 0 }).memory;
-  memory = tick({ agents: listing("idle"), memory, at: woken }).memory;
+  let memory: MemoryByHold = tick({ at: 0 }).memory;
+  memory = tick({ memory, at: woken }).memory;
   const working = tick({ memory, agents: listing("working"), at: woken + 5 });
   assert.deepEqual(working.orders, []);
   assert.notDeepEqual(working.memory, {}, "a woken holder's memory survives its working turn: forgetting it would wake it again");
-  const idleAgain = tick({ agents: listing("idle"), memory: working.memory, at: woken + 10 });
+  const idleAgain = tick({ memory: working.memory, at: woken + 10 });
   assert.deepEqual(idleAgain.orders, [], "idle again 10 minutes after the wake is not a second wake");
-  assert.equal(tick({ agents: listing("idle"), memory: idleAgain.memory, at: woken + HOLDER_ESCALATE_MINUTES }).orders.map((o) => o.session).join(','), "orchestrator");
+  assert.equal(tick({ memory: idleAgain.memory, at: woken + HOLDER_ESCALATE_MINUTES }).orders.map((o) => o.session).join(','), "orchestrator");
 });
 
 test("`orchestrator` holding a hold is never asked to decide its own: `ceo` is", () => {
@@ -134,13 +134,13 @@ test("a working holder is left alone however long it has held, and leaves no mem
 
 test("a holder that declared what it waits on is left alone: `blocked`, and `waiting-ci` / `waiting-review` naming THIS pull request", () => {
   for (const declarations of [declared("blocked"), declared("waiting-ci", { number: 4971 })]) {
-    assert.deepEqual(ticks([0, 45, 120], { agents: listing("idle"), declarations }).flatMap((t) => t.orders), []);
+    assert.deepEqual(ticks([0, 45, 120], { declarations }).flatMap((t) => t.orders), []);
   }
-  assert.deepEqual(ticks([0, 45], { agents: listing("idle"), declarations: declared("waiting-review", { number: 4971 }), prs: [heldPr({ approved: false })] }).flatMap((t) => t.orders), []);
+  assert.deepEqual(ticks([0, 45], { declarations: declared("waiting-review", { number: 4971 }), prs: [heldPr({ approved: false })] }).flatMap((t) => t.orders), []);
 });
 
 test("controls: a `done` declaration, one naming another pull request, and one older than the hold do NOT excuse it", () => {
-  const woken = (declarations: Map<string, HolderDeclaration>, prs = [heldPr()]) => ticks([0, HOLDER_IDLE_MINUTES], { agents: listing("idle"), declarations, prs })[1].orders.length;
+  const woken = (declarations: Map<string, HolderDeclaration>, prs = [heldPr()]) => ticks([0, HOLDER_IDLE_MINUTES], { declarations, prs })[1].orders.length;
   const entry = (declaration: HolderDeclaration) => new Map([[HOLDER, declaration]]);
   assert.equal(woken(entry({ state: "done", at: HELD_AT + MINUTE })), 1, "the work it names is finished; the hold stands");
   assert.equal(woken(entry({ state: "waiting-ci", at: HELD_AT + MINUTE, pr: { number: 12 } })), 1, "another pull request's wait is not this one's");
@@ -175,29 +175,29 @@ test("a listing that is not the whole org, or no listing, is silence and the mem
 });
 
 function assertUnreadableListingIsSilent(agents: HolderAgent[] | null, memory: MemoryByHold): void {
-  const result = tick({ agents, memory, at: 600 });
+  const result = tick({ ...(agents === null ? { refused: true } : { agents }), memory, at: 600 });
   assert.deepEqual(result.orders, []);
   assert.deepEqual(result.memory, memory, "an unreadable org proves nothing about the holder");
 }
 
 test("a released hold, a re-taken hold and a second holder: memory is pruned to the holds that exist, and each hold has its own clocks", () => {
-  const first = tick({ agents: listing("idle"), at: 0 });
+  const first = tick({ at: 0 });
   assert.equal(Object.keys(first.memory).length, 1);
-  assert.deepEqual(tick({ agents: listing("idle"), prs: [{ ...heldPr(), labels: [] }], memory: first.memory, at: 10 }).memory, {}, "released: forgotten");
+  assert.deepEqual(tick({ prs: [{ ...heldPr(), labels: [] }], memory: first.memory, at: 10 }).memory, {}, "released: forgotten");
   const retaken = heldPr({ marked: false });
   assert.notEqual(
     holdHolderKey({ pr: { number: 4971, since: HELD_AT, approved: true }, holder: HOLDER }),
     holdHolderKey({ pr: { number: 4971, since: HELD_AT + MINUTE, approved: true }, holder: HOLDER }),
     "a hold taken again is a new hold",
   );
-  assert.equal(tick({ agents: listing("idle"), prs: [retaken], at: 0 }).orders.length, 0, "an undated hold starts its clock like any other");
+  assert.equal(tick({ prs: [retaken], at: 0 }).orders.length, 0, "an undated hold starts its clock like any other");
   const two = tick({ prs: [heldPr({ holders: [HOLDER, "worker-10"] })], agents: [...listing("idle"), { label: "worker-10", status: "working" }], at: 0 });
   assert.equal(Object.keys(two.memory).length, 1, "only the idle holder of the two accrues idle time");
 });
 
 test("a pull request nobody holds yields nothing, and is the positive control for every emptiness above", () => {
   const unheld = { number: 5, labels: [{ name: "needs:review" }], comments: [], reviewDecision: "APPROVED" };
-  assert.deepEqual(tick({ agents: listing("idle"), prs: [unheld], at: 600 }), { orders: [], memory: {} });
+  assert.deepEqual(tick({ prs: [unheld], at: 600 }), { orders: [], memory: {} });
   assert.equal(holderStep({ holder: HOLDER, pr: { number: 1, since: null, approved: true }, agents: listing("idle"), declaration: undefined }, { memory: { idleSince: 0 }, now: 31 * MINUTE }).step, "wake");
 });
 

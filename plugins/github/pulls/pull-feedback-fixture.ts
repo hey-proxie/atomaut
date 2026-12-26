@@ -21,7 +21,9 @@ export const at = (minute: number) => `2026-10-16T12:${String(minute).padStart(2
 export const ms = (minute: number) => Date.parse(at(minute));
 
 export const pullWith = ({ state = "OPEN", reviews = [] as unknown[], comments = [] as unknown[], threads = [] as unknown[], checks = [] as unknown[], mergeable = "MERGEABLE",
-  mergeStateStatus = "CLEAN", base = "main", files = [] as string[], head = undefined as string | undefined, reviewDecision = undefined as string | null | undefined, body = undefined as string | undefined, autoMergeRequest = undefined as AutoMergeSpec } = {}) => ({
+  mergeStateStatus = "CLEAN", base = "main", files = [] as string[], head = undefined as string | undefined,
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- pull-feedback.test.ts passes null (no review required) and undefined (not said), which reviewDecisionOf tells apart
+  reviewDecision = undefined as string | null | undefined, body = undefined as string | undefined, autoMergeRequest = undefined as AutoMergeSpec } = {}) => ({
   state, headRefOid: head, reviewDecision, body, autoMergeRequest, mergeable, mergeStateStatus, baseRefName: base, files: { nodes: files.map((path) => ({ path })), pageInfo: { hasNextPage: false, endCursor: null } },
   reviews: { nodes: reviews }, comments: { nodes: comments }, reviewThreads: { nodes: threads.map((c) => ({ comments: { nodes: [c] } })) },
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] },

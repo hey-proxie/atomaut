@@ -144,7 +144,7 @@ function supersededOf({ pr, armed }: ArmedPr): PrFinding | undefined {
 }
 
 function isGreen({ pr, armed }: ArmedPr): boolean {
-  return armed && normaliseConclusion(newestConclusion(pr.statusCheckRollup ?? null, "gate")) === SUCCESS;
+  return armed && normaliseConclusion(newestConclusion(pr.statusCheckRollup, "gate")) === SUCCESS;
 }
 
 function neverScheduledOf({ pr, now, runGit }: PrCheckInput): PrFinding | undefined {
@@ -158,7 +158,7 @@ function neverScheduledOf({ pr, now, runGit }: PrCheckInput): PrFinding | undefi
 function conflictingOf({ pr, armed, now, runGit }: ArmedPrCheckInput): ConflictFinding | undefined {
   const ageMs = armed && pr.autoMergeRequest ? now - Date.parse(pr.autoMergeRequest.enabledAt) : 0;
   const { conflict, files } = mergeTreeConflict("origin/main", pr.headRefOid, runGit);
-  const verdict = stalledVerdict({ armed, gateConclusion: newestConclusion(pr.statusCheckRollup ?? null, "gate"), conflict, ageMs });
+  const verdict = stalledVerdict({ armed, gateConclusion: newestConclusion(pr.statusCheckRollup, "gate"), conflict, ageMs });
   return verdict.stalled ? { number: pr.number, reason: verdict.reason, files } : undefined;
 }
 
@@ -234,7 +234,7 @@ function unscheduledVerdict(ageMs: number): StallVerdict {
  */
 export function supersedingGateVerdict({ armed, runs }: GateRunsInput): SupersedingGateVerdict {
   if (!armed) return { code: "NOT_ARMED", reason: "not armed -- not this check's concern" };
-  const newest = newestRun(runs ?? null, "gate");
+  const newest = newestRun(runs, "gate");
   if (!newest) return { code: "NO_GATE", reason: "no gate run on this head" };
   const conclusion = normaliseConclusion(newest.conclusion);
   if (conclusion === null) return { code: "RUNNING", reason: "the newest gate has not concluded -- it may yet succeed" };
