@@ -8,3 +8,6 @@ export type NewsRead = Readonly<{ items: readonly string[] }>;
 
 /** When each item first qualified, by its id. */
 export type Since = Record<string, number>;
+
+/** The items of one working-out, and whether every source was read for it. */
+export type WorkedOut = Readonly<{ items: readonly NewsItem[]; isWhole: boolean }>;

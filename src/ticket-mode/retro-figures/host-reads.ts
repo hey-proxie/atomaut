@@ -10,7 +10,7 @@ import { loadDayCache, saveDayCache } from "./day-cache.ts";
 import { DAY_MS } from "./record.ts";
 import type { DayCache } from "./day-cache.types.ts";
 import type { QueueRemoval, Window } from "./figures.types.ts";
-import type { Act, DaysRead, HostAsk, HostRead, Limit, RawRemoval, Read, Removals } from "./host-reads.types.ts";
+import type { Act, DaysRead, FoundTest, HostAsk, HostRead, Limit, RawRemoval, Read, Removals } from "./host-reads.types.ts";
 
 /** The most days read at once. */
 const AT_ONCE = 8;
@@ -18,7 +18,7 @@ const AT_ONCE = 8;
 const TESTS_MS = 8_000;
 
 /** Tests already read, by merge group, for as long as the process lives. */
-const TESTS = new Map<string, string>();
+const TESTS = new Map<string, FoundTest>();
 
 /**
  * The code host's part of the answer of `ask` for `period`. Days are read from the start of the period before up to now, since a removal of the period can be of a pull request merged after it.
@@ -57,19 +57,19 @@ export function daysOf(from: number, to: number): number[] {
 async function readDays(ask: HostAsk, days: readonly number[]): Promise<DaysRead> {
   const cache = loadDayCache(ask.stateDir);
   const read = new Map<number, Record<string, readonly MergedPull[]>>();
-  await inTurns(days.toReversed(), AT_ONCE, async (day) => { read.set(day, await readDay(ask, cache, day)); });
+  await inTurns(days.toReversed(), async (day) => { read.set(day, await readDay(ask, cache, day)); });
   saveDayCache(ask.stateDir, cache, ask.clock.now());
   const unread = new Map(ask.repositories.map((repository) => [repository, days.filter((day) => read.get(day)?.[repository] === undefined)] as const));
   return { days: read, unread };
 }
 
-/** Do `act` to each of `items`, at most `atOnce` at a time, in order. */
-async function inTurns<T>(items: readonly T[], atOnce: number, act: Act<T>): Promise<void> {
+/** Do `act` to each of `items`, at most {@link AT_ONCE} at a time, in order. */
+async function inTurns<T>(items: readonly T[], act: Act<T>): Promise<void> {
   const rest = items.values();
   const turn = async (): Promise<void> => {
     for (const item of rest) await act(item);
   };
-  await Promise.all(Array.from({ length: atOnce }, turn));
+  await Promise.all(Array.from({ length: AT_ONCE }, turn));
 }
 
 /** Read `day` of the repositories of `ask` that `cache` lacks; what stays unread is absent from the answer. A day ended more than 24 hours ago is kept. */
@@ -127,32 +127,37 @@ function openRemovalOf({ url, removal }: UnqueuedPull): RawRemoval[] {
   return removal === null ? [] : [{ url, at: Date.parse(removal.at), reason: removal.reason, groupCommit: null }];
 }
 
-/** Each of `removals` with its test, read through `ask` for those for failed checks in `period` or the one before, within the time the tests share. */
+/** Each of `removals` with its test, read through `ask` for those for failed checks in `period` or the one before, {@link AT_ONCE} at once, the newest first, within the time the tests share. */
 async function withTests(ask: HostAsk, removals: readonly RawRemoval[], period: Window): Promise<QueueRemoval[]> {
   const limit = { clock: ask.clock, deadline: Math.min(ask.deadline, ask.clock.now() + TESTS_MS) };
   const from = period.since - (period.until - period.since);
-  return Promise.all(removals.map(async (removal): Promise<QueueRemoval> => {
-    const { url, at, reason } = removal;
-    const isWanted = reason === "failed_checks" && at >= from && at < period.until;
-    return { url, at, reason, test: isWanted ? await knownTestOf(ask, removal, limit) : null };
-  }));
+  const wanted = removals.filter(({ reason, at }) => reason === "failed_checks" && at >= from && at < period.until);
+  const tests = new Map<RawRemoval, string | null>();
+  await inTurns(wanted.toSorted((one, two) => two.at - one.at), async (removal) => { tests.set(removal, await knownTestOf(ask, removal, limit)); });
+  return removals.map((removal): QueueRemoval => ({ url: removal.url, at: removal.at, reason: removal.reason, test: tests.get(removal) ?? null }));
 }
 
+/** The test of `removal`, read through `ask` by the `limit`, once: that a merge group failed on no test is kept as well as a name. */
 async function knownTestOf(ask: HostAsk, removal: RawRemoval, limit: Limit): Promise<string | null> {
   const key = `${removal.url} ${removal.groupCommit}`;
-  const test = TESTS.get(key) ?? await byDeadline(() => testOf(ask, removal), limit);
-  if (test !== null) TESTS.set(key, test);
-  return test;
+  const found = TESTS.get(key) ?? await byDeadline(() => testOf(ask, removal), limit);
+  if (found === null) return null;
+  TESTS.set(key, found);
+  return found.name;
 }
 
-/** The test the merge group `groupCommit` of the pull request at `url` failed on, or null when `codeHost` cannot say. */
-async function testOf({ codeHost }: HostAsk, { url, groupCommit }: RawRemoval): Promise<string | null> {
+/** The test the merge group `groupCommit` of the pull request at `url` failed on, its `name` null when it failed on none, or null when `codeHost` could not say. */
+async function testOf({ codeHost }: HostAsk, { url, groupCommit }: RawRemoval): Promise<FoundTest | null> {
   if (groupCommit === null || codeHost.readQueueFailure === undefined || codeHost.readCheckLog === undefined) return null;
   const failure = await codeHost.readQueueFailure(url, groupCommit);
-  const logs = await Promise.all((failure?.jobs ?? []).map((job) => codeHost.readCheckLog!(job.detailsUrl)));
-  const failed = logs.map((text) => (text === null ? null : jobFailureOf(text)));
-  return failed.find((each) => each?.kind === "test")?.text ?? null;
+  if (failure === null) return null;
+  const logs = await Promise.all(failure.jobs.map((job) => codeHost.readCheckLog!(job.detailsUrl)));
+  const test = logs.map(failureIn).find((each) => each?.kind === "test");
+  if (test === undefined && logs.includes(null)) return null;
+  return { name: test?.text ?? null };
 }
+
+const failureIn = (log: string | null) => (log === null ? null : jobFailureOf(log));
 
 /** What the answer says of the days of `read` not had for the repositories of `ask`, the period beginning on `periodDay`. PURE. */
 function unreadNotes(ask: HostAsk, read: DaysRead, periodDay: number): string[] {

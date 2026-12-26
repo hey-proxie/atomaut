@@ -29,3 +29,6 @@ export type Removals = Readonly<{ removals: readonly RawRemoval[]; isOpenRead: b
 
 /** A read of one source of the figures. */
 export type Source<T> = () => T | Promise<T>;
+
+/** What a merge group failed on: the test's name, or null when it failed on no test. */
+export type FoundTest = Readonly<{ name: string | null }>;

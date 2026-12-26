@@ -12,7 +12,8 @@ const SEARCH_MAX = 1000;
 
 const REPOSITORY_NAME = /^[\w.-]+\/[\w.-]+$/;
 
-const QUERY = `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest {
+/** The search answers nothing, with no error, for a repository the account cannot see, so the repository is asked for by name too, which GitHub refuses. */
+const QUERY = `query($q: String!, $owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) { id } search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest {
   number url createdAt mergedAt author { login }
   reviews(first: 20) { nodes { state submittedAt author { login } } }
   approvals: reviews(states: APPROVED, last: 30) { nodes { submittedAt } }
@@ -42,20 +43,27 @@ async function pullsOf(repository: string, window: MergedPullsWindow, gh: AsyncG
 
 async function readPulls(repository: string, window: MergedPullsWindow, gh: AsyncGh): Promise<MergedPull[] | null> {
   try {
-    const nodes = await pagesOf(mergedSearch(repository, window), gh, null);
+    const nodes = await pagesOf(variablesOf(repository, window), gh, null);
     return nodes === null ? null : nodes.map((node) => mergedPullOf(repository, node));
   } catch {
     return null;
   }
 }
 
-/** Every node of the search `query` from the cursor `after`, page by page through `gh`, or null for an answer that is no search or a search GitHub cuts short. */
-async function pagesOf(query: string, gh: AsyncGh, after: string | null): Promise<GraphqlNode[] | null> {
+/** What `repository` and `window` give the query. PURE. */
+function variablesOf(repository: string, window: MergedPullsWindow): string[] {
+  const slash = repository.indexOf("/");
+  return ["-f", `q=${mergedSearch(repository, window)}`, "-f", `owner=${repository.slice(0, slash)}`, "-f", `name=${repository.slice(slash + 1)}`];
+}
+
+/** Every node of the search of `variables` from the cursor `after`, page by page through `gh`, or null for an answer with no repository or no search, or a search GitHub cuts short. */
+async function pagesOf(variables: readonly string[], gh: AsyncGh, after: string | null): Promise<GraphqlNode[] | null> {
   const cursor = after === null ? [] : ["-f", `after=${after}`];
-  const search: GraphqlNode | undefined = JSON.parse(await gh(["api", "graphql", "-f", `query=${QUERY}`, "-f", `q=${query}`, ...cursor]))?.data?.search;
-  if (!Array.isArray(search?.nodes) || search.issueCount > SEARCH_MAX) return null;
+  const data: GraphqlNode | undefined = JSON.parse(await gh(["api", "graphql", "-f", `query=${QUERY}`, ...variables, ...cursor]))?.data;
+  const search: GraphqlNode | undefined = data?.search;
+  if (!data?.repository || !Array.isArray(search?.nodes) || search.issueCount > SEARCH_MAX) return null;
   if (search.pageInfo?.hasNextPage !== true) return search.nodes;
-  const rest = await pagesOf(query, gh, search.pageInfo.endCursor);
+  const rest = await pagesOf(variables, gh, search.pageInfo.endCursor);
   return rest === null ? null : [...search.nodes, ...rest];
 }
 

@@ -7,7 +7,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { NOT_SAID, TEST_NOT_READ } from "./marks.ts";
 import { DAY_MS } from "./record.ts";
 import type { RetroAnswer, Tally, TallySection } from "./figures.types.ts";
-import type { NewsItem, Since } from "./news.types.ts";
+import type { NewsItem, Since, WorkedOut } from "./news.types.ts";
 
 /** The most items shown. */
 const SHOWN = 3;
@@ -39,11 +39,12 @@ export function isNews(tally: Tally): boolean {
 export const newsPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "retro-news.json");
 
 /**
- * The lines to show of `items` at `now`, kept under `stateDirectory`: those that first qualified less than 24 hours ago. An item no longer among them is forgotten, so that it is shown again when it comes back.
+ * The lines to show of the `items` worked out at `now`, `isWhole` when every source was read for them, kept under `stateDirectory`: those that first qualified less than 24 hours ago. An item no longer among them is forgotten, so that it is shown again when it comes back, unless some source was
+ * not read, which is not the same as the item having gone.
  */
-export function shownNews(stateDirectory: string, items: readonly NewsItem[], now: number): string[] {
+export function shownNews(stateDirectory: string, { items, isWhole }: WorkedOut, now: number): string[] {
   const held = loadSince(stateDirectory);
-  const since = Object.fromEntries(items.map(({ id }) => [id, held[id] ?? now]));
+  const since = { ...(isWhole ? {} : held), ...Object.fromEntries(items.map(({ id }) => [id, held[id] ?? now])) };
   attempt(() => saveSince(stateDirectory, since));
   return items.filter(({ id }) => now - since[id] < DAY_MS).toSorted((one, two) => since[two.id] - since[one.id]).slice(0, SHOWN).map(({ words }) => words);
 }

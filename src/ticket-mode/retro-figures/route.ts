@@ -32,9 +32,15 @@ export async function retroRoute(dependencies: RetroRouteDependencies, { method,
   const isAsked = method === "GET" && (path === "/api/retro" || path === "/api/retro/news");
   if (!isAsked || dependencies.stateDir === undefined) return undefined;
   const served = { ...dependencies, stateDir: dependencies.stateDir };
-  if (path === "/api/retro/news") return [200, { items: shownNews(served.stateDir, freshen(served).items, served.now()) } satisfies NewsRead];
+  if (path === "/api/retro/news") return [200, newsRead(served)];
   const period = periodOf(query, served.now());
   return "error" in period ? [400, period] : [200, await retroOf(served, period)];
+}
+
+/** The news of `served`: nothing, and nothing written, before the first working-out is done. */
+function newsRead(served: Served): NewsRead {
+  const { worked } = freshen(served);
+  return { items: worked === null ? [] : shownNews(served.stateDir, worked, served.now()) };
 }
 
 /** The period `query` names at `now`, or why it names none. PURE. */
@@ -59,9 +65,9 @@ export async function retroOf(served: Served, period: Window): Promise<RetroAnsw
 /** Work the news of `served` out in the background when the last time is an hour or more ago. */
 function freshen(served: Served): News {
   const now = served.now();
-  const held = NEWS.get(served.stateDir) ?? { began: -Infinity, items: [] };
+  const held = NEWS.get(served.stateDir) ?? { began: -Infinity, worked: null };
   if (now - held.began < NEWS_EVERY_MS) return held;
-  const next: News = { began: now, items: held.items };
+  const next: News = { began: now, worked: held.worked };
   NEWS.set(served.stateDir, next);
   void workOut(served, next);
   return next;
@@ -70,6 +76,6 @@ function freshen(served: Served): News {
 async function workOut(served: Served, into: News): Promise<void> {
   const now = served.now();
   const done = await attemptAsync(() => retroOf(served, { since: now - DEFAULT_DAYS * DAY_MS, until: now }));
-  if (done.ok) Object.assign(into, { items: newsOf(done.value) });
+  if (done.ok) Object.assign(into, { worked: { items: newsOf(done.value), isWhole: done.value.notes.every((note) => !note.includes("not read")) } });
   else log(`the retro's news could not be worked out: ${messageOf(done.error).split("\n", 1)[0]}`);
 }

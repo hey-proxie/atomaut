@@ -3,12 +3,14 @@
 /** HEY-440: `GET /api/retro` and `GET /api/retro/news`: the reading of the code host, its cache and its deadline, and what `check_in` is told. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergedPull, MergedPullsWindow } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
 import { appendSendBack } from "../paperwork/send-backs.ts";
-import { isNews, shownNews } from "./news.ts";
+import { isNews, newsPath, shownNews } from "./news.ts";
 import { retroRoute } from "./route.ts";
 import type { Answered, RefusedCase } from "./route.test.types.ts";
 import type { NewsItem } from "./news.types.ts";
@@ -119,6 +121,28 @@ test("HEY-440: the period is the last 7 days when none is given", async () => {
   assert.deepEqual([answer.since, answer.until, answer.previousSince], [NOW - 7 * DAY, NOW, NOW - 14 * DAY]);
 });
 
+test("HEY-440: before the first working-out is done, the news is empty and what was kept is left as it is", async () => {
+  const dependencies = dependenciesOf({ readMergedPulls: never } as unknown as CodeHost, { wait: () => never() });
+  mkdirSync(dirname(newsPath(dependencies.stateDir!)), { recursive: true });
+  writeFileSync(newsPath(dependencies.stateDir!), "{\"queue manual\":1}");
+  const [, answer] = await ask(dependencies, {}, "/api/retro/news");
+  assert.deepEqual(answer.items, []);
+  assert.equal(readFileSync(newsPath(dependencies.stateDir!), "utf8"), "{\"queue manual\":1}");
+});
+
+test("HEY-440: a merge group that failed on no test is read once", async () => {
+  let reads = 0;
+  const groupCommit = "no-test-group";
+  const removed = pull("2026-12-25T11:00:00.000Z", { url: `https://github.com/${APP}/pull/9`, removals: [{ at: "2026-12-25T09:00:00Z", reason: "failed_checks", by: null, groupCommit }] });
+  const { codeHost } = hostOf({
+    async readMergedPulls(repositories, window) { return repositories.map((repository) => ({ repository, pulls: window.since.startsWith("2026-12-25") ? [removed] : [] })); },
+    async readCheckLog() { reads += 1; return "##[error]Process completed with exit code 1.\n"; },
+  });
+  await ask(dependenciesOf(codeHost));
+  await ask(dependenciesOf(codeHost));
+  assert.equal(reads, 1);
+});
+
 testEach<RefusedCase>("HEY-440: a period out of reach is refused", [
   { name: "since over 17 days back", query: { since: String(NOW - 18 * DAY) }, says: /since must be/ },
   { name: "since that is no time", query: { since: "x" }, says: /since must be/ },
@@ -172,20 +196,25 @@ testEach("HEY-440: what is news", [
   { name: "a file of many short waits", item: tally(9, 0, { section: "file", hours: 1 }), news: false },
 ], ({ item, news }) => { assert.equal(isNews(item), news); });
 
+const whole = (items: readonly NewsItem[]) => ({ items, isWhole: true });
+
 test("HEY-440: an item is shown for 24 hours from when it first qualified, and again once it has dropped away and come back", () => {
   const stateDirectory = temporaryDirectory("retro-news-");
   const item = { id: "queue manual", section: "queue" as const, words: "manual 3 (was 0)" };
-  assert.deepEqual(shownNews(stateDirectory, [item], NOW), [item.words]);
-  assert.deepEqual(shownNews(stateDirectory, [item], NOW + DAY - 1), [item.words]);
-  assert.deepEqual(shownNews(stateDirectory, [item], NOW + DAY), []);
-  shownNews(stateDirectory, [], NOW + 2 * DAY);
-  assert.deepEqual(shownNews(stateDirectory, [item], NOW + 3 * DAY), [item.words]);
+  assert.deepEqual(shownNews(stateDirectory, whole([item]), NOW), [item.words]);
+  assert.deepEqual(shownNews(stateDirectory, whole([item]), NOW + DAY - 1), [item.words]);
+  assert.deepEqual(shownNews(stateDirectory, whole([item]), NOW + DAY), []);
+  shownNews(stateDirectory, { items: [], isWhole: false }, NOW + 2 * DAY);
+  assert.deepEqual(shownNews(stateDirectory, whole([item]), NOW + 2 * DAY), [], "a source not read forgets nothing");
+  shownNews(stateDirectory, whole([]), NOW + 2 * DAY);
+  assert.deepEqual(shownNews(stateDirectory, whole([item]), NOW + 3 * DAY), [item.words]);
 });
 
 const item = (name: string): NewsItem => ({ id: name, section: "queue", words: name });
 
 test("HEY-440: at most three items are shown, the newest to qualify first", () => {
   const stateDirectory = temporaryDirectory("retro-news-");
-  shownNews(stateDirectory, [item("a")], NOW);
-  assert.deepEqual(shownNews(stateDirectory, ["a", "b", "c", "d"].map(item), NOW + 1), ["b", "c", "d"]);
+  shownNews(stateDirectory, whole([item("a")]), NOW);
+  const four = ["a", "b", "c", "d"].map(item);
+  assert.deepEqual(shownNews(stateDirectory, whole(four), NOW + 1), ["b", "c", "d"]);
 });

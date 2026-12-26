@@ -18,7 +18,7 @@ const NODE = {
   ] },
 };
 
-const page = (nodes: unknown[], more: object = {}) => JSON.stringify({ data: { search: { issueCount: nodes.length, pageInfo: { hasNextPage: false }, nodes, ...more } } });
+const page = (nodes: unknown[], more: object = {}) => JSON.stringify({ data: { repository: { id: "R_1" }, search: { issueCount: nodes.length, pageInfo: { hasNextPage: false }, nodes, ...more } } });
 
 test("HEY-440: the search is of the pull requests merged from since up to, not at, until", () => {
   assert.equal(mergedSearch("a/b", WINDOW), "repo:a/b is:pr is:merged merged:2026-12-25T00:00:00Z..2026-12-25T23:59:59Z");
@@ -43,6 +43,7 @@ test("HEY-440: every page is read", async () => {
 testEach<UnreadCase>("HEY-440: a repository that cannot be read whole is null, never empty", [
   { name: "a refused call", repository: "a/b", answer: async () => { throw new Error("no"); } },
   { name: "no search in the answer", repository: "a/b", answer: async () => "{}" },
+  { name: "a repository the account cannot see, which a search answers as empty", repository: "a/b", answer: async () => JSON.stringify({ data: { repository: null, search: { issueCount: 0, pageInfo: {}, nodes: [] } } }) },
   { name: "more results than a search gives", repository: "a/b", answer: async () => page([NODE], { issueCount: 1001 }) },
   { name: "a name that is no repository", repository: "not a repository", answer: async () => page([]) },
 ], async ({ repository, answer }) => {
