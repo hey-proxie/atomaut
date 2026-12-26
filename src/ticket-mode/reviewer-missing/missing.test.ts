@@ -28,3 +28,7 @@ test("HEY-66: a refused gate is due a look once an hour, and a reviewer the acti
   assert.equal(none.takeLook(0), false);
   assert.equal(none.isNoneLoaded, true);
 });
+
+test("HEY-66: a refusal that ends in a full stop is not given a second one", () => {
+  assert.equal(new MissingReviewer("no primary.").sentence, "reviewer on, but none loaded: no primary. Fix that, then restart the board");
+});

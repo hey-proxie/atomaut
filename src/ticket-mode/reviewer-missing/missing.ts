@@ -27,7 +27,7 @@ export class MissingReviewer {
   /** The one sentence that says why and the step that mends it. */
   get sentence(): string {
     if (this.#refusal === null) return `${LEAD}restart the board`;
-    return this.#isGateLoading ? `${LEAD}its gate loads now, so restart the board` : `${LEAD}${this.#refusal}. Fix that, then restart the board`;
+    return this.#isGateLoading ? `${LEAD}its gate loads now, so restart the board` : `${LEAD}${this.#refusal.replace(/\.$/, "")}. Fix that, then restart the board`;
   }
 
   /** Whether the gate refused and has not been looked at in the last {@link REPEAT_MS} before `now`; true takes that look. */
