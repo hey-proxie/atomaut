@@ -75,7 +75,7 @@ function holdOffUnarmedReason(): string {
  * alone does not distinguish a merged PR from one somebody shut.
  * @param pr the pull request as read from the API
  */
-function isMerged(pr: MergedReadBack | null | undefined): boolean {
+function isMerged(pr: MergedReadBack | null): boolean {
   if (pr?.merged === true) return true;
   return String(pr?.state ?? "").toUpperCase() === "MERGED";
 }

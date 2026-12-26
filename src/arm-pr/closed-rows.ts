@@ -9,7 +9,7 @@ import type { RowReference } from "./closed-rows.types.ts";
  * happen to end in its row number.
  * @param prBody the PR's body, or null or undefined when it was not read
  */
-export function closedRowNumbers(prBody: string | null | undefined): number[] {
+export function closedRowNumbers(prBody: string | null): number[] {
   const declaration = extractClosesDeclaration(prBody);
   return declaration.kind === "closes" ? declaration.numbers : [];
 }
@@ -21,7 +21,7 @@ export function closedRowNumbers(prBody: string | null | undefined): number[] {
  * @param prBody the PR's body, or null or undefined
  * @param prRepository the repository the PR lives in
  */
-export function closedRowReferences(prBody: string | null | undefined, prRepository: string): RowReference[] {
+export function closedRowReferences(prBody: string | null, prRepository: string): RowReference[] {
   const declaration = extractClosesDeclaration(prBody);
   if (declaration.kind !== "closes") return [];
   const named = declaration.references ?? declaration.numbers.map((number) => ({ repo: null, number }));

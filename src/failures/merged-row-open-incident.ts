@@ -37,7 +37,7 @@ const readPr = (pr: NamingPr): ReadPr => ({ pr, keys: deliverableKeys(pr) });
  * @param pr the pull request whose body is read
  */
 function deliverableKeys(pr: NamingPr): Set<string> {
-  const declaration = extractClosesDeclaration(pr.body);
+  const declaration = extractClosesDeclaration(pr.body ?? null);
   const keyed = (references: RowRef[]): string[] => references.map((reference) => keyOf({ repo: reference.repo ?? pr.repo, number: reference.number }));
   if (declaration.kind === "closes") return new Set(keyed(closesReferences(declaration)));
   if (declaration.kind !== "none") return new Set();

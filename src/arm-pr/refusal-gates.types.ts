@@ -20,7 +20,7 @@ export type CrossRepositoryRed = { kind: "cross-repo-red"; why: string; files: s
 export type DisarmAndAnnounceInput = GateTarget & { crossRed: CrossRepositoryRed; };
 
 /** The input of the deliberate-refusal gate: the pull request, its author, the runner, and the verdict reader. */
-export type DeliberateGateInput = GateSeams & { number: string; repo: string; author: string | null | undefined; runner: Run; deliberateVerdict: typeof deliberateRefusalVerdict; };
+export type DeliberateGateInput = GateSeams & { number: string; repo: string; author: string | null; runner: Run; deliberateVerdict: typeof deliberateRefusalVerdict; };
 
 /** The input of every refusal gate run before arming: the pull request, its author and body, and the seams. */
-export type RefusalGatesInput = GateSeams & { number: string; repo: string; author: string | null | undefined; prBody: string | null; run?: Run; deliberate?: typeof deliberateRefusalVerdict; };
+export type RefusalGatesInput = GateSeams & { number: string; repo: string; author: string | null; prBody: string | null; run?: Run; deliberate?: typeof deliberateRefusalVerdict; };

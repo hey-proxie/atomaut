@@ -1,7 +1,7 @@
 // @ts-check
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { tailnetPortsOf } from "./exposure.ts";
-import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, isMissing } from "./tailnet.ts";
+import { tailscaleResultOf, parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, isMissing } from "./tailnet.ts";
 import type { PortState, Self } from "./tailnet.types.ts";
 import type { AnsweringCheckInput, EntryCheckInput, LocalPorts, ServedChecksInput, ServedPort, TailnetInput } from "./checks.types.ts";
 import type { Repair, PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
@@ -60,8 +60,8 @@ export async function tailnetChecks(settings: PluginSettings, dependencies: Plug
   return servedTailnetChecks({ tailnet: { name: self.name, ip: self.ip }, ports, local: localPortsOf(settings), dependencies });
 }
 
-function runTailscale(dependencies: PluginDependencies, commandArguments: string[]) {
-  return dependencies.exec("tailscale", commandArguments, { timeoutMs: TAILSCALE_MS });
+function runTailscale(dependencies: PluginDependencies, commandArguments: string[]): TailscaleResult {
+  return tailscaleResultOf(dependencies.exec("tailscale", commandArguments, { timeoutMs: TAILSCALE_MS }));
 }
 
 /**

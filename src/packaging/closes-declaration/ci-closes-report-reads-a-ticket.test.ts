@@ -49,7 +49,7 @@ test("A11-127: the bodies that named a GitHub row, or none, read exactly as befo
 test("A11-127: a row beside a ticket still passes as the row it is, and a null body is MISSING", () => {
   assert.deepEqual(ciClosesReport("Closes #471\nRefs A11-1\n"), closesDeclarationReport("Closes #471\nRefs A11-1\n"));
   assert.equal(ciClosesReport(null).line, closesDeclarationReport(null).line);
-  assert.equal(ciClosesReport(undefined).ok, false);
+  assert.equal(ciClosesReport(null).ok, false);
 });
 
 function ciVerdictOf(body: string): RecordVerdict {

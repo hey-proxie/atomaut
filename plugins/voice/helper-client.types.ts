@@ -5,7 +5,7 @@ import type { Processes, Sleep } from "./seams.types.ts";
 export type Microphone = "granted" | "denied" | "undetermined";
 
 /** `input` is the name of the input the helper last recorded from (the system's default input), null before its first capture. */
-export type HelperStatus = Readonly<{ version: number; microphone: Microphone; playing: boolean; input?: string | null }>;
+export type HelperStatus = Readonly<{ version: number; microphone: Microphone; playing: boolean; input: string | null }>;
 
 /** What a helper client is given: the app and its socket, the processes that start it, how to sleep, and whether a path exists. */
 export type HelperPorts = Readonly<{

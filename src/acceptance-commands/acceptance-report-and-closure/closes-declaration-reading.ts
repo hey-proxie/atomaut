@@ -37,9 +37,9 @@ const CLOSES_MENTIONED_PATTERN = new RegExp(String.raw`\b${CLOSES_FIELD}\b`, "i"
 
 /**
  * The `closes` report CI runs: a row's declaration, or a ticket's. CI holds no tracker, so it accepts any ticket-shaped name with the tracker's default words. `extractClosesDeclaration` is not changed, since the readers that close GitHub rows must still see a ticket's name as no row.
- * @param body the pull request's body text, or null or undefined when it was not read
+ * @param body the pull request's body text, or null when it was not read
  */
-export function ciClosesReport(body: string | null | undefined): RecordVerdict {
+export function ciClosesReport(body: string | null): RecordVerdict {
   const row = closesDeclarationReport(body);
   if (row.ok && !row.line.startsWith("CLOSES: NONE")) return row;
   const ticket = namedTicketClosesReport(body ?? "", DEFAULT_KEYWORDS);
@@ -48,9 +48,9 @@ export function ciClosesReport(body: string | null | undefined): RecordVerdict {
 
 /**
  * `ok` is false on both MISSING and MALFORMED, since both mean this job cannot tell what the PR closes, and a job that fails on one but not the other invites the vaguer of the two. A row is never inferred from a branch name or a title: a wrong guess closes the wrong issue, and a wrongly closed row is worse than an open one.
- * @param body the pull request's body text, or null or undefined when it was not read
+ * @param body the pull request's body text, or null when it was not read
  */
-export function closesDeclarationReport(body: string | null | undefined): RecordVerdict {
+export function closesDeclarationReport(body: string | null): RecordVerdict {
   const declaration = extractClosesDeclaration(body);
   if (declaration.kind === "missing") return { ok: false, line: "CLOSES: MISSING -- no `Closes #N` or `Closes: none — <reason>` declaration" };
   if (declaration.kind === "malformed") return { ok: false, line: `CLOSES: MALFORMED -- ${declaration.detail}` };
@@ -65,9 +65,9 @@ function closesListReport(declaration: ClosesListDeclaration): RecordVerdict {
 
 /**
  * Pure. Never infers a row from anything but the words the author wrote. A `Closes` that is present but unreadable is malformed, not missing, since a check that cannot tell "wrote something wrong" from "wrote nothing" cannot tell an author who tried from one who never noticed the field.
- * @param body the pull request's body text, or null or undefined when it was not read
+ * @param body the pull request's body text, or null when it was not read
  */
-export function extractClosesDeclaration(body: string | null | undefined): ClosesDeclaration {
+export function extractClosesDeclaration(body: string | null): ClosesDeclaration {
   const text = body ?? "";
   const noneMatch = CLOSES_NONE_PATTERN.exec(text);
   if (noneMatch) return noneDeclarationOf(noneMatch);

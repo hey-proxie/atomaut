@@ -211,7 +211,7 @@ function routeThroughClosedRow({ number, rows, row }: ClosedRouteInput): string 
  * @param given.trackerRepo the tracker's repository
  */
 function whyNotOwnPr({ pr, row, trackerRepo: trackerRepository }: NotOwnPrInput): string {
-  const declaration = extractClosesDeclaration(pr.body);
+  const declaration = extractClosesDeclaration(pr.body ?? null);
   if (declaration.kind === "none") return "it declares `Closes: none`, which closes nothing";
   if (declaration.kind !== "closes") return `its \`Closes\` is ${declaration.kind}`;
   const bare = closesReferences(declaration).some((ref) => ref.repo === null && ref.number === row);

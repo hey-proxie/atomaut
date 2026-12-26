@@ -5,7 +5,7 @@ import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 import { isDeclarationLine, isSectionHeaderLine, type Section } from "../command-classes-and-declarations.ts";
 import type { BlockScan, CommandBlock, ContinuationRequest, HeaderMatch, JoinedCommand, LineEndTest, SectionHeaderPatterns, ShellScan } from "./pr-body-section-reading.types.ts";
 
-export function extractAcceptanceSection(body: string | null | undefined): Section {
+export function extractAcceptanceSection(body: string | null): Section {
   return extractSection(ACCEPTANCE_FIELD, body);
 }
 
@@ -37,7 +37,7 @@ export function extractAcceptanceSection(body: string | null | undefined): Secti
  * @param fieldName the field's name, e.g. `Acceptance`
  * @param body the PR body to read, or `null` when there is none
  */
-export function extractSection(fieldName: string, body: string | null | undefined): Section {
+export function extractSection(fieldName: string, body: string | null): Section {
   const text = body ?? "";
   const lines = text.split(/\r\n|\r|\n/);
   const indices = headerIndices(fieldName, lines);
