@@ -13,6 +13,7 @@ export type UpdateChannel = "release" | "main";
 export type ServiceState = "not-registered" | "stopped" | "running";
 
 /** What a call to `launchctl` or `systemctl` returned. `signal` is the signal that ended the program, when one did and it was not the time limit; a result that exited has none. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- Node's spawnSync gives signal null when no signal ended the program (spawnSync's own type); runGuarded (command-runs.ts:41) and its refusal and timeout returns leave the key out instead, and test fakes give it null the way spawnSync does
 export type RunResult = { status: number | null; stdout: string; stderr: string; signal?: string | null };
 
 /** A call to `launchctl` or `systemctl`, made synchronously. */
