@@ -95,10 +95,10 @@ describe("explain and stuck queue ONE order for the liaison and nobody else (don
 
   test("forme (#3581): the two files agree on the shape: verifyApproval accepts the ref the press wrote, and only that ref", async () => {
     const rig = harness();
-    assert.equal(verifyApproval(rig.lines(), { ref: ASK_REF, words: null }).ok, false, "before the press there is no OK");
+    assert.equal(verifyApproval(rig.lines(), { ref: ASK_REF, words: "" }).ok, false, "before the press there is no OK");
     await rig.hear(press(1, { data: actionData("forme") }));
-    assert.deepEqual(verifyApproval(rig.lines(), { ref: ASK_REF, words: null }), { ok: true });
-    assert.equal(verifyApproval(rig.lines(), { ref: REMINDER_REF, words: null }).ok, false, "a press is the OK for the message it sat under, not for its sibling");
+    assert.deepEqual(verifyApproval(rig.lines(), { ref: ASK_REF, words: "" }), { ok: true });
+    assert.equal(verifyApproval(rig.lines(), { ref: REMINDER_REF, words: "" }).ok, false, "a press is the OK for the message it sat under, not for its sibling");
   });
 
   test("forme (#3581): the same press twice writes one line and says so, across a restart too", async () => {
@@ -131,7 +131,7 @@ describe("explain and stuck queue ONE order for the liaison and nobody else (don
     const unknown = (await rig.hear(press(1, { messageId: 777, data: actionData("forme") })));
     assert.equal(unknown.reason, "unknown-message");
     assert.equal(rig.lines().some((entry) => entry.step === FORME_STEP), false);
-    assert.equal(verifyApproval(rig.lines(), { ref: "777", words: null }).ok, false);
+    assert.equal(verifyApproval(rig.lines(), { ref: "777", words: "" }).ok, false);
     assert.equal(rig.raw().replace(before, "").includes('"step":"forme"'), false);
     const formeAgain = await rig.hear(press(2, { data: actionData("forme") }));
     assert.equal(formeAgain.reason, "queued-for-session");

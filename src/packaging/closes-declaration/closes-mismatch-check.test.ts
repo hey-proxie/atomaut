@@ -325,9 +325,9 @@ test("#2830 DONE-WHEN 2 POSITIVE CONTROL: the same list with the MERGED sibling 
 test("#2830 CLI: the sibling query asks for OPEN and MERGED PRs, newest first by creation", async () => {
   const merged = deadNode(2809);
   const stale = { number: 2805, body: "Closes #2790", closingIssuesReferences: { nodes: [{ number: 2790 }] } };
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- siblingQuery is null, not missing, when the check never asked, and a destructuring default takes only a missing value
   const { status, out, siblingQuery } = await runCheck({ own: [], open: [deadNode(2812), deadNode(2811), merged, stale] });
-  assert.match(siblingQuery ?? "", /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/);
+  assert.ok(siblingQuery, "the sibling query was asked");
+  assert.match(siblingQuery, /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/);
   assert.equal(status, 0);
   assert.match(out, /^CLOSES MISMATCH: WARNING/);
 });

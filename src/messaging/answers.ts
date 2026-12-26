@@ -162,7 +162,7 @@ async function pressAndCarry(dependencies: PressDependencies, { accepted, isButt
   if (!started && press?.kind === "action" && SIDE_ACTIONS.has(press.name)) return sideAction(dependencies, { accepted, request, ref, name, lines, sent }, press.name);
   const option = started ? recordedOption(progress.option) : (isButton ? optionFor(press, current.comments) : null);
   if (!started && isButton && option === null) return reply({ accepted, reason: "option-not-offered", request, text: `${name} does not offer that option any more. Nothing was written.` });
-  const failed = await carryOut(dependencies, { row: parsed, request, ref, done: progress.done, option, text: isButton ? null : accepted.text });
+  const failed = await carryOut(dependencies, { row: parsed, request, ref, done: progress.done, option, text: isButton ? "" : accepted.text });
   return reply(failed === null ? { accepted, reason: "answered", request, text: `Recorded on ${name}: ceo has it.`, clearKeyboard: ref } : { accepted, reason: "write-failed", request, text: `Could not finish writing to ${name} (at ${failed}). Do it again to retry; nothing is written twice.` });
 }
 
@@ -394,7 +394,7 @@ function stepAt(lines: Record<string, any>[], request: string, ref: string): num
  */
 async function walkDone(dependencies: PressDependencies, walks: Walks, press: WalkPress): Promise<Answered> {
   const { accepted, request, ref, walk, row, done } = press;
-  const finish = () => carryOut(dependencies, { row, request, ref, done, option: { id: "done", label: ACTION_LABELS.done }, text: null });
+  const finish = () => carryOut(dependencies, { row, request, ref, done, option: { id: "done", label: ACTION_LABELS.done }, text: "" });
   return walkReply(accepted, request, await walks.done({ request, ref, walk, finish }));
 }
 

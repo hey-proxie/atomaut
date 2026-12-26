@@ -118,9 +118,8 @@ function definitionLines({ mergedRepositories, merged, mergedPrimaryOnly, previo
 }
 
 /** @param repositories @returns {string} why each repository that was not read was not */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused merged read is null, which a default parameter would not replace
-function unreadReasons(repositories: ReturnType<typeof buildReport>["mergedRepositories"]): string {
-  return (repositories ?? []).filter((r) => r.count === null)
+function unreadReasons(repositories: ReturnType<typeof buildReport>["mergedRepositories"] = []): string {
+  return repositories.filter((r) => r.count === null)
     .map((r) => (r.limitHit ? `${r.repo} hit the ${grouped(MERGED_READ_LIMIT)}-PR read limit` : `${r.repo} could not be read`)).join("; ");
 }
 
