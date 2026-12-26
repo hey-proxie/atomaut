@@ -143,6 +143,9 @@ const writeHostsYml = (directory: string, text: string) => {
   writeFileSync(join(directory, "hosts.yml"), text);
 };
 
+/** The bot configs a test gives when it names none. */
+const BOTS = { workers: "user: workers-bot\n", leads: "user: leads-bot\n" };
+
 /**
  * A host whose `~/.config/gh` and two bot configs hold exactly the `hosts.yml` texts given.
  *
@@ -154,7 +157,7 @@ const writeHostsYml = (directory: string, text: string) => {
 const ghHost = (files: GhHostFiles) => {
   const root = temporaryDirectory("host-units-3643-");
   const directories = { person: join(root, "home", ".config", "gh"), workers: join(root, "workers", "gh"), leads: join(root, "leads", "gh") };
-  const texts = { workers: "user: workers-bot\n", leads: "user: leads-bot\n", ...files };
+  const texts = files;
   for (const [name, text] of Object.entries(texts)) {
     if (text === null) continue;
     writeHostsYml(directories[name as keyof typeof directories], text);
@@ -178,8 +181,8 @@ const assertHumanLoginFinding = (user: string) => {
 
 test("#3643: a human login in ~/.config/gh is a finding, however the person is named", () => {
   for (const user of ["DanBeckDev", "somebody-renamed"]) assertHumanLoginFinding(user);
-  assert.equal(humanLoginOnHost(ghHost({ person: "github.com:\n    user: DanBeckDev\n    oauth_token: x\n" })).length, 1);
-  const mixed = ghHost({ person: "github.com:\n    users:\n        workers-bot:\n            oauth_token: x\n        DanBeckDev:\n            oauth_token: y\n    user: workers-bot\n" });
+  assert.equal(humanLoginOnHost(ghHost({ person: "github.com:\n    user: DanBeckDev\n    oauth_token: x\n", ...BOTS })).length, 1);
+  const mixed = ghHost({ person: "github.com:\n    users:\n        workers-bot:\n            oauth_token: x\n        DanBeckDev:\n            oauth_token: y\n    user: workers-bot\n", ...BOTS });
   const [mixedFinding] = humanLoginOnHost(mixed);
   assert.match(mixedFinding.detail, /`DanBeckDev`/);
   assert.doesNotMatch(mixedFinding.detail, /workers-bot|oauth_token/);
@@ -187,22 +190,22 @@ test("#3643: a human login in ~/.config/gh is a finding, however the person is n
 
 test("#3643 CONTROLS: a bot login passes, a missing ~/.config/gh passes, an empty one passes", () => {
   const workersBot = hostsYml("workers-bot");
-  assert.deepEqual(humanLoginOnHost(ghHost({ person: workersBot })), [], "the workers account");
+  assert.deepEqual(humanLoginOnHost(ghHost({ person: workersBot, ...BOTS })), [], "the workers account");
   const leadsBot = hostsYml("leads-bot");
-  assert.deepEqual(humanLoginOnHost(ghHost({ person: leadsBot })), [], "the leads account");
-  assert.deepEqual(humanLoginOnHost(ghHost({ person: null })), [], "no ~/.config/gh is a pass, not an unknown");
-  assert.deepEqual(humanLoginOnHost(ghHost({ person: "" })), [], "a hosts.yml with no login in it");
-  assert.deepEqual(humanLoginOnHost(ghHost({ person: "github.com:\n    users: {}\n" })), []);
+  assert.deepEqual(humanLoginOnHost(ghHost({ person: leadsBot, ...BOTS })), [], "the leads account");
+  assert.deepEqual(humanLoginOnHost(ghHost({ person: null, ...BOTS })), [], "no ~/.config/gh is a pass, not an unknown");
+  assert.deepEqual(humanLoginOnHost(ghHost({ person: "", ...BOTS })), [], "a hosts.yml with no login in it");
+  assert.deepEqual(humanLoginOnHost(ghHost({ person: "github.com:\n    users: {}\n", ...BOTS })), []);
 });
 
 test("#3643: an UNREADABLE ~/.config/gh is a finding that says it does not know, and an unreadable bot config says the bot logins are incomplete", () => {
-  const { host, dirs } = ghHost({ person: null });
+  const { host, dirs } = ghHost({ person: null, ...BOTS });
   mkdirSync(join(dirs.person, "hosts.yml"), { recursive: true });
   const [finding, ...rest] = humanLoginOnHost({ host });
   assert.deepEqual(rest, []);
   assert.equal(finding?.problem, "HOST GH LOGIN UNREADABLE");
   assert.match(finding.detail, /UNKNOWN rather than no/, "it is never read as clean");
-  const noBots = ghHost({ person: hostsYml("DanBeckDev"), workers: null });
+  const noBots = ghHost({ person: hostsYml("DanBeckDev"), workers: null, leads: BOTS.leads });
   const [noBotsFinding] = humanLoginOnHost(noBots);
   assert.equal(noBotsFinding?.problem, HUMAN_LOGIN_ON_HOST);
   assert.match(noBotsFinding.detail, /could not be read, so the bot logins are incomplete/);
@@ -211,7 +214,7 @@ test("#3643: an UNREADABLE ~/.config/gh is a finding that says it does not know,
 test("#3643: `host:check` REFUSES a human login on the host -- the check is wired in", () => {
   const clean = hostWithOneUnit("");
   assert.deepEqual(hostUnitDrift(clean).filter((d) => d.problem === HUMAN_LOGIN_ON_HOST), [], "CONTROL: the pinned fixture reads clean");
-  const { host } = ghHost({ person: hostsYml("DanBeckDev") });
+  const { host } = ghHost({ person: hostsYml("DanBeckDev"), ...BOTS });
   assert.ok(hostUnitDrift({ ...clean, host, readGhHosts: undefined }).some((d) => d.problem === HUMAN_LOGIN_ON_HOST),
     "`host:check` reports it");
 });

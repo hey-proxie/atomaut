@@ -71,7 +71,7 @@ test("#2999 (1) a holder with no PR and a row carrying no field IS a stall, and 
 test("#2999 an idle holder short of N is `watching`, and N itself is the stall (the boundary, both sides)", () => {
   assert.equal(reading({ idleSince: NOW - IDLE_CLAIMANT_MS + 1 }).kind, "watching");
   assert.equal(reading({ idleSince: NOW - IDLE_CLAIMANT_MS }).kind, "stall");
-  assert.equal(reading({ idleSince: null }).kind, "watching", "no memory yet: the first idle tick starts the clock, it does not end it");
+  assert.equal(idleClaimantReading({ session: "worker-9", waitKinds: [], prs: [] }, { now: NOW, agents: listing("idle"), idleSince: null }).kind, "watching", "no memory yet: the first idle tick starts the clock, it does not end it");
   assert.equal(IDLE_CLAIMANT_MINUTES, 30);
 });
 

@@ -100,7 +100,7 @@ async function unansweredSentence(error: unknown, to: Unanswered): Promise<strin
     const next = method === "GET" ? "Try again." : "It may still finish it: read the ticket before you send it again.";
     return `${service.what} is running but did not finish this in ${timeoutMs / MS_PER_SECOND} s. ${next}`;
   }
-  const cause = (error as ErrorWithCause)?.cause?.code ?? (error as Error)?.message ?? String(error);
+  const cause = (error as ErrorWithCause)?.cause?.code ?? (error as { message?: string })?.message ?? String(error);
   return `${service.what} at ${base} is not answering (${cause}): is ${service.command} running?`;
 }
 
@@ -162,4 +162,4 @@ function errorSentenceOf(text: string): string {
 }
 
 /** The sentence an agent is answered with for a call that failed with `error`: the board's own, or why it was not reached. */
-export const failureText = (error: unknown): string => String((error as Error)?.message ?? error);
+export const failureText = (error: unknown): string => String((error as { message?: string })?.message ?? error);

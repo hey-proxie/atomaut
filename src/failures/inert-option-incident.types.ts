@@ -45,4 +45,4 @@ export type InertOptionDependencies = {
 export type AcceptanceRead = { repo: string, path: string, oid: unknown, readFile: unknown };
 
 /** A merged pull request as the test code host fixture lists it. */
-export type MergedFixturePull = { number: number; body?: string; mergedAt: string; mergeCommit?: { oid: string } | null; files?: { path: string }[] };
+export type MergedFixturePull = { number: number; body?: string; mergedAt: string; mergeCommit?: { oid: string }; files?: { path: string }[] };

@@ -148,7 +148,7 @@ function codeHost(prs?: MergedFixturePull[]) {
   substituteCodeHost(host);
   if (prs !== undefined) {
     holdRepository(host.rowsWorld, "a11ign/agent-org", { pulls: prs.map((merged) => ({ number: merged.number, body: merged.body ?? "", headRefName: `agent/p-${merged.number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt: merged.mergedAt,
-      createdAt: merged.mergedAt, comments: [], files: (merged.files ?? []).map((file) => file.path), ...(merged.mergeCommit === null || merged.mergeCommit === undefined ? {} : { mergeCommit: merged.mergeCommit.oid }) })) });
+      createdAt: merged.mergedAt, comments: [], files: (merged.files ?? []).map((file) => file.path), ...(merged.mergeCommit === undefined ? {} : { mergeCommit: merged.mergeCommit.oid }) })) });
   }
   return host;
 }
@@ -181,7 +181,7 @@ test("the default acceptance reader asks for the file at the merge commit, and a
     return path.startsWith(".acceptance/") ? `Acceptance:\n${LINE}\n` : JSON.stringify({ traits: [] });
   };
   const prs = [{ number: 5, mergedAt: ago(200), mergeCommit: { oid: OID }, files: [{ path: ".acceptance/agent~x-1.md" }] },
-    { number: 6, mergedAt: ago(200), mergeCommit: null, files: [{ path: ".acceptance/agent~y-2.md" }] },
+    { number: 6, mergedAt: ago(200), files: [{ path: ".acceptance/agent~y-2.md" }] },
     { number: 7, mergedAt: ago(200), mergeCommit: { oid: "../x" }, files: [{ path: ".acceptance/agent~z-3.md" }] }];
   codeHost(prs);
   const reading = readInertOptions({ now: NOW, declaration, readFile });

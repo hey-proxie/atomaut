@@ -170,7 +170,7 @@ async function assertReadThenClosed(port: number, { tracker, host }: CloseWorld)
   const carried = await tracker.read("A11-9");
   assert.match(carried?.description ?? "", /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over, the work only its branch `scratch\/a11-477-close-check` has over `main` at 2222222: 1 commits \(2222222 chore: scratch\) changing 1 files \(scratch\/a11-477\.md\)\./);
   assert.equal(host.pullAt(URL)?.state, "closed");
-  assert.match(host.closes.closed[0]?.comment ?? "", /^Closed unmerged by atomaut, as decided in A11-9: "Close a11ign\/lab#7: A11-477 close_pr check"\. .* The branch `scratch\/a11-477-close-check` is left in place\.$/);
+  assert.match(host.closes.closed.at(0)?.comment ?? "", /^Closed unmerged by atomaut, as decided in A11-9: "Close a11ign\/lab#7: A11-477 close_pr check"\. .* The branch `scratch\/a11-477-close-check` is left in place\.$/);
   assert.ok(host.calls.every((made) => !/branch|ref/i.test(made)), "no call of the code host touches a branch");
 }
 

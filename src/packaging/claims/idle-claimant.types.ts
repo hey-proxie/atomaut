@@ -2,7 +2,7 @@
 export type AgentRow = { label: string; status: string };
 
 /** The options of a holder's idle reading in the fixtures: its waits, its pull requests, the listing and when it went idle. */
-export type ReadingOptions = { waitKinds?: string[]; prs?: object[]; agents?: unknown; idleSince?: number | null };
+export type ReadingOptions = { waitKinds?: string[]; prs?: object[]; agents?: unknown; idleSince?: number };
 
 /** The idle clock of a holder, in milliseconds. */
 export type IdleClockReading = { idleMs: number };

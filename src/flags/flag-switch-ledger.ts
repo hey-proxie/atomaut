@@ -101,7 +101,7 @@ export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, depende
  * @param seams.now the time of the read, in epoch milliseconds
  */
 export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTINGS, hostPath = hostConfigPath(), read = (path) => readFileSync(path, "utf8"), list = listDirectory, merge = (flag) => mergeOf(flag, { toolRoot }),
-  canary = () => readCanaryState(stateEntryPath(CANARY_STATE_FILE)), openRows = null, listOwed = liveOwedRows, now = Date.now() }: ReadFlagLedgerInput = {}): FlagLedger {
+  canary = () => readCanaryState(stateEntryPath(CANARY_STATE_FILE)), openRows, listOwed = liveOwedRows, now = Date.now() }: ReadFlagLedgerInput): FlagLedger {
   const shipped = discoverFlags({ toolRoot, read, list });
   if (shipped === null) return { unknown: `${join(toolRoot, "src")} could not be listed, so no flag was found` };
   if (shipped.length === 0) return { unknown: `no \`*_FLAG\` constant was found under ${join(toolRoot, "src")}, so none was compared` };

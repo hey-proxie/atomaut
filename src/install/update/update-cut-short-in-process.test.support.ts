@@ -39,7 +39,7 @@ export async function migrateHere(host: OldHost, over: NodeJS.ProcessEnv = {}): 
   const environment = { ...unsetAll(), ...host.environment, TMPDIR: process.env.TMPDIR, ...over };
   const run = () => answeringPrograms(serviceManager(host, killed), () => main(["--from", host.from]));
   const { status, stdout, stderr } = await inProcess(run, environment);
-  return { code: status, signal: killed[0] ?? null, stdout, stderr };
+  return { code: status, signal: killed.at(0) ?? null, stdout, stderr };
 }
 
 const unsetAll = (): NodeJS.ProcessEnv => Object.fromEntries(Object.keys(process.env).map((name) => [name, undefined]));

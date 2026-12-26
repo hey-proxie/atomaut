@@ -12,7 +12,7 @@ export type UnsetFlag = ShippedFlag & {
 };
 
 /** An open row as `readOpenRows` returns it: the title, the body and the labels by name. */
-export type OpenRow = { title: string; body?: string | null; labels?: { name: string; }[]; };
+export type OpenRow = { title: string; body: string | null; labels?: { name: string; }[]; };
 
 /** A flag that is absent from the canary state, merged more than two hours before the read, and named by no open row. */
 export type CanaryAbsentFlag = UnsetFlag;
@@ -59,7 +59,7 @@ export type OwedRowNode = { title: string; body: string | null; labels: { nodes:
 /** The inputs of {@link readFlagLedger}: where the tool and the declarations stand, and how they are read. */
 export type ReadFlagLedgerInput = {
   toolRoot?: string; projectRoot?: string; hostPath?: string; read?: FileReader; list?: DirectoryLister; merge?: FlagMerge;
-  canary?: () => CanaryState | UnreadRefusal; openRows?: readonly OpenRow[] | null; listOwed?: OwedRowsReader; now?: number;
+  canary?: () => CanaryState | UnreadRefusal; openRows: readonly OpenRow[] | null; listOwed?: OwedRowsReader; now?: number;
 };
 
 /** A function that reads the flag ledger when called. */

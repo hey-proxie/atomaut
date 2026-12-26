@@ -180,6 +180,6 @@ const isLoadOwn = (pressure: PressureRead | undefined): boolean => pressure !== 
 export function loadLine(host: HostRead, now: number): string {
   const { load, cores, pressure, reviewLimits } = host;
   const limits = reviewLimits === undefined ? "" : `\n${limitsSaid(reviewLimits, now).line}`;
-  const minute = load[0] ?? 0;
+  const minute = load.at(0) ?? 0;
   return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${isLoadOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}${limits}`;
 }

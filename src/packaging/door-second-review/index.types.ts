@@ -5,7 +5,7 @@ export interface Review { when: string; state: string; commit: string; body: str
 export interface DiffSpec { hunkStart: number; index: string; added: string[] }
 
 /** The fields a fixture review is written from; `body` defaults to the verdict line naming `commit`. */
-export interface ReviewFields { commit: string; state: string; when: string; body?: string | null }
+export interface ReviewFields { commit: string; state: string; when: string; body?: string }
 
 /**
  * `kept` is the copy of the verdict file the door leaves beside it when it refuses, or null when it left none.

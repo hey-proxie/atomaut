@@ -75,7 +75,7 @@ function nodeOptions(words: readonly string[]): readonly string[] {
   const options: string[] = [];
   for (let at = 0; words[at]?.startsWith("-") === true && words[at] !== "--"; at++) {
     const option = words[at]!;
-    options.push(NODE_VALUED.has(option) ? `${option}=${words[++at] ?? ""}` : option);
+    options.push(NODE_VALUED.has(option) ? `${option}=${words.at(++at) ?? ""}` : option);
   }
   return options;
 }
@@ -98,7 +98,8 @@ const KNOWN_COMMANDS: readonly KnownCommand[] = [pythonUnittest, nodeTest, pnpmI
 
 /** The words that name the command of `argv`, read through what stands in front of it, when it is known to run one process at a time; else null. PURE. */
 export function oneProcessCommand(argv: readonly string[]): string | null {
-  const [path, ...words] = argv;
+  const path = argv.at(0);
+  const words = argv.slice(1);
   if (path === undefined) return null;
   const program = basename(path);
   const inner = wrapped(program, words);

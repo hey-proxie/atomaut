@@ -136,7 +136,7 @@ function annotationsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "annotat
     annotationsOfCheckRun: ({ repo: repository, checkRunId }) => {
       world.calls.push(`annotationsOfCheckRun ${repository} ${checkRunId}`);
       const annotations = answer(queue.annotations.get(String(checkRunId)) ?? []);
-      return annotations === null ? null : [...annotations];
+      return [...annotations];
     },
   };
 }
@@ -193,7 +193,7 @@ function checkoutRunsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "checko
   return {
     checkoutWorkflowRunsOf: ({ workflow }) => {
       const runs = answer(queue.checkoutRuns.get(workflow) ?? []);
-      return runs === null ? null : [...runs];
+      return [...runs];
     },
   };
 }

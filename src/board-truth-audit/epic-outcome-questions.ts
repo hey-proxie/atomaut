@@ -26,7 +26,7 @@ export function epicsDone(facts: BoardFacts): Finding[] {
  * @param facts.waitFacts the wait facts, or `null` when they were not read
  */
 function isEpicHeldByWait(row: BoardRow, { now, waitFacts }: BoardFacts): boolean {
-  const notBefore = notBeforeDate(row.body);
+  const notBefore = notBeforeDate(row.body ?? null);
   if (notBefore !== null && Date.parse(notBeforeIso(notBefore)) > now) return true;
   const waits = declaredWaitsOf(waitItemOf({ ...row, labels: labelsOf(row) }, "row")).waits;
   return waitFacts !== null && waits.some((w) => conditionHolds(w, waitFacts) === false);
