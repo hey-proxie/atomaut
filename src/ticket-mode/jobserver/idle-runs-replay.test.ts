@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the host is made up in memory from recorded numbers
 /**
  * HEY-446: the recorded figures, and the guard cases, replayed on the desk.
  *

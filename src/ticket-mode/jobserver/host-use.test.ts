@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the host, the board and the clock are stand-ins
 /** HEY-446: `scripts/host-use.ts` prints what a host's leases and live runs hold beside what it uses */
 import assert from "node:assert/strict";
 import { test } from "node:test";

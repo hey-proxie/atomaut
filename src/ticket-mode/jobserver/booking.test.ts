@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the desk is in memory
 /** HEY-446: a lease is booked at its measured peak, and allowed what it named */
 import assert from "node:assert/strict";
 import { test } from "node:test";
