@@ -6,7 +6,7 @@ import type { PlanKept, RequeueWhy, EventBody } from "./run-log.types.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PullRequest, ProposedEdit } from "./queue-entries-and-outcomes/run-outcome.types.ts";
 import type { Phase, Entry, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes/queue-record.types.ts";

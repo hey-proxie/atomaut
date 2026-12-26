@@ -10,7 +10,7 @@ import type { RunEvent } from "./run-log.types.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { finish, recordPullStates } from "./queue-transitions.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ApprovedRound, DroppedRoundCause, MergedPulls, PullStatesAt, RoundEvent, RoundSettle, RoundSettled, Settlement } from "./queue-round-pulls.types.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
 

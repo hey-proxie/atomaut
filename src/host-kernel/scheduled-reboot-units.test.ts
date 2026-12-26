@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { homeHostConfig } from "../host/host-config.ts";
 import { unitDrift, unitState } from "../host-units/host-drift-findings-and-notes.ts";
 import { shippedUnitText, shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import { REBOOT_SERVICE, scratchDirectory } from "./fake-host.test.support.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 

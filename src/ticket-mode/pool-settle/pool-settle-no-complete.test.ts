@@ -14,7 +14,7 @@ import { WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CapturedAct } from "./pool-settled-drop.types.ts";
 import type { NoCompleteOptions } from "./pool-settle-no-complete.types.ts";
 import type { Restore } from "./pool-settled-drop.types.ts";

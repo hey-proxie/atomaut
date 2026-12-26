@@ -12,7 +12,7 @@ import { routeEngineer, windowReadings, type RouteRow } from "./engineer-route.t
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, routeOutcomeOf, rowLockPath, type RouteOutcome } from "./route-outcome.ts";
 import type { LoggedLine, RivalOptions, RouteOutcomeFacts } from "./route-outcome.types.ts";
-import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";
+import { EFFORT_UNKNOWN, summarise } from "../trace/reports/haiku-tier-report.ts";
 
 const BODY = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
 const rowOf = (number: number): RouteRow => ({ number, title: "Rename a helper", labels: ["ready"], body: BODY });

@@ -10,7 +10,7 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { fileWith, trackerWriteRoute } from "./tracker-write-route.ts";
 import type { AddedBody, ErrorBody, KeyBody, TeamBody, TrackerOver } from "./tracker-write-route.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
 const HEADING = "## Decisions (the chairman, 2026-12-04)";

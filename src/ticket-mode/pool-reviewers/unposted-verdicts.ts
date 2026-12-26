@@ -12,7 +12,7 @@ import { fileWrittenSince, unpostedRereviewOf } from "./pool-rereview-unposted.t
 import { reviewVerdict as verdictOfText } from "../../review/review-verdict.ts";
 import type { ReviewBlock, ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts";
 import { rememberReviewers, decisionsChangeSince, startAgain, briefOf, startOnLookingAgain } from "./reviewer-start-attempts.ts";
 import { forgetAttempts, isAnswered, keptAskSince, sessionAnswersSince, sayOnce, personAnsweredSince, editedSince, repliesToQuote, startRereview, startBriefedRereview, bodyChangeSince } from "./rereview-starts.ts";

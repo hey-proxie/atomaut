@@ -1,5 +1,5 @@
 import type { OutcomeReview, OutcomeRound } from "../../../src/ticket-mode/outcomes/index.types.ts";
-import type { PriceRow } from "../../../src/trace/prices.ts";
+import type { PriceRow } from "../../../src/trace/pricing/prices.ts";
 import type { Fetch } from "../../src/api/request.types.ts";
 import type { Failure, Stand } from "../fixtures.types.ts";
 

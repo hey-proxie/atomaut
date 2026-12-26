@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";

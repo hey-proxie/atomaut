@@ -6,7 +6,7 @@ import { outcomeRecordOf } from "./outcome-record.ts";
 import type { OutcomeRound, OutcomeRun, OutcomeSubject } from "./index.types.ts";
 import { batchShare, inputOutputOf, roundTokens } from "./round-tokens.ts";
 import type { TranscriptRead } from "./index.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { RoundEnd, RoundEndInput, RoundEndOf, RunOfInput } from "./round-end.types.ts";
 
 /**

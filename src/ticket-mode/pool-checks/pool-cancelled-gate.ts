@@ -1,6 +1,6 @@
 // @ts-check
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { reviewAtHead } from "../pool-settle/pool-settle.ts";
 import { overrunAt, doesHoldCancelledRuns } from "../overrun/overrun-step.ts";
 import { log, update } from "../pool/pool-state.ts";

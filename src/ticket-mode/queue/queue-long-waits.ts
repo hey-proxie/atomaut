@@ -1,7 +1,7 @@
 // @ts-check
 import { waitTarget } from "../board-view/long-waits.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /**
  * The queue with each queued run's `waitSince` as of `now`: a run that waits on a ticket keeps the time it began to wait on that one, a run that now waits on another ticket begins again, and a run that waits on

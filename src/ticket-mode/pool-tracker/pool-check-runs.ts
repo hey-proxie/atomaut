@@ -3,7 +3,7 @@ import { isToBeAdopted } from "../after-merge/adopted.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated } from "../after-merge/checks.ts";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { applyMigration, giveToAgent, isCheckRun, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
 import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";

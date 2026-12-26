@@ -208,7 +208,7 @@
     "src/ticket-mode/wait-on/wait-read.test.ts": 6,
     "src/ticket-mode/worktree-ready/install.test.ts": 46,
     "src/trace/aggregate/merge-paths.test.ts": 13,
-    "src/trace/clock-feed.test.ts": 1,
+    "src/trace/ingest/clock-feed.test.ts": 1,
     "src/work-gate/claim-stalled/clean-tree.test.ts": 47,
     "src/work-gate/claim-stalled/pane-restart.test.ts": 26,
     "src/work-tick-cost/spawn-census.test.ts": 11,

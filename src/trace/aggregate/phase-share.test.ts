@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregate, DEFINITIONS, dearestPhase, phaseShares, renderAggregate } from "../aggregate.ts";
-import { waterfall } from "../waterfall.ts";
+import { waterfall } from "../waterfall/waterfall.ts";
 import { ROW_REPO, WEEK_B, NOW, HELD_FROM, assertNear, turn, github, pull, weekOf, present } from "./aggregate-fixture.ts";
 import type { DearestRow, DollarShareOf, NamedPhase, PhasedTimeline, WallShareOf } from "./phase-share.types.ts";
 

@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import type { AddScopeNamesInput, ApplyNamedViewInput, FileRead, NamedNumbers, NamedPullRequestsInput, NarrowedPrList, PrEntry, PrListNarrowing, PrListRead, PrView, PrListRequest, PrListWrite, ScopeOutcome, ScopeOutcomeInput, UnreadableFile, ViewedPullRequest, ViewNamedInput, WholeVerdict } from "./pr-list-memory.types.ts";
 export type { PrEntry, PrListRead } from "./pr-list-memory.types.ts";
 

@@ -1,6 +1,6 @@
 /** Prints the aggregate report as the text the trace command shows: the definitions, each week's figures, the week-over-week comparison, each move, and the open and outside rows. */
 import { DEFINITIONS } from "./definitions.ts";
-import { COMPACTION_SUMMARY_ESTIMATE_USD } from "./repeat-classes.ts";
+import { COMPACTION_SUMMARY_ESTIMATE_USD } from "./repeats/repeat-classes.ts";
 import { compareWeeks, type aggregate, type unmerged } from "./report.ts";
 import type { dearestPhase } from "./phases.ts";
 import type { WakeDifference } from "./wake-counts.types.ts";

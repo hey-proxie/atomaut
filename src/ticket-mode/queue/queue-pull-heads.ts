@@ -4,7 +4,7 @@ import { isStaleBlockNote } from "../board-view/stale-block.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";
 import { settleStandoff } from "./queue-standoff.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { NoteWrite, OutcomeHeadsMove, PullHeadsAt, NoteAt, HandedBackNoteAt, VerdictEvent } from "./queue-pull-heads.types.ts";
 
 /**

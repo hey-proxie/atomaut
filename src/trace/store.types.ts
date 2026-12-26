@@ -1,4 +1,4 @@
-import type { Carry } from "./ingest-state.types.ts";
+import type { Carry } from "./ingest/ingest-state.types.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { MessageGroup, Owner } from "./store/turn-reading.types.ts";
