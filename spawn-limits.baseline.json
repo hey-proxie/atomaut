@@ -6,7 +6,6 @@
     "src/ticket-mode/request-threads/request-thread-load.test.ts"
   ],
   "files": {
-    "src/install/install-sh-command.test.ts": 141,
     "src/install/install-sh-ui-build.test.ts": 496,
     "src/install/install-sh.test.ts": 770,
     "src/install/update/update-from-own-unit.test.ts": 92,
