@@ -31,7 +31,7 @@ function contextOver(answer: HerdrAnswer) {
 test("A11-282: a prompt to a run with a pane is asked of herdr through the async seam, in the board's session, and answers null", async () => {
   const { ctx, sync, asked } = contextOver(async () => "{}");
   assert.equal(await sendToAgentAsync(ctx, { name: "t-nbf-1", pane: "w7:p1" }, "carry on"), null);
-  assert.deepEqual(asked, [["--session", "tickets", "agent", "prompt", "w7:p1", "carry on"]]);
+  assert.deepEqual(asked, [["--session", "tickets", "agent", "read", "w7:p1", "--source", "visible"], ["--session", "tickets", "agent", "prompt", "w7:p1", "carry on"]], "the screen is read for a permission prompt first (HEY-427)");
   assert.deepEqual(sync, [], "nothing is asked of the synchronous call that holds the board thread");
 });
 

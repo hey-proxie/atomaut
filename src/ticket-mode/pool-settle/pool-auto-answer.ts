@@ -3,10 +3,10 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
-import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
+import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
 import { log, messageOf as errorOf, runPlace, isSameRun, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAutoAnswer } from "../queue/queue-answer.ts";
@@ -83,9 +83,8 @@ async function sendAndRecord(held: HeldRun, question: string, decided: Answered)
  * @param decided the answer to send
  */
 async function sendAnswer(held: HeldRun, question: string, decided: Answered): Promise<string | null> {
-  const { herdrCall, settings } = held.context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(held.context, held.place), messageOf(question, decided.answered)], HERDR_CALL_MS);
+    await promptUnlessAsked(held.context, held.place, { text: messageOf(question, decided.answered) });
     return null;
   } catch (error) {
     return herdrRefusal(error);

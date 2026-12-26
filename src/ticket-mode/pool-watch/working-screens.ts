@@ -5,7 +5,7 @@
  *
  * WHICH PANES ARE READ. A pane first seen working is due {@link SCREEN_DUE_MS} later, and so is one last read that long ago. A pass reads the due ones, longest unread first, at most half of the working panes rounded up
  * ({@link readLimit}: 3 of 5). Beside that limit, on every pass and quick look, is read a pane whose last read showed a prompt, a run that waits for a person and a run with a decline its agent was not told of. So with
- * the 30 s pass a prompt is found within 90 s, and each of those three costs one read a pass more.
+ * the 30 s pass a prompt is found within 90 s. A run listed as blocked is then read again by the watches that read a blocked pane.
  *
  * WHAT IS REMEMBERED is kept in memory for each pool, and dropped for a run that is no longer listed as working, or whose workspace changed.
  */
@@ -65,7 +65,8 @@ function forgetAllBut(panes: ScreenPanes, working: readonly WorkingRun[]): void 
 }
 
 /**
- * What is remembered of the pane of `run`, started now when it is new or its workspace changed.
+ * What is remembered of the pane of `run`, started now when it is new or its workspace changed. A run already waiting for a person is taken to show a prompt until a read says otherwise, so a failed first read after a
+ * restart neither flips it back nor lets a message be typed to it.
  * @param context the pool, whose clock dates a new pane
  * @param panes what the pool remembers
  * @param run the working run
@@ -73,7 +74,7 @@ function forgetAllBut(panes: ScreenPanes, working: readonly WorkingRun[]): void 
 function lookAt(context: PoolContext, panes: ScreenPanes, run: WorkingRun): WorkingLook {
   const workspace = run.entry.workspace ?? "";
   const held = panes.get(run.name);
-  const pane = held?.workspace === workspace ? held : { workspace, readAt: context.now(), shown: false };
+  const pane = held?.workspace === workspace ? held : { workspace, readAt: context.now(), shown: run.entry.waiting === true };
   panes.set(run.name, pane);
   return { ...run, pane };
 }

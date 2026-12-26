@@ -7,6 +7,8 @@ import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import { MAX_SAFETY_DECLINES } from "../pool-resume/pool-decline.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
+import { runPlace } from "../pool/pool-state.ts";
+import { sendToAgentAsync } from "../pool-resume/agent-pane.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { quickWatch } from "./quick-look.ts";
 import { watch } from "./running-watch.ts";
@@ -111,4 +113,23 @@ test("HEY-427: with 5 working panes a pass makes at most 3 screen reads, every p
     const panes = new Set(counted.filter(({ at }) => at > from && at <= from + 90_000).map(({ pane }) => pane));
     assert.equal(panes.size, 5, `panes read in the 90 s from ${from}`);
   }
+});
+
+test("HEY-427: a run on Needs you stays so when the first read after a restart fails", async () => {
+  const made = await shown(PROMPT);
+  while (made.run().waiting !== true && made.clock.at - made.since < 300_000) await made.pass();
+  made.herdr.reading.refusal = "herdr is busy";
+  await watch(newPoolContext(made.store, made.deps({})));
+  assert.deepEqual([made.run().waiting, made.prompts().length], [true, 0]);
+});
+
+test("HEY-427: a message of the board's is not typed to a working pane that shows a prompt, whether or not a pass has read it", async () => {
+  const made = await working();
+  made.herdr.screens.set(PANE, PROMPT);
+  const place = runPlace(made.context, made.run());
+  assert.equal(await sendToAgentAsync(made.context, place, "your wait ended"), "agent_blocked: its pane shows a permission prompt");
+  assert.deepEqual(made.prompts(), []);
+  made.herdr.screens.set(PANE, OUTPUT);
+  assert.equal(await sendToAgentAsync(made.context, place, "your wait ended"), null);
+  assert.equal(made.prompts().length, 1);
 });

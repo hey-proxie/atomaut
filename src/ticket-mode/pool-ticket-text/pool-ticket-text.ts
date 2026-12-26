@@ -19,8 +19,8 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { markTicketChanged, recordBlockerDeclared, recordLearned, recordFindingsUnread, recordTicketChange, replan } from "../queue/queue-ticket-text.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
-import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
@@ -383,11 +383,10 @@ async function tellLiveRun(context: PoolContext, entry: Entry, read: TicketRead)
 }
 
 async function promptChange({ context, entry, before, read }: PromptChange): Promise<void> {
-  const { herdrCall, settings } = context;
   const place = runPlace(context, entry);
   const path = join(place.dir, `ticket-changed-${(entry.ticketChanges?.length ?? 0) + 1}.md`);
   writeFileSync(path, changeFile(before, read, recordsNow(context, entry)));
-  await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), changeMessage(path)], HERDR_CALL_MS, { resent: true });
+  await promptUnlessAsked(context, place, { text: changeMessage(path), resent: true });
   update(context, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(context, before.description, read.description), read }));
 }
 
