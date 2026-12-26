@@ -25,7 +25,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow, type FakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CapturedWork } from "./row-file-roadmap.types.ts";
 import type { BoardSnapshot, Captured, FakeGitHubOptions, FakeRowOptions, ItemAdd, LabelEdit, RedirectedStreams, RepositoryOnly, RepositoryScope } from "./row-file-board.types.ts";
 

@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PaperworkRead } from "./read.types.ts";
 import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
 import type { ErrorStderr } from "./command-read.types.ts";

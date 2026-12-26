@@ -14,7 +14,7 @@ import { hostUnitsInstall, unclassifiedEntries } from "../host-units.ts";
 import { orphanedUnits } from "../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, parseHostConfig, renderTemplate, stateEntryPath, templateValues } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 
 const TEMPLATE = "event-receiver.service.in";
 const UNIT = "a11ign-event-receiver.service";

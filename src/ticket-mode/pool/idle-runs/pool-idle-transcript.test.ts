@@ -13,7 +13,7 @@ import { RESUME_PROMPT } from "../../pool-resume/resume-prompt.ts";
 import { BACKGROUND_WAIT_MS } from "../../board-view/wait-deadline.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { replace } from "../../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "../../background-work/background-transcript-fixture.ts";
 import type { IdleOnNoteOptions, LiveRunsMade } from "./pool-idle-transcript.types.ts";
 

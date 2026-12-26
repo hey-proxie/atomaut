@@ -19,7 +19,7 @@ import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../../round-limits/cycl
 import { PLANNER } from "../standoff/pool-standoff-fixture.ts";
 import { retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { unpark } from "../../queue/queue-transitions.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 
 const WAITER = "NBF-1";
 const BLOCKER = "NBF-2";

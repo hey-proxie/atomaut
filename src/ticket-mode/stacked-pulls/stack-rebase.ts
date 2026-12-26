@@ -10,7 +10,7 @@ import type { TicketSettings } from "../settings/index.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { AfterMergeOptions, Conflict, MergedInInput, MergeBaseInput, MergeResult, PushedResultRequest, PushOrRefusalRequest, RefUpdate, StackBaseFile } from "./stack-rebase.types.ts";
 
 /** The file `ticket:worktree --from` writes beside a ticket's files: the repository, branch and commit its worktree was made from. */
