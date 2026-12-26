@@ -72,6 +72,7 @@ test("HEY-426: an allowance prompt herdr refused is an error once the hold is dr
   store.set(replace(store.get(), KEY, (held) => ({ ...held, allowance: { text: "limit", until: -1e9, since: 0 } })));
   const pass = (seen: string) => levelsOf(() => pauseRunForHold(context, { entry: entry(KEY), name: runPlace(context, entry(KEY)).name } as never, seen));
   assert.deepEqual(await pass("idle"), ["info"]);
+  assert.equal(entry(KEY).allowance?.untold, true, "kept on the run, so a restarted board still says it");
   const dropped = await pass("blocked");
   assert.equal(dropped.filter((level) => level === "error").length, 1);
   assert.equal(entry(KEY).allowance, undefined);
