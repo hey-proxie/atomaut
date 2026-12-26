@@ -242,7 +242,6 @@ export function supersedingGateVerdict({ armed, runs }: GateRunsInput): Supersed
   return failedGateVerdict({ runs, newest, conclusion });
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- runs may be null, and a destructuring default only replaces undefined
 function failedGateVerdict({ runs, newest, conclusion }: FailedGateInput): FailedGateVerdict {
   const succeeded = (runs ?? []).find((run) => run !== newest && run?.name === "gate"
     && normaliseConclusion(run.conclusion) === SUCCESS);

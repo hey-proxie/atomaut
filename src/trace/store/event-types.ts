@@ -18,7 +18,9 @@ export type TraceEvent = {
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold actor as null and as an absent key, so both forms stay in the type
   actor?: string | null; seq?: number; claimant?: string; name?: string;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold state as null and as an absent key, so both forms stay in the type
-  state?: string | null; status?: string; headSha?: string; mergeSha?: string; startedAt?: number;
+  state?: string | null; status?: string;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold headSha as null, for a review whose commit GitHub no longer has, and as an absent key
+  headSha?: string | null; mergeSha?: string; startedAt?: number;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold completedAt as null and as an absent key, so both forms stay in the type
   completedAt?: number | null; how?: "delivered" | "gone"; outcome?: "merged" | "unmerged" | WakeOutcome | null; runId?: string | null; repoWrite?: boolean; ghCommands?: number; account?: string; resource?: string; cost?: number | null; exit?: number; command?: string; workspace?: string;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold keyedBy as null and as an absent key, so both forms stay in the type

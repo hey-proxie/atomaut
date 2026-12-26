@@ -178,7 +178,6 @@ function pullWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "disableA
 function pullArgumentOperations(): Pick<CodeHostRows, "outsideArmListArgs" | "conditionalGetArgs" | "pullViewArgs"> {
   return {
     outsideArmListArgs: (repository, limit) => ["fake-open-pulls", repository, String(limit)],
-    // eslint-disable-next-line unicorn/prefer-default-parameters -- the etag is typed null for "none sent", and a default would not replace that null
     conditionalGetArgs: (path, etag) => ["fake-get", path, etag ?? ""],
     pullViewArgs: (number, fields) => ["fake-pull-view", String(number), fields],
   };

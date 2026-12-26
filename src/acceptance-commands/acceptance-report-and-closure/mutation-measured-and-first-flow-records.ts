@@ -72,7 +72,6 @@ const UNPROMPTED_COMMAND = /^\s*(?:pnpm|npx|npm|node|git|gh|grep|rg|sed|awk|cat|
  * A number in a PR body is read only under a declared `## Measured` section, since a machine cannot find "the numbers" in prose, and a scan that guessed would refuse honest bodies and miss dishonest ones. The absence of the section is not a refusal, since it is the reviewer's cue that the body claims no measurement. It removes the defect of a figure with no run beside it, and certifies no more: it cannot tell a pasted run from an invented pair.
  * @param body the pull request's body text, or null or undefined when it was not read
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function measuredSectionReport(body: string | null | undefined): RecordVerdict {
   const sections = measuredSections(body ?? "");
   if (sections.length === 0) return { ok: true, line: "MEASURED: NOT DECLARED -- the body claims no measurement" };
@@ -155,7 +154,6 @@ const NEEDS_A_PERSON_LINE = /^Needs a person to merge:[ \t]*\S/m;
  * @param given.body the pull request's body text, or null or undefined when it was not read
  * @param given.diff the files the diff changes, or why it could not be read
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and the destructured default would leave it as null rather than reading it as ""
 export function firstMergeFlowReport({ body, diff }: RecordInput): RecordVerdict {
   if (!diff.ok) return { ok: true, line: `FIRST-FLOW: UNCHECKED -- could not read the diff (${diff.why}); a pull request that adds ${FIRST_FLOW_FILES.join(" or ")} owes a \`Needs a person to merge:\` line` };
   if (diff.added === undefined) return { ok: true, line: "FIRST-FLOW: UNCHECKED -- the diff does not say which files it adds" };

@@ -37,7 +37,6 @@ export function extractAcceptanceSection(body: string | null | undefined): Secti
  * @param fieldName the field's name, e.g. `Acceptance`
  * @param body the PR body to read, or `null` when there is none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function extractSection(fieldName: string, body: string | null | undefined): Section {
   const text = body ?? "";
   const lines = text.split(/\r\n|\r|\n/);

@@ -30,7 +30,6 @@ export function isRowsByLabelRead(arguments_: readonly string[]): boolean {
   return arguments_[0] === "api" && arguments_[1] === "graphql" && arguments_.some((argument) => argument.startsWith("query=") && argument.includes("labels:[$label]"));
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a thrown null must still read as no details, which a default parameter would not give
 const textOf = (error: unknown): string => {
   const { message = "", stderr = "", stdout = "" } = (error ?? {}) as RunFailureDetails;
   return `${message}\n${String(stderr)}\n${String(stdout)}`;

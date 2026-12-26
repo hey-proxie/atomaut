@@ -16,7 +16,6 @@ const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"
 /** The states of a commit status that mean it failed, read as a check run's conclusion so `red-pr.ts` can decide on it. */
 const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null start time must read as the empty text, which a default parameter does not take
 export const time = (value: string | null | undefined): number | null => {
   const at = Date.parse(value ?? "");
   return Number.isNaN(at) ? null : at;

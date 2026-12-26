@@ -18,7 +18,6 @@ const FENCE = /^[ \t]*(```|~~~)/;
  * Only a line at the start of the text, outside a code fence, declares a wait, so quoting the grammar in prose or in a fence declares nothing.
  * @param text a row or PR body, or a hold marker comment
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a body too (a row with none), and a default parameter covers only undefined
 export function parseWaits(text: string | null | undefined): Wait[] {
   return linesOutsideFences(String(text ?? "")).flatMap((line) => {
     const match = WAITING_FOR_LINE.exec(line);

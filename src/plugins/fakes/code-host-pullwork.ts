@@ -36,11 +36,8 @@ const noted = <T>(world: FakeRowsWorld, line: string, act: WorldRead<T>): T => {
  */
 const builders = (): PullworkBuilders => ({
   pullWriteArguments: (mode, rest) => ["fake-pull-write", mode, ...rest],
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the branch as null too, and a default would not replace that null
   armArgumentsAfterCreate: ({ rest, branch }) => [["fake-arm", branch ?? "", ...rest]],
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the branch as null too, and a default would not replace that null
   labelArgumentsAfterCreate: ({ rest, branch, label }) => [["fake-label", label, branch ?? "", ...rest]],
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the repository as null too, and a default would not replace that null
   labelCreateArguments: ({ name, description, repo }) => ["fake-label-create", name, description, repo ?? ""],
 });
 

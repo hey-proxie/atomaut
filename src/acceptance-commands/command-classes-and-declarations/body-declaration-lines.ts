@@ -53,7 +53,6 @@ function isHistoryDeclarationLine(trimmed: string): boolean {
  * The capture is greedy and a trailing marker is trimmed, since a lazy capture would eat a reason that ends in emphasis. The emptiness test is on the normalized reason, since `**Hand-run: **` matches and the strip empties it; two readers would otherwise disagree about one body, so an empty reason counts as no declaration.
  * @param body the row or PR body
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function handRunDeclaration(body: string | null | undefined): string | null {
   const match = HAND_RUN_PATTERN.exec(body ?? "");
   if (!match) return null;
@@ -67,7 +66,6 @@ export function handRunDeclaration(body: string | null | undefined): string | nu
  * Every heading is read, not only the first, because two pasted runs are not a question of which one to run. A section ends at the next markdown heading or another field's bare header.
  * @param body the row or PR body
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would read it as the text "null" rather than as ""
 export function handRunEvidence(body: string | null | undefined): string | null {
   const collected = evidenceLinesOf(String(body ?? "").split(/\r\n|\r|\n/));
   const text = collected.join("\n");

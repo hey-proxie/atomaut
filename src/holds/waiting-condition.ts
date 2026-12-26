@@ -377,7 +377,6 @@ function declaredNotBefore(row: NotBeforeRow | undefined): string | null {
  *
  * @param body the row's body text
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a row with no body is null, which a default parameter does not cover
 export function notBeforeDate(body: string | null | undefined): string | null {
   const match = /^[ \t]*#{0,6}[ \t]*Not-before:[ \t]*(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?)[ \t]*$/im
     .exec(String(body ?? ""));

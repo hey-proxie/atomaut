@@ -5,6 +5,7 @@
  */
 import tseslint from "typescript-eslint";
 import cleanCode from "@hey-proxie/clean-code-lint";
+import untypedRun from "./eslint.config.ts";
 import type { Linter } from "eslint";
 
 const untyped = new Set(cleanCode.configs["recommended-extended"].map(({ name }) => name));
@@ -15,6 +16,9 @@ const TYPED: Linter.Config[] = cleanCode.configs["recommended-extended-type-chec
   linterOptions: { reportUnusedDisableDirectives: "off" },
 }));
 
+/** The plugins of the other run with none of their rules on: ESLint reports a disable comment that names a rule it does not know. */
+const KNOWN_RULES: Linter.Config = { plugins: Object.assign({}, ...(untypedRun as Linter.Config[]).map(({ plugins }) => plugins ?? {})) };
+
 const NOT_SOURCE: Linter.Config = { ignores: ["node_modules/**", "ui/node_modules/**", "ui/dist/**", "ui/.astro/**", "vendor/**"] };
 
-export default [NOT_SOURCE, ...TYPED];
+export default [NOT_SOURCE, KNOWN_RULES, ...TYPED];

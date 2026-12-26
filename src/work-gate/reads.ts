@@ -99,7 +99,6 @@ export function branchesToReplace(rowBranches: RowBranch[] | null | undefined, b
   return replaceable;
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- readRowBranches answers null for a refused listing (#1286), and `??` must keep that null out of the loop
 function branchesByRow(rowBranches: RowBranch[] | null | undefined): Map<number, RowBranch[]> {
   const byRow: Map<number, RowBranch[]> = new Map();
   const listed = rowBranches ?? [];
@@ -119,7 +118,6 @@ function closedPullRequestNumbers({ branch }: BranchNamed, branchPrs: BranchPull
  *  @param rowBranches `null` (not asked) asks nothing
  * @param run how commands run, defaulted to the real run
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- `rowBranches` is null for a listing that was not asked or refused (#1286), and `??` must keep that null out of the filter
 export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: BranchOfRow[] | null, run: RunCommand = defaultRun) {
   const unclaimed = new Set(readyRows.filter((row) => !labelsOf(row).includes(CLAIM_LABEL) && !sessionOf(row)).map((row) => Number(row.number)));
   const asked = (rowBranches ?? []).filter(({ row }) => unclaimed.has(row));

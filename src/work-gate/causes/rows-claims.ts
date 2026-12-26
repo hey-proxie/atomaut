@@ -339,7 +339,6 @@ function shelveOrOffer(row: ReadyRow, { reason, yielded }: OverlapVerdict, ledge
  * beyond the read's limit), which the rule reads as "not excluded".
  * @param openRows the open rows the gate read, or null when none were
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- openRows can be null (no rows read), and a default covers only undefined
 export function blockersFromRows(openRows: any[] | null | undefined): BlockersOf {
   const byNumber = new Map((openRows ?? []).map((r) => [Number(r?.number), r]));
   return (number) => {

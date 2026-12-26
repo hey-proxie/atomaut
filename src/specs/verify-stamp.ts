@@ -198,7 +198,6 @@ export function verifyRefusalLine(reading: VerifyReading, { bodyFile }: RefusalW
  * THE COMMAND THAT MAKES A STAMP GREEN, as a refusal must name it.
  * @param bodyFile the body file the caller is sending, when it has one
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a refusal with no body file, which a default parameter does not take
 export function verifyCommand(bodyFile: string | null) {
   return `pnpm run verify -- --draft-body=${bodyFile || "<the body file>"}`;
 }

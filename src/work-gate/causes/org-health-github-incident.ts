@@ -148,7 +148,6 @@ function isKeptUnlessRunnerStart(order: OrderNamingCheck, { byRef, required, now
 
 function actionsJobReader(run: GhRun) {
   const jobs: Map<string, any> = new Map();
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- `null` must read as "" here, which an undefined-only default would not give
   return (url: unknown) => {
     const found = ACTIONS_JOB_URL.exec(String(url ?? ""));
     if (found === null) return null;

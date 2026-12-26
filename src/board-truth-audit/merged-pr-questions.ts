@@ -33,7 +33,6 @@ export function closersMerged(facts: BoardFacts): Finding[] {
  * @param facts.now the clock, in epoch ms
  * @param facts.repo the tracker's `owner/name`
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- mergedPrs may be null (a read that failed), which a destructuring default would not replace
 export function mergedClosers({ openRows, mergedPrs, now, repo }: BoardFacts): MergedClosers {
   const prs = mergedPrs ?? [];
   const settled = closersOf(prs.filter((pr) => !justMerged(pr, now)), repo);

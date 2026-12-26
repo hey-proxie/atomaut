@@ -108,7 +108,6 @@ function refusalLine(reading: ClassLineReading, defects: RowReference[]): string
  * count never silently drops one.
  * @param body the pull request body; null or undefined reads as empty
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null body is a pull request body that is empty, not an absent one: a default parameter takes only undefined, so the null needs its own fallback here
 export function classLinesIn(body: string | null | undefined): ClassLineReading {
   const declared: ClassDeclaration[] = [];
   const malformed: string[] = [];

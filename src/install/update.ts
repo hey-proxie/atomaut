@@ -131,7 +131,6 @@ function refuseBadVersionFlags(version: string | undefined, channel: Channel): v
  * @param target the release being moved to
  * @param installed the installed version, or null when none is known
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the installed version is null, not undefined, when none is installed, and a default parameter only covers undefined
 function buildOrRefuse(dependencies: UpdateDependencies, target: Target, installed: string | null): void {
   const built = dependencies.build(target.name, target.ref);
   if (built.state === "failed") {
@@ -270,7 +269,6 @@ function isAwaitingUiBuild(dependencies: UpdateDependencies, tag: string): boole
  * @param facts.force whether `--force` is given
  * @param facts.live the live runs, or null when the queue cannot be read
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- live is null when the queue cannot be read, which a default value would hide as zero
 function shouldDrain({ breaking, force, live }: DrainCheck): boolean {
   return breaking && !force && (live ?? 0) > 0;
 }
@@ -408,7 +406,6 @@ function restartOrLeave(dependencies: UpdateDependencies, name: ServiceName): st
   return `restarted the ${name} service so it runs the version above`;
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the installed version is null, not undefined, when none is installed, and a default parameter only covers undefined
 function swapTo(dependencies: UpdateDependencies, name: string, installed: string | null): void {
   try {
     dependencies.swap(name);
@@ -426,7 +423,6 @@ function swapTo(dependencies: UpdateDependencies, name: string, installed: strin
  * @param facts.latest the newest release the status file reports
  * @param facts.installed the version the install is at
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the installed version is null, not undefined, when none is installed, and a default parameter only covers undefined
 function finish(dependencies: UpdateDependencies, channel: Channel, { latest, installed }: LandedFacts): void {
   const inUse = dependencies.inUse();
   if (inUse !== null) {

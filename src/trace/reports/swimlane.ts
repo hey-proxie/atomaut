@@ -21,8 +21,7 @@ const MS_PER_MINUTE = 60 * 1000;
 const NICE_STEPS_MS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080].map((minutes) => minutes * MS_PER_MINUTE);
 
 export const esc = (text: string) => text.replaceAll('&', "&amp;").replaceAll('<', "&lt;").replaceAll('>', "&gt;").replaceAll('"', "&quot;").replaceAll('\'', "&#39;");
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null head sha is read from the store too, which a default parameter would not catch
-const short = (sha: string | undefined) => (sha ?? "?").slice(0, SHORT_SHA);
+const short = (sha: string | null) => (sha ?? "?").slice(0, SHORT_SHA);
 const clock = (ms: number) => new Date(ms).toISOString().slice("YYYY-MM-DDT".length, "YYYY-MM-DDTHH:MM:SS".length);
 const stamp = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM:SS".length).replace("T", " ");
 const byTime = (a: StartsAt, b: StartsAt) => a.from - b.from;
@@ -339,7 +338,7 @@ function ciBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
   return runs.values().map((run): Bar => {
     const from = run.startedAt ?? run.at;
     const repeat = repeats.find((one) => one.kind === "CI re-run at the same head" && one.at === from);
-    return { id: run.id, lane: CI_LANE, kind: "ci", from, to: run.completedAt ?? now, text: `${run.name} ${run.state ?? "running"} at ${short(run.headSha)}`, ...(repeat ? { repeat } : {}) };
+    return { id: run.id, lane: CI_LANE, kind: "ci", from, to: run.completedAt ?? now, text: `${run.name} ${run.state ?? "running"} at ${short(run.headSha ?? null)}`, ...(repeat ? { repeat } : {}) };
   }).toArray();
 }
 
@@ -378,7 +377,7 @@ function queueBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] 
 function reviewBars(events: TraceEvent[], repeats: Repeat[]): Bar[] {
   return events.filter((event) => event.kind === "reviewed").map((review) => {
     const repeat = repeats.find((one) => one.kind === "second review at the same head" && one.at === review.at);
-    return { id: review.id, lane: `reviewer-${review.pr}`, kind: "review", from: review.at, to: review.at, text: `review ${review.state} by ${review.actor} at head ${short(review.headSha)}`, ...(repeat ? { repeat } : {}) };
+    return { id: review.id, lane: `reviewer-${review.pr}`, kind: "review", from: review.at, to: review.at, text: `review ${review.state} by ${review.actor} at head ${short(review.headSha ?? null)}`, ...(repeat ? { repeat } : {}) };
   });
 }
 

@@ -16,7 +16,6 @@ import type { RoundFeedback, RoundChecks, RoundReason } from "./review-rounds.ty
  * @param url the pull request's address
  * @param base the base branch it conflicts with, or null when it is not known
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- base is null when unknown, and a default parameter would not replace a null
 export const conflictLine = (url: string, base: string | null): string => `${url} conflicts with its base branch ${base ?? "unknown"}.`;
 
 export const CONFLICT_LINE = /conflicts with its base branch/;

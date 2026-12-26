@@ -81,7 +81,6 @@ function unshippedOrderFor(row: any, { byRow, replaceable }: UnshippedIndex, ope
  * than as a branch at each of the two call sites.
  * @param rowBranches the branch listing, one entry per branch, or null when it was not read
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- `rowBranches` may be `null` (not read), which an undefined-only default would not cover
 export function branchIndex(rowBranches: RowBranch[] | null | undefined): Map<number, BranchHead[]> {
   const byRow: Map<number, BranchHead[]> = new Map();
   const listing = rowBranches ?? [];

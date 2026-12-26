@@ -67,7 +67,6 @@ export function jobCapabilities(body: string | null | undefined): JobCapabilitie
  * Does the PR body ask for this run's checkout to carry full history? A PR carrying the line with no historical fixture pays only time, never a wrong verdict, which is why that asymmetry is deliberate.
  * @param body the PR body, or null
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function hasFullHistoryDeclaration(body: string | null | undefined): boolean {
   return HISTORY_FULL_PATTERN.test(body ?? "");
 }

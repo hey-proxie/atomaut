@@ -4,10 +4,10 @@ import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.t
 export type SourceCarrying = { source?: object };
 
 /** Reads one page of a connection from its cursor. */
-export type PageReader = (cursor: string | null) => { nodes?: any[]; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } };
+export type PageReader = (cursor: string | null) => { nodes: any[] | null; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } };
 
 /** The arguments of `takeNodes`. */
-export type TakeNodesArguments = { nodes?: any[]; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } };
+export type TakeNodesArguments = { nodes: any[] | null; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } };
 
 /** The page information of a connection, as far as it is read. */
 export type PageInfoRead = { hasNextPage?: boolean; endCursor?: string | null };

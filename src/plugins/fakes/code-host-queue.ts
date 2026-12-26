@@ -16,7 +16,6 @@ export const emptyQueue = (): FakeQueue => ({ mainSha: null, checkRunTotals: new
  * @param workflow the workflow file
  * @param eventFilter the event the runs are filtered by, or none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the filter is typed null for "no filter", and a default would not replace that null
 export const trunkRunsKey = (repository: string, workflow: string, eventFilter: string | null): string => `${repository} ${workflow} ${eventFilter ?? ""}`;
 
 /**

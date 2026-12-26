@@ -247,7 +247,6 @@ export function refused(result: TailscaleResult, arguments_: string[], user: str
  * @param command the command, as it is quoted to a person
  */
 function unanswered(result: TailscaleResult, command: string): string {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- `||` also skips an empty stderr, which a destructuring default would not
   const { signal, spawnError, stderr } = result;
   if (signal && spawnError === undefined) return `\`${command}\` was stopped by ${signal} before it answered`;
   return `\`${command}\` failed: ${(stderr || spawnError || "no answer").trim().split("\n", 1)[0]}`;

@@ -25,7 +25,6 @@ export const LIST_MAX_PAGES = 30;
  * @param named.isPull whether it is a pull request
  * @param named.repo its repository's short name, or null for the primary repository
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a repository of null is the primary one, and a parameter default would not replace null
 const nameOf = ({ number, isPull, repo }: Named) => (isPull ? `${repo ?? "primary"}#${number}` : `row ${number}`);
 
 /**
@@ -414,8 +413,7 @@ function settledIn(held: TraceEvent[]) {
   const github = held.filter((event) => event.source === "github");
   return new Set([
     ...github.flatMap(({ kind, row }) => (kind === "closed" && typeof row === "number" ? [nameOf({ number: row, isPull: false, repo: null })] : [])),
-    // eslint-disable-next-line unicorn/prefer-default-parameters -- an event with no repository is the primary one, and a parameter default would not turn a missing repository into null
-    ...github.flatMap(({ kind, pr, repo }) => (typeof pr === "number" && isSettlingEvent(kind) ? [nameOf({ number: pr, isPull: true, repo: repo ?? null })] : [])),
+    ...github.flatMap(({ kind, pr, repo = null }) => (typeof pr === "number" && isSettlingEvent(kind) ? [nameOf({ number: pr, isPull: true, repo })] : [])),
   ]);
 }
 

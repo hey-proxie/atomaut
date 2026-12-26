@@ -57,7 +57,6 @@ function unfiledEpicPrompt(epic: Parameters<typeof unfiledEpicOrder>[0]): string
  * @param epics the epics, with their sub-issue counts, blockers and labels
  * @param today the day a waiting condition is judged against; today by default
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real input here (the open list was not read), and a default parameter covers only undefined
 export function unfiledEpics(epics: OpenEpic[] | null, today: string = todayIso()) {
   return (epics ?? [])
     .filter((epic) => (epic?.subIssuesSummary?.total ?? 0) === 0)
@@ -118,7 +117,6 @@ function finishedEpicPrompt(epic: Parameters<typeof finishedEpicOrder>[0]): stri
  * @param epics the open epics, with their sub-issue counts and labels
  * @param today the day a waiting condition is judged against; today by default
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real input here (the open list was not read), and a default parameter covers only undefined
 export function finishedEpics(epics: any[] | null, today: string = todayIso()) {
   return (epics ?? [])
     .filter((epic) => {
@@ -165,7 +163,6 @@ function doneWhenNote(body: string | null | undefined) {
  * the rest is quoted as written, capped so one long epic cannot flood the order. `[]` when the body has no such section.
  * @param body the epic's body text, or `null` when it has none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real answer here ("the body has none"), and a default parameter covers only undefined
 export function doneWhenLines(body: string | null | undefined): string[] {
   const lines = String(body ?? "").split(/\r\n|\r|\n/);
   const start = lines.findIndex((line) => /^\s*#{1,6}\s+done[- ]when\b/i.test(line));

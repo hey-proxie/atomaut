@@ -46,7 +46,6 @@ function planFromBody({ prMergedAt, declared, lookupRow }: BodyPlanInput): BodyP
  * @param body the pull request's body
  * @returns distinct, in the order written
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no body, and a default parameter would only take undefined
 export function declaredRowsFromBody(body: string | null | undefined): number[] {
   const lines = (body ?? "").split(/\r?\n/);
   const numbers = lines.flatMap((line) => {
@@ -151,7 +150,6 @@ export function planClosesNone({ prMergedAt, prBody, headRefName, prRepo, rowsRe
  * @param given.rowsRepo the repository whose rows are closed
  * @returns the row and the reason, or `null` when no line names the branch's row
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no body or branch, and a default parameter would only take undefined
 export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: OwnRowInput): OwnRow | null {
   const own = rowNumberFromBranch(headRefName);
   if (own === null) return null;
@@ -182,7 +180,6 @@ function doesNameOwnRow({ reason, own, prRepo, rowsRepo }: NamesOwnRowInput): bo
  * @param headRefName the branch the pull request was built from
  * @returns the row number the branch ends in, or `null`
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no branch, and a default parameter would only take undefined
 export function rowNumberFromBranch(headRefName: string | null | undefined): number | null {
   const match = /-(\d+)$/.exec((headRefName ?? "").trim());
   return match ? Number(match[1]) : null;

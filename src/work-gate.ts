@@ -99,7 +99,6 @@ export { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
  * A reference is read against the tracker the row is in, so `Closes a11ign/agent-org#806` names another tracker's row.
  * @param openPrs the open pull requests as read, or `null` when refused
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused list is `null`, which a default would not turn into the empty list the pull requests count as
 export function rowsWithOpenPr(openPrs: any[] | null | undefined): RowPredicate {
   const open = (openPrs ?? []).filter((pr) => holdersOf(labelsOf(pr)).length === 0);
   return (row) => open.some((pr) => declaredClosedRows(pr?.body, { prRepo: pr?.repo, trackerRepo: row.repoKey ? row.repo : undefined })
@@ -174,7 +173,6 @@ function readHomeLanes() {
   return { pacing, declaredOthers, primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes, eventUnread };
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused chairman read is `null`, which a default would not turn into the empty list the check reads
 function readWaitState({ prs, otherScopes, openRowsRead, chairmanBlocked, pacing, primaryRead, eventUnread, declaredOthers }: FirstAndHome) {
   const pacedSkips = [{ refused: pacedUnread(pacing, { others: declaredOthers.length > 0 }) }, { refused: primaryUnread(pacing, { primaryRead }) }, { refused: eventUnread }];
   const reenqueueState = readReenqueueState();
@@ -185,7 +183,6 @@ function readWaitState({ prs, otherScopes, openRowsRead, chairmanBlocked, pacing
   return { pacedSkips, reenqueueState, waitReads };
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused open-row read is `null`, which a default would not turn into the empty list the promotion reads
 function readOpenRowsOf({ prs, readyRows, otherScopes, openRowsRead }: FirstAndHome) {
   const { openPrs, rows } = coalescedLanes(prs, readyRows);
   const prFiles = endGateSpan("prFiles", comparablePrFiles([...openPrs, ...pullRequestsOfOthers(otherScopes)]));
@@ -231,7 +228,6 @@ function withPrReads({ openPrs, allOpen, required, armingSplit }: Pick<DecideLan
 }
 
 function decideRowArguments(lanes: DecideLanes) {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a refused claimed-comments read is `null`, which a default would not turn into the empty list the decision reads
   const { allOpen, openPrs, closedRows, claimedComments } = lanes;
   return { readyRows: lanes.rows, promotableRows: lanes.promotableRows ?? [], chairmanBlocked: lanes.chairmanBlocked ?? [], prFiles: lanes.prFiles, drain: lanes.drain,
     required: lanes.required, baseTip: lanes.baseTip, waitFacts: lanes.waitReads?.facts ?? null, epics: epicRowsOf(allOpen),
@@ -469,7 +465,6 @@ function sayUnreadChairmanRows(unreadChairmanRows: number[]): void {
  * @param prs the pull-request lane as read, or `null` when refused
  * @param readyRows the ready-rows lane as read, or `null` when refused
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused lane is `null`, which a default would not turn into the empty list the lane reads as
 function coalescedLanes(prs: any[] | null, readyRows: any[] | null) {
   return { openPrs: prs ?? [], rows: readyRows ?? [] };
 }

@@ -67,7 +67,6 @@ function closesListReport(declaration: ClosesListDeclaration): RecordVerdict {
  * Pure. Never infers a row from anything but the words the author wrote. A `Closes` that is present but unreadable is malformed, not missing, since a check that cannot tell "wrote something wrong" from "wrote nothing" cannot tell an author who tried from one who never noticed the field.
  * @param body the pull request's body text, or null or undefined when it was not read
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function extractClosesDeclaration(body: string | null | undefined): ClosesDeclaration {
   const text = body ?? "";
   const noneMatch = CLOSES_NONE_PATTERN.exec(text);

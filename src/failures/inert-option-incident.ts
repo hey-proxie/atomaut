@@ -93,7 +93,6 @@ function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteInci
  * The row the pull request's `Closes: none -- <reason>` names as the consumer's switch row, or `null`. A row in prose elsewhere in the body is not read.
  * @param body the pull request's body, or null when it has none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real value here (a pull request with no body), which a default parameter would not cover
 function switchRowOf(body: string | null | undefined): string | null {
   const line = (body ?? "").split(/\r?\n/).find((text) => /^\s*Closes:\s*none\b/i.test(text));
   return line === undefined ? null : NAMED_ROW.exec(line)?.[0] ?? null;

@@ -306,11 +306,9 @@ async function sendPart(wire: Wire, payload: Record<string, unknown>): Promise<s
  * Returns the audience, `ask` when absent; an unknown one is refused
  * @param audience the audience the caller named, if any
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null audience must still mean ask, which a default parameter would not give
-function knownAudience(audience: string | undefined): string {
-  const named = audience ?? AUDIENCE.ask;
-  if (!AUDIENCES.includes(named)) throw new RangeError(`telegram: audience ${JSON.stringify(named)} is not one of ${AUDIENCES.join(", ")}`);
-  return named;
+function knownAudience(audience: string = AUDIENCE.ask): string {
+  if (!AUDIENCES.includes(audience)) throw new RangeError(`telegram: audience ${JSON.stringify(audience)} is not one of ${AUDIENCES.join(", ")}`);
+  return audience;
 }
 
 /**
@@ -412,7 +410,6 @@ function keyboardOf(actions: unknown): KeyboardButton[][] | undefined {
   const isNoActions = actions === undefined || (Array.isArray(actions) && actions.length === 0);
   if (isNoActions) return undefined;
   if (!Array.isArray(actions) || actions.length > MAX_BUTTONS) throw new RangeError(`telegram: actions must be a list of at most ${MAX_BUTTONS}`);
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null action must still be refused as having no label, which a default parameter would not do
   return actions.map((action) => {
     const { label, data } = action ?? {};
     if (typeof label !== "string" || label === "" || label.length > MAX_BUTTON_LABEL) throw new RangeError(`telegram: an action needs a label of 1-${MAX_BUTTON_LABEL} characters`);

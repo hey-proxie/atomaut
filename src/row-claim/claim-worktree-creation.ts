@@ -70,7 +70,6 @@ function runFrozenInstall(tree: string, exec: typeof defaultExec) {
  */
 export function firstErrorLine(cause: unknown): string {
   const failed = cause as FailedCommand;
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null stream must read as empty too, which a default parameter would not cover
   const lines = [failed.stderr, failed.stdout, failed.message].flatMap((text) => String(text ?? "").split("\n").map((line) => line.trim()).filter(Boolean));
   return (lines.find((line) => /\bERR(?:_|!|\b)|error/i.test(line)) ?? lines[0] ?? "no output").slice(0, 200);
 }

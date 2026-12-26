@@ -45,7 +45,6 @@ export const sinceOrNull = (at: number | undefined | null, now: number): number 
  * @param options.now the time the figures are worked out at, in ms since the epoch
  */
 export function runFiguresOf(queue: Queue, startable: number, options: RunTiming): RunFigures {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- lastStartAt is null, not undefined, when no run has started, so a destructuring default would not apply
   const { holding, lastStartAt, now } = options;
   const started = queue.entries.map((entry) => entry.startedAt).filter((at): at is number => at !== undefined);
   const latest = Math.max(lastStartAt ?? -Infinity, ...started);

@@ -18,7 +18,7 @@ export const HELD_FROM = at("2026-09-21T00:00:00Z");
  * The value a lookup found: a lookup that found nothing fails the test here, as reading a field of nothing would.
  * @param value the result of the lookup
  */
-const isFound = <T>(value: T): value is NonNullable<T> => value !== null && !Object.is(value, undefined);
+const isFound = <T>(value: T): value is NonNullable<T> => (value ?? null) !== null;
 export const present = <T>(value: T): NonNullable<T> => {
   if (!isFound(value)) throw new Error("the lookup found nothing");
   return value;

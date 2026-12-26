@@ -23,7 +23,6 @@ import { isCalendarUtc } from "../readings/reading-schedule.ts";
  *
  * @param body the row's body text
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a body too (a row with none), and a default parameter covers only undefined
 export function fleetHoldWorkers(body: string | null | undefined): string[] {
   const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
   if (!match || !isCalendarUtc(match[1])) return [];
@@ -82,7 +81,6 @@ const FLEET_HOLD_LINE = /^[ \t]*#{0,6}[ \t]*Fleet-hold-until:[ \t]*(\d{4}-\d{2}-
  *
  * @param body the row's body text
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a body too (a row with none), and a default parameter covers only undefined
 export function fleetHoldUntil(body: string | null | undefined): string | null {
   const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
   if (!match) return null;

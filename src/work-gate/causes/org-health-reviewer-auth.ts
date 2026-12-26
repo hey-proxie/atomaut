@@ -255,7 +255,6 @@ export function reviewerAuthFailures({ instances, owing, lastRefresh, paneText, 
  *
  * @param text the pane's text, which may be missing
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a pane that cannot be read arrives as null, which must read as empty text, and a default parameter only covers undefined.
 export function authFailureShownIn(text: string | null | undefined): string | null {
   const shown = String(text ?? "");
   const { anchor, alsoShows } = CODEX_LOGGED_OUT_SCREEN;

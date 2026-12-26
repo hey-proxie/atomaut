@@ -119,7 +119,6 @@ function rowTiersOf(row: any, hierarchy?: OfferHierarchy) {
   return { owner, emergency: owner === null && isChairmanRow(row, hierarchy?.emergencyRows), chairman: owner === null && isChairmanRow(row, chairmanRowsOf(hierarchy)) };
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- owner can be null (no owner recorded), and a destructuring default covers only undefined
 function orderHeadOf({ owner, emergency, chairman, branches }: OrderHeadInput) {
   return {
     session: owner ?? "engineers",
@@ -268,7 +267,6 @@ export const CHAIRMAN_REFUSAL_FLAG = "chairman.refusedOnce";
  * @param ignored.detail the detail
  * @param ignored.recorded the recorded
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- actor can be null (no event shows who added it), and a destructuring default covers only undefined
 function emergencyIgnoredOrder({ number, actor, why, detail, recorded }: EmergencyIgnored): BlockingOrder {
   const discriminator = `${number}-${actor ?? "unknown"}-${why}`;
   return { session: "ceo", cause: "ready-row-unclaimable", subject: `row-${number}`, discriminator,
