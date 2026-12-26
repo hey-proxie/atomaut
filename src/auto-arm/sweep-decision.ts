@@ -57,7 +57,7 @@ export function holdLookalikes(labels: string[]): string[] {
  * @param given.reviewedBy the sessions that reviewed it, for the refusal to name
  * @returns whether to arm, and the reason
  */
-export function sweepDecision({ labels, checkRunCount, holdReason = null, parity, parityOwner, reviewedBy = [] }: SweepDecisionInput): Armability {
+export function sweepDecision({ labels, checkRunCount, holdReason, parity, parityOwner, reviewedBy = [] }: SweepDecisionInput): Armability {
   if (labels.includes(BLOCKED_LABEL)) return blockedVerdict();
   const held = armabilityOf({ labels, holdReason });
   if (!held.arm) return held;

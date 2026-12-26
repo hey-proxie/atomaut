@@ -211,7 +211,7 @@ const prOf = ({ pending = false } = {}) => ({ number: 9460, headRefName: "agent/
     : { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "2026-10-10T08:55:00Z" }] });
 
 
-type World = { row?: ReturnType<typeof rowOf>; prs?: object[]; merged?: object[] | null; status?: string; stateDir: string; ledger?: string; log?: string[] };
+type World = { row?: ReturnType<typeof rowOf>; prs?: object[]; merged?: object[]; status?: string; stateDir: string; ledger?: string; log?: string[] };
 
 /**
  * The minutes, one per tick a minute apart from 0 to 60, at which this world nudges.

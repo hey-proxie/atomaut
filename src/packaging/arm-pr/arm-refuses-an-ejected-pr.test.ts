@@ -33,7 +33,7 @@ const PUSHED_SINCE = "(2)(3) not ejected: a push since, no history, another reas
 
 /** Each control is #3460 with ONE thing changed. */
 const CONTROLS: Record<string, EjectionCase> = {
-  [PUSHED_SINCE]: { ejectedAt: null },
+  [PUSHED_SINCE]: {},
   "it is IN the queue now, whatever the history says": { ...EJECTED_3460, queued: true },
 };
 

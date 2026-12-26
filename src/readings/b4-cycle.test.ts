@@ -47,7 +47,7 @@ const rows = [
   { number: 4516 }, { number: 4514, blockedBy: { nodes: [node(4516), node(4343, "CLOSED")] } },
   { number: 4575, blockedBy: { nodes: [node(4514), node(4580)] } }, { number: 4580 },
 ];
-const prs = [{ number: 32, repo: "a11ign/control", closes: [4575] }, { number: 33, repo: "a11ign/control", closes: [4580] }];
+const prs = [{ number: 32, repo: "a11ign/control", closes: [4575], reviewDecision: null }, { number: 33, repo: "a11ign/control", closes: [4580], reviewDecision: null }];
 const resolver = (sessions: Record<string, string> = {}) => resolverOf({ rows, prs, sessionOf: (item) => sessions[`${item.repo ?? ""}#${item.number}`] ?? null, closesOf: (pr) => pr.closes });
 
 test("through the resolver: the shelved row, the PR of another repository, the rows' edges", () => {

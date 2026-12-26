@@ -32,7 +32,7 @@ test("#2157: a clean board makes NO discriminating per-issue read -- the extra c
 test("#747 ACCEPTANCE, MUTATION TARGET: a ready row's fieldValues dropped (the narrowed-connection "
   + "shape) makes fetchBoardItems REFUSE and NAME it, rather than returning it with no Status", () => {
   const { world } = board();
-  onBoard(world, 725, { title: "row", status: null, ready: true });
+  onBoard(world, 725, { title: "row", ready: true });
   assert.throws(() => fetchBoardItems(), /1 open ready row\(s\) are not accounted for/);
   assert.throws(() => fetchBoardItems(), /IN THIS READ WITH NO STATUS[\s\S]*#725/);
   assert.throws(() => fetchBoardItems(), (error: Error) => {

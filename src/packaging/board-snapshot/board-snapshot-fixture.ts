@@ -38,8 +38,8 @@ export function boardOfPages(world: FakeRowsWorld, pages: number) {
  * @param given.status the row's Status on the board, `null` for none
  * @param given.ready whether the row also carries the `ready` label
  */
-export function onBoard(world: FakeRowsWorld, number: number, { status = null, ready = false, ...over }: BoardRowFacts & Partial<FakeRow> = {}) {
-  world.rows.set(number, fakeRow(world, number, { onBoard: true, boardStatus: status, labels: ready ? ["ready"] : [], ...over }));
+export function onBoard(world: FakeRowsWorld, number: number, { status, ready = false, ...over }: BoardRowFacts & Partial<FakeRow> = {}) {
+  world.rows.set(number, fakeRow(world, number, { onBoard: true, boardStatus: status ?? null, labels: ready ? ["ready"] : [], ...over }));
 }
 
 /** The fake code host in place, its operations WATCHED, and its world. A case seeds the world and counts what the snapshot asked of the rows (`asked("boardItemsPageOf")`). */

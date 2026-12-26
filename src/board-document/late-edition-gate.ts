@@ -16,7 +16,7 @@ export const LATE_EDITION_CUTOFF = 12 * 60;
  * @param summary the edition's summary, or null when there is none
  * @returns London's `HH:MM` at this moment, for the header
  */
-export function requireLateEditionPermitted(summary: EditionSummary | null | undefined): string {
+export function requireLateEditionPermitted(summary: EditionSummary | null): string {
   const lateAt = londonNowHHMM();
   const refusal = lateEditionRefusal({ summary,
     stated: summary ? (statedWritingTime(summary.text, lateAt)?.stated ?? null) : null,
@@ -103,7 +103,7 @@ function pastCutoffRefusal(londonNow: string) {
  * Pure: `"08:05"` -> 485. `null` for anything that is not HH:MM.
  * @param hhmm the time as HH:MM
  */
-export function minutesOfDay(hhmm: string | undefined | null): number | null {
+export function minutesOfDay(hhmm: string | null): number | null {
   const match = typeof hhmm === "string" ? hhmm.match(/^(\d{2}):(\d{2})$/) : null;
   if (!match) return null;
   const [hours, min] = [Number(match[1]), Number(match[2])];

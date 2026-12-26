@@ -14,7 +14,7 @@ const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
  * "2026-09-06", or the honest word for a missing one — never a guess.
  * @param at the timestamp, which may be missing
  */
-const dateLabel = (at: string | null | undefined) => {
+const dateLabel = (at: string | null) => {
   const parsed = at ? Date.parse(at) : NaN;
   return Number.isNaN(parsed) ? "unknown date" : (at as string).slice(0, 10);
 };
@@ -77,7 +77,7 @@ function oldestFirstLines(achievements: any[]) {
   const oldestFirst = achievements.toSorted((a, b) => Date.parse(a.at ?? 0) - Date.parse(b.at ?? 0));
   return oldestFirst.map((achievement, position) => {
     const text = achievement.boardClaim ?? achievement.claim;
-    return `  [${position}] "${preview(text)}"   written ${dateLabel(achievement.at)}, ${wordCount(text)} words`;
+    return `  [${position}] "${preview(text)}"   written ${dateLabel(achievement.at ?? null)}, ${wordCount(text)} words`;
   });
 }
 
