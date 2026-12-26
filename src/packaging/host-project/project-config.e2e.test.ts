@@ -14,7 +14,7 @@ import { filesCarryingTheLiteral } from "./project-config.test.support.ts";
 
 /**
  * Each is a surface a later row of #69 moves. A file that joins them is declared HERE, beside its reason. Since #1607 the tool's own source
- * names the repository only in row references: the files below are fixtures that only tests import (`no-project-names.test.ts` holds that).
+ * names the repository only in row references: the files below are fixtures that only tests import (`no-project-names.e2e.test.ts` holds that).
  */
 const DECLARED_CARRIERS: Declaration[] = [
   { name: "messaging/core-fixture.ts", reason: "a fixture the core tests share: the request key they expect is built from the repository's name" },

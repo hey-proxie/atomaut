@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, HOST_ENV } from "../../project/project-config.ts";
 import { linkToolchain } from "../tool-copy/copied-tool-fixture.ts";
-import { a11ignLabels, removeScratch, scratch, writeHost } from "./standalone-candidate.test.support.ts";
+import { a11ignLabels, FIXTURE_LABELS, fixtureProject, removeScratch, scratch, writeHost } from "./standalone-candidate.test.support.ts";
 import type { Reading } from "./standalone-candidate.types.ts";
 
 /** The project's checkout, whose declaration the labels are read from. */
@@ -86,6 +86,23 @@ test("POSITIVE CONTROL: a host file whose primary is a11ign's checkout gives a11
   const host = writeHost(scratch(), { primary: "a11ign", projects: [{ id: "a11ign", checkout: REPO }] });
   const reading = readIn(standaloneTree(), host);
   assert.deepEqual(labelsOf(reading), A11IGN_LABELS);
+});
+
+test("a host file whose primary holds a fixture project gives THE FIXTURE's labels and none of a11ign's", () => {
+  const checkout = fixtureProject(REPO);
+  const host = writeHost(scratch(), { primary: "acme", projects: [{ id: "acme", checkout }] });
+  const reading = readIn(standaloneTree(), host);
+  assert.deepEqual(labelsOf(reading), FIXTURE_LABELS);
+});
+
+test("`primary` picks the project: a second declared project is not the one read", () => {
+  const checkout = fixtureProject(REPO);
+  const host = writeHost(scratch(), {
+    primary: "acme",
+    projects: [{ id: "other", checkout: REPO }, { id: "acme", checkout }],
+  });
+  const reading = readIn(standaloneTree(), host);
+  assert.deepEqual(labelsOf(reading), FIXTURE_LABELS);
 });
 
 /**

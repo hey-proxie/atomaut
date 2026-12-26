@@ -54,7 +54,7 @@ export function inScratchProject<T>(files: Record<string, string>, body: RunBody
 
 /**
  * Answers the two questions git is asked there, and no other program: `ls-files -- <prefix>` with the files of `tracked` at or under the prefix, and `ls-tree`, the read of the project checkout's root files, as git does where there is no repository.
- * Real git's side of the first is held by `region-walk.e2e.test.ts`.
+ * `row-file-fixture.e2e.test.ts` holds that the first answer is real git's.
  * @param tracked the paths the scratch project holds
  */
 const listingOf = (tracked: string[]): StandIn => ({ file, args }) => {
@@ -64,7 +64,7 @@ const listingOf = (tracked: string[]): StandIn => ({ file, args }) => {
 };
 
 /** What `git ls-files -- <prefix>` prints for a repository tracking `tracked`: the file named `prefix`, or the files under that folder. */
-function listedUnder(tracked: string[], prefix: string): string {
+export function listedUnder(tracked: string[], prefix: string): string {
   const folder = prefix.endsWith("/") ? prefix : `${prefix}/`;
   return tracked.filter((path) => path === prefix || path.startsWith(folder)).map((path) => `${path}\n`).join("");
 }
