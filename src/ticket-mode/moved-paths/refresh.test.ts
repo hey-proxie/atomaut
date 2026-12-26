@@ -17,6 +17,7 @@ import { requeueFreshPlanner } from "../pool-settle/pool-replan-once.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { ticket } from "../pool/fixtures/run-setup-fixture.test.support.ts";
+import { MOVED_TTL_MS } from "./read.ts";
 import { branchWith, CLONE, FROM_THE_TOP, land, movedGit, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
 
 const KEYS = ["A11-1004", "A11-999"];
@@ -121,4 +122,20 @@ test("HEY-444: a re-plan the board refuses is planned again with the same moved 
   const entry = { ...queued.entries[0], phase: "finished" as const, outcome: { kind: "needs-human" as const, reason: "refused" }, plan: { model: "opus" as const, effort: "max" as const }, movedFor: [moved], movedTold: ["x@y"] };
   const again = requeueFreshPlanner({ ...queued, entries: [entry] }, "A11-999", { copies: [], refusal: "no", at: 2 }).entries[0];
   assert.deepEqual([again.phase, again.movedFor, again.movedTold], ["queued", [moved], ["x@y"]]);
+});
+
+test("HEY-444: a pass reads the moves beside it and stamps them on a run that is still waiting", async () => {
+  const world = followed(KEYS);
+  for (const key of KEYS) world.files.get(key)!.set(PLAN_NAME(key), stampedPlan(planWith(PREDICT), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME(key)], description: FIT }));
+  const branch = branchWith(PREDICT);
+  let now = 100;
+  const made = setup({ max: 1, keys: KEYS, tickets: PLANNER, source: world.tracker, clones: { [REPO]: CLONE }, git: movedGit(branch), now: () => now });
+  await made.pool.tick();
+  await settled();
+  assert.equal(made.entry("A11-999").movedPaths, undefined);
+  land(branch, SPLIT);
+  now += MOVED_TTL_MS;
+  await made.pool.tick();
+  await settled();
+  assert.equal(made.entry("A11-999").movedPaths?.[0].pull, 343);
 });

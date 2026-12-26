@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -115,7 +115,7 @@ export function movedPool(branch: Branch, plans: Readonly<Record<string, readonl
 }
 
 /** The queue of the runs of `plans`, those `running` names started `at` that time. */
-function queuedOn(plans: Readonly<Record<string, readonly string[]>>, { running, at }: Started) {
+function queuedOn(plans: Readonly<Record<string, readonly string[]>>, { running, at }: Started): Queue {
   const keys = Object.keys(plans);
   const enqueued = resumeQueue(enqueue(emptyQueue(keys.length), keys.map(ticket), { choice: { model: "opus", effort: "high" }, now: Date.parse(PLANNED_AT) }));
   let queue = recordPaths(enqueued, new Map(keys.map((key) => [key, plans[key].map((path) => `${REPO}:${path}`)])));

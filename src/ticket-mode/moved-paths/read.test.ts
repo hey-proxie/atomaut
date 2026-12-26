@@ -6,9 +6,10 @@ import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.t
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { reviewRound, talkRound } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
-import { planReadOf } from "../queue/queue-ticket-text.ts";
+import { planReadOf, replan } from "../queue/queue-ticket-text.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { MOVED_TTL_MS, readMoved, takeMovedToRead } from "./read.ts";
+import type { Change } from "./read.test.types.ts";
+import { MOVED_TTL_MS, movesNow, readMoved, takeMovedToRead } from "./read.ts";
 import { branchWith, land, movedPool, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
 import type { Branch, Commit } from "./moved.test.support.types.ts";
 
@@ -158,4 +159,59 @@ test("HEY-444: a next step, queued long after the split, still counts it from th
   await readMoved(pool.context, takeMovedToRead(pool.context));
   followOverlaps(pool.context);
   assert.equal(pool.entry("A11-999").movedPaths?.[0].replan, "due");
+});
+
+/** What the board does about the plan of the run of {@link stampedAfterSplit}, as `change` leaves it. */
+async function replanOf(change?: Change) {
+  const pool = await stampedAfterSplit(change);
+  return pool.entry("A11-999").movedPaths?.[0].replan;
+}
+
+/** A pool whose one queued run, planned on {@link PREDICT}, was split away, read and stamped once, as `change` leaves its entry and context. */
+async function stampedAfterSplit(change: Change = {}) {
+  const pool = movedPool(after([PREDICT], commit("1", [{ status: "D", path: PREDICT }])), { "A11-999": [PREDICT] });
+  Object.assign(pool.context.settings, change.settings);
+  pool.store.set({ ...pool.store.get(), entries: pool.store.get().entries.map((entry) => ({ ...entry, ...change.entry })) });
+  await readMoved(pool.context, takeMovedToRead(pool.context));
+  followOverlaps(pool.context);
+  return pool;
+}
+
+test("HEY-444: a queued run is to be planned again, unless the board cannot, and a review round is neither", async () => {
+  assert.equal(await replanOf(), "due");
+  assert.equal(await replanOf({ settings: { planner: null } }), "cannot");
+  assert.equal(await replanOf({ entry: { plannedAgainst: undefined } }), "cannot");
+  assert.equal(await replanOf({ entry: { review: [] } }), undefined);
+});
+
+test("HEY-444: a move the plan was told of counts again only for a path its plan does not name", async () => {
+  const pool = await stampedAfterSplit();
+  const told = [`${REPO}:${PREDICT}@${"1".repeat(40)}`];
+  const movedWith = async (paths: string[]) => {
+    const stamp = pool.entry("A11-999").plannedAgainst!;
+    pool.store.set({ ...pool.store.get(), entries: pool.store.get().entries.map((entry) => ({ ...entry, paths, regionPaths: [`:${PREDICT}`], plannedAgainst: { ...stamp, told } })) });
+    followOverlaps(pool.context);
+    return pool.entry("A11-999").movedPaths?.length;
+  };
+  assert.equal(await movedWith([`${REPO}:${PREDICT}`]), undefined);
+  assert.equal(await movedWith([]), 1, "the Region alone still names the old file");
+});
+
+test("HEY-444: a start whose read fails goes by what the run already holds", async () => {
+  const pool = await stampedAfterSplit();
+  Object.assign(pool.context, { git: async () => { throw new Error("no clone"); } });
+  const written = await captureStderr(async () => {
+    const moves = await movesNow(pool.context, pool.entry("A11-999"));
+    assert.deepEqual(moves.map(({ from, to, added }) => [from, to, added]), [[`${REPO}:${PREDICT}`, null, []]]);
+  });
+  assert.ok(String(written).includes("could not be read"));
+});
+
+test("HEY-444: a re-plan is told of every move the plan before was told of, and of the new ones", () => {
+  const { entry } = movedPool(branchWith(), { "A11-999": [PREDICT] });
+  const stamp = { ...entry("A11-999").plannedAgainst!, told: ["r:a@1"] };
+  const moved = [{ from: "r:b", to: null, pull: 1, commit: "2", at: "2026-12-26T16:00:00Z", added: [] }];
+  const queue = { ...emptyQueue(1), entries: [{ ...entry("A11-999"), plannedAgainst: stamp }] };
+  const again = replan(queue, "A11-999", { plan: { model: "opus", effort: "max" }, previous: [], change: undefined, moved }).entries[0];
+  assert.deepEqual([again.movedTold, again.movedFor], [["r:a@1", "r:b@2"], moved]);
 });
