@@ -21,9 +21,8 @@ const KIND = "reviewer-missing";
  */
 export async function syncReviewerMissing(context: Pick<PoolContext, "reviewerMissing" | "settings" | "now">, look: LookAtGate = lookAtGate): Promise<void> {
   const { reviewerMissing: missing, settings: { stateDir } } = context;
-  const listed = loadSignals(stateDir).find(({ kind }) => kind === KIND);
   if (missing !== null) await keepListed(context, missing, look);
-  else if (listed !== undefined) setSignals(stateDir, "reviewer-missing", []);
+  else if (loadSignals(stateDir).some(({ kind }) => kind === KIND)) setSignals(stateDir, "reviewer-missing", []);
 }
 
 /** Looks with `look` at, logs and lists `missing` on the board of `context`, keeping the time it was first listed. */
