@@ -19,6 +19,7 @@ import { publishCaches, seedCaches } from "./warm-caches.ts";
 import { describeReuse, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
 import { workerArguments } from "./test-workers.ts";
+import { describeTypedLint, typedLintStage } from "./typed-lint.ts";
 export type { RunActs } from "./check-changed.types.ts";
 
 const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
@@ -96,7 +97,7 @@ function slotRefused(cause: unknown): number {
 
 const liveActs = (): RunActs => ({ plan: planInChild, tree: treeOfWorkingCopy, execute: executePlan, seed: seedCaches, publish: publishCaches });
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the leak scan, and the tests start once typecheck has ended (`check-stages.ts`).
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the leak scan; the typed lint and the tests start once they may (`check-stages.ts`).
  *
  * A run that passed stamps the tree it started on, and none when a file was edited while it ran, unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/test-runs/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
@@ -215,7 +216,7 @@ function treeToStamp(root: string, acts: RunActs): string | null {
 }
 
 /**
- * Run lint, typecheck, the changeset check, the leak scan and the tests ({@link stagesOf}), every one whatever another does, so a single run reports every failure.
+ * Run lint, typecheck, the changeset check, the leak scan, the typed lint and the tests ({@link stagesOf}), every one whatever another does, so a single run reports every failure.
  * @param root the checkout to check
  * @param plan what to run
  * @returns how each stage ended
@@ -225,18 +226,20 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
 }
 
 /**
- * The stages of `plan`, in the order their output is printed. They run side by side, except that the tests start once typecheck has ended: `tsc` and rstest's own process, bundling the test files, each
- * take gigabytes, and a worker's command is stopped for the two together (HEY-416). The typecheck covers the whole program, because a type error is in the file that uses the changed one.
+ * The stages of `plan`, in the order their output is printed. They run side by side, except that the typed lint starts once typecheck and a lint that is a program have ended, and the tests once typecheck
+ * has: `tsc`, ESLint and rstest's own process, bundling the test files, each take gigabytes, and a worker's command is stopped for two of them together (HEY-416). The typecheck covers the whole program, because a type error is in the file that uses the changed one.
  * @param root the checkout to check
  * @param plan what to run
  * @returns the stages
  */
 export function stagesOf(root: string, plan: CheckPlan): Stage[] {
+  const lint = lintStage(root, plan.lint);
   return [
-    lintStage(root, plan.lint),
+    lint,
     { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
     { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
     { kind: "inline", name: "leaks", run: (out) => checkLeaks(root, plan.changed, out) },
+    typedLintStage({ root, changed: plan.changed, after: lint.kind === "child" ? ["typecheck", "lint"] : ["typecheck"] }),
     { kind: "inline", name: "tests", after: "typecheck", run: (out) => runTests(root, plan, out) },
   ];
 }
@@ -328,6 +331,7 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
   return [
     `check:changed against ${plan.base.slice(0, 10)}: ${changedFileCount(plan.changed.length)}`,
     ...lintLinesOf(plan, root),
+    describeTypedLint(root, plan.changed),
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
     "changesets: every file in .changeset/ names this package",
     "leaks: no changed file holds a private address or a named SSH key file",

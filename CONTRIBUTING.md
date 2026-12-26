@@ -24,12 +24,12 @@ pnpm install
 npm run check:changed
 ```
 
-One cached check of your change — the lint, the typecheck and the tests your change selects — against the merge base with `origin/main`. Run it after each edit and before you push; it prints what it ran and why, and when it says FALLBACK it runs the whole suite and the whole lint itself. [AGENTS.md](AGENTS.md) explains the selection in full. The rest of the commands:
+One cached check of your change — the lint, the typecheck, the typed lint rules on the changed files and the tests your change selects — against the merge base with `origin/main`. Run it after each edit and before you push; it prints what it ran and why, and when it says FALLBACK it runs the whole suite and the whole lint itself. [AGENTS.md](AGENTS.md) explains the selection in full. The rest of the commands:
 
 ```sh
 npm test          # the whole suite
 npm run lint      # ESLint over src/, scripts/, plugins/ and ui/
-npm run lint:types # the ESLint rules that need type information, over the same files
+npm run lint:types # the ESLint rules that need type information, over the whole tree
 npm run typecheck # the whole program
 ```
 

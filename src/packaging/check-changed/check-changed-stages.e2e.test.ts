@@ -133,6 +133,13 @@ test("a stage with `after` starts only once that child has ended, and an inline 
   assert.deepEqual(failedStages(answer), []);
 });
 
+test("a stage with a list in `after` starts only once every child in it has ended", async () => {
+  const marker = join(temporaryDirectory("check-stages-after-"), "ended");
+  const both: Stage = { kind: "inline", name: "lint:types", after: ["lint", "typecheck"], run: () => (existsSync(marker) ? 0 : 1) };
+  const { answer } = await capture(() => runStages([child("lint", "0"), typecheckThatEnds(marker), both]));
+  assert.deepEqual(failedStages(answer), []);
+});
+
 test("a stage with `after` still runs when that child failed", async () => {
   const marker = join(temporaryDirectory("check-stages-after-"), "ended");
   const { answer } = await capture(() => runStages([typecheckThatEnds(marker, 2), afterTypecheck(() => existsSync(marker))]));

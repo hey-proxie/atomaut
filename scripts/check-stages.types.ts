@@ -16,8 +16,8 @@ export interface InlineStage {
   kind: "inline";
   name: string;
   run: (out: number) => number;
-  /** The name of the child stage that must have ended, however it did, before this one starts. */
-  after?: string;
+  /** The child stage, or stages, that must have ended, however they did, before this one starts. */
+  after?: string | readonly string[];
 }
 
 /** A stage of a run: either a child process or a function that runs here. */

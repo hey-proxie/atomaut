@@ -10,7 +10,7 @@ import { parse } from "yaml";
 import untypedRun from "../../../eslint.config.ts";
 import typedRun from "../../../eslint.types.config.ts";
 import { LINT_TARGETS } from "../../../scripts/lint-cache.ts";
-import type { BumpedTools, Job, Lock, Pins, Workflow } from "./ci-lint-job.types.ts";
+import type { BumpedTools, Job, Lock, Pins, Step, Workflow } from "./ci-lint-job.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
@@ -72,6 +72,23 @@ function lintJobProblems(ci: Workflow): string[] {
   const depth = (job.steps ?? []).find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.["fetch-depth"];
   if (depth !== 2) problems.push(`the lint job checks out at depth ${depth}, so the step that compares with the base (HEAD^1) has no base`);
   if (job.env?.PNPM_VERSION !== PNPM_RELEASE) problems.push(`the lint job's pnpm is not the ${PNPM_RELEASE} that release.yml pins`);
+  return problems;
+}
+
+/**
+ * The typed run is made also when the first lint failed (HEY-449), so that one red run shows every error: after a successful install, and not in a cancelled run. No lint step may
+ * `continue-on-error`, so the job still fails.
+ * @param ci the parsed `ci.yml`
+ */
+function typedRunProblems(ci: Workflow): string[] {
+  const steps = lintJobOf(ci).steps ?? [];
+  const problems: string[] = [];
+  const install = steps.find((step) => /^pnpm install /.test(step.run ?? ""));
+  if (install?.id !== "install") problems.push("the install step has no id `install`, so the typed run cannot ask how it ended");
+  const typed = steps.find((step) => /^npm run lint:types$/m.test(step.run ?? ""));
+  if (typed?.if !== "${{ !cancelled() && steps.install.outcome == 'success' }}") problems.push(`the typed run's \`if:\` is ${typed?.if}, so a failed first lint hides its errors`);
+  const lenient = steps.filter((step) => /\b(?:npm run lint|npx eslint)\b/.test(step.run ?? "") && step["continue-on-error"] !== undefined);
+  if (lenient.length > 0) problems.push("a lint step has `continue-on-error`, so the job can pass with a lint error");
   return problems;
 }
 
@@ -164,6 +181,7 @@ const editedRun = (job: "lint" | "gate", from: string | RegExp, to: string): Wor
 test("the real files pass every lint check: the lint job, gate, the pins and the lockfile", () => {
   assert.deepEqual(lintJobProblems(ci), []);
   assert.deepEqual(gateProblems(ci), []);
+  assert.deepEqual(typedRunProblems(ci), []);
   assert.deepEqual(pinProblems(pins), [], LINT_PIN_INVARIANT);
   assert.deepEqual(lockProblems(lock, pins), [], LINT_PIN_INVARIANT);
 });
@@ -208,6 +226,18 @@ test("the lint job check sees each thing it checks, broken on a copy", () => {
   const otherPnpm = clone(ci);
   otherPnpm.jobs.lint.env = { PNPM_VERSION: "10.0.0" };
   assert.match(lintJobProblems(otherPnpm).join("\n"), /pnpm/);
+});
+
+test("the typed run check sees a step a failed lint would skip, an install with no id, and a lint error let through, on a copy", () => {
+  const brokenStep = (run: RegExp, change: Partial<Step>): string => {
+    const edited = clone(ci);
+    edited.jobs.lint.steps = edited.jobs.lint.steps?.map((step) => (run.test(step.run ?? "") ? { ...step, ...change } : step));
+    return typedRunProblems(edited).join("\n");
+  };
+  assert.match(brokenStep(/^npm run lint:types$/, { if: undefined }), /hides its errors/);
+  assert.match(brokenStep(/^npm run lint:types$/, { if: "always()" }), /hides its errors/);
+  assert.match(brokenStep(/^pnpm install /, { id: undefined }), /no id `install`/);
+  for (const run of [/^npm run lint --/, /^npm run lint:types$/, /npx eslint/]) assert.match(brokenStep(run, { "continue-on-error": true }), /continue-on-error/, String(run));
 });
 
 /**
