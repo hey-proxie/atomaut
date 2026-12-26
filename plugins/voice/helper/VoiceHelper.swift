@@ -11,7 +11,7 @@
 //   {"op":"play","rate":24000}  + raw s16le mono PCM -> {"end":"done"|"stopped"} once the client half-closes and the sound has played
 //   {"op":"play-file","path":"/System/Library/Sounds/Pop.aiff"} -> {"end":"done"|"stopped"}
 //   {"op":"stop"}                                    -> {"ok":true} once all playback has stopped
-// `protocolVersion` is the same number as HELPER_PROTOCOL_VERSION in plugins/voice/helper-client.ts: a mismatch is refused there, with a message that says to rebuild.
+// `protocolVersion` is the same number as HELPER_PROTOCOL_VERSION in plugins/voice/helper-link/helper-client.ts: a mismatch is refused there, with a message that says to rebuild.
 //
 // THE MICROPHONE IS OPEN ONLY WHILE A CAPTURE CLIENT IS CONNECTED, so `atomaut stop listener` is the hard mute. The app quits after 60 s with no connection at all.
 // A MICROPHONE THAT IS NOT GRANTED IS NOT AN ERROR: the capture stream then carries zeros, which the plugin's silence check names (HEY-71).

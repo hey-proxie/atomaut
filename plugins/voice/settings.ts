@@ -6,7 +6,7 @@
  */
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { wordsOf } from "./intent.ts";
-import { FRAME_MS, VAD } from "./levels.ts";
+import { FRAME_MS, VAD } from "./listening/levels.ts";
 import type { Ack, CaptureSource, Duplex, SettingReaders, VoiceSettings } from "./settings.types.ts";
 
 const ACKS: ReadonlySet<Ack> = new Set(["earcon", "spoken", "off", "front"]);

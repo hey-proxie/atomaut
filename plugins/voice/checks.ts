@@ -9,15 +9,15 @@
  */
 import { join } from "node:path";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { captureArguments, NO_SOUND_DEVICE } from "./capture.ts";
-import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
-import type { HelperClient } from "./helper-client.ts";
-import type { HelperStatus } from "./helper-client.types.ts";
+import { captureArguments, NO_SOUND_DEVICE } from "./listening/capture.ts";
+import { HELPER_PROTOCOL_VERSION } from "./helper-link/helper-client.ts";
+import type { HelperClient } from "./helper-link/helper-client.ts";
+import type { HelperStatus } from "./helper-link/helper-client.types.ts";
 import type { CheckPorts, HelperRowPorts, ProgramFinder } from "./checks.types.ts";
 import type { ProcessAlive } from "./index.types.ts";
 import { readMicrophoneState } from "./microphone-state.ts";
-import { isAnswering, speechServers } from "./servers-ready.ts";
-import type { Server } from "./servers-ready.types.ts";
+import { isAnswering, speechServers } from "./speech/servers-ready.ts";
+import type { Server } from "./speech/servers-ready.types.ts";
 import type { VoiceSettings } from "./settings.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 

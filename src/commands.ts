@@ -103,7 +103,7 @@ export const COMMANDS = {
   "trace": "commands/trace/trace-cli.ts",
   "tracker:comment": "tracker-comment.ts",
   "update": "commands/install/update-cli.ts",
-  "voice:enrol": pluginProgram("voice", "enrol-command.ts"),
+  "voice:enrol": pluginProgram("voice", "enrolment/enrol-command.ts"),
   "wakes:per-row": "commands/readings/wakes-per-row-cli.ts",
   "work:gate": "work-gate.ts",
   "work:profile": "commands/worker-profile-cli.ts",
