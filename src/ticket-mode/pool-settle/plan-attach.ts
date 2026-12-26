@@ -16,11 +16,12 @@ import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { roundEndsAt } from "./round-records.ts";
 import { end } from "./run-end.ts";
 import { attachTaken, attachMoved } from "./plan-writes.ts";
+import { addedNarrowingStop, narrowingStop } from "../narrowed-lines/narrowing-check.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { didReplanOnce } from "./pool-replan-once.ts";
 import type { Refused } from "./plan-file-checks.types.ts";
-import type { AttachFailure, FailedAttach, GivenUp, HandBack, HandedBackOutcome, MovedPlanAt, RecordedMovedPlan } from "./plan-attach.types.ts";
+import type { AttachFailure, CheckedAttach, FailedAttach, GivenUp, HandBack, HandedBackOutcome, MovedPlanAt, RecordedMovedPlan } from "./plan-attach.types.ts";
 
 /**
  * The entry of the ticket `key`, as the queue has it now: the planning run's own, which holds the text it was briefed with.
@@ -71,6 +72,8 @@ async function attachFoundPlan(context: PoolContext, entry: Entry, planDirectory
   const found = planFiles(planDirectory, checksFor(runPlace(context, entry).dir, entry.ticket.key, { given: entry.findingsGiven, read: entry.briefedAgainst, ticket: entry.ticket, closed }));
   if ("refusal" in found) return await settleRefusedPlan(context, entry, found);
   if (source.attachPlan === undefined) return end(context, entry, { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${planDirectory} by hand` });
+  const stop = found.narrowings.length === 0 ? null : await narrowingStop(context, entry.ticket.key, found.narrowings);
+  if (stop !== null) return isSameRun(context, entry) ? end(context, entry, stop) : undefined;
   await attachTaken(context, entry, { found, taking: { current: () => isSameRun(context, entry), ends: () => roundEndsAt(context, entry, { members: [entry], outcomeOf: () => "planned" }) } });
 }
 
@@ -163,7 +166,18 @@ export const replanThen = (reason: string): HandBack => ({ outcome: { kind: "nee
  * @param key the ticket's key
  * @param directory the plan folder of the ticket
  */
-export async function attachFiles(context: PoolContext, key: string, directory: string): Promise<HandBack | null> {
+export const attachFiles = (context: PoolContext, key: string, directory: string): Promise<HandBack | null> => attachChecked(context, key, { directory, check: narrowingStop });
+
+/**
+ * {@link attachFiles} for a plan amended after the building started, which may add no narrowing.
+ * @param context the pool the run is on
+ * @param key the ticket's key
+ * @param directory the plan folder of the ticket
+ */
+export const attachAmendedPlanFiles = (context: PoolContext, key: string, directory: string): Promise<HandBack | null> => attachChecked(context, key, { directory, check: addedNarrowingStop });
+
+/** Attach the plan of ticket `key` in `directory` for the pool `context` once `check` lets its narrowings pass; nothing is written for a run that stopped while they were judged. */
+async function attachChecked(context: PoolContext, key: string, { directory, check }: CheckedAttach): Promise<HandBack | null> {
   const member = entryOf(context, key);
   const read = member === undefined ? undefined : planReadOf(member);
   const checks = member === undefined ? { key } : checksFor(runPlace(context, member).dir, key, { given: member.findingsGiven, read, ticket: member.ticket, closed: closedWorkOf(ticketDirectory(context.settings, key)) });
@@ -171,6 +185,9 @@ export async function attachFiles(context: PoolContext, key: string, directory: 
 
   if ("refusal" in found) return found.contradicts === true ? { outcome: contradictsOutcome(found.refusal) } : replanThen(found.refusal);
   if (context.source.attachPlan === undefined) return { outcome: { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${directory} by hand` } };
+  const stop = found.narrowings.length === 0 ? null : await check(context, key, found.narrowings);
+  if (stop !== null) return { outcome: stop };
+  if (member !== undefined && found.narrowings.length > 0 && !isSameRun(context, member)) return null;
   return attachMovedOrReplan(context, { key, dir: directory, found, read });
 }
 
@@ -185,7 +202,7 @@ async function attachMovedOrReplan(context: PoolContext, { key, dir: directory, 
 
 async function attachMovedRecorded(context: PoolContext, { key, found, read }: RecordedMovedPlan): Promise<null> {
 
-  const recorded = await attachMoved(context, found.files, { key, moves: found.moves, briefed: read });
+  const recorded = await attachMoved(context, found.files, { key, moves: found.moves, narrowings: found.narrowings, briefed: read });
   if (recorded !== null) update(context, recorded);
   return null;
 }

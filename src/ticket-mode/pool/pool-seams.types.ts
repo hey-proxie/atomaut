@@ -2,6 +2,7 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
+import type { HeadlessAsk } from "../readiness/headless-claude.types.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -110,6 +111,8 @@ export type PoolDependencies = Readonly<{
   preflight?: PreflightExec;
   /** Asks the answerer's model (A11-438, `auto-answer.ts`): the `claude` command by default. A test injects one so no model is asked. */
   answerer?: Answerer;
+  /** Asks the model that judges a plan's narrowed lines (HEY-452, `narrowing-check.ts`): the `claude` command by default. A test injects one so no model is asked. */
+  narrowingJudge?: HeadlessAsk;
   /** Where a draining update's record is read and written (A11-169): the agent-org home's `update-drain.json` by default. */
   drain?: DrainStore;
   /** Starts the auto-update service now, once a drain's runs have been stopped (A11-169). */

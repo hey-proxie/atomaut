@@ -256,5 +256,5 @@ test("HEY-444: a planner's round that amends a plan keeps the moves that plan wa
   const read = { updatedAt: null, hash: "h", description: "", readAt: 0 };
   const stamp = { ...entry("A11-999").plannedAgainst!, told: ["a@1"] };
   store.set({ ...store.get(), entries: [{ ...entry("A11-999"), plannedAgainst: stamp }] });
-  assert.deepEqual(movedFieldsOf(context, { key: "A11-999", moves: [], briefed: undefined }, read).told, ["a@1"]);
+  assert.deepEqual(movedFieldsOf(context, { key: "A11-999", moves: [], narrowings: [], briefed: undefined }, read).told, ["a@1"]);
 });
