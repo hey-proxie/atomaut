@@ -1,0 +1,165 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
+/** HEY-443: a reviewer whose turn ended with no verdict posted is prompted, or its file reposted, within 2 minutes, for a first review as for a re-review. */
+import assert from "node:assert/strict";
+import { utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory, realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import type { BoardSetup, EndedTurn, Pane, Rereviewed } from "./first-attempt.types.ts";
+import { STALL_LOOK_MS } from "../server/feedback-sweeps.ts";
+
+const HEAD = "a1".repeat(20);
+const START = Date.parse("2026-12-22T10:00:00Z");
+const LIMIT_MS = 120_000;
+const IDLE = { idle: true } as const;
+/** The looks the board makes before the turn ends: five minutes of a working reviewer. */
+const WORKING_LOOKS = 10;
+/** Where in a look's period the turn ends. */
+const OFFSETS_MS = [1, 1000, 15_000, STALL_LOOK_MS - 1, STALL_LOOK_MS];
+
+/** One ended turn of a `kind` of review, ending `offset` ms into a look's period: one attempt, in time, a repost with a `file` and a prompt without. */
+async function endedTurnIsSeenTo({ kind, file, offset }: EndedTurn): Promise<void> {
+  const run = await board({ kind });
+  await run.work();
+  const endedAt = run.lastLookAt() + offset;
+  if (file) run.reviewer.wrote(run.ref, verdictWritten(endedAt - 1000));
+  for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
+  assert.equal(run.sent.length, 1, `offset ${offset}: one attempt`);
+  assert.ok(run.sent[0] - endedAt <= LIMIT_MS, `offset ${offset}: ${run.sent[0] - endedAt} ms after the end`);
+  assert.deepEqual([run.reviewer.reposted.length, run.reviewer.reprompted.length], file ? [1, 0] : [0, 1]);
+}
+
+/** A board whose reviewer on pull request 11 is started for a `kind` of review, its clock the test's, and each prompt and repost it is sent timed. */
+async function board({ kind = "first review" }: BoardSetup = {}) {
+  await reviewerPostsAs(REVIEWER_LOGIN);
+  const clock = { now: START };
+  const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
+  const repository = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const host = createFakeCodeHost("worker-bot");
+  const { url } = host.seedPull(repository, 11, { head: HEAD, settled: true, trust: "inside" });
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const queue = fixture.store.get();
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome }] });
+  const ref = { pr: url, head: HEAD };
+  const pull = host.pullAt(url)!;
+  if (kind === "re-review") underRereview({ pull, url, stateDirectory: fixture.settings.stateDir });
+  const pool = fixture.restart({ codeHost: host, reviewer });
+  if (kind === "re-review") await reviewer.start(ref);
+  else await pool.review(url, { restart: false });
+  const sent: number[] = [];
+  const reads: number[] = [];
+  const { reprompt, repostVerdict } = reviewer;
+  const { readReviewState } = host;
+  Object.assign(reviewer, {
+    reprompt: async (...given: Parameters<typeof reprompt>) => { sent.push(clock.now); return reprompt(...given); },
+    repostVerdict: async (...given: Parameters<typeof repostVerdict>) => { sent.push(clock.now); return repostVerdict(...given); },
+  });
+  Object.assign(host, { readReviewState: async (...given: Parameters<typeof readReviewState>) => { reads.push(clock.now); return readReviewState(...given); } });
+  let looks = 0;
+  const look = async (output: string, rest: Pane) => {
+    clock.now = START + looks * STALL_LOOK_MS;
+    looks += 1;
+    reviewer.progressing(ref, { output, error: null, ...rest });
+    await pool.recoverStalledReviewers();
+  };
+  const lookAtGonePane = async () => {
+    reviewer.progressing(ref, null);
+    await pool.recoverStalledReviewers();
+  };
+  const work = async () => { for (let each = 0; each < WORKING_LOOKS; each += 1) await look(`step ${each}`, {}); };
+  const lastLookAt = () => START + (looks - 1) * STALL_LOOK_MS;
+  return { reviewer, ref, url, host, clock, sent, reads, look, lookAtGonePane, work, lastLookAt };
+}
+
+/** Makes the head of `url` one with a block to answer on its `pull` and a re-review under way, as the pool keeps it under `stateDirectory`. */
+function underRereview({ pull, url, stateDirectory }: Rereviewed): void {
+  Object.assign(pull, { reviews: [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START - 60_000, body: "Review of #11: not-convinced" }] });
+  const path = reviewerMemoryPath(stateDirectory);
+  const memory = readReviewerMemory(path).memory;
+  const key = `${url}@${HEAD}`;
+  memory.started.add(key);
+  memory.rereviewed.add(key);
+  memory.looks.set(key, { at: START, body: "", rereview: { replies: [] } });
+  writeReviewerMemory(path, memory);
+}
+
+/** A verdict file written at `at`. */
+function verdictWritten(at: number): string {
+  const path = join(temporaryDirectory("first-attempt-"), "verdict.md");
+  writeFileSync(path, `**Review of #11 at \`${HEAD.slice(0, 8)}\`, by reviewer-11: convinced.**\n`);
+  utimesSync(path, at / 1000, at / 1000);
+  return path;
+}
+
+const CASES = (["first review", "re-review"] as const).flatMap((kind) => [true, false].map((file) => ({ kind, file })));
+
+for (const { kind, file } of CASES) {
+  test(`a ${kind} ${file ? "with" : "without"} a verdict file is seen to within 2 minutes of the end of its turn, wherever in a look's period it ends`, async () => {
+    for (const offset of OFFSETS_MS) await assert.doesNotReject(endedTurnIsSeenTo({ kind, file, offset }));
+  });
+}
+
+test("nothing is sent while the output changes, while the pane is not idle, or before 45 s of quiet", async () => {
+  const run = await board();
+  await run.work();
+  for (let each = 0; each < 10; each += 1) await run.look(`still ${each}`, IDLE);
+  for (let each = 0; each < 10; each += 1) await run.look("a long test command", {});
+  await run.look("done", IDLE);
+  await run.look("done", IDLE);
+  assert.deepEqual(run.sent, []);
+  await run.look("done", IDLE);
+  assert.equal(run.sent.length, 1);
+});
+
+test("a verdict file still being written is waited for", async () => {
+  const run = await board();
+  await run.work();
+  for (let each = 0; each < 8; each += 1) {
+    run.reviewer.wrote(run.ref, verdictWritten(run.lastLookAt() + STALL_LOOK_MS));
+    await run.look("done", IDLE);
+  }
+  assert.deepEqual(run.sent, []);
+});
+
+test("a reviewer just started that reads idle is given 30 s before its quiet counts", async () => {
+  const run = await board();
+  for (const each of [0, 1, 2]) {
+    await run.look("composer", IDLE);
+    assert.deepEqual(run.sent, [], `look ${each}: ${each * STALL_LOOK_MS} ms after the start`);
+  }
+  await run.look("composer", IDLE);
+  assert.equal(run.sent.length, 1);
+});
+
+test("one ended turn makes one attempt and one fresh read of GitHub, and a head with a record is left to the feedback sweep", async () => {
+  const run = await board();
+  await run.work();
+  for (let each = 0; each < 3; each += 1) await run.look("done", IDLE);
+  assert.equal(run.sent.length, 1);
+  const readsAfterAttempt = run.reads.length;
+  for (let each = 0; each < 10; each += 1) await run.look("done", IDLE);
+  assert.deepEqual([run.sent.length, run.reads.length], [1, readsAfterAttempt]);
+  for (let each = 0; each < 6; each += 1) await run.look("prompted, and ended again", IDLE);
+  assert.equal(run.sent.length, 1, "the second attempt is not this pass's");
+});
+
+test("a review already posted is owed nothing, and a pane that is gone is seen to at the first look", async () => {
+  const posted = await board();
+  await posted.work();
+  const host = posted.host.pullAt(posted.url)!;
+  host.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: posted.clock.now }];
+  for (let each = 0; each < 6; each += 1) await posted.look("done", IDLE);
+  assert.deepEqual(posted.sent, []);
+  const gone = await board();
+  gone.reviewer.wrote(gone.ref, null);
+  await gone.lookAtGonePane();
+  assert.equal(gone.sent.length, 1);
+});

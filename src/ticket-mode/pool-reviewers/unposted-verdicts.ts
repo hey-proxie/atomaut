@@ -75,6 +75,35 @@ export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state 
   return await reviewer.settled(ref) !== "working" && wasRefusedNotConvincedSince(reviewer, ref, look.at);
 }
 
+/**
+ * THE FIRST ATTEMPT at the verdict of a reviewer whose turn is over (HEY-443), made without asking `settled`, whose minutes of confirmation decide when a reviewer is closed. The cycle is the one {@link unpostedOf} would choose, by `on`'s state as
+ * just read. A head with a record of its cycle, a hold, a kept question or a refusal over an earlier block is left to the feedback sweep, which owns everything after the first attempt.
+ */
+export async function attemptFirstPost(on: ReviewedHead): Promise<void> {
+  const { ctx: context, url, state } = on;
+  const key = `${url}@${state.head}`;
+  const cycle = isReviewPostedAt(state.reviews, state.head) ? rereviewCycle(on) : startedCycle(on);
+  if (cycle === null || isAwaitingAnswer(context, url, key) || !isStillOwedFirst(context.reviewerReposts.get(key), cycle, state.reviews)) return;
+  await attemptedVerdict(context, cycle, { attempts: 0 });
+}
+
+/** Whether the first attempt of `cycle` is still to make: `repost` is no hold and not already this cycle's, and the verdict is neither another's to post nor among the `reviews`. */
+function isStillOwedFirst(repost: Repost | undefined, cycle: VerdictCycle, reviews: ReviewState["reviews"]): boolean {
+  const isAlreadyTried = repost !== undefined && (isHeld(repost) || !isAnotherCycles(repost, cycle));
+  return !isAlreadyTried && !cycle.handedOver() && !cycle.posted(reviews);
+}
+
+/** The first review's cycle of a head `on` that was started and is not refused over an earlier block (HEY-250), else null. */
+function startedCycle(on: ReviewedHead): VerdictCycle | null {
+  const { ctx: context, reviewer, url, state } = on;
+  const key = `${url}@${state.head}`;
+  if (!context.reviewerStarted.has(key)) return null;
+  const look = context.reviewerMemory.looks.get(key);
+  const isRefused = look !== undefined && earlierBlock(state.reviews, state.head) !== null
+    && (look.refusedOver !== undefined || wasRefusedNotConvincedSince(reviewer, { pr: url, head: state.head }, look.at));
+  return isRefused ? null : firstReviewCycle(on);
+}
+
 /** Whether the head `key` of `url`, in the pool `context`, waits on a person's answer to a verdict the door would not post (HEY-82): posting it again, or starting another reviewer, would only ask the same until the ticket's Decisions change or the session answers the ask (HEY-146). */
 export function isAwaitingAnswer(context: PoolContext, url: string, key: string): boolean {
   const look = context.reviewerMemory.looks.get(key);
@@ -286,6 +315,12 @@ async function verdictGivenUp(context: PoolContext, cycle: VerdictCycle): Promis
   const repost = context.reviewerReposts.get(`${url}@${state.head}`) ?? { attempts: 0 };
   if (repost.attempts >= MAX_REPOST_ATTEMPTS) return repost.reason ?? NOT_ON_PULL;
   if (await port.settled(ref) === "working" || cycle.handedOver() || (await isPostedOnFreshRead(context, cycle))) return null;
+  return attemptedVerdict(context, cycle, repost);
+}
+
+/** The next attempt of `cycle`, whose record so far is `repost`, for a reviewer known to have ended: the reason the pool `context` gives up, or null. */
+async function attemptedVerdict(context: PoolContext, cycle: VerdictCycle, repost: Repost): Promise<string | null> {
+  const ref = { pr: cycle.url, head: cycle.state.head };
   const file = cycle.fileOf();
   if (isBlockKept(context, cycle)) return null;
   if (file === null) return noFileGivenUp(context, { cycle, ref, repost, record: repostRecorderOf(context, cycle) });

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { claimantOf } from "../settings/settings.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadLedger, saveLedger, withDescent } from "../board-filing/ledger.ts";
-import { FEEDBACK_MS, idleBlockersOf, REVIEW_START_MS, retroOf, startFeedbackSweeps, type BoardDependencies } from "../server.ts";
+import { FEEDBACK_MS, idleBlockersOf, REVIEW_START_MS, retroOf, STALL_LOOK_MS, startFeedbackSweeps, type BoardDependencies } from "../server.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { ticket, KEY, board, inProgress, sayingOnStderr, sayingOnStderrSync } from "./board-fixture.ts";
@@ -203,4 +203,13 @@ test("HEY-410: a scheduled sweep does not run on a stopping board", async () => 
     (run) => { scheduled.push(run); });
   await duringBoardStop(() => { for (const run of scheduled) run(); });
   assert.deepEqual(calls, []);
+});
+
+test("HEY-443: the stalled reviewers' pass runs every 30 seconds, which leaves room to see to an ended turn within 2 minutes", () => {
+  const scheduled: ScheduledSweep[] = [];
+  const looked: string[] = [];
+  startFeedbackSweeps({ watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {}, recoverStalledReviewers: () => { looked.push("looked"); } },
+    (run, ms) => { scheduled.push({ run, ms }); });
+  scheduled.find(({ ms }) => ms === STALL_LOOK_MS)?.run();
+  assert.deepEqual([STALL_LOOK_MS, looked], [30_000, ["looked"]]);
 });
