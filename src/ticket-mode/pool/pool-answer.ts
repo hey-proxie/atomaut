@@ -85,7 +85,7 @@ export async function writeAutomaticAnswer(context: PoolContext, entry: Entry, {
   const key = entry.ticket.key;
   if (source.updateTicketText === undefined) throw new Error(`this tracker cannot edit ${key}'s text`);
   if (answering.has(key) || !holdDecisions(key)) throw new Error(DECISIONS_BUSY(key));
-  const written = await writeHeld(context, entry, { given: { answer, who: AUTOMATIC_WHO }, question, automatic: true });
+  const written = await writeHeld(context, entry, { given: { answer, who: AUTOMATIC_WHO }, automaticQuestion: question });
   return written.heading;
 }
 
@@ -171,7 +171,7 @@ async function writeHeld(context: PoolContext, entry: Entry, asked: AskedAnswer)
 async function writeAnswer(context: PoolContext, entry: Entry, asked: AskedAnswer): Promise<Told> {
   const { now, source } = context;
   const key = entry.ticket.key;
-  const question = asked.question ?? questionOf(entry, asked.overruling);
+  const question = asked.automaticQuestion ?? questionOf(entry, asked.overruling);
   const fresh = await source.read(key);
   if (fresh === null) throw new Error(`the tracker has no ticket ${key}`);
   const at = now();
@@ -184,11 +184,11 @@ async function writeAnswer(context: PoolContext, entry: Entry, asked: AskedAnswe
 /**
  * What a written answer does to an automatic answer the run holds: a person's overrules or closes it, and the board's own does neither. PURE.
  * @param asked the answer being written
- * @param asked.automatic whether it is the board's own
+ * @param asked.automaticQuestion the question of the board's own answer, when it is one
  * @param asked.overruling the automatic answer a person's overrules, when there is one
  */
-function afterOf({ automatic, overruling }: AskedAnswer): "overruled" | "closed" | undefined {
-  if (automatic === true) return undefined;
+function afterOf({ automaticQuestion, overruling }: AskedAnswer): "overruled" | "closed" | undefined {
+  if (automaticQuestion !== undefined) return undefined;
   return overruling === undefined ? "closed" : "overruled";
 }
 

@@ -10,8 +10,8 @@ export type Answered = Readonly<{ written: true; delivered: boolean; why?: strin
 /** What the run is told once the answer is in the ticket: the question, the answer as given, the heading the entry stands under, and whether it overrules an automatic answer (A11-438). */
 export type Told = Readonly<{ question: string; answer: string; heading: string; overruled: boolean }>;
 
-/** The answer to write into a ticket, and the automatic answer the person overrules, when there is one. `automatic` marks the board's own answer, which gives the `question` it answers. */
-export type AskedAnswer = Readonly<{ given: Answer; overruling?: AutoAnswer; question?: string; automatic?: boolean }>;
+/** The answer to write into a ticket, and the automatic answer the person overrules, when there is one. The board's own answer gives the `automaticQuestion` it answers. */
+export type AskedAnswer = Readonly<{ given: Answer; overruling?: AutoAnswer; automaticQuestion?: string }>;
 
 /** An automatic answer as it is written into a ticket: the question, and what the Answer bullet says. */
 export type AutomaticEntry = Readonly<{ question: string; answer: string }>;

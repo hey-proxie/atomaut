@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTOMATIC_RANK, withoutAutomaticAnswers } from "./entry.ts";
-import { readFileSync } from "node:fs";
+import { fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
+import { capPlanBriefText } from "../round-limits/cap-brief.ts";
+import { cycleBriefText } from "../round-limits/cycle-brief.ts";
 import { changeApartFromRecords, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { decliningSentence } from "../board-filing/descent/declined.ts";
 import { decisionsChangeSince, rereviewBrief } from "../pool-reviewers/reviewer-start-attempts.ts";
@@ -56,8 +59,15 @@ test("HEY-52: an automatic answer declines no finding", () => {
   assert.notEqual(decliningSentence(`## Decisions (Ann, 2026-10-25)\n\n* **Decision:** ${declining}`, finding), null);
 });
 
-test("HEY-52: the deciding agent's briefs know how an automatic entry ranks", () => {
-  for (const file of ["standoff-brief.ts", "cap-brief.ts", "cycle-brief.ts"]) assert.match(readFileSync(new URL(`../round-limits/${file}`, import.meta.url), "utf8"), /\$\{AUTOMATIC_RANK\}/, file);
+test("HEY-52: the deciding agent's three briefs say how an automatic entry ranks", () => {
+  const ticket = fakeTicket("NBF-1");
+  const folders = { ticket, folder: "/work", ticketDir: "/ticket", planDir: "/ticket/plan", pathsDirectory: "/ticket/paths", planNames: [], prs: [], feedback: "the review" };
+  const briefs = [
+    standoffPlanBriefText(folders),
+    capPlanBriefText({ ...folders, facts: { rounds: [], blockers: [], asked: 1 } }),
+    cycleBriefText({ seat: ticket, ticketDir: "/ticket", facts: { sentence: "They wait.", edges: [], tickets: [] } }),
+  ];
+  for (const brief of briefs) assert.ok(brief.includes(AUTOMATIC_RANK));
 });
 
 test("HEY-52: an automatic entry supports no claim that a person decided something", () => {
