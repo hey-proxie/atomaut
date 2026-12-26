@@ -11,7 +11,7 @@ import astro from "eslint-plugin-astro";
 import { readFileSync } from "node:fs";
 import type { Linter } from "eslint";
 import type { BlockingBaseline } from "./src/packaging/blocking-calls/blocking-calls-growth-fixture.types.ts";
-import type { BaselineFile } from "./src/packaging/test-spawns-ratchet.types.ts";
+import type { BaselineFile } from "./src/packaging/ratchets/test-spawns-ratchet.types.ts";
 
 /** The plugin's configs this repository takes. `recommended-type-checked` is not among them, because type-aware linting is off. */
 const CLEAN_CODE: Linter.Config[] = [
@@ -19,7 +19,7 @@ const CLEAN_CODE: Linter.Config[] = [
   ...cleanCode.configs.ai, ...cleanCode.configs.jsdoc, ...cleanCode.configs["package-json"],
 ];
 
-/** The rules that are not on yet, fewest reports first. `src/packaging/lint-rules-to-adopt.test.ts` holds the list to its base, and `scripts/lint-cache.ts` keys the cache on it. */
+/** The rules that are not on yet, fewest reports first. `src/packaging/ratchets/lint-rules-to-adopt.test.ts` holds the list to its base, and `scripts/lint-cache.ts` keys the cache on it. */
 const rulesToAdopt = JSON.parse(readFileSync(new URL("./lint-rules-to-adopt.json", import.meta.url), "utf8")) as string[];
 const NOT_YET_ADOPTED: Linter.Config = { rules: Object.fromEntries(rulesToAdopt.map((rule) => [rule, "off"])) };
 
@@ -61,7 +61,7 @@ const blockingCallBan = {
 /**
  * A TEST STARTS A PROGRAM, OR MAKES A GIT REPOSITORY, ONLY THROUGH A SHARED HELPER: every program costs the whole suite processor time, and a helper is the one place to make them all cheaper.
  * A `*.e2e.test.ts` file is named as one that needs the real thing, so the ban leaves it out; its programs are still counted (`src/test-host/test-spawn-limit.ts`).
- * The test files that still do it themselves are `test-spawns.baseline.json`'s `files`, which only shrinks; src/packaging/test-spawns-ratchet.test.ts holds it to the tree and to its base.
+ * The test files that still do it themselves are `test-spawns.baseline.json`'s `files`, which only shrinks; src/packaging/ratchets/test-spawns-ratchet.test.ts holds it to the tree and to its base.
  * This block and `blockingCallBan` set the same rule, and a later block REPLACES the options of an earlier one, so their files must stay apart: that one ignores every `.test.ts`.
  */
 const testSpawns = JSON.parse(readFileSync(new URL("./test-spawns.baseline.json", import.meta.url), "utf8")) as BaselineFile;
