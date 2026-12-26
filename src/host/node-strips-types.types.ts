@@ -36,3 +36,6 @@ export type OrderWithPrompt = { subject: string; prompt: string };
 
 /** An order known by its subject alone. */
 export type OrderSubject = { subject: string };
+
+/** What a stand-in `node` of the unit test prints, and the status it exits with. */
+export type Answer = { printed: string; status: number };

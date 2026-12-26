@@ -12,8 +12,7 @@
  * A throwing `ask` is no reading and no warning, and is not an error.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { REPO } from "../project/project-identity.ts";
@@ -21,7 +20,6 @@ import type { DecisionDependencies } from "../decisions/decision-provider.types.
 import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDependencies } from "../row-file/roadmap-and-milestone-checks.ts";
 import type { SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
@@ -248,23 +246,6 @@ test("1. MUTATION TARGET: a Region prefix with no root on this machine is unchec
   const rooted = lintDependencies({ fileExists: () => false });
   const refusal = reasonOf(body(), on({ deps: rooted }));
   assert.match(String(refusal), /files\[0\] \(file-absent\)|file-absent/);
-});
-
-test("1. MUTATION TARGET: file existence is read from origin/main, not the working tree (a stale checkout must not refuse a file that exists)", () => {
-  const root = temporaryDirectory("spec-lint-origin-");
-  const git = (...commandArguments: string[]) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...commandArguments], { encoding: "utf8", env: sandboxGitEnvironment() });
-  git("init", "-q", "-b", "main");
-  mkdirSync(join(root, "src"));
-  writeFileSync(join(root, "src", "on-main.ts"), "export {};\n");
-  git("add", "-A");
-  git("commit", "-q", "-m", "on main");
-  git("update-ref", "refs/remotes/origin/main", "HEAD");
-  writeFileSync(join(root, "src", "only-in-the-tree.ts"), "export {};\n");
-  const dependencies = specLintDependencies({ "": root });
-  assert.equal(dependencies.fileExists("src/on-main.ts"), true, "on origin/main: exists");
-  assert.equal(dependencies.fileExists("src/only-in-the-tree.ts"), false, "in the working tree only: not on origin/main, so absent (this is what a worker's PR will be checked against)");
-  unlinkSync(join(root, "src", "on-main.ts"));
-  assert.equal(dependencies.fileExists("src/on-main.ts"), true, "deleted from the working tree but still on origin/main: still exists, which is why the tree is not asked");
 });
 
 test("1. the promote act itself refuses (exit 1) and writes nothing, and the refusal is the lint's, with the flag on", () => {

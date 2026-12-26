@@ -4,17 +4,14 @@
  *   2. a VALID block reads back as written, and the unmutated base is shown to pass (so every refusal below is for the field it names, not an unrelated one);
  *   3. each way a block can be wrong is REFUSED at load, naming the field: a route that is not one the router can start, a fallback it could not take, a duplicate, an unknown key,
  *      a question that is neither `choice` nor `traits`, a threshold that is not a probability, guidance for a route the project did not configure.
+ *
+ * The #1433 cases, which ask a real repository where it is, are in `project-config.e2e.test.ts`; this file starts no program.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOST_DECLARATION_PATH } from "../host/host-config.ts";
-import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, ProjectDeclarationRefusal, ROUTES, parseProjectDeclaration, resolveHomeCheckout } from "./project-config.ts";
-import type { ClonesDeclaration, NamedField, ThrownRefusal } from "./project-config.types.ts";
+import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, ProjectDeclarationRefusal, ROUTES, parseProjectDeclaration } from "./project-config.ts";
+import type { NamedField, ThrownRefusal } from "./project-config.types.ts";
 
 const BASE = {
   schema: 1,
@@ -112,92 +109,6 @@ test("guidance is refused for a route the project did not configure, for a missi
   assert.equal(fieldRefused(withRouting({ guidance: { "sonnet/high": "a stated edit" } })), "routing.guidance.sonnet/high");
   assert.equal(fieldRefused(withRouting({ guidance: [] })), "routing.guidance");
   assert.deepEqual(routingOf({ guidance: { "haiku/high": GUIDANCE } }).guidance, { "haiku/high": GUIDANCE });
-});
-
-/**
- * #1433: A WORKER SHELL WITHOUT `ATOMAUT_HOST` IN A CLONE'S WORKTREE. The refusal names the host declaration whose `clones` map names that clone, and the
- * value to set. Its controls: a declaration that names another checkout is not named, a sibling file that cannot be read is skipped, and a directory in no
- * repository still refuses without a path.
- */
-const scratchDirectories: string[] = [];
-test.after(() => {
-  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
-});
-
-const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), stdio: "ignore" });
-
-/** A clone `agent-org` with a linked worktree, and a sibling checkout `a11y-witness` whose host declaration carries the `clones` that `declares` returns. */
-function cloneWithWorktree(declares: ClonesDeclaration) {
-  const root = scratch();
-  const clone = join(root, "agent-org");
-  mkdirSync(clone);
-  git(clone, ["init", "-q"]);
-  git(clone, ["commit", "-q", "--allow-empty", "-m", "root"]);
-  const worktree = join(root, "wt-agent-org-1433");
-  git(clone, ["worktree", "add", "-q", "--detach", worktree]);
-  const host = join(root, "a11y-witness", ".agent-org", "host.json");
-  mkdirSync(dirname(host), { recursive: true });
-  const checkout = dirname(dirname(host));
-  writeFileSync(host, JSON.stringify({ schema: 1, primary: "a11ign", projects: [{ id: "a11ign", checkout }], clones: declares(clone) }));
-  return { root, clone, worktree, host };
-}
-function scratch(): string {
-  const prefix = join(tmpdir(), "project-config-clone-");
-  const directory = realpathSync(mkdtempSync(prefix));
-  scratchDirectories.push(directory);
-  return directory;
-}
-
-/**
- * The standalone layout with the variable unset: a tool that is not installed, and nothing declared beside it.
- * @param cwd the directory the tool is run from
- * @param beside the directory whose siblings are searched for a host declaration, a fresh one by default
- */
-const standaloneFrom = (cwd: string, beside = scratch()) => resolveHomeCheckout({ env: {}, toolDir: scratch(), beside, cwd });
-
-for (const where of ["worktree", "clone"] as const) {
-  test(`#1433 POSITIVE CONTROL: unset ATOMAUT_HOST from the ${where} of a clone the host declaration names REFUSES and names that declaration's path, with the value to set`, () => {
-    const fixture = cloneWithWorktree((clone) => ({ "agent-org": clone }));
-    const cwd = where === "worktree" ? fixture.worktree : fixture.clone;
-    assert.throws(() => standaloneFrom(cwd), (error: unknown) => {
-      assert.ok(error instanceof ProjectDeclarationRefusal);
-      assert.equal((error as ProjectDeclarationRefusal).field, "ATOMAUT_HOST");
-      assert.ok(error.message.includes(fixture.host), `the declaration's path is not named:\n${error.message}`);
-      assert.ok(error.message.includes(`ATOMAUT_HOST=${fixture.host}`), `the value to set is not named:\n${error.message}`);
-      return true;
-    });
-  });
-}
-
-test("#1433 CONTROL: a declaration whose clones name another checkout is not named, and the refusal still names the path it guessed", () => {
-  const fixture = cloneWithWorktree((clone) => ({ "agent-org": join(dirname(clone), "elsewhere") }));
-  const beside = scratch();
-  assert.throws(() => standaloneFrom(fixture.worktree, beside), (error: unknown) => {
-    assert.ok(error instanceof ProjectDeclarationRefusal);
-    assert.ok(!error.message.includes(fixture.host), `a declaration that names no clone of this one is named:\n${error.message}`);
-    assert.ok(error.message.includes(beside), `the guessed path is not named:\n${error.message}`);
-    return true;
-  });
-});
-
-test("#1433 CONTROL: a sibling host file that cannot be parsed is skipped, and the declaration that names the clone is still found", () => {
-  const fixture = cloneWithWorktree((clone) => ({ "agent-org": clone }));
-  mkdirSync(join(fixture.root, "a-broken", ".agent-org"), { recursive: true });
-  writeFileSync(join(fixture.root, "a-broken", ".agent-org", "host.json"), "{");
-  assert.throws(() => standaloneFrom(fixture.worktree), (error: unknown) => {
-    assert.ok(error instanceof ProjectDeclarationRefusal);
-    assert.ok(error.message.includes(fixture.host), `the declaration is not named past the broken file:\n${error.message}`);
-    return true;
-  });
-});
-
-test("#1433 CONTROL: a directory in no repository refuses without naming a declaration, and the refusal does not throw from the hint", () => {
-  const directory = scratch();
-  assert.throws(() => standaloneFrom(directory), (error: unknown) => {
-    assert.ok(error instanceof ProjectDeclarationRefusal);
-    assert.ok(!error.message.includes("clones"), `a hint with no clone is named:\n${error.message}`);
-    return true;
-  });
 });
 
 test("#1433 PIN: the host declaration path this module names is the one host-config.ts names (host-config imports this module, so the two cannot share a binding)", () => {

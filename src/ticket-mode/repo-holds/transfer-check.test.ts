@@ -4,9 +4,6 @@
  * HEY-109: after a11ign/agent-org moved to hey-proxie/atomaut the a11ign board kept starting its tickets, each of which failed its push. The board now asks the code host what a clone's origin is called today, and holds a clone whose origin names another repository, saying where it went.
  */
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -14,19 +11,15 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldRuns } from "../pool-start/pool-figures.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
-import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { stillMovedWords, repositoryHoldRoute } from "./release-route.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { releaseRepository } from "./holds.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { WhileLogged, StderrCapture } from "./push-hold.types.ts";
 import type { NamedHost, RunWithStore } from "./transfer-check.types.ts";
 import assert from "node:assert/strict";
+import { CLONE, OLD, NEW } from "./transfer-check.test.support.ts";
 
-const CLONE = "agent-org";
-const OLD = "a11ign/agent-org";
-const NEW = "hey-proxie/atomaut";
 const HELD_SENTENCE = `${CLONE} is held: its origin ${OLD} now redirects to ${NEW}; move its tickets to the board that owns ${NEW}, or point the clone's origin at it`;
 
 /**
@@ -130,21 +123,6 @@ test("HEY-109: a clone whose origin cannot be read, or is not a GitHub address, 
   assert.equal(host.calls.some((call) => call.startsWith("currentRepositoryName")), false);
 });
 
-test("HEY-109: the board's background start reads make the check: a clone whose real origin names a moved repository is held on the next pass", async () => {
-  const directory = temporaryDirectory("transfer-clone-");
-  const clone = join(directory, CLONE);
-  execFileSync("git", ["init", "--quiet", clone], { env: sandboxGitEnvironment() });
-  execFileSync("git", ["-C", clone, "remote", "add", "origin", `https://github.com/${OLD}.git`], { env: sandboxGitEnvironment() });
-  const host = createFakeCodeHost();
-  host.seedRepositoryName(OLD, NEW);
-  const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: clone } });
-  const pool = made.restart({ codeHost: host, originRun: realOriginRun });
-  await pool.tick();
-  assert.equal(made.store.get().repoHolds?.[CLONE]?.movedTo, NEW);
-  const queue = made.store.get();
-  assert.equal(queue.repoHolds?.[CLONE]?.configured, OLD);
-});
-
 test("HEY-109: the release route refuses a transfer hold while the origin still names the moved repository, and releases it once the origin is repointed", async () => {
   let queue = { entries: [], max: 3, paused: false, repoHolds: { [CLONE]: { kind: "transfer" as const, reason: "moved", since: 1, configured: OLD, movedTo: NEW } } } as import("../queue/queue-entries-and-outcomes.ts").Queue;
   const store = { get: () => queue, set: (next: typeof queue) => { queue = next; } };
@@ -164,6 +142,7 @@ test("HEY-109: a transfer hold whose clone's origin cannot be read may be releas
 
 /** The pull request a run recorded under the old name, before the transfer. */
 const OLD_PULL = `https://github.com/${OLD}/pull/7`;
+
 const NEW_PULL = `https://github.com/${NEW}/pull/7`;
 
 /** `run`'s only queued run, as one that finished and recorded {@link OLD_PULL} as its pull request. */

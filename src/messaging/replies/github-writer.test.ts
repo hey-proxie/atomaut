@@ -19,6 +19,11 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+
+/** The herdr a call reaches without a seam of its own is not there. */
+const noHerdr = standInForFile(({ file }) => (file === "herdr" ? { error: "ENOENT" } : undefined));
+after(noHerdr);
 
 const REPO = "a11ign/a11ign";
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });

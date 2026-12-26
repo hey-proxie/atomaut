@@ -10,11 +10,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 import { declareWalkScope } from "../../lib/walk-scope.ts";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   REQUIRED_FIELDS, missingTemplateFields, templateFieldsReason,
 } from "../../row-claim/template-fields-rule.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+
+/** A `git` that lists two tracked files: the real listing is asked in `region-paths-checkout.e2e.test.ts`. */
+const listingGit = standInForFile(({ file }) => (file === "git" ? { stdout: "src/a.ts\npackages/a.ts\n" } : undefined));
+after(listingGit);
 
 /**
  * The files this guard reads: a diff outside them need not run it, and an undeclared guard runs on every pull request.

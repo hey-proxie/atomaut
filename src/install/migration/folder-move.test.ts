@@ -3,15 +3,12 @@
 /** HEY-280: a folder moves with a link left at its old path, is safe for a run that is live in it, and is finished by the next run when it was cut short. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { moveFolder } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
-import { migrateStateDirectories } from "./state-directory-migration.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
@@ -123,30 +120,4 @@ test("HEY-280: when the tool home's move was killed before its link, the host fi
   assert.equal(readlinkSync(home!.old), home!.next);
   assert.equal(lstatSync(state!.old).isDirectory(), true, "a declared state directory stays");
   assert.equal(JSON.parse(readFileSync(host.hostPath, "utf8")).stateDir, state!.old);
-});
-
-/**
- * Runs git in `cwd` with a fixed identity and no system or global config, and returns its output.
- * @param cwd the folder git runs in
- * @param arguments_ the git arguments
- */
-const git = (cwd: string, ...arguments_: string[]): string => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }) });
-
-test("HEY-280: a run live in a git worktree of the old state directory writes, reads its status and commits through its old path after the move", () => {
-  const home = temporaryDirectory("folder-move-live-");
-  const clone = join(home, "clone");
-  const oldState = join(home, ".local", "state", "agent-org");
-  const worktree = join(oldState, "tickets", "worktrees", "HEY-1", "atomaut");
-  mkdirSync(clone);
-  git(clone, "init", "--quiet", "--initial-branch=main");
-  git(clone, "commit", "--quiet", "--allow-empty", "-m", "first");
-  mkdirSync(dirname(worktree), { recursive: true });
-  git(clone, "worktree", "add", "--quiet", "-b", "hey-1", worktree);
-  assert.equal(migrateStateDirectories({ home, hostPath: join(home, "host.json"), warn: assert.fail }).length, 1);
-  writeFileSync(join(worktree, "made-after.txt"), "work");
-  assert.equal(git(worktree, "status", "--porcelain").trim(), "?? made-after.txt");
-  git(worktree, "add", "made-after.txt");
-  git(worktree, "commit", "--quiet", "-m", "after the move");
-  assert.equal(git(clone, "log", "-1", "--format=%s", "hey-1").trim(), "after the move");
-  assert.equal(readFileSync(join(home, ".local", "state", "atomaut", "tickets", "worktrees", "HEY-1", "atomaut", "made-after.txt"), "utf8"), "work");
 });
