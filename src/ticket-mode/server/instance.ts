@@ -13,7 +13,7 @@ import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
-import { heldLoad } from "../host-pressure/state.ts";
+import { heldLoadAfter } from "../host-pressure/state.ts";
 import { pressureRead } from "../board-routes/host-route.ts";
 import type { PressureRead } from "../board-routes/host-route.types.ts";
 import { liveServeCheck } from "../pool/pool-exposure.ts";
@@ -137,7 +137,7 @@ function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
     hostView, boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
-    load: () => heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, hostView().state),
+    load: () => heldLoadAfter({ load: loadavg()[0]!, cores: availableParallelism() }, hostView(), Date.now()),
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };
 }

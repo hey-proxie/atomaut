@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { HostSample } from "./sample.types.ts";
-import { GB, hostSample, stall } from "./samples.test.support.ts";
-import { heldLoad, pressureState } from "./state.ts";
+import {GB, hostSample, scopeSample, stall} from "./samples.test.support.ts";
+import { cpuStall, heldLoad, heldLoadAfter, pressureState } from "./state.ts";
 import type { PressureState } from "./state.types.ts";
 import type { PressureCase } from "./state.types.ts";
 
@@ -104,4 +104,48 @@ test("HEY-274: starts are held by the load, but for one that was set aside as th
   assert.deepEqual(heldLoad(reading, pressureState(STALLED, null, ["io"])), reading);
   assert.deepEqual(heldLoad(reading, null), reading);
   assert.deepEqual(heldLoad({ load: 3, cores: 16 }, pressureState(DISK_STALLED, null, ["io"])), { load: 3, cores: 16 });
+});
+
+/** The state of a host with `load` and the share `inUse`. */
+const stateAt = (load: number, inUse: number | undefined): string => pressureState(hostSample({ load, inUse }), null).state;
+
+test("HEY-451: the load is an overload only from 80% of the processors in use, past the cores, and as before with no known share", () => {
+  assert.deepEqual([stateAt(41, 0.799), stateAt(41, 0.8), stateAt(16, 1), stateAt(16.1, 1), stateAt(41, undefined)], ["calm", "busy", "calm", "busy", "busy"]);
+  assert.deepEqual(heldLoad({ load: 41, cores: 16 }, null, 0.799), { load: 16, cores: 16 });
+  assert.deepEqual(heldLoad({ load: 41, cores: 16 }, null, 0.8), { load: 41, cores: 16 });
+  assert.deepEqual(heldLoad({ load: 41, cores: 16 }, null), { load: 41, cores: 16 });
+});
+
+test("HEY-451: a load set aside as the board's own that no longer is an overload is not named as set aside", () => {
+  const own = pressureState(DISK_STALLED, null, ["io"]);
+  assert.equal(pressureState(hostSample({ load: 18, inUse: 0.3 }), own).why, "nothing is stalling");
+});
+
+test("HEY-451: cpu some without the held runs is the most another run or a service waits, never more than the host's, and the host's on a full one", () => {
+  const scopes = [
+    scopeSample({ unit: "held", scope: "a", bytes: GB, cpuSome: 99, isHeld: true }), scopeSample({ unit: "held", scope: "a-cmd", bytes: GB, cpuSome: 90 }),
+    scopeSample({ unit: "free", scope: "b", bytes: GB, cpuSome: 10 }),
+  ];
+  const service = { service: "x.service", bytes: 0, recentBytes: 0, cpuSome: 20 };
+  const stallOf = (host: number, inUse: number | undefined, over = service): number => cpuStall(hostSample({ psi: { memory: stall(), cpu: stall(host), io: stall() }, inUse, scopes, services: [over] }));
+  assert.equal(stallOf(60, 0.3), 20);
+  assert.equal(stallOf(15, 0.3), 15);
+  assert.equal(stallOf(60, 0.3, { ...service, cpuSome: 0 }), 10);
+  assert.equal(stallOf(60, 0.8), 60);
+  assert.equal(stallOf(60, undefined), 60);
+  const unread = scopeSample({ unit: "unread", scope: "c", bytes: GB });
+  assert.equal(cpuStall(hostSample({ inUse: 0.3, scopes: [...scopes, unread] })), 0);
+  const pinned = { ...service, cpuSome: 90, isHeld: true };
+  const psi = { memory: stall(), cpu: stall(60), io: stall() };
+  const alone = hostSample({ psi, inUse: 0.3, services: [pinned] });
+  assert.equal(cpuStall(alone), 0);
+});
+
+test("HEY-451: a look older than 15 seconds no longer says the processors are idle", () => {
+  const look = { state: null, sample: hostSample({ at: 1000, inUse: 0.3 }) };
+  const reading = { load: 41, cores: 16 };
+  assert.deepEqual(heldLoadAfter(reading, look, 16_000), { load: 16, cores: 16 });
+  assert.deepEqual(heldLoadAfter(reading, look, 16_001), reading);
+  const unread = { at: 1000, unavailable: "no PSI", cores: 16, freeBytes: 0 };
+  assert.deepEqual(heldLoadAfter(reading, { state: null, sample: unread }, 1000), reading);
 });

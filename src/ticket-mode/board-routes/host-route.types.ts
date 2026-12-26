@@ -29,9 +29,15 @@ export type TokenRead = Readonly<{ cores: number; free: number; reserve: Reserve
 /** The board's part in the pressure (an older board serves none): its share of the disk's writes and the CPU used, and what was set aside as its own, for which no start is held. */
 export type BoardPart = Readonly<{ share: BoardShare | null; setAside: readonly SetAside[] }>;
 
+/** What the brake on the load goes by (HEY-451; an older board, and one that does not know the share in use, serves none): the share of the processors in use, whether the load holds the starts, the runnable tasks, and the run with the most of them. */
+export type ProcessorRead = Readonly<{ inUse: number; isHolding: boolean; runnable: number | null; most: Readonly<{ run: string; runnable: number }> | null }>;
+
+/** What a pressure read takes of {@link ProcessorRead}: nothing when the share in use is not known. */
+export type ProcessorPart = Readonly<{ processors?: ProcessorRead }>;
+
 /** The figures of a host that could be read: its pressure, PSI, memory, swap, load and heavy services. */
 export type PressureFigures = Readonly<{
-  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead; board?: BoardPart;
+  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead; board?: BoardPart; processors?: ProcessorRead;
 }>;
 
 /** The host's pressure: its figures and heavy services, or why it cannot be read; with the starts that wait to fit it and the runs frozen for it. */

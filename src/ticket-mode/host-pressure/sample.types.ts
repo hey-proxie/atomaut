@@ -1,17 +1,19 @@
 import type { HostMemory } from "../host-memory/reading.types.ts";
 import type { Psi } from "./psi.types.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
+import type { ProcessorTicks } from "./processor-use.types.ts";
+import type { ProcSeams } from "./run-processes.types.ts";
 
 export type Resource = "memory" | "cpu" | "io";
 
-/** One scope of the runs' slice: its own name, the run's unit it counts to, what it holds now (as a service's, the page cache and reclaimable slab left out, HEY-290), the CPU time it has used (null when it cannot be read), and what of it is swapped out (0 when the kernel does not say, HEY-246). `cores` is what it used lately, CPU time over wall time, once a watch over the looks has seen it twice (`scope-use.ts`, HEY-446). */
-export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; cpuUsec: number | null; swapBytes: number; cores?: number }>;
+/** One scope of the runs' slice: its own name, the run's unit it counts to, what it holds now (as a service's, the page cache and reclaimable slab left out, HEY-290), the CPU time it has used (null when it cannot be read), and what of it is swapped out (0 when the kernel does not say, HEY-246). `cores` is what it used lately, CPU time over wall time, once a watch over the looks has seen it twice (`scope-use.ts`, HEY-446). `cpuSome` is its `cpu.pressure`; `runnable` and `isHeld` are its runnable processes and whether it is held to a share (`runnable.ts`, HEY-451). */
+export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; cpuUsec: number | null; swapBytes: number; cores?: number; cpuSome?: number; runnable?: number; isHeld?: boolean }>;
 
 /** A service outside the runs' slice: its unit's name, what it holds now (the page cache and reclaimable slab the kernel counts as available left out), and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
-export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number }>;
+export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number; cpuSome?: number; isHeld?: boolean }>;
 
-/** The host at `at`, when it can be read. */
-export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[]; services: readonly ServiceSample[] }>;
+/** The host at `at`, when it can be read. `processors` is the time of `/proc/stat`, `runnable` its runnable tasks, and `inUse` the share of the processors in use over the last looks (`processor-use.ts`, HEY-451). */
+export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[]; services: readonly ServiceSample[]; processors?: ProcessorTicks; runnable?: number; inUse?: number }>;
 
 /** A host that cannot be read: why, with what a local estimate is made of. */
 export type UnreadSample = Readonly<{ at: number; unavailable: string; cores: number; freeBytes: number }>;
@@ -25,10 +27,17 @@ export type SampleSeams = MemorySeams & Readonly<{
   cores: () => number;
   freeBytes: () => number;
   now: () => number;
+  /** The text of `/proc/stat`. Absent or refused, the share of the processors in use is not known. */
+  processorStat?: () => Promise<string>;
+  /** The directories below a cgroup, without which no runnable process is read. */
+  children?: ProcSeams["children"];
 }>;
 
-/** Where the services under a directory are walked from: the seams to read with and the runs' slice. */
-export type ServiceWalk = { seams: MemorySeams; runs: string };
+/** Where the services under a directory are walked from: the seams to read with, the runs' slice, and what a service's processes are judged by. */
+export type ServiceWalk = { seams: SampleSeams; runs: string; judged: Judged };
+
+/** What a scope's processes are judged by: the host's cores, and whether they are read at this look. */
+export type Judged = Readonly<{ cores: number; isAsked: boolean }>;
 
 /** A run's unit with the memory its scopes hold. */
 export type UnitUsage = { unit: string; bytes: number };

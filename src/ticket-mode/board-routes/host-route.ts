@@ -5,6 +5,8 @@ import { readCompileCache } from "../../compile-cache/status.ts";
 import { defaultServiceDependencies, SERVICE_NAMES, serviceStateAsync } from "../../install/service.ts";
 import type { RunResult, ServiceName } from "../../install/service.ts";
 import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
+import { mostRunnable } from "../host-pressure/runnable.ts";
+import { isOverloaded } from "../host-pressure/state.ts";
 import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { reserveOf } from "../jobserver/budget.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
@@ -12,6 +14,8 @@ import { freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
 import { runLabel } from "../host-memory/words.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
+import type { ProcessorPart } from "./host-route.types.ts";
+import type { SetAside } from "../host-pressure/state.types.ts";
 import type { ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureReader, ReviewLimitsReader, PressureRead, PressureSource, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
 
 /** The longest one service's state call may take before it is answered as failed. */
@@ -32,7 +36,16 @@ export function pressureRead({ sample, state, ledger, runs = 0, share, held, fro
   const waiting = { held: held.map(({ run, wait, brief }) => ({ run, reason: wait, brief })), frozen: frozen.map((run) => ({ run: runLabel(run), since: run.since, bytes: run.bytes })) };
   if (state === null || "unavailable" in sample) return { ...waiting, unavailable: "unavailable" in sample ? sample.unavailable : "the host has not been judged yet" };
   const { psi, availableBytes, totalBytes, swapTotalBytes, swapFreeBytes, load, cores } = sample;
-  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share: share ?? null, setAside: state.setAside ?? [] } };
+  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share: share ?? null, setAside: state.setAside ?? [] }, ...processorRead(sample, state.setAside ?? []) };
+}
+
+/** What the brake on the load goes by on the host of `sample`, with what was `setAside` as the board's own: nothing when the share in use is not known. PURE. */
+function processorRead(sample: HostSample, setAside: readonly SetAside[]): ProcessorPart {
+  const { inUse, runnable, scopes, load, cores } = sample;
+  if (inUse === undefined) return {};
+  const most = mostRunnable(scopes);
+  const isHolding = !setAside.includes("load") && isOverloaded({ load, cores }, inUse);
+  return { processors: { inUse, isHolding, runnable: runnable ?? null, most: most === null ? null : { run: runLabel(most), runnable: most.runnable } } };
 }
 
 /**
