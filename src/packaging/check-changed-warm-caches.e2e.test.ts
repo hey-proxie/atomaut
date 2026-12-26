@@ -27,6 +27,8 @@ const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const ESLINT_TIMEOUT_MS = 60_000;
 const SEEDS = join("node_modules", ".cache", "check-seed");
 const BOTH = { typecheck: true, wholeTreeLint: true };
+/** A run against a named base writes no stamp, so it starts no `git` to read the tree again: the stamp is `check-stamp-run.e2e.test.ts`'s. */
+const NO_STAMP = ["--base", "HEAD"];
 
 const commit = (root: string): void => {
   gitOutput(root, ["add", "-A"]);
@@ -101,10 +103,10 @@ test("check:changed publishes the build info of a typecheck that passed, and a w
   const typecheck = `mkdir -p ${dirname(TSC_CACHE)} && { test -f ${TSC_CACHE} || pwd > ${TSC_CACHE}; }`;
   const project = clone({ "package.json": JSON.stringify({ name: "fixture", scripts: { typecheck } }), "NOTES.md": "one\n" });
   write(project.main, { "NOTES.md": "two\n" });
-  assert.equal(await main([], project.main), 0);
+  assert.equal(await main(NO_STAMP, project.main), 0);
   assert.equal(readFileSync(join(project.main, SEEDS, "typecheck.tsbuildinfo"), "utf8"), `${project.main}\n`);
   const linked = project.worktree();
-  assert.equal(await main([], linked), 0);
+  assert.equal(await main(NO_STAMP, linked), 0);
   assert.equal(readFileSync(join(linked, TSC_CACHE), "utf8"), `${project.main}\n`, "the typecheck stage found the clone's build info and wrote none of its own");
 });
 
