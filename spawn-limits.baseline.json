@@ -12,8 +12,6 @@
     "src/packaging/ci-workflow/ci-changeset-on-push.test.ts": 84,
     "src/packaging/door/door-refuses-stale-head.test.ts": 118,
     "src/packaging/gh-reads/gh-secondary-burst.test.ts": 86,
-    "src/packaging/outcome-clock/outcome-clock-feed.test.ts": 108,
-    "src/packaging/outcome-clock/outcome-clock.test.ts": 83,
     "src/reviewer/reviewer-auth-detector.test.ts": 173,
     "src/ticket-mode/board-server/serve-ticket-only-host.test.ts": 139,
     "src/ticket-mode/request-threads/request-thread-load.test.ts": 172
