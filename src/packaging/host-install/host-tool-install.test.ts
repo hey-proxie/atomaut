@@ -1,15 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
- * Nothing here reaches the network or a real `gh`: every git command runs in a disposable repository that `withGitSandbox` builds.
+ * Nothing here reaches the network or a real `gh`, and no program is started: `update-tool` on real clones is in `host-tool-install.e2e.test.ts`.
  * `DRAIN_MARKER`, `REVIEWER_STATE_DIR`, `LIVE_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.
  * The tests that build a11ign's tool host take its project from this run's checkout, not from the host's absolute path, because a CI runner does not have that path.
  */
-import type { RefusableCall, ProjectDirectories, ProjectsBody, UpstreamBody } from "./host-tool-install.types.ts";
+import type { RefusableCall, ProjectDirectories, ProjectsBody } from "./host-tool-install.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,8 +20,6 @@ import { handoffQueuePath, ledgerPathFrom } from "../../wake/seat-reset.ts";
 import { keptClaimsPath } from "../../wake/ci-class-and-spares.ts";
 import { reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
-import { updateTool } from "../../update-tool-program.ts";
-import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../../lib/git/git-sandbox.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -369,66 +366,4 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
 test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, never a11ign's directory", () => {
   assert.equal((refusal(() => stateFilePath(parse(acmeHost()), "wake-ledger")) as any).field, "stateDir");
   assert.equal((refusal(() => stateFilePath(plainA11ignHost, "wake-ledger")) as any).field, "stateDir", "and the run's own host with its stateDir taken out");
-});
-
-/**
- * git in a directory, with every `GIT_*` variable stripped so a leaked one cannot reach a real repository.
- * @param directory the directory git runs in
- */
-const gitAt = (directory: string) => (arguments_: string[]) => execFileSync("git", arguments_, { cwd: directory, env: sandboxGitEnvironment(), encoding: "utf8" });
-
-/**
- * An upstream on `main` with one commit and two clones of it (the tool and a project's checkout), each at that commit.
- * @param function_ the test body, given the upstream runner, the commit helper, both clone paths and `gitAt`
- */
-function withUpstreamAndClones<T>(function_: UpstreamBody<T>): T {
-  return withGitSandbox((sandbox) => {
-    const scratchPrefix = join(tmpdir(), "a11y-update-tool-");
-    const scratch = realpathSync(mkdtempSync(scratchPrefix));
-    try {
-      const clones = cloneUpstreamInto(sandbox, scratch);
-      return function_(clones);
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
-}
-
-function cloneUpstreamInto(sandbox: GitSandbox, scratch: string) {
-  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-  const commit = (name: string) => commitFile(sandbox, name);
-  commit("first");
-  const tool = join(scratch, "tool");
-  const project = join(scratch, "project");
-  for (const clone of [tool, project]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnvironment(), encoding: "utf8" });
-  return { upstream: sandbox.run, commit, tool, project, at: gitAt };
-}
-
-function commitFile(sandbox: GitSandbox, name: string) {
-  writeFileSync(join(sandbox.dir, "file.txt"), `${name}\n`);
-  sandbox.run(["add", "file.txt"]);
-  sandbox.commit(name);
-  return sandbox.run(["rev-parse", "HEAD"]).trim();
-}
-
-test("#2793: `update-tool` REFUSES a tree with a modified tracked file, naming it, and moves nothing", () => {
-  withUpstreamAndClones(({ commit, tool, at }) => {
-    const first = at(tool)(["rev-parse", "HEAD"]).trim();
-    commit("second");
-    writeFileSync(join(tool, "file.txt"), "edited by hand\n");
-    assert.match(at(tool)(["status", "--porcelain"]), /file\.txt/, "POSITIVE CONTROL: the fixture is dirty BEFORE it is refused");
-    assert.throws(() => updateTool(tool, { run: at(tool) }), /uncommitted changes[\s\S]*file\.txt/);
-    assert.equal(at(tool)(["rev-parse", "HEAD"]).trim(), first, "HEAD did not move");
-    assert.equal(readFileSync(join(tool, "file.txt"), "utf8"), "edited by hand\n", "and the edit was neither stashed nor reset");
-  });
-});
-
-test("#2793: `update-tool` REFUSES a linked worktree, which detaching would take off its branch", () => {
-  withUpstreamAndClones(({ tool, at }) => {
-    const linked = `${tool}-linked`;
-    at(tool)(["worktree", "add", "-q", "-b", "elsewhere", linked]);
-    assert.throws(() => updateTool(linked, { run: at(linked) }), /not a primary checkout/);
-    assert.equal(at(linked)(["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "elsewhere", "the worktree is still on its branch");
-    rmSync(linked, { recursive: true, force: true });
-  });
 });

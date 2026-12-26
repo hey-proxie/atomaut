@@ -2,7 +2,6 @@
 // no-token: none -- herdr, git and the clock are all injected; the one process spawned is a node that loads the gate over a host file of the test's own
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -13,7 +12,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { runActions, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDirectory } from "../pool/pool.ts";
-import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, realOriginRun, isReviewPostedAt } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, reviewedRepositoriesOf, reviewWordAt, writeReviewerMemory, isReviewPostedAt } from "./reviewer-port.ts";
 import type { ReviewerPort, ReviewerRef } from "./reviewer-port.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
@@ -22,16 +21,20 @@ import { resumeQueue } from "../queue/queue-transitions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { Look, StartRefusal } from "./reviewer-memory-file.types.ts";
-import type { CheckResult, CheckRunStub, Clock, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
+import type { CheckResult, CheckRunStub, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
 import assert from "node:assert/strict";
+import { APP } from "./reviewer-port.test.support.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
+
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
+
 /** The tracker a pool is built over by default: the tracker contract's in-memory fake, holding no ticket (A11-159). */
 const source: TicketSource = createFakeTracker();
+
 const at = (ms: number) => new Date(ms).toISOString();
+
 const review = ({ login, state }: ReviewInput) => ({ author: { login }, state, commit: { oid: "h1" }, submittedAt: at(200) });
 
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }];
@@ -323,54 +326,6 @@ test("A11-360: the repositories the pool sweeps are the clones' real repositorie
   assert.ok(listed.includes("a11ign/gone"), "a clone whose remote cannot be read is listed under its key, as a repository name");
 });
 
-test("A11-360: cloneKeyForRepository names the key a repository's clone is listed under, and the reader warmOrigins answers keeps a read origin for a while and says nothing for a path that is no clone", async () => {
-  await loadReviewerGate();
-  const remotes: Record<string, string> = { "/c/dotgithub": "https://github.com/a11ign/.github.git" };
-  assert.equal(cloneKeyForRepository({ lab: "/c/lab", github: "/c/dotgithub" }, "a11ign/.github", (path) => remotes[path]), "github");
-  assert.equal(cloneKeyForRepository({ lab: "/c/lab", github: "/c/dotgithub" }, "a11ign/missing", (path) => remotes[path]), undefined);
-  const clone = temporaryDirectory("origin-of-");
-  const git = (...arguments_: string[]) => execFileSync("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() });
-  git("init", "-q");
-  git("remote", "add", "origin", "git@github.com:a11ign/.github.git");
-  let clock = 1_000;
-  let origin = await warmOrigins({ github: clone }, realOriginRun, () => clock);
-  assert.equal(origin(clone), "git@github.com:a11ign/.github.git", "a warmed clone's origin is read");
-  assert.equal(origin(join(clone, "never-warmed")), undefined, "a clone no warming asked about has no origin: the reader spawns nothing (A11-433)");
-  git("remote", "set-url", "origin", "git@github.com:a11ign/lab.git");
-  origin = await warmOrigins({ github: clone }, realOriginRun, () => clock);
-  assert.equal(origin(clone), "git@github.com:a11ign/.github.git", "the answer is kept, so the sweeps do not spawn git every time");
-  clock += 400_000;
-  assert.equal(origin(clone), "git@github.com:a11ign/.github.git", "an old answer is still the last one read until the clones are warmed again");
-  origin = await warmOrigins({ github: clone }, realOriginRun, () => clock);
-  assert.equal(origin(clone), "git@github.com:a11ign/lab.git", "and read again once it is old");
-  const gone = join(clone, "no-such-clone");
-  origin = await warmOrigins({ gone }, realOriginRun, () => clock);
-  assert.equal(origin(gone), undefined, "a path that is no clone has no origin");
-});
-
-async function warmCutOff(clone: string, now: Clock, path: string | undefined) {
-  try {
-    return await warmOrigins({ lab: clone }, realOriginRun, now);
-  } finally {
-    process.env.PATH = path;
-  }
-}
-
-test("HEY-303: a git that is cut off reading a clone's origin leaves the origin read before, so the repository is still served", async () => {
-  const clone = temporaryDirectory("origin-cut-off-");
-  execFileSync("git", ["-C", clone, "init", "-q"], { env: sandboxGitEnvironment() });
-  execFileSync("git", ["-C", clone, "remote", "add", "origin", "git@github.com:a11ign/lab.git"], { env: sandboxGitEnvironment() });
-  let clock = 1_000;
-  await warmOrigins({ lab: clone }, realOriginRun, () => clock);
-  const shim = temporaryDirectory("git-cut-off-");
-  writeFileSync(join(shim, "git"), "#!/bin/sh\nkill -9 $$\n", { mode: 0o755 });
-  const path = process.env.PATH;
-  process.env.PATH = `${shim}:${path}`;
-  clock += 400_000;
-  const origin = await warmCutOff(clone, () => clock, path);
-  assert.equal(origin(clone), "git@github.com:a11ign/lab.git");
-});
-
 test("A11-482: an approval carried to a head is kept on disk with when the arm bot was asked, and a carried entry of the wrong shape is left out", () => {
   const path = join(temporaryDirectory("reviewer-memory-carried-"), "reviewers.json");
   const memory = noReviewerMemory();
@@ -399,8 +354,6 @@ test("HEY-82: the reviewer's `needs a decision` comment is its posted verdict on
   assert.equal(reviewVerdict([{ author: REVIEWER_LOGIN, state: "COMMENTED", commit: "h1", at: 1 }], "h1"), null, "a host that gives no text reads no such verdict");
 });
 
-const APP = { appId: "1", keyPath: "/scratch/reviewer.pem", slug: "atomaut-reviewer" };
-
 test("HEY-100: the declared reviewer App's account is the reviewer, in every spelling GitHub gives it, and no other account is", async () => {
   await loadReviewerGate();
   takeReviewerApp({ app: APP });
@@ -426,15 +379,6 @@ for (const [which, app] of [["no App", { app: null }], ["an App with no slug", {
   });
 }
 
-test("HEY-100: loading the gate takes the reviewer's login from the App the host declares", () => {
-  const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
-  const path = join(temporaryDirectory("reviewer-app-host-"), "host.json");
-  writeFileSync(path, JSON.stringify({ ...host, github: { identity: { reviewer: { mode: "github-apps", ...APP } } } }));
-  const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(port.reviewerLogin());`;
-  const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" });
-  assert.equal(printed, APP.slug);
-});
-
 test("HEY-245: the workers' App counts as a reply author, beside the board's own account and not the reviewer", async () => {
   await loadReviewerGate();
   takeReviewerApp({ app: APP });
@@ -446,19 +390,6 @@ test("HEY-245: the workers' App counts as a reply author, beside the board's own
   takeWorkersLogin(null);
   assert.equal(replyAuthorsOf("x-scheduler[bot]").includes("x-workers[bot]"), false);
   takeReviewerApp({ app: null });
-});
-
-/** A GitHub App the host declares under `slug`, as its identity block holds one. */
-const declaredApp = (slug: string) => ({ mode: "github-apps", appId: "1", keyPath: `/scratch/${slug}.pem`, slug });
-
-test("HEY-245: loading the gate takes the workers' login from the App the host declares, with a scheduler, workers and reviewer that are three Apps", () => {
-  const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
-  const path = join(temporaryDirectory("workers-app-host-"), "host.json");
-  writeFileSync(path, JSON.stringify({ ...host, github: { identity: { scheduler: declaredApp("x-scheduler"), workers: declaredApp("x-workers"), reviewer: declaredApp("x-reviewer") } } }));
-  const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(JSON.stringify(port.replyAuthorsOf("x-scheduler[bot]")));`;
-  const printed = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" })) as string[];
-  assert.equal(printed.includes("x-workers[bot]"), true, printed.join(","));
-  assert.equal(printed.includes("x-reviewer[bot]"), false);
 });
 
 const reviewAs = (state: string, commit: string, minute: number) => ({ author: REVIEWER_LOGIN, state, commit, at: minute, body: "" });

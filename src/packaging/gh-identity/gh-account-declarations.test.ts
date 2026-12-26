@@ -4,7 +4,7 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +15,11 @@ import { unitState, unitDrift, identityDrift, unitsSpendingGh, humanLoginOnHost,
 import { hostUnitDrift } from "../../host-units.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { identityStandIn } from "../host-units/git-config.test.support.ts";
 import type { GhHostFiles } from "./gh-account-declarations.types.ts";
+
+after(standInForFile(identityStandIn));
 
 /**
  * A one-unit shipped directory and the deps `identityDrift` takes for it.

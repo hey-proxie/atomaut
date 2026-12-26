@@ -9,13 +9,13 @@
  * The row's own PR exclusion is one `if` away from disabling B4 entirely, so its two negative tests must stay beside the positive one.
  */
 import { after, afterEach } from "node:test";
-import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import type { OpenPullOptions } from "./row-claim-file-overlap-fixture.types.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { trackedProjectStandIn } from "./tracked-project.test.support.ts";
 
 /** Each directory counts as a Region path because the project tree tracks it, since git reads the working directory, which is the project. */
 const TRACKED_DIRS = ["packages", "scripts", "docs", ".github", ".claude"];
@@ -23,7 +23,7 @@ const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-file-overlap-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 /**
  * The tool reads its project from ATOMAUT_HOST, and with none set that is a11ign's live checkout, so this recorded copy is the project.
- * The copy is made a git repository with no commit, so its root files read as none whatever a11ign holds.
+ * Git answers for the copy as for a repository with no commit (`tracked-project.test.support.ts`), so its root files read as none whatever a11ign holds.
  */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
@@ -36,8 +36,7 @@ for (const directory of TRACKED_DIRS) {
   mkdirSync(join(PROJECT, directory), { recursive: true });
   writeFileSync(join(PROJECT, directory, "tracked"), "");
 }
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
-execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnvironment() });
+after(standInForFile(trackedProjectStandIn(PROJECT)));
 process.chdir(PROJECT);
 
 export const { declaredClosedRows, fileOverlapReason, lookupBlockersOf, lookupMyRegionFiles, lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");

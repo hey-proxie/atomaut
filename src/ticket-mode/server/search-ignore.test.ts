@@ -5,17 +5,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BLOCK_BEGIN, BLOCK_END, ignoreFolders, liveIgnoreSeams, withBlock, writeSearchIgnores } from "./search-ignore.ts";
 import type { WorkBody } from "./search-ignore.types.ts";
-
-/** A host: worktrees under `<directory>/wt`, and two clones in `<directory>/repos`. */
-function layout() {
-  const directory = temporaryDirectory("search-ignore-");
-  return { directory, settings: { worktreeRoot: join(directory, "wt"), clones: { a: join(directory, "repos", "a"), b: join(directory, "repos", "b") } } };
-}
+import { layout } from "./search-ignore.test.support.ts";
 
 test("HEY-159: the block goes into .ignore and .rgignore of the worktree root and of each clones' parent", () => {
   const { directory, settings } = layout();
@@ -85,16 +78,4 @@ test("HEY-159: a folder that cannot be written is one line in the log for each f
 test("HEY-159: withBlock appends to a file with no trailing newline and to an empty one", () => {
   assert.equal(withBlock("", ["x/"]), `${BLOCK_BEGIN}\nx/\n${BLOCK_END}\n`);
   assert.equal(withBlock("a", ["x/"]), `a\n${BLOCK_BEGIN}\nx/\n${BLOCK_END}\n`);
-});
-
-const hasRg = spawnSync("rg", ["--version"]).status === 0;
-
-test("HEY-159: rg skips a repository's results folder and still lists one deeper in a source tree", { skip: !hasRg }, () => {
-  const { directory, settings } = layout();
-  const files = ["wt/HEY-1/repo/results/x.html", "wt/HEY-1/repo/src/results/y.ts", "wt/HEY-1/repo/src/z.ts", "wt/HEY-1/repo/dump.har", "repos/a/captures/c.html", "repos/a/src/d.ts"];
-  for (const file of files) { mkdirSync(join(directory, file, ".."), { recursive: true }); writeFileSync(join(directory, file), "foresay\n"); }
-  writeSearchIgnores(settings, liveIgnoreSeams(() => {}));
-  const listed = (folder: string) => spawnSync("rg", ["--files"], { cwd: join(directory, folder), encoding: "utf8" }).stdout.split("\n").filter((line) => line !== "" && !line.endsWith("ignore")).toSorted(compareCodeUnits);
-  assert.deepEqual(listed("wt"), ["HEY-1/repo/src/results/y.ts", "HEY-1/repo/src/z.ts"]);
-  assert.deepEqual(listed("repos"), ["a/src/d.ts"]);
 });

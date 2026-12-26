@@ -61,10 +61,24 @@ export function scopeFor(memo: ClosureMemo, { file, codeOnly, names, isEntry }: 
   const key = `${isEntry ? "entry" : "module"}\0${file}\0${[...names].toSorted(compareCodeUnits).join(",")}`;
   let held = memo.scopes.get(key);
   if (held === undefined) {
-    held = { ...(isEntry ? entryScope(codeOnly, file, memo) : reachableScope({ codeOnly, fileName: file, imported: names, memo })), matches: new Map() };
+    held = { ...sharingTexts(memo, isEntry ? entryScope(codeOnly, file, memo) : reachableScope({ codeOnly, fileName: file, imported: names, memo })), matches: new Map() };
     memo.scopes.set(key, held);
   }
   return held;
+}
+
+/**
+ * The reading with each of its two texts held once. A file is read once for every set of names its importers use, and most of those readings come out the same: kept apart, the copies were 200 of 330 million characters over this repository.
+ * @param memo the scan's memo
+ * @param memo.texts every text a reading of the scan holds, each once
+ * @param reading the reading just made
+ * @param reading.scope the module's text with the bodies that cannot run blanked
+ * @param reading.codeScope that text with the strings' content blanked
+ * @param reading.referenced the names reached in it
+ */
+function sharingTexts({ texts }: ClosureMemo, { scope, codeScope, referenced }: ScopeReading): ScopeReading {
+  const shared = (text: string): string => texts.get(text) ?? (texts.set(text, text), text);
+  return { scope: shared(scope), codeScope: shared(codeScope), referenced };
 }
 
 /**
@@ -209,7 +223,7 @@ function reachableScope({ codeOnly, fileName, imported, memo = createClosureMemo
  * @param options.parser the parser to use instead of resolving `typescript`, if the caller already knows it
  */
 export function createClosureMemo({ parser }: ClosureMemoOptions = {}): ClosureMemo {
-  return { sources: new Map(), parsed: new Map(), scopes: new Map(), edges: new Map(), visited: new Map(), ...(parser === undefined ? {} : { parser }) };
+  return { sources: new Map(), parsed: new Map(), scopes: new Map(), edges: new Map(), texts: new Map(), visited: new Map(), ...(parser === undefined ? {} : { parser }) };
 }
 
 /**

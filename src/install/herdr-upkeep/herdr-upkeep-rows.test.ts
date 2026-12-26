@@ -3,27 +3,19 @@
 /** HEY-29: `herdr-upkeep:rows` writes doctor's herdr plugin row for the Mac's recorded state, before and after upkeep, from any host, without changing it (A11-287's After-merge check). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
-import { tree, writeSpy } from "../../lib/stand-ins/spy-fixture.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { join } from "node:path";
+import { tree } from "../../lib/stand-ins/spy-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
-import { NEW_ID, pluginsJson, REPO } from "./herdr-upkeep-fixture.ts";
+import { NEW_ID, REPO } from "./herdr-upkeep-fixture.ts";
 import type { Start } from "./herdr-upkeep-fixture.types.ts";
 import type { MainOutcome } from "./herdr-upkeep-rows.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { main } from "./herdr-upkeep-rows.ts";
+import { BEFORE, AFTER, RUN, scratchMachine } from "./herdr-upkeep-rows.test.support.ts";
 
-const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
-const BEFORE = "herdr-plugin-row-before.txt";
-const AFTER = "herdr-plugin-row-after.txt";
-const RUN = "herdr-upkeep-run.txt";
-const SPIED = ["herdr", "git", "bun", "systemctl", "launchctl"] as const;
-const CHILD_LIMIT_MS = 30_000;
 const USAGE = "usage: atomaut herdr-upkeep:rows <dir>";
+
 const WEB = "herdr plugin devswha/herdr-web-ui";
 
 /** The lines of each of the three files a run with the Mac's recorded state writes. */
@@ -34,64 +26,12 @@ function writtenByMain() {
   return { before: linesOf(BEFORE), after: linesOf(AFTER), run: linesOf(RUN) };
 }
 
-/**
- * A scratch machine for the command's own process: a host HOME holding a herdr `plugins.json` at v0.4.18 (NOT the Mac's, so a command that read the host would show another row) and a host file, an empty
- * TMPDIR, a PATH whose first folder holds a spy for each program, and a network spy in every node process.
- */
-function scratchMachine() {
-  const root = temporaryDirectory("herdr-upkeep-rows-");
-  const [home, temporary, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
-  const [spyLog, preload] = [join(root, "spy-calls.log"), join(root, "network-spy.mjs")];
-  for (const directory of [home, temporary, spies, join(home, ".config", "herdr"), join(home, ".atomaut")]) mkdirSync(directory, { recursive: true });
-  writeFileSync(join(home, ".config", "herdr", "plugins.json"), pluginsJson("v0.4.18"));
-  writeFileSync(join(home, ".atomaut", "host.json"), "{}\n");
-  writeFileSync(spyLog, "");
-  writeFileSync(preload, networkSpy(spyLog));
-  for (const name of SPIED) writeSpy(join(spies, name), name, spyLog);
-  const environment = { HOME: home, TMPDIR: temporary, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV], NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
-  const node = (...arguments_: string[]) => spawnSync(process.execPath, arguments_, { env: environment, encoding: "utf8", timeout: CHILD_LIMIT_MS });
-  const run = (...arguments_: string[]) => node(BIN, "herdr-upkeep:rows", ...arguments_);
-  const spyCalls = () => readFileSync(spyLog, "utf8").split("\n").filter((line) => line !== "");
-  return { root, home, tmp: temporary, spyLog, env: environment, node, run, spyCalls, out: join(root, "out") };
-}
-
-/** A module each node process loads first: it records every `fetch` and every socket connection in `log`, and refuses it, so none leaves the machine. */
-const networkSpy = (log: string): string => String.raw`
-import { appendFileSync } from "node:fs";
-import net from "node:net";
-const refuse = (what) => {
-  appendFileSync(${JSON.stringify(log)}, what + "\n");
-  throw new Error("the network spy refuses " + what);
-};
-globalThis.fetch = async (url) => refuse("fetch " + url);
-net.Socket.prototype.connect = () => refuse("connect");
-`;
-
 /** What `main` says and returns for `argv`, with `start` laid over the Mac's recorded state. */
 function mainFor(argv: string[], start?: Start): MainOutcome {
   const said: string[] = [];
   const code = main(argv, { out: { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); } }, start });
   return { code, said };
 }
-
-/** Asserts that the program and network spies of the scratch `machine` record a call, so an empty log after a run means no call was made. */
-function assertSpiesRecord(machine: ReturnType<typeof scratchMachine>): void {
-  spawnSync("herdr", ["probe"], { env: machine.env });
-  machine.node("--input-type=module", "-e", "await fetch('http://127.0.0.1:9/').catch(() => {})");
-  machine.node("--input-type=module", "-e", "import net from 'node:net'; try { net.connect(9, '127.0.0.1'); } catch {}");
-  assert.deepEqual(machine.spyCalls(), ["herdr probe", "fetch http://127.0.0.1:9/", "connect"]);
-  writeFileSync(machine.spyLog, "");
-}
-
-test("HEY-29 scenario 1: the command, run as the tool runs it, writes the Mac's rows before and after into the named directory and prints their absolute paths, before first", () => {
-  const machine = scratchMachine();
-  const ran = machine.run(machine.out);
-  assert.equal(ran.status, 0, ran.stderr);
-  const printed = ran.stdout.trimEnd().split("\n");
-  assert.deepEqual(printed, [join(machine.out, BEFORE), join(machine.out, AFTER), join(machine.out, RUN)]);
-  assert.ok(printed.every(isAbsolute));
-  assert.deepEqual(Object.keys(tree(machine.out)).toSorted(compareCodeUnits), [AFTER, BEFORE, RUN]);
-});
 
 test("HEY-29 scenario 2: the row for the Mac's starting state is a warning at @57d1f327 with v0.4.18 the newest release", () => {
   const { before } = writtenByMain();
@@ -105,18 +45,6 @@ test("HEY-29 scenario 3: after upkeep the row is ok at v0.4.18, the old id was u
   const [install, uninstall] = ["plugin install devswha/herdr-web-ui --ref v0.4.18 -y", "plugin uninstall devswha.herdr-web-ui"].map((call) => run.indexOf(call));
   assert.ok(install >= 0 && uninstall > install, run.join("\n"));
   assert.equal(run.at(-1), `plugins.json lists: ${NEW_ID}`);
-});
-
-test("HEY-29 scenario 4: the command changes nothing on the host: no program or network spy is called, the host's home is as it was, and nothing is written but the named directory", () => {
-  const machine = scratchMachine();
-  assertSpiesRecord(machine);
-  const homeBefore = tree(machine.home);
-  const ran = machine.run(machine.out);
-  assert.equal(ran.status, 0, ran.stderr);
-  assert.deepEqual(machine.spyCalls(), []);
-  assert.deepEqual(tree(machine.home), homeBefore);
-  assert.deepEqual(readdirSync(machine.tmp), []);
-  assert.deepEqual(readdirSync(machine.root).toSorted(compareCodeUnits), ["home", "network-spy.mjs", "out", "spies", "spy-calls.log", "tmp"]);
 });
 
 test("HEY-29 scenario 5: the docs name the installed tool's doctor as the one to read, and say why the `agent-org` on PATH showed no herdr rows and until when", () => {

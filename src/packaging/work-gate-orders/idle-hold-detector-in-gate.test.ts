@@ -9,7 +9,7 @@
  * The positive control below is that shape at 16 minutes; the two negative controls beside it are the same hold at 15 minutes and the same hold with `in-progress` on #N, so the signal is
  * not the output of a detector that fires on every held pull request.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_MARKER } from "../../holds/wait-condition.ts";
 import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
@@ -17,8 +17,13 @@ import { withPrOwners } from "../../work-gate/pr-owners.ts";
 import { waitTickFacts, orgHealthNow } from "../../work-gate/org-health.ts";
 import { idleHoldIncidents, idleHoldOrders } from "../../work-gate/idle-hold-incidents.ts";
 import { ORG_HEALTH_CLASSES } from "../../work-gate/org-health-suppression.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
 import type { HeldPrOptions, TargetRowOptions, TickOptions } from "./idle-hold-detector-in-gate.types.ts";
+
+const NO_LAB_JOBS: StandIn = ({ file }) => (file === "ps" ? { stdout: "" } : undefined);
+after(standInForFile(NO_LAB_JOBS));
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

@@ -48,7 +48,7 @@ export type ClosureMemoOptions = { parser?: TypescriptResolution; };
 /**
  * `visited` is every file each entry's walk read, so an entry's answer can only change if one of those did, which is what lets a caller reuse it. `parser` is the answer to use instead of resolving `typescript` from this process's cwd, for a caller that knows it has none.
  */
-export type ClosureMemo = { sources: Map<string, SourceText>; parsed: Map<string, import("typescript").SourceFile>; scopes: Map<string, ScopeAnswer>; edges: Map<string, ClosureEdge[]>; visited: Map<string, Set<string>>;
+export type ClosureMemo = { sources: Map<string, SourceText>; parsed: Map<string, import("typescript").SourceFile>; scopes: Map<string, ScopeAnswer>; edges: Map<string, ClosureEdge[]>; texts: Map<string, string>; visited: Map<string, Set<string>>;
   parser?: TypescriptResolution };
 
 /** The `typescript` module once it is loaded, or nothing while it has not been looked for. */
