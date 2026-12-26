@@ -30,3 +30,6 @@ export type CouldHoldLease = Readonly<{ couldHold: number }>;
 
 /** A command as a test made it. */
 export type Made = Awaited<ReturnType<typeof command>>;
+
+/** Whether a command is held to a memory cap. */
+export type Capping = Readonly<{ isCapped: boolean }>;

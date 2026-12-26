@@ -11,6 +11,8 @@
  * all the cores for a `single` process, which is the short work the reserve is kept for (HEY-339). And cores kept for an ask that has waited long come first, past the few leases of one job that may pass it (HEY-306,
  * `reservation.ts`).
  *
+ * THE LIVE RUNS HOLD THE CORES THEY USE (`run-cores.ts`, HEY-446), at least one while any is live, and never one each.
+ *
  * A HOST SHORT OF ITS MEMORY FLOOR GIVES NOTHING (HEY-249, `floor.ts`), to the first caller as to any other.
  */
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
@@ -91,8 +93,8 @@ function leasable(look: ReadLook): TokensAndMemory {
 /** The memory of `look` that jobs may take together: what is free less the host's whole reserve, with no floor of half, so that a cut count of jobs never eats the reserve (HEY-246). PURE. */
 export const memoryRoom = (look: ReadLook): number => Math.max(0, free(look).memory - reserveOf(look.sample).memoryBytes);
 
-/** The tokens and memory free for the `runs` live runs and the leases of `ledger` on the host of `sample`. PURE. */
-const free = ({ ledger, sample, runs }: ReadLook): TokensAndMemory => ({ tokens: freeTokens(ledger, sample, runs), memory: freeMemory(ledger, sample) });
+/** The tokens and memory free beside the `runCores` the live runs hold and the leases of `ledger` on the host of `sample`. PURE. */
+const free = ({ ledger, sample, runCores }: ReadLook): TokensAndMemory => ({ tokens: freeTokens(ledger, sample, runCores), memory: freeMemory(ledger, sample) });
 
 
 /** The memory of a `single` process that names none and has no history (HEY-434): two, so its cap leaves Node the default heap it has under a wide lease, cut to the `room` there is, never under a gigabyte. PURE. */
@@ -116,7 +118,7 @@ function tooMuchMemory(memoryBytes: number, sample: HostSample, reserve: Reserve
   return `asks for ${gigabytes(memoryBytes)}, and at most ${gigabytes(most)} can be given: the host has ${gigabytes(sample.totalBytes)}, keeps ${gigabytes(floor)} free and keeps ${gigabytes(reserve.memoryBytes)} for short work`;
 }
 
-/** Why the asker, of the run `unit` or a shell, could never be given `jobs` of the cores of `host`, or null: a run holds one token itself for as long as it asks, and the reserve is kept from every lease. PURE. */
+/** Why the asker, of the run `unit` or a shell, could never be given `jobs` of the cores of `host`, or null: the runs hold at least one token while any is live (`run-cores.ts`), and the reserve is kept from every lease. PURE. */
 function tooManyJobs({ unit }: Asker, jobs: number, host: Cores): string | null {
   return unit === null ? shellTooMany(jobs, host) : runTooMany(jobs, host);
 }

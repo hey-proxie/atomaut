@@ -118,7 +118,7 @@ test("HEY-143: a host that cannot be read is said once, and everything is then g
   assert.deepEqual(logged, ["jobserver: the host's pressure cannot be read, so nothing is held back and each budget is a local estimate: ENOENT: no /proc/pressure"]);
   const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
-  assert.deepEqual(await client.budget(1), { jobs: 8, memoryBytes: 1000, state: null, reason: "no pressure figures on this host: local estimate" });
+  assert.deepEqual(await client.budget(1), { held: { jobs: 0, memoryBytes: 0, runs: 1, runCores: 1 }, jobs: 8, memoryBytes: 1000, state: null, reason: "no pressure figures on this host: local estimate" });
   const acquired = await client.acquire({ pid: 1, name: "n", jobs: 64 }, () => {});
   assert.ok(acquired.ok);
   host.broken = false;
@@ -270,4 +270,19 @@ test("HEY-339: a restarted jobserver has a live run back on its ledger before it
   assert.ok(answer.ok);
   assert.deepEqual(after.view().leases.map(({ name, jobs }) => [name, jobs]), [["replay", 8], ["next", answer.lease.jobs]]);
   assert.equal(answer.lease.jobs, 16 - 1 - 8 - 2, "the cores but the live run's token, the held lease and the reserve");
+});
+
+test("HEY-446: the jobserver works out what each scope used over its looks, and says the cores the runs hold", async () => {
+  const host = { some: 0, scopes: { [`${UNIT_A}-1.scope`]: 4000 } as Record<string, number>, clock: 0 };
+  let used = 0;
+  const reads = seams(host);
+  const busy: SampleSeams = { ...reads, read: async (path) => (path.endsWith("cpu.stat") ? `usage_usec ${used}\n` : reads.read(path)) };
+  const jobserver = new Jobserver({ stateDir: socketStateDirectory(), keys: keysOfQueue, log: () => {}, seams: busy });
+  closedAfter(() => jobserver.close());
+  await jobserver.tick();
+  const unread = jobserver.view().runCores;
+  host.clock = 5_000;
+  used = 15_000_000;
+  await jobserver.tick();
+  assert.deepEqual([unread, jobserver.view().runs, jobserver.view().runCores], [1, 1, 3]);
 });

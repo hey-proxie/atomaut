@@ -5,7 +5,7 @@
  * STDOUT IS ONE WHOLE NUMBER OF AT LEAST 1 whenever it is inside a `budget run`, since a script sizes its pool by it. A board that does not answer says the jobs the command started with: a board falls silent on an
  * overloaded host, where a grown number would be wrong.
  *
- * THE COMMAND'S MEMORY CAP RISES FIRST (HEY-294): a lease that grew is raised in its scope before the larger number is said, and the cap is never lowered.
+ * THE COMMAND'S MEMORY CAP RISES FIRST (HEY-294): a lease that grew is raised in its scope before the larger number is said, and the cap is never lowered. It follows what the command is allowed for each job, not what is booked (HEY-446).
  */
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
@@ -25,9 +25,9 @@ export async function shareVerb(dependencies: CommandDependencies, { running, jo
   return say(dependencies, told.startedJobs, `${why}: the ${told.startedJobs} you started with`);
 }
 
-/** Say over `dependencies` the `jobs` of the board's answer and its `reason`, once the cap of `scope` holds its `memoryBytes`; when the cap cannot rise, say no more than the `startedJobs`. */
-async function resized(dependencies: CommandDependencies, { scope, startedJobs }: ShareTold, { jobs, memoryBytes, reason }: GrantedShare): Promise<number> {
-  const stuck = scope === undefined ? null : await raiseCap(dependencies, scope, memoryBytes);
+/** Say over `dependencies` the `jobs` of the board's answer and its `reason`, once the cap of `scope` holds its `memoryBytes`, or `allowedPerJobBytes` for each job when that is more; when the cap cannot rise, say no more than the `startedJobs`. */
+async function resized(dependencies: CommandDependencies, { scope, startedJobs, allowedPerJobBytes = 0 }: ShareTold, { jobs, memoryBytes, reason }: GrantedShare): Promise<number> {
+  const stuck = scope === undefined ? null : await raiseCap(dependencies, scope, Math.max(memoryBytes, Math.round(jobs * allowedPerJobBytes)));
   if (stuck === null || jobs <= startedJobs) return say(dependencies, jobs, reason);
   return say(dependencies, startedJobs, `the memory cap could not be raised (${stuck}): the ${startedJobs} you started with`);
 }

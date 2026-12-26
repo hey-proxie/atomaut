@@ -4,7 +4,7 @@
  *
  * A LEASE TAKEN BY A SERVICE (HEY-249) grows into that service's memory, so what the service has grown by is the lease's reservation in use, and the service is not held for a second time as a heavy one.
  *
- * ONE TOKEN A CORE, AND EVERY LIVE RUN HOLDS ONE, as does every heavy service outside the runs (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
+ * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
  */
 import type { Ledger, Lease } from "./index.types.ts";
 import type { Lent } from "./ledger.types.ts";
@@ -27,12 +27,12 @@ import { floorOf } from "./floor.ts";
 export const freeMemory = (ledger: Ledger, sample: HostSample): number =>
   Math.max(0, sample.availableBytes - floorOf(sample) - unusedInScopes(ledger, sample) - unusedByHolders(ledger, sample) - serviceMemory(unleasedServices(ledger, sample.services)));
 
-/** The CPU tokens, of a `host`, that no lease of `ledger`, none of the `runs` live runs and no heavy service holds. PURE. */
-export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "services">, runs: number): number => Math.max(0, tokensLeft(ledger, host, runs));
+/** The CPU tokens, of a `host`, that no lease of `ledger`, no live run's use (`runCores`) and no heavy service holds. PURE. */
+export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "services">, runCores: number): number => Math.max(0, tokensLeft(ledger, host, runCores));
 
-/** {@link freeTokens} before it is clamped, of a host's `cores` less the `ledger`, the `runs` and its heavy `services`: below 0 when more jobs are under way than the host has cores (HEY-291). PURE. */
-export const tokensLeft = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runs: number): number =>
-  cores - runs - serviceTokens(unleasedServices(ledger, services)) - ledger.reduce((sum, lease) => sum + lease.jobs, 0);
+/** {@link freeTokens} before it is clamped, of a host's `cores` less the `ledger`, the `runCores` and its heavy `services`: below 0 when more jobs are under way than the host has cores (HEY-291). PURE. */
+export const tokensLeft = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runCores: number): number =>
+  cores - runCores - serviceTokens(unleasedServices(ledger, services)) - ledger.reduce((sum, lease) => sum + lease.jobs, 0);
 
 /** `ledger` with no lease counted past the jobs it started with: what an elastic lease holds above them is lent, and a waiting ask and the start of a run may count on it (HEY-291). PURE. */
 export const heldFirm = (ledger: Ledger): Ledger => ledger.map((lease) => (lease.elastic === undefined ? lease : { ...lease, jobs: Math.min(lease.jobs, lease.elastic.startedJobs) }));
