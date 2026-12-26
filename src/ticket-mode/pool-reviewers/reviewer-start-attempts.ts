@@ -1,6 +1,7 @@
 /**
  * The first start of a reviewer for a pull request's head, and the start attempts that follow it: what a start is given as its brief, how a refusal or a claim is answered, and the pool's memory of the reviewers it started.
  */
+import { automaticAnswerSince } from "../auto-answers/person-decision.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { readReviewerMemory, writeReviewerMemory, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -92,7 +93,7 @@ export async function startAgain({ ctx: context, port, url, state, counts, still
   const first = await firstReviewKind(context, url, state);
   return startOnLookingAgain({ ctx: context, reviewer: port, url, state }, { posted: isPosted, stillOwed, stuck }, async () => {
     const briefed = rereview === undefined ? first.brief : { ...first.brief, rereview };
-    const brief = answers === undefined ? briefed : rereviewBrief(first.brief, heldBy(context, url), { ...answers, decided: decisionsChangeSince(context.reviewerMemory.looks.get(`${url}@${state.head}`), heldBy(context, url)) });
+    const brief = answers === undefined ? briefed : rereviewBrief(first.brief, heldBy(context, url), { ...answers, decided: answeringLines(context, url, state.head) });
     return startWith({ ctx: context, reviewer: port, url, state, kind: { ...first, brief, adopts: false, counts, restarts: true } });
   });
 }
@@ -105,6 +106,13 @@ export const restartRefusalsOf = (context: PoolContext): Map<string, string> => 
   restartRefusals.set(context, held);
   return held;
 };
+
+/** The lines of the Decisions, read from the pool `context`, that answer a review of `url` at `head` since its last look, as a fresh reviewer is told them. */
+function answeringLines(context: PoolContext, url: string, head: string): ReviewBodyLine[] {
+  const look = context.reviewerMemory.looks.get(`${url}@${head}`);
+  const held = heldBy(context, url);
+  return [...decisionsChangeSince(look, held), ...automaticAnswerSince(held, { url, head, since: look?.at })];
+}
 
 /**
  * Makes the `start` of a fresh reviewer for the head of `on`, unless {@link noRestartFor} or the caller's last look says the head is owed none now, which is answered as `skipped`.

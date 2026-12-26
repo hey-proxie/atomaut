@@ -283,9 +283,9 @@ export function retry(queue: Queue, key: string, { now, why = "retry" }: RetryOp
  * @param entry the finished entry being retried
  */
 function resumedRound(entry: Entry) {
-  const { session, published, feedback, asked, decisions, conflict, overlapOverride, rounds, continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds } = entry;
+  const { session, published, feedback, asked, decisions, conflict, overlapOverride, rounds, continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds, autoAnswer } = entry;
   return { ...(session ? { session } : {}), ...(published ? { published } : {}), ...(feedback === undefined ? {} : { feedback }), ...(asked ? { asked } : {}), ...(decisions ? { decisions } : {}),
-    ...(conflict === undefined ? {} : { conflict }), ...(overlapOverride ? { overlapOverride } : {}), ...(rounds === undefined ? {} : { rounds }), ...carriedFields({ continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds }) };
+    ...(conflict === undefined ? {} : { conflict }), ...(overlapOverride ? { overlapOverride } : {}), ...(rounds === undefined ? {} : { rounds }), ...carriedFields({ continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, boardRecords, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds, autoAnswer }) };
 }
 
 /**
@@ -351,7 +351,7 @@ export function talkRound(entry: Entry, now: number): Entry {
  * The fields a review round carries from the run it continues, its `continues` (HEY-225), the ticket text it was briefed with, its paths, pull request files, partial declaration and what its pull requests declared, merged plan steps, the open step it is stacked on (`stepBase`, A11-557), the plan's step count, the After-merge lines listed and posted, the heads its red checks and the merge queue's removals were answered at, when its CI count began and what its next round is told of the ticket's CI spend (A11-261), and the next step a conflict round holds back (A11-286), and the `fallbacks` the board took (A11-490), and the rounds started on each finding (`findingRounds`, HEY-83): only those the run has set. PURE.
  * @param fields the run's fields, as the entry holds them
  */
-const carriedFields = (fields: Pick<Entry, "continues" | "findingRounds" | "fallbacks" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "blockAsked" | "opened" | "capPlans" | "freeRounds" | "standoff" | "plannedWith" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps" | "afterMerge" | "afterMergePosted" | "stackBase" | "checkHeads" | "queueHeads" | "briefedAgainst" | "boardRecords" | "ciSince" | "ciTold" | "afterRound">) => ({ ...carriedPlanFields(fields), ...carriedStepFields(fields), ...carriedTailFields(fields) });
+const carriedFields = (fields: Pick<Entry, "continues" | "findingRounds" | "fallbacks" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "blockAsked" | "opened" | "autoAnswer" | "capPlans" | "freeRounds" | "standoff" | "plannedWith" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps" | "afterMerge" | "afterMergePosted" | "stackBase" | "checkHeads" | "queueHeads" | "briefedAgainst" | "boardRecords" | "ciSince" | "ciTold" | "afterRound">) => ({ ...carriedPlanFields(fields), ...carriedStepFields(fields), ...carriedTailFields(fields) });
 
 /**
  * The first thirteen fields a review round carries: the ticket text it was briefed with, the board's own entries in it, its paths, pull request files, the partial declaration and what its pull requests declared, and the merged plan steps. Only those the run has set. PURE.
@@ -382,12 +382,13 @@ function carriedStepFields(fields: Pick<Entry, "afterMerge" | "afterMergePosted"
  * The last fields a review round carries: the next step a conflict round holds back (A11-286), its outcome record and the steps it broke on, the region and overlap stacks, the `fallbacks` the board took (A11-490), the rounds started on each finding (`findingRounds`, HEY-83) and its `continues` (HEY-225). Only those the run has set. PURE.
  * @param fields the run's fields, as the entry holds them
  */
-function carriedTailFields(fields: Pick<Entry, "continues" | "blockAsked" | "opened" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "fallbacks" | "findingRounds">) {
-  const { continues, blockAsked, opened, outcomeRun, brokenBlockers, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, fallbacks, findingRounds } = fields;
+function carriedTailFields(fields: Pick<Entry, "continues" | "blockAsked" | "opened" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "fallbacks" | "findingRounds" | "autoAnswer">) {
+  const { autoAnswer, continues, blockAsked, opened, outcomeRun, brokenBlockers, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, fallbacks, findingRounds } = fields;
   return {
     ...(blockAsked ? { blockAsked } : {}), ...(opened ? { opened } : {}),
     ...(outcomeRun ? { outcomeRun } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(regionPaths ? { regionPaths } : {}), ...(overlapStack ? { overlapStack } : {}), ...(pushed ? { pushed } : {}), ...(conflictRounds ? { conflictRounds } : {}), ...(conflictBase ? { conflictBase } : {}),
     ...(fallbacks ? { fallbacks } : {}), ...(findingRounds ? { findingRounds } : {}), ...(continues ? { continues } : {}),
+    ...(autoAnswer?.pull ? { autoAnswer } : {}),
   };
 }
 

@@ -5,6 +5,7 @@ import { update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
+import { readsForNote } from "../auto-answers/review-answer.ts";
 import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
@@ -92,7 +93,7 @@ function flagHandedBack(context: PoolContext, key: string, record: HandedBackRec
 
 
 /** A decision the reviewer asks for (HEY-82). It is flagged ahead of the stale block: a block with a decision asked over it reads as the decision, not as nobody answering it. */
-const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict };
+const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: readsForNote };
 
 /** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
 const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, { note, now }) };
@@ -109,14 +110,15 @@ export function noteEnded(ended: Map<string, EndedPull>, readable: readonly UrlR
 /**
  * Flag the finished run `run` (its `key`, and the pull requests this watch read as merged or closed) with what the pool `context` read of its open pull requests (A11-221, HEY-82): the note becomes its `handedBack`, so the board reads Needs you, and it goes again at the first look that reads nothing to say on any of them,
  * or when the pool has no reviewer, since no look is then to come. A pull request the pool has not read yet (a restart) leaves the note as it is, unless this watch read it merged or closed (`run.ended`, HEY-118): such a pull request owes no verdict and no
- * dialog, and is left out of the note. Written only when it changes. `noteOf` and `record` say which note.
+ * dialog, and is left out of the note. Written only when it changes. `read` says which note: its `noteOf`, `record` and `readsFor`.
  */
-function flagReadNote(context: PoolContext, run: FlaggedRun, { noteOf, record }: ReadNote): void {
+function flagReadNote(context: PoolContext, run: FlaggedRun, read: ReadNote): void {
+  const { noteOf, record, readsFor } = read;
   const { pullReads, store } = context;
   const entry = store.get().entries.find((each) => each.ticket.key === run.key);
   if (entry === undefined) return;
   const live = withEnded(entry, run.ended);
-  const note = noteOf(live, pullReads);
+  const note = noteOf(live, readsFor === undefined ? pullReads : readsFor(context, live, () => flagReadNote(context, run, read)));
   if (note === null && context.reviewer !== undefined && openPulls(live).some(({ url }) => !pullReads.has(url))) return;
   const next = record(store.get(), { key: run.key, note, now: context.now() });
   if (next.entries.find((each) => each.ticket.key === run.key)?.handedBack !== entry.handedBack) update(context, () => next);

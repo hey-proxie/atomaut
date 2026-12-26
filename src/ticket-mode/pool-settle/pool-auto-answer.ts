@@ -156,7 +156,7 @@ async function ask(context: PoolContext, entry: Entry, { question, escalation }:
  * @param context the pool's context
  * @param entry the run's entry in the queue
  */
-async function sourcesOf(context: PoolContext, entry: Entry): Promise<SourcesRead> {
+export async function sourcesOf(context: PoolContext, entry: Entry): Promise<SourcesRead> {
   const { dir: directory, folder } = runPlace(context, entry);
   try {
     const { run, parent } = await ticketsOf(context, entry);

@@ -162,7 +162,7 @@ export function shortReason(text: string): string | null {
 function countedOf(body: EventBody): EventCounter | undefined {
   if (body.kind === "needs-you") return countNeedsYou;
   if (body.kind === "auto-answered") return countAutoAnswer;
-  return body.kind === "answered" && body.by === "answer" ? countPersonAnswer : undefined;
+  return isPersonAnswer(body) ? countPersonAnswer : undefined;
 }
 
 /**
@@ -188,4 +188,9 @@ function withoutOldGone(queue: Queue, logs: Readonly<Record<string, readonly Run
   const lastAt = (key: string): number => logs[key]?.at(-1)?.at ?? 0;
   const dropped = new Set(gone.map((key, order) => ({ key, order })).toSorted((a, b) => lastAt(b.key) - lastAt(a.key) || b.order - a.order).slice(GONE_LOGS_MAX).map(({ key }) => key));
   return Object.fromEntries(Object.entries(logs).filter(([key]) => !dropped.has(key)));
+}
+
+/** Whether `body` is a person's answer to a question, which the day's tally counts: through the answer route, or by a decision that answers a reviewer's ask (HEY-52). PURE. */
+function isPersonAnswer(body: EventBody): boolean {
+  return body.kind === "answered" && (body.by === "answer" || body.by === "decision");
 }

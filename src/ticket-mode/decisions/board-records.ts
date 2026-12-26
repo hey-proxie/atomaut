@@ -53,7 +53,7 @@ export const isSameApartFromRecords = (a: string, b: string, records: readonly s
 
 /**
  * `description` without each `**Decision:**` entry whose whole text is on the record, and without a `## Decisions` section that leaves with nothing in it. Every other line is kept as written, so an edit of one is still a change; with a record, the
- * description's trailing space is dropped too, so two texts that differ only in recorded entries come out the same. An automatic answer's section (HEY-52) is taken out with or without a record: the board wrote it, the run was told it directly, and it answers no review, makes no plan stale and starts no round. With neither, the description is returned as it is. PURE.
+ * description's trailing space is dropped too, so two texts that differ only in recorded entries come out the same. An automatic answer's section (HEY-52) is taken out with or without a record: the board wrote it, the run was told it directly, and it makes no plan stale and starts no round (the one to a reviewer's ask has its head reviewed again by its run's record, `automaticAnswerSince`). With neither, the description is returned as it is. PURE.
  * @param description the ticket's description, or its Decisions alone
  * @param records the texts of the entries the board wrote for the record
  */

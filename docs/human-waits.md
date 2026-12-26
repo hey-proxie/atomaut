@@ -22,7 +22,7 @@ Columns: **Item** is the list item the path maps to, or `none`. **Fallback** is 
 
 Each Needs-you card for a `needs-human`, a `handedBack`, a `mergeNote`, a `reviewerRefused` note, a live dialog, a ticket completed early or a plan step that did not queue starts with its list item, or with "Off the escalation list:" (HEY-136). A stop that is off the list is a failure and no question: it says so in order that its cause is fixed. `boardStopReason` (`escalation.ts`) adds the words where a card and a `needs-you` event are read, so the stored notes stay as written.
 
-- **Named:** the merge note and a refused tracker write are `access`. A reviewer's "needs a decision" note, and a plan that states a conflict with a person's decision, are `contradicts`.
+- **Named:** the merge note and a refused tracker write are `access`. A reviewer's "needs a decision" note, and a plan that states a conflict with a person's decision, are `contradicts`. With `tickets.autoAnswerReviews` on, some reviewer's asks are answered before the note is written (HEY-52, `answering-a-run.md`).
 - **Off the list:** every other stop of the board's own. A dialog is one of them, since its first line does not say which item it is.
 - **Left as written:** a talk session, which a person is already at, and a `wrong-repo` or `no-outcome` card, whose line says what happened.
 
