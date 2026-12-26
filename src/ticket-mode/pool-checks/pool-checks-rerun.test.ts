@@ -361,7 +361,7 @@ test("HEY-448: a job's log GitHub does not answer for leaves the head unanswered
   assert.deepEqual([second.heads[URL_1]?.step, host.checksAndClaims.reruns, logs.asked], ["rerun", [[SUITE_JOB]], 2]);
 });
 
-/** The heads a watch of the red pull request answers. */
+/** The heads a `watch` of the red pull request answers. */
 async function headsAfter(watch: ReturnType<typeof world>["watch"]): Promise<Readonly<Record<string, CheckHead>>> {
   const answer = await watch(RED);
   return answer.heads;
