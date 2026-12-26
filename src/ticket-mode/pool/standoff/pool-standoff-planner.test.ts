@@ -96,6 +96,16 @@ test("A11-290: the planner AMENDS the decision: the amended plan is attached, th
   await settled();
 });
 
+test("HEY-452: an amended plan that adds a narrowing after the building started is refused and attached nowhere", async () => {
+  const { attached, decide, entry, fixture } = await plannerRound();
+  fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((each) => ({ ...each, fallbacks: ["planner-no-decision" as const] })) });
+  await decide("amended", `${NEW_PLAN}\n## Narrowed lines\n\n- \`Make the pages draw their last data at once.\`\n  - Reads: The pages draw their last data at once, except the board.\n  - Why: the board is live\n`);
+  const { outcome } = entry();
+  assert.match(outcome?.kind === "needs-human" ? outcome.reason : "", /the amended plan narrows "Make the pages draw their last data at once\." after the building started/);
+  assert.deepEqual(attached, []);
+  await settled();
+});
+
 test("A11-290: a planner round that decides nothing, or whose amended plan the board refuses, once its fresh planner is spent, is handed to a person with the reason, never lost", async () => {
   const none = await plannerRound();
   none.fixture.store.set({ ...none.fixture.store.get(), entries: none.fixture.store.get().entries.map((entry) => ({ ...entry, fallbacks: ["planner-no-decision"] })) });

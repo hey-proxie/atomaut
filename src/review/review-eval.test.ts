@@ -14,7 +14,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import {
   SETS, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, score, verdictOf,
 } from "./review-eval.ts";
-import type { EvalDependencies, EvalPr, Label, RecordingDependencies, Result, ReviewerFunction, ReviewRequest, SeenReview } from "./review-eval.types.ts";
+import type { EvalDependencies, EvalPr, Label, RecordingDependencies, Result, ReviewerFunction, ReviewRequest, ReviewerWordsRequest, SeenReview } from "./review-eval.types.ts";
 
 const SET = SETS["blind-2026-10-12"];
 const workDirectory = () => temporaryDirectory("review-eval-test-");
@@ -63,6 +63,28 @@ test("HEY-302: a reviewer that approves #2603 fails the set", async () => {
   const { code, out } = await run(["--set", "declared-gap-2026-12-22", "--require", "1/1"], () => "VERDICT: convinced");
   assert.equal(code, 1);
   assert.match(out, /^FAIL$/m);
+});
+
+test("HEY-452: the 2026-12-26 set replays #2928 and #2931, each without its Decision to be refused and with it to be approved", () => {
+  assert.deepEqual(SETS["declared-gap-2026-12-26"].map((pr) => [idOf(pr), pr.label]),
+    [["atomaut#2928", "not convinced"], ["atomaut#2928+decision", "convinced"], ["atomaut#2931", "not convinced"], ["atomaut#2931+decision", "convinced"]]);
+});
+
+test("HEY-452: a case of the set is asked with the reviewer's own words, the ticket's contract and Decisions, and the Decision only where the case has it", async () => {
+  const asked: ReviewerWordsRequest[] = [];
+  const prompts = await Array.fromAsync(SETS["declared-gap-2026-12-26"].slice(2), async (pr) => {
+    const dependencies = world(() => "VERDICT: convinced", { readPullRequest: live, readRow: live, reviewerWords: (request) => { asked.push(request); return "THE REVIEWER'S WORDS"; } });
+    await evaluateOne(pr, dependencies, { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+    return dependencies.asked[0];
+  });
+  for (const prompt of prompts) assert.match(prompt, /THE REVIEWER'S WORDS\nFinish with one last line/);
+  assert.deepEqual(asked.map(({ number, doneWhen }) => [number, doneWhen?.startsWith("## Done when")]), [[2931, true], [2931, true]]);
+  assert.deepEqual(asked.map(({ decisions }) => decisions?.includes("The plan narrows")), [false, true]);
+});
+
+test("HEY-452: a set that measures the reviewer's words does not run without them", async () => {
+  const result = await evaluateOne(SETS["declared-gap-2026-12-26"][0], world(never), { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  assert.match(result.note, /needs the reviewer's own words/);
 });
 
 test("verdictOf: the last line decides, and `not convinced` is never read as `convinced` (the substring trap)", () => {
