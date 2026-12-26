@@ -181,7 +181,7 @@ function heldOrdersOf(input: DecideInput): DecidedOrders {
     ...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift), ...answerOrders(answerOwed),
     ...claimedRowAmendedOrders(openRows, claimedComments),
     ...blockerClearedOrders(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }),
-    ...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs, Date.now()),
+    ...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs ?? undefined, Date.now()),
     ...perPullRequestOrders(prs, required, { baseTip, now: { nowMs, recheck: recheckFlagOn({ asked: recheck }), rowReviewSkill: rowReviewSkillFlagOn({ asked: rowReviewSkill }), sameHeadRefail: sameHeadRefailFlagOn({ asked: sameHeadRefail }), identities } }),
     ...closesUnresolvedOrders(prs),
   ];
@@ -226,7 +226,7 @@ function lateOrdersOf(input: DecideInput, routing: OwnerRoutingReading): Decided
     ...reviewBlockedAfterRouting({ prs, required, identities, ownerRouting: routing.ownerRouting }),
     ...stalledPrOrders(prs, { required, reasons: STALL_REASONS_WITHOUT_A_CAUSE, nowMs }),
     ...pipelineCodeownerReviewOrders(pipelineCodeownerReviewMissing(prs, prFiles)),
-    ...hostDriftOrders(hostDrift), ...rowOffBoardOrders(offBoard),
+    ...hostDriftOrders(hostDrift ?? undefined), ...rowOffBoardOrders(offBoard ?? undefined),
     ...chairmanOrders(chairmanBlocked, nowMs), ...chairmanAnsweredOrders(chairmanBlocked),
   ];
 }

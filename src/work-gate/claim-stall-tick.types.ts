@@ -31,7 +31,7 @@ export type EvaluateClaimsInputs = {
   elsewhere?: ElsewherePrs; agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string> | null;
   ledger?: () => string; io: HostReads; repo: string; now: number; stateDir: string;
   log: LogLine; read: typeof readStallState; write: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
-  trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf; waitFacts?: WaitFacts | null;
+  trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf; waitFacts?: WaitFacts;
 };
 
 /** What the home tracker's and every other tracker's claims are read with, beside their own rows and memory: the open pull requests and the merged ones, the repository and the tick, the declarations and the watching flags, and the ledger, restart, agents and held rows. */
@@ -55,7 +55,7 @@ export type ClaimStallTickInputs = {
   stateDir?: string; log?: LogLine; ledger?: () => string;
   read?: typeof readStallState; write?: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
   trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf;
-  waitFacts?: WaitFacts | null;
+  waitFacts?: WaitFacts;
 };
 
 /** Why a tick evaluates no claim: the open rows and the open pull requests, which may be `null`, and whether pacing skipped the rows. */

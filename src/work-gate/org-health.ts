@@ -123,7 +123,7 @@ function readFirstWave(run: RunCommand, { gh, openRowsRead, herdr }: FirstWaveSe
   const fleetBuild = readFleetBuildIncidents(run, gh.repo);
   const teamAccess = readTeamAccess(run);
   const latest = readLatestMerge(run, mergeRepositories());
-  const board = openRowsRead === null ? undefined : readBoardGh({ openRowsRead, claimedComments: gh.claimedComments, now: gh.now, repo: gh.repo, run, agents: () => herdr });
+  const board = openRowsRead === null ? undefined : readBoardGh({ openRowsRead, claimedComments: gh.claimedComments ?? undefined, now: gh.now, repo: gh.repo, run, agents: () => herdr });
   return { releaseRuns, releaseFailures, fleetBuild, teamAccess, latestMerge: latest, board };
 }
 

@@ -69,10 +69,10 @@ export function readRowsOffBoard(run: GhRun = defaultRun, pools: import("../../o
  * THE TWO ARE TWO ORDERS, each keyed on its own set: the rows still off the board keep the key they always had, so they are not asked again when only
  * the boarded rows left the facts (the review of #685); the boarded ones that need a release declaration are one order, once, under `.../boarded/<set>`.
  *
- * @param facts `readRowsOffBoard`'s result, as `settleOffBoardRows` left it; OMITTED AND `null` MEAN "NOT ASKED"
+ * @param facts `readRowsOffBoard`'s result, as `settleOffBoardRows` left it; OMITTED when it was not asked or could not be read, and both emit nothing
  * @param nowMs the time now in ms, against which each row's age is measured
  */
-export function rowOffBoardOrders(facts: BoardFacts[] | null | undefined, nowMs: number = Date.now()): BlockingOrder[] {
+export function rowOffBoardOrders(facts?: BoardFacts[], nowMs: number = Date.now()): BlockingOrder[] {
   const absent = rowsOffBoard(facts ?? [], nowMs);
   if (absent.length === 0) return [];
   return offBoardOrdersOf(absent, facts ?? []);

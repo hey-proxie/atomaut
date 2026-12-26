@@ -231,7 +231,7 @@ function gateFactsOf(seams: GateFactsSeams) {
     ...factOrNothing("sweeps", seams.readSweeps()),
     ...factOrNothing("tickHealth", seams.readTickHealth()),
     ...(seams.readSessionPrOutside && { sessionPrOutside: seams.readSessionPrOutside() }),
-    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth),
+    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments ?? undefined, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth),
   };
 }
 
