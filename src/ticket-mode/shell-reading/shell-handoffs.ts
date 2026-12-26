@@ -13,14 +13,14 @@ export const GIT = /^(?:\S*\/)?git$/;
 /** The words a command may open with before the one it runs. */
 export const OPENERS: ReadonlySet<string> = new Set(["{", "!", "if", "then", "else", "elif", "do", "while", "until", "time"]);
 /** The programs that run the command their later words name: a program is run where only these, their options and assignments stand before it. */
-export const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "doas", "env", "timeout", "nice", "nohup", "setsid", "exec", "command", "builtin", "xargs", "stdbuf", "ionice", "flock"]);
+export const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "doas", "env", "timeout", "nice", "nohup", "setsid", "exec", "command", "builtin", "xargs", "stdbuf", "ionice", "flock", "time"]);
 /** A wrapper's option whose value is the next word: one of the letters `short` at the end of its cluster, or one of the `long` names without a `=`. */
 const valueOption = (short: string, long: string): RegExp => new RegExp(`^(?:-[^-${short}]*[${short}]|--(?:${long}))$`);
 /** The options of each wrapper that take the next word; every other option of a wrapper leaves it to be read. */
 const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
   sudo: valueOption("ughpCDRTrtU", "user|group|host|prompt|close-from|chdir|chroot|role|type|other-user|command-timeout"),
   doas: valueOption("aCu", ""),
-  env: valueOption("uCSP", "unset|chdir|split-string"),
+  env: valueOption("uCSPa", "unset|chdir|split-string|argv0"),
   timeout: valueOption("ks", "kill-after|signal"),
   nice: valueOption("n", "adjustment"),
   exec: valueOption("a", ""),
@@ -28,6 +28,7 @@ const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
   stdbuf: valueOption("ioe", "input|output|error"),
   ionice: valueOption("cnpPu", "class|classdata|pid|pgid|uid"),
   flock: valueOption("wE", "timeout|wait|conflict-exit-code"),
+  time: valueOption("fo", "format|output"),
 };
 /** The programs besides a shell that run what their input holds. */
 const READS_INPUT = /^(?:ssh|su|runuser|source|\.|at|batch)$/;
@@ -107,13 +108,24 @@ const doesLeadOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OP
 
 /** Whether the word at `at` of `words` is the nearest wrapper's before it: an option, its value, a duration or the file `flock` locks. */
 function isWrapperArgument(words: readonly string[], at: number): boolean {
-  const wrapper = words.slice(0, at).findLastIndex((word) => WRAPPERS.has(baseName(word)));
+  const wrapper = wrapperBefore(words, at);
   if (wrapper === -1) return false;
   const name = baseName(words[wrapper]);
-  const isValue = (previous: string): boolean => Object.hasOwn(WRAPPER_VALUE_OPTIONS, name) && WRAPPER_VALUE_OPTIONS[name].test(previous);
+  const isValue = (previous: string): boolean => doesTakeValue(name, previous);
   const isOptions = (between: readonly string[]): boolean => between.every((word, index) => word.startsWith("-") || isValue(between[index - 1] ?? ""));
   return words[at].startsWith("-") || isValue(words[at - 1]) || /^[\d.]+[smhd]?$/.test(words[at]) || (name === "flock" && isOptions(words.slice(wrapper + 1, at)));
 }
+
+/** Where the nearest wrapper before `at` of `words` stands, or -1: a word an earlier wrapper's option takes as its value, as in `sudo -u time`, is none. */
+const wrapperBefore = (words: readonly string[], at: number): number =>
+  words.slice(0, at).findLastIndex((word, index) => {
+    if (!WRAPPERS.has(baseName(word))) return false;
+    const earlier = wrapperBefore(words, index);
+    return earlier === -1 || !doesTakeValue(baseName(words[earlier]), words[index - 1]);
+  });
+
+/** Whether `option` of the wrapper `name` takes the next word as its value. */
+export const doesTakeValue = (name: string, option: string): boolean => Object.hasOwn(WRAPPER_VALUE_OPTIONS, name) && WRAPPER_VALUE_OPTIONS[name].test(option);
 
 export const baseName = (word: string): string => word.slice(word.lastIndexOf("/") + 1);
 
