@@ -51,6 +51,7 @@ export const SHAPE_RULES = {
   proxyVisitorLeft: /^http: proxy error: write tcp 127\.0\.0\.1:\d+->127\.0\.0\.1:\d+: use of closed network connection$/,
   loginUnit: /^(session-\d+\.scope|ssh\.service)$/,
   noUtmpLogout: /^syslogin_perform_logout: logout\(\) returned an error$/,
+  clientGone: /^Read error from remote host \S+ port \d+: (No route to host|Connection timed out)$/,
   ansibleInvoked: /^ansible-.*Invoked with/,
   cleanRecap: /^\S+ +: ok=\d+ +changed=\d+ +unreachable=0 +failed=0( |$)/,
 } as const;
@@ -101,13 +102,12 @@ const levelOfVector = (line: string): Level | null =>
 /** The level whose shape in `shapes` the `line` matches, or null. */
 const levelOfShapes = (line: string, shapes: Readonly<Record<Level, RegExp>>): Level | null => (["error", "warn", "info"] as const).find((level) => shapes[level].test(line)) ?? null;
 
-/** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; a tailnet peer, mostly Tailscale's own Funnel entry points, that hung up before its TLS handshake; Ansible's recap of a host with nothing unreachable and nothing failed; sshd's logout record at the end of a login on a host with no `/run/utmp`, which loses nothing and which a short login still files under `ssh.service`; and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
+/** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; a tailnet peer, mostly Tailscale's own Funnel entry points, that hung up before its TLS handshake; Ansible's recap of a host with nothing unreachable and nothing failed; sshd's logout record at the end of a login on a host with no `/run/utmp`, which loses nothing and which a short login still files under `ssh.service`; sshd's read error for a client that is gone without closing its connection, as a laptop that sleeps is, but not for one that reset it (HEY-438); and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
 function knownLevel(unit: string, line: string): Level | null {
   if (SHAPE_RULES.instanceUnit.test(unit) && SHAPE_RULES.processFailed.test(line)) return "warn";
   if (unit === "snapd.service" && SHAPE_RULES.noSnapUpdates.test(line)) return "info";
   if (unit === "tailscaled.service" && isVisitorGone(line)) return "info";
-  if (SHAPE_RULES.cleanRecap.test(line)) return "info";
-  if (SHAPE_RULES.loginUnit.test(unit) && SHAPE_RULES.noUtmpLogout.test(line)) return "info";
+  if (SHAPE_RULES.cleanRecap.test(line) || isQuietLoginLine(unit, line)) return "info";
   return isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line) ? "info" : null;
 }
 
@@ -132,6 +132,9 @@ export function terminalEventOf(unit: string, line: string): TerminalEvent | nul
   const { event, episode_id: episode } = read.value;
   return { episode: String(episode), recovered: event === "machine.local.recovered" };
 }
+
+/** Whether the `line` of `unit` is what sshd says of a login that ended with nothing wrong on the host. */
+const isQuietLoginLine = (unit: string, line: string): boolean => SHAPE_RULES.loginUnit.test(unit) && [SHAPE_RULES.noUtmpLogout, SHAPE_RULES.clientGone].some((shape) => shape.test(line));
 
 /** Whether Tailscale's `line` says that whoever opened a page or a connection left before it was done. */
 function isVisitorGone(line: string): boolean {
