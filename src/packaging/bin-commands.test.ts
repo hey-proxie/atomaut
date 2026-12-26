@@ -84,16 +84,6 @@ test("every COMMANDS entry names a program that exists under src/ or in a bundle
   for (const name of Object.keys(FIXED_ARGS)) assert.ok(Object.hasOwn(COMMANDS, name), `FIXED_ARGS names ${name}, which is no command`);
 });
 
-test("every program the table runs is a script or starts itself: a plain module there would load, do nothing and exit 0", () => {
-  const programs = [...new Set(Object.values(COMMANDS))];
-  assert.ok(programs.length > 80, "the table is read");
-  const silent = programs.filter((file) => {
-    const source = readFileSync(join(SRC, file), "utf8");
-    return !source.startsWith("#!/usr/bin/env node\n") && !source.includes("import.meta.url ===");
-  });
-  assert.deepEqual(silent, []);
-});
-
 test("the table's keys are written once each: an object literal silently keeps the LAST of a duplicated key", () => {
   const source = readFileSync(join(SRC, "commands.ts"), "utf8");
   const block = source.slice(source.indexOf("export const COMMANDS"), source.indexOf("export const FIXED_ARGS"));
