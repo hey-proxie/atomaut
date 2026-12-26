@@ -56,8 +56,8 @@ holdBudgetForThisTick();
  * @param options.closings the closings `decide` was given
  * @param options.claimFacts the open claims' facts, `undefined` when the tick never reported them
  */
-export function reportClearingDrops({ openRows, prs, closings, claimFacts }: Parameters<typeof decide>[0]) {
-  process.stderr.write(blockerClearedReading((openRows as any[]), { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }).log.join(""));
+export function reportClearingDrops({ openRows = [], prs, closings, claimFacts }: Parameters<typeof decide>[0]) {
+  process.stderr.write(blockerClearedReading(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }).log.join(""));
 }
 
 /**
