@@ -1,0 +1,92 @@
+/**
+ * A failed lookup is CANNOT TELL and never TESTED, because a lookup failure read as fine is how "verified" comes to mean "unexamined". A commit with no pull request never had branch protection's required checks run against it, so it is NOT TESTED. Zero check runs for a pull request that exists is the state that reads as CLEAN in mergeStateStatus, so runs stays an empty list there, never null. A revert can associate one commit with an earlier pull request too, so the higher-numbered pull request decides.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { commitLiveness, EXIT } from "../../ci/workflow-run-liveness.ts";
+import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
+
+const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";
+const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];
+const green = () => REQUIRED.map((name) => ({
+  name, status: "completed", conclusion: name === "ts" ? "success" : "skipped", completedAt: "2026-09-07T01:00:00Z",
+}));
+
+test("THE #118 CASE: a commit with no associated pull request at all is NOT TESTED", () => {
+  const liveness = commitLiveness({ sha: SHA, pulls: [], required: REQUIRED, runs: null });
+  assert.equal(liveness.code, EXIT.NOT_TESTED);
+  assert.equal(liveness.pr, null);
+  assert.match(liveness.reasons[0], /NO ASSOCIATED PULL REQUEST/);
+  assert.match(liveness.reasons[0], /outside the PR flow/);
+});
+
+test("a commit whose PR ran every required context is TESTED", () => {
+  const liveness = commitLiveness({
+    sha: SHA, pulls: [{ number: 200, headRefOid: "deadbeef00" }], required: REQUIRED, runs: green(),
+  });
+  assert.equal(liveness.code, EXIT.TESTED, `expected TESTED, got: ${liveness.reasons.join(" | ")}`);
+  assert.equal(liveness.pr, 200);
+  assert.deepEqual(liveness.reasons, []);
+});
+
+test("a commit whose PR has ZERO check runs is NOT TESTED — #148's shape, generalised", () => {
+  const liveness = commitLiveness({
+    sha: SHA, pulls: [{ number: 148, headRefOid: "d5c2436601abcdef" }], required: REQUIRED, runs: [],
+  });
+  assert.equal(liveness.code, EXIT.NOT_TESTED);
+  assert.equal(liveness.pr, 148);
+  assert.match(liveness.reasons[0], /NO CHECK RUNS EXIST/);
+  assert.match(liveness.reasons[0], /pull request #148/, "the finding must name which PR to go and look at");
+});
+
+test("a commit whose PR is missing one required context is NOT TESTED, and names it", () => {
+  const runs = green().filter((r) => r.name !== "changeset");
+  const liveness = commitLiveness({
+    sha: SHA, pulls: [{ number: 210, headRefOid: "cafefeed01" }], required: REQUIRED, runs,
+  });
+  assert.equal(liveness.code, EXIT.NOT_TESTED);
+  assert.match(liveness.reasons[0], /REQUIRED CONTEXT NEVER RAN: changeset/);
+});
+
+test("more than one associated pull request: the most recently opened one decides", () => {
+  const liveness = commitLiveness({
+    sha: SHA,
+    pulls: [{ number: 90, headRefOid: "old00000" }, { number: 205, headRefOid: "new00000" }],
+    required: REQUIRED, runs: green(),
+  });
+  assert.equal(liveness.code, EXIT.TESTED, `expected TESTED (PR #205's runs), got: ${liveness.reasons.join(" | ")}`);
+  assert.equal(liveness.pr, 205, "the higher PR number is the one that produced this push");
+});
+
+test("`[]` AND `null` ARE DIFFERENT ANSWERS for pulls, exactly as they are for runs in merge-guard", () => {
+  const noPr = commitLiveness({ sha: SHA, pulls: [], required: REQUIRED, runs: null });
+  assert.equal(noPr.code, EXIT.NOT_TESTED, "an empty pulls list is a FINDING");
+
+  const couldNotAsk = commitLiveness({ sha: SHA, pulls: null, required: REQUIRED, runs: null });
+  assert.equal(couldNotAsk.code, EXIT.CANNOT_TELL, "a failed lookup is INCONCLUSIVE, never 0 or 1");
+  assert.match(couldNotAsk.reasons[0], /CANNOT SAY/);
+});
+
+test("a failed required-contexts or check-runs lookup is CANNOT TELL, and names which", () => {
+  const pulls = [{ number: 148, headRefOid: "d5c2436601abcdef" }];
+  const v1 = commitLiveness({ sha: SHA, pulls, required: null, runs: green() });
+  assert.equal(v1.code, EXIT.CANNOT_TELL);
+  assert.match(v1.reasons[0], /required status checks/);
+
+  const v2 = commitLiveness({ sha: SHA, pulls, required: REQUIRED, runs: null });
+  assert.equal(v2.code, EXIT.CANNOT_TELL);
+  assert.match(v2.reasons[0], /check runs for pull request #148/);
+});
+
+test("#1009 CONSUMER: `workflow-run-liveness` renders it as a wait too", () => {
+  const verdict = commitLiveness({
+    sha: "d5c2436601abcdef",
+    pulls: [{ number: 1, headRefOid: "d5c2436601abcdef" }],
+    required: ["gate"], runs: LIVE_SHAPE,
+  });
+  const joined = verdict.reasons.join("\n");
+  assert.doesNotMatch(joined, /NEVER RAN/, `still an absence on the liveness path: ${joined}`);
+  assert.match(joined, /STILL RUNNING:.*\bgate\b/);
+  assert.equal(verdict.code, EXIT.NOT_TESTED,
+    "and NOT_TESTED is still right -- not yet tested is not tested; only the WORDS were wrong");
+});

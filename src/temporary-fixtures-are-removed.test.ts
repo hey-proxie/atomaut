@@ -267,7 +267,7 @@ function environmentWithHost(scratch: string, own: string): NodeJS.ProcessEnv {
 const FIXED_FILES = [
   "src/packaging/pr-open/pr-open-requires-verify-stamp.test.ts",
   "src/packaging/closes-declaration/closes-mismatch-check.test.ts",
-  "src/packaging/review-attribution.e2e.test.ts",
+  "src/packaging/review-verdict/review-attribution.e2e.test.ts",
   "src/packaging/trace/trace-weekly-post.e2e.test.ts",
   "src/trace/ingest-state.test.ts",
   "src/packaging/prune-temporary/prune-temporary.test.ts",

@@ -20,7 +20,7 @@ const SKIPPED_DIRECTORIES = new Set([".git", "node_modules"]);
  * carry the contiguous string the pattern matches.
  */
 const EXEMPT = Object.freeze([
-  { file: "src/packaging/tracker-leak-refusal.test.ts", value: ["~/.ssh/", "a11y-fixture", "_ed25519"].join("") },
+  { file: "src/packaging/tracker-writes/tracker-leak-refusal.test.ts", value: ["~/.ssh/", "a11y-fixture", "_ed25519"].join("") },
 ]);
 
 function main(): void {

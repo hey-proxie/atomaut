@@ -7,7 +7,7 @@
  * Every `.ts`, `.tsx`, `.mts`, `.mjs` and `.js` file is read, not only `*.test.*`: a helper in a fixture registers tests too.
  *
  * EXIT 0 green, 1 red, 2 could not compare (git failed, no merge base), 64 wrong arguments.
- * What is asked of git is {@link TitlesGit}, declared here for that reason; `src/packaging/titles-git-memory.test.support.ts` answers it from memory, and `test-titles-cli.e2e.test.ts` holds the two to one list of cases.
+ * What is asked of git is {@link TitlesGit}, declared here for that reason; `src/packaging/titles-git-memory/titles-git-memory.test.support.ts` answers it from memory, and `test-titles-cli.e2e.test.ts` holds the two to one list of cases.
  * THE ONLY IMPORTS OF THIS REPOSITORY ARE THIS FOLDER AND `../lib/git-environment.ts`: the CI job copies them into a scratch folder with `typescript`.
  */
 import { execFileSync } from "node:child_process";

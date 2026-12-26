@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import { readSides, runCli } from "./test-titles-cli.ts";
-import { memoryTitles } from "../packaging/titles-git-memory.test.support.ts";
-import type { TitlesRepository } from "../packaging/titles-git-memory.test.support.types.ts";
+import { memoryTitles } from "../packaging/titles-git-memory/titles-git-memory.test.support.ts";
+import type { TitlesRepository } from "../packaging/titles-git-memory/titles-git-memory.test.support.types.ts";
 import type { CheckResult } from "./index.types.ts";
 
 const repository = memoryTitles;

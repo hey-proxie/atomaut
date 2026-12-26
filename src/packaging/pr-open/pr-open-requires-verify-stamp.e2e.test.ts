@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { VERIFY_STATE, withVerifyStamps } from "../../specs/verify-stamp.ts";
-import { BODY, realProject } from "../verify-stamp-project.test.support.ts";
+import { BODY, realProject } from "../verify-stamp/verify-stamp-project.test.support.ts";
 
 const draft = (headRefOid: string) => ({ isDraft: true, headRefOid, body: BODY });
 

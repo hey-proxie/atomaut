@@ -13,9 +13,9 @@ import { performActions } from "../../work-gate/orders.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { VERIFY_STATE, readingFromCheck, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../../specs/verify-stamp.ts";
-import { BODY, memoryProject as fixture } from "../verify-stamp-project.test.support.ts";
+import { BODY, memoryProject as fixture } from "../verify-stamp/verify-stamp-project.test.support.ts";
 import type { Order, StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
-import type { StampOver, StampProject } from "../verify-stamp-project.test.support.types.ts";
+import type { StampOver, StampProject } from "../verify-stamp/verify-stamp-project.test.support.types.ts";
 import assert from "node:assert/strict";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

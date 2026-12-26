@@ -56,7 +56,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/public-claim/public-claim.test.ts` | 12 / 27 | `README.md`, `docs/try-it.md`, `docs` | project content |
 | `src/packaging/primary-checkout/primary-checkout-guard.test.ts` | 11 / 13 | `scripts/git-hooks/pre-commit`, `scripts/git-hooks/post-checkout` | project content |
 | `src/sessions/orchestrator-one-shot.test.ts` | 10 / 13 | not identified | unresolved (read the test body) |
-| `src/packaging/shared-stash-guard.test.ts` | 10 / 12 | `scripts/git-hooks/reference-transaction` | project content |
+| `src/packaging/shared-stash/shared-stash-guard.test.ts` | 10 / 12 | `scripts/git-hooks/reference-transaction` | project content |
 | `src/work-gate-unlabelled-pr-owner.test.ts` | 10 / 10 | `<roster/order fields>` | declaration |
 | `src/sessions/ceo-one-shot.test.ts` | 9 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/auto-arm/auto-arm-token.test.ts` | 9 / 22 | `.github/workflows/auto-arm.yml`, `.github/workflows/trunk.yml` | project content |
@@ -80,7 +80,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/pr-stall-reason.test.ts` | 4 / 19 | not identified | unresolved (read the test body) |
 | `src/packaging/pr-template-acceptance.test.ts` | 4 / 4 | `.github/PULL_REQUEST_TEMPLATE.md` | project content |
 | `src/packaging/shadow-window/shadow-window-arm.test.ts` | 4 / 23 | `.agent-org/project.json` | declaration |
-| `src/packaging/verdict-valid-while-patch-unchanged.test.ts` | 4 / 22 | not identified | unresolved (read the test body) |
+| `src/packaging/review-verdict/verdict-valid-while-patch-unchanged.test.ts` | 4 / 22 | not identified | unresolved (read the test body) |
 | `src/packaging/host-install/host-tool-install.test.ts` | 3 / 20 | `.agent-org/project.json` | declaration |
 | `src/packaging/owned-path-signoff.test.ts` | 3 / 12 | `packages/lab/src/packaging/fixtures/pr-584-body.md`, `packages/lab/src/packaging/fixtures/pr-613-body.md` | tests the project |
 | `src/packaging/pr-open/pr-open-requires-verify-stamp.test.ts` | 3 / 9 | `<roster/order fields>` | declaration |
@@ -95,7 +95,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/merge-queue/queue-stalled.test.ts` | 2 / 51 | not identified | unresolved (read the test body) |
 | `src/packaging/row-claim/row-claim-session-eligibility.test.ts` | 2 / 31 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file/row-file-refuses-unreadable-wait.test.ts` | 2 / 3 | not identified | unresolved (read the test body) |
-| `src/packaging/tracker-leak-refusal.test.ts` | 2 / 14 | `<runtime>` | needs the real project/runtime |
+| `src/packaging/tracker-writes/tracker-leak-refusal.test.ts` | 2 / 14 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/work-gate-awaiting-evidence.test.ts` | 2 / 13 | `.claude/rules/org-routing-and-timers.md` | project content |
 | `src/work-gate-unordered-review-pr.test.ts` | 2 / 12 | not identified | unresolved (read the test body) |
 | `src/ci/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
@@ -115,7 +115,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/release/release-tag-on-merge.test.ts` | 1 / 5 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-orders/wake-order-shape.test.ts` | 1 / 11 | not identified | unresolved (read the test body) |
 | `src/packaging/wake/wake.test.ts` | 1 / 151 | `<runtime>` | needs the real project/runtime |
-| `src/packaging/worktree-owner.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
+| `src/packaging/worktree/worktree-owner.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/pr-approved-not-counted-cause.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/reviewer/reviewer-setup.e2e.test.ts` | 1 / 8 | `docs/known-gaps.md` | project content |
 | `src/temporary-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
@@ -359,7 +359,7 @@ Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, where `SKIP_FIXTURE` 
 | `src/packaging/row-filing-guidance.test.ts` | 7 of 9 | `docs/row-filing.md`, a one-line stub in the fixture | project-content |
 | `src/packaging/acceptance-commands/acceptance-commands.test.ts` | 8 of 307 (#353 RESOURCE ban and CORPUS ban, #1860 corpus-backup, REFUSED-command report pair, #2099 declared hand-run green, #2118 hand-run beside refusal, #2192 real tree, #3058 `cd` tail) | the `RESOURCES` declaration in a11ign's `.agent-org/project.json` (the first six) and a11ign's tracked `packages/` tree (#2192 and the `cd` tail) | declaration (6), project-content (2) |
 | `src/packaging/late-edition.test.ts` | 1 of 11 (the document says it is late, in its own header) | the board-document renderer reads `packages/cli/package.json` for a11ign's CLI version; the fixture has none (ENOENT) | project-content |
-| `src/packaging/tracker-leak-refusal.test.ts` | 2 of 14 (#891 editRefusal and the no-PATCH test) | the `pct exec` leak pattern, declared in a11ign's `.agent-org/project.json` `leakPatterns` (`src/lib/leak-patterns.ts`); the fixture declares none | declaration |
+| `src/packaging/tracker-writes/tracker-leak-refusal.test.ts` | 2 of 14 (#891 editRefusal and the no-PATCH test) | the `pct exec` leak pattern, declared in a11ign's `.agent-org/project.json` `leakPatterns` (`src/lib/leak-patterns.ts`); the fixture declares none | declaration |
 | `src/packaging/tests-isolation/live-tree-independence.test.ts` | 2 of 4 (#3233 converted files at two a11ign commits, and its POSITIVE CONTROL) | a11ign's two commits, which need a laid-out a11ign clone; the fixture has no `packages/` tree (`SKIP`, not `SKIP_FIXTURE`) | needs-real-project |
 | `src/packaging/wake-orders/wake-engineer-brief.test.ts` | 11 of 16 | the engineer brief, `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md`, and the live roster `.agent-org/roles/sessions.json` | tests-project |
 | `src/packaging/owned-path-signoff.test.ts` | 3 of 12 | the two real pull request bodies (#584, #613) and the owner's owned-path list | tests-project |
@@ -397,7 +397,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/reconstitution-drill.test.ts` | `HOME_CHECKOUT` in 3 live tests | needs-real-project, pure | The two failing tests are skipped in agent-org#1650; the other three are not skipped and pass on the fixture |
 | `src/packaging/multi-board/multi-board-gate.test.ts` | declared brief path in pinned prompts | declaration | Not skipped; open |
 | `src/packaging/fyi-does-not-wake-a-seat.test.ts` | roster must know `ceo` and `liaison` | declaration | Not skipped; open |
-| `src/packaging/worktree-owner.test.ts` | `HOME_CHECKOUT` as a git repo with a HEAD commit | project-content | Not guarded; open |
+| `src/packaging/worktree/worktree-owner.test.ts` | `HOME_CHECKOUT` as a git repo with a HEAD commit | project-content | Not guarded; open |
 | `src/duplicate-row.test.ts` | tracked `docs/` (the 1603 section's record) | project-content | Classified pure by keyword pass; corrected here. Passes once the copy is committed |
 | `src/packaging/host-install/host-install-atomaut-launcher.test.ts` | its own `host-units` fixture | pure | None needed |
 | `src/packaging/acceptance/acceptance-exit-code.test.ts` | tmp dirs; inert path strings | pure | None needed |
@@ -407,7 +407,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/temporary-fixtures-are-removed.test.ts` | the tool's own tests | pure | None needed |
 | `src/packaging/merge-queue/queue-stalled.test.ts` | the tool's own script; git in the tool repo | pure | None needed |
 | `src/packaging/pr-stall-reason.test.ts` | import-time `project.json` read in `work-gate.ts` | pure | None needed |
-| `src/packaging/verdict-valid-while-patch-unchanged.test.ts` | the tool's own source | pure | None needed |
+| `src/packaging/review-verdict/verdict-valid-while-patch-unchanged.test.ts` | the tool's own source | pure | None needed |
 | `src/decision-run/classes/answer-owed.test.ts` | tmp dirs | pure | None needed |
 | `src/work-gate-github-incident.test.ts` | none found | pure (keyword pass) | None needed |
 | `src/work-gate-runner-start-red.test.ts` | none found | pure (keyword pass) | None needed |

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { locksAreListed } from "../packaging/slot-lock.test.support.ts";
+import { locksAreListed } from "../packaging/slot-ceiling/slot-lock.test.support.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, gateUnarmedOnAcceptance } from "./tick/tick-decisions-and-flags.ts";
 
