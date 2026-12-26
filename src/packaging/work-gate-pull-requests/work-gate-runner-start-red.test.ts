@@ -55,7 +55,7 @@ function redPrSignal(pr: ReturnType<typeof prOf>, incident: Incident, jobs: Reco
   const prs = withPrOwners([pr] as never, rows as never, { stampOf: () => null });
   const decided = decide({ prs, readyRows: [], openRows: rows, nowMs: NOW } as never) as Order[];
   hostWithJobs(jobs);
-  const { held } = holdForGithubIncident(decided, incident, { prs, nowMs: NOW });
+  const { held } = holdForGithubIncident(decided, incident, { prs, required: null, nowMs: NOW });
   const decideArguments = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: rows, primaryDrift: null, claimRefusals: [] };
   const orders = orgHealthNow({ prsRead: [pr], readyRead: [], openRowsRead: rows, decideArgs: decideArguments, decided, held } as never,
     { now: NOW, lastMergedAt: () => NOW - MINUTE, log: () => {}, readCaptures: (() => undefined) as never, readLabJobs: () => [],

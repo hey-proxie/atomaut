@@ -73,7 +73,7 @@ const PACED_LANES = ["the lanes of a11ign/control (no event named it, and it was
 test("agent-org#1414: tickLanes hands the refused and the paced lanes apart, and `unread` is still both", () => {
   const io: CanaryIo = { read: () => null, write: () => {}, fileIncident: () => "https://example.test/1", log: () => {} };
   const lanes = (prs: any[] | null, pacedSkips: PacedSkip[]) =>
-    tickLanes({ prs, readyRows: [], others: [], pacedSkips, unarmed: [], releaseRuns: null, run: () => "", now: NOW, dir: "/state", io });
+    tickLanes({ prs, readyRows: [], others: [], pacedSkips, unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, run: () => "", now: NOW, dir: "/state", io });
   const allPaced = lanes([], [{ refused: pacedUnread({ paced: true, belowFloor: true, remaining: 10 }, { others: true }) }, { refused: [] }]);
   assert.deepEqual(allPaced.refused, []);
   assert.deepEqual(allPaced.paced, ["the other repositories' lanes", "the org-health reads"]);
@@ -148,7 +148,7 @@ test("agent-org#1401: the offer says `PRODUCT ROW OFFER NOT READ` for rows the p
 test("agent-org#1401: a refused primary lane is named on PARTIAL, and a skipped primary names none", () => {
   const io: CanaryIo = { read: () => null, write: () => {}, fileIncident: () => "https://example.test/1", log: () => {} };
   const lanes = (primaryRefused: string[]) =>
-    tickLanes({ prs: [], readyRows: [], others: [], pacedSkips: [], primaryRefused, unarmed: [], releaseRuns: null, run: () => "", now: NOW, dir: "/state", io });
+    tickLanes({ prs: [], readyRows: [], others: [], pacedSkips: [], primaryRefused, unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, run: () => "", now: NOW, dir: "/state", io });
   const refused = lanes(["the open rows"]);
   assert.deepEqual(refused.refused, ["the open rows"]);
   assert.deepEqual(refused.unread, ["the open rows"]);

@@ -43,7 +43,7 @@ const RAN = { conclusion: "failure", runner_name: "GitHub Actions 1000051907", s
 
 const hold = ({ orders, incident, answers, extra = {}, asked = [] }: HoldOptions) => {
   const world = hostHolding(answers);
-  const held = holdForGithubIncident(orders, incident, { prs: seen.prs, nowMs: NOW, ...extra }) as HoldResult;
+  const held = holdForGithubIncident(orders, incident, { prs: seen.prs, required: null, nowMs: NOW, ...extra }) as HoldResult;
   asked.push(...world.calls.filter((call) => call.startsWith("actionsJobOf ")).map((call) => call.slice("actionsJobOf ".length)));
   return held;
 };
