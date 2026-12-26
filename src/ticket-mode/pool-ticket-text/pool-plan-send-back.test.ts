@@ -451,8 +451,9 @@ test("A11-487: A11-473's parked planning run is checked again: its plan is attac
 
 test("A11-487: a parked plan still refused for a reason the planner can fix, with send-backs left and its pane gone, queues a fresh planning run with the refusal in its brief", async () => {
   const run = await parkedOn(UNHELD_MOVE, UNHELD_REASON, { paneGone: true });
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, movedTold: ["r:a@c"] })) });
   await run.tick();
-  assert.deepEqual(run.attached, [], "nothing is attached");
+  assert.deepEqual([run.attached, run.entry().movedTold], [[], ["r:a@c"]], "nothing is attached, and the fresh planner keeps what it was told of moved files (HEY-444)");
   const queued = run.entry();
   assert.deepEqual([queued.phase, queued.outcome, queued.plan !== undefined, queued.planRefused], ["queued", undefined, true, UNHELD_REASON], "a planning run is queued, carrying the board's words");
   assert.deepEqual(queued.previousPlan?.map((path) => readFileSync(path, "utf8")), [UNHELD_MOVE], "with the refused plan copied for its planner");

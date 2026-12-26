@@ -174,7 +174,7 @@ function stampPlan(context: PoolContext, files: readonly string[], { read, movin
  * What the stamp says of moved files (HEY-444): when the planner's text (`briefed`, else `read`) was read, and the moves the plan of ticket `key` is told of. A planner's round that amends a plan keeps the ones that plan was told of.
  * @param context the pool the run is on
  */
-function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, read: TicketRead): Pick<PlanStamp, "ticketRead" | "told"> {
+export function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, read: TicketRead): Pick<PlanStamp, "ticketRead" | "told"> {
   const entry = context.store.get().entries.find((each) => each.ticket.key === key);
   const told = entry?.movedTold ?? entry?.plannedAgainst?.told;
   return { ticketRead: new Date((briefed ?? read).readAt).toISOString(), ...(told === undefined ? {} : { told }) };

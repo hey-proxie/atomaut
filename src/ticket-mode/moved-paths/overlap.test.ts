@@ -76,3 +76,12 @@ test("HEY-444: a renamed path is compared by its new name", async () => {
   await pass(pool);
   assert.equal(waitOf(pool)?.path, "middleware/runtime/forecast.py");
 });
+
+test("HEY-444: a worker at work whose plan's only file is gone holds no one by its whole repository", async () => {
+  const branch = branchWith(PREDICT);
+  const pool = movedPool(branch, { "A11-1004": [PREDICT], "A11-999": ["middleware/runtime/other.py"] }, ["A11-1004"]);
+  pool.store.set({ ...pool.store.get(), entries: pool.store.get().entries.map((entry) => ({ ...entry, committedFiles: [] })) });
+  land(branch, SPLIT);
+  await pass(pool);
+  assert.deepEqual(holderClaimOf(pool.entry("A11-1004")), { paths: [], repoWide: null });
+});

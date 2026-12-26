@@ -6,8 +6,10 @@ import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.t
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { reviewRound, talkRound } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
-import { planReadOf, replan } from "../queue/queue-ticket-text.ts";
+import { movedFieldsOf } from "../pool-settle/plan-writes.ts";
+import { planReadOf, recordStampedPlan, replan } from "../queue/queue-ticket-text.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
+import { stampForMoves } from "./stamp.ts";
 import type { Change } from "./read.test.types.ts";
 import { MOVED_TTL_MS, movesNow, readMoved, takeMovedToRead } from "./read.ts";
 import { branchWith, land, movedPool, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
@@ -214,4 +216,47 @@ test("HEY-444: a re-plan is told of every move the plan before was told of, and 
   const queue = { ...emptyQueue(1), entries: [{ ...entry("A11-999"), plannedAgainst: stamp }] };
   const again = replan(queue, "A11-999", { plan: { model: "opus", effort: "max" }, previous: [], change: undefined, moved }).entries[0];
   assert.deepEqual([again.movedTold, again.movedFor], [["r:a@1", "r:b@2"], moved]);
+});
+
+test("HEY-444: a path that was removed and made again is on the branch, so it holds as before", async () => {
+  const removal = commit("1", [{ status: "D", path: PREDICT }]);
+  const branch = after([PREDICT], removal, commit("2", [{ status: "A", path: PREDICT }]));
+  assert.equal(await movedAfter(branch), undefined);
+});
+
+test("HEY-444: a removal no pull request made is read without failing and moves nothing", async () => {
+  const branch = after([PREDICT], commit("1", [{ status: "D", path: PREDICT }], { subject: "wip" }));
+  const written = await captureStderr(async () => assert.equal(await movedAfter(branch), undefined));
+  assert.equal(String(written), "");
+});
+
+test("HEY-444: a removal before one run's plan was written does not count for that run, though another run's read reaches it", async () => {
+  const pool = movedPool(after([PREDICT], commit("1", [{ status: "D", path: PREDICT }])), { "A11-1004": [PREDICT], "A11-999": [PREDICT] });
+  const later = "2026-12-26T18:00:00.000Z";
+  const entries = pool.store.get().entries.map((entry) => (entry.ticket.key === "A11-999" ? { ...entry, plannedAgainst: { ...entry.plannedAgainst!, ticketRead: later } } : entry));
+  pool.store.set({ ...pool.store.get(), entries });
+  await readMoved(pool.context, takeMovedToRead(pool.context));
+  followOverlaps(pool.context);
+  assert.deepEqual([pool.entry("A11-1004").movedPaths?.length, pool.entry("A11-999").movedPaths], [1, undefined]);
+});
+
+test("HEY-444: a run with no plan's read kept is not planned again, and its plan's files are not read", async () => {
+  const { context, entry } = movedPool(branchWith(), { "A11-999": [PREDICT] });
+  const gone = [{ from: `${REPO}:${PREDICT}`, to: null, pull: 343, commit: "c", at: "2026-12-26T16:00:00Z", added: [] }];
+  assert.equal(await stampForMoves(context, { ...entry("A11-999"), planRead: undefined }, gone), undefined);
+});
+
+test("HEY-444: a plan's new stamp takes the moved records off the run", () => {
+  const { entry } = movedPool(branchWith(), { "A11-999": [PREDICT] });
+  const queue = { ...emptyQueue(1), entries: [{ ...entry("A11-999"), movedFor: [], movedTold: ["a@1"] }] };
+  const [stamped] = recordStampedPlan(queue, "A11-999", { ...entry("A11-999").plannedAgainst! }).entries;
+  assert.deepEqual([stamped.movedFor, stamped.movedTold], [undefined, undefined]);
+});
+
+test("HEY-444: a planner's round that amends a plan keeps the moves that plan was told of", () => {
+  const { context, store, entry } = movedPool(branchWith(), { "A11-999": [PREDICT] });
+  const read = { updatedAt: null, hash: "h", description: "", readAt: 0 };
+  const stamp = { ...entry("A11-999").plannedAgainst!, told: ["a@1"] };
+  store.set({ ...store.get(), entries: [{ ...entry("A11-999"), plannedAgainst: stamp }] });
+  assert.deepEqual(movedFieldsOf(context, { key: "A11-999", moves: [], briefed: undefined }, read).told, ["a@1"]);
 });
