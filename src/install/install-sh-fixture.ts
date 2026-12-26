@@ -1,16 +1,20 @@
 /**
- * The scratch programs, release repository and runners the `install.sh` tests build in a temporary HOME, shared by install-sh.test.ts and install-sh-ui-build.test.ts.
+ * The scratch programs, release repository and runners the `install.sh` tests build in a temporary HOME, shared by install-sh.e2e.test.ts, install-sh-ui-build.e2e.test.ts and install-sh-command.e2e.test.ts.
+ *
+ * A `*.e2e.test.ts` may start 50 programs, so the set-up here starts as few as it can: a program's path is looked up in this process, and each file builds its release repository once.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, mkdirSync, readlinkSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { CommitReleaseInput, FixtureOptions, InstallInput, PushReleaseInput, StubInput, TerminalInstallInput } from "./install-sh-fixture.types.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import type { FixtureOptions, InstallInput, ReleaseCommit, StubInput, TerminalInstallInput } from "./install-sh-fixture.types.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
 const TAGS = ["v0.2.0", "v0.9.0", "v0.10.0", "v0.11.0-rc1"];
+/** The releases a case cuts later: their commits are in the repository from the start, under `refs/held/`, where no clone or fetch sees them. */
+const HELD: Record<string, Record<string, unknown>> = { "v0.12.0": { dependencies: { leftpad: "^1.0.0" } }, "v0.13.0": { atomaut: { shipsUiBuild: true } } };
 const BASH = "/bin/bash";
 const GIT_ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 export const PINNED_PNPM = "pnpm@10.34.5";
@@ -21,47 +25,57 @@ export const TOOLS = ["git", "tar", "gzip", "curl", "grep", "sed", "sort", "tail
 /** A CI runner sets NVM_DIR, which would make every Node fix `nvm install`: the fix a case expects is for the Node it builds, so these start empty. */
 const NO_VERSION_MANAGER = { NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "" };
 
-export const programPath = (name: string) => execFileSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
-
-const gitIn = (cwd: string) => (arguments_: string[]) => execFileSync("git", arguments_, { cwd, env: GIT_ENV, stdio: "pipe" });
+/**
+ * Cuts the held release `tag` in the bare repository, as a push of the tag would.
+ * @param repository the bare repository
+ * @param tag the release tag, one of `HELD`
+ */
+const cutRelease = (repository: string, tag: string): void => cpSync(join(repository, "refs", "held", tag), join(repository, "refs", "tags", tag));
 
 /**
  * A release, v0.12.0, whose package.json declares a dependency, pushed to the bare repository.
- * @param root the scratch folder that holds the working copy `work`
  * @param repository the bare repository the release is pushed to
  */
-export const dependencyRelease = (root: string, repository: string): void => pushRelease({ root, repo: repository, tag: "v0.12.0", manifest: { dependencies: { leftpad: "^1.0.0" } } });
+export const dependencyRelease = (repository: string): void => cutRelease(repository, "v0.12.0");
 
 /**
- * A further release `tag`, whose package.json is `manifest` and whose `src/bin.ts` prints the tag, pushed to the bare repository.
- * @param options the release to push
- * @param options.root the scratch folder that holds the working copy `work`
- * @param options.repo the bare repository the tag is pushed to
- * @param options.tag the release tag to commit and push
- * @param options.manifest the package.json fields to add beyond name and type
+ * A bare repository, `atomaut.git`, whose main holds one commit per tag, with a commit per held release beside it, written by one `git fast-import`.
+ * @param root the folder it is made in
  */
-function pushRelease({ root, repo: repository, tag, manifest }: PushReleaseInput): void {
-  const work = join(root, "work");
-  commitRelease({ work, tag, manifest, bin: `console.log("fixture ${tag}");\n` });
-  gitIn(work)(["push", "--quiet", repository, tag]);
+function buildReleaseRepository(root: string): void {
+  const bare = join(root, "atomaut.git");
+  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", bare], { env: GIT_ENV, stdio: "pipe" });
+  const released = TAGS.map((tag) => ({ tag, ref: "refs/heads/main" }));
+  const held = Object.keys(HELD).map((tag) => ({ tag, ref: `refs/held/${tag}` }));
+  const commits = [...released, ...held].map((release, at) => commitText({ ...release, mark: at + 1 }));
+  const tags = TAGS.map((tag, at) => `reset refs/tags/${tag}\nfrom :${at + 1}\n\n`);
+  const stream = [...commits, ...tags].join("");
+  execFileSync("git", ["fast-import", "--quiet"], { cwd: bare, env: GIT_ENV, input: stream, stdio: "pipe" });
 }
 
 /**
- * Commit and tag `tag` in the working repository `work`, with `manifest` as its package.json and `bin` as its `src/bin.ts`.
- * @param options the commit to make
- * @param options.work the working repository
- * @param options.tag the tag to put on the commit
- * @param options.manifest the package.json fields to add beyond name and type
- * @param options.bin the text of `src/bin.ts`
+ * One commit of a `git fast-import` stream, on `ref`, after the commit before it: `package.json` and a `src/bin.ts`.
+ * @param commit the commit to write
+ * @param commit.tag the release it is, which is its message
+ * @param commit.ref the ref that names it
+ * @param commit.mark its number in the stream, from 1
  */
-function commitRelease({ work, tag, manifest, bin }: CommitReleaseInput): void {
-  const git = gitIn(work);
-  writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", type: "module", ...manifest })}\n`);
-  writeFileSync(join(work, "src", "bin.ts"), bin);
-  git(["add", "-A"]);
-  git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", tag]);
-  git(["tag", tag]);
+function commitText({ tag, ref, mark }: ReleaseCommit): string {
+  const held = HELD[tag];
+  const manifest = `${JSON.stringify({ name: "atomaut", type: "module", ...held })}\n`;
+  const printed = held === undefined ? `"fixture ${tag}", process.env.ATOMAUT_HOME, process.argv.slice(2).join(" ")` : `"fixture ${tag}"`;
+  const bin = `console.log(${printed});\n`;
+  const parent = mark > 1 ? `from :${mark - 1}\n` : "";
+  return `commit ${ref}\nmark :${mark}\ncommitter fixture <fixture@example.invalid> 0 +0000\n${data(tag)}${parent}M 644 inline package.json\n${data(manifest)}M 644 inline src/bin.ts\n${data(bin)}\n`;
 }
+
+/** `text` as a `git fast-import` stream carries it. */
+const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+
+const releaseCopy = copiedRepository("install-sh-", (root) => {
+  buildReleaseRepository(root);
+  return { root };
+});
 
 /**
  * A folder holding a `node` that says it is v22.11.0.
@@ -102,11 +116,26 @@ export function installOnTerminal({ home, path, repo: repository, extra = {} }: 
 }
 
 /**
+ * Where `command -v` would find `name` on this process's PATH, looked up without starting a shell.
+ * @param name the program's name
+ */
+export function programPath(name: string): string {
+  const directories = (process.env.PATH ?? "").split(delimiter);
+  const found = directories.map((directory) => join(directory, name)).find(isProgram);
+  if (found === undefined) throw new Error(`install-sh-fixture: no ${name} on PATH`);
+  return found;
+}
+
+function isProgram(file: string): boolean {
+  const found = statSync(file, { throwIfNoEntry: false });
+  return found !== undefined && found.isFile() && (found.mode & 0o111) !== 0;
+}
+
+/**
  * A release, v0.13.0, whose package.json declares a UI build, pushed to the bare repository.
- * @param root the scratch folder that holds the working copy `work`
  * @param repository the bare repository the release is pushed to
  */
-export const uiRelease = (root: string, repository: string): void => pushRelease({ root, repo: repository, tag: "v0.13.0", manifest: { atomaut: { shipsUiBuild: true } } });
+export const uiRelease = (repository: string): void => cutRelease(repository, "v0.13.0");
 
 /**
  * `ATOMAUT_HOME: ""` above is the variable unset as far as `${ATOMAUT_HOME:-...}` reads it, so the default home is what is tested.
@@ -116,11 +145,11 @@ export const uiRelease = (root: string, repository: string): void => pushRelease
  * @param options.herdr whether a herdr is on the PATH, true unless a case turns it off
  */
 export function fixture({ herdr = true }: FixtureOptions = {}) {
-  const root = temporaryDirectory("install-sh-");
+  const { root } = releaseCopy();
   const home = join(root, "home");
   mkdirSync(home);
   const bare = `${nodeDirectory(root)}:${toolsDirectory(root)}${herdr ? `:${herdrDirectory(root)}` : ""}`;
-  return { root, home, repo: releaseRepository(root), bare, path: `${stub({ root, folder: "default-npm", name: "npm" })}:${bare}` };
+  return { root, home, repo: join(root, "atomaut.git"), bare, path: `${stub({ root, folder: "default-npm", name: "npm" })}:${bare}` };
 }
 
 /**
@@ -172,20 +201,6 @@ export function toolsDirectory(root: string): string {
     for (const name of TOOLS) symlinkSync(programPath(name), join(directory, name));
   }
   return directory;
-}
-
-/**
- * A bare repository holding one commit per tag.
- * @param root the scratch folder the working copy and the bare repository are made in
- */
-function releaseRepository(root: string): string {
-  const work = join(root, "work");
-  const bare = join(root, "atomaut.git");
-  mkdirSync(join(work, "src"), { recursive: true });
-  gitIn(work)(["init", "--quiet", "--initial-branch=main"]);
-  for (const tag of TAGS) commitRelease({ work, tag, manifest: {}, bin: `console.log("fixture ${tag}", process.env.ATOMAUT_HOME, process.argv.slice(2).join(" "));\n` });
-  gitIn(root)(["clone", "--quiet", "--bare", work, bare]);
-  return bare;
 }
 
 export function install({ home, path, repo: repository, args: arguments_ = [], extra = {} }: InstallInput) {
