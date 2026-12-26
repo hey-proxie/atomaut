@@ -1,7 +1,7 @@
 /**
  * The candidate's side of the child process: it reads the recorded args, runs the candidate's `decide`, and writes the orders as JSON.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { parseShadowRecord } from "../readings/shadow-reads.ts";
@@ -15,6 +15,16 @@ import { parseShadowRecord } from "../readings/shadow-reads.ts";
  */
 export async function runAsCandidateChild(modulePath: string) {
   const arguments_ = parseShadowRecord(readFileSync(0, "utf8"));
-  const { decide } = await import(pathToFileURL(resolve(modulePath)).href);
+  const { decide } = await import(pathToFileURL(decisionModuleOf(resolve(modulePath))).href);
   process.stdout.write(JSON.stringify(decide(arguments_)));
+}
+
+/**
+ * The module that exports the candidate's `decide`. A command only starts the module beside it, so importing the command itself would run the gate, live, in place of asking what it decides.
+ * A candidate with no such module, an older checkout or a single file, is imported as it is named.
+ * @param candidate the candidate's absolute path, a command such as `work-gate.ts` or a module
+ */
+export function decisionModuleOf(candidate: string): string {
+  const started = candidate.replace(/\.ts$/, "-program.ts");
+  return existsSync(started) ? started : candidate;
 }

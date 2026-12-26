@@ -70,6 +70,7 @@ import { homeScopeOf, readLanesAfterOutageCheck, tickPacing } from "./work-gate/
 import { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
 import { readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";
 import { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
+export { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 export { hostDriftOrders } from "./work-gate/host-drift-orders.ts";
 export { readLanesAfterOutageCheck, readOtherScopes, tickPacing } from "./work-gate/tick-lane-reads.ts";
 export { trackerReadings, readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";

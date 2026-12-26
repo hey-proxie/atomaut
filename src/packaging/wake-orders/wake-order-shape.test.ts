@@ -199,7 +199,7 @@ test("#3444 (5) POSITIVE CONTROL: the scan finds a date in an order that has one
 /**
  * Counts the order-text sites by reading the source, so a builder the fixtures above cannot reach is still counted.
  */
-const SITE_FILES = ["../../work-gate.ts", "../../claims/idle-claimant.ts", "../../claims/claim-stall.ts", "../../wake.ts", "../../work-gate/org-health.ts", "../../work-gate/pr-orders.ts",
+const SITE_FILES = ["../../work-gate-program.ts", "../../claims/idle-claimant.ts", "../../claims/claim-stall.ts", "../../wake.ts", "../../work-gate/org-health.ts", "../../work-gate/pr-orders.ts",
   "../../work-gate/lab-job-orders.ts", "../../work-gate/pr-owners.ts",
   "../../ticket-mode/seat-prompt/delivered-text.ts", "../../ticket-mode/seat-prompt/handoff-queue.ts"];
 const SITE = /^\s*\+ [`"].*20\d\d-\d\d-\d\d|prompt: [`"].*20\d\d-\d\d-\d\d/;
