@@ -129,7 +129,7 @@ export function linkedCheckout({ pr, path, head }: CheckoutRequest, unlinked: Li
  * @param path the checkout's tree that is removed
  * @param session the reviewer instance that ended
  */
-export const removalLine = (path: string, session: string) => ({ path, caller: "wake.ts removeReviewCheckout", reason: `the reviewer instance ${session} ended (#2401)` });
+export const removalLine = (path: string, session: string) => ({ path, branch: null, caller: "wake.ts removeReviewCheckout", reason: `the reviewer instance ${session} ended (#2401)` });
 
 /**
  * Does the token cache in `directory` need a new mint at `now` (ms)?

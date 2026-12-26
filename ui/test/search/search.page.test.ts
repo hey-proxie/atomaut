@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { QueueView } from "../../src/api/types.ts";
-import { HERE, queueingConfig, ticket } from "../fixtures.ts";
+import { HERE, queueingConfig, ticket, unassignedTicket } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
@@ -27,7 +27,7 @@ const RING = { width: "2px", colour: "rgb(154, 161, 245)" };
 /** The smallest a control may be on a touch screen, either way. */
 const HIT_TARGET = 44;
 
-const A11_312 = ticket({ key: "A11-312", title: "Fleet status reads three worktree hashes, with workers 5, 6 and 13 off the rest of the fleet", project: "agent-org", assignee: null, goals: ["Fleet"] });
+const A11_312 = unassignedTicket({ key: "A11-312", title: "Fleet status reads three worktree hashes, with workers 5, 6 and 13 off the rest of the fleet", project: "agent-org", goals: ["Fleet"] });
 const A11_301 = ticket({ key: "A11-301", title: "Rotate the worktree keys", project: "control" });
 
 /** An instance whose tracker finds A11-312 and A11-301, and whose queue runs A11-312. */

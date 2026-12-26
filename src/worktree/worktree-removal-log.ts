@@ -32,7 +32,7 @@ export function recordRemoval(record: RemovalRecord, { env: environment = proces
   const file = removalLogPath(environment);
   mkdirSync(dirname(file), { recursive: true });
   const line = { at: now().toISOString(), pid: process.pid, ...record,
-    owner: record.owner === undefined ? safeOwner(record.path, owner) : record.owner };
+    owner: record.owner === undefined ? safeOwner(record.path, owner) : record.owner.of };
   append(file, `${JSON.stringify(line)}\n`);
 }
 
