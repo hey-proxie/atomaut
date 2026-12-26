@@ -195,7 +195,7 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [VECTOR, LAST_CURSOR],
   [TERMINAL, PANE_GONE],
   [WORKTREE_PRUNE, `    ${FAILED_BRANCH} -- 14 tracked file(s), +198 -126; its branch adds no commit origin/main lacks -- the uncommitted change is ALL the work there is`],
-  ...['its branch is "admin/fix-the-error"', "kept (/srv/refused/worktree)", "log: path=/var/log/exception.log rotated", "read 'docs/cannot.md'", "moved `a/denied` aside"].map((line): [string, string] => ["a.service", line]),
+  ...['its branch is "admin/fix-the-error"', "kept (/srv/refused/worktree)", "log: path=/var/log/exception.log rotated", "read 'docs/cannot.md'", "moved `./denied` aside"].map((line): [string, string] => ["a.service", line]),
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -239,6 +239,11 @@ export const STILL_ERRORS: readonly [string, string][] = [
   [WORKTREE_PRUNE, `error: ${FAILED_BRANCH} is not a commit`],
   ["a.service", "read /srv/data: input/output error"],
   ["a.service", "Error:/srv/data is gone"],
+  ["monitoring-tunnel.service", "monitoring-tunnel.service: Main process exited, code=exited, status=1/FAILURE"],
+  ["a.service", "a.service: Control process exited, code=exited, status=200/CHDIR, result=1/EXCEPTION"],
+  ["a.service", "[ERROR/MainProcess] boom"],
+  ["a.service", "Tests: 3 failed/10 run"],
+  ["a.service", "result: passed/failed = 1/2"],
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";

@@ -21,7 +21,7 @@ export const JOB_LINE_IDS: readonly string[] = ["7d4958e842da4a758f6c1cdc7b36dcc
 /** The expressions of the `shape` transform. */
 export const SHAPE_RULES = {
   saysError: /(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)/i,
-  quotedName: /(^|[^\w.@+~:/-])[\w.@+~-]*\/[\w./@+~-]*/g,
+  quotedName: /(^|[^\w.@+~:/-])((~|\.\.?)?\/[\w.@+~-][\w./@+~-]*|[a-z][\w.]*\/[\w.]+(-[\w.]+)+[\w./-]*|[\w.@+-]+(\/[\w.@+-]+)*\/[\w.@+-]+\.[a-z]{1,4}\b)/g,
   accessLine: /^\S+ - - \[/,
   serverError: /(" |\] code )5\d\d\b/,
   innerSandbox: /apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap"|profile="locale" .*comm="locale" family="unix" .*peer="(unpriv_)?bwrap")/,
@@ -138,7 +138,7 @@ function knownLevel(unit: string, line: string): Level | null {
   return isKnownTerminalLine(unit, line) || isSandboxRefusal(unit, line) ? "info" : null;
 }
 
-/** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A name with a `/` that the line quotes, a branch or a path, says nothing of it (HEY-454). A page server's access line is judged by its status alone: the path it asks for may say "error". */
+/** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A branch or a path that the line quotes says nothing of it (HEY-454): a path from `/`, `~/` or `./`, a relative one that ends in a file's extension, or a lowercase `owner/words-with-hyphens`; `status=1/FAILURE` is none of these. A page server's access line is judged by its status alone: the path it asks for may say "error". */
 function levelByWords({ unit, line, isFailure }: WordsLine): "info" | "error" {
   if (unit.startsWith("announcement-emulator-frozen-pages") && SHAPE_RULES.accessLine.test(line)) return SHAPE_RULES.serverError.test(line) ? "error" : "info";
   if (isNoFailure(unit, line)) return "info";
