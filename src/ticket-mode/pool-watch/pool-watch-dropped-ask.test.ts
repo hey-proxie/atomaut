@@ -54,7 +54,7 @@ test("paperwork dropped by a Respond during the reviewer's read is asked by a la
   assert.ok(!feedbackOf(run).includes(PAPERWORK), feedbackOf(run));
   assert.deepEqual(asked(run), NOTHING);
   await assertAskedOnce(run, PAPERWORK);
-  assert.equal(asked(run).told, 1);
+  assert.deepEqual(asked(run), { resumed: false, blockAsked: START + 60_000, told: 1 });
 });
 
 test("a Respond during the last read before the queueing marks nothing, and a later watch asks", async () => {
