@@ -14,12 +14,12 @@ import type { CheckPlan } from "../../../scripts/check-plan.types.ts";
 import { eslintArguments, eslintEntryOf } from "../../../scripts/lint-cache.ts";
 import { typedLintCommand } from "../../../scripts/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Step, Workflow } from "./ci-lint-job.types.ts";
+import type { Pins, Step, Workflow } from "./ci-lint-job.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
 const ci = parse(read(".github/workflows/ci.yml")) as Workflow;
-const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
+const scripts = (JSON.parse(read("package.json")) as Pins).scripts ?? {};
 
 const DEFAULT_CONFIG = "eslint.config.ts";
 /** The actions that set the job up. Any other action may be a linter. */
@@ -27,17 +27,24 @@ const SETUP_ACTIONS = /^(?:actions\/checkout|actions\/setup-node|pnpm\/action-se
 /** The shell commands of the job that lint nothing. */
 const NOT_A_LINT = /^(?:fi$|(?:set|exit|echo|git diff|pnpm install|if \[) )/;
 
-const configOf = (args: string): string => /(?:^| )(?:--config|-c)[ =](\S+)/.exec(args)?.[1] ?? DEFAULT_CONFIG;
+const configOf = (command: string): string => /(?:^| )(?:--config|-c)[ =](\S+)/.exec(command)?.[1] ?? DEFAULT_CONFIG;
 
-/** The configs `check:changed` lints with, read from the arguments its two lint stages build. */
-function checkedConfigs(): Set<string> {
-  const untyped = eslintArguments({ root: REPO, eslintEntry: eslintEntryOf(REPO), targets: ["src"] }, "key", null);
-  return new Set([configOf(untyped.join(" ")), configOf(typedLintCommand(REPO, ["src"], {}).args.join(" "))]);
+const lintProblems = (workflow: Workflow, known = scripts): string[] => (workflow.jobs.lint?.steps ?? []).flatMap((step) => stepProblems(step, known));
+
+function stepProblems(step: Step, known: Record<string, string>): string[] {
+  if (step.run === undefined) return SETUP_ACTIONS.test(step.uses ?? "") ? [] : [`the action ${step.uses} may lint what check:changed does not`];
+  return commandsOf(step.run).filter((command) => !NOT_A_LINT.test(command)).flatMap((command) => commandProblems(command, known));
 }
 
 /** The commands of the shell text `run`, one for each line or operator, without the words that only start another. */
 const commandsOf = (run: string): string[] =>
   run.split(/\n|&&|\|\||;|\|/).map((command) => command.trim().replace(/^(?:then |else )?(?:[A-Z_]+=\S* )*(?:xargs (?:-\S+ )*)?/, "")).filter((command) => command !== "" && !command.startsWith("#"));
+
+function commandProblems(command: string, known: Record<string, string>): string[] {
+  const configs = configsOf(command, known);
+  if (configs === null) return [`cannot tell what \`${command}\` lints with`];
+  return configs.filter((config) => !checkedConfigs().has(config)).map((config) => `\`${command}\` lints with ${config}, which check:changed does not`);
+}
 
 /** The ESLint configs `command` lints with, or null for one that cannot be resolved. `known` is `package.json`'s scripts. */
 function configsOf(command: string, known: Record<string, string>): string[] | null {
@@ -52,18 +59,11 @@ function configsOfScript(text: string, known: Record<string, string>): string[] 
   return each.includes(null) ? null : each.flatMap((configs) => configs ?? []);
 }
 
-function commandProblems(command: string, known: Record<string, string>): string[] {
-  const configs = configsOf(command, known);
-  if (configs === null) return [`cannot tell what \`${command}\` lints with`];
-  return configs.filter((config) => !checkedConfigs().has(config)).map((config) => `\`${command}\` lints with ${config}, which check:changed does not`);
+/** The configs `check:changed` lints with, read from the arguments its two lint stages build. */
+function checkedConfigs(): Set<string> {
+  const untyped = eslintArguments({ root: REPO, eslintEntry: eslintEntryOf(REPO), targets: ["src"] }, "key", null);
+  return new Set([configOf(untyped.join(" ")), configOf(typedLintCommand(REPO, ["src"], {}).args.join(" "))]);
 }
-
-function stepProblems(step: Step, known: Record<string, string>): string[] {
-  if (step.run === undefined) return SETUP_ACTIONS.test(step.uses ?? "") ? [] : [`the action ${step.uses} may lint what check:changed does not`];
-  return commandsOf(step.run).filter((command) => !NOT_A_LINT.test(command)).flatMap((command) => commandProblems(command, known));
-}
-
-const lintProblems = (workflow: Workflow, known = scripts): string[] => (workflow.jobs.lint?.steps ?? []).flatMap((step) => stepProblems(step, known));
 
 /** A copy of the workflow with `step` added to its `lint` job. */
 function withStep(step: Step): Workflow {

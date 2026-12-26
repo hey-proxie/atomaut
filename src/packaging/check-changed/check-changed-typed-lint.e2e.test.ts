@@ -15,13 +15,18 @@ import { typedLintStage } from "../../../scripts/typed-lint.ts";
 import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
+import type { Manifest } from "./check-changed-typed-lint.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const TIMEOUT_MS = 120_000;
 const COPIED = ["eslint.config.ts", "eslint.types.config.ts", "lint-rules-to-adopt.json", "blocking-calls.baseline.json", "test-spawns.baseline.json", "tsconfig.json", "tsconfig.lint.json"];
 
-// ESLint's config loader keeps a transpile cache in TMPDIR, which this run's teardown refuses to find left there.
-process.env.JITI_FS_CACHE = "false";
+/** ESLint's config loader is to keep no transpile cache in TMPDIR, where this run's teardown refuses to find one left. */
+function keepNoTranspileCache(): void {
+  process.env.JITI_FS_CACHE = "false";
+}
+
+keepNoTranspileCache();
 
 /** `src/options.ts` with `signature`, `asked` and `from` around the same body. */
 const source = (signature: string, asked: string, from: string): string => `const DEFAULT_MINUTES = 5;
@@ -32,18 +37,17 @@ export function checked(${signature}: Partial<Record<"base" | "minutes", string>
 }
 `;
 
-/** A repository on `main` with this repository's lint configs, a `typecheck` that passes, and one uncommitted `src/options.ts`. */
+/** A repository on `main` with this repository's lint configs, a `typecheck` that passes, and one uncommitted `src/options.ts` that holds `text`. */
 function repository(text: string): string {
   const root = temporaryDirectory("check-changed-typed-e2e-");
   gitOutput(root, ["init", "-q", "-b", "main"]);
   for (const file of COPIED) copyFileSync(join(REPO, file), join(root, file));
-  const manifest = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  const manifest = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as Manifest;
   writeFileSync(join(root, "package.json"), `${JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, typecheck: "exit 0" } }, null, 2)}\n`);
   writeFileSync(join(root, ".gitignore"), "node_modules\n");
   mkdirSync(join(root, "node_modules"));
-  for (const name of readdirSync(join(REPO, "node_modules"))) {
-    if (name !== ".cache") symlinkSync(join(REPO, "node_modules", name), join(root, "node_modules", name));
-  }
+  const packages = readdirSync(join(REPO, "node_modules")).filter((name) => name !== ".cache");
+  for (const name of packages) symlinkSync(join(REPO, "node_modules", name), join(root, "node_modules", name));
   gitOutput(root, ["add", "-A"]);
   gitOutput(root, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c"]);
   mkdirSync(join(root, "src"));

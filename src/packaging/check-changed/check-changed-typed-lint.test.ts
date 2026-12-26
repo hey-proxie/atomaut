@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { eslintEntryOf } from "../../../scripts/lint-cache.ts";
 import { describeTypedLint, typedLintCommand, typedLintFiles, typedLintStage } from "../../../scripts/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Manifest } from "./check-changed-typed-lint.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -32,8 +33,8 @@ test("the typed lint takes the changed files the typed run covers, and passes ov
 });
 
 test("every path the `lint:types` script names holds files the stage takes", () => {
-  const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts["lint:types"];
-  const targets = script.split(/--concurrency \d+ /)[1].split(" ");
+  const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as Manifest).scripts["lint:types"];
+  const targets = script.slice(script.indexOf(" src ") + 1).split(" ");
   const files = targets.map((target) => (target.endsWith(".ts") ? target : `${target}/x.ts`));
   assert.ok(files.length > 1, script);
   assert.deepEqual(typedLintFiles(checkout(files), files), files);

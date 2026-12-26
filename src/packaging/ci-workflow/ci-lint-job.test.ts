@@ -76,14 +76,14 @@ function lintJobProblems(ci: Workflow): string[] {
 }
 
 /**
- * The typed run is made also when the first lint failed (HEY-449), so that one red run shows every error: after a successful install, and not in a cancelled run. No lint step may
+ * The typed run is made also when the first lint failed (HEY-449), so that one red run shows the errors of both: after a successful install, and not in a cancelled run. No lint step may
  * `continue-on-error`, so the job still fails.
  * @param ci the parsed `ci.yml`
  */
 function typedRunProblems(ci: Workflow): string[] {
   const steps = lintJobOf(ci).steps ?? [];
   const problems: string[] = [];
-  const install = steps.find((step) => /^pnpm install /.test(step.run ?? ""));
+  const install = steps.find((step) => step.run?.startsWith("pnpm install ") === true);
   if (install?.id !== "install") problems.push("the install step has no id `install`, so the typed run cannot ask how it ended");
   const typed = steps.find((step) => /^npm run lint:types$/m.test(step.run ?? ""));
   if (typed?.if !== "${{ !cancelled() && steps.install.outcome == 'success' }}") problems.push(`the typed run's \`if:\` is ${typed?.if}, so a failed first lint hides its errors`);
@@ -228,16 +228,22 @@ test("the lint job check sees each thing it checks, broken on a copy", () => {
   assert.match(lintJobProblems(otherPnpm).join("\n"), /pnpm/);
 });
 
+/**
+ * A copy of the workflow whose `lint` steps that `run` matches are changed by `change`.
+ * @param run the run text of the steps to change
+ * @param change what each of them gets
+ */
+function withStepsChanged(run: RegExp, change: Partial<Step>): Workflow {
+  const edited = clone(ci);
+  edited.jobs.lint.steps = edited.jobs.lint.steps?.map((step) => (run.test(step.run ?? "") ? { ...step, ...change } : step));
+  return edited;
+}
+
 test("the typed run check sees a step a failed lint would skip, an install with no id, and a lint error let through, on a copy", () => {
-  const brokenStep = (run: RegExp, change: Partial<Step>): string => {
-    const edited = clone(ci);
-    edited.jobs.lint.steps = edited.jobs.lint.steps?.map((step) => (run.test(step.run ?? "") ? { ...step, ...change } : step));
-    return typedRunProblems(edited).join("\n");
-  };
-  assert.match(brokenStep(/^npm run lint:types$/, { if: undefined }), /hides its errors/);
-  assert.match(brokenStep(/^npm run lint:types$/, { if: "always()" }), /hides its errors/);
-  assert.match(brokenStep(/^pnpm install /, { id: undefined }), /no id `install`/);
-  for (const run of [/^npm run lint --/, /^npm run lint:types$/, /npx eslint/]) assert.match(brokenStep(run, { "continue-on-error": true }), /continue-on-error/, String(run));
+  assert.match(typedRunProblems(withStepsChanged(/^npm run lint:types$/, { if: undefined })).join("\n"), /hides its errors/);
+  assert.match(typedRunProblems(withStepsChanged(/^npm run lint:types$/, { if: "always()" })).join("\n"), /hides its errors/);
+  assert.match(typedRunProblems(withStepsChanged(/^pnpm install /, { id: undefined })).join("\n"), /no id `install`/);
+  for (const run of [/^npm run lint --/, /^npm run lint:types$/, /npx eslint/]) assert.match(typedRunProblems(withStepsChanged(run, { "continue-on-error": true })).join("\n"), /continue-on-error/, String(run));
 });
 
 /**

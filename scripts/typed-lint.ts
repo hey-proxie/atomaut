@@ -12,7 +12,7 @@ import type { InlineStage, Stage } from "./check-stages.types.ts";
 import type { TypedLintCommand, TypedLintInput } from "./typed-lint.types.ts";
 
 /** The config of the typed run, as `package.json`'s `lint:types` script names it. */
-export const TYPED_LINT_CONFIG = "eslint.types.config.ts";
+const TYPED_LINT_CONFIG = "eslint.types.config.ts";
 
 /** The files `lint:types` covers: the sources under the folders it names, and `eslint.config.ts`. */
 const TYPED_SOURCE = /^(?:(?:src|plugins|scripts|ui)\/.*\.(?:ts|mts|cts|tsx)|eslint\.config\.ts)$/;
@@ -23,12 +23,11 @@ const TYPED_INPUT = /(?:^|\/)(?:eslint(?:\.types)?\.config\.ts|tsconfig[^/]*\.js
 /** What Node gets before the caller's own `NODE_OPTIONS`, which wins: under a command's memory limit Node cuts its default heap to about 2 GB, and the program does not fit. */
 const HEAP = "--max-old-space-size=4096";
 
-/** The changed files the typed run covers that are still on disk. */
-export function typedLintFiles(root: string, changed: readonly string[]): string[] {
-  return changed.filter((file) => TYPED_SOURCE.test(file) && statSync(join(root, file), { throwIfNoEntry: false })?.isFile() === true);
-}
-
-/** The line of the plan for the typed lint of `changed` in the checkout at `root`. */
+/**
+ * The line of the plan that counts the files of the typed lint.
+ * @param root the checkout the files are in
+ * @param changed the files the change touches, relative to `root`
+ */
 export function describeTypedLint(root: string, changed: readonly string[]): string {
   const count = typedLintFiles(root, changed).length;
   const line = `lint:types: ${count} changed file${count === 1 ? "" : "s"}`;
@@ -36,25 +35,45 @@ export function describeTypedLint(root: string, changed: readonly string[]): str
 }
 
 /**
- * The stage: ESLint with {@link TYPED_LINT_CONFIG} over the changed files, or nothing to run when none is covered. It runs here, so that it starts only once the stages in `after` have ended:
- * it takes about 2.4 GB, which does not fit beside `tsc` or a whole-tree lint in a worker command's memory.
+ * The changed files the typed run covers that are still on disk.
+ * @param root the checkout the files are in
+ * @param changed the files the change touches, relative to `root`
+ */
+export function typedLintFiles(root: string, changed: readonly string[]): string[] {
+  return changed.filter((file) => TYPED_SOURCE.test(file) && statSync(join(root, file), { throwIfNoEntry: false })?.isFile() === true);
+}
+
+/**
+ * The stage: ESLint with {@link TYPED_LINT_CONFIG} over the changed files. It runs here, so that it starts only once the stages it waits for have ended: it takes about 2.4 GB, which does not fit
+ * beside `tsc` or a whole-tree lint in a worker command's memory. With no file it covers there is nothing to run, and nothing to wait for.
+ *
+ * It lints the `changed` files of the checkout at `root`, waits for the stages named in `after`, and hands ESLint the caller's `environment`.
  */
 export function typedLintStage({ root, changed, after, environment = process.env }: TypedLintInput): Stage {
   const files = typedLintFiles(root, changed);
-  const stage: Omit<InlineStage, "run"> = { kind: "inline", name: "lint:types", after };
+  const stage: Omit<InlineStage, "run" | "after"> = { kind: "inline", name: "lint:types" };
   if (files.length === 0) return { ...stage, run: () => 0 };
-  const command = typedLintCommand(root, files, environment);
-  return { ...stage, run: (out) => runTo(command, out) };
+  const program = typedLintCommand(root, files, environment);
+  return { ...stage, after, run: (out) => runTo(program, out) };
 }
 
-/** Run `command` with its output going to the file `out`, and answer its exit status: 1 when it was killed or could not start. */
-function runTo({ command, args, cwd, env }: TypedLintCommand, out: number): number {
-  return spawnSync(command, args, { cwd, env, stdio: ["ignore", out, out] }).status ?? 1;
-}
-
-/** The program, arguments and environment of the typed lint of `files`. */
+/**
+ * The program, arguments and environment of the typed lint.
+ * @param root the checkout to lint
+ * @param files the files to report on
+ * @param environment the caller's environment
+ */
 export function typedLintCommand(root: string, files: readonly string[], environment: NodeJS.ProcessEnv): TypedLintCommand {
-  const args = [eslintEntryOf(root), "--no-config-lookup", "--config", TYPED_LINT_CONFIG, "--concurrency", "off", "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...files];
-  const env = { ...environment, TSESTREE_SINGLE_RUN: "true", NODE_OPTIONS: [HEAP, environment.NODE_OPTIONS].filter(Boolean).join(" ") };
-  return { command: process.execPath, args, cwd: root, env };
+  const arguments_ = [eslintEntryOf(root), "--no-config-lookup", "--config", TYPED_LINT_CONFIG, "--concurrency", "off", "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...files];
+  const environment_ = { ...environment, TSESTREE_SINGLE_RUN: "true", NODE_OPTIONS: [HEAP, environment.NODE_OPTIONS].filter(Boolean).join(" ") };
+  return { command: process.execPath, args: arguments_, cwd: root, env: environment_ };
+}
+
+/**
+ * Run a program and answer its exit status: 1 when it was killed or could not start.
+ * @param program what to run
+ * @param out the file descriptor its output goes to
+ */
+function runTo(program: TypedLintCommand, out: number): number {
+  return spawnSync(program.command, program.args, { cwd: program.cwd, env: program.env, stdio: ["ignore", out, out] }).status ?? 1;
 }

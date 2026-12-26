@@ -153,11 +153,15 @@ test("the command's tests start after typecheck, and its typed lint after typech
   const root = repository();
   mkdirSync(join(root, "node_modules", "eslint"), { recursive: true });
   writeFileSync(join(root, "node_modules", "eslint", "package.json"), JSON.stringify({ name: "eslint" }));
+  writeFileSync(join(root, "a.ts"), "");
+  mkdirSync(join(root, "src"));
+  writeFileSync(join(root, "src", "a.ts"), "");
   const waitsOf = (plan: CheckPlan) => stagesOf(root, plan).map((stage) => [stage.name, stage.kind === "inline" ? stage.after : undefined]);
-  const rest = [["changesets", undefined], ["leaks", undefined]];
-  assert.deepEqual(waitsOf(PLAN), [["lint", undefined], ["typecheck", undefined], ...rest, ["lint:types", ["typecheck"]], ["tests", "typecheck"]]);
-  const linting: CheckPlan = { ...PLAN, lint: { kind: "files", files: ["a.ts"] } };
-  assert.deepEqual(waitsOf(linting), [["lint", undefined], ["typecheck", undefined], ...rest, ["lint:types", ["typecheck", "lint"]], ["tests", "typecheck"]]);
+  const first = [["lint", undefined], ["typecheck", undefined], ["changesets", undefined], ["leaks", undefined]];
+  const typed: CheckPlan = { ...PLAN, changed: ["src/a.ts"] };
+  assert.deepEqual(waitsOf(typed), [...first, ["lint:types", ["typecheck"]], ["tests", "typecheck"]]);
+  assert.deepEqual(waitsOf({ ...typed, lint: { kind: "files", files: ["src/a.ts"] } }), [...first, ["lint:types", ["typecheck", "lint"]], ["tests", "typecheck"]]);
+  assert.deepEqual(waitsOf({ ...PLAN, lint: { kind: "files", files: ["a.ts"] } }), [...first, ["lint:types", undefined], ["tests", "typecheck"]], "with no typed file the tests do not wait for lint");
 });
 
 test("an `after` that names no child stage fails the run, which says the name, before any stage runs", async () => {

@@ -226,8 +226,8 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
 }
 
 /**
- * The stages of `plan`, in the order their output is printed. They run side by side, except that the typed lint starts once typecheck and a lint that is a program have ended, and the tests once typecheck
- * has: `tsc`, ESLint and rstest's own process, bundling the test files, each take gigabytes, and a worker's command is stopped for two of them together (HEY-416). The typecheck covers the whole program, because a type error is in the file that uses the changed one.
+ * The stages of `plan`, in the order their output is printed. They run side by side, except that a typed lint with a file starts once typecheck and a lint that is a program have ended, and the tests once typecheck
+ * has, after the typed lint: `tsc`, ESLint and rstest's own process, bundling the test files, each take gigabytes, and a worker's command is stopped for two of them together (HEY-416). The typecheck covers the whole program, because a type error is in the file that uses the changed one.
  * @param root the checkout to check
  * @param plan what to run
  * @returns the stages
@@ -331,7 +331,6 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
   return [
     `check:changed against ${plan.base.slice(0, 10)}: ${changedFileCount(plan.changed.length)}`,
     ...lintLinesOf(plan, root),
-    describeTypedLint(root, plan.changed),
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
     "changesets: every file in .changeset/ names this package",
     "leaks: no changed file holds a private address or a named SSH key file",
@@ -341,9 +340,11 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
   ];
 }
 
+/** The lines of `plan` for the two lints of the checkout at `root`: the cached one, and the typed one over the changed files. */
 function lintLinesOf(plan: CheckPlan, root: string): string[] {
-  if (plan.lint.kind === "fallback") return ["lint: FALLBACK, the whole tree", ...plan.lint.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`)];
-  return [`lint: ${changedFileCount(plan.lint.files.length)}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`];
+  const typed = describeTypedLint(root, plan.changed);
+  if (plan.lint.kind === "fallback") return ["lint: FALLBACK, the whole tree", ...plan.lint.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`), typed];
+  return [`lint: ${changedFileCount(plan.lint.files.length)}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`, typed];
 }
 
 function testLinesOf(plan: CheckPlan): string[] {
