@@ -27,7 +27,7 @@ const DEFERRED_ORDER_FILES = [CHANGESET("deferred-order-is-a-stall"), "src/gh/ap
 const prOf = (number: number, paths: string[], over: PrOverrides = {}): Pr => {
   const { session = `worker-${number}`, ...rest } = over;
   return { number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`,
-    labels: session === null ? [] : [{ name: `session:${session}` }], body: "", comments: [], ...rest };
+    labels: [{ name: `session:${session}` }], body: "", comments: [], ...rest };
 };
 /**
  * A pull request of the agent-org repository, keyed so its order names it by key.
@@ -176,7 +176,7 @@ const NO_SESSION_CHECKS: NoSessionCheck[] = [
 ];
 
 testEach("(8) a pull request with no `session:` label routes to product-manager, and the text says it has no owner", NO_SESSION_CHECKS, (testCase) => {
-  const [order] = ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { session: null })]);
+  const [order] = ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { labels: [] })]);
   const [owned] = ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { session: "worker-3419" })]);
   testCase.check({ order, owned });
 });
@@ -205,7 +205,7 @@ const BOT_OVERLAP_CHECKS: OverlapCheck[] = [
 ];
 
 testEach("(#4624) a dependency bot's pull request overlapping an earlier one goes to ceo with the bot's reason, not 'its label or row names you'", BOT_OVERLAP_CHECKS, (testCase) => {
-  const bot = prOf(149, INCIDENT_FILES, { session: null, headRefName: "dependabot/npm_and_yarn/axe-core-4.14.0", author: { login: "app/dependabot" } } as Partial<Pr>);
+  const bot = prOf(149, INCIDENT_FILES, { labels: [], headRefName: "dependabot/npm_and_yarn/axe-core-4.14.0", author: { login: "app/dependabot" } } as Partial<Pr>);
   const [order, ...rest] = ordersOf([prOf(148, BUTTONS_FILES), bot]);
   testCase.check({ order, rest });
 });

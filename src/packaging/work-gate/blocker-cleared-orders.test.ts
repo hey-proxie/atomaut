@@ -78,7 +78,7 @@ test("#2741: with no closing times (an old caller, or a refused read), every ask
 
 test("#2741: decide() passes the closing times through, and without them behaves as before", () => {
   const state = { prs: [], readyRows: [], openRows: [row1756()] };
-  const asked = (closings?: Map<number, number> | null) =>
+  const asked = (closings?: Map<number, number>) =>
     decide({ ...state, ...(closings === undefined ? {} : { closings }) })
       .filter((o) => o.cause === "blocker-cleared").length;
   assert.equal(asked(), 1, "a caller that passes nothing gets the unstaged ask");
@@ -372,7 +372,7 @@ test("#2286: a blocker older than the closed-rows window lands on the wall-clock
 
 test("#2286: decide() passes the closing times through, and without them behaves as before", () => {
   const state = { prs: [], readyRows: [readyRow(2222)], openRows: [clearedRow()] };
-  const asked = (closings?: Map<number, number> | null) =>
+  const asked = (closings?: Map<number, number>) =>
     decide({ ...state, ...(closings === undefined ? {} : { closings }) })
       .filter((o) => o.cause === "unclaimed-blocker-cleared").length;
   assert.equal(asked(), 1, "a caller that passes nothing gets the unstaged ask");

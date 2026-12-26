@@ -14,4 +14,4 @@ export type LedgerEntry = { classKey: string; ref: string };
 export type TickOptions = { at: number; blocked?: Shelved[] };
 
 /** A pull request's holder and what its row waits on, as the resolver is told. */
-export type ResolverSpec = { waits: number[]; session?: string | null };
+export type ResolverSpec = { waits: number[]; unheld?: boolean };
