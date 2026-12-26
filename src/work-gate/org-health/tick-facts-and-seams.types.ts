@@ -24,11 +24,11 @@ export type OrgHealthIo = {
   raiseReleaseIncidents?: (reads: import("../../org-health/release-run-readings.types.ts").ReleaseFailureRead[]) => void;
   readFleetBuildIncident?: () => import("../../org-health/fleet-build-readings.types.ts").FleetBuildIncident[] | null | undefined;
   readReleaseBehind?: () => import("../../trunk/release-behind-main.types.ts").RepositoryFact[] | null | undefined;
-  readClassRepeat?: () => import("../../failures/class-repeat.ts").ClassRepeatFact | null | undefined;
+  readClassRepeat?: () => import("../../failures/class-repeat.ts").ClassRepeatFact | undefined;
   teamAccess?: () => import("../../org-health/board-truth-and-access-readings.types.ts").TeamAccessFact | undefined;
   readBoardTruth?: (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | null | undefined;
   /** agent-org#1135: the flags the code ships against the declarations; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads the project's files */
-  readFlagSwitches?: () => import("../../flags/flag-switch-ledger.types.ts").FlagLedger | null | undefined;
+  readFlagSwitches?: () => import("../../flags/flag-switch-ledger.types.ts").FlagLedger | undefined;
   /** agent-org#1208: the tick's own record state; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads it */
   readTickRecord?: () => import("../../work-tick-health/tick-record-state.types.ts").TickRecordState | undefined;
   /** agent-org#1208: the tick wall p50/p95 and the `tick-overran` wakes per day; `null` is a refused read, OMITTED is "does not ask" */
