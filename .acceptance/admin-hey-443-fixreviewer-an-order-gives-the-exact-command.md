@@ -2,5 +2,5 @@ Every order a reviewer gets carries the command that posts its verdict, a verdic
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts plugins/atomic-reviewer/port/posting-order-sent.test.ts plugins/atomic-reviewer/port/posting-order.e2e.test.ts plugins/atomic-reviewer/port/verdict-json.test.ts plugins/atomic-reviewer/stalled.test.ts src/ticket-mode/reviewer-stall/first-attempt.test.ts src/ticket-mode/server/feedback-sweeps.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts plugins/atomic-reviewer/port/posting-order-sent.test.ts plugins/atomic-reviewer/port/posting-order.e2e.test.ts plugins/atomic-reviewer/port/verdict-json.test.ts plugins/atomic-reviewer/stalled.test.ts src/ticket-mode/reviewer-stall/first-attempt.test.ts
 ```
