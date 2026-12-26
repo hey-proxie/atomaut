@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { realLocation } from "../lib/real-location.ts";
+import { realLocation } from "../lib/git/real-location.ts";
 import type { Commit, Head, Identity, State } from "./claim-git-memory-state.test.support.types.ts";
 
 export const FIXTURE: Identity = { name: "fixture", email: "fixture@example.invalid" };

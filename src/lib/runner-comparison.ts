@@ -1,7 +1,7 @@
 /**
  * The comparison of each runner's reading with the newest release tag: the verdict of each reading, the signals among them, and the report of the result that `host:check` and the org-health tick both print.
  */
-import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "./release-tag.ts";
+import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "./versions/release-tag.ts";
 import type { Agreement, AgreementInput, NewestStanding, NothingToCompareInput, RunnerFact, RunnerReading } from "./runner-comparison.types.ts";
 
 export const MS_PER_MINUTE = 60_000;

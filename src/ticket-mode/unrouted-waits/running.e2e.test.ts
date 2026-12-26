@@ -4,7 +4,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { fixRunning } from "./running.ts";
 

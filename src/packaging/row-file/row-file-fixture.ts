@@ -14,7 +14,7 @@ import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
-import { withGitSandbox } from "../../lib/git-sandbox.ts";
+import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { RESOURCES } from "../../project/project-vocabulary.ts";
 import type { BoardItemAdd, CapturedWrites, FilingFailure, FilingRunGiven, ProjectAssertion, ReadBackOverrides, RunBody, WriteHandler } from "./row-file-fixture.types.ts";
 

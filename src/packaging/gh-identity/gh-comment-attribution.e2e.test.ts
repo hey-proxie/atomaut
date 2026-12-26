@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { oncePerInput } from "../../lib/once-per-input.test.support.ts";
+import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import assert from "node:assert/strict";
 
 const SESSION = "593792d3-21f4-4deb-baa9-12403b79ecfe";

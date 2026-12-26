@@ -4,7 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import type { PrimaryClone } from "./update-primary-repository-fixture.types.ts";
 
 /** Two primaries on one host, each behind the origin, a linked worktree of each, and the host file naming both (`witness` is its primary project). */

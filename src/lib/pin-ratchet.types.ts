@@ -1,4 +1,4 @@
-import type { PinGit } from "./pin-git.types.ts";
+import type { PinGit } from "./git/pin-git.types.ts";
 
 /** A declaration that one entry of a pinned population is intended: its `name`, and the `reason` it is there. */
 export type Declaration = { name: string; reason: string };

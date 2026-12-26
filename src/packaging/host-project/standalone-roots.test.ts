@@ -43,7 +43,7 @@ const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree",
 const isModule = (name: string): boolean => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name);
 const nonTestModules = (): string[] => [
   ...readdirSync(SRC).filter(isModule),
-  ...readdirSync(join(SRC, "lib")).filter(isModule).map((name) => join("lib", name)),
+  ...readdirSync(join(SRC, "lib"), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join("lib", name)),
   ...MOVED_FOLDERS.flatMap((folder) => readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join(folder, name))),
 ];
 

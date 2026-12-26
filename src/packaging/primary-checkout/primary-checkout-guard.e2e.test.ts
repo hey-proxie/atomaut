@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { updatePrimary } from "../../update-primary-program.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";

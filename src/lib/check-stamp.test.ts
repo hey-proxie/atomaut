@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "../../scripts/check-changed.ts";
 import type { RunActs } from "../../scripts/check-changed.types.ts";
-import { filesOfTree } from "./memory-repository.test.support.ts";
+import { filesOfTree } from "./git/memory-repository.test.support.ts";
 import { readStamp, stampPathOf, stampRefusal } from "./check-stamp.ts";
 import { temporaryDirectory } from "./temporary-fixture.ts";
 

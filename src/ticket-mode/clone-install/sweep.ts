@@ -14,7 +14,7 @@ import { messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/level-line.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { realLocation } from "../../lib/real-location.ts";
+import { realLocation } from "../../lib/git/real-location.ts";
 import { registryPublishedAt } from "../../release-age/release-age.ts";
 import { log } from "../pool/pool-state.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";

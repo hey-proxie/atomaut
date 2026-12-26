@@ -1,7 +1,7 @@
 /**
  * Moves one installed plugin to its release tag, and settles what the move leaves: the terminal restarted onto the copy it runs, the stale copies removed, and each step that failed recorded for the next run.
  */
-import { isReleaseTag } from "../../lib/release-tag.ts";
+import { isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { installStep, isInstallTried, PLUGIN_INSTALL_ACTION } from "../herdr/herdr-plugin-step.ts";
 import { pluginEntries } from "../herdr/herdr-plugins.ts";
 import type { InstalledPlugin } from "../herdr/herdr-plugins.types.ts";

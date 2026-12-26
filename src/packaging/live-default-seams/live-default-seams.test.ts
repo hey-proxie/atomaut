@@ -179,7 +179,7 @@ test("#1401 POPULATION CONTROL: named seams from the enumeration are classified 
   const expectedLive: Array<[string, string, string]> = [
   ];
   for (const [file, function_, why] of expectedLive) assert.ok(isLive(file, function_), `${file} ${function_} should be live: ${why}`);
-  assert.ok(seams.some((s) => s.file === "src/lib/worktree-git.ts" && s.fn === "cleanliness" && !s.live),
+  assert.ok(seams.some((s) => s.file === "src/lib/git/worktree-git.ts" && s.fn === "cleanliness" && !s.live),
     "and a seam that spawns only git is collected but not live");
   assert.ok(live.some((s) => s.file === "src/plugins/cli.ts" && s.fn === "writePlan" && s.key === "outgoing" && s.shape === "nullish" && s.reach === "machine"),
     "A11-279: writePlan's `deps.outgoing ?? loadOutgoing`, the seam a test took the agents host's serves off through, is a live machine seam");

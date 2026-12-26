@@ -6,7 +6,7 @@
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO, MILESTONE, HOURS_MS, READ_SET, gh, git, issues, milestone, mergeState, misAuthored, reported, daysUntil, readSetIsNotMain, countable, conflictMetrics, readyRows } from "./board-data.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
-import { liveToolVersion } from "../lib/tool-version.ts";
+import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { flow } from "../board-report/queue-flow-section.ts";

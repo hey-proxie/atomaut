@@ -22,7 +22,7 @@ import { keptClaimsPath } from "../../wake/ci-class-and-spares.ts";
 import { reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { updateTool } from "../../update-tool-program.ts";
-import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../../lib/git-sandbox.ts";
+import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../../lib/git/git-sandbox.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

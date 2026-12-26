@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, chmodSync } from 
 import { join } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";

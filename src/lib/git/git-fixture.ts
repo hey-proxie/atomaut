@@ -3,7 +3,7 @@
  * A commit starts `git maintenance` in the background, whose lock file comes and goes in `.git/objects`: a test that copies the repository meanwhile fails with ENOENT.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnvironment } from "./git-environment.ts";
+import { sandboxGitEnvironment } from "../git-environment.ts";
 
 const OWN_SETTINGS = ["user.name=fixture", "user.email=fixture@example.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null", "maintenance.auto=false", "gc.auto=0"];
 

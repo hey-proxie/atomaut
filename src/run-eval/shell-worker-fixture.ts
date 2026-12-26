@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import type { BuiltSource, ShellWorkerOptions } from "./shell-worker-fixture.types.ts";
 
 /**

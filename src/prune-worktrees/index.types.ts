@@ -1,7 +1,7 @@
 import type { OpenPullHeads } from "../ticket-port/open-pull-heads.ts";
 import type { rowsClosed, claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import type { TicketHold } from "../ticket-mode/worktree-ready/worktree-hold.types.ts";
-import type { WorktreeEntry, MergeStatus, StatusEntry } from "../lib/worktree-git.types.ts";
+import type { WorktreeEntry, MergeStatus, StatusEntry } from "../lib/git/worktree-git.types.ts";
 /** What a worktree is known to hold: its merge state, whether its tree is clean, and what it ignores. */
 export type WorktreeAssessment = { path: string, branch: string | null, merge: "merged" | "not-merged" | "unknown", workingTreeClean: boolean | "unknown", contentMerged: boolean, recentlyActive: boolean | "unknown", ignorable: string[], };
 /** `recovery` is the line a removed DIRTY tree prints (#4620) and `salvaged` the refs it was pinned under; `reason` is why a DIRTY one stayed. */

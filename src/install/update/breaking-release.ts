@@ -1,5 +1,5 @@
 // @ts-check
-import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 
 import type { BreakingLine } from "./breaking-release.types.ts";
 

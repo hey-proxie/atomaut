@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
-import { oncePerInput } from "../../lib/once-per-input.test.support.ts";
+import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import { settle } from "../../gh-ledger/settle-points.ts";
 import type { ListingHostOptions } from "./gh-project-item-list.types.ts";
 

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { withGitSandbox } from "../../lib/git-sandbox.ts";
+import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
 import type { Entries } from "./moved-entries-fixture.types.ts";

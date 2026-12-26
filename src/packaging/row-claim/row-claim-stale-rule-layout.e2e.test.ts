@@ -16,7 +16,7 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { importFresh, removingAfter, setRef, syntheticRepository, TOOL_ROOT } from "./row-claim-stale-rule-fixture.ts";
 import type { SyntheticRepository } from "./row-claim-stale-rule-fixture.types.ts";
 
-const GUARD_FILES = ["src/row-claim/stale-rule-guard.ts", "src/lib/local-import-closure.ts", "src/lib/blank-comments.ts", "src/lib/git-environment.ts", "src/lib/release-tag.ts"];
+const GUARD_FILES = ["src/row-claim/stale-rule-guard.ts", "src/lib/local-import-closure.ts", "src/lib/blank-comments.ts", "src/lib/git-environment.ts", "src/lib/versions/release-tag.ts"];
 
 const release = (root: string, sha: string, name = "v1.0.0") =>
   execFileSync("git", ["tag", name, sha], { cwd: root, env: sandboxGitEnvironment(), stdio: "pipe" });

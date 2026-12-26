@@ -5,7 +5,7 @@ import { messageOf, flagAfter } from "./invocation-arguments.ts";
 import type { PrHead } from "./git-and-row-reads.types.ts";
 import type { CommandRead } from "./index.types.ts";
 import { execFileSync } from "node:child_process";
-import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/diff-base.ts";
+import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/git/diff-base.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { REPO } from "../project/project-identity.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";

@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { liveToolVersion } from "../../lib/tool-version.ts";
+import { liveToolVersion } from "../../lib/versions/tool-version.ts";
 import { CONTRACT_VERSION, majorOf, doesReadMajor } from "../../plugins/version.ts";
 import type { Comparator, Contract, ContractRead, ContractRow, ContractRowsGiven, HostFacts, ManifestReader, ManifestReaders, ParsedManifest, Point, PluginEntryName, ProvidedSkill, SignHolds, SkillRef, RowKind } from "./plugin-contract.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";

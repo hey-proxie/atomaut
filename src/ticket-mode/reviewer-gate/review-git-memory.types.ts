@@ -1,5 +1,5 @@
 import type { GitAsync } from "./reviewer-start-async.types.ts";
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 
 /** What a case asks of a world: the clone's git, the commits of the origin by name, and the origin's `main` moved back to its first commit. */
 export type GitWorld = { git: GitAsync; inClone: (arguments_: string[]) => Promise<string>; root: string; commits: { base: string; main: string; merged: string; renamed: string }; rewindMain: () => void };

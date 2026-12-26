@@ -1,7 +1,7 @@
 // @ts-check
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/diff-base.ts";
+import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/git/diff-base.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import type { GitAsync } from "./index.types.ts";
 import { LOCAL_REVIEW_RECORD_FILE, short, writeLocalReview } from "./local-review-record.ts";

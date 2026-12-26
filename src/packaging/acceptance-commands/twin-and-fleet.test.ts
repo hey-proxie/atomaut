@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { acceptancePathsReason, declaredNewFiles, unresolvedAcceptancePaths } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { declaredFleetAnswer } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnvironment } from "../../lib/git-sandbox.ts";
+import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { startFixtureProject, SKIP_FIXTURE, REAL_FILE, FENCE } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

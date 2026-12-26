@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultGitAsync, reviewDiffAsync } from "./reviewer-start-async.ts";
 import { REVIEW_GIT, baseNameRefusal } from "./reviewer-start-steps.ts";

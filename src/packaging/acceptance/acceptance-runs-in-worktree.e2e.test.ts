@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 
 const SRC = new URL("../../", import.meta.url);
 const ACCEPTANCE_COMMANDS = new URL("acceptance-commands/suite-and-checkout-commands.ts", SRC).href;

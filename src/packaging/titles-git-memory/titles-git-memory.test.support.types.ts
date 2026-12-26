@@ -1,4 +1,4 @@
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import type { TitlesGit } from "../../test-titles/test-titles-cli.ts";
 
 /** Each file's new text, by path; `null` deletes one. */

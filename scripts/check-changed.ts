@@ -6,7 +6,7 @@ import { statSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanFiles } from "../.github/scripts/leak-scan.ts";
-import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
+import { changesetPackageProblems } from "../src/lib/versions/changeset-packages.ts";
 import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";

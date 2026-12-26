@@ -2,7 +2,7 @@
  * (#3232) THE RATCHET (`lib/pin-ratchet.ts`) SHOWN ON THE FAILURE IT EXISTS FOR: two pull requests that each add ONE entry to a pinned
  * population are each green against their own base and must still be green merged, in EITHER order.
  *
- * A repository (in memory, `lib/memory-repository.test.support.ts`; the pairs that need git's own merge are in `pin-ratchet.e2e.test.ts`) holds a population (`pop/<name>`), its declarations (`declared.txt`, one `name: reason` per line, sorted, so two
+ * A repository (in memory, `lib/git/memory-repository.test.support.ts`; the pairs that need git's own merge are in `pin-ratchet.e2e.test.ts`) holds a population (`pop/<name>`), its declarations (`declared.txt`, one `name: reason` per line, sorted, so two
  * branches that insert at different places merge without a textual conflict) and the OLD form's shared total (`count.txt`). Two branches add a
  * different entry each, declared, and bump the total the way each author honestly would. They are merged in both orders and each merge result
  * is judged against ITS first parent, which is what `merge_group` hands the gate (`HEAD^1`).
@@ -26,8 +26,8 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../../lib/pin-ratchet.ts";
-import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
-import { memoryPinGit } from "../../lib/pin-git-memory.test.support.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { declarationsIn, LEGACY_EXACT, QUEUE, scan, SEED, write, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 import type { BaseScanReading, PinFixture } from "./pin-ratchet.types.ts";

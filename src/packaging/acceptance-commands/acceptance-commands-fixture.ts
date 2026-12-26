@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnvironment } from "../../lib/git-sandbox.ts";
+import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { FixtureProject } from "./acceptance-commands-fixture.types.ts";
 

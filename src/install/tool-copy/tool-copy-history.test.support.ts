@@ -6,7 +6,7 @@
  */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import type { CheckoutRequest, HistoryActs, InstallLayout } from "./tool-copy-history.test.support.types.ts";
 import type { HistoryCommits } from "./index.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

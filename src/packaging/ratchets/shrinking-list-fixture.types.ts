@@ -1,4 +1,4 @@
-import type { PinGit } from "../../lib/pin-git.types.ts";
+import type { PinGit } from "../../lib/git/pin-git.types.ts";
 
 /** What reading a base asks of git. A question git cannot answer throws, but for naming the base, which `resolveBase` answers as unreadable. */
 export type BaseReads = Readonly<{ pin: PinGit; textAt: (repository: string, ref: string, file: string) => string | null }>;

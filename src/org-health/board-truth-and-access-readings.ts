@@ -244,7 +244,7 @@ export const COPY_COMPARED_IN = /^(?:\/\/| \*) COMPARED IN `([^`]+)`/;
 
 /**
  * SIGNAL (#3533): A RUNNER OF `agent-org` THAT IS NOT ON THE NEWEST RELEASE FOR LONGER THAN ONE RELEASE CYCLE, whichever of the three kinds it is (the tool checkout, a worktree's resolved
- * copy, the last `ci.yml` run on `main`). The comparison is `lib/tool-version-agreement.ts`'s, which `host:check` calls too; THIS only turns its result into a reading. `agreement` is `undefined`
+ * copy, the last `ci.yml` run on `main`). The comparison is `lib/versions/tool-version-agreement.ts`'s, which `host:check` calls too; THIS only turns its result into a reading. `agreement` is `undefined`
  * when the caller does not ask (a host that declares no tool), `null` when the read was refused, else what the child read returned (`{ result }`). Keyed on the newest tag: one release, one signal,
  * and the next release is a new one. A runner the read could not say anything about is an `unknown` and never a clear.
  */
@@ -267,7 +267,7 @@ function noRunnerBehindReading(result: ToolAgreement): Reading {
 }
 
 /**
- * THE READ, in a CHILD: `lib/tool-version-agreement.ts --json` asks the tool's remote for its tags, each worktree for its resolved copy and GitHub for the last CI run, and a gate that imported
+ * THE READ, in a CHILD: `lib/versions/tool-version-agreement.ts --json` asks the tool's remote for its tags, each worktree for its resolved copy and GitHub for the last CI run, and a gate that imported
  * those readers would carry the history readers into every test that reaches the tick (`host-units.ts`'s `jsonReport` is the precedent for the fence). `undefined` is "not asked" (a host that
  * declares no tool); `null` is a read that failed, which the reading says. NEVER THROWS.
  *
@@ -275,7 +275,7 @@ function noRunnerBehindReading(result: ToolAgreement): Reading {
  */
 export function readToolAgreement(run: RunCommand = (commandArguments) => execFileSync(process.execPath, [...commandArguments], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): ToolAgreementRead | null | undefined {
   try {
-    const parsed = JSON.parse(run([resolve(TOOL_ROOT, "src/lib/tool-version-agreement.ts"), "--json"]));
+    const parsed = JSON.parse(run([resolve(TOOL_ROOT, "src/lib/versions/tool-version-agreement.ts"), "--json"]));
     return parsed.asked === false ? undefined : parsed;
   } catch {
     return null;

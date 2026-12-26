@@ -9,7 +9,7 @@ import { gitRepository, repositoryOver } from "./claim-git-memory-commands.test.
 import type { Repository } from "./claim-git-memory-commands.test.support.types.ts";
 import { FIXTURE, filesAt, newCommit } from "./claim-git-memory-state.test.support.ts";
 import type { State } from "./claim-git-memory-state.test.support.types.ts";
-import { realLocation } from "../lib/real-location.ts";
+import { realLocation } from "../lib/git/real-location.ts";
 import type { ClaimGit, OriginCommit, Remote, RemoteCommitOptions } from "./claim-git-memory.test.support.types.ts";
 
 export function memoryClaimGit(): ClaimGit {

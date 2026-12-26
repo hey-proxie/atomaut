@@ -12,8 +12,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { updateTool } from "./update-tool-program.ts";
-import { liveToolVersion } from "./lib/tool-version.ts";
-import { withGitSandbox } from "./lib/git-sandbox.ts";
+import { liveToolVersion } from "./lib/versions/tool-version.ts";
+import { withGitSandbox } from "./lib/git/git-sandbox.ts";
 import type { CloneScratch } from "./update-tool.types.ts";
 import { realWorld } from "./install/update/release-world-real.ts";
 

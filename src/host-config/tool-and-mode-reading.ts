@@ -1,8 +1,8 @@
 /**
  * How a host's installed tool is read: the release its checkout follows (`toolVersion`), the form its paths must take once a `tool` is installed, and what the host serves (`mode`, HEY-296).
- * A leaf: it imports the release reader of `lib/release-tag.ts`, the field readers of `declaration-fields.ts` and the type of a project.
+ * A leaf: it imports the release reader of `lib/versions/release-tag.ts`, the field readers of `declaration-fields.ts` and the type of a project.
  */
-import { LATEST, isToolVersion } from "../lib/release-tag.ts";
+import { LATEST, isToolVersion } from "../lib/versions/release-tag.ts";
 import { HostConfigRefusal } from "./declaration-fields.ts";
 import type { HostProject } from "./projects-and-clones-reading.types.ts";
 import type { HostMode, ModeReading, ToolAndSource } from "./tool-and-mode-reading.types.ts";

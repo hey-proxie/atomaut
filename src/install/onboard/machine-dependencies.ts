@@ -11,7 +11,7 @@ import { realExec } from "../../plugins/active.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { defaultGh } from "../../lib/tool-version-agreement.ts";
+import { defaultGh } from "../../lib/versions/tool-version-agreement.ts";
 import { asAccount } from "../gh-account.ts";
 import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { chromiumReport } from "../programs/chromium.ts";

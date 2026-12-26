@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { installedHome } from "../install/tool-copy/host-tool.test.support.ts";
-import { fixtureGit } from "./git-fixture.ts";
+import { installedHome } from "../../install/tool-copy/host-tool.test.support.ts";
+import { fixtureGit } from "../git/git-fixture.ts";
 import { readFacts } from "./tool-version-agreement.ts";
 
 test("with `tool` at the installed link, which is no git checkout, the tags are read from the install's mirror (HEY-400)", () => {

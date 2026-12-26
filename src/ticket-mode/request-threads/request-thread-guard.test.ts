@@ -18,7 +18,7 @@ const MODULE_EXCEPTIONS: Readonly<Record<string, string>> = {
   "src/plugins/real-seams.ts": "`realExec` is the `exec` handed to plugins: the request thread's tracker reads over `fetch`, and the Plugins read loads the enabled plugins without running a program (their checks run in child processes)",
   "plugins/linear/key.ts": "the Linear key is read once, as the tracker is activated, before the request thread listens",
   "src/ticket-mode/plugin-settings/plugin-contract.ts": "`onPathDefault` runs `sh -c command -v` and `agentOrgVersionDefault` runs `git`: the request thread hands the Plugins and Settings reads its own, which read the disk and the release the board thread read at start",
-  "src/lib/tool-version.ts": "`gitIn` runs `git` for the tool's version: the request thread hands the Plugins read the version the board thread read at start",
+  "src/lib/versions/tool-version.ts": "`gitIn` runs `git` for the tool's version: the request thread hands the Plugins read the version the board thread read at start",
   "src/project/project-config.ts": "its `git rev-parse` runs when it is first imported, which the Settings read does once, on a host with a project; it is not imported at start, since an instance that starts no reviewer loads none of the reviewer gate's modules",
 };
 

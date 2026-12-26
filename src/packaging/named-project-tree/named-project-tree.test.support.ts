@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ChildRun } from "../../lib/canary-run-fixture.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 import type { ServedCheckout, TemplateCache, UnderRunner } from "./named-project-tree.types.ts";
 

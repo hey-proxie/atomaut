@@ -1,7 +1,7 @@
 /**
  * Test support: `TagGit` answered from a `MemoryRepository`, with no program started. `ui-asset-git.e2e.test.ts` runs one list of cases against this and git.
  */
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import type { TagGit } from "../../../scripts/ui-asset.ts";
 import type { TaggedCommit } from "../../../scripts/ui-asset.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

@@ -11,7 +11,7 @@ import { QUEUED_EXIT, readQueue, dueCalls, refusalKind, QUEUE_DIR, SECONDARY_REF
 import { parseLedger } from "./parse-ledger.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { oncePerInput } from "../lib/once-per-input.test.support.ts";
+import { oncePerInput } from "../lib/git/once-per-input.test.support.ts";
 import assert from "node:assert/strict";
 
 const SECONDARY_REFUSAL_REPLY = "gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)";

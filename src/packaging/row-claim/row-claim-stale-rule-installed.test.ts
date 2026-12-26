@@ -30,7 +30,7 @@ async function guardInstalled(directory: string = PNPM_DIR) {
     "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
     "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-environment.js": built("src/lib/git-environment.ts"),
     "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
-    "src/lib/release-tag.js": built("src/lib/release-tag.ts"),
+    "src/lib/versions/release-tag.js": built("src/lib/versions/release-tag.ts"),
     "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
     "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };
   for (const [relativePath, text] of Object.entries(files)) {

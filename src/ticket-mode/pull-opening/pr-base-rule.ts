@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/diff-base.ts";
+import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/git/diff-base.ts";
 import type { GitSync } from "./index.types.ts";
 import type { DefaultBranchReader } from "./pr-base-rule.types.ts";
 

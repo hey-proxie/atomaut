@@ -9,7 +9,7 @@ import type { PublishedUiAsset } from "./release-server-memory.types.ts";
 export type ReleaseWorld = Readonly<{
   /** Runs `git`, `tar` and `curl`, with the arguments the adapters send. */
   exec: Exec;
-  /** git in the directory `dir`, as `gitIn(dir)` of `lib/tool-version.ts` answers it. */
+  /** git in the directory `dir`, as `gitIn(dir)` of `lib/versions/tool-version.ts` answers it. */
   gitIn: (directory: string) => (commandArguments: string[]) => string;
   /** Make the folder `work` a repository on `main`. */
   init: (work: string) => void;

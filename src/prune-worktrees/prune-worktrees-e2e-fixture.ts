@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { fixtureGit as git } from "../lib/git-fixture.ts";
-export { fixtureGit as git } from "../lib/git-fixture.ts";
+import { fixtureGit as git } from "../lib/git/git-fixture.ts";
+export { fixtureGit as git } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 

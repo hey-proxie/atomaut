@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { herdrReason } from "../../agents/herdr-agents.ts";
-import { liveToolVersion } from "../../lib/tool-version.ts";
+import { liveToolVersion } from "../../lib/versions/tool-version.ts";
 import { readState as readSelftestState, selftestPaths, worthAChild } from "../../messaging/selftest/selftest-state.ts";
 import { commandProgram } from "../../command-program.ts";
 import { handoffQueuePath, ledgerPathFrom, queueHandoff } from "../seat-reset.ts";

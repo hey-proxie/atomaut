@@ -2,7 +2,7 @@
  * The rule of ADR 0032 a pull request is held to (HEY-399): the release before this one must be able to live beside the host file this one writes. A release only adds keys; a key goes only through a
  * migration that names its replacement, which the previous release already knows; and a migration's new form ships at least one release before the migration that needs it. PURE.
  */
-import { compareReleaseTags } from "../../lib/release-tag.ts";
+import { compareReleaseTags } from "../../lib/versions/release-tag.ts";
 import type { ReleaseFacts } from "./release-rule.types.ts";
 
 const ADR = "docs/adr/0032-the-host-file-only-gains-settings.md";

@@ -7,15 +7,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TOOL_ROOT } from "../packaging/tool-copy/copied-tool-fixture.ts";
-import { copiedRepository } from "./copied-repository-fixture.ts";
+import { TOOL_ROOT } from "../../packaging/tool-copy/copied-tool-fixture.ts";
+import { copiedRepository } from "../copied-repository-fixture.ts";
 import { fixtureGit } from "./git-fixture.ts";
 import { MemoryRepository } from "./memory-repository.test.support.ts";
 import { memoryPinGit } from "./pin-git-memory.test.support.ts";
 import { pinGitCli } from "./pin-git.ts";
 import type { World, WorldFactory } from "./pin-git.types.ts";
-import { judgePin, TOOL_REPO_ENV } from "./pin-ratchet.ts";
-import { temporaryDirectory } from "./temporary-fixture.ts";
+import { judgePin, TOOL_REPO_ENV } from "../pin-ratchet.ts";
+import { temporaryDirectory } from "../temporary-fixture.ts";
 
 const write = (directory: string, path: string, text: string): void => {
   mkdirSync(join(directory, path, ".."), { recursive: true });

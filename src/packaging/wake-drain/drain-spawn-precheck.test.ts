@@ -10,7 +10,7 @@ import { FIXTURE_DIR, deliver, homeProjectDeclaration, spawnableRole, spawnClaim
 import { PROJECT } from "./drain-roster-fixture.ts";
 import { answeringPrograms, standInForFile } from "../../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
-import { committedProject } from "../../lib/project-git.test.support.ts";
+import { committedProject } from "../../lib/git/project-git.test.support.ts";
 import type { ClaimCheck, ClaimabilityOptions, ListCall } from "./drain-spawn-precheck.test.types.ts";
 
 after(standInForFile(committedProject(PROJECT)));

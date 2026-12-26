@@ -1,4 +1,4 @@
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 
 /** The acts a history is made with, in either world. */
 export type HistoryActs = Readonly<{ commit: (message: string) => string; branch: (name: string) => void; tag: (name: string) => void; checkout: (name: string) => void }>;

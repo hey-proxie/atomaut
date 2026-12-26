@@ -1,4 +1,4 @@
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 
 /** Whether one commit comes before another. `unknown` is git lacking a commit or not running, which is not the same as `not-ancestor`. */
 export type Ancestry = "ancestor" | "not-ancestor" | "unknown";

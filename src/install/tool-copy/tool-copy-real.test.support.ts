@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { buildHistory, installAt } from "./tool-copy-history.test.support.ts";
 import type { UnrelatedFolders } from "./tool-copy-real.test.support.types.ts";
 import type { HistoryCommits } from "./index.types.ts";

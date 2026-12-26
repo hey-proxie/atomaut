@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { testEach } from "./lib/test-each.ts";
-import { oncePerInput } from "./lib/once-per-input.test.support.ts";
+import { oncePerInput } from "./lib/git/once-per-input.test.support.ts";
 import type { MissingReadCheck } from "./work-gate.e2e.types.ts";
 
 const WORKERS = "a11ign-ai-workers";

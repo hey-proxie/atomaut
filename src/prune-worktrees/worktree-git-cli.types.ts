@@ -1,4 +1,4 @@
-import type { defaultRun } from "../lib/worktree-git.ts";
+import type { defaultRun } from "../lib/git/worktree-git.ts";
 /** Runs one git command in a directory and returns what it printed. */
 export type Run = typeof defaultRun;
 /** The repository root, the tree's path and its head commit, for the commit its index holds. */

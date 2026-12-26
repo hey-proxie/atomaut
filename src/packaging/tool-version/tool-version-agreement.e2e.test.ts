@@ -26,7 +26,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const library = await import("../../lib/tool-version-agreement.ts");
+const library = await import("../../lib/versions/tool-version-agreement.ts");
 const { SIGNALS } = await import("../../org-health/thresholds.ts");
 const { toolVersionReading } = await import("../../org-health/board-truth-and-access-readings.ts");
 const { agreement, agreementReport } = library;

@@ -16,7 +16,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { sandboxGitEnvironment } from "../../lib/git-sandbox.ts";
+import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Commit, Fixture, FixtureCopy, Shape, SweepRun } from "./changeset-sweep-run.e2e.types.ts";
 

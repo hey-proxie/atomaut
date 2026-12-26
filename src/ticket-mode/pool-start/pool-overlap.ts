@@ -19,7 +19,7 @@ import { withinTime } from "../../install/time-limit.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { join } from "node:path";
-import { statusPaths } from "../../lib/status-paths.ts";
+import { statusPaths } from "../../lib/git/status-paths.ts";
 
 /**
  * Whether a run is queued, or at work. PURE.
