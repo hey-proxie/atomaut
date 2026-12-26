@@ -3,7 +3,7 @@
  */
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { realLocation } from "../lib/real-location.ts";
+import { realLocation } from "../lib/git/real-location.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { filesAt, filesUnder, flagless, headSha, lines } from "./claim-git-memory-state.test.support.ts";
 import type { State } from "./claim-git-memory-state.test.support.types.ts";

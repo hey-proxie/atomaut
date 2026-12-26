@@ -1,5 +1,5 @@
-import { changedFiles } from "./changed-files.ts";
-import { refuseUnknownFlags } from "./cli-flags.ts";
+import { changedFiles } from "../changed-files.ts";
+import { refuseUnknownFlags } from "../cli-flags.ts";
 
 /**
  * The command line of `changed-files.ts`, for the workflow steps that cannot import it: it prints one path per line. It is a file of its own because that copy exports only what the toolchain's does.
@@ -22,7 +22,7 @@ export function printChangedFiles(argv: string[]): void {
  */
 function refuseRangeFlags(ranges: string[]): void {
   refuseUnknownFlags([], {
-    entry: new URL("../commands/lib/changed-files-cli.ts", import.meta.url).href,
+    entry: new URL("../../commands/lib/changed-files-cli.ts", import.meta.url).href,
     argv: ranges,
     command: "node packages/guards/src/changed-files.ts",
   });

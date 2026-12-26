@@ -1,6 +1,6 @@
 /**
  * A11-301: `withGitSandbox` (this repository's, over the toolchain's) removes a sandbox a late writer is still putting files into, and refuses, naming what
- * is in it, one that cannot be removed. `src/lib/git-sandbox.ts` says what CI saw and what was not established.
+ * is in it, one that cannot be removed. `src/lib/git/git-sandbox.ts` says what CI saw and what was not established.
  *
  *   (1) THE LEFTOVER, REPRODUCED -- a removal that a late writer undoes (a file put back into `.git/objects` after `rmSync` returned). The toolchain's
  *       own helper is refused (CONTROL, so the leftover is the one that raises the error); this repository's removes the tree again, until it is gone.
@@ -162,7 +162,7 @@ test("A11-301 (3) BEHAVIOUR: the sandbox repository is made with automatic maint
 });
 
 test("A11-301 (4) BEHAVIOUR: the 30-run workflow cancels a run that a newer push to the same pull request supersedes", () => {
-  const workflowPath = fileURLToPath(new URL("../../.github/workflows/sandbox-repeat.yml", import.meta.url));
+  const workflowPath = fileURLToPath(new URL("../../../.github/workflows/sandbox-repeat.yml", import.meta.url));
   const workflow = parse(readFileSync(workflowPath, "utf8")) as SandboxWorkflow;
   assert.equal(workflow.concurrency?.["cancel-in-progress"], true);
   assert.match(workflow.concurrency?.group ?? "", /github\.event\.pull_request\.number/, "the group is per pull request, so two pull requests do not cancel each other");

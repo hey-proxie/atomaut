@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { titlesGitOf } from "./test-titles-cli.ts";
 import type { TitlesGit } from "./test-titles-cli.types.ts";

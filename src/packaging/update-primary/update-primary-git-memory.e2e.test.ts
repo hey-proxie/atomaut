@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { headOf, twoPrimaries } from "./update-primary-repository-fixture.ts";
 import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
 import type { CaseOutcome, CaseRun, ExitFailure, PrimaryWorld, StatusCall } from "./update-primary-git-memory.e2e.types.ts";

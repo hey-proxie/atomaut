@@ -1,4 +1,4 @@
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 
 /** The repository each folder is, the first and every clone of it. */
 export type Repositories = Map<string, MemoryRepository>;

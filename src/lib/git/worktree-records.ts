@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../code-unit-order.ts";
 import type { Comparison, FileHasher, Listing, RecordLister, RecordReaders, RecordsVerdict } from "./worktree-records.types.ts";
 
 /**

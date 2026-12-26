@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main } from "./worktree-command.ts";

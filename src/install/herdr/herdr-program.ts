@@ -3,7 +3,7 @@
  * module only reads versions and never runs `herdr update`.
  */
 import { spawnSync } from "node:child_process";
-import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import type { RunResult } from "../service/index.types.ts";
 import type { HerdrNewest, HerdrRun, JsonGetter, PluginActionRun } from "./herdr-program.types.ts";
 

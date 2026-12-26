@@ -19,7 +19,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EXIT, GATE, afterGate } from "../../work-tick-program.ts";
 import { answeringProgramsSync } from "../../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
-import { toolVersionLine } from "../../lib/tool-version.ts";
+import { toolVersionLine } from "../../lib/versions/tool-version.ts";
 import { tickHere } from "../../work-tick-cost/tick-in-process.test.support.ts";
 
 /** The shipped unit as it renders for a host with no `tool`, and as it renders in tool form. */

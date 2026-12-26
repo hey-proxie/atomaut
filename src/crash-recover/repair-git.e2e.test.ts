@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { restoreTruncated } from "./git-repair.ts";
 import type { Git } from "./git-repair.types.ts";

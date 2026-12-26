@@ -2,7 +2,7 @@ import type { Fake, GitRunOptions } from "./git-run-fixture.types.ts";
 
 
 /**
- * A runner for `cliWorktreeGit` and the `run` of `lib/worktree-git.ts`. `asked` holds each command as `<directory>: <arguments>`.
+ * A runner for `cliWorktreeGit` and the `run` of `lib/git/worktree-git.ts`. `asked` holds each command as `<directory>: <arguments>`.
  *
  * @param fake what the commands do
  * @param fake.prints what each command prints, nothing by default

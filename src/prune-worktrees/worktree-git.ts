@@ -4,5 +4,5 @@
  * `worktree-git-cli.ts` asks git, `worktree-git-memory.ts` stands in for it in tests, and `worktree-git-contract-fixture.ts` holds both to the same answers.
  */
 
-export type { MergeStatus, StatusEntry, WorktreeEntry } from "../lib/worktree-git.types.ts";
+export type { MergeStatus, StatusEntry, WorktreeEntry } from "../lib/git/worktree-git.types.ts";
 export type { WorktreeGit } from "./index.types.ts";

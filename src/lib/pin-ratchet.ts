@@ -22,8 +22,8 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pinGitCli } from "./pin-git.ts";
-import type { PinGit } from "./pin-git.types.ts";
+import { pinGitCli } from "./git/pin-git.ts";
+import type { PinGit } from "./git/pin-git.types.ts";
 import type { Base, JudgePinOptions, PinJudgement, ScanAtBaseInput, UndeclaredGrowthInput } from "./pin-ratchet.types.ts";
 
 export type { Declaration, Scan } from "./pin-ratchet.types.ts";

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { changedSince, mergeBaseOf } from "../../../scripts/check-plan.ts";
 

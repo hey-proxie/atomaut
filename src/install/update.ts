@@ -1,7 +1,7 @@
 // @ts-check
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
-import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
+import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
 import { TOOL_SERVICES } from "./service.ts";
 import type { ServiceName } from "./service.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";

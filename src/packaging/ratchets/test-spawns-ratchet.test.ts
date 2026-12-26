@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { withGitSandbox } from "../../lib/git-sandbox.ts";
+import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { entriesOf, grownEntries, renamedSince } from "../moved-entries/moved-entries-fixture.ts";
 import { branchOffList, restrictedSyntaxReports, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 import type { Condition } from "../suite-slots/suite-slot-hold.types.ts";
@@ -38,14 +38,14 @@ const REFUSED: Readonly<Record<string, string>> = {
   "a namespace": 'import * as cp from "node:child_process";\nexport const ls = () => cp.fork("ls");\n',
   "an import at run time": 'export const ls = async () => (await import("node:child_process")).execFileSync("ls");\n',
   "a require": 'export const ls = () => require("node:child_process").execFileSync("ls");\n',
-  "a repository made by hand": 'import { fixtureGit } from "./lib/git-fixture.ts";\nexport const make = (dir: string) => fixtureGit(dir, "init", "-q");\n',
+  "a repository made by hand": 'import { fixtureGit } from "./lib/git/git-fixture.ts";\nexport const make = (dir: string) => fixtureGit(dir, "init", "-q");\n',
   "a clone through a wrapper": 'export const make = (git: (args: string[]) => void) => git(["clone", "a", "b"]);\n',
 };
 
 const ALLOWED: Readonly<Record<string, string>> = {
-  "the shared helpers": 'import { fixtureGit } from "./lib/git-fixture.ts";\nimport { withGitSandbox } from "./lib/git-sandbox.ts";\nexport const log = () => withGitSandbox((box) => fixtureGit(box.dir, "log"));\n',
+  "the shared helpers": 'import { fixtureGit } from "./lib/git/git-fixture.ts";\nimport { withGitSandbox } from "./lib/git/git-sandbox.ts";\nexport const log = () => withGitSandbox((box) => fixtureGit(box.dir, "log"));\n',
   "a type of child_process": 'import type { ChildProcess } from "node:child_process";\nimport { type SpawnOptions } from "node:child_process";\nexport type Held = [ChildProcess, SpawnOptions];\n',
-  "a repository made in the function handed to copiedRepository": 'import { copiedRepository } from "./lib/copied-repository-fixture.ts";\nimport { fixtureGit } from "./lib/git-fixture.ts";\nexport const copy = copiedRepository("p-", (root) => { fixtureGit(root, "init", "-q"); fixtureGit(root, "clone", "a", "b"); });\n',
+  "a repository made in the function handed to copiedRepository": 'import { copiedRepository } from "./lib/copied-repository-fixture.ts";\nimport { fixtureGit } from "./lib/git/git-fixture.ts";\nexport const copy = copiedRepository("p-", (root) => { fixtureGit(root, "init", "-q"); fixtureGit(root, "clone", "a", "b"); });\n',
   "a commit message that says init": 'export const commit = (git: (...args: string[]) => void) => git("commit", "--message=init");\n',
 };
 
@@ -84,7 +84,7 @@ test("the baseline says only what is true: every listed file exists and still br
 });
 
 test("NEGATIVE CONTROL: an entry that is no longer needed is reported", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  assert.deepEqual(noLongerNeeded(["src/lib/git-fixture.ts", "src/lib/git-environment.ts"]), ["src/lib/git-environment.ts"], "a file that starts nothing is named, and one that does is not");
+  assert.deepEqual(noLongerNeeded(["src/lib/git/git-fixture.ts", "src/lib/git-environment.ts"]), ["src/lib/git-environment.ts"], "a file that starts nothing is named, and one that does is not");
 });
 
 test("ACCEPTANCE: the baseline only shrinks: it lists no file its base did not, and never more than the first one did", (context) => {

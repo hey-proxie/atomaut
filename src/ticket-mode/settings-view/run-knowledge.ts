@@ -3,7 +3,7 @@
  * Which runs read the host file on a version that does not know a key being set (HEY-399): versions up to v0.468.0 refuse the whole file over a plugin setting they do not know,
  * so `config` names them before the key is written.
  */
-import { versionNameOf } from "../../lib/version-folder-name.ts";
+import { versionNameOf } from "../../lib/versions/version-folder-name.ts";
 import type { HeldRun } from "../queue/queue-pins.ts";
 import { knowsName } from "../settings/unknown-settings.ts";
 import type { KnownTree } from "../settings/unknown-settings.types.ts";

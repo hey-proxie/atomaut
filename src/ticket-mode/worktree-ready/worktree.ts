@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { realLocation } from "../../lib/real-location.ts";
+import { realLocation } from "../../lib/git/real-location.ts";
 import type { Git } from "./index.types.ts";
 import type { AdvanceSpec, ExcludeOptions, Prepared, ReattachSpec, Registered, WorktreeSpec } from "./worktree.types.ts";
 

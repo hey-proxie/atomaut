@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { isReleaseTag } from "../../lib/release-tag.ts";
+import { isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
 import type { ProgramFailure } from "./index.types.ts";
 import type { Answer, AssetDownload, BuildPlacement, FailedProgram, FetchJob, FetchStep, FileDownload, ManifestMarker, TarballUnpack, UiAttached, UiBuildRequest, UiSource, UiStep } from "./ui-asset.types.ts";

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpat
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
-import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { doesDeclareUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached } from "../update/ui-asset.ts";
 import type { UiAttached, UiSource } from "../update/ui-asset.types.ts";
 import { pathAfterHomeMove } from "./tool-home-migration.ts";

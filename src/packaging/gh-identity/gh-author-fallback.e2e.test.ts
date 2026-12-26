@@ -9,7 +9,7 @@ import { machineryValues } from "../../org-health.ts";
 import { accountAuthoringTimes } from "../../gh/gh-author-fallback.ts";
 import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
 import { parseLine } from "../../gh-ledger/parse-ledger.ts";
-import { oncePerInput } from "../../lib/once-per-input.test.support.ts";
+import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import { ACCOUNT } from "./gh-author-fallback.test.support.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";

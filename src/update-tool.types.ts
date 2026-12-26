@@ -2,7 +2,7 @@ import type { readdirSync, readFileSync } from "node:fs";
 import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
 import type { GitRunner } from "./update-primary.types.ts";
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
-import type { GitSandbox } from "./lib/git-sandbox.ts";
+import type { GitSandbox } from "./lib/git/git-sandbox.ts";
 
 /** A unit file or the launcher, with the text the service manager or the shell will read. */
 export type ProgramHolder = { holder: string; text: string };

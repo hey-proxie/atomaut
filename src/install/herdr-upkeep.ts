@@ -20,7 +20,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
+import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
 import { firstLine } from "./herdr/herdr-program.ts";
 export { fetchHerdrNewest, isHerdrBehind, herdrVersionOf, runHerdr } from "./herdr/herdr-program.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";

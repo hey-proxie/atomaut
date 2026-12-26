@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { isToolVersion, LATEST } from "../../lib/release-tag.ts";
+import { isToolVersion, LATEST } from "../../lib/versions/release-tag.ts";
 import { keepListener } from "../listener-upkeep.ts";
 import { liveRestartSeams, reportRestarts } from "../restart-watch/report.ts";
 import { defaultServiceDependencies, ioWeightWarning, keepRunsSlice, registerService, reloadService, restartService, serviceState } from "../service.ts";

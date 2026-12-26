@@ -5,7 +5,7 @@ import type { Check } from "./check-row.types.ts";
 import type { ReleaseLag, RewrittenCopy } from "./installed-version-rows.types.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
 import { isOldCheck, lastCheckOf, HOUR_MS, checkedWords } from "../../update/update-safety.ts";
-import { isReleaseTag, compareReleaseTags } from "../../../lib/release-tag.ts";
+import { isReleaseTag, compareReleaseTags } from "../../../lib/versions/release-tag.ts";
 import type { UpdateStatus } from "../../update/update-safety.types.ts";
 import type { RunVersion, PluginCopy } from "../../../ticket-mode/queue/queue-pins.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { liveToolVersion } from "../lib/tool-version.ts";
+import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { versionNameOf } from "../install/tool-copy/tool-versions.ts";
 import { blockOf } from "./concerns.ts";

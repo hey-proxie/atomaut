@@ -12,7 +12,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withEnvironment } from "../lib/environment-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";

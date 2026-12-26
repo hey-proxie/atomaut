@@ -9,7 +9,7 @@ import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts"
 import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf } from "./review-claim.ts";
 import type { ClaimEntry } from "./review-claim.types.ts";
-import { ghWith } from "../lib/tool-version-agreement.ts";
+import { ghWith } from "../lib/versions/tool-version-agreement.ts";
 
 const LEASE = REVIEW_LEASE_MINUTES * 60_000;
 const NOW = Date.UTC(2026, 9, 20, 12);

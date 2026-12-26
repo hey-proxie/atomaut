@@ -3,7 +3,7 @@
  */
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { realLocation } from "../lib/real-location.ts";
+import { realLocation } from "../lib/git/real-location.ts";
 import { checkOut, commitAt, failed, filesAt, flagless, headOf, headSha, history, lines, moveHead, newCommit, writeFiles } from "./claim-git-memory-state.test.support.ts";
 import type { Identity, Merging, State } from "./claim-git-memory-state.test.support.types.ts";
 import type { Files } from "./claim-git-memory-index.test.support.types.ts";

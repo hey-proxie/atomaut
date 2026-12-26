@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
-import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../lib/versions/release-tag.ts";
 import type {
   DependencyDrift, DependencyDriftOptions, DependencyInstall, DependencyInstallOptions, FailedInstallInput, FreshInstallInput, GitRun, InstallRunner,
   PackageManifestVersion, PendingFindingUnit, PendingFindingWhere, SupersededNodeModules, DependencyManifest } from "./dependency-install.types.ts";

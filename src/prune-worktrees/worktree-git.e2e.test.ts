@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
+import { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
 import { contract } from "./worktree-git-contract-fixture.ts";
 import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 

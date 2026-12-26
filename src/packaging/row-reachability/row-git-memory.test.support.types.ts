@@ -1,4 +1,4 @@
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 
 /** A branch's file to write: its path, and the text written (`changed` by default). */
 export type BranchWrite = { path: string; text?: string };

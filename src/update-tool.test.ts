@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool-program.ts";
-import { liveToolVersion, toolVersionLine } from "./lib/tool-version.ts";
+import { liveToolVersion, toolVersionLine } from "./lib/versions/tool-version.ts";
 import { memoryWorld } from "./install/update/release-world-memory.ts";
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
 import type { CapturedLines, CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";

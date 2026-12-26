@@ -15,7 +15,7 @@ import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { oncePerInput } from "../../lib/once-per-input.test.support.ts";
+import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import { LEADS_LIST_TEXT } from "./gh-wrapper-routing.test.support.ts";
 
 /** The wrapper as it installs, rendered once into a temp directory so that it can be run. */

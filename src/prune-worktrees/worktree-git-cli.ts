@@ -1,10 +1,10 @@
 /**
- * `WorktreeGit` asked of git: the only file of the prune that runs it. Every argument and every parse of git's output is here, or in `lib/worktree-git.ts`
+ * `WorktreeGit` asked of git: the only file of the prune that runs it. Every argument and every parse of git's output is here, or in `lib/git/worktree-git.ts`
  * where row mode asks the same question.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { commitMergeStatus, defaultRun, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseRegistrations, parseWorktreeList, statusEntries } from "../lib/worktree-git.ts";
+import { commitMergeStatus, defaultRun, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseRegistrations, parseWorktreeList, statusEntries } from "../lib/git/worktree-git.ts";
 import type { LineChanges, PinnedRef, RepositoryReads, TreeReads, TreeActs, WorktreeGit } from "./index.types.ts";
 import type { Run, IndexCommitRequest } from "./worktree-git-cli.types.ts";
 import type { Ask } from "./worktree-git-cli.types.ts";

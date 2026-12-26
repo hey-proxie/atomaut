@@ -132,7 +132,7 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
     '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
     + "with `sandboxGitEnvironment()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
   "src/prune-worktrees/worktree-git-cli.ts":
-    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
+    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/git/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
 };
 
 /**

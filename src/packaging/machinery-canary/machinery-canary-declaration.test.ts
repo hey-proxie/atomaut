@@ -35,7 +35,7 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
   assert.deepEqual(machineryFilesIn(["src/work-gate/org-health.ts", "src/claim-offer.ts", "src/wake.ts", "src/pulls/arm-pr.ts", "src/release-pr.ts"]).length, 5);
   assert.deepEqual(machineryFilesIn(["src/org-health.ts", "src/pulls/pr-open.ts", "src/packaging/org-health/org-health-release-failed.test.ts", "src/pulls/pr-open.test.ts", "src/org-health-other.ts"]), ["src/org-health.ts", "src/pulls/pr-open.ts"],
     "the canary and its own enforcement are machinery (their tests are not, and a sibling that merely shares the prefix is not)");
-  assert.deepEqual(machineryFilesIn(["src/lib/diff-base.ts"]), ["src/lib/diff-base.ts"], "the base the enforcement reads its diff against is part of it, though it lives outside pr-open.ts (HEY-131)");
+  assert.deepEqual(machineryFilesIn(["src/lib/git/diff-base.ts"]), ["src/lib/git/diff-base.ts"], "the base the enforcement reads its diff against is part of it, though it lives outside pr-open.ts (HEY-131)");
   assert.match(String(machineryRefusal({ ok: true, files: ["src/org-health.ts"] }, "no lines at all")), /Flag:/, "a change to the canary itself opens with the three lines, as any machinery change does");
   assert.equal(machineryRefusal({ ok: true, files: ["docs/x.md", "src/board.ts"] }, "no lines at all"), null, "a change with no machinery in it is not asked");
   assert.equal(machineryRefusal({ ok: false, why: "git said: bad revision" }, "no lines at all"), null, "an unreadable diff is not a refusal");

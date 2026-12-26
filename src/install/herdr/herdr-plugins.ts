@@ -1,6 +1,6 @@
 // @ts-check
 import { isAbsolute } from "node:path";
-import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import type { Candidate, InstalledPlugin, PluginEntries } from "./herdr-plugins.types.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

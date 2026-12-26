@@ -20,17 +20,17 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { rows } from "../plugins/rows.ts";
-import { sandboxGitEnvironment } from "./git-environment.ts";
+import { rows } from "../../plugins/rows.ts";
+import { sandboxGitEnvironment } from "../git-environment.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
-import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "./runner-comparison.ts";
-import type { RunnerFact, AgreementInput } from "./runner-comparison.types.ts";
+import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "../runner-comparison.ts";
+import type { RunnerFact, AgreementInput } from "../runner-comparison.types.ts";
 import type { GitCall } from "./tool-version.types.ts";
 import type { CiReaders, CiRunTarget, CiVersion, CiVersionReaders, CodedError, FactsOptions, GatingRunOf, HostDeclaration, InstalledToolReaders, MessageCarrier, PathMapper, RemoteTagReaders, RemoteTags, RunMemo, RunOfRepository, TagCutSources, ToolCheckoutReaders, ToolHost, WorktreeReaders } from "./tool-version-agreement.types.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
-import { installedToolLink, mirrorPath, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, mirrorPath, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 
-export { agreement, agreementReport } from "./runner-comparison.ts";
+export { agreement, agreementReport } from "../runner-comparison.ts";
 
 const MS_PER_SECOND = 1000;
 const GIT_TIMEOUT_MS = 30_000;
@@ -45,7 +45,7 @@ const GH_MAX_BUFFER = 64 * 1024 * 1024;
 export const TAG_LAG_MINUTES = 9;
 
 /** The timer the tick runs on, beside the tool's sources: the cycle is read from it and never typed in. */
-const WORK_TICK_TIMER = fileURLToPath(new URL("../../host/work-tick.timer.in", import.meta.url));
+const WORK_TICK_TIMER = fileURLToPath(new URL("../../../host/work-tick.timer.in", import.meta.url));
 
 const DURATION_UNITS: Readonly<Record<string, number>> = { s: MS_PER_SECOND, sec: MS_PER_SECOND, m: MS_PER_MINUTE, min: MS_PER_MINUTE, h: MINUTES_PER_HOUR * MS_PER_MINUTE };
 
@@ -129,12 +129,12 @@ export const lockedCommit = (lockfile: string): string | null => /agent-org\/tar
 export const repositoryOfOrigin = (url: string): string | null => /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\s*$/.exec(url.trim())?.[1] ?? null;
 
 /**
- * THE CLI, `node src/lib/tool-version-agreement.ts [--json]`: the whole reading for the host this runs on. `--json` is what the gate's org-health read calls in a CHILD, so the
+ * THE CLI, `node src/lib/versions/tool-version-agreement.ts [--json]`: the whole reading for the host this runs on. `--json` is what the gate's org-health read calls in a CHILD, so the
  * history readers stay out of the gate's import closure (`host-units.mjs`'s `jsonReport` is the precedent), and it prints the RESULT, not the text, so the tick formats it with the
  * same {@link agreementReport}. A host that declares no tool has no tool checkout to compare: not asked, which `--json` says so the tick does not read it as a clear.
  */
 async function main() {
-  const { homeHostConfig, stateEntryPath } = await import("../host/host-config.ts");
+  const { homeHostConfig, stateEntryPath } = await import("../../host/host-config.ts");
   const host = homeHostConfig();
   if (host.tool === undefined) {
     process.stdout.write(process.argv.includes("--json") ? `${JSON.stringify({ asked: false })}\n` : "atomaut versions: NOT CHECKED -- this host declares no `tool`.\n");

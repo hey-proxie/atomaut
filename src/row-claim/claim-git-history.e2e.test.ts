@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
 import type { Asked, GitFailure, Git, Step } from "./claim-git-history.e2e.types.ts";
 

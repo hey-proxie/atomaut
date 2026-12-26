@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { readLastCiRun } from "../../lib/tool-version-agreement.ts";
+import { readLastCiRun } from "../../lib/versions/tool-version-agreement.ts";
 import type { VersionOrUnreadable } from "./tool-version-agreement-unreadable.e2e.test.types.ts";
 
 const WHERE = { checkout: "/c", tool: "/t", repo: "a11ign/a11ign" };

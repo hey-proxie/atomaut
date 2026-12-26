@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { programsLostByMove, updateTool } from "../../update-tool-program.ts";
-import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../../lib/git-sandbox.ts";
+import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../../lib/git/git-sandbox.ts";
 import { memoryToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.ts";
 import type { ToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";
 

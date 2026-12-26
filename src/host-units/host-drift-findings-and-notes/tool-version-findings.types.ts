@@ -1,4 +1,4 @@
-import type { agreement, readFacts } from "../../lib/tool-version-agreement.ts";
+import type { agreement, readFacts } from "../../lib/versions/tool-version-agreement.ts";
 import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
 
 /** The options of `readToolVersionAgreement`: the host, the clock, and the facts to compare, for tests. */

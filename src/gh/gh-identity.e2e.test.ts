@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { oncePerInput } from "../lib/once-per-input.test.support.ts";
+import { oncePerInput } from "../lib/git/once-per-input.test.support.ts";
 import { WRAPPER } from "./gh-identity.test.support.ts";
 
 /**

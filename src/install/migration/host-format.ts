@@ -4,8 +4,8 @@
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-import { versionNameOf } from "../../lib/version-folder-name.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
+import { versionNameOf } from "../../lib/versions/version-folder-name.ts";
 import { knownHostFile } from "../../ticket-mode/settings/unknown-settings.ts";
 import { hostFileRefusal } from "../host/host-file-paths.ts";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";

@@ -1,7 +1,7 @@
 /**
  * The text the prune prints: the dry-run listing and the applied report, each line naming what held, cleared or removed a worktree.
  */
-import { RECORDS_DIR } from "../lib/worktree-records.ts";
+import { RECORDS_DIR } from "../lib/git/worktree-records.ts";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 import type { ReportedWorktree, PruneReport } from "./index.types.ts";
 

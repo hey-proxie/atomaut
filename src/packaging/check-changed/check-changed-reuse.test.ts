@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
-import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
 import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judgePin } from "../../lib/pin-ratchet.ts";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { fixtureGit } from "../../lib/git-fixture.ts";
+import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { declarationsIn, LEGACY_EXACT, QUEUE, scan, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 
 const commit = (directory: string, message: string): void => {

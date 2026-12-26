@@ -53,7 +53,7 @@ import type { HealthFigures } from "../../ticket-mode/instance-health/health-fig
 import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliability/store.ts";
 import { request } from "node:http";
 import { mirrorTags, mirrorGit } from "../tool-copy/tool-install.ts";
-import { isReleaseTag } from "../../lib/release-tag.ts";
+import { isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { doesDeclareUiBuild } from "../update/ui-asset.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";

@@ -4,14 +4,14 @@
 import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnvironment } from "./git-environment.ts";
+import { sandboxGitEnvironment } from "../git-environment.ts";
 import { compareReleaseTags, isReleaseTag } from "./release-tag.ts";
 import type { GitCall } from "./tool-version.types.ts";
 
 export const gitIn = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 /** The tool's own `src` directory, which is inside whatever checkout it was run from. */
-const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));
+const TOOL_SRC = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
  * The line a tick prints FIRST, so a journal read says which version made each decision: `atomaut vX.Y.Z`. A checkout at no release says so and

@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { withEnvironment } from "../lib/environment-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { cloneProjectTree } from "./test-host-project-tree.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 /** What a command says of a setting of the host file it ignores (HEY-399): one line on stderr for each, once per process. Stdout does not change, since some commands print JSON there. */
-import { toolVersionAt } from "../../lib/version-folder-name.ts";
+import { toolVersionAt } from "../../lib/versions/version-folder-name.ts";
 import { TOOL_CHECKOUT } from "../../plugins/registry.ts";
 import type { IgnoringVersionReader, SayUnknown, SettingLineWriter } from "./unknown-setting-notice.types.ts";
 

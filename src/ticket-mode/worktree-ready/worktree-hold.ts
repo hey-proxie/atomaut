@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
-import { realLocation } from "../../lib/real-location.ts";
+import { realLocation } from "../../lib/git/real-location.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { HoldLocation, QueueRead, RawQueueFile, Rules, TicketHold } from "./worktree-hold.types.ts";
 

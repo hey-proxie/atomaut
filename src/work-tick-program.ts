@@ -11,7 +11,7 @@ import { stateEntryPath } from "./host/host-config.ts";
 import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessions/prompt-session.ts";
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised } from "./sessions/pane-dialog.ts";
 import { completionPath, writeCompletion } from "./lib/tick-completion.ts";
-import { toolVersionLine } from "./lib/tool-version.ts";
+import { toolVersionLine } from "./lib/versions/tool-version.ts";
 import { clearOwnMarker, killedTickOrders, phaseMarker, readKilledTick, tickMarkerPath, writeStartMarker, isTickOrderDelivered } from "./ticks/work-tick-health.ts";
 import { readHandoffs, handoffQueuePath, ledgerPathFrom, tearDownReviewers } from "./wake/seat-reset.ts";
 import { CENSUS_ENV, GATE_SPANS_ENV, installSpawnCensus, readCensus } from "./lib/spawn-census.ts";

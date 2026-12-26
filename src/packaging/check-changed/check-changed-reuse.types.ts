@@ -1,5 +1,5 @@
 import type { PlanGit } from "../../../scripts/plan-git.ts";
-import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import type { readRecord } from "../../../scripts/test-reuse.ts";
 
 /** The files of a tree, by path, with their text. */

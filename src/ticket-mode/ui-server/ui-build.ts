@@ -3,7 +3,7 @@ import { readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, join, posix, resolve, sep } from "node:path";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { versionNameOf } from "../../install/tool-copy/tool-versions.ts";
-import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import type { Located, ServedFileParts } from "./ui-build.types.ts";
 
 /** The folder beside the running version that a release's build is unpacked into. A11-191's install, auto-update and doctor import the name from here. */

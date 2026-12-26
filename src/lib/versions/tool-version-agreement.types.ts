@@ -1,4 +1,4 @@
-import type { rows } from "../plugins/rows.ts";
+import type { rows } from "../../plugins/rows.ts";
 import type { GitCall } from "./tool-version.types.ts";
 
 /** A function from a path to a string: a file's text, or a path's real location. */

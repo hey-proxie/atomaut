@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { lockfileMoved } from "../../update-primary-program.ts";
 import { changedFiles } from "../../lib/changed-files.ts";
-import { withGitSandbox } from "../../lib/git-sandbox.ts";
+import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 
 test("#1384 lockfileMoved through the REAL changed-files helper: the root lockfile, across one commit or several", () => {
   withGitSandbox((sandbox) => {

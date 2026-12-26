@@ -50,7 +50,7 @@ export const REMEDY = (Object.freeze({
     + "request is closed or merged is the second (`reviewer teardown` ends those by itself when it can see them). A trust prompt on a clone is the "
     + "reviewer's own codex config to edit, not a tick's.",
   [SIGNALS.TOOL_VERSION]: "Each runner named has run an older `agent-org` than the newest release for longer than one release cycle (the tag lag and the update path's interval, plus one more: the tick's for a checkout, `auto-update`'s for an installed tool), so \"the org runs the latest\" "
-    + "is not true of it. READ `node src/lib/tool-version-agreement.ts` (or `host:check`) in the tool checkout for the whole list. A `tool` runner named `installed tool` is `current`, which `auto-update` (`atomaut update`) moves: "
+    + "is not true of it. READ `node src/lib/versions/tool-version-agreement.ts` (or `host:check`) in the tool checkout for the whole list. A `tool` runner named `installed tool` is `current`, which `auto-update` (`atomaut update`) moves: "
     + "read `atomaut doctor` and the auto-update status for why it did not. A `tool` runner named `tool checkout` is the work-tick's `update-tool`, which should have moved the checkout to "
     + "the newest tag: read the tick's first journal line and why it did not. A `worktree` runner resolves a COPY of the dependency through its `node_modules`: until the removal row (#3534) merges it is the pin, "
     + "and after it a copy that is still there is stale (`pnpm install` in that worktree, or remove it). A `ci` runner names the version the last `ci.yml` run on `main` used: its lockfile's, or the tag its resolver step printed.",

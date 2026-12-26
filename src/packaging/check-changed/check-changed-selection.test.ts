@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { closureOf } from "../../lib/import-closure-fixture.ts";
 import rstestConfig from "../../../scripts/rstest/rstest.config.ts";

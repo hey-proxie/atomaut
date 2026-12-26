@@ -11,7 +11,7 @@ import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/tem
 import { REFRESH_MARGIN_SECONDS } from "./app-token.ts";
 import { textFor, HOUR } from "./app-token.test.support.ts";
 import type { GhHostRoot } from "./app-token.types.ts";
-import { oncePerInput } from "../../src/lib/once-per-input.test.support.ts";
+import { oncePerInput } from "../../src/lib/git/once-per-input.test.support.ts";
 
 /**
  * The wrapper is rendered by the plugin, so the table the minter is handed is the one the installed wrapper would carry.

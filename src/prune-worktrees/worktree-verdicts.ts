@@ -1,8 +1,8 @@
 /**
  * What a worktree is measured as, and the verdict on it: its merge state, its working tree and its activity, read into the bucket it lands in, and whether its commits reached main under other hashes.
  */
-import { cleanlinessFrom } from "../lib/worktree-git.ts";
-import type { WorktreeEntry } from "../lib/worktree-git.types.ts";
+import { cleanlinessFrom } from "../lib/git/worktree-git.ts";
+import type { WorktreeEntry } from "../lib/git/worktree-git.types.ts";
 import { recentGitActivity } from "./git-activity.ts";
 import type { WorktreeAssessment, WorktreeGit } from "./index.types.ts";
 import type { AssessmentOptions } from "./worktree-verdicts.types.ts";
@@ -130,7 +130,7 @@ export function assessWorktree(entry: WorktreeEntry, { git, now, ignoreAuthority
 }
 
 /**
- * `cleanliness` (`lib/worktree-git.ts`) asked through the port: whether the tree is clean, and the untracked paths a removal must clear first.
+ * `cleanliness` (`lib/git/worktree-git.ts`) asked through the port: whether the tree is clean, and the untracked paths a removal must clear first.
  *
  * @param git what git says
  * @param tree the worktree whose status is read

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { fixtureGit } from "../lib/git-fixture.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { readRepository } from "./dora.ts";
 import type { UntypedFixture } from "./index.types.ts";
 import type { ReadAncestryInput } from "./dora-ancestry-from-the-clone.e2e.types.ts";

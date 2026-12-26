@@ -2,7 +2,7 @@
  * The registrations whose folder is gone (HEY-364): a tree git still lists and nothing stands at has nothing left on disk, so its registration is taken away, once its detached commit and what its index stages are pinned.
  */
 import { statSync } from "node:fs";
-import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
+import { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
 import { pinDetachedHead, pinStagedIndex } from "./salvage-pins.ts";
 import type { Take, ErrorWithCode, Refusal, PinReading } from "./gone-registrations.types.ts";
 import type { ReportedWorktree, PruneReport, Registration, WorktreeGit } from "./index.types.ts";

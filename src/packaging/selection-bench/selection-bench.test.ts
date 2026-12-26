@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { describeMerges, describeSpread, main, measureMerges, measureModules, measureMustSelect, parseBenchArguments, quantile, spreadOf } from "../../../scripts/selection-bench.ts";
