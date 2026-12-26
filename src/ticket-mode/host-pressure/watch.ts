@@ -6,11 +6,12 @@
  * after {@link QUIET_LOOKS} looks in a row without one, so a dip of one look does not reset the clocks. While it lasts, each look adds up what each process moved on the disk (or used of the CPU) since the hold began.
  *
  * AT 5 MIN THE CAUSE IS NAMED, in a board signal: the run whose processes add up to at least half of all runs' total. When no run has half, the signal says so and nothing is stopped: stopping one of several equal runs would not end
- * the hold. AT 10 MIN THE RUN'S HEAVIEST COMMAND IS STOPPED, and only it: SIGTERM, and SIGKILL after {@link KILL_AFTER_MS} if it lives.
- * A LOOP IS STOPPED WITH WHAT RUNS BELOW IT (HEY-381): when no one process moved the bytes but the successive children of one did, or the board already stopped a command below it in this hold, that parent gets SIGTERM first, so it
- * starts no more, then each process below it, and each that lives gets SIGKILL. `Hold.choose` says which it is. A command is a process that is neither the pane's shell (the scope process whose parent is outside the run's scopes)
+ * the hold. AT 10 MIN THE RUN'S HEAVIEST COMMAND IS STOPPED: SIGTERM, and SIGKILL after {@link KILL_AFTER_MS} if it lives. A command is a process that is neither the pane's shell (the scope process whose parent is outside the run's scopes)
  * nor the agent (its direct child): they are protected by their place in the process tree, not by their name, so the rule holds for any agent. Each process is read again by pid and start time before each signal, so a pid another process
  * has reused is never signalled. The run goes on: its agent's tool call fails, and the worker is told why.
+ *
+ * A LOOP IS STOPPED WITH WHAT RUNS BELOW IT (HEY-381): when no one process moved the bytes but the successive children of one did, or the board already stopped a command below it in this hold, that parent gets SIGTERM first, so it
+ * starts no more, then each process below it. Otherwise the one command is stopped alone. `Hold.choose` says which it is.
  *
  * A STALL THE BOARD CAUSES ITSELF IS NO HOLD (HEY-274): nothing waits for it, and no run's command is stopped for it. `board-load` lists it.
  *
