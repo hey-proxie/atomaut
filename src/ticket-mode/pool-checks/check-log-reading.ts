@@ -6,7 +6,7 @@
 import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
 import { rerunOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
-import { jobFailureOf } from "../check-failures/job-failure.ts";
+import { isPassedLine, jobFailureOf } from "../check-failures/job-failure.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
@@ -67,7 +67,7 @@ async function checkFromLog({ ctx: context, check, detailsUrl, causeOf, unread }
 
 function readableCheck(text: string, causeOf: LogReader, unread: ReadCheck): ReadCheck {
   const failure = jobFailureOf(text);
-  return { ...unread, lines: errorLinesOfLog(text).slice(-QUOTED_LINES).map((line) => line.slice(0, LINE_CHARS)), refusals: refusalLinesOfLog(text), infrastructure: causeOf(text), readable: true, ...(failure === null ? {} : { failure }) };
+  return { ...unread, lines: errorLinesOfLog(text).filter((line) => !isPassedLine(line)).slice(-QUOTED_LINES).map((line) => line.slice(0, LINE_CHARS)), refusals: refusalLinesOfLog(text), infrastructure: causeOf(text), readable: true, ...(failure === null ? {} : { failure }) };
 }
 
 /**

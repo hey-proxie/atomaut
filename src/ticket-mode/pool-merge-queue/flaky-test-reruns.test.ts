@@ -214,5 +214,5 @@ test("HEY-435: a round for a job with no failed test says what the job ended on,
   const passed = await answerQueue(run.ctx, entryWith(first.heads), [{ url: URL, read: removedRead(removal(0)) }]);
   const second = await answerQueue(run.ctx, entryWith(passed.heads), [{ url: URL, read: removedRead(removal(0), removal(1)) }]);
   assert.match(second.feedback ?? "", /^What middleware ended on: Error during global teardown: .* started 66 programs/m);
-  assert.doesNotMatch(second.feedback ?? "", /The failing test in/);
+  assert.doesNotMatch(second.feedback ?? "", /The failing test in|class-match|✓/, "nor is a passed test quoted among the error lines");
 });
