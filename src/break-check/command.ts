@@ -103,6 +103,6 @@ async function heldSlot(): Promise<boolean> {
 /** Say through `dependencies` that every one of `faults` is `not-run`, because the host gave no share or suite slot in time; `memoryBytes` is the limit of one run. */
 function sayBusy(dependencies: BreakCheckDependencies, faults: readonly Fault[], memoryBytes: number): number {
   const tried = faults.map((fault) => ({ fault, outcome: { kind: "not-run", why: "the host was busy" } as const }));
-  dependencies.print(reportOf({ tried, alreadyFailing: [], problems: ["the host was busy: it gave no share and suite slot within 3 minutes"] }, memoryBytes, []));
+  dependencies.print(reportOf({ tried, alreadyFailing: [], problems: [`the host was busy: it gave no share and suite slot within ${WAIT_MS / 60_000} minutes`] }, memoryBytes, []));
   return 0;
 }

@@ -1,6 +1,6 @@
 /**
  * One run of a test command held to its own memory and time (HEY-439, the ticket's decision): a fault can make a loop endless, and the process then fills the host's memory in seconds.
- * On Linux it is a systemd scope of its own, which holds both limits even when break-check is killed. Where no scope can be made, the memory of the process tree and the clock are watched.
+ * On Linux it is a systemd scope of its own, which holds its limits even when break-check is killed; a run with no time limit, the unbroken one, is then held for an hour at most. Where no scope can be made, the memory of the process tree and the clock are watched, and nothing holds a run whose watcher is killed.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
