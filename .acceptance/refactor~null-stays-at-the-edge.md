@@ -1,0 +1,10 @@
+47 of the 159 comments that turned off `unicorn/prefer-default-parameters` are gone, because the `null` they allowed for is dealt with where it is made. Nothing a command does or prints changes. One test title changed with its case: `checklessPrOrders` now gets an empty list, not a null one.
+
+Acceptance:
+```bash
+set -euo pipefail
+[ "$(git grep -E 'eslint-disable.*prefer-default-parameters' | wc -l)" -le 112 ]
+npx tsc --noEmit -p .
+npx eslint plugins/github-issues/issues.ts plugins/github-issues/mapping.ts plugins/telegram/send.ts src/arm-pr/blocker-verdict.ts src/arm-pr/blocker-verdict.types.ts src/claims/claim-provenance.ts src/claims/claim-provenance.types.ts src/close-rows-for-merged-pr/orphan-row-report.ts src/close-rows-for-merged-pr/rate-limit-reading.ts src/close-rows-for-merged-pr/rate-limit-reading.types.ts src/host-units/shipped-unit-texts-and-declarations/unit-program-reading.ts src/install/restart-watch/finding.ts 
+A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/install/service/service-manager-guard.test.ts src/messaging/answers/liaison-orders.test.ts src/messaging/answers/writer-guards.test.ts src/ownership/owned-path-signoff-outside.test.ts src/packaging/claims/claim-provenance.test.ts src/packaging/closes-declaration/closes-mismatch-check.test.ts src/packaging/row-claim-own-pr-health-rule/declared-delivery.test.ts src/packaging/row-claim-refusals/row-claim-chairman-yield.test.ts src/packaging/row-claim-refusals/row-claim-emergency-yield.test.ts src/packaging/row-claim/row-claim-file-overlap-rule.test.ts src/packaging/row-file/lanes.test.ts src/packaging/row-file/release-milestone.test.ts src/packaging/wake-drain/drain-spawn-precheck.e2e.test.ts src/packaging/work-gate-offers/work-gate-shared-file-orders.test.ts src/packaging/work-gate-pull-requests/work-gate-checkless-pr.test.ts src/ticket-mode/board-routes/repository-file-route.test.ts src/ticket-mode/hook/check-gate.test.ts src/ticket-mode/remote-access/pairing.test.ts src/ticket-mode/round-limits/standoff-dispute.test.ts src/trace/trace-github-budget.test.ts 
+```
