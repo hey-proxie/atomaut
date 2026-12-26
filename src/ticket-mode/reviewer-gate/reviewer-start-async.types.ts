@@ -1,3 +1,4 @@
+import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
@@ -127,8 +128,11 @@ export type RecordedLine = { event: string };
 /** The extra settings of a spawn case: the app token it gets, and the order it changes. */
 export type SpawnCaseOptions = { token?: string | null; order?: Record<string, unknown> };
 
-/** The settings of a mint case: the mint script and whether the token cache is a file. */
-export type MintSettings = { script: string; cacheIsFile: boolean };
+/** What a mint answered in process does with the environment it was given, and how it says it ended. */
+export type MintRun = (environment: NodeJS.ProcessEnv) => Said;
+
+/** The settings of a mint case: what the mint does and whether the token cache is a file. */
+export type MintSettings = { mint: MintRun; cacheIsFile: boolean };
 
 /** What a mint answered and the token it left, compared across the two forms. */
 export type MintResult = { answer: string | null; token: string | null };

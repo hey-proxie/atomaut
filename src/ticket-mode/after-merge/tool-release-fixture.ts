@@ -1,53 +1,72 @@
 // @ts-check
-import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import type { Said, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import type { ClaimGit } from "../../row-claim/claim-git-memory.test.support.types.ts";
+import type { ExitError } from "../unrouted-waits/running.types.ts";
 import type { ReleaseHistory, ToolRelease } from "./tool-release-fixture.types.ts";
 
 /** The repository the fixture's tool is installed from. */
 export const TOOL_REPOSITORY = "a11ign/agent-org";
 
-const run = promisify(execFile);
-const git = async (cwd: string, ...commandArguments: string[]): Promise<string> => {
-  const { stdout } = await run("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...commandArguments], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
-  return stdout.trim();
-};
-
 /**
  * A tool install in a temporary directory, with a mirror whose history holds an older repository's `#2526` and the merge `released` under the tag `v0.1.0`, and the merge `unreleased` (numbered #2526) only after it.
+ * The history is the in-memory git's, so whatever reads it runs under `answeringPrograms(git, ...)`.
  */
-export async function toolRelease(): Promise<ToolRelease> {
+export function toolRelease(): ToolRelease {
+  const memory = memoryClaimGit();
   const work = temporaryDirectory("release-work-");
-  const { released, unreleased } = await history(work);
+  memory.clone(work, {});
+  const { released, unreleased } = history(memory, work);
   const tool = temporaryDirectory("release-tool-");
-  await git(tool, "clone", "--quiet", "--bare", work, "repo.git");
-  await git(join(tool, "repo.git"), "config", "remote.origin.url", `https://github.com/${TOOL_REPOSITORY}.git`);
-  return { root: versionFolder(tool), released, unreleased };
+  memory.mirror(work, join(tool, "repo.git"), `https://github.com/${TOOL_REPOSITORY}.git`);
+  return { root: versionFolder(tool), released, unreleased, git: answeredBy(memory) };
 }
 
 /**
  * The history of the fixture's mirror, built in `work`.
- * @param work an empty directory
+ * @param memory the in-memory git that holds it
+ * @param work a clone of `memory`
  */
-async function history(work: string): Promise<ReleaseHistory> {
-  await git(work, "init", "--quiet", "--initial-branch=main");
-  await commit(work, "Merge pull request #2526 from a11ign/old");
-  const released = await commit(work, "Merge pull request #2323 from a11ign/admin/a11-605");
-  await git(work, "tag", "v0.1.0");
-  return { released, unreleased: await commit(work, "Merge pull request #2526 from a11ign/fix/later") };
+function history(memory: ClaimGit, work: string): ReleaseHistory {
+  commit(memory, work, "Merge pull request #2526 from a11ign/old");
+  const released = commit(memory, work, "Merge pull request #2323 from a11ign/admin/a11-605");
+  memory.git(work, "tag", "v0.1.0");
+  return { released, unreleased: commit(memory, work, "Merge pull request #2526 from a11ign/fix/later") };
 }
 
 /**
  * An empty commit of `work`, by its SHA.
+ * @param memory the in-memory git that holds it
  * @param work the repository
  * @param message the commit's message
  */
-async function commit(work: string, message: string): Promise<string> {
-  await git(work, "commit", "--quiet", "--allow-empty", "-m", message);
-  return git(work, "rev-parse", "HEAD");
+function commit(memory: ClaimGit, work: string, message: string): string {
+  memory.git(work, "commit", "--quiet", "--allow-empty", "-m", message);
+  return memory.git(work, "rev-parse", "HEAD").trim();
+}
+
+/**
+ * `git`'s answers, from `memory`.
+ * @param memory the in-memory git asked
+ */
+const answeredBy = (memory: ClaimGit): StandIn => ({ file, args: commandArguments, cwd }) => (file === "git" ? answer(memory, cwd, commandArguments) : undefined);
+
+function answer(memory: ClaimGit, cwd: string, commandArguments: string[]): Said {
+  try {
+    return { stdout: memory.git(cwd, ...commandArguments) };
+  } catch (error) {
+    return exitOf(error);
+  }
+}
+
+/** An `error` with no exit status is the in-memory git refusing a command it does not know, and is not an answer. */
+function exitOf(error: unknown): Said {
+  const { status } = error as ExitError;
+  if (status === undefined) throw error;
+  return { status };
 }
 
 /**
