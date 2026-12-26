@@ -46,7 +46,11 @@ function turnsUnder(root: string, turnsOfText: TurnsOfText): Turn[] {
   return transcriptFiles(root).flatMap((file) => turnsIn(file, turnsOfText));
 }
 
-/** The turns of the transcript `file`, or none when it cannot be read. */
+/**
+ * The turns of the transcript `file`, or none when it cannot be read.
+ * @param file the transcript
+ * @param turnsOfText reads the turns of a transcript's text
+ */
 function turnsIn(file: string, turnsOfText: TurnsOfText): Turn[] {
   try {
     return turnsOfText(readFileSync(file, "utf8"));

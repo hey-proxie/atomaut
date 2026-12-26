@@ -208,7 +208,11 @@ function acceptanceFactsOf(run: RunCommand, pull: PullFacts, body: string): Acce
   return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
 }
 
-/** The files the pull request adds, or `undefined` when its diff cannot be read: the body's own block is then resolved, as `resolveAcceptanceSource` does for an absent list. */
+/**
+ * The files the pull request adds, or `undefined` when its diff cannot be read: the body's own block is then resolved, as `resolveAcceptanceSource` does for an absent list.
+ * @param run runs the command that asks the code host
+ * @param pull the pull request
+ */
 function addedFilesOf(run: RunCommand, pull: PullFacts): string[] | undefined {
   try {
     return addedFilesTextOf(pull.repo, pull.number, run)

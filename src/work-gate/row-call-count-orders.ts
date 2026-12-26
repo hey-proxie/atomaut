@@ -276,7 +276,12 @@ export function liveClaudeTurns(options: LiveTurnsOptions = {}) {
   return turns;
 }
 
-/** The turns of a transcript written within `horizonMs` of `now`. One that cannot be read gives none, so the row's count is low and never guessed. */
+/**
+ * The turns of a transcript written within `horizonMs` of `now`. One that cannot be read gives none, so the row's count is low and never guessed.
+ * @param file the transcript
+ * @param now the time of this reading, in milliseconds
+ * @param horizonMs how long ago the file may have been written and still be read
+ */
 function turnsOfLiveFile(file: string, now: number, horizonMs: number): ReturnType<typeof claudeTurns> {
   try {
     if (statSync(file).mtimeMs < now - horizonMs) return [];
