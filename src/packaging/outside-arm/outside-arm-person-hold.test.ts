@@ -108,7 +108,7 @@ test("HEY-305: a convinced draft with a `hold:` label gets no ready-flip and no 
 
 function assertHeldByLabel({ found, heads, verifyStamp }: VerdictCase): void {
   const held = world([]);
-  const order = settledVerdictOrder({ number: 2603, isDraft: true, labels: [{ name: "hold:board" }], verifyStamp }, found, heads);
+  const order = settledVerdictOrder({ number: 2603, isDraft: true, labels: [{ name: "hold:board" }], verifyStamp }, found, heads, null);
   const lines: string[] = [];
   assert.deepEqual(performActions([order], undefined, (line) => { lines.push(line); }).delivered, []);
   assert.deepEqual(held.writes(), []);

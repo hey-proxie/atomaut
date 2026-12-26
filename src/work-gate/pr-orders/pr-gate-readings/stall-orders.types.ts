@@ -5,7 +5,7 @@ import type { PrOwner } from "./pr-owner-ladder.types.ts";
 export type StallOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; };
 
 /** The seams of `stalledPrOrders`: the required checks, the reasons to keep and the clock. */
-export type StalledPrOptions = { required?: string[] | null; reasons?: readonly string[] | null; nowMs?: number; };
+export type StalledPrOptions = { required: string[] | null; reasons?: readonly string[]; nowMs?: number; };
 
 /** The words of a conflict order: the owner's standing and ownership sentence. */
 export type ConflictWords = { session: string; standing: string; ownership: string; };
@@ -17,4 +17,4 @@ export type ConflictPromptInput = { pr: any; head8: string; standing: string; ow
 export type StallSentenceInput = { reason: string; cause: string; owner: PrOwner; hung: HungCheck | null; };
 
 /** The ejection record of a pull request the queue ejected: when, which run, and the tests it failed. */
-export type EjectionRecord = { removedAt?: string | null; runId?: number | null; failingTests?: string[] | null; };
+export type EjectionRecord = { removedAt: string | null; runId: number | null; failingTests: string[] | null; };

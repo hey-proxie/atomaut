@@ -70,7 +70,7 @@ export function reviewOnlyRefs(prs: any[], declared: DeclaredIdentities): Set<st
  * @param options.now the clock, omitted is `Date.now()`; or `{ nowMs, recheck, rowReviewSkill, sameHeadRefail }`, which is how the flags' readings reach the orders without a 5th
  *   positional parameter (`max-params`). `recheck` omitted is OFF, so a caller that passes a bare clock, as every caller did before, gets the ordering it always got.
  */
-export function perPullRequestOrders(prs: any[], required: string[] | null, { baseTip, now = Date.now() }: PerPullRequestSeams = {}) {
+export function perPullRequestOrders(prs: any[], required: string[] | null, { baseTip = null, now = Date.now() }: PerPullRequestSeams = {}) {
   const { nowMs = Date.now(), recheck = false, rowReviewSkill = false, sameHeadRefail = false, identities } = typeof now === "number" ? { nowMs: now } : now;
   let declared = identities;
   const asked = prs.map((pr) => {
@@ -113,7 +113,7 @@ export function perPullRequestOrders(prs: any[], required: string[] | null, { ba
  * @param options.trust whether the pull request is inside the org or outside it
  */
 function draftOrder(pr: any, options: DraftOrderOptions) {
-  const { required = null, baseTip = null, flags = {}, trust = INSIDE } = options;
+  const { required, baseTip, flags = {}, trust = INSIDE } = options;
   const red = failingChecksOrder(pr, { required, baseTip, sameHeadRefail: flags.sameHeadRefail });
   if (red) return red;
   const waits = waitAndHeadOf(pr, required);
