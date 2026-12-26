@@ -21,6 +21,7 @@ import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/
 import { publishCaches, seedCaches } from "./warm-caches.ts";
 import { describeReuse, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
+import { workerArguments } from "./test-workers.ts";
 export type { RunActs } from "./check-changed.types.ts";
 
 const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
@@ -301,7 +302,9 @@ function runTests(root: string, plan: CheckPlan, out: number): number {
 
 /** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, its output going to the file `out`, and answer its exit status, or null when it was killed. */
 function spawnRstest({ root, files, env, out }: RstestSpawn): number | null {
-  return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
+  const workers = workerArguments();
+  if (workers.length > 0) writeSync(out, `rstest ${workers[0]}: what the memory this command may use holds (HEY-416)\n`);
+  return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...workers, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
 }
 
 /**

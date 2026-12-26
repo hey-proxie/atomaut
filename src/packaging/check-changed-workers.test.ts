@@ -1,0 +1,27 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- pure functions over texts given to them
+/** `check:changed` STARTS NO MORE TEST WORKERS THAN ITS COMMAND'S MEMORY HOLDS (HEY-416): the toolchain's 8 passed a worker command's 4 GiB on their own. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { memoryLimit, workerArguments } from "../../scripts/test-workers.ts";
+
+const GIB = 1024 ** 3;
+
+test("a command under a memory limit starts as many workers as fit in it, and never more than the toolchain would", () => {
+  assert.deepEqual(workerArguments(4 * GIB, 16), ["--pool.maxWorkers=2"]);
+  assert.deepEqual(workerArguments(6_115_295_232, 16), ["--pool.maxWorkers=4"]);
+  assert.deepEqual(workerArguments(1 * GIB, 16), ["--pool.maxWorkers=1"]);
+  assert.deepEqual(workerArguments(32 * GIB, 16), []);
+  assert.deepEqual(workerArguments(4 * GIB, 4), []);
+  assert.deepEqual(workerArguments(null, 16), []);
+});
+
+test("the limit is the smallest memory.max of the command's control group and the groups above it", () => {
+  const files: Record<string, string> = { "/proc/self/cgroup": "0::/a/b/c\n", "/cg/a/memory.max": "max\n", "/cg/a/b/memory.max": "4294967296\n", "/cg/a/b/c/memory.max": "8589934592\n" };
+  assert.equal(memoryLimit((path) => files[path] ?? null, "/cg"), 4 * GIB);
+});
+
+test("no limit is named by any group, or there is no control group: there is no limit", () => {
+  assert.equal(memoryLimit((path) => (path === "/proc/self/cgroup" ? "0::/a\n" : "max\n"), "/cg"), null);
+  assert.equal(memoryLimit(() => null, "/cg"), null);
+});
