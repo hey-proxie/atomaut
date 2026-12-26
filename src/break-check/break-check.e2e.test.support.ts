@@ -74,12 +74,6 @@ const processesInCopies = (): string[] => readdirSync("/proc").filter((name) => 
   }
 });
 
-/** A printer, and the lines it was given. */
-export function listening() {
-  const lines: string[] = [];
-  return { lines, print: (text: string): void => void lines.push(text) };
-}
-
 /** Run break-check in `root` with `canScope` and check the answer for both endless faults and that nothing of them is left. */
 export async function assertBothStopped(root: string, canScope: CanScope): Promise<string> {
   const { lines, print } = listening();
@@ -100,4 +94,10 @@ function assertNothingLeft(root: string, before: string): void {
   assert.equal(readFileSync(join(root, "src/loops.ts"), "utf8"), ENDLESS["src/loops.ts"]);
   assert.deepEqual(copiesLeft(), []);
   if (process.platform === "linux") assert.deepEqual(processesInCopies(), [], "no process of either fault is left");
+}
+
+/** A printer, and the lines it was given. */
+export function listening() {
+  const lines: string[] = [];
+  return { lines, print: (text: string): void => void lines.push(text) };
 }
