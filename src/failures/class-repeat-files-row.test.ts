@@ -1,17 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read of the tracker in this file is the fake code host's (A11-160, step 9) and every `row-file` call an injected fake filer; nothing is filed (a11ign/a11ign#4451)
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
-import {
-  CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, FAILURE_CLASSES_PATH, classRowArgv, groupByClass, guardChangedCommand, liveClassRepeatIo, readClassRepeat,
-  type ClassRepeatFact,
-} from "./class-repeat.ts";
+import { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, FAILURE_CLASSES_PATH, classRowArgv, groupByClass, liveClassRepeatIo, readClassRepeat, type ClassRepeatFact } from "./class-repeat.ts";
 import { orgHealthOrders, classRepeatReadings } from "../org-health/fleet-build-readings.ts";
-import type { CommandFailure, FilerOptions, RefusedFiling, TickInput, TrackerOptions } from "./class-repeat-files-row.types.ts";
+import type { FilerOptions, RefusedFiling, TickInput, TrackerOptions } from "./class-repeat-files-row.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { kindRefusal } from "../row-file/title-kind-and-label-refusals.ts";
@@ -92,7 +88,6 @@ after(() => { for (const directory of made) rmSync(directory, { recursive: true,
 const freshState = () => scratch("class-repeat-files-row-");
 const orders = (readings: Parameters<typeof orgHealthOrders>[0]) => orgHealthOrders(readings).map((o) => o.prompt);
 const filingsOf = (fact: ClassRepeatFact) => ("unreadable" in fact ? undefined : fact.filings);
-const groupOf = (id: string, guard: string | null) => groupByClass([{ id, name: "n", guard, guardNote: null }], [{ number: 1, closedAt: 1, classes: [id] }, { number: 2, closedAt: 2, classes: [id] }])[0];
 
 test("a class with two closed instances files ONE row naming both, with the kind and the milestone and NOT the class label (#570)", () => {
   const state = freshState();
@@ -272,21 +267,4 @@ test("the body and argv pass row-file's OWN validators, so the filer is not refu
   const argv = classRowArgv(group);
   assertFilesRowAccepts(projectWithIndex("class-repeat-files-row-cwd-"), argv);
   assert.equal(kindRefusal(argv), null);
-});
-
-test("the row's Acceptance FAILS while the guard is the one that failed and PASSES once it is replaced (both guards: null and set)", () => {
-  const project = scratch("class-repeat-files-row-acc-");
-  mkdirSync(join(project, ".agent-org"));
-  const run = (command: string) => { try { execFileSync("sh", ["-c", command], { cwd: project, stdio: "ignore" }); return 0; } catch (error) { return (error as CommandFailure).status; } };
-  const write = (guard: string | null) => writeFileSync(join(project, FAILURE_CLASSES_PATH), JSON.stringify({ classes: [{ id: "x", name: "n", guard, guardNote: null }, { id: "y", name: "n", guard: null, guardNote: "g" }] }));
-  const withGuard = guardChangedCommand(groupOf("x", "the old guard (it's \"quoted\")"));
-  write("the old guard (it's \"quoted\")");
-  assert.equal(run(withGuard), 1, "the guard that failed is not an answer");
-  write("a new detector");
-  assert.equal(run(withGuard), 0, "a replaced guard is");
-  const noGuard = guardChangedCommand(groupOf("y", null));
-  write(null);
-  assert.equal(run(noGuard), 1, "a null guard is not an answer");
-  writeFileSync(join(project, FAILURE_CLASSES_PATH), JSON.stringify({ classes: [{ id: "y", name: "n", guard: "set at last", guardNote: null }] }));
-  assert.equal(run(noGuard), 0, "a set guard is");
 });

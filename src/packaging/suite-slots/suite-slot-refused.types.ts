@@ -7,8 +7,5 @@ export type Ending = () => void;
 /** The refusal a child process reported. */
 export type RefusalReport = { refusal: string };
 
-/** What a child process reported after a refusal: the refusal, the slot variable and how many locks it found held. */
-export type RefusalCheck = { refusal: string; variable: string | null; locked: number };
-
-/** What a child process reported after two loads: the first and second outcome, the slot variable and its niceness. */
-export type TwoLoads = { first: string; second: string | null; variable: string; nice: number };
+/** What one child process reported of two loads: the first outcome and what it left behind, the second outcome, the slot variable and its niceness. */
+export type TwoLoads = { first: string; refused: { variable: string | null; locked: number; runs: number }; second: string | null; variable: string; nice: number };

@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is the in-memory fake, the queue is in memory and the state directory is temporary
+// no-token: none -- the tracker is the in-memory fake, the queue is in memory, the state directory is temporary and `git` is a stand-in in this process
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { loadMissing, missingTicketsPath, saveMissing } from "../missing-tickets/record.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -16,6 +16,8 @@ import { loadWatches, reliabilityWatchesPath } from "./store.ts";
 import { HAND_FIX_AFTER_MS, syncReliabilityWatches } from "./sweep.ts";
 import type { ServedHolder, ToolFolder, WithDependencies, WithHook, WithRestoreState, WithSource, WithStateTypes, WithStore, WorldOptions } from "./sweep.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "../after-merge/tool-release-fixture.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
 const DESCRIPTION = "## Done-when\n\n### After merge (who runs it)\n\n* Figure: synchronous holds under 10 an hour, for 7d\n";
 const LABELLED = { description: DESCRIPTION, labels: [{ name: "board-reliability", group: null }] };
@@ -297,14 +299,32 @@ test("the figure of the week before the fix is installed is no breach", async ()
   assert.deepEqual([harness.watch().state, harness.watch().began, harness.tracker.ticketOf("A11-900")?.status], ["watching", undefined, "Done"], "its pull request is in a repository whose release has had no time to install");
 });
 
+/** The SHA of the fixture's `n`th commit. */
+const shaOf = (n: number): string => String(n).repeat(40);
+
+/**
+ * `git` over a tool mirror whose tag `v0.1.0` holds the second commit the fixture makes and not the third: what `rev-parse HEAD` says after each commit, and whether the tag holds a commit.
+ */
+function mirrorGit(): StandIn {
+  let commits = 0;
+  return ({ file, args }) => {
+    if (file !== "git") return undefined;
+    if (args.includes("rev-parse")) return { stdout: `${shaOf(commits += 1)}\n` };
+    if (!args.includes("merge-base")) return {};
+    return { status: args.at(-2) === shaOf(2) && args.at(-1) === "refs/tags/v0.1.0" ? 0 : 1 };
+  };
+}
+
 test("HEY-355: a fix whose acceptance file does not name its ticket is installed when the running version holds its merge commit", async () => {
-  const harness = world();
-  const { root, released } = await toolRelease();
-  (harness.ctx as WithHook).hook = { bin: join(root, "src", "bin.ts") };
-  harness.store.set({ ...harness.queue(), runLog: { "A11-900": [{ kind: "merged", url: `https://github.com/${TOOL_REPOSITORY}/pull/2323`, commit: released, at: 1 }] } });
-  harness.tracker.completeAs("A11-900", "person");
-  await harness.sweep();
-  assert.deepEqual([harness.watch().state, harness.watch().began], ["watching", harness.now()]);
+  await answeringPrograms(mirrorGit(), async () => {
+    const harness = world();
+    const { root, released } = await toolRelease();
+    (harness.ctx as WithHook).hook = { bin: join(root, "src", "bin.ts") };
+    harness.store.set({ ...harness.queue(), runLog: { "A11-900": [{ kind: "merged", url: `https://github.com/${TOOL_REPOSITORY}/pull/2323`, commit: released, at: 1 }] } });
+    harness.tracker.completeAs("A11-900", "person");
+    await harness.sweep();
+    assert.deepEqual([harness.watch().state, harness.watch().began], ["watching", harness.now()]);
+  });
 });
 
 test("a ticket the person reopened is not reopened by the board, and is watched again at its next close", async () => {
