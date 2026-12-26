@@ -332,7 +332,7 @@ function writeSecret(path: string, text: string) {
  * `argv` holds the role. It takes the same environment `environment` as a mint and needs no cache directory, since it mints no token. Run as a program so the key is read here (through `dependencies`) and never in doctor's process.
  */
 export async function permissionsMain(argv: string[], environment: Record<string, string | undefined>, dependencies: AppTokenDependencies): Promise<number> {
-  return queryMain({ mode: "permissions", role: argv[0], env: environment }, (app) => readGrant(app, dependencies));
+  return queryMain({ mode: "permissions", role: argv[0], env: environment, needs: null }, (app) => readGrant(app, dependencies));
 }
 
 /**
@@ -354,7 +354,7 @@ async function installedMain(argv: string[], environment: Record<string, string 
 }
 
 /** Prints what `ask` answers of the App `environment` names, as JSON, and answers 0; 2 for a question asked wrong (`mode`, `role`, `needs`), and 1, saying why on stderr, for one GitHub or the key refused. */
-async function queryMain({ mode, role, env: environment, needs = null }: MinterQuery, ask: AppAsk): Promise<number> {
+async function queryMain({ mode, role, env: environment, needs }: MinterQuery, ask: AppAsk): Promise<number> {
   if (needs !== null || !(GITHUB_ROLES as readonly string[]).includes(role)) {
     console.error(`app token: usage: app-token.ts ${mode} <${GITHUB_ROLES.join("|")}>${needs === null ? "" : ` ${needs}`}`);
     return 2;

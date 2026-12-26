@@ -9,7 +9,7 @@ export type IssueJson = Readonly<{
   id: number; number: number; title: string; body: string | null; updated_at: string; created_at?: string; html_url: string; repository_url: string;
   state: string; state_reason: string | null; labels: readonly (string | { name: string })[];
   assignee: { id: number; login: string } | null; milestone: { number: number; title: string; description: string | null } | null;
-  parent_issue_url?: string | null; sub_issues_summary?: { total: number; completed: number }; pull_request?: unknown;
+  parent_issue_url: string | null; sub_issues_summary?: { total: number; completed: number }; pull_request?: unknown;
 }>;
 
 /** The repository the plugin's issues are in, the prefix of their keys, and the client that reaches it. */

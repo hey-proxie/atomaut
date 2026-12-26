@@ -1,6 +1,6 @@
 import type { BranchCiRun } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
-import type { BranchCiReads, JobSource, PageItems, PageItemsOf, PageRequest, RunWithoutJobs } from "./ci-spend.types.ts";
+import type { BranchCiReads, JobSource, PageItems, PageItemsOf, PageRequest, PageStep, RunWithoutJobs, TimeRead } from "./ci-spend.types.ts";
 
 /** The runs or jobs GitHub is asked for in one page: its largest. */
 const PAGE_SIZE = 100;
@@ -12,10 +12,10 @@ export const MAX_PAGES = 5;
 const NOT_STARTED: ReadonlySet<string> = new Set(["queued", "requested", "waiting", "pending"]);
 
 /**
- * A job's time as the board reads it: null for one not yet set, undefined for one that is no time.
+ * A job's time as the board reads it: `{ at: null }` for one not yet set, null for one that is no time.
  * @param value the time as the job's answer gives it
  */
-const timeOrNull = (value: unknown): string | null | undefined => (value === null || value === undefined ? null : (isTime(value) ? value : undefined));
+const timeOrNull = (value: unknown): TimeRead => (value === null || value === undefined ? { at: null } : (isTime(value) ? { at: value } : null));
 
 /** Whether `labels` is a list of runner labels. */
 const areLabels = (labels: unknown): labels is string[] => Array.isArray(labels) && labels.every((label) => typeof label === "string");
@@ -90,8 +90,8 @@ function runOf(run: any): RunWithoutJobs | null {
 async function readPages(gh: AsyncGh, path: string, itemsOf: PageItemsOf): Promise<any[] | null> {
   const found: any[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const outcome = await takeNextPage({ gh, path, page }, found, itemsOf);
-    if (outcome !== undefined) return outcome;
+    const step = await takeNextPage({ gh, path, page }, found, itemsOf);
+    if (step.kind !== "more") return step.kind === "whole" ? step.found : null;
   }
   return null;
 }
@@ -102,20 +102,20 @@ async function readPages(gh: AsyncGh, path: string, itemsOf: PageItemsOf): Promi
  * @param found the items read so far
  * @param itemsOf picks a page's items and its total from the parsed answer
  */
-async function takeNextPage(request: PageRequest, found: any[], itemsOf: PageItemsOf): Promise<any[] | null | undefined> {
+async function takeNextPage(request: PageRequest, found: any[], itemsOf: PageItemsOf): Promise<PageStep> {
   const { gh, path, page } = request;
   const pagePath = `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE_SIZE}&page=${page}`;
   const answer = JSON.parse(await gh(["api", pagePath]));
   return takePage(found, itemsOf(answer));
 }
 
-/** Adds the `items` of a page, of which the host says `total` exist, to `found`, and answers `found` when the list is complete, null when it cannot be completed, and undefined when more pages are to be read. An empty page while the host says more exist is a list that cannot be completed. */
-function takePage(found: any[], { items, total }: PageItems): any[] | null | undefined {
-  if (!Array.isArray(items) || !Number.isSafeInteger(total)) return null;
+/** Adds the `items` of a page, of which the host says `total` exist, to `found`, and answers whole with `found` when the list is complete, stuck when it cannot be completed, and more when more pages are to be read. An empty page while the host says more exist is a list that cannot be completed. */
+function takePage(found: any[], { items, total }: PageItems): PageStep {
+  if (!Array.isArray(items) || !Number.isSafeInteger(total)) return { kind: "stuck" };
   found.push(...items);
-  if (found.length >= (total as number)) return found;
-  if (items.length === 0) return null;
-  return undefined;
+  if (found.length >= (total as number)) return { kind: "whole", found };
+  if (items.length === 0) return { kind: "stuck" };
+  return { kind: "more" };
 }
 
 /**
@@ -137,5 +137,5 @@ async function jobsOfRun(repository: string, id: number, gh: AsyncGh): Promise<B
 function jobOf(job: any): BranchCiRun["jobs"][number] | null {
   const startedAt = timeOrNull(job?.started_at);
   const completedAt = timeOrNull(job?.completed_at);
-  return startedAt !== undefined && completedAt !== undefined && areLabels(job?.labels) ? { labels: job.labels, startedAt, completedAt } : null;
+  return startedAt !== null && completedAt !== null && areLabels(job?.labels) ? { labels: job.labels, startedAt: startedAt.at, completedAt: completedAt.at } : null;
 }

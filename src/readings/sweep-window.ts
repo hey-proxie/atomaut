@@ -169,7 +169,7 @@ function recordOpenings(opened: Map<number, number>, pulls: PullRequestDate[], o
 function recordOpening(opened: Map<number, number>, pr: PullRequestDate, { codeRepository, trackerRepo }: PullOpeningsOf): void {
   const at = Date.parse(String(pr.created_at ?? ""));
   if (Number.isNaN(at)) return;
-  const rows = declaredClosedRows(pr.body, { prRepo: codeRepository, trackerRepo });
+  const rows = declaredClosedRows(pr.body ?? undefined, { prRepo: codeRepository, trackerRepo });
   for (const row of rows) opened.set(row, Math.min(at, opened.get(row) ?? at));
 }
 

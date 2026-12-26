@@ -37,7 +37,7 @@ export type RowStateAndNewestComment = { state: string; lastComment: RowNewestCo
 export type RepositoryPageArguments = { repo: string; page: number; pageSize: number; run: RowsRun };
 
 /** An item a wait names, as `gh api repos/<r>/issues/<n>` states it for the fields a wait reads (`merged_at` is on a pull request's issue record only). */
-export type WaitRefRead = { state?: string; closed_at?: string | null; updated_at?: string | null; merged_at?: string | null; labels?: string[] };
+export type WaitRefRead = { state?: string; closed_at: string | null; updated_at: string | null; merged_at: string | null; labels?: string[] };
 
 /** A row as the promotion reads it: its labels, state, body and blocked-by edges. */
 export type RowForPromotion = { labels: string[]; state: string; body: string; blockedBy: { nodes?: { number?: number; state?: string }[] } };

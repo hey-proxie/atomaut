@@ -21,14 +21,14 @@ const HEAD = "h1";
  * @param options the settings of the fake gate
  * @param options.refusal the reason the gate does not load, or null when it loads
  */
-function helpersOver({ refusal = null }: GateRefusalOption = {}): HelpersOver {
+function helpersOver({ refusal }: GateRefusalOption = {}): HelpersOver {
   const listed = new Map<string, string>();
   const host = createFakeCodeHost();
   host.seedPull(REPO, 7, { head: HEAD, settled: true, trust: "inside" });
   const run = herdr(listed);
   const real = reviewingHelpers({ session: "tickets", run, runAsync: async (arguments_) => run(arguments_), codeHost: () => host, clones: {}, instance: "work", heads: new Map<string, string>() });
   const loaded = { current: false };
-  return { listed, reviewing: { loadGate: async () => { loaded.current = true; }, gateRefusal: () => { if (!loaded.current) throw new Error("the gate is not loaded"); return refusal; }, gate: () => fakeGate(listed),
+  return { listed, reviewing: { loadGate: async () => { loaded.current = true; }, gateRefusal: () => { if (!loaded.current) throw new Error("the gate is not loaded"); return refusal ?? null; }, gate: () => fakeGate(listed),
     board: () => real.board(), codex: { ...real.codex, read: async () => ({ kind: "missing" as const }) } } };
 }
 

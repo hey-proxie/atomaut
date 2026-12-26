@@ -6,4 +6,4 @@ import type { Fetch } from "./index.types.ts";
 export type RowCallsOptions = Readonly<{ key: string; request: Fetch; cutMs?: number }>;
 
 /** The settings of a Linear source: the key, the transport, the board's outside client and the rest the source reads and writes with. */
-export type LinearSourceOptions = { key: string; fetch?: Fetch; outside?: ServiceCall; pick?: PickScope; stateDir?: string; log?: (line: string) => void; now?: () => number; ticketLabel?: string | null };
+export type LinearSourceOptions = { key: string; fetch?: Fetch; outside?: ServiceCall; pick?: PickScope; stateDir?: string; log?: (line: string) => void; now?: () => number; ticketLabel?: string };

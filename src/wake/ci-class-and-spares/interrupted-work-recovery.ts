@@ -127,8 +127,8 @@ export function recoverableWork<D extends SessionAt>({ now, restartAt, actedRest
 function pausesOf({ agents, now, resentAt, lastActive, paneText }: PausesInput): Pauses {
   const wakeable = wakeableSessions({ agents, now, resentAt, lastActive });
   const texts = new Map(wakeable.map((a) => ([a.label, paneText(a.label)] as [string, string | null])));
-  const interrupted = wakeable.filter((a) => isPaneInterrupted(texts.get(a.label))).map((a) => a.label);
-  const thrashed = wakeable.filter((a) => isPaneThrashed(texts.get(a.label))).map((a) => a.label);
+  const interrupted = wakeable.filter((a) => isPaneInterrupted(texts.get(a.label) ?? null)).map((a) => a.label);
+  const thrashed = wakeable.filter((a) => isPaneThrashed(texts.get(a.label) ?? null)).map((a) => a.label);
   return { interrupted, thrashed };
 }
 

@@ -3,8 +3,8 @@ import type { claimsFromEvents } from "../claims/claim-provenance.ts";
 /** A row with a number, which the flow readings merge by. */
 export type NumberedRow = { number: number };
 
-/** The close state of an issue: its state, and when it closed if it did. */
-export type IssueCloseState = { state: string; closedAt?: string | null; };
+/** The close state of an issue: its state, and when it closed (an open issue has no close time). */
+export type IssueCloseState = { state: string; closedAt?: string; };
 
 /** An issue row as the flow readings count it: when it was filed, and its close state. */
 export type FlowIssueRow = IssueCloseState & { createdAt?: string; };

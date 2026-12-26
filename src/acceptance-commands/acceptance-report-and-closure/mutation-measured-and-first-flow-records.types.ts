@@ -5,7 +5,7 @@ export type DiffReading = { ok: true, files: string[], added?: string[] } | { ok
 export type RecordVerdict = { ok: boolean; line: string; };
 
 /** The pull request's body and its diff reading, which a record check reads. */
-export type RecordInput = { body: string | null | undefined; diff: DiffReading; };
+export type RecordInput = { body: string | null; diff: DiffReading; };
 
 /** The scan of a body's `## Measured` sections: whether it is inside a fence, and the section being read, if any. */
 export type MeasuredScan = { inFence: boolean; current: string[] | null; };

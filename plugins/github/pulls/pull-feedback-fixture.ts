@@ -188,7 +188,7 @@ export const verdictFeedback = (reviews: unknown[]) => feedbackWith({ head: "h2"
  * The reviewed decision a pull request answers, through the feedback.
  * @param reviewDecision the review decision the query answers
  */
-export const reviewDecisionOf = async (reviewDecision: string | null | undefined) => {
+export const reviewDecisionOf = async (reviewDecision: string | null) => {
   const feedback = await feedbackWith({ reviewDecision });
   return feedback?.reviewDecision;
 };
@@ -258,9 +258,9 @@ export const bodyOf = async (body: string | undefined) => {
 
 /**
  * The feedback of a pull request whose last edit is `lastEditedAt`.
- * @param lastEditedAt the time the body was last edited, or null for never, or undefined when the answer does not carry it
+ * @param lastEditedAt the time the body was last edited, or null for never
  */
-export const lastEditedFeedback = (lastEditedAt: string | null | undefined) => feedbackOfPull({ ...pullWith(), lastEditedAt });
+export const lastEditedFeedback = (lastEditedAt: string | null) => feedbackOfPull({ ...pullWith(), lastEditedAt });
 
 /**
  * The feedback of a pull request as the snapshots hold it, from a fork or not.

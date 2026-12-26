@@ -3,7 +3,7 @@ import type { BuildRowRead, DeclaredRow } from "../../../../src/plugins/contract
 
 /** A row a pull request's closing references name, as the read answers it: its number, state, labels, title and the last reopening. */
 export type ReferencedRow = { number: number; state: string; labels?: { nodes?: { name: string }[] }; timelineItems?: { nodes?: { createdAt: string }[] }; repository?: { nameWithOwner: string };
-  title?: string; body?: string | null; milestone?: { title: string } | null; parent?: { number: number } | null };
+  title?: string; body: string | null; milestone: { title: string } | null; parent: { number: number } | null };
 
 /** A repository's owner and name, split from its `owner/name`. */
 export type RepositoryName = { owner: string; name: string };

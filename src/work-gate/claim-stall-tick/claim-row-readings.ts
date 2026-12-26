@@ -77,7 +77,7 @@ function sessionOfHeldRow(row: any, scan: HeldRowsScan): string | null {
 }
 function claimFactsOfHeldRow(row: any, session: string, scan: HeldRowsScan) {
   return claimFactsFrom({ row: row.number, title: row.title, session, waiting: declaredWait({ row, holder: session, waitFacts: scan.waitFacts, watching: scan.watching }),
-    waitKind: declaredWaitOf({ row, holder: session, waitFacts: scan.waitFacts, watching: scan.watching })?.kind ?? null, blockedBy: openBlockers(row),
+    waitKind: declaredWaitOf({ row, holder: session, waitFacts: scan.waitFacts, watching: scan.watching })?.kind, blockedBy: openBlockers(row),
     comments: scan.byRow.get(Number(row.number)) ?? [], openPrs: withChecksPending(scan.openPrs), mergedPrs: scan.mergedPrs,
     trackerRepo: scan.trackerRepo, sessionRows: scan.heldBy.get(session), now: scan.now,
     ...(scan.elsewhere === undefined ? {} : { elsewhere: { ...scan.elsewhere, open: scan.elsewhere.open === null ? null : withChecksPending(scan.elsewhere.open) } }), repo: scan.repo }, scan.io);

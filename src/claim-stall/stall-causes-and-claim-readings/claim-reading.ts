@@ -262,7 +262,7 @@ export const WAIT_RELEASE_KINDS: readonly string[] = Object.freeze(["not-before"
  */
 function waitReading(facts: ClaimFacts, waiting: string): Reading {
   const kept: Reading = { kind: "waiting", waiting };
-  if (facts.waitKind === undefined || facts.waitKind === null || !WAIT_RELEASE_KINDS.includes(facts.waitKind)) return kept;
+  if (facts.waitKind === undefined || !WAIT_RELEASE_KINDS.includes(facts.waitKind)) return kept;
   if (facts.work().state !== "none") return kept;
   return { kind: "release", why: "wait", lastMoveAt: null, idleMs: null, nudgedAt: null, waiting };
 }

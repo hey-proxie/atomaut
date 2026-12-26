@@ -2,7 +2,7 @@
 export type Claims = { comments: { nodes: { body: string; createdAt: string }[] } };
 
 /** What tells whether a ticket must be taken out of the archive before a comment is posted on it. */
-export type Archivable = { id: string; archivedAt?: string | null; trashed?: boolean | null; state?: { type: string } };
+export type Archivable = { id: string; archivedAt: string | null; trashed: boolean | null; state?: { type: string } };
 
 /** A page of a ticket's comments, each with its body, time and whoever wrote it, and where the next page starts. */
 export type CommentPage = { nodes: { body: string; createdAt: string; user: { name: string } | null; externalUser: { name: string } | null; botActor: { name: string | null } | null }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };

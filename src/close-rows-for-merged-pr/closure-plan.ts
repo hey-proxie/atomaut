@@ -46,7 +46,7 @@ function planFromBody({ prMergedAt, declared, lookupRow }: BodyPlanInput): BodyP
  * @param body the pull request's body
  * @returns distinct, in the order written
  */
-export function declaredRowsFromBody(body: string | null | undefined): number[] {
+export function declaredRowsFromBody(body?: string): number[] {
   const lines = (body ?? "").split(/\r?\n/);
   const numbers = lines.flatMap((line) => {
     const match = /^\s*closes:?\s*(#\d+(?:\s*(?:,|and)\s*#\d+)*)(.*)$/i.exec(line);
@@ -151,7 +151,7 @@ export function planClosesNone({ prMergedAt, prBody, headRefName, prRepo, rowsRe
  * @returns the row and the reason, or `null` when no line names the branch's row
  */
 export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: OwnRowInput): OwnRow | null {
-  const own = rowNumberFromBranch(headRefName);
+  const own = rowNumberFromBranch(headRefName ?? null);
   if (own === null) return null;
   const lines = (body ?? "").split(/\r?\n/);
   for (const line of lines) {
@@ -180,7 +180,7 @@ function doesNameOwnRow({ reason, own, prRepo, rowsRepo }: NamesOwnRowInput): bo
  * @param headRefName the branch the pull request was built from
  * @returns the row number the branch ends in, or `null`
  */
-export function rowNumberFromBranch(headRefName: string | null | undefined): number | null {
+export function rowNumberFromBranch(headRefName: string | null): number | null {
   const match = /-(\d+)$/.exec((headRefName ?? "").trim());
   return match ? Number(match[1]) : null;
 }

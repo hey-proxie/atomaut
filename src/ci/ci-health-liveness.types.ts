@@ -1,7 +1,7 @@
 /** a cron slot in UTC; weekday 0 is Sunday */
 export type Slot = { minute: number, hour: number, weekday: number };
 /** A scheduled run of the workflow, as the code host gives it. */
-export type Run = { id: number, event: string, created_at: string, conclusion?: string | null, status?: string | null };
+export type Run = { id: number, event: string, created_at: string, conclusion?: string, status?: string };
 /** one tracker's repository to look in; `key` is the tracker's (#4080), absent for a flag-named one */
 export type Declared = { repo: string, workflow: string, issue: number, key?: string };
 /** The verdict of one tracker's week: what was read, when the slot was, and what the report says. */
@@ -16,7 +16,7 @@ export type RepositoryReading = { repo: string; reading: Reading; };
 export type Attempt<T> = { value: T | null; why: string | null; };
 /** The facts the liveness verdict is decided from. */
 export type LivenessFacts = {
-  now: Date; slot: Slot | null; runs: Run[] | null; comments: string[] | null; workflowState?: string | null;
+  now: Date; slot: Slot | null; runs: Run[] | null; comments: string[] | null; workflowState?: string;
   graceHours?: number; unread?: string[];
 };
 /** The order the gate offers to the product manager about a missing week. */

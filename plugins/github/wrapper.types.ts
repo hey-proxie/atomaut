@@ -11,7 +11,7 @@ export type ReadFile = (path: string) => string;
 export type WrapperWithOptions = { exec?: Exec; readFile?: ReadFile; environment?: Record<string, string | undefined> };
 
 /** The extra settings a refusal test gives on top of its inputs. */
-export type RefusalExtras = { installed?: string | null; allowNoApps?: boolean; under?: boolean; realBin?: string; target?: string };
+export type RefusalExtras = { installed?: string; allowNoApps?: boolean; under?: boolean; realBin?: string; target?: string };
 
 /** One command a fake exec was asked to run, with the environment it was given. */
 export type CalledCommand = { file: string; args: readonly string[]; env: Readonly<Record<string, string>> | undefined };

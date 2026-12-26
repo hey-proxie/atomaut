@@ -28,7 +28,7 @@ export type FlowRequiresReading = { snapshots: PullSnapshots; repository: string
 export type AuthorPredicate = (author: Login) => boolean;
 
 /** A review as the pull request's query answers it, with the fields the feedback reads. */
-export type Review = { state: string; submittedAt?: string; author: Login; commit?: { oid?: string } | null };
+export type Review = { state: string; submittedAt?: string; author: Login; commit: { oid?: string } | null };
 
 /** A review as the feedback items read it: its state, when it was submitted, and its author. */
 export type ReviewNode = { state: string; submittedAt: string; author: Login };
@@ -40,10 +40,10 @@ export type CommentNode = { createdAt: string; author: Login };
 export type ReviewThreadNode = { comments?: { nodes?: unknown[] } };
 
 /** A timeline item as the snapshot query asks for it: only a force-push carries the commit it left the branch at. */
-export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } | null } | null;
+export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } } | null;
 
 /** A conversation comment as the query answers it, with the fields the review comment reads. */
-export type Comment = { createdAt?: string; lastEditedAt?: string | null; body?: string; url?: string; author: Login };
+export type Comment = { createdAt?: string; lastEditedAt: string | null; body?: string; url?: string; author: Login };
 
 /** The queue's part of the feedback, left out when the host did not say. */
 export type QueueFeedback = { queue?: PullQueue };
@@ -61,7 +61,7 @@ export type FeedbackItem = { at: number | null; author: string };
 export type ReviewDecisionFeedback = { reviewDecision?: ReviewDecision };
 
 /** The review comment part of the feedback, present only when a matcher was asked for. */
-export type CommentReviewFeedback = { commentReviewAtHead?: CommentReview | null };
+export type CommentReviewFeedback = { commentReviewAtHead: CommentReview | null } | Record<never, never>;
 
 /** What the feedback on one pull request is read from: the query's node, what is asked, and the checks of its head with the ones that failed. */
 export type Reading = Readonly<{ pr: Record<string, any>; ask: FeedbackAsk; others: AuthorPredicate; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;

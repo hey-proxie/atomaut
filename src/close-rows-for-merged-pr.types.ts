@@ -32,7 +32,7 @@ export type ClosureStep = { owed: OwedAnswer[]; ctx: ClosureContext; effects: Cl
 export type ClosureResult = { failed: number[]; unsettled: Refusal[]; skipped: number[]; owed: OwedAnswer[]; };
 
 /** An issue as the merged pull request's closing references read it. */
-export type IssueFact = { number: number; state: string; labels?: string[]; reopenedAt?: string | null; };
+export type IssueFact = { number: number; state: string; labels?: string[]; reopenedAt: string | null; };
 
 /** The facts a merged pull request's plan is made on. */
 export type PlanInput = { issues: IssueFact[]; prMergedAt: string | null; prBody: string; headRefName: string | null; repo: string; number: string; };
@@ -41,7 +41,7 @@ export type PlanInput = { issues: IssueFact[]; prMergedAt: string | null; prBody
 export type PlannedPr = { plan: ReturnType<typeof closurePlan> & { unreadable?: number[]; }; basis: ClosureBasis; declared: number[]; unreadable: number[]; leftover: LeftoverRow | undefined; };
 
 /** The merged PR's facts a `Closes: none` reading is made on: when it merged, its body and branch, its repository and its number. */
-export type ClosesNoneFacts = { prMergedAt: string | null; prBody: string | null | undefined; headRefName: string | null | undefined; repo: string; number: string; };
+export type ClosesNoneFacts = { prMergedAt: string | null; prBody: string | null; headRefName: string | null; repo: string; number: string; };
 
 /** What a `Closes: none` that names the PR's own row leaves to close: the plan, its leftover row, and the rows it could not read. */
 export type ClosesNoneReading = { plan: Extract<ClosesNonePlan, { kind: "plan"; }>["plan"]; leftover: LeftoverRow; unreadable: number[]; };

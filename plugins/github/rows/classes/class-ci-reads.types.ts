@@ -2,7 +2,7 @@ import type { LabelledRead, RowsRun } from "../../../../src/plugins/contracts/co
 import type { RecentRunsKind } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
 /** A check run as GitHub lists it on a commit. */
-export type CheckRun = { name?: string; conclusion?: string | null; details_url?: string | null };
+export type CheckRun = { name?: string; conclusion: string | null; details_url: string | null };
 
 /** The arguments of a read that names a pull request by its repository and number. */
 export type PullArguments = { repo: string; number: number; run: RowsRun };

@@ -75,7 +75,7 @@ function judgeSeat(entry: QueueEntryPosition, how: string): JumpResult {
  * a yes, which is `armMerge`'s rule about exit codes said the other way round.
  * @param entry the queue entry read back, or null or absent when the PR is not queued
  */
-export function isAtFrontOfQueue(entry: FrontReading | null | undefined): boolean {
+export function isAtFrontOfQueue(entry: FrontReading | null): boolean {
   return entry?.position === 1;
 }
 

@@ -3,9 +3,9 @@
  */
 
 /** A row of the board as the audit reads it. */
-export type BoardRow = { number: number, title?: string, body?: string, state?: string, stateReason?: string, labels?: (string | { name?: string })[], comments?: RowComment[], subIssuesSummary?: { total: number, completed: number } | null, createdAt?: string };
+export type BoardRow = { number: number, title?: string, body?: string, state?: string, stateReason?: string, labels?: (string | { name?: string })[], comments?: RowComment[], subIssuesSummary?: { total: number, completed: number }, createdAt?: string };
 /** `mergedAt` is absent when a read omitted it */
-export type MergedPr = { number: number, body?: string, mergedAt?: string | null };
+export type MergedPr = { number: number, body?: string, mergedAt?: string };
 /**
  * `repo` is the tracker's `owner/name`, the repository a qualified `Closes owner/name#n` must name to close one of its rows. `others` is what each keyed tracker answered; absent with one declared tracker.
  * `epicChildrenWhy` is what made `epicChildren` `null`, so the question it leaves unread names its cause.
@@ -31,7 +31,7 @@ export type RowRoadmaps = Record<number, RoadmapNode>;
 export type DeclaredTracker = { key: string, repo: string, codeRepo?: string };
 /** `facts` is `null` when its open rows could not be read, and `why` says what the read said */
 export type OtherTracker = { key: string, repo: string, facts: BoardFacts | null, why?: string };
-export type RowComment = { author?: { login?: string } | null, body?: string, createdAt?: string, url?: string };
+export type RowComment = { author?: { login?: string }, body?: string, createdAt?: string, url?: string };
 /**
  * the rows filed and the labels added in the last day, by whom and when; `undefined` on `BoardFacts` is a caller that does not ask, `null` is a read that failed
  */

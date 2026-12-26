@@ -1,7 +1,7 @@
 import type { StackMergeFacts } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The pull request as GitHub's REST answer gives it, narrowed to what is read here. */
-export type PullAnswer = { stack?: { number?: unknown } | null; base?: { ref?: unknown; repo?: { default_branch?: unknown } | null }; head?: { sha?: unknown }; merged?: unknown };
+export type PullAnswer = { stack?: { number?: unknown }; base?: { ref?: unknown; repo: { default_branch?: unknown } | null }; head?: { sha?: unknown }; merged?: unknown };
 
 /** What the pull request's own answer settles: `facts` is the answer when nothing more is asked of it (merged, or not in a stack) and null otherwise; `open` is what a stacked, open pull request leaves to read (its queue seat and comments), and null otherwise. */
 export type PullOpening = Readonly<{ facts: StackMergeFacts | null; open: Omit<StackMergeFacts, "settled" | "refusal"> | null }>;
@@ -18,9 +18,9 @@ export type AsyncReading<T> = () => Promise<T | null>;
 /** The stubbed GitHub that a stack merge test answers from. */
 export type StackMergeWorld = {
   /** The REST answer for the pull request, merged over a stacked, open one based on `main` at HEAD. Null: GitHub answers 404. */
-  pull?: Record<string, unknown> | null;
+  pull?: Record<string, unknown> | "not found";
   /** The armed query's pull request node. Null: GitHub has none. */
-  node?: Record<string, unknown> | null;
+  node?: Record<string, unknown> | "none";
   /** The bodies of the issue comments, oldest first. */
   comments?: string[];
   /** Calls that fail, matched on their text. */
