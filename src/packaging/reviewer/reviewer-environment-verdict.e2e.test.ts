@@ -1,0 +1,101 @@
+/**
+ * A reviewer's hand-off must be one its App can perform, and an Acceptance that fails as written is `not convinced`.
+ * Nothing here reaches the network, since `gh` is a shell stub first on `PATH`.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { DoorOutcome, DoorRequest } from "./reviewer-environment-verdict.types.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
+
+const DOOR = fileURLToPath(new URL("../../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
+
+const HEAD = "61389c15aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+const EXIT_MALFORMED = 2;
+
+/** An `(environment)` verdict naming the head, as a reviewer whose checkout could not run the Acceptance would write it. */
+const ENVIRONMENT_OPENER = `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: not convinced (environment) — the Acceptance did not run.**`;
+
+const NO_COMMAND = "The checkout's dependencies are incomplete.\n";
+
+const QUOTED_COMMAND = "The Acceptance fails as written:\n\n```\n$ `node --test src/x.test.ts`\nnot ok 1 - x\n```\n\nIt quotes `node --test src/x.test.ts`.\n";
+
+/**
+ * Runs the door on a verdict file of `opener` and `body`, against a stub `gh` that reads the head from a file and posts nothing.
+ *
+ * @param verdict the verdict word the door is given, such as `not-convinced`
+ * @param opener the verdict's first line, which names the head and the verdict
+ * @param body the rest of the verdict, where a quoted command would be
+ */
+function runDoor(verdict: string, opener: string, body: string): DoorOutcome {
+  const directory = temporaryDirectory("env-verdict-");
+  try {
+    return runDoorInDirectory({ directory, verdict, opener, body });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function runDoorInDirectory({ directory, verdict, opener, body }: DoorRequest): DoorOutcome {
+  const file = join(directory, "verdict.md");
+  writeFileSync(file, `${opener}\n\n${body}`);
+  writeFileSync(join(directory, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeGhStub(directory);
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
+  delete environment.GH_REPO;
+  const run = spawnSync("bash", [DOOR, "7", verdict, file], { env: environment, encoding: "utf8" });
+  const calls = readGhCalls(directory);
+  return { status: run.status, posted: calls.filter((c) => c === "pr review"), stderr: run.stderr };
+}
+
+function writeGhStub(directory: string): void {
+  writeFileSync(join(directory, "gh"), String.raw`#!/usr/bin/env bash
+D="${directory}"
+printf '%s %s\n' "$1" "$2" >> "$D/log"
+case "$1 $2" in
+  "pr review") exit 0 ;;
+  "api repos/a11ign/a11ign/pulls/7") jq -r '[.head.sha, .base.ref] | @tsv' "$D/pr.json" ;;
+  *) exit 0 ;;
+esac
+`, { mode: 0o755 });
+}
+
+function readGhCalls(directory: string): string[] {
+  const log = join(directory, "log");
+  return existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
+}
+
+test("#1398 POSITIVE CONTROL: an (environment) verdict that quotes its command is posted", { skip: NEEDS_JQ }, () => {
+  const { status, posted, stderr } = runDoor("not-convinced", ENVIRONMENT_OPENER, QUOTED_COMMAND);
+  assert.equal(status, 0, stderr);
+  assert.equal(posted.length, 1, "the review posted");
+});
+
+test("#1398 REFUSED: an (environment) verdict with no quoted command exits 2, posts nothing, and names the hand-off the reviewer can perform", () => {
+  const { status, posted, stderr } = runDoor("not-convinced", ENVIRONMENT_OPENER, NO_COMMAND);
+  assert.equal(status, EXIT_MALFORMED, stderr);
+  assert.deepEqual(posted, [], "nothing was posted");
+  assert.match(stderr, /quotes the command/, "it says why");
+  assert.match(stderr, /verdict file/, "it names the verdict file, which the gate reads and the reviewer can write");
+  assert.doesNotMatch(stderr, /orchestrator/, "it no longer names a row label the reviewer App cannot write");
+});
+
+test("#1398 REFUSED: a bare tag in backticks is not a quoted command", () => {
+  const { status, posted } = runDoor("not-convinced", ENVIRONMENT_OPENER, "The command was `pnpm`.\n");
+  assert.equal(status, EXIT_MALFORMED);
+  assert.deepEqual(posted, []);
+});
+
+test("#1398 CONTROL: a convinced verdict that only uses the word (environment) is not refused", { skip: NEEDS_JQ }, () => {
+  const opener = `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: convinced (environment is fine, CI run 41).**`;
+  const { status, posted, stderr } = runDoor("convinced", opener, NO_COMMAND);
+  assert.equal(status, 0, stderr);
+  assert.equal(posted.length, 1);
+});

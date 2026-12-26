@@ -3,7 +3,7 @@
 /**
  * #1969 (A11-160, step 5): THE POOL A REFUSED READ NAMES, read by the code host. `arm-pr` says whether a refused read is about one pull request or about the arming credential's whole API pool, and the minute the pool
  * returns; that sentence is core's (`refusalScope`, tested on the fake code host in `auto-arm-token.test.ts`), and what is the code host's is the probe it sends and how the refusing response's headers are read.
- * Moved from `src/packaging/auto-arm-token.test.ts`, whose `run` stub threw the 403 for `arm-pr` itself.
+ * Moved from `src/packaging/auto-arm/auto-arm-token.test.ts`, whose `run` stub threw the 403 for `arm-pr` itself.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

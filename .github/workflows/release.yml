@@ -106,7 +106,7 @@ jobs:
   # holds `contents: write` runs none of the repository's code: it downloads two files and uploads them. `ui-build` hands them on as a run artifact.
   #
   # THE DRY RUN IS `ci.yml`'s `ui` JOB: it runs the same install, build and `ui-asset.ts pack` on every pull request (`ASSET_TAG: dry-run`) and archives the two files as `atomaut-ui-dry-run`, uploading nothing to a
-  # Release. `src/packaging/ui-asset.test.ts` holds the three commands of the two jobs equal.
+  # Release. `src/packaging/ui-asset/ui-asset.test.ts` holds the three commands of the two jobs equal.
   #
   # THE UPLOAD ADDS AND NEVER REPLACES: `gh release upload` with no `--clobber`, the tarball first and its checksum second, so a checksum that is there always has its tarball. A re-run that finds both already
   # attached says so and succeeds; one that finds only one fails and names it, because replacing a file a machine may already have verified is a person's decision. `release-triggers-itself.test.ts` allows exactly

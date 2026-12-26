@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a stub: no GitHub CLI runs
 /**
- * A11-160, step 9: WHAT `pr:hold` ASKS OF GITHUB WHEN THE LABEL IT ADDS ALREADY EXISTS, in GitHub's own words. `src/packaging/pr-hold.test.ts` held these two cases over a stateful stub `gh` first on PATH
+ * A11-160, step 9: WHAT `pr:hold` ASKS OF GITHUB WHEN THE LABEL IT ADDS ALREADY EXISTS, in GitHub's own words. `src/packaging/pr-hold/pr-hold.test.ts` held these two cases over a stateful stub `gh` first on PATH
  * (`#3862 CONTROL` and `#3862: the SECOND take by the same session does not create the label again`), and the core test now runs the command over the fake code host, which has no `gh` to count `label create` calls on.
  * The other `#3862` cases (the make, its description, a failure that is not 'not found', a failed make) are in `pullwork-rows.test.ts`.
  */

@@ -1,0 +1,134 @@
+/**
+ * Nothing here reaches the network: `gh` is a shell stub first on `PATH`.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import type { MemoAndVerdictRequest, MintDoorRun } from "./door-retries-a-failed-mint.e2e.types.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
+
+const DOOR = fileURLToPath(new URL("../../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
+const HEAD = "f3879426aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const REFUSED = "gh: refused: the reviewer call is NOT sent as the account. app-token reviewer failed for App a11ign-reviewer: no key file at /keys/reviewer.pem (exit 1)";
+const UNAUTHORIZED = "HTTP 401: Bad credentials (https://api.github.com/repos/a11ign/agent-org/pulls/7/reviews)";
+const EXIT_NOT_POSTED = 6;
+
+/**
+ * Runs the door once. `failures` is what each `pr review` call says on stderr before it exits 1, in call order; a call past the list posts.
+ * @param failures the stderr line of each `pr review` call in turn, and an exit 1 for it
+ */
+function runDoor(failures: string[]): MintDoorRun {
+  const directory = mkdtempSync(join(tmpdir(), "door-mint-"));
+  try {
+    return runDoorIn(directory, failures);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function runDoorIn(directory: string, failures: string[]): MintDoorRun {
+  const tokens = join(directory, "tokens");
+  const verdict = writeMemoAndVerdict({ directory, tokens });
+  writeAnswers(directory, failures);
+  writeGhStub(directory);
+  const run = spawnDoor(directory, tokens, verdict);
+  return { status: run.status, stderr: run.stderr, ...postsMadeIn(directory) };
+}
+
+function writeMemoAndVerdict({ directory, tokens }: MemoAndVerdictRequest): string {
+  mkdirSync(tokens);
+  writeFileSync(join(tokens, "reviewer.failed"), `${Math.floor(Date.now() / 1000)}\n`);
+  const verdict = join(directory, "verdict.md");
+  writeFileSync(verdict, `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: convinced (CI run 41)**\n\nbody\n`);
+  return verdict;
+}
+
+function writeAnswers(directory: string, failures: string[]): void {
+  writeFileSync(join(directory, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeFileSync(join(directory, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
+  writeFileSync(join(directory, "reviews.json"), "[]");
+  writeFileSync(join(directory, "failures"), failures.map((line) => `${line}\n`).join(""));
+}
+
+function writeGhStub(directory: string): void {
+  writeFileSync(join(directory, "gh"), `#!/usr/bin/env bash
+D="${directory}"
+a="$*"; printf '%s\\n' "$a" >> "$D/log"
+jq_arg=""; prev=""
+for x in "$@"; do [[ "$prev" == --jq ]] && jq_arg="$x"; prev="$x"; done
+case "$a" in
+  "pr review"*)
+    if [ -f "$D/tokens/reviewer.failed" ]; then echo memo-present >> "$D/memo"; else echo memo-absent >> "$D/memo"; fi
+    n=$(( $(cat "$D/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$D/calls"
+    line=$(sed -n "\${n}p" "$D/failures")
+    if [ -n "$line" ]; then printf '%s\\n' "$line" >&2; exit 1; fi
+    exit 0 ;;
+  "api user"*) jq -r "$jq_arg" "$D/user.json" ;;
+  *"--method POST"*) exit 0 ;;
+  *"/pulls/7 "*) jq -r "$jq_arg" "$D/pr.json" ;;
+  *"/pulls/7/reviews?"*) jq -r "$jq_arg" "$D/reviews.json" ;;
+esac
+`, { mode: 0o755 });
+}
+
+function spawnDoor(directory: string, tokens: string, verdict: string) {
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", A11Y_APP_TOKEN_DIR: tokens, GH_REPO: "a11ign/agent-org" };
+  return spawnSync("bash", [DOOR, "7", "convinced", verdict], { env: environment, encoding: "utf8" });
+}
+
+function postsMadeIn(directory: string): Pick<MintDoorRun, "reviewCalls" | "memoAtCall"> {
+  const calls = join(directory, "calls");
+  const memoLog = join(directory, "memo");
+  return {
+    reviewCalls: existsSync(calls) ? Number(readFileSync(calls, "utf8").trim()) : 0,
+    memoAtCall: existsSync(memoLog) ? readFileSync(memoLog, "utf8").split("\n").filter(Boolean) : [],
+  };
+}
+
+test("a post refused for its token is retried once: the memo is cleared first, and the second post is made", { skip: NEEDS_JQ }, () => {
+  const run = runDoor([REFUSED]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.reviewCalls, 2, "two posts: the refused one and its retry");
+  assert.deepEqual(run.memoAtCall, ["memo-present", "memo-absent"], "the memo was on disk for the first post, and gone for the retry");
+  assert.match(run.stderr, /posted on the second mint of the reviewer token/);
+});
+
+test("a post rejected with HTTP 401 is retried once as well", { skip: NEEDS_JQ }, () => {
+  const run = runDoor([UNAUTHORIZED]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.reviewCalls, 2);
+});
+
+test("a post that fails for its token twice exits 6 and names the cause the wrapper gave", { skip: NEEDS_JQ }, () => {
+  const run = runDoor([REFUSED, REFUSED]);
+  assert.equal(run.status, EXIT_NOT_POSTED, run.stderr);
+  assert.equal(run.reviewCalls, 2, "the retry is made once, and no more");
+  assert.match(run.stderr, /NOT POSTED\. the reviewer App token could not be minted: no key file at \/keys\/reviewer\.pem \(exit 1\)/);
+});
+
+test("a post rejected with HTTP 401 twice exits 6 and says the token was rejected", { skip: NEEDS_JQ }, () => {
+  const run = runDoor([UNAUTHORIZED, UNAUTHORIZED]);
+  assert.equal(run.status, EXIT_NOT_POSTED, run.stderr);
+  assert.equal(run.reviewCalls, 2);
+  assert.match(run.stderr, /NOT POSTED\. the reviewer token was rejected \(HTTP 401\)/);
+});
+
+test("a post that succeeds the first time is made once, and is not retried", { skip: NEEDS_JQ }, () => {
+  const first = runDoor([]);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.reviewCalls, 1, "a post that succeeds is not retried");
+  assert.doesNotMatch(first.stderr, /second mint/);
+});
+
+test("a failure that is neither a mint nor a 401 is not retried: the door exits with the post's own status", { skip: NEEDS_JQ }, () => {
+  const run = runDoor(["GraphQL: Can not request changes on your own pull request (addPullRequestReview)"]);
+  assert.equal(run.status, 1, run.stderr);
+  assert.equal(run.reviewCalls, 1, "the control: nothing that is not a token is posted a second time");
+  assert.doesNotMatch(run.stderr, /NOT POSTED/);
+});
