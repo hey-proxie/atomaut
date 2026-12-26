@@ -88,19 +88,32 @@ async function fetchTwice(git: Clone["git"], fetchArguments: readonly string[]):
   }
 }
 
-/** What the trees of `base` and `head` say to `git`: the changed and added paths, the root files and folders and the acceptance folder. */
-async function treeFacts({ git }: Clone, { base, head }: Commits): Promise<Pick<PaperworkFacts, "changed" | "added" | "root" | "owesAcceptance" | "read">> {
+/** What the trees of `base` and `head` say to `git`: the changed and added paths, the root files and folders, the head's files and the acceptance folder. */
+async function treeFacts({ git }: Clone, { base, head }: Commits): Promise<Pick<PaperworkFacts, "changed" | "added" | "root" | "headFiles" | "owesAcceptance" | "read">> {
   const diff = (only: readonly string[]) => namesIn(git, ["diff", "--name-only", "--no-renames", "-z", ...only, base, head]);
   const [changed, added] = [await diff([]), await diff(["--diff-filter=A"])];
   const sources = new Map(await Promise.all(added.filter(isAcceptancePath).map(async (path) => [path, await git(["show", `${head}:${path}`])] as const)));
   const acceptanceFolder = await namesIn(git, ["ls-tree", "--name-only", "-z", base, "--", ACCEPTANCE_DIR]);
   return {
     changed, added,
-    root: treeRootOf(await Promise.all([head, base].map((commit) => git(["ls-tree", "-z", commit])))),
+    ...(await listedTrees(git, { base, head })),
     owesAcceptance: acceptanceFolder.length > 0,
     read: (path) => sources.get(path) ?? "",
   };
 }
+
+/** The root files and folders of the trees of `base` and `head`, and every file of the head's, which is listed once, whole, by `git`. */
+async function listedTrees(git: Clone["git"], { base, head }: Commits): Promise<Pick<PaperworkFacts, "root" | "headFiles">> {
+  const entries = await namesIn(git, ["ls-tree", "-r", "-t", "-z", head]);
+  const headRoot = entries.filter((entry) => !pathOf(entry).includes("/")).join("\0");
+  return {
+    root: treeRootOf([headRoot, await git(["ls-tree", "-z", base])]),
+    headFiles: new Set(entries.filter((entry) => /^\d+ blob /.test(entry)).map(pathOf)),
+  };
+}
+
+/** The path of one `git ls-tree` entry: what follows the tab of `tabbed`, after its mode, type and object. PURE. */
+const pathOf = (tabbed: string): string => tabbed.slice(tabbed.indexOf("\t") + 1);
 
 /**
  * The names a `git` command lists, NUL-separated.
