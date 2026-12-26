@@ -17,7 +17,7 @@ const AUTOMATIC_HEADING = new RegExp(String.raw`^#{2,4}\s+decisions\s*\(${AUTOMA
  * `decisionsOf` without the automatic answers: what is read where only a person's, the planner's or the deciding agent's word counts. PURE.
  * @param description the ticket's description
  */
-export const decisionsWithoutAutomatic = (description: string | undefined): string | null => decisionsOf(withoutAutomaticAnswers(description ?? ""));
+export const decisionsWithoutAutomatic = (description = ""): string | null => decisionsOf(withoutAutomaticAnswers(description));
 
 /**
  * `description` with each automatic answer's section taken out, outside code fences: what is left of its Decisions is a person's, the planner's or the deciding agent's. A description with none is returned as it is. PURE.
