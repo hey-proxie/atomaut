@@ -41,17 +41,17 @@ import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart
 import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";
 import { judgedBy, isTriedAgain, hasRefusedSince, isRestartable, hasResumedSince, isStillOwed } from "./owed-runs.ts";
-import { noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed, isOwed } from "./restart-wake.ts";
+import { noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed, isOwed, isOwedAfterBoot } from "./restart-wake.ts";
 import { resumePrompt, utcClock } from "./resume-prompt.ts";
 import { answeredResumeMenu, onResumeMenu, watchForResumeMenu, MENU_WATCH_MS } from "./resume-menu.ts";
-import { readScreen, sendToAgentAsync } from "./agent-pane.ts";
+import { readScreen, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isUntoldDecline } from "./pool-decline.ts";
 import type { RestartRead, OwedRun } from "./owed-runs.types.ts";
 import { isAwaitingOutcome } from "./awaits-outcome.ts";
 import type { PromptOnePr, JudgedRun, PromptAtPr, AtPrompt, WatchedRun, ResumeOrReseatPr, ReseatPr, IdleTailPr, ResumeOverPr, RunFolderAndOwed, ResumeRunGiven, ScreenRead } from "./pool-resume.types.ts";
 export { LIVE_RESTART_READS, RESTARTS_FILE, readRestart } from "./restart-reading.ts";
-export { agentTargetAsync, readScreen, sendToAgentAsync } from "./agent-pane.ts";
+export { agentTargetAsync, offerToAgentAsync, readScreen, sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
 export { reseatMoved } from "./moved-workspaces.ts";
 export { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
 
@@ -290,12 +290,22 @@ export async function resumeRun(context: PoolContext, entry: Entry, given: Resum
   const { place, note } = given;
   const who = entry.batch ?? entry.ticket.key;
   const prompt = resumePrompt(entry, note);
-  const refused = await sendToAgentAsync(context, place, prompt);
+  const sender = isResumeSentAgain(context, entry, note) ? SENT_AGAIN : SENT_ONCE;
+  const refused = await sender.send(context, place, prompt);
   if (refused === null) recordWake(context, entry, { note, prompt });
   updateEach(context, runMembers(context, entry), (queue, key) => recordResume(queue, key, refused === null ? note : { ...note, refused }));
   const what = note.after === "restart" ? `after a restart at ${utcClock(note.at)}` : `idle since ${utcClock(note.idleSince ?? note.at)}, at ${utcClock(note.at)}`;
-  log(refused === null ? `${who} was sent the resume prompt ${what}` : `${who} could not be prompted ${what}: ${refused}`);
+  log(refused === null ? `${who} was sent the resume prompt ${what}` : sender.levelled(`${who} could not be prompted ${what}: ${refused}`, refused));
 }
+
+/**
+ * Whether a resume prompt herdr refuses is sent again (HEY-426): the idle watch tries an idle resume and, unless the run is on its wait, a restart's; the restart's own pass tries a boot's and a background wait's wake. PURE but for the boot's record.
+ * @param context The pool context.
+ * @param entry The run's queue entry.
+ * @param note The note the resume records.
+ */
+const isResumeSentAgain = (context: PoolContext, entry: Entry, note: ResumeNote): boolean =>
+  note.after === "idle" || note.restart !== undefined || !isOnItsWait(context, entry) || isOwedAfterBoot(context, entry.ticket.key);
 
 /** How long the board waits before it tries again a resume prompt herdr refused. */
 const RETRY_REFUSED_MS = 60_000;

@@ -27,6 +27,7 @@ import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
+import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 import { seatFirstPrompt, seatStartFlags } from "./seat-launch.ts";
 import { continueFlags, keepStyleNote } from "./seat-memory.ts";
@@ -103,7 +104,7 @@ class SeatKeeper {
     this.#hostFile = hostFile;
     this.#session = context.settings.herdrSession;
     this.#folder = join(context.settings.stateDir, LIAISON_FOLDER);
-    this.#call = (commandArguments) => context.herdrCall(commandArguments, READ_MS);
+    this.#call = (commandArguments, options) => context.herdrCall(commandArguments, READ_MS, options);
   }
 
   /** Settles when the sweep begun last has ended. */
@@ -197,10 +198,10 @@ class SeatKeeper {
   /** Send the seat in `pane` `/compact`, saying so with `tokens`, its last cache read; a refusal is said and left for the next sweep. Herdr is asked by pane: it answers `agent_not_found` to a name. */
   async #compact(pane: string, tokens: number): Promise<void> {
     try {
-      await this.#call(["--session", this.#session, "agent", "prompt", pane, "/compact"]);
+      await this.#call(["--session", this.#session, "agent", "prompt", pane, "/compact"], { resent: true });
       log(`liaison: compacted while idle, at ${tokens} tokens (session ${this.#session})`);
     } catch (error) {
-      this.#say(`liaison: not compacted: ${herdrRefusal(error)}`);
+      this.#say(atRefusalLevel(`liaison: not compacted: ${herdrRefusal(error)}`, error));
     }
   }
 

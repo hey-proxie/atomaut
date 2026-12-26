@@ -55,6 +55,9 @@ export function isOwed(context: PoolContext, entry: Entry): boolean {
   return owed !== undefined && stillOwed(entry, owed);
 }
 
+/** Whether the record on disk of the pool `context` owes the run of ticket `key` a resume for a boot, whose refused prompt the restart's own pass always tries again. */
+export const isOwedAfterBoot = (context: PoolContext, key: string): boolean => readRestartRecord(restartsPath(context))?.owed?.[key]?.restart === "boot";
+
 /** The owed runs whose lost environment a pool has looked for while they worked: a run that stays owed is looked at once, not on every pass. */
 const looked = new WeakMap<PoolContext, Set<string>>();
 

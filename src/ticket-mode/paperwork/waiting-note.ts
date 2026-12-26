@@ -12,7 +12,8 @@ import { isHeld } from "./holds.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { paperworkHoldOf, rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
-import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { offerToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { readTold, recordTold, setDigest, takeBackTold, wasToldSet } from "./told.ts";
 import type { Told, ToldSet } from "./told.types.ts";
@@ -131,7 +132,7 @@ async function isIdle({ context, entry }: WaitingRead): Promise<boolean> {
  */
 async function tell({ context, entry }: WaitingRead, due: readonly Due[]): Promise<void> {
   if (!wroteRecord(context, () => recordTold(context.settings.stateDir, due))) return;
-  const refusal = await sendToAgentAsync(context, runPlace(context, entry), noteOf(due));
+  const refusal = await offerToAgentAsync(context, runPlace(context, entry), noteOf(due));
   if (refusal === null) markAsked(context, due);
   else wroteRecord(context, () => takeBackTold(context.settings.stateDir, due));
   say({ entry, due, refusal });
@@ -147,7 +148,7 @@ async function tell({ context, entry }: WaitingRead, due: readonly Due[]): Promi
 function say({ entry, due, refusal }: TellOutcome): void {
   const who = entry.batch ?? entry.ticket.key;
   const named = due.map(({ url }) => pullLabel(url)).join(", ");
-  log(refusal === null ? levelLine(`${who} was told what paperwork holds back ${named}`, "info") : `${who} could not be told what paperwork holds back ${named}: ${refusal}`);
+  log(refusal === null ? levelLine(`${who} was told what paperwork holds back ${named}`, "info") : atRefusalLevel(`${who} could not be told what paperwork holds back ${named}: ${refusal}`, refusal));
 }
 
 /**

@@ -132,6 +132,13 @@ const LOUD: readonly [string, string][] = [
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (herdr names no shell for the pane); the run is not in a scope level=error"],
 ];
 
+/** Ansible's record of a command it starts, with the command's text in it (HEY-426). */
+const ANSIBLE_INVOKED = 'ansible-ansible.legacy.command Invoked with cmd=set -euo pipefail ... refuse() { echo "REFUSED, nothing was changed: $*" >&2; exit 1; }';
+
+/** Ansible's recap of one host (HEY-426), with how many of its tasks found it `unreachable` and how many `failed`. */
+const recap = (unreachable: number, failed: number): string => `localhost                  : ok=21   changed=1    unreachable=${unreachable}    failed=${failed}    skipped=0    rescued=0    ignored=0`;
+const FLEET_FOLLOW = "a11ign-fleet-cli-follow.service";
+
 /** Lines that say "error" or "denied" and are no failure, as `[unit, line]`. */
 export const NOT_ERRORS: readonly [string, string][] = [
   [PAGES, access('"POST /api/log-route-error HTTP/1.1" 404 -')],
@@ -149,6 +156,9 @@ export const NOT_ERRORS: readonly [string, string][] = [
   ...LAST_QUIET,
   [SESSION_SCOPE, NO_UTMP_LOGOUT],
   ["ssh.service", NO_UTMP_LOGOUT],
+  ["python3", ANSIBLE_INVOKED],
+  ["python3", "ansible-ansible.legacy.command Invoked with cmd=echo 'the copy failed level=error'"],
+  [FLEET_FOLLOW, recap(0, 0)],
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -164,6 +174,11 @@ export const STILL_ERRORS: readonly [string, string][] = [
   ...LOUD,
   ...LAST_LOUD,
   ["b.service", NO_UTMP_LOGOUT],
+  ["python3", "REFUSED, nothing was changed: the unit is running"],
+  ["python3", "ansible-ansible.legacy.command failed: non-zero return code"],
+  [FLEET_FOLLOW, recap(1, 0)],
+  [FLEET_FOLLOW, recap(0, 1)],
+  [FLEET_FOLLOW, recap(0, 10)],
   [SESSION_SCOPE, "error: mm_reap: child terminated by signal 9"],
   [SESSION_SCOPE, `${NO_UTMP_LOGOUT}: No such file or directory`],
 ];
@@ -187,6 +202,7 @@ export const EVENT_CASES: readonly EventCase[] = [
   { name: "a failed unit whose line is a browser's refused sandbox", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), MESSAGE_ID: FAILED_ID, SYSLOG_IDENTIFIER: "kernel" }, event: "failed", level: "error", unit: "kernel" },
   { name: "a logout record with no utmp, at its own priority", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "6", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "info", unit: SESSION_SCOPE },
   { name: "a logout record with no utmp, at a priority of error", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "3", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "error", unit: SESSION_SCOPE },
+  { name: "Ansible's record of a command at a priority of error", fields: { message: ANSIBLE_INVOKED, PRIORITY: "3", SYSLOG_IDENTIFIER: "python3" }, event: "log", level: "error", unit: "python3" },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
   ...([
     ["a diff line", UPDATE, DIFF_LINE],
