@@ -30,7 +30,7 @@ const field = (host: unknown, platform: string, setting: string) => pluginOf(hea
 
 function healthOf(host: unknown, over: Partial<Parameters<typeof pluginHealth>[0]> = {}): PluginHealth {
   const catalog = over.catalog ?? defaultCatalog();
-  return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION, ...over });
+  return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, messagingFailure: null, version: VERSION, ...over });
 }
 
 const concernOf = (health: PluginHealth, concern: string) => health.concerns.find((entry) => entry.concern === concern)!;

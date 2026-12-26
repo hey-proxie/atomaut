@@ -5,9 +5,9 @@ import type { AskingCall, RunRequestOperation } from "./waves.types.ts";
  * The name a stand-in call is made under: `fake:<operation>` then its details.
  *
  * @param operation the operation the call is for
- * @param details what the call is about; null and undefined are dropped
+ * @param details what the call is about; null (a filter the request does not name) is dropped
  */
-export const standIn = (operation: string, ...details: (string | number | null | undefined)[]): string[] => [`fake:${operation}`, ...details.filter((d) => d !== undefined && d !== null).map(String)];
+export const standIn = (operation: string, ...details: (string | number | null)[]): string[] => [`fake:${operation}`, ...details.filter((d) => d !== null).map(String)];
 
 /**
  * `host`, with each operation in `asking` making the call `asking[operation](request)` names through the request's `run`, aimed as the caller aimed it, before it answers.
