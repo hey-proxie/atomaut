@@ -29,8 +29,9 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { hasLoginHold } from "../claude-account/claude-login.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { ToolPin } from "../queue/queue-pins.types.ts";
-import type { FitCheck, LegacyDraft, LegacyRun, Offer, Offering, SavedQueue, SpentAllowance, StartGiven, StartWalk, WalkReading, WriterChange, WriterEndedGiven, WriterFailedGiven, WriterPlace, WriterStoppedGiven, WriterWaitingGiven } from "./queue.types.ts";
+import type { LegacyDraft, LegacyRun, Offer, Offering, SavedQueue, SpentAllowance, StartGiven, StartWalk, WalkReading, WriterChange, WriterEndedGiven, WriterFailedGiven, WriterPlace, WriterStoppedGiven, WriterWaitingGiven } from "./queue.types.ts";
 import { isAwaitingReadsAfterPlanning } from "../start-order/kept-slot.ts";
+import { isPassedOver } from "./passed-over.ts";
 
 /**
  * Record that the board completed the ticket of the finished run `key`, so it is not completed again.
@@ -50,6 +51,8 @@ export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace
  * takes a slot from one that can start. So is every run but a talk session while the Claude allowance is spent until a reset still ahead of `now` ({@link isAllowanceHolding}, A11-434), or while the host's Claude login is expired ({@link hasLoginHold}, HEY-120). The pool gives `now`; without it nothing about what was read is judged, and a run is held back for the other reasons alone.
  * A STEP STACKED ON THE OPEN PULL REQUEST OF THE STEP BELOW IT IS PAUSED while that pull request reads changes requested at its head (A11-557, {@link stepPaused}): it, and the next round of a run that has started, is passed over and holds no slot, until the head no longer reads so. A talk session is a person's, and is not held. A worker already running is not stopped.
  * A RUN THAT DOES NOT FIT THE HOST IS PASSED OVER (HEY-143): `fits`, asked once for a run that everything else lets start, says so. It takes no slot and holds no path, so a smaller run behind it may start.
+ * ROOM IS KEPT FOR A ROUND ON AN OPEN PULL REQUEST (HEY-450): once one that is ready to start does not fit, no new work after it in the order starts in this pass (`passed-over.ts`, {@link isPassedOver}), urgent tickets and talk
+ * sessions aside, so smaller new work cannot take the memory the round waits for. It is worked out in each pass and not stored.
  * THE FREE SLOTS GO BY PRIORITY (HEY-276): the runs are offered them in the order of {@link inStartOrder}, and an urgent run that has just been planned keeps its planner's slot until its first reads end ({@link isKeepingSlot}).
  * A FINDING THE BOARD QUEUED STARTS AFTER EVERY RUN WITH A PRIORITY (HEY-324, `self-queued/after-priority.ts`), and not while one of those waits only for its first reads.
  * A STACK IS A PRIORITY WITHIN ONE LEVEL (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its level and model, since that run is waiting for it.
@@ -95,7 +98,7 @@ function withApprovedRoundsAhead(offering: Offering, ordered: readonly Entry[]):
 
 /** Offer the `free` slots to the runs of `ordered` in turn, from `queue` at `now`: those `ready` that take one or have one `kept` and `fits` the host, and the overlap stack of each that starts on one. */
 function offerSlots(ordered: readonly Entry[], { queue, now, kept, ready }: Offering, { free, fits }: WalkReading): Pick<StartWalk, "walked" | "stacks"> {
-  const offer: Offer = { queue, now, kept, ready, free, fits, runs: new Set<string>(), unfit: new Set<string>(), walked: [], stacks: new Map<string, Entry["overlapStack"]>(), awaited: queue.entries.some((entry) => isAwaitingOnlyReads(entry, queue, now)) };
+  const offer: Offer = { queue, now, kept, ready, free, fits, runs: new Set<string>(), unfit: new Set<string>(), roomFor: new Set<string>(), walked: [], stacks: new Map<string, Entry["overlapStack"]>(), awaited: queue.entries.some((entry) => isAwaitingOnlyReads(entry, queue, now)) };
   for (const entry of ordered) {
     if (hasSlot(offer, entry) && isKeptOrCanStart(offer, entry)) takeSlot(offer, entry);
   }
@@ -119,8 +122,7 @@ function canStart(offer: Offer, entry: Entry): boolean {
   const waitsForPriority = offer.awaited && isSelfQueuedFinding(entry, offer.queue);
   if (waitsForPriority || !offer.ready.has(entry)) return false;
   const holders = [...offer.queue.entries, ...offer.walked.filter((taken) => !offer.kept.has(taken)).map(asStarting)];
-  if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) return false;
-  if (!offer.runs.has(runOf(entry)) && isHeldAsUnfit(entry, offer.unfit, offer.fits)) return false;
+  if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null || isPassedOver(offer, entry)) return false;
   recordStackOf(offer, entry, holders);
   return true;
 }
@@ -151,18 +153,6 @@ export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 
 const isKeepingSlot = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
   now !== undefined && isAwaitingReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !isHeldByWhatIsKnown(entry, queue) && !isStepPaused(entry) && !isBoardHoldingStarts(queue, now)
   && isClearOfOverlap(entry, queue);
-
-/**
- * Whether the run of `entry` does not fit the host. A batch is one run: once `fits` refuses a member, the run is kept in `unfit` and none of it starts.
- * @param entry the entry whose run is asked about
- * @param unfit the runs already known not to fit, by run key
- * @param isFit whether a run fits the host
- */
-function isHeldAsUnfit(entry: Entry, unfit: Set<string>, isFit: FitCheck): boolean {
-  if (!unfit.has(runOf(entry)) && isFit(entry)) return false;
-  unfit.add(runOf(entry));
-  return true;
-}
 
 /**
  * Whether a queued entry is held back for a reason of its own: its blockers or plan are not known (A11-364), its plan could not be downloaded, a session holds it, a blocker has not let go, the board holds it for its ticket's CI spend (A11-261), or the repository it works in is held (HEY-109). PURE.

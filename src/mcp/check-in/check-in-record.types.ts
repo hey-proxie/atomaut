@@ -12,6 +12,9 @@ export type RunningRow = Readonly<{ key: string; title: string; status: string; 
 /** A queued run that cannot start, and why. */
 export type QueuedRow = Readonly<{ key: string; why: string }>;
 
+/** A round on an open pull request that has waited long (HEY-450): its pull requests by label, how long, and for what. */
+export type WaitingRoundRow = Readonly<{ key: string; pulls: readonly string[]; waitedMs: number; why: string }>;
+
 /** A command's ask that the runs now live hold off (HEY-395): the ticket or batch of its run, else who holds it, the command's `name`, and why. */
 export type AskRow = Readonly<{ key: string; name: string; why: string }>;
 
@@ -25,6 +28,8 @@ export type Attention = Readonly<{ items: readonly LanedItem[]; counts: Readonly
 export type CheckIn = Readonly<{
   since: number; attention: Attention | null; changes: readonly RunChange[]; running: readonly RunningRow[]; queued: readonly QueuedRow[];
   asks: readonly AskRow[];
+  /** The longest wait first; such a round is in no other list. */
+  waitingRounds: readonly WaitingRoundRow[];
   slotIdle: readonly SlotIdleRow[];
   holding: Readonly<{ why: string; runs: number }> | null; errors: readonly RepeatedError[];
   /** The send-backs by kind and the heads held back, null when the board cannot give them. */

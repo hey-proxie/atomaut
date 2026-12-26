@@ -4,6 +4,7 @@
  *
  * THE PLACES COME FROM THE WALK THE POOL STARTS RUNS BY (`walkStarts`), with no limit on slots, so the status cannot disagree with the pool. They are worked out as the queue is served, and never stored.
  */
+import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import { walkStarts } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -13,7 +14,7 @@ import type { Placed } from "./start-place.types.ts";
 import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { retryTime } from "../queue/start-reads.ts";
-import { isApprovedRound, LEVEL_UP_MS, leadersOf, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, waitingSince } from "./order.ts";
+import { isApprovedRound, isTicketUrgent, LEVEL_UP_MS, leadersOf, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, waitingSince } from "./order.ts";
 import type { StartKind } from "./order.types.ts";
 
 /** What each kind is called. A first start has no name: its reason says when it was queued. */
@@ -62,12 +63,13 @@ const withoutUnkept = (walked: readonly Entry[], kept: ReadonlySet<Entry>, free:
 /** What a finding the board queued says in place of its level, which does not move it up (HEY-324). */
 const FINDING_WORDS = "a finding the board queued, after every ticket with a priority";
 
-/** Why the run `placed` has its place, in the terms the order goes by: its level, how it came to it, its kind or when it was queued. PURE. */
+/** Why the run `placed` has its place, in the terms the order goes by: its level, how it came to it, its kind or when it was queued, and that its open pull request puts it before new tickets (HEY-450). PURE. */
 function placeReason(placed: Placed): string {
   const { entry, leader, now, isStackedOn, isLastFinding } = placed;
   return [
     ...(isLastFinding ? [FINDING_WORDS] : levelWords(leader, now)),
     kindWords(leader, now),
+    ...(isTicketUrgent(leader) || !isOnOpenPull(leader) ? [] : ["before new tickets, as its pull request is open"]),
     ...(leader === entry ? [] : [`in one batch with ${leader.ticket.key}`]),
     ...(isStackedOn ? ["a run is stacked on it"] : []),
   ].join(", ");
