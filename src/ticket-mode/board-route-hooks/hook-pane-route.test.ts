@@ -1,0 +1,50 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the hook's verdict is pure; nothing is run
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
+import { toolVerdict } from "../hook.ts";
+
+testEach("a run may not call the board's pane route from Bash", [
+  { name: "at localhost", command: "curl -s 'localhost:4747/api/pane?key=A11-1' -H 'x-ticket-token: k'" },
+  { name: "at a port in a variable", command: "curl -s \"http://127.0.0.1:$PORT/api/pane?key=A11-1&lines=200\"" },
+  { name: "unquoted, at the line's end", command: "curl -s http://127.0.0.1:4747/api/pane" },
+], ({ command }) => {
+  const verdict = toolVerdict("Bash", { command });
+  assert.equal(verdict.code, 2, command);
+  assert.match(verdict.say[0], /the board's log, host and pane routes are the person's/);
+});
+
+testEach("a repository's own api/pane file, and a command that only names the route, are let through", [
+  { name: "api/pane.ts", command: "cat src/api/pane.ts" },
+  { name: "an api/panes folder", command: "ls web/api/panes/" },
+  { name: "this repository's own route module", command: "git add src/ticket-mode/pane-screen/pane-route.ts" },
+  { name: "a commit message that names the route", command: "git commit -m \"feat(mcp): GET /api/pane reads a run's terminal\"" },
+], ({ command }) => {
+  assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
+});
+
+test("a run may not call pane under the atomaut server", () => {
+  assert.equal(toolVerdict("mcp__atomaut__pane", {}, { connectors: [/^mcp__.*/] }).code, 2);
+});
+
+testEach("HEY-5: a run may not type into another run's pane through the board", [
+  { name: "curl at the input action", command: "curl -X POST http://127.0.0.1:4747/api/queue/HEY-2/input -d '{\"text\":\"continue\"}'" },
+  { name: "at a port in a variable", command: "curl -s -X POST \"http://localhost:$PORT/api/queue/HEY-2/input\" -d @body.json" },
+], ({ command }) => {
+  const verdict = toolVerdict("Bash", { command });
+  assert.equal(verdict.code, 2, command);
+  assert.match(verdict.say[0], /the board's queue actions and tracker writes are the person's/);
+});
+
+testEach("HEY-5: a run may not call pane_input under any server name, or close under atomaut", [
+  { name: "atomaut pane_input", toolName: "mcp__atomaut__pane_input" },
+  { name: "pane_input under another name", toolName: "mcp__board__pane_input" },
+  { name: "atomaut close", toolName: "mcp__atomaut__close" },
+], ({ toolName }) => {
+  assert.equal(toolVerdict(toolName, {}, { connectors: [/^mcp__.*/] }).code, 2);
+});
+
+test("HEY-5: another connector's close stays the allow-list's to decide", () => {
+  assert.equal(toolVerdict("mcp__browser__close", {}, { connectors: [/^mcp__browser__/] }).code, 0);
+});
