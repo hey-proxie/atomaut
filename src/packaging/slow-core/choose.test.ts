@@ -22,7 +22,7 @@ const tree: Record<string, string> = {
   "src/product.ts": "export {};",
   "src/shared.ts": "export {};",
   "src/d.e2e.test.ts": "import \"./shared.ts\";",
-  "src/commands.ts": "const COMMANDS = { \"run:it\": \"run-it.ts\" };",
+  "src/commands.ts": "const COMMANDS = { \"run:it\": { program: \"run-it.ts\" } };",
   "src/run-it.ts": "export {};",
   "src/listed.ts": "export {};",
   "src/guarded.ts": "if (import.meta.url === process.argv[1]) {}",

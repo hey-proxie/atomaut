@@ -17,7 +17,7 @@ export const REFUSED = 2;
 export function assertRefusesAndListsCommands(run: ProgramRun, pattern: RegExp): void {
   assert.equal(run.status, REFUSED, run.stderr);
   assert.match(run.stderr, pattern);
-  for (const command of ["row-file", "pr:open", "board:settle"]) assert.ok(run.stderr.includes(`  ${command}\n`), `${command} is not listed:\n${run.stderr}`);
+  for (const command of ["row-file", "pr:open", "board:settle"]) assert.ok(run.stderr.includes(`\n  ${command} `), `${command} is not listed:\n${run.stderr}`);
   assert.equal(run.stdout, "", "a refusal ran something");
 }
 

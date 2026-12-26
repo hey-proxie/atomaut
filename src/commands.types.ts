@@ -1,0 +1,9 @@
+/** One command of `atomaut`. */
+export interface Command {
+  /** The program it runs, as a path from `src/`. */
+  readonly program: string;
+  /** What it does, in one line, for `atomaut --help`. */
+  readonly description: string;
+  /** The arguments it adds before the caller's own, where one program serves several commands. */
+  readonly fixedArguments?: readonly string[];
+}

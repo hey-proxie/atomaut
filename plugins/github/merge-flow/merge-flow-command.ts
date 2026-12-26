@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: the `merge flow` row for one organisation, from a checkout (A11-274) -- every repository of it, as `gh` acts on this machine
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { commandExecAsync } from "../calls/command-exec.ts";

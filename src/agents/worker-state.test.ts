@@ -4,7 +4,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `git` or `herdr` is run; the rows, pull requests, listing and clock are fixtures, the rows `blocked` writes are the fake code host's, and the only files written are in temporary directories (a11ign/agent-org#460)
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, afterEach, test } from "node:test";
 import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
 import { StallMemory } from "../claim-stall/stall-memory.test.support.ts";
@@ -107,10 +107,8 @@ async function assertRefusesByName(argv: string[], name: string): Promise<void> 
   assert.match(ran.stderr, new RegExp(`^REFUSED ${name}:`), argv.join(" "));
 }
 
-test("the command is registered as `worker:state` and its file leads with the header the command table is checked against", () => {
-  assert.equal((COMMANDS as Record<string, string>)["worker:state"], "commands/agents/worker-state-cli.ts");
-  const head = readFileSync(new URL("../commands/agents/worker-state-cli.ts", import.meta.url), "utf8").split("\n").slice(0, 4).join("\n");
-  assert.match(head, /^\/\/ command: worker:state -- /m);
+test("the command is registered as `worker:state`", () => {
+  assert.equal(COMMANDS["worker:state"], "commands/agents/worker-state-cli.ts");
 });
 
 test("a declaration written is the declaration read back, one file per session; an absent directory is `nobody declared`, an unreadable one is `could not ask`", () => {
