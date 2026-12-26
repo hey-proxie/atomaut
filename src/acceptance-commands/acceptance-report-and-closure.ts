@@ -4,7 +4,7 @@ import { defectClassReport } from "../failures/defect-class-line.ts";
 import { resolveAcceptanceSource, sectionsTextOf, sourceLine } from "../specs/acceptance-file.ts";
 import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, doesNeedToken, testFileRequirements } from "./command-classes-and-declarations.ts";
 import type { Classification, ClosesListDeclaration, ClosesReference, Section } from "./command-classes-and-declarations.ts";
-import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
+import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, testFilesRunBy, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
 import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";
 import { mutationRecordReport, measuredSectionReport, firstMergeFlowReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
 import type { CommandRunner, CommandResult, BodyReport, BodyReportInput, ClosedRow, HandRunReportOptions, LineRunOptions, MissingOrDuplicateSection, ReportDependencies, RowLabelReader, SectionOccurrences, SectionReport, SectionRunOptions } from "./acceptance-report-and-closure.types.ts";
@@ -229,6 +229,9 @@ function refusedLine(prefix: "ACCEPTANCE" | "REFUTATION", command: string, reaso
   return { executed: false, line: `${prefix}: REFUSED ${command} -> ${reason}`, ok: true };
 }
 
+/** Said beside a failed test only, since a test that calls `gh` for real fails here with an error that does not name this job as the cause. */
+const NO_LOGIN_HINT = ". If the output above says `gh` needs a login: this job has none, on purpose, because it runs commands taken from a pull request. Give the test a `gh` of its own, first on PATH.";
+
 function runAllowedCommand(command: string, run: CommandRunner, options: LineRunOptions): CommandResult {
   const executable = stripTrailingCommentary(command);
   const fileCheck = testFileArgumentsResolve(executable);
@@ -236,7 +239,8 @@ function runAllowedCommand(command: string, run: CommandRunner, options: LineRun
   const code = run(executable);
   const passed = options.isPass(code);
   const verb = options.prefix === "ACCEPTANCE" ? (passed ? "pass" : "fail") : (passed ? "refused" : "fail (did not refuse)");
-  return { executed: true, line: `${options.prefix}: RAN ${command} -> ${verb} (exit ${code})`, ok: passed };
+  const hint = passed || options.capabilities?.token !== false || testFilesRunBy(executable).length === 0 ? "" : NO_LOGIN_HINT;
+  return { executed: true, line: `${options.prefix}: RAN ${command} -> ${verb} (exit ${code})${hint}`, ok: passed };
 }
 
 function unresolvedFileResult(prefix: "ACCEPTANCE" | "REFUTATION", command: string, fileCheck: FileArgumentRefusal): CommandResult {

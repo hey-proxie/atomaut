@@ -1,11 +1,10 @@
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
-import { blankComments } from "../lib/blank-comments.ts";
 import { importedNamesFor } from "../lib/local-import-closure.ts";
 import type { JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
-import type { PatternMatchOptions, ClosureHit, ClosureScan, ClosureVisit, CorpusHitText, EntryTokenDeclaration, NoTokenHeader, NoTokenRemedyHit, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
-import type { ClosureMemo, EntryCode } from "./command-classes-and-declarations/closure-scope-reading.types.ts";
-import { createClosureMemo, withoutStringContent, loadResolution, sourceOf, scopeFor, matchOf, closureEdges } from "./command-classes-and-declarations/closure-scope-reading.ts";
+import type { PatternMatchOptions, ClosureHit, ClosureScan, ClosureVisit, CorpusHitText, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
+import type { ClosureMemo } from "./command-classes-and-declarations/closure-scope-reading.types.ts";
+import { createClosureMemo, loadResolution, sourceOf, scopeFor, matchOf, closureEdges } from "./command-classes-and-declarations/closure-scope-reading.ts";
 export type { Classification, Section, ClosesReference, ClosesDeclaration, ClosesListDeclaration, JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
 /** Re-exported for the held packaging test, which still imports the type from this module (see held.txt). */
 export type { ClosureHit } from "./command-classes-and-declarations.types.ts";
@@ -105,11 +104,9 @@ const WRITE_CALL_PATTERN = /\b(?:mkdirSync|writeFileSync|createWriteStream)\s*\(
 const fingerprint = (a: string, b: string): string => a + b;
 
 /**
- * The spawns that a `token` charge recognises by a string `gh` target. The no-token check reads the same list plus the spellings a declaration must also answer for, so the charged set cannot grow past it.
+ * The spawns that a `token` charge recognises by a string `gh` target. 
  */
 const CHARGED_SPAWNS = ["execFileSync", "execSync", "execFile", "spawnSync", "spawn", "run"];
-
-const DECLARED_SPAWNS = [...CHARGED_SPAWNS, "npmCliInvocation"];
 
 /**
  * A `gh` spawn: one of `CHARGED_SPAWNS` with `gh` as its whole quoted first argument. It is the one copy, shared with the test that imports it, so the spawns that make a test need a token cannot drift from the ones that make a CI job need GH_TOKEN. `npmCliInvocation` is not included, since it runs only npm's own CLIs, never `gh`.
@@ -129,20 +126,20 @@ const CLOSURE_REQUIREMENT_PATTERNS =
   ] as [RegExp, "token" | "corpus" | "history", "code"?][]);
 
 /**
- * A block-comment declaration is read too, not silently ignored, so a file declaring in a JSDoc header is still checked. A declaration indented deeper than column 0 sits in a nested comment and is refused.
- */
-const NO_TOKEN_CANDIDATE = /^[ \t]*(?:\/\/|\/\*+|\*)[ \t]*no-token\b/i;
-
-const NO_TOKEN_LINE_DECLARATION = /^\/\/[ \t]*no-token:[ \t]*(\S+)(?:[ \t]+--[ \t].*)?[ \t]*$/;
-
-const NO_TOKEN_BLOCK_DECLARATION = /^(?:\/\*\*?| \*)[ \t]*no-token:[ \t]*((?:(?!\*\/)\S)+)(?:[ \t]+--[ \t](?:(?!\*\/).)*)?(?:[ \t]*\*\/)?[ \t]*$/;
-
-/**
- * It is the derived counterpart to `unmetRequirements`, which sees only what a header declared.
- * @param entry the entry file
+ * What a TEST file's imports need that this job lacks. A login is never charged: what an import can reach is not what the test uses, and a test that does call `gh` fails when it runs, with `gh`'s own reason. The corpus and the history are charged, since a run without them can pass on nothing.
+ * @param entry the test file
  * @param capabilities what this job can do
  */
 export function unmetClosureRequirements(entry: string, capabilities: JobCapabilities): UnmetClosureRequirement[] {
+  return unmetScriptRequirements(entry, capabilities).filter(({ requirement }) => requirement !== "token");
+}
+
+/**
+ * What a PROGRAM started by `pnpm run <script>` needs that this job lacks. A login is charged here, since the line runs the program itself, as a bare `gh` line does.
+ * @param entry the program's file
+ * @param capabilities what this job can do
+ */
+export function unmetScriptRequirements(entry: string, capabilities: JobCapabilities): UnmetClosureRequirement[] {
   return deriveClosureRequirements(entry)
     .filter((hit) => (capabilities as Record<string, boolean>)[hit.requirement] !== true)
     .map((hit) => ({ requirement: hit.requirement, message: closureRequirementMessage(hit) }));
@@ -159,26 +156,13 @@ export function closureRequirementMessage(hit: ClosureHit): string {
   const suffix = refusalSuffix(hit);
   if (chain.length <= 1) return `${entryLabel} requires ${requirement}, at ${fileLabel}:${line}${suffix}`;
   const hops = hopNamesOf(chain);
-  return `${entryLabel} requires ${requirement} via ${hops.join(" → ")} → ${fileLabel}:${line}${suffix}`
-    + noTokenRemedy(hit, hops);
+  return `${entryLabel} requires ${requirement} via ${hops.join(" → ")} → ${fileLabel}:${line}${suffix}`;
 }
 
 function refusalSuffix(hit: ClosureHit): string {
-  const fileLabel = basename(hit.file);
-  if (hit.malformedDeclaration) {
-    return ` -- ${fileLabel}:${hit.line} is not a \`// no-token:\` declaration: the name must end the line, or be followed by `
-      + "\" -- <reason>\"; refusing rather than ignoring it";
-  }
-  if (hit.wrongDeclaration) return wrongDeclarationSuffix(hit.requirement, fileLabel);
-  return noParserNote(hit.noParser);
-}
-
-function wrongDeclarationSuffix(requirement: string, fileLabel: string): string {
-  return requirement === "token"
-    ? ` -- ${fileLabel} declares \`// no-token:\` a function its own code DOES call or spawn; refusing rather than `
-      + "trusting an unverified claim"
-    : ` -- ${fileLabel} declares \`// writes:\` a path its own code does not bear out; refusing rather `
-      + "than trusting an unverified claim";
+  if (!hit.wrongDeclaration) return noParserNote(hit.noParser);
+  return ` -- ${basename(hit.file)} declares \`// writes:\` a path its own code does not bear out; refusing rather `
+    + "than trusting an unverified claim";
 }
 
 function hopNamesOf(chain: string[]): string[] {
@@ -188,70 +172,6 @@ function hopNamesOf(chain: string[]): string[] {
     hops.push(names[0] ?? basename(chain[hopIndex + 1]));
   }
   return hops;
-}
-
-/**
- * The refusal names the way out as well as the fault. The remedy is offered only when the entry's own code confirms it, since advice a reader cannot follow is worse than none. Whether reaching the tool is part of what the file tests cannot be checked mechanically, so the message asks that question, because a remedy offered without that exception gets taken under a red CI. Token only, since `// writes:` is checked per file and this sentence would be wrong about where it goes.
- * @param hit the closure hit being explained
- * @param hit.requirement the requirement the hit names
- * @param hit.chain the files from the entry down to the hit
- * @param hit.wrongDeclaration whether the file's own declaration was wrong
- * @param hit.malformedDeclaration whether a declaration line could not be read
- * @param hops the names of the files the chain crosses
- */
-function noTokenRemedy(hit: NoTokenRemedyHit, hops: string[]): string {
-  if (hit.requirement !== "token" || hit.wrongDeclaration || hit.malformedDeclaration) return "";
-  const functionName = hops.at(-1);
-  if (!functionName || !isFile(hit.chain[0]) || !doesNoTokenRemedyHold(hit.chain[0], functionName)) return "";
-  return `. This file never calls \`${functionName}\` itself, so if every input it passes is injected AND reaching `
-    + `\`${functionName}\` is not part of what this file tests, it may declare \`// no-token: ${functionName}\` on its first `
-    + "line -- #827's mechanism, verified against this file's own code rather than trusted. A CONSUMER "
-    + `assertion reaches \`${functionName}\` ON PURPOSE, and declaring otherwise makes it a unit test wearing a `
-    + "consumer test's name";
-}
-
-function doesNoTokenRemedyHold(entry: string, functionName: string): boolean {
-  const text = readFileSync(entry, "utf8");
-  return noTokenHeaders(text).length === 0 && noTokenDeclarationHolds({ codeOnly: blankComments(text), fileName: entry }, functionName);
-}
-
-/**
- * A directory is no entry to walk, as a missing path is, since reading a directory throws. A missing path answers false rather than throwing.
- * @param path the path to test
- */
-export function isFile(path: string): boolean {
-  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
-}
-
-/**
- * Does the entry's own code never call the function it declares it does not need? It looks for a real call shape, never a bare mention. It is shallow: it proves the declaring file's own text does not call it, not that nothing it calls does. A declared command is used by being spawned as well as called, so the name as the whole quoted first argument of a spawn counts as a use. A call spelled inside a string is a mention, since a spawn's command is itself a string.
- * @param entry the entry's code and file name
- * @param calleeName the function the file declares it does not call
- * @param memo the parse and scan state shared by the caller
- */
-function noTokenDeclarationHolds(entry: EntryCode, calleeName: string, memo: ClosureMemo = createClosureMemo()) {
-  const outsideStrings = withoutStringContent(entry, memo);
-  const isCalled = new RegExp(String.raw`\b${calleeName}\s*\(`).test(outsideStrings);
-  const spawns = entry.codeOnly.matchAll(new RegExp(`\\b(?:${DECLARED_SPAWNS.join("|")})\\s*\\(\\s*(['"\`])${calleeName}\\1`, "g"));
-  return !isCalled && spawns.every((spawn) => outsideStrings[spawn.index] === " ");
-}
-
-/**
- * Every line that starts like a `// no-token:` declaration, or its block-comment form, with the name it declares, or `fn: null` when it cannot be read as one. Such a line is refused at its own line rather than ignored, since an ignored declaration would be refused later with a remedy its author reads as done.
- * @param text the file's text
- */
-function noTokenHeaders(text: string): NoTokenHeader[] {
-  const headers: NoTokenHeader[] = [];
-  for (const [lineIndex, raw] of text.split("\n").entries()) {
-    if (NO_TOKEN_CANDIDATE.test(raw)) headers.push(noTokenHeaderOf(raw, lineIndex + 1));
-  }
-  return headers;
-}
-
-function noTokenHeaderOf(raw: string, line: number): NoTokenHeader {
-  const text = raw.replace(/\r$/, "");
-  const match = NO_TOKEN_LINE_DECLARATION.exec(text) ?? NO_TOKEN_BLOCK_DECLARATION.exec(text);
-  return { line, fn: match ? match[1] : null };
 }
 
 /**
@@ -268,16 +188,14 @@ function noParserNote(rejected: string | undefined): string {
 /**
  * Every requirement reachable from the entry's local-import closure, each named by the first file that proves it, with its line and the chain of files down to it. The chain names the hop, so a reader is sent to the cause and not only to the test.
  *
- * A `corpus` hit is checked against that same file's own `// writes:` declaration first, so a verified write is skipped and a declaration the code does not bear out is recorded with `wrongDeclaration`. The whole file's text is scanned, so a test that imports one export is charged for every spawn in the file. A `token` declaration is therefore checked once against the entry itself, since its risky call lives in an imported file the test does not control.
+ * A `corpus` hit is checked against that same file's own `// writes:` declaration first, so a verified write is skipped and a declaration the code does not bear out is recorded with `wrongDeclaration`. The whole file's text is scanned, so a test that imports one export is charged for every spawn in the file.
  *
- * The entry is scanned whole, but an imported module only at its top level, because importing runs only that. Only the corpus is charged this way: `token` has the same over-charge, and the `// no-token:` declarations exist to work around it, so widening it would change their behaviour. A corpus hit depends on the parser, since the parser decides what string content and unreached bodies count, while `token` and `history` read the text whole. A file already scanned is scanned again only with the names not yet seen, so the order imports are met in can never hide a reachable body.
+ * The entry is scanned whole, but an imported module only at its top level, because importing runs only that. Only the corpus is charged this way. A corpus hit depends on the parser, since the parser decides what string content and unreached bodies count, while `token` and `history` read the text whole. A file already scanned is scanned again only with the names not yet seen, so the order imports are met in can never hide a reachable body.
  * @param entry absolute path to the entry file
  * @param memo shared across entries by a caller scanning a tree that is not changing under it
  */
 export function deriveClosureRequirements(entry: string, memo: ClosureMemo = createClosureMemo()): ClosureHit[] {
-  const { exemptToken, refused } = entryTokenDeclaration(entry, memo);
-  const scan: ClosureScan = { entry, memo, found: new Map<string, ClosureHit>(), exempt: new Set<string>(exemptToken ? ["token"] : []), seen: new Map<string, Set<string>>() };
-  if (refused) scan.found.set("token", refused);
+  const scan: ClosureScan = { entry, memo, found: new Map<string, ClosureHit>(), exempt: new Set<string>(), seen: new Map<string, Set<string>>() };
   walkClosure(scan, { file: entry, chain: [], names: new Set<string>() });
   memo.visited.set(entry, new Set(scan.seen.keys()));
   return scan.found.values().toArray();
@@ -294,6 +212,14 @@ function walkClosure(scan: ClosureScan, { file, chain, names }: ClosureVisit): v
   const hereChain = [...chain, file];
   matchRequirementPatterns(scan, { file, text, codeOnly, reach, chain: hereChain });
   for (const { target, names: edgeNames } of closureEdges(file, reach.referenced, scan.memo)) walkClosure(scan, { file: target, chain: hereChain, names: edgeNames });
+}
+
+/**
+ * A directory is no entry to walk, as a missing path is, since reading a directory throws. A missing path answers false rather than throwing.
+ * @param path the path to test
+ */
+export function isFile(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
 function matchRequirementPatterns(scan: ClosureScan, here: PatternScanTarget): void {
@@ -326,18 +252,6 @@ function recordCorpusHit(scan: ClosureScan, located: ClosureHit, hit: CorpusHitT
   } else {
     scan.found.set("corpus", { ...located, wrongDeclaration: true });
   }
-}
-
-function entryTokenDeclaration(entry: string, memo: ClosureMemo): EntryTokenDeclaration {
-  if (!isFile(entry)) return { exemptToken: false, refused: null };
-  const entryText = readFileSync(entry, "utf8");
-  const entryCodeOnly = blankComments(entryText);
-  const headers = noTokenHeaders(entryText);
-  const unreadable = headers.find((h) => h.fn === null);
-  const wrong = headers.find((h) => h.fn !== null && !noTokenDeclarationHolds({ codeOnly: entryCodeOnly, fileName: entry }, h.fn, memo));
-  if (unreadable) return { exemptToken: false, refused: { requirement: "token", file: entry, line: unreadable.line, chain: [entry], malformedDeclaration: true } };
-  if (wrong) return { exemptToken: false, refused: { requirement: "token", file: entry, line: wrong.line, chain: [entry], wrongDeclaration: true } };
-  return { exemptToken: headers.length > 0, refused: null };
 }
 
 /**
