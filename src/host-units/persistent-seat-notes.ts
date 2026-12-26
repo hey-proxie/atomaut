@@ -1,7 +1,7 @@
 import { readAgents } from "../agents/herdr-agents.ts";
 import { persistentRoles } from "../project/project-roles.ts";
 import type { Finding } from "./host-drift-findings-and-notes.ts";
-import type { SeatDependencies, SeatReading } from "./gh-wrapper-and-notes.types.ts";
+import type { SeatDependencies, SeatReading } from "./persistent-seat-notes.types.ts";
 
 /**
  * What could not be read, named: an unknown is a note and never a clean reading.
@@ -22,7 +22,6 @@ export function persistentSeatNotes(dependencies: SeatDependencies = {}): Findin
  * @param deps.seats the seats the roster names, or `null` when it could not be read
  * @param deps.agents herdr's agent listing, or `null` when herdr could not be asked
  */
-
 export function readSeats({ seats, agents }: SeatDependencies = {}): SeatReading {
   return { seats: seats === undefined ? rosterSeats() : seats, agents: agents === undefined ? readAgents() : agents };
 }

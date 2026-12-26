@@ -1,7 +1,6 @@
 import type { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import type { GithubRole } from "../host/host-config.ts";
-import type { readAgents } from "../agents/herdr-agents.ts";
 import type { recordFailures } from "../failures/failure-ledger.ts";
 import type { HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 import type { ownedIdentityFiles } from "./host-drift-findings-and-notes.ts";
@@ -82,12 +81,6 @@ export type ReviewerDoorStateOptions = Parameters<typeof reviewerDoorPath>[0] & 
 export type ReviewerDoorInstallOptions = Parameters<typeof reviewerDoorPath>[0] & {
   run?: (file: string, arguments_: string[]) => string; out?: LineReporter; onlyChanged?: boolean; read?: typeof readFileSync;
 };
-
-/** The seats a host's roster and herdr name, each read as a list or `null` when it could not be read. */
-export type SeatDependencies = { seats?: string[] | null, agents?: ReturnType<typeof readAgents> };
-
-/** The seats read for the persistent-seat check: the roster's seats and herdr's agents, each `null` when it could not be read. */
-export type SeatReading = { seats: string[] | null; agents: ReturnType<typeof readAgents>; };
 
 /** The options of re-rendering the installed wrapper: where it is, and the file-system calls that write it. */
 export type RerenderGhWrapperOptions = Parameters<typeof ownedIdentityFiles>[0] & RunsFromOption & {

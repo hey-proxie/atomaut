@@ -109,7 +109,7 @@ async function wrapperPlan(text: string, io: ToolCheckIo): Promise<WrapperPlan> 
 
 const noWrapperAt = (target: string): WrapperPlan => ({ skipped: `there is no gh wrapper at ${target}, and this command does not create one` });
 
-/** The write that brings the installed `wrapper` to its render for `host`, declared at `hostPath`, or why there is none. THROWS what the render, the wrapper or `runsFrom` refuses. */
+/** The write that brings the installed `wrapper` to its render for `host`, declared at `hostPath`, or why there is none. THROWS what the render or the wrapper refuses, or the tool rule for `runsFrom`. */
 function installedPlan(wrapper: CodeHostWrapper, host: HostConfig, { hostPath, runsFrom = TOOL_ROOT }: ToolCheckIo): WrapperPlan {
   const { target, mode, expected } = wrapperFile(wrapper, { host });
   const installed = textOf(target, readFileSync);
