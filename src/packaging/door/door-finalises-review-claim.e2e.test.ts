@@ -15,7 +15,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { ClaimDoorRequest, ClaimDoorRun, ClaimDoorScenario } from "./door-finalises-review-claim.e2e.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");

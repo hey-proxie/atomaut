@@ -7,11 +7,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanFiles } from "../.github/scripts/leak-scan.ts";
 import { changesetPackageProblems } from "../src/lib/versions/changeset-packages.ts";
-import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
+import { settleStamp, treeOfWorkingCopy } from "../src/lib/test-runs/check-stamp.ts";
 import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
 import type { CheckArguments, ChecksInput, ExecuteBy, PlanOptions, RstestSpawn, RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
-import type { CheckedRun } from "../src/lib/check-stamp.types.ts";
+import type { CheckedRun } from "../src/lib/test-runs/check-stamp.types.ts";
 import { describeRun, failedStages, recordRun, runStages } from "./check-stages.ts";
 import type { Stage, StagedRun } from "./check-stages.types.ts";
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
@@ -102,7 +102,7 @@ const liveActs = (): RunActs => ({ plan: planInChild, tree: treeOfWorkingCopy, e
 /** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the leak scan, and the tests start once typecheck has ended (`check-stages.ts`).
  *
  * A run that passed stamps the tree it started on, and none when a file was edited while it ran, unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
- * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
+ * (`src/lib/test-runs/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
  * CI runs every suite on every push and remains the gate; this run is for a worker, so that it does not re-run everything after each edit.
  * @param argv the arguments after the script's name
  * @param root the checkout to check

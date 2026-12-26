@@ -7,7 +7,7 @@
  * the same command, so it is never judged on its own beside what it helps.
  */
 import { basename } from "node:path";
-import { groupBy } from "../../lib/group-by.ts";
+import { groupBy } from "../../lib/values/group-by.ts";
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots.ts";
 import { doesDriveFleet } from "../host-pressure/fleet-drivers.ts";
 import { clip } from "../host-pressure/hold.ts";

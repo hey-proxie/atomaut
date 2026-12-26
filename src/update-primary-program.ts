@@ -11,7 +11,7 @@ import { hostPrimaryCheckout, primaryToUpdate } from "./checkout/primary-to-upda
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
 import { statusPaths } from "./lib/git/status-paths.ts";
-import { projectRootOrRefuse } from "./lib/settings-root.ts";
+import { projectRootOrRefuse } from "./lib/state-files/settings-root.ts";
 import type { BuildStamp, ChangedPaths, ChildFailure, GitRunner, MoveSeams, MovedCommits, PrimaryDrift, ToolRunner, UpdatePrimaryOptions } from "./update-primary.types.ts";
 export { primaryToUpdate } from "./checkout/primary-to-update.ts";
 

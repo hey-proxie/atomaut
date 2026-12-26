@@ -11,7 +11,7 @@ import { bsdtarLikeExec, tarFailure } from "../fixtures/release-server.ts";
 import type { ReleaseServer } from "../fixtures/release-server.types.ts";
 import { memoryExec, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import { doesDeclareUiBuild, doesDeclareUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached } from "./ui-asset.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { FailureReason, SetUpOptions, UiSource, VersionFolderOptions } from "./ui-asset.types.ts";
 import { swapCurrent } from "../tool-copy/tool-install.ts";
 

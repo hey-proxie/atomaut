@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXIT } from "../../work-tick-program.ts";
-import { COMPLETION_FILE, completionPath, readCompletion, writeCompletion } from "../../lib/tick-completion.ts";
+import { COMPLETION_FILE, completionPath, readCompletion, writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { DEFAULT_INCIDENT_CONFIG, gateCrashEvents } from "../../messaging/sources/incidents.ts";
 import { TICK_INTERVAL_MS } from "../../messaging/sources/stall.ts";
 import { withTemporaryDirectory } from "../../work-tick-cost/tick-run-fixture.ts";

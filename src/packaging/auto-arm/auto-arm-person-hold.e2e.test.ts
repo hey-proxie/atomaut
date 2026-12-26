@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { AT_2328, HEAD, HOLD_CASES } from "../../holds/person-hold.fixtures.ts";
 import { armStep } from "./auto-arm-person-hold.test.support.ts";

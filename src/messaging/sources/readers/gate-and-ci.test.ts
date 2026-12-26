@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { COMPLETION_FILE, writeCompletion } from "../../../lib/tick-completion.ts";
+import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
 import { ciPermissionEvents, observeIncidents } from "../incidents.ts";
 import { readLastTick, readGateUnit, readCiRuns, SYSTEMD_PROPERTIES } from "../readers.ts";
 import type { AskOptions, CiNote } from "./gate-and-ci.types.ts";

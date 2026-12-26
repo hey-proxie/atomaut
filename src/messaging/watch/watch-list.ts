@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import { completionPath } from "../../lib/tick-completion.ts";
+import { completionPath } from "../../lib/state-files/tick-completion.ts";
 import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { stateFingerprint } from "./event.ts";

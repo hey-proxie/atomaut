@@ -9,7 +9,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { childMakingADirectory, cloneNoTags, cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { readRepository, tagReleasesFrom } from "./dora.ts";

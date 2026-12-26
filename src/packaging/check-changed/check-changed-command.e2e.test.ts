@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "../../../scripts/check-changed.ts";
 import { CHECK_LOG } from "../../../scripts/check-stages.ts";
-import { gitOutput } from "../../lib/check-stamp.ts";
+import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 

@@ -3,7 +3,7 @@
  */
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import { escapeRegExp } from "../../lib/escape-regexp.ts";
+import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import { canWriteBoardFile, namesPattern } from "../shell-reading/board-file-writes.ts";
 import type { RunPlace } from "../shell-reading/board-file-writes.types.ts";

@@ -21,7 +21,7 @@
     "src/install/migration/folder-move.test.ts",
     "src/install/service/unit-text.test.ts",
     "src/install/update/ui-build-fallback.test.ts",
-    "src/lib/stop-child.test.ts",
+    "src/lib/processes/stop-child.test.ts",
     "src/lib/tree-wide-guard.test.ts",
     "src/messaging/selftest/selftest.test.ts",
     "src/monitoring/log-store-memory.host.test.ts",

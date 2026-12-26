@@ -45,7 +45,7 @@ const REFUSED: Readonly<Record<string, string>> = {
 const ALLOWED: Readonly<Record<string, string>> = {
   "the shared helpers": 'import { fixtureGit } from "./lib/git/git-fixture.ts";\nimport { withGitSandbox } from "./lib/git/git-sandbox.ts";\nexport const log = () => withGitSandbox((box) => fixtureGit(box.dir, "log"));\n',
   "a type of child_process": 'import type { ChildProcess } from "node:child_process";\nimport { type SpawnOptions } from "node:child_process";\nexport type Held = [ChildProcess, SpawnOptions];\n',
-  "a repository made in the function handed to copiedRepository": 'import { copiedRepository } from "./lib/copied-repository-fixture.ts";\nimport { fixtureGit } from "./lib/git/git-fixture.ts";\nexport const copy = copiedRepository("p-", (root) => { fixtureGit(root, "init", "-q"); fixtureGit(root, "clone", "a", "b"); });\n',
+  "a repository made in the function handed to copiedRepository": 'import { copiedRepository } from "./lib/test-runs/copied-repository-fixture.ts";\nimport { fixtureGit } from "./lib/git/git-fixture.ts";\nexport const copy = copiedRepository("p-", (root) => { fixtureGit(root, "init", "-q"); fixtureGit(root, "clone", "a", "b"); });\n',
   "a commit message that says init": 'export const commit = (git: (...args: string[]) => void) => git("commit", "--message=init");\n',
 };
 

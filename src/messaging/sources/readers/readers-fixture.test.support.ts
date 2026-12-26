@@ -5,7 +5,7 @@ import { after, afterEach } from "node:test";
 import { createFakeProvider } from "../../providers/fake-provider.ts";
 import { createLedger } from "../../ledger/ledger.ts";
 import { HOST_SOURCES, runWatch } from "../../watch.ts";
-import { COMPLETION_FILE, writeCompletion } from "../../../lib/tick-completion.ts";
+import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
 import { observeIncidents } from "../incidents.ts";
 import { createReaders } from "../readers.ts";
 import type { FleetFilePaths, HealthyAnswers, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";

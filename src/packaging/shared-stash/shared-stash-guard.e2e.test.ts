@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
-import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import type { GitResult, RefusalScenario, StashWorktrees } from "./shared-stash-guard.e2e.types.ts";

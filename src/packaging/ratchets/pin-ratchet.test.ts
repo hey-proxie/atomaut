@@ -1,5 +1,5 @@
 /**
- * (#3232) THE RATCHET (`lib/pin-ratchet.ts`) SHOWN ON THE FAILURE IT EXISTS FOR: two pull requests that each add ONE entry to a pinned
+ * (#3232) THE RATCHET (`lib/test-runs/pin-ratchet.ts`) SHOWN ON THE FAILURE IT EXISTS FOR: two pull requests that each add ONE entry to a pinned
  * population are each green against their own base and must still be green merged, in EITHER order.
  *
  * A repository (in memory, `lib/git/memory-repository.test.support.ts`; the pairs that need git's own merge are in `pin-ratchet.e2e.test.ts`) holds a population (`pop/<name>`), its declarations (`declared.txt`, one `name: reason` per line, sorted, so two
@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../../lib/pin-ratchet.ts";
+import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

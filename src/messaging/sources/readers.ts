@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { readCompletion } from "../../lib/tick-completion.ts";
+import { readCompletion } from "../../lib/state-files/tick-completion.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { ifTheProjectHasIt, ifTheRepositoryHasIt } from "./absent.ts";
 import type { FleetDriftDifference, FleetDriftReading, GateUnitReading } from "./incidents.types.ts";

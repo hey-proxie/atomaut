@@ -9,7 +9,7 @@ import { currentVersionName, swapCurrent, uiBuildReleased } from "../tool-copy/t
 import { updateFixture } from "./update-fixture.ts";
 import { bsdtarLikeExec } from "../fixtures/release-server.ts";
 import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { ShippingOptions, ToolFixture } from "./ui-build-downloads.types.ts";
 import assert from "node:assert/strict";
 

@@ -4,7 +4,7 @@
  * @module
  */
 import { attempt } from "../../lib/attempt.ts";
-import { isRecord } from "../../lib/is-record.ts";
+import { isRecord } from "../../lib/values/is-record.ts";
 import { CODE_KIND } from "../../ticket-mode/failure-alerts/errors.ts";
 import { unitOf } from "../journal.ts";
 import type { Level, RuleLine, Shaped, TerminalEvent, WordsLine } from "./rules.types.ts";

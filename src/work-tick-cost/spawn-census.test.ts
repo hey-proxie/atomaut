@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { CENSUS_ENV, describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
+import { CENSUS_ENV, describeSpawn, summariseCensus } from "../lib/test-runs/spawn-census.ts";
 import { SRC, burnCpu, withTemporaryDirectory } from "./tick-run-fixture.ts";
 import type { CensusCommand, CensusPhase } from "./spawn-census.types.ts";
 
@@ -44,7 +44,7 @@ function assertCpuDriverRuns(directory: string) {
     `spawnSync(process.execPath, ["-e", ${JSON.stringify(burnCpu(400))}]);`,
     `spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 400);"]);`,
   ].join("\n"));
-  const ran = spawnSync(process.execPath, [`--import=${new URL("../lib/spawn-census.ts", import.meta.url).href}`, driver],
+  const ran = spawnSync(process.execPath, [`--import=${new URL("../lib/test-runs/spawn-census.ts", import.meta.url).href}`, driver],
     { env: { ...process.env, [CENSUS_ENV]: census }, encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
   return readFileSync(census, "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -132,7 +132,7 @@ test("#3566 slice 7: a REAL in-process spawn is recorded with the phase set when
 function assertPhaseIsSetOnlyWhileSpawning(directory: string): void {
   const census = join(directory, "census.jsonl");
   const driver = join(directory, "driver.mjs");
-    const module = new URL("../lib/spawn-census.ts", import.meta.url).href;
+    const module = new URL("../lib/test-runs/spawn-census.ts", import.meta.url).href;
     writeFileSync(driver, `import { spawnSync } from "node:child_process";\nimport { installSpawnCensus, setCensusPhase } from ${JSON.stringify(module)};\n`
       + `installSpawnCensus(${JSON.stringify(census)});\nsetCensusPhase("tearDownSpares");\nspawnSync("git", ["--version"]);\nsetCensusPhase(undefined);\nspawnSync("git", ["--version"]);\n`);
   const ran = spawnSync(process.execPath, [driver], { env: sandboxGitEnvironment({}), encoding: "utf8" });
@@ -149,7 +149,7 @@ function assertRealGitSpawnNamesItsSubcommand(directory: string): void {
   const census = join(directory, "census.jsonl");
   const driver = join(directory, "driver.mjs");
   writeFileSync(driver, `import { spawnSync } from "node:child_process";\nspawnSync("git", ["-C", ${JSON.stringify(directory)}, "rev-parse", "HEAD"]);\n`);
-  const ran = spawnSync(process.execPath, [`--import=${new URL("../lib/spawn-census.ts", import.meta.url).href}`, driver],
+  const ran = spawnSync(process.execPath, [`--import=${new URL("../lib/test-runs/spawn-census.ts", import.meta.url).href}`, driver],
     { env: sandboxGitEnvironment({ [CENSUS_ENV]: census }), encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
   const records = readFileSync(census, "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -169,7 +169,7 @@ test("#3566: the census preload keeps `promisify(execFile)` and `promisify(exec)
 
 function assertPromisifiedSpawnsCountedOnce(directory: string): void {
   const census = join(directory, "census.jsonl");
-  const run = spawnSync(process.execPath, ["--import", join(SRC, "lib", "spawn-census.ts"), "-e", PROMISIFIED_SCRIPT], {
+  const run = spawnSync(process.execPath, ["--import", join(SRC, "lib", "test-runs", "spawn-census.ts"), "-e", PROMISIFIED_SCRIPT], {
     encoding: "utf8", env: { ...process.env, [CENSUS_ENV]: census },
   });
   assert.equal(run.status, 0, run.stderr);

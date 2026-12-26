@@ -11,7 +11,7 @@
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/session-bus.ts";
+import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";

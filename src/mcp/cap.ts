@@ -85,7 +85,7 @@ export function oneLine(text: string, chars = 160): string {
  */
 export const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 
-export { agoWords } from "../lib/ago-words.ts";
+export { agoWords } from "../lib/text/ago-words.ts";
 
 const ITEMS = "items";
 const pretty = (value: unknown): string => JSON.stringify(value, null, 2);

@@ -63,7 +63,7 @@ import { epicRowsOf } from "./work-gate/causes/rows-epics.ts";
 import { engineerShareReads } from "./work-gate/causes/rows-offer.ts";
 import { boardingPortOf, claimStallsWithFacts, ghQueueTickOrSay, offerHierarchyNow, portOf, reportClearingDrops, settleCitedRepeatingLines, settleOffBoardRows, settleOverdueLists, withClosedClaims } from "./work-gate/tick.ts";
 import { REVIEWER_STATE_DIR, comparablePrFiles, labelsOf, scopesOf } from "./work-gate/vocabulary.ts";
-import { endGateSpan } from "./lib/spawn-census.ts";
+import { endGateSpan } from "./lib/test-runs/spawn-census.ts";
 import { retrospectiveTick } from "./org-retro.ts";
 import { holdHolderOrdersNow } from "./work-gate/causes/pr-holds.ts";
 import { partitionFleetBatch } from "./work-gate/causes/rows-fleet-batch.ts";

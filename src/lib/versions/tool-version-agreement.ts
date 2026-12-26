@@ -23,14 +23,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { rows } from "../../plugins/rows.ts";
 import { sandboxGitEnvironment } from "../git-environment.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
-import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "../runner-comparison.ts";
-import type { RunnerFact, AgreementInput } from "../runner-comparison.types.ts";
+import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "../test-runs/runner-comparison.ts";
+import type { RunnerFact, AgreementInput } from "../test-runs/runner-comparison.types.ts";
 import type { GitCall } from "./tool-version.types.ts";
 import type { CiReaders, CiRunTarget, CiVersion, CiVersionReaders, CodedError, FactsOptions, GatingRunOf, HostDeclaration, InstalledToolReaders, MessageCarrier, PathMapper, RemoteTagReaders, RemoteTags, RunMemo, RunOfRepository, TagCutSources, ToolCheckoutReaders, ToolHost, WorktreeReaders } from "./tool-version-agreement.types.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
 import { installedToolLink, mirrorPath, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 
-export { agreement, agreementReport } from "../runner-comparison.ts";
+export { agreement, agreementReport } from "../test-runs/runner-comparison.ts";
 
 const MS_PER_SECOND = 1000;
 const GIT_TIMEOUT_MS = 30_000;

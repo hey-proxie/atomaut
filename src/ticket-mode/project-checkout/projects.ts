@@ -6,7 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DECLARATION_IN_SETTINGS } from "../../lib/settings-root.ts";
+import { DECLARATION_IN_SETTINGS } from "../../lib/state-files/settings-root.ts";
 import type { DeclarationContents, FileReader, HostFileContents, HostProjectEntry, ProjectCheckout } from "./projects.types.ts";
 
 /**

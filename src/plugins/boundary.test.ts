@@ -195,8 +195,8 @@ test("NEGATIVE CONTROL: a core file that names a Linear URL or tool, or imports 
 
 test("NEGATIVE CONTROL: a plugin file that imports core's code at run time is reported (twin: a type import is not)", () => {
   const plugin = join(PLUGINS, "linear", "fixture.ts");
-  assert.deepEqual(pluginFindings(plugin, 'import { escapeRegExp } from "../../src/lib/escape-regexp.ts";\n'), ["line 1: imports ../../src/lib/escape-regexp.ts at run time, outside its folder: a plugin imports core's types only"]);
-  assert.deepEqual(pluginFindings(plugin, 'const lib = await import("../../src/lib/escape-regexp.ts");\n'), ["line 1: imports ../../src/lib/escape-regexp.ts at run time, outside its folder: a plugin imports core's types only"]);
+  assert.deepEqual(pluginFindings(plugin, 'import { escapeRegExp } from "../../src/lib/text/escape-regexp.ts";\n'), ["line 1: imports ../../src/lib/text/escape-regexp.ts at run time, outside its folder: a plugin imports core's types only"]);
+  assert.deepEqual(pluginFindings(plugin, 'const lib = await import("../../src/lib/text/escape-regexp.ts");\n'), ["line 1: imports ../../src/lib/text/escape-regexp.ts at run time, outside its folder: a plugin imports core's types only"]);
   assert.deepEqual(pluginFindings(plugin, 'import type { Ticket } from "../../src/plugins/contracts/tracker.ts";\nimport { keySource } from "./key.ts";\nimport { readFileSync } from "node:fs";\n'), []);
 });
 

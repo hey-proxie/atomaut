@@ -7,7 +7,7 @@
  * NEVER A SECOND TICKET FOR ONE PULL REQUEST AND HEAD. The ledger (`hand-off-ledger.ts`) is written with the ticket's key before the queue is asked, so a crash between the two cannot file again; a search of the tracker for the hand-off line
  * finds the ticket when the ledger file is lost; and a pull request whose hand-off ticket is on the queue gets no hand-off at a later head, since that run is already working on its branch.
  */
-import { escapeRegExp } from "../../lib/escape-regexp.ts";
+import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { loadLedger, filedToday } from "../board-filing/ledger.ts";

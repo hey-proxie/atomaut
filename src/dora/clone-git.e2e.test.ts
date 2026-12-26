@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { buildHistory } from "./clone-history-fixture.ts";
 import type { FixtureCommit } from "./clone-history-fixture.types.ts";

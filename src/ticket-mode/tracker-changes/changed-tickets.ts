@@ -3,7 +3,7 @@
  * module: a ticket's state and text are read again only when the tracker says it changed (HEY-288). Each refresh asks `changedSince` for the tickets updated since the last good one and answers the others from what was read before;
  * every {@link DEFAULT_RECONCILE_MINUTES} minutes, and at the board's start, everything asked for is read again. A tracker without `changedSince` is read as before.
  */
-import { DEFAULT_RECONCILE_MINUTES } from "../../lib/reconcile-minutes.ts";
+import { DEFAULT_RECONCILE_MINUTES } from "../../lib/values/reconcile-minutes.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { ChangedTicket, TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { log } from "../pool/pool-state.ts";

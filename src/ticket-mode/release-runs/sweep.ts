@@ -6,7 +6,7 @@
  * branch of each repository it serves (`readWorkflowStanding`, contract 4.16), and writes one `release-failed` signal for each that failed, which `needs_attention` lists until a later release run succeeds. A repository whose standing
  * could not be told keeps the signal it had. A code host without the read is left alone.
  */
-import { firstErrorLine } from "../../lib/first-error-line.ts";
+import { firstErrorLine } from "../../lib/text/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { log } from "../pool/pool-state.ts";

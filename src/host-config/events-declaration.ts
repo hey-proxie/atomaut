@@ -2,8 +2,8 @@
  * How a host's `events` block is read: whether the gate learns of changes by polling or by a webhook receiver, the receiver's port and secret, and the tunnel that exposes it (#977, a11ign/a11ign#5197).
  * A leaf: it imports only the field readers of `declaration-fields.ts`.
  */
-import { DEFAULT_RECONCILE_MINUTES } from "../lib/reconcile-minutes.ts";
-export { DEFAULT_RECONCILE_MINUTES } from "../lib/reconcile-minutes.ts";
+import { DEFAULT_RECONCILE_MINUTES } from "../lib/values/reconcile-minutes.ts";
+export { DEFAULT_RECONCILE_MINUTES } from "../lib/values/reconcile-minutes.ts";
 import type { EventsDeclaration, EventsReceiver, EventsTunnel, EventsTunnelFacts, RefusalMaker } from "./events-declaration.types.ts";
 import { HostConfigRefusal, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 

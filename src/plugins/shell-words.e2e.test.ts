@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { singleQuoted } from "../lib/single-quoted.ts";
+import { singleQuoted } from "../lib/text/single-quoted.ts";
 import { shellWords } from "./shell-words.test.support.ts";
 
 /** The byte that ends each command's words in the output of `printf '\1'`. */

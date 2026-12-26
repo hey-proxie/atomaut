@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 import { declaredGhAccount } from "../../gh/gh-identity.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import { localImports } from "../../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import cleanCode from "@hey-proxie/clean-code-lint";
 import config from "../../../eslint.config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { resolveBase } from "../../lib/pin-ratchet.ts";
+import { resolveBase } from "../../lib/test-runs/pin-ratchet.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const LIST = "lint-rules-to-adopt.json";

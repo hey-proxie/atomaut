@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
 import { refusalReport, startBudgetDeferrals } from "../../wake/merge-queue-wait.ts";
 import { START_BUDGET_MS } from "../../wake/pull-request-spawn-orders.ts";
-import { describeSpawn, summariseCensus } from "../../lib/spawn-census.ts";
+import { describeSpawn, summariseCensus } from "../../lib/test-runs/spawn-census.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { ClockedHerdrOptions } from "./wake-start-budget.types.ts";
 import { INSIDE } from "../../review/review-trust.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { singleQuoted as shellWord } from "../lib/single-quoted.ts";
+import { singleQuoted as shellWord } from "../lib/text/single-quoted.ts";
 import type { CloneAtRequest, Git, OfflinePaths, StandInsRequest } from "./sandbox.types.ts";
 
 /** Every call a stand-in received, one line each, in the eval's record. */
@@ -14,7 +14,7 @@ export const EVAL_PULL_URL = "https://eval.invalid/pull/1";
 /** The stand-ins' names: the brief's worktree and pull-request commands, and the programs that would reach a code host, the tracker or the board's network. */
 export const STAND_INS = Object.freeze({ worktree: "eval-worktree", prOpen: "eval-pr-open", reviewLocal: "eval-review-local", gh: "gh", agentOrg: "atomaut", tailscale: "tailscale" });
 
-export { singleQuoted as shellWord } from "../lib/single-quoted.ts";
+export { singleQuoted as shellWord } from "../lib/text/single-quoted.ts";
 
 /**
  * The shell line that appends the call, its name and arguments, to the record's attempts log. PURE.

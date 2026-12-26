@@ -2,7 +2,7 @@
  * Reads a row body's `spec` fence: the verdict that refuses a spec the grammar cannot read or that is missing a field, and the `rows.specBlock` flag that switches that verdict on.
  */
 import { readFileSync } from "node:fs";
-import { projectRootOrRefuse } from "../../lib/settings-root.ts";
+import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { parseSpecYaml } from "./spec-yaml-reading.ts";
 import { SpecUnreadable } from "./spec-unreadable.ts";

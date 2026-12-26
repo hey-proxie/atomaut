@@ -5,7 +5,7 @@
  * @module
  */
 import { readFileSync } from "node:fs";
-import { groupBy } from "../../lib/group-by.ts";
+import { groupBy } from "../../lib/values/group-by.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Alert, AlertsAnswer, GrafanaRead } from "./grafana.types.ts";

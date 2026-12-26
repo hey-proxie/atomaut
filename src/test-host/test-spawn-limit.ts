@@ -7,7 +7,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describeSpawn } from "../lib/spawn-census.ts";
+import { describeSpawn } from "../lib/test-runs/spawn-census.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { RUN_ROOT_ENV, testFileOf } from "./private-temporary.ts";
 import { countsDirectory, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
@@ -117,7 +117,7 @@ function overLimit({ file, programs, commands }: FileSpawns, limit: number): str
 }
 
 function helperFor([command]: [string, number]): string {
-  if (/^git\b/.test(command)) return "build the repository once and give each case a copy with `copiedRepository` (src/lib/copied-repository-fixture.ts), not `git` commands each time";
+  if (/^git\b/.test(command)) return "build the repository once and give each case a copy with `copiedRepository` (src/lib/test-runs/copied-repository-fixture.ts), not `git` commands each time";
   if (command === "node") return "call the code directly, and keep one real start with `runNode` (src/lib/canary-run-fixture.ts)";
   return "stand in for the program in the test's own process, and keep one real start";
 }

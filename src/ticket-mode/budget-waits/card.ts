@@ -6,7 +6,7 @@
  *
  * THE VERY SAME QUEUE IS ANSWERED WHILE NOTHING CHANGES, since the request thread is not sent a queue it already has, by its reference.
  */
-import { groupBy } from "../../lib/group-by.ts";
+import { groupBy } from "../../lib/values/group-by.ts";
 import { askedWords, minutesWords } from "../jobserver/waiting.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";

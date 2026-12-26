@@ -2,7 +2,7 @@
 /** The jobserver's wire (HEY-143): one JSON object a line, both ways. */
 import type { Socket } from "node:net";
 import { attempt } from "../../lib/attempt.ts";
-import { isRecord } from "../../lib/is-record.ts";
+import { isRecord } from "../../lib/values/is-record.ts";
 import type { OnLine } from "./lines.types.ts";
 import type { Message } from "./index.types.ts";
 

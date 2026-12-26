@@ -10,7 +10,7 @@
  * timed by its path, which many pages share, so a page's figure counts only once the page was opened in the hour, as its draw report says (HEY-30), and a read the shell does not make was timed for it. In a
  * judged hour a half that fails fails the check; a pass needs both.
  */
-import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
+import { clock, counted, nearestRank } from "../../lib/text/reading-words.ts";
 import { PAGE_OWN_READS, SIDEBAR_PAGE_READS } from "./sidebar-reads.ts";
 import type { SidebarPage } from "./index.types.ts";
 import type { Half, Hour, LoopHourVerdict, LoopReadings, PageReading, PathRead, Result } from "./loop-hour.types.ts";

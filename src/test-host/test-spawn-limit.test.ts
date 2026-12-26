@@ -34,7 +34,7 @@ test("a listed file that waits by asking again has more room, and still a limit"
 
 test("ACCEPTANCE: a file over its limit is named with its count, its limit, its most used commands and the helper to use", () => {
   const [unlisted] = spawnProblems([endToEnd(TEST_SPAWN_LIMIT + 1)], { files: {} });
-  assert.match(unlisted!, /src\/a\.e2e\.test\.ts started 51 programs, and its limit is 50 \(most: git rev-parse 51\).*`copiedRepository` \(src\/lib\/copied-repository-fixture\.ts\)/);
+  assert.match(unlisted!, /src\/a\.e2e\.test\.ts started 51 programs, and its limit is 50 \(most: git rev-parse 51\).*`copiedRepository` \(src\/lib\/test-runs\/copied-repository-fixture\.ts\)/);
   const [listed] = spawnProblems([spawned(withMargin(LISTED) + 1, "node")], { files: { "src/a.test.ts": LISTED } });
   assert.match(listed!, new RegExp(`its limit is ${withMargin(LISTED)} \\(most: node .*\`runNode\``));
 });

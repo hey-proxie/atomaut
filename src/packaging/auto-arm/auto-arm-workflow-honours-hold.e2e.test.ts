@@ -19,7 +19,7 @@ import { chmodSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { armStep } from "./auto-arm-workflow-honours-hold.test.support.ts";
 import type { Outcome } from "./auto-arm-workflow-honours-hold.e2e.test.types.ts";

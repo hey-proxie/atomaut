@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { checkAgainstSchema } from "./json-schema-check.ts";
 import type { Case, JsonSchema } from "./json-schema-check.types.ts";
-import { testEach } from "./test-each.ts";
+import { testEach } from "../test-each.ts";
 
 
 const ANSWER: JsonSchema = {

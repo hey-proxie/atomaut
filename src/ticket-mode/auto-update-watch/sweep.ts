@@ -5,7 +5,7 @@
  * registered, does not run, or has not checked for an hour. An auto-update a person turned off is not listed.
  */
 import { isOldCheck, lastCheckOf } from "../../install/update/update-safety.ts";
-import { agoWords } from "../../lib/ago-words.ts";
+import { agoWords } from "../../lib/text/ago-words.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";

@@ -19,7 +19,7 @@ import type { Restore } from "../suite-slots/suite-slot-hold.types.ts";
 import type { Call, Tick, TickPaths } from "./tick-heartbeat-is-written.e2e.types.ts";
 import { withEnvironment } from "../../lib/environment-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { completionPath, readCompletion } from "../../lib/tick-completion.ts";
+import { completionPath, readCompletion } from "../../lib/state-files/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "./tick-tree.test.support.ts";
 

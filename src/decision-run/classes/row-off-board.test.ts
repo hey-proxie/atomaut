@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadClasses } from "../registry.ts";
-import { checkAgainstSchema } from "../../lib/json-schema-check.ts";
+import { checkAgainstSchema } from "../../lib/values/json-schema-check.ts";
 import { serveByRun } from "../../readings/serve-by-run.ts";
 import type { ServeByRunDependencies } from "../../readings/serve-by-run.types.ts";
 import type { ActionText } from "./row-call-count-signal.types.ts";

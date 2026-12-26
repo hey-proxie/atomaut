@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import type { BeforeListing } from "../lib/set-aside.types.ts";
+import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
 import type { Tracker } from "../project/project-config.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";

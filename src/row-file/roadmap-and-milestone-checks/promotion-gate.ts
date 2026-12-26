@@ -3,7 +3,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { HOME_SETTINGS, homeProjectDeclaration } from "../../project/project-config.ts";
-import { projectRootOrRefuse } from "../../lib/settings-root.ts";
+import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";

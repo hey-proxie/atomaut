@@ -16,7 +16,7 @@ import { CHAIRMAN_REFUSAL_FLAG } from "../work-gate/causes/rows-offer.ts";
 import { RECHECK_FLAG } from "../work-gate/shared-file-orders.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { AUTO_UNPARK_FLAG } from "../queue/unpark-satisfied.ts";
-import { OPEN_PR_HOLD_FLAG } from "../lib/open-pr-hold-flag.ts";
+import { OPEN_PR_HOLD_FLAG } from "../lib/state-files/open-pr-hold-flag.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../messaging/core.ts";
 import { PACING_FLAG } from "../work-gate/pacing.ts";
 import { OWNERLESS_ASK_FLAG } from "../work-gate/pr-orders.ts";

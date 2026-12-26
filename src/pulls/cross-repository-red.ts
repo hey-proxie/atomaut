@@ -2,7 +2,7 @@
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, workflowRunsOf } from "../ticket-port/ci-reads.ts";
 import { isTicketKey } from "../ticket-mode/ticket-source/ticket-references.ts";
-import { byText } from "../lib/by-text.ts";
+import { byText } from "../lib/text/by-text.ts";
 import { newestVerdictRun, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import type { Run, Leg, CrossRepositoryRedVerdict, DeclaredCodeRepository, CrossRepositoryRedInput, VerdictFromTrunkInput, FailedLegInput, FailedLegRead, DeclaredLegSourceRead, HeadLegRead, NewestTrunkReadInput, NewestTrunkRead, TrunkRunAndLeg, LegOwnFilesInput, LegOwnRead, InheritedArguments, InheritedAddedRead, InheritedFilesRead, PrBodyVerdictInput, FilesOfLegInput, LegFilesRead, DeclaredTickets } from "./cross-repository-red.types.ts";
 import type { TrunkSource } from "../trunk/trunk-red.types.ts";

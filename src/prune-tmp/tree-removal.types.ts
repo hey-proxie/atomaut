@@ -1,7 +1,7 @@
 import type { TreeRemover, Family, Pause } from "./index.types.ts";
 import type { recordRemoval } from "../worktree/worktree-removal.ts";
 import type { RemovalBudget } from "./run-options.ts";
-import type { BeforeListing } from "../lib/set-aside.types.ts";
+import type { BeforeListing } from "../lib/state-files/set-aside.types.ts";
 /** The removal call, the removal log's writer and the family of one recorded removal. */
 export type RemoveRecordedOptions = { remove: TreeRemover; record: typeof recordRemoval; family: Family["family"]; };
 /** Whether a path's worktrees may be removed: refused with the first reason, or not refused. */

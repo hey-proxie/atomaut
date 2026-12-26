@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { SpawnSyncReturns } from "node:child_process";
 import { newRun, tickCostPath, tickFrom, type TickHands } from "../work-tick-program.ts";
-import { completionPath, readCompletion } from "../lib/tick-completion.ts";
+import { completionPath, readCompletion } from "../lib/state-files/tick-completion.ts";
 import { tickMarkerPath } from "../ticks/work-tick-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

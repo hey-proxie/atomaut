@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { projectRootOrRefuse } from "../lib/settings-root.ts";
+import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
 import { HOME_SETTINGS, ProjectDeclarationRefusal } from "./project-config.ts";
 import { CLAUDE_EFFORTS } from "../worker-profile.ts";
 import type { LaunchFields, PersistentEntry, RoleBriefPath, RosterEntry, RosterFile } from "./project-roles.types.ts";

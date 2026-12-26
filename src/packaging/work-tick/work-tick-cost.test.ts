@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { TICK_COST_BYTES, TICK_COST_FILE, appendTickCost, childrenCpuMs, createMeter, readUnitFacts, relayGateStderr, tickCostPath, wokenCount } from "../../work-tick-program.ts";
 import { recordCost } from "../../work-tick/tick-cost-line.ts";
 import type { Run } from "../../work-tick/tick-run.types.ts";
-import { currentCensusPhase } from "../../lib/spawn-census.ts";
+import { currentCensusPhase } from "../../lib/test-runs/spawn-census.ts";
 import { SRC, gateStderrSaying, scripted, statWithChildren, withTemporaryDirectory } from "../../work-tick-cost/tick-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 

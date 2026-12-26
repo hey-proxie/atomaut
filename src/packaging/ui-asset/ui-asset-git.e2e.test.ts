@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { tagGitCli } from "../../../scripts/ui-asset.ts";
 import { gitHistory, memoryHistory, releaseOnTopOf, type History } from "./ui-asset-releases.test.support.ts";
 import type { ContractWorld, WorldMaker } from "./ui-asset-git.e2e.types.ts";

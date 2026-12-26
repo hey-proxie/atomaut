@@ -12,7 +12,7 @@
  */
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/settings-root.ts";
+import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/state-files/settings-root.ts";
 import { answeringProgramsSync } from "../../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
 import { inProjectDirectory, freshDirectory } from "./ticket-only-host-readers.test.support.ts";

@@ -3,8 +3,8 @@
  * the release readings and their incidents are made from. Each read answers `null` when GitHub refused it, and never throws.
  */
 import { attempt } from "../lib/attempt.ts";
-import { firstErrorLine } from "../lib/first-error-line.ts";
-import type { FirstError } from "../lib/first-error-line.types.ts";
+import { firstErrorLine } from "../lib/text/first-error-line.ts";
+import type { FirstError } from "../lib/text/first-error-line.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { jobLogOf } from "../ticket-port/release-incidents.ts";
 import { MAX_NAMED } from "./thresholds.ts";
