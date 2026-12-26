@@ -33,7 +33,6 @@
     "src/packaging/arm-pr/arm-pr-labels-live.test.ts",
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts",
     "src/packaging/board-snapshot/snapshot-directory-resolution.test.ts",
-    "src/packaging/ci-workflow/ci-changeset-on-push.test.ts",
     "src/packaging/decision-declaration.test.ts",
     "src/packaging/gh-calls/gh-call-inventory.test.ts",
     "src/packaging/gh-identity/gh-identity-declared.test.ts",
