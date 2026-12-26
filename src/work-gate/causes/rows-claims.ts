@@ -205,7 +205,7 @@ function partitionFactsOf(prFiles: OpenPullRequest[], options: PartitionOptions 
   const onOrigin = branchIndex(options?.rowBranches);
   const replaceable = branchesToReplace(options?.rowBranches, options?.branchPrs);
   const blockersOf = blockersFromRows(options?.openRows);
-  const claimed = claimedRegionsOf(options?.openRows, options) ?? [];
+  const claimed = claimedRegionsOf(options?.openRows ?? null, options) ?? [];
   return {
     today, nowMs, onOrigin, replaceable,
     waitFacts: options?.waitFacts,

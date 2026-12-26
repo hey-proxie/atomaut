@@ -11,7 +11,7 @@ const ID = "A11-282#1";
 
 const parked: CheckRecord = {
   id: ID, key: "A11-282", url: null, line: "Chairman session: the p99 is under 100 ms.", owner: "Chairman session", runner: "agent", listedAt: 1, state: "open",
-  needs: { capability: "board-key", why: "health answers only to the key", request: null }, verifier: { run: null, tries: 1 }, waitingFor: "run", handedOff: "why", dueAt: 5,
+  needs: { capability: "board-key", why: "health answers only to the key" }, verifier: { run: null, tries: 1 }, waitingFor: "run", handedOff: "why", dueAt: 5,
 };
 
 const fileOf = (check: CheckRecord): ChecksFile => ({ checks: { [check.id]: check } });

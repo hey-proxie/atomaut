@@ -21,7 +21,7 @@ export type ExaminedInput = {
 /** How much one check examined, as the verdict states it. */
 export type ExaminedCounts = {
   paths: number; symbols: number; prose?: number; refs?: number;
-  region?: number | null; declaredNoCommit?: boolean;
+  region?: number; declaredNoCommit?: boolean;
 };
 
 /** A symbol that is not on main, with the refs that carry it. */
@@ -66,7 +66,7 @@ export type StartabilityFacts = {
   subjectsMissing: SubjectMissing[] | null;
   heldRegions: HeldRegionFact[] | null;
   blockedLabel?: boolean;
-  state?: string | null;
-  closedAt?: string | null;
+  state?: string;
+  closedAt?: string;
   examined: ExaminedCounts;
 };

@@ -4,7 +4,7 @@ import type { standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fi
 export type Judged = Readonly<{ key: string; decisions: string; records: readonly string[]; since: number }>;
 
 /** A read of a ticket or of a pull request's reviews, which answers nothing when it finds nothing. */
-export type ReadAttempt<Read> = () => Promise<Read | null | undefined>;
+export type ReadAttempt<Read> = () => Promise<Read | null>;
 
 /** The run a settled-round test drives: a standoff run, as the fixture makes it. */
 export type Run = Awaited<ReturnType<typeof standoffRun>>;

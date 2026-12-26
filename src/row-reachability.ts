@@ -116,8 +116,8 @@ function facts(row: number) {
   const issue = rows().rowFactsIn({ repo: REPO, number: row });
   const body = issue.body ?? "";
   const blockedLabel = (issue.labels ?? []).some((label: any) => label?.name === BLOCKED_LABEL);
-  const state = typeof issue.state === "string" ? issue.state : null;
-  const closedAt = typeof issue.closedAt === "string" ? issue.closedAt : null;
+  const state = typeof issue.state === "string" ? issue.state : undefined;
+  const closedAt = typeof issue.closedAt === "string" ? issue.closedAt : undefined;
   return { row, blockedLabel, state, closedAt, ...subjectAndRegionFacts(body) };
 }
 
@@ -173,7 +173,7 @@ function examinedOf({ body, named, symbols, declared, refs }: ExaminedInput) {
   const paths = named.filter((path) => !path.endsWith(".md"));
   const prose = named.filter((path) => path.endsWith(".md"));
   return { paths: paths.length, symbols: symbols.length, prose: prose.length, refs: refs.length,
-    region: declared === null ? null : declared.length, declaredNoCommit: declaresNoCommit(body) };
+    region: declared?.length, declaredNoCommit: declaresNoCommit(body) };
 }
 
 function subjectsNotOnMain({ symbols, refs, run, stateOf }: SubjectsCheck): SubjectMissing[] {

@@ -27,11 +27,11 @@ const STATE_MS = 5_000;
  * @param given.held the starts that wait to fit the host
  * @param given.frozen the runs frozen for the host
  */
-export function pressureRead({ sample, state, ledger, runs = 0, share = null, held, frozen }: PressureSource): PressureRead {
+export function pressureRead({ sample, state, ledger, runs = 0, share, held, frozen }: PressureSource): PressureRead {
   const waiting = { held: held.map(({ run, wait, brief }) => ({ run, reason: wait, brief })), frozen: frozen.map((run) => ({ run: runLabel(run), since: run.since, bytes: run.bytes })) };
   if (state === null || "unavailable" in sample) return { ...waiting, unavailable: "unavailable" in sample ? sample.unavailable : "the host has not been judged yet" };
   const { psi, availableBytes, totalBytes, swapTotalBytes, swapFreeBytes, load, cores } = sample;
-  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share, setAside: state.setAside ?? [] } };
+  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share: share ?? null, setAside: state.setAside ?? [] } };
 }
 
 /**

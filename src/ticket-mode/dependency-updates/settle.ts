@@ -133,8 +133,8 @@ function refuse(context: SweepContext, refused: RefusedTicket): void {
 async function queueFiled(context: SweepContext, key: string, entry: Filed): Promise<void> {
   const { commit } = context;
   const read = await readFiledTicket(context, entry.ticket);
-  if (read === undefined) return;
-  if (read === null) {
+  if (read === "unreadable") return;
+  if (read === "absent") {
     sayOnce(context, `dependency updates: ${entry.ticket} is not in the tracker yet, so the next sweep queues it`);
     return;
   }
@@ -142,12 +142,12 @@ async function queueFiled(context: SweepContext, key: string, entry: Filed): Pro
   commit();
 }
 
-async function readFiledTicket(context: SweepContext, ticket: string): Promise<Ticket | null | undefined> {
+async function readFiledTicket(context: SweepContext, ticket: string): Promise<Ticket | "absent" | "unreadable"> {
   try {
-    return await context.deps.source.read(ticket);
+    return (await context.deps.source.read(ticket)) ?? "absent";
   } catch (error) {
     sayOnce(context, `dependency updates: ${ticket} could not be read from the tracker (${firstLine(error)}), so the next sweep queues it`);
-    return undefined;
+    return "unreadable";
   }
 }
 

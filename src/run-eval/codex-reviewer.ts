@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { attempt } from "../lib/attempt.ts";
-import type { CodexLine, CountedReview, ReviewAsk, ReviewRun } from "./codex-reviewer.types.ts";
+import type { CodexLine, CountedReview, ReviewAsk, ReviewRun, TurnTokens } from "./codex-reviewer.types.ts";
 
 const TWENTY_MINUTES = 1_200_000;
 const BIG_BUFFER = 256 * 1024 * 1024;
@@ -58,19 +58,19 @@ export function codexTokensOf(stdout: string): number | null {
   if (turns.length === 0) return null;
   let total = 0;
   for (const turn of turns) {
-    if (turn === null) return null;
-    total += turn;
+    if (turn.tokens === null) return null;
+    total += turn.tokens;
   }
   return total;
 }
 
 /**
- * The tokens of one `line` of the output: null for a completed turn that does not say them, `undefined` for any other line. Codex's input count includes the cached part and its output count the reasoning, so a turn's tokens are the two added. PURE.
+ * The tokens of one `line` of the output: `{ tokens: null }` for a completed turn that does not say them, `undefined` for any other line. Codex's input count includes the cached part and its output count the reasoning, so a turn's tokens are the two added. PURE.
  * @param line one line of the output
  */
-function turnTokensOf(line: string): number | null | undefined {
+function turnTokensOf(line: string): TurnTokens | undefined {
   const parsed = attempt((): CodexLine | null => JSON.parse(line));
   if (!parsed.ok || parsed.value?.type !== "turn.completed") return undefined;
   const { input_tokens: input, output_tokens: output } = parsed.value.usage ?? {};
-  return typeof input === "number" && typeof output === "number" ? input + output : null;
+  return { tokens: typeof input === "number" && typeof output === "number" ? input + output : null };
 }

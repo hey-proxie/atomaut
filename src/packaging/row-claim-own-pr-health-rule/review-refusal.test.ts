@@ -112,7 +112,7 @@ function reviewWorld(state: "OPEN" | "MERGED" | "CLOSED" = "OPEN") {
 
 test("#2126/#2316: with no pull request CHANGES_REQUESTED the review-health read is exactly ONE call", () => {
   const world = fakeWorld();
-  for (const number of [2107, 2108, 2109]) pullOf(world, number, { headRefOid: REFUSED_HEAD, reviewDecision: number === 2109 ? "APPROVED" : null });
+  for (const number of [2107, 2108, 2109]) pullOf(world, number, { headRefOid: REFUSED_HEAD, ...(number === 2109 ? { reviewDecision: "APPROVED" } : {}) });
   const health = lookupOpenPrReviewHealth(dependenciesOf(world));
   assert.deepEqual(world.calls.map((call) => call.split(" ", 1)[0]), ["openPullReviewsOf"], "one read of the queue and no read of any commits");
   assert.equal(health?.length, 3);
@@ -122,7 +122,7 @@ test("#2316: `commits` is read PER PULL REQUEST, and only for a CHANGES_REQUESTE
   const world = fakeWorld();
   pullOf(world, 2107, { headRefOid: REFUSED_HEAD, reviewDecision: "CHANGES_REQUESTED" });
   pullOf(world, 2108, { headRefOid: REFUSED_HEAD, reviewDecision: "APPROVED" });
-  pullOf(world, 2109, { headRefOid: REFUSED_HEAD, reviewDecision: null });
+  pullOf(world, 2109, { headRefOid: REFUSED_HEAD });
   lookupOpenPrReviewHealth(dependenciesOf(world));
   assert.equal(world.calls.length, 2, "one list, one view");
   assert.deepEqual(world.calls.filter((call) => call.startsWith("commitsOfPull")), [`commitsOfPull ${world.repo}#2107`], "the refused pull request and no other");

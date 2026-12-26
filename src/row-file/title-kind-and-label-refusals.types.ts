@@ -27,7 +27,7 @@ export type FilingReadBack = {
 /** What a filing was meant to write, which the read-back is checked against. */
 export type FilingExpectation = {
   session: string | null; label: string; status: string; laneLabels: string[];
-  milestone?: string | null; releaseLabel?: string | null; kindLabel?: string | null; projectNumber?: number;
+  milestone?: string | null; releaseLabel?: string; kindLabel?: string; projectNumber?: number;
 };
 
 /** The options of `fetchIssueBoardStatus`: the runner, and the tracker whose board is read (the home one by default). */

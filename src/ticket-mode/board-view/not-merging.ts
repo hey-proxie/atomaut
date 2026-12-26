@@ -65,17 +65,17 @@ const isTouchingFlowFile = (read: PullFeedback): boolean => read.files.includes(
 
 /**
  * Whether the repository has neither the arm workflow nor the merge bot on its default branch: a pull request that adds one gives it its FIRST merge flow. PURE.
- * @param flow the repository's merge flow, or null or undefined when the host could not say
+ * @param flow the repository's merge flow, or null when the host could not say
  */
-const hasNoFlowFile = (flow: MergeFlow | null | undefined): boolean => flow?.armWorkflow === false && flow.mergeBot === false;
+const hasNoFlowFile = (flow: MergeFlow | null): boolean => flow?.armWorkflow === false && flow.mergeBot === false;
 
 /**
  * Whether a pull request that has been unmerged long enough is one the merge queue would take: it merges into the repository's default branch. A pull request stacked on another's branch waits on its base and is not stuck. Where the flow could
  * not be read the default branch is not known, and the pull request is called stuck as it was. PURE.
  * @param read the host's read of the pull request
- * @param flow the repository's merge flow, or null or undefined when the host could not say
+ * @param flow the repository's merge flow, or null when the host could not say
  */
-const isIntoDefaultBranch = (read: PullFeedback, flow: MergeFlow | null | undefined): boolean => flow === null || flow === undefined || read.base === null || read.base === flow.defaultBranch;
+const isIntoDefaultBranch = (read: PullFeedback, flow: MergeFlow | null): boolean => flow === null || read.base === null || read.base === flow.defaultBranch;
 
 /**
  * The stamp a head keeps or starts: kept from the last watch while the head is the same, else started now, and only from a read that is ready to merge.
@@ -125,12 +125,12 @@ async function marksOf(mark: HeadMark): Promise<Pick<PullHead, "unmergedSince" |
 
 /**
  * Why an approved, green pull request is not merging, as far as it can be read: the repository has no merge flow (auto-merge not allowed, no arm workflow; or, for a private repository, no merge bot, and with one, that the bot has not merged it), else auto-merge is not on for the pull request, else it is armed but out of the queue, else
- * only that it is not in the queue. A private repository on GitHub Free has no merge queue, so its flow is the merge bot. `flow` is null or absent when the host could not say. PURE.
+ * only that it is not in the queue. A private repository on GitHub Free has no merge queue, so its flow is the merge bot. `flow` is null when the host could not say. PURE.
  * @param repository the repository's owner and name
  * @param read the host's read of the pull request
- * @param flow the repository's merge flow, or null or undefined when the host could not say
+ * @param flow the repository's merge flow, or null when the host could not say
  */
-export function whyNotMerging(repository: string, read: PullFeedback, flow: MergeFlow | null | undefined): string {
+export function whyNotMerging(repository: string, read: PullFeedback, flow: MergeFlow | null): string {
   if (flow?.private === true && !(flow.autoMerge && flow.armWorkflow)) {
     return flow.mergeBot ? `the merge bot (${MERGE_BOT_WORKFLOW_PATH}) has not merged it` : `${repository} has no merge flow: no ${MERGE_BOT_WORKFLOW_PATH} (a private repository's flow is the merge bot)`;
   }

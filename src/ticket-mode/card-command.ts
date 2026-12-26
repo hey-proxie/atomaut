@@ -71,7 +71,7 @@ export function cardOf(queue: Queue, key: string, now: number): Card | null {
   if (entry === undefined) return null;
   const status = shownStatus(entry, queue.publish, entries);
   const label = RUN_STATUSES.find((known) => known.status === status)?.label ?? status;
-  const lines = cardNoteLines(entry, { queue: { entries, publish: queue.publish }, publisher: undefined, now });
+  const lines = cardNoteLines(entry, { queue: { entries, publish: queue.publish }, publisher: undefined, now }, null);
   return { key, status, label, line: lines.length === 0 ? null : lines.join(NOTE_JOIN) };
 }
 

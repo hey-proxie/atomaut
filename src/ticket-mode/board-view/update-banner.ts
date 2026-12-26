@@ -9,10 +9,10 @@ const runCount = (count: number): string => `${count} ${count === 1 ? "run" : "r
  * The banner while an update drains, or null: "Updating to v0.280 (breaking): no new runs start; 2 runs finishing; forced at 14:30". Once the wait has ended it says how many runs were stopped
  * and queued again instead. The banner is gone when the record is (the note is null).
  * A breaking release drains: no run starts, the live ones finish, and once the wait ends they are stopped and queued again.
- * @param note the drain record's note, or null or undefined when no update drains
+ * @param note the drain record's note, or null when no update drains
  */
-export function updateBanner(note: UpdateNote | null | undefined): string | null {
-  if (note === null || note === undefined) return null;
+export function updateBanner(note: UpdateNote | null): string | null {
+  if (note === null) return null;
   const head = `Updating to ${shortVersion(note.target)} (breaking): no new runs start`;
   if (note.forced) return `${head}; ${runCount(note.stopped)} stopped at ${clockOf(note.deadline)} and queued again; applying now`;
   return `${head}; ${note.finishing === 0 ? "no run is live" : `${runCount(note.finishing)} finishing`}; forced at ${clockOf(note.deadline)}`;

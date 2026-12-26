@@ -2,7 +2,7 @@ import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
 import type { ErrorsAsk } from "../failure-alerts/errors.types.ts";
 
 /** What the route reads through: the board's clock, VictoriaLogs' address, or null when this board is told of none, and then this host's own journal. */
-export type ErrorsRouteDependencies = Readonly<{ now: () => number; monitoringLogs?: string | null; journal?: OwnJournal }>;
+export type ErrorsRouteDependencies = Readonly<{ now: () => number; monitoringLogs?: string; journal?: OwnJournal }>;
 
 /** The request the errors route is given: its method, its path and its query. */
 export type ErrorsRouteRequest = Readonly<{ method: string; path: string; query: URLSearchParams }>;

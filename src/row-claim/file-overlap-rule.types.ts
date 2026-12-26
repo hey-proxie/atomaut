@@ -14,7 +14,7 @@ export type OtherPr = {
 };
 
 /** The options of `fileOverlapReason`: the asking row's number, the reader of blocked rows, and the branch `--adopt` resumes. */
-export type OverlapOptions = { rowNumber?: number | null; blockersOf?: BlockersOf; adoptedBranch?: string | null; };
+export type OverlapOptions = { rowNumber?: number; blockersOf?: BlockersOf; adoptedBranch?: string; };
 
 /** The verdict of `fileOverlapReason`: the refusal if there is one, and the open pull requests with no changed file. */
 export type OverlapVerdict = { reason: string | null; emptyOtherPrs: (number | string)[]; };
@@ -35,7 +35,7 @@ export type OwnPrFacts = { number: number; closes?: ClosesValue; branch?: string
 export type ClaimedRow = { number: number; files: string[]; };
 
 /** The options of `claimedRegionOverlapReason`: the asking row, the blockers reader and the open pull requests. */
-export type ClaimedRegionOptions = { rowNumber?: number | null; blockersOf?: BlockersOf; openPrs?: ClosedRowsFacts[]; };
+export type ClaimedRegionOptions = { rowNumber?: number; blockersOf?: BlockersOf; openPrs?: ClosedRowsFacts[]; };
 
 /** What is given of the asking row when a claimed row is compared with it. */
 export type ClaimedOverlapGiven = { rowNumber: number | null; countedByPr: Set<number>; blockersOf?: BlockersOf; };

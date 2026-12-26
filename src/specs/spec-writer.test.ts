@@ -90,7 +90,7 @@ test("a very long failing output is cut to a bounded `errors:` and says so", () 
 
 function harness(over: HarnessOptions = {}) {
   const calls: string[] = [];
-  const root = checkoutWith(over.prompt === undefined ? promptText(3) : over.prompt);
+  const root = checkoutWith(over.noPromptFile === true ? null : (over.prompt ?? promptText(3)));
   return {
     calls,
     run: () => writeSpec({
@@ -140,7 +140,7 @@ test("flag off: nothing is generated, run, committed or promoted -- product-mana
 });
 
 test("no prompt file: the model is never called and the row is refused", async () => {
-  const writer = harness({ prompt: null });
+  const writer = harness({ noPromptFile: true });
   const result = await writer.run();
   assert.equal(result.status, "refused");
   assert.equal(writer.calls.some((c) => c.startsWith("generate:")), false);

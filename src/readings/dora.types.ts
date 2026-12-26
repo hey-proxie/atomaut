@@ -96,5 +96,6 @@ export type ReadRepositoryInput = { repository: Repository; readers?: Readers; n
 export type MeasureOrUnknownInput = { repository: Repository; readers: Readers; now: number; clones: DeclaredClones; };
 
 /** The `ancestry` field of a reading, which an older report may not have. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a report saved before the field existed has no `ancestry` key on disk, while dora.ts writes null (source() at dora.ts:268, and the unknown reading at dora.ts:291)
 export type AncestryField = { ancestry?: string | null };
 

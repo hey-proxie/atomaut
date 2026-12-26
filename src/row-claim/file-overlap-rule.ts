@@ -51,11 +51,11 @@ const isExcludedFromOverlap = (path: string): boolean => isChangeset(path) || is
  * @param given.adoptedBranch the branch of the tree `--adopt` is resuming, whose open PR is this row's own work even when it declares `Closes: none`
  * @returns a number for a pull request of the first repository, `owner/repo#N` for another's
  */
-export function fileOverlapReason(myFiles: string[], otherPrFiles: OtherPr[], { rowNumber = null, blockersOf, adoptedBranch = null }: OverlapOptions = {}): OverlapVerdict {
+export function fileOverlapReason(myFiles: string[], otherPrFiles: OtherPr[], { rowNumber, blockersOf, adoptedBranch }: OverlapOptions = {}): OverlapVerdict {
   const mine = new Set(myFiles.filter((p) => !isExcludedFromOverlap(splitRegionEntry(p).path)));
   const emptyOtherPrs: (number | string)[] = [];
   if (mine.size === 0) return { reason: null, emptyOtherPrs };
-  const reason = firstOverlapRefusal(otherPrFiles, mine, { rowNumber, blockersOf, adoptedBranch, emptyOtherPrs });
+  const reason = firstOverlapRefusal(otherPrFiles, mine, { rowNumber: rowNumber ?? null, blockersOf, adoptedBranch: adoptedBranch ?? null, emptyOtherPrs });
   return reason === null ? { reason, emptyOtherPrs } : { emptyOtherPrs, reason };
 }
 
@@ -141,7 +141,7 @@ function sharedFilesReason(other: OtherPr, mine: Set<string>, { rowNumber, block
  * @param rowNumber the number of the row asking
  * @param blockersOf the caller's lookup of the rows blocking a given row, or `undefined`
  */
-function isHeldPrWaitingOn(other: HeldPrFacts, rowNumber: number | null | undefined, blockersOf: BlockersOf | undefined = other.blockersOf): boolean {
+function isHeldPrWaitingOn(other: HeldPrFacts, rowNumber: number | null, blockersOf: BlockersOf | undefined = other.blockersOf): boolean {
   if (typeof blockersOf !== "function" || other.held !== true || !Number.isSafeInteger(rowNumber)) return false;
   const closed = closedRowsOf(other);
   if (closed.length === 0) return false;
@@ -174,7 +174,7 @@ function closedRowsOf(other: ClosedRowsFacts): number[] {
  * @param rowNumber the number of the row asking, if known
  * @param adoptedBranch the branch of the tree `--adopt` is resuming, if any
  */
-function isOwnPrOf(other: OwnPrFacts, rowNumber: number | null | undefined, adoptedBranch?: string | null | undefined): boolean {
+function isOwnPrOf(other: OwnPrFacts, rowNumber: number | null, adoptedBranch: string | null): boolean {
   const isAdoptedBranch = typeof adoptedBranch === "string" && adoptedBranch !== "" && other.repo === undefined && other.branch === adoptedBranch;
   if (isAdoptedBranch) return true;
   if (!Number.isSafeInteger(rowNumber)) return false;
@@ -198,11 +198,11 @@ function isOwnPrOf(other: OwnPrFacts, rowNumber: number | null | undefined, adop
  * @param given.openPrs the open pull requests `fileOverlapReason` was given
  * @returns the refusal, or `null` when no claimed row shares a file
  */
-export function claimedRegionOverlapReason(myFiles: string[], claimedRows: ClaimedRow[], { rowNumber = null, blockersOf, openPrs = [] }: ClaimedRegionOptions = {}): string | null {
+export function claimedRegionOverlapReason(myFiles: string[], claimedRows: ClaimedRow[], { rowNumber, blockersOf, openPrs = [] }: ClaimedRegionOptions = {}): string | null {
   const mine = regionEntriesOf(myFiles);
   if (mine.length === 0) return null;
   const countedByPr = new Set(openPrs.flatMap(closedRowsOf));
-  return firstClaimedOverlap(claimedRows, mine, { rowNumber, countedByPr, blockersOf });
+  return firstClaimedOverlap(claimedRows, mine, { rowNumber: rowNumber ?? null, countedByPr, blockersOf });
 }
 
 /**
@@ -335,11 +335,11 @@ export function lookupClaimedRegions({ run = gh, repo: repository = REPO, rootFi
  * A row labelled {@link NO_CODE_LEFT_LABEL} holds no file and is dropped too, and a row's Region is read by its fence
  * ({@link claimedRegionFiles}). The label is read from the same list, so it costs no call.
  *
- * @param rows `null`/absent is "not read", and yields `null` -- NEVER `[]`, which would say nobody holds a file
+ * @param rows `null` is "not read", and yields `null` -- NEVER `[]`, which would say nobody holds a file
  * @param options passed to `declaredRegionFiles`, so a test can name its own tree
  * @param options.rootFiles the tree's root files root-level Region entries are anchored to
  */
-export function claimedRegionsOf(rows: any[] | null | undefined, options?: RootFilesOption): ClaimedRegion[] | null {
+export function claimedRegionsOf(rows: any[] | null, options?: RootFilesOption): ClaimedRegion[] | null {
   if (!Array.isArray(rows)) return null;
   return rows
     .filter((row) => hasLabel(row, CLAIM_LABEL) && !hasLabel(row, NO_CODE_LEFT_LABEL))

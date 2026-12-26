@@ -13,4 +13,4 @@ export type Scores = Readonly<{ tests: boolean | null; verdict: Label | null; si
 export type TicketResult = Readonly<{ entry: EvalEntry; scores: Scores; notes: readonly string[]; dir: string }>;
 
 /** What the table and the report are made from: the model, the effort, the set, the key, and where a run stopped, if it did. */
-export type ReportFields = { model: string; effort: string; set: string; key?: KeySetting | null; stopped?: Stopped | null };
+export type ReportFields = { model: string; effort: string; set: string; key?: KeySetting; stopped?: Stopped };

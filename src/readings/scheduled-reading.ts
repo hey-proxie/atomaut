@@ -94,7 +94,7 @@ function nextOwed(row: ScheduledRow): OwedReading | null {
  * @param body the row's body text
  * @param field the line pattern to match
  */
-function fieldValue(body: string | null | undefined, field: RegExp): string | null {
+function fieldValue(body: string | null, field: RegExp): string | null {
   const raw = field.exec(String(body ?? ""))?.[1];
   if (raw === undefined) return null;
   return raw.replace(/^`([^`]*)`$/, "$1").trim();
@@ -163,7 +163,7 @@ function verdictLine(verdict: ExpectVerdict | null, value: number): string | nul
  * @param body the row's body text
  * @param value the number the reading measured
  */
-export function judgeExpectation(body: string | null | undefined, value: number): ExpectVerdict | null {
+export function judgeExpectation(body: string | null, value: number): ExpectVerdict | null {
   const text = fieldValue(body, EXPECT_FIELD);
   if (text === null) return null;
   const match = EXPECT_BOUND.exec(text);

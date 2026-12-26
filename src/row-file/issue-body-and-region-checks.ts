@@ -15,7 +15,7 @@ import { specBlockRefusal, isSpecBlockFlagSet } from "./issue-body-and-region-ch
 import { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
 import { unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import type { AbsentRegionTopDirectoryDependencies, BareKeyedRegionDependencies, FileRefusalOptions, RowNumber, TopDirectoryEntry } from "./issue-body-and-region-checks.types.ts";
+import type { AbsentRegionTopDirectoryDependencies, BareKeyedRegionDependencies, BodyFlag, FileRefusalOptions, RowNumber, TopDirectoryEntry } from "./issue-body-and-region-checks.types.ts";
 export { SpecUnreadable } from "./issue-body-and-region-checks/spec-unreadable.ts";
 export { parseSpecYaml } from "./issue-body-and-region-checks/spec-yaml-reading.ts";
 export { specBlockFlagOf, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
@@ -61,20 +61,25 @@ export const KNOWN_GH_ISSUE_CREATE_FLAGS = [
  */
 export function bodyFromArgv(argv: string[]): string | null {
   for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex++) {
-    const body = bodyFlagAt(argv, argumentIndex);
-    if (body !== undefined) return body;
+    const flag = bodyFlagAt(argv, argumentIndex);
+    if (flag !== undefined) return flag.body;
   }
   return null;
 }
 
-function bodyFlagAt(argv: string[], argumentIndex: number): string | null | undefined {
+/**
+ * The body an argument at `argumentIndex` gives, or `undefined` when that argument is not a body flag. `body` is null when a body flag names no readable text.
+ * @param argv the arguments
+ * @param argumentIndex the argument to read
+ */
+function bodyFlagAt(argv: string[], argumentIndex: number): BodyFlag | undefined {
   const argument = argv[argumentIndex];
-  if (argument === "--body") return argv[argumentIndex + 1] ?? null;
-  if (argument.startsWith("--body=")) return argument.slice("--body=".length);
-  if (argument.startsWith("--body-file=")) return bodyFileText(argument.slice("--body-file=".length));
+  if (argument === "--body") return { body: argv[argumentIndex + 1] ?? null };
+  if (argument.startsWith("--body=")) return { body: argument.slice("--body=".length) };
+  if (argument.startsWith("--body-file=")) return { body: bodyFileText(argument.slice("--body-file=".length)) };
   if (argument !== "--body-file") return undefined;
   const path = argv[argumentIndex + 1];
-  return path ? bodyFileText(path) : null;
+  return { body: path ? bodyFileText(path) : null };
 }
 
 function bodyFileText(path: string): string | null {
@@ -181,7 +186,7 @@ export function repositoryHasTopLevelDirectory(checkout: string, top: string): b
  * The `row-file:` refusal a check's reason makes, or `null` when the check passed (an empty reason passed).
  * @param reason the check's reason, empty when it passed
  */
-const rowFileRefusalOf = (reason: string | null | undefined): string | null => (reason ? `row-file: ${reason}` : null);
+const rowFileRefusalOf = (reason: string | null): string | null => (reason ? `row-file: ${reason}` : null);
 
 const NO_BODY_REFUSAL = "row-file: no --body or --body-file (or --body-file -) found in these arguments -- this tool "
   + "cannot check a body it cannot read, so it refuses rather than filing one unchecked. Pass one of "

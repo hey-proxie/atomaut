@@ -23,7 +23,7 @@ export type ToolVerdictOptions = {
   /** The pull requests a review run may mark ready, by URL. */
   approved?: readonly string[];
   /** The connector tool names a publish run may call, or null for a run that is no publish run. */
-  publish?: readonly RegExp[] | null;
+  publish?: readonly RegExp[];
   /** The skills only a publish run may run: every publisher plugin of the registry's catalog declares them when absent. */
   publisherSkills?: readonly string[];
   /** A run on a machine with `tickets.drafts: false` may open its pull request ready, and mark its own pull requests ready (A11-358). */

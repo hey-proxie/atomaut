@@ -70,7 +70,7 @@ afterEach(() => forgetActivation());
  * The refusal's text. A claim that proceeds has none, so the test fails here, as it would at the match.
  * @param reason the refusal's reason, or null when the claim proceeds
  */
-function reasonText(reason: string | null | undefined): string {
+function reasonText(reason: string | null): string {
   if (typeof reason !== "string") throw new TypeError("the claim gave no refusal reason");
   return reason;
 }
