@@ -7,7 +7,7 @@ import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingCheck
 import { worktreesIn } from "../pool/pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
 import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
-import { retellDeclined, isUntoldDecline } from "../pool-resume/pool-decline.ts";
+import { reportLostDecline, retellDeclined, isUntoldDecline } from "../pool-resume/pool-decline.ts";
 import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -149,6 +149,9 @@ async function recordRunRepos(context: PoolContext, run: RunWatch, seen: string)
 
 
 
+/** The ticket of `run` as the queue of `context` holds it now. */
+const latestOf = (context: PoolContext, run: RunWatch): Entry => context.store.get().entries.find((each) => each.ticket.key === run.entry.ticket.key) ?? run.entry;
+
 /**
  * How a running run's watch ends once its dialogs are answered: its work is observed, and it is settled on its outcome file, or ended and woken as its
  * status says. An idle run out of allowance has not stopped without an outcome, and is not resumed: the allowance is what it waits for (A11-434). A quick look settles an
@@ -162,15 +165,15 @@ async function recordRunRepos(context: PoolContext, run: RunWatch, seen: string)
  */
 async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<void> {
   const { run, seen, dialogs, outOfAllowance } = finish;
-  const latest = () => context.store.get().entries.find((each) => each.ticket.key === run.entry.ticket.key) ?? run.entry;
   const current = observeRunWork(context, { run, seen, dialogs });
   if (!dialogs.lane && isStoppedWorking(seen) && isOutcomeWritten(run.dir)) return settleRunOutcome(context, { run, seen, current, outOfAllowance });
+  reportLostDecline(context, current);
   if (outOfAllowance || dialogs.lane || run.quick) return;
   const justTold = await retellDeclined(context, current, { place: runPlace(context, run.entry), seen });
   if (!isStillRunning(context, run.entry.ticket.key)) return;
-  if (seen === "working") await watchStall(context, latest(), seen);
-  else if (!justTold && !run.resumed.has(run.name) && hasStoppedWithNoOutcome(context, latest(), seen)) endWithNoOutcome(context, latest());
-  await watchIdle(context, latest(), seen);
+  if (seen === "working") await watchStall(context, latestOf(context, run), seen);
+  else if (!justTold && !run.resumed.has(run.name) && hasStoppedWithNoOutcome(context, latestOf(context, run), seen)) endWithNoOutcome(context, latestOf(context, run));
+  await watchIdle(context, latestOf(context, run), seen);
 }
 
 /**
@@ -185,15 +188,15 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
  */
 async function settleRunOutcome(context: PoolContext, after: RunSettle): Promise<void> {
   const { run, seen, current, outOfAllowance } = after;
-  const latest = () => context.store.get().entries.find((each) => each.ticket.key === run.entry.ticket.key) ?? run.entry;
   const outcome = parseOutcome(readFileSync(join(run.dir, OUTCOME_FILE), "utf8"), { talk: current.talk === true });
   settle(context, current, outcome);
+  if (sameRun(context, current)) reportLostDecline(context, current);
   const held = run.quick || run.resumed.has(run.name) || outOfAllowance;
   if (held || !sameRun(context, current) || isRoundBeingChecked(context, current)) return;
   if (!context.attachRetries.has(run.name) && !context.writeRetries.has(run.name)) await watchStall(context, current, seen);
-  watchWaitedPulls(context, latest(), seen);
-  await retellDeclined(context, latest(), { place: runPlace(context, run.entry), seen });
-  await watchIdle(context, latest(), seen);
+  watchWaitedPulls(context, latestOf(context, run), seen);
+  await retellDeclined(context, latestOf(context, run), { place: runPlace(context, run.entry), seen });
+  await watchIdle(context, latestOf(context, run), seen);
 }
 
 /**
@@ -209,10 +212,9 @@ async function settleRunOutcome(context: PoolContext, after: RunSettle): Promise
 function observeRunWork(context: PoolContext, reads: ObserveWorkReads): Entry {
   const { run, seen, dialogs } = reads;
   const promptLine = trustDefectLine(context, run.entry, dialogs.prompt);
-  const latest = () => context.store.get().entries.find((each) => each.ticket.key === run.entry.ticket.key) ?? run.entry;
-  logUnreadBlock(latest(), seen, dialogs.read);
+  logUnreadBlock(latestOf(context, run), seen, dialogs.read);
   updateEach(context, runMembers(context, run.entry), (queue, member) => observe(queue, member, { status: seen, held: dialogs.lane, prompt: promptLine, now: context.now() }));
-  const current = latest();
+  const current = latestOf(context, run);
   recordWrittenStep(context, current);
   return current;
 }

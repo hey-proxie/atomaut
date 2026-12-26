@@ -7,7 +7,9 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { agentTargetAsync, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { agentTargetAsync, offerToAgentAsync, readScreen } from "../pool-resume/pool-resume.ts";
+import { atRefusalLevel, isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
 import type { AllowanceHold, AllowanceRead, ResumeDue, RunSeen, SpentHold, TranscriptMemory, TranscriptRead, TranscriptSearch } from "./allowance.types.ts";
@@ -34,6 +36,21 @@ const spentRead = (spent: SpentAllowance): AllowanceRead => ({ state: "spent", s
 const REMEMBERED = 200;
 /** How long a session whose transcript was not found is not looked for again: finding one lists every project, and it is not done on every pass. */
 const MISS_RETRY_MS = 60_000;
+
+/** The held runs of each pool whose last telling herdr refused while it waited for the agent: an info line, until the hold is dropped with the run still not told. */
+const untold = new WeakMap<PoolContext, Set<string>>();
+
+/**
+ * Log, as an error, a run whose hold is dropped after herdr refused to take the word that its allowance is back: nothing tells it again (HEY-426). A run that is working went on by itself, so it needed no telling.
+ * @param context the pool's context
+ * @param entry the run whose hold is dropped
+ * @param seen the agent's status as herdr reads it
+ */
+export function reportUntoldReset(context: PoolContext, entry: Entry, seen: string): void {
+  const wasUntold = untold.get(context)?.delete(runOf(entry)) === true;
+  if (seen === "working" || !wasUntold) return;
+  log(levelLine(`${entry.batch ?? entry.ticket.key}: its agent was never told that its Claude allowance is back, and is not told now`, "error"));
+}
 
 /** Each pool's memory of its transcripts, kept with the pool and dropped with it. */
 const memories = new WeakMap<PoolContext, TranscriptMemory>();
@@ -251,9 +268,19 @@ export async function resumeAfterReset(context: PoolContext, entry: Entry, optio
   remember(resumesOf(context), place.name, now);
   if (seen !== "idle" && seen !== "done" && !(await cancelLimitMenu(context, place))) return;
   if (context.store.get().entries.find((queued) => queued.ticket.key === entry.ticket.key)?.phase !== "running") return;
-  const refused = await sendToAgentAsync(context, place, ALLOWANCE_BACK_PROMPT);
+  const refused = await offerToAgentAsync(context, place, ALLOWANCE_BACK_PROMPT);
+  noteTelling(context, entry, refused);
   const who = entry.batch ?? entry.ticket.key;
-  log(refused === null ? `${who}: its Claude allowance was due back at ${new Date(entry.allowance.until).toISOString()}, so it was told to carry on` : `${who} could not be told its Claude allowance is back: ${refused}`);
+  log(refused === null ? `${who}: its Claude allowance was due back at ${new Date(entry.allowance.until).toISOString()}, so it was told to carry on` : atRefusalLevel(`${who} could not be told its Claude allowance is back: ${refused}`, refused));
+}
+
+const runOf = (entry: Entry): string => `${entry.ticket.key}@${entry.startedAt ?? 0}`;
+
+function noteTelling(context: PoolContext, entry: Entry, refused: string | null): void {
+  const held = untold.get(context) ?? new Set<string>();
+  untold.set(context, held);
+  if (refused !== null && isWaitingRefusal(refused)) held.add(runOf(entry));
+  else held.delete(runOf(entry));
 }
 
 function resumesOf(context: PoolContext): Map<string, number> {

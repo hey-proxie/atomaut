@@ -4,13 +4,13 @@
 import { log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
+import { deadlineOf, MAX_WAKE_TRIES, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt, wordedAsks } from "../wait-on/wait-prompt.ts";
-import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "../pool-resume/pool-resume.ts";
 import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
-import type { WakeWorkerInput, SentWake } from "./run-wake.types.ts";
+import type { WakeWorkerInput, SaidWake, SentWake } from "./run-wake.types.ts";
 import type { Woke } from "../wait-on/index.types.ts";
 import { levelLine } from "../../lib/level-line.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
@@ -41,18 +41,26 @@ const wakeLine = (who: string, woke: Woke): string =>
  * @param wake.judged the wait's latest reading, or null
  */
 export async function wakeWorker(context: PoolContext, { entry, note, woke, judged }: WakeWorkerInput): Promise<void> {
-  const who = entry.batch ?? entry.ticket.key;
   const verdict = note.waits === undefined ? null : judged?.verdict ?? null;
   const worded = wordedAsks(verdict);
   const waking = wakingRun(context, entry, worded);
   const handed = handOver(waking);
+  const sender = senderOf(note);
   const refusal = "refusal" in handed ? handed.refusal
-    : await sendToAgentAsync(context, runPlace(context, entry), wakePrompt(woke, verdict, { deadline: deadlineOf(note), answers: handed.answers.filter(({ ask }) => !worded.includes(ask)) }));
+    : await sender.send(context, runPlace(context, entry), wakePrompt(woke, verdict, { deadline: deadlineOf(note), answers: handed.answers.filter(({ ask }) => !worded.includes(ask)) }));
   if (refusal !== null && "answers" in handed) takeBack(waking, handed.answers);
   recordWake(context, entry, { note, woke, refusal });
-  log(refusal === null ? levelLine(wakeLine(who, woke), "info") : `${who} could not be prompted for its wait: ${refusal}`);
+  sayWake(entry, { woke, refusal, sender });
 }
 
+/** How the wake of `note` is sent: its last try is not offered again, so its refusal is never info (HEY-426). PURE. */
+const senderOf = (note: WorkingNote) => ((note.wakeTries ?? 0) + 1 < MAX_WAKE_TRIES ? SENT_AGAIN : SENT_ONCE);
+
+/** Log that the run of `entry` was prompted for its wait (`woke`), or herdr's `refusal`, at the level its `sender` gives one. */
+function sayWake(entry: Entry, { woke, refusal, sender }: SaidWake): void {
+  const who = entry.batch ?? entry.ticket.key;
+  log(refusal === null ? levelLine(wakeLine(who, woke), "info") : sender.levelled(`${who} could not be prompted for its wait: ${refusal}`, refusal));
+}
 
 /**
  * The run of `entry` as its answers are handed over to the worker the pool wakes, whose prompt already words `worded`.

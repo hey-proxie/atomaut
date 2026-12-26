@@ -24,3 +24,12 @@ export function declinedPrompt(queue: Queue, key: string, { prompt, now }: Decli
 export function toldDeclined(queue: Queue, key: string): Queue {
   return replace(queue, key, (entry) => (entry.declined === undefined ? entry : { ...entry, declined: { ...entry.declined, told: true } }));
 }
+
+/**
+ * The agent of a run was never told of its declined safety prompt, and the log has said so: it says it once.
+ * @param queue the queue holding the run
+ * @param key the key of the run's ticket
+ */
+export function lostDecline(queue: Queue, key: string): Queue {
+  return replace(queue, key, (entry) => (entry.declined === undefined ? entry : { ...entry, declined: { ...entry.declined, lost: true } }));
+}

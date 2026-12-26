@@ -4,7 +4,8 @@ import { watchableOpened } from "./pool-opened-repos.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
 import { log, messageOf, runMembers, runPlace, isSameRun, updateEach } from "../pool-state.ts";
-import { sendToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { offerToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { atRefusalLevel } from "../../../herdr-agents/prompt-refusals.ts";
 import { utcClock } from "../../pool-resume/resume-prompt.ts";
 import { end, isRoundBeingChecked } from "../../pool-settle/pool-settle.ts";
 import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
@@ -211,8 +212,8 @@ async function tellWorker(context: PoolContext, entry: Entry, fresh: readonly (r
   if (fresh.length === 0) return null;
   const who = entry.batch ?? entry.ticket.key;
   const named = fresh.map(([url]) => pullLabel(url)).join(", ");
-  const refusal = await sendToAgentAsync(context, runPlace(context, entry), troublePrompt(fresh.map(([, trouble]) => trouble.line)));
-  log(refusal === null ? `${who} was told of ${named}` : `${who} could not be told of ${named}: ${refusal}`);
+  const refusal = await offerToAgentAsync(context, runPlace(context, entry), troublePrompt(fresh.map(([, trouble]) => trouble.line)));
+  log(refusal === null ? `${who} was told of ${named}` : atRefusalLevel(`${who} could not be told of ${named}: ${refusal}`, refusal));
   return refusal;
 }
 

@@ -3,7 +3,7 @@
 
 import { log, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { holdAllowance, isHoldChanging, readAllowance, releaseAllowance, resumeAfterReset } from "../claude-account/allowance.ts";
+import { holdAllowance, isHoldChanging, readAllowance, releaseAllowance, reportUntoldReset, resumeAfterReset } from "../claude-account/allowance.ts";
 import { holdStarts, releaseStarts } from "../queue-store/queue.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { watchLogin } from "../claude-account/claude-login-hold.ts";
@@ -44,7 +44,7 @@ async function didWatchAllowance(context: PoolContext, entry: Entry, seen: strin
   const current = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
   if (current?.phase !== "running") return false;
   if (read.state === "unknown") return isAllowanceUnread(context, current, seen);
-  if (read.state === "clear") return isStillOutOfAllowance(context, current, entry.batch ?? entry.ticket.key);
+  if (read.state === "clear") return isStillOutOfAllowance(context, current, seen);
   return didHoldSpentAllowance(context, { entry, current, seen, spent: read.spent });
 }
 
@@ -53,8 +53,10 @@ async function isAllowanceUnread(context: PoolContext, current: Entry, seen: str
   return current.allowance !== undefined;
 }
 
-function isStillOutOfAllowance(context: PoolContext, current: Entry, who: string): boolean {
+function isStillOutOfAllowance(context: PoolContext, current: Entry, seen: string): boolean {
   if (current.allowance === undefined) return false;
+  const who = current.batch ?? current.ticket.key;
+  reportUntoldReset(context, current, seen);
   updateEach(context, runMembers(context, current), releaseAllowance);
   update(context, releaseStarts);
   log(`${who} is no longer out of Claude allowance: its hold and the hold on starts are dropped`);

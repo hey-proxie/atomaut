@@ -27,7 +27,7 @@ import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 export type Phase = "queued" | "starting" | "running" | "finished";
 
 /** A Claude Code safety prompt the pool declined on a run: see {@link Entry.declined}. */
-type Declined = Readonly<{ command: string; warning: string; agent?: string; at: number; count: number; told: boolean }>;
+type Declined = Readonly<{ command: string; warning: string; agent?: string; at: number; count: number; told: boolean; lost?: true }>;
 
 export type Entry = Readonly<{
   ticket: Ticket;
@@ -130,7 +130,7 @@ export type Entry = Readonly<{
   loginHeld?: Readonly<{ since: number }>;
   /**
    * The Claude Code safety prompt the pool last answered No to on this run (A11-174): the command it asked about, its warning, the subagent that raised it (absent for the main agent, A11-209), when, how many the run has had
-   * answered (bounded), and whether the agent has been told yet (herdr refuses a message to an agent that still reads blocked). Dropped when the run ends.
+   * answered (bounded), whether the agent has been told yet (herdr refuses a message to an agent that still reads blocked), and whether it was logged as never told (`lost`, HEY-426). Dropped when the run ends.
    */
   declined?: Declined;
   outcome?: Outcome;

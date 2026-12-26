@@ -1,11 +1,14 @@
 // @ts-check
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { declinedPrompt, toldDeclined } from "../queue/queue-declined.ts";
+import { declinedPrompt, lostDecline, toldDeclined } from "../queue/queue-declined.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { herdrReason } from "../../agents/herdr-agents.ts";
 import { log, runMembers, updateEach } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
+import { isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { declineMessage, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import type { DeclineMessageGiven, DeclineSafetyGiven, PaneRead, RetellGiven, SafetyPrompt } from "./pool-decline.types.ts";
 
@@ -83,6 +86,8 @@ async function sendEsc(context: PoolContext, place: RunPlace): Promise<string | 
 function recordDecline(context: PoolContext, entry: Entry, prompt: SafetyPrompt): void {
   const { now } = context;
   const { command, warning, agent } = prompt;
+  const previous = latestOf(context, entry).declined;
+  if (previous !== undefined && previous.command !== command) sayLostDecline(context, entry);
   updateEach(context, runMembers(context, entry), (queue, key) => declinedPrompt(queue, key, { prompt: { command, warning, ...(agent === undefined ? {} : { agent }) }, now: now() }));
   log(`${entry.batch ?? entry.ticket.key}: declined a Claude Code safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} on \`${command}\`${warning === "" ? "" : ` ("${warning}")`}`);
 }
@@ -95,11 +100,26 @@ function recordDecline(context: PoolContext, entry: Entry, prompt: SafetyPrompt)
 export const isUntoldDecline = (context: PoolContext, entry: Entry): boolean =>
   entry.declined !== undefined && !entry.declined.told && context.now() - entry.declined.at < TELL_WINDOW_MS;
 
+/** The run of `entry` as the queue of `context` holds it now: the entry a caller holds may predate what was recorded since. */
+const latestOf = (context: PoolContext, entry: Entry): Entry => context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key) ?? entry;
+
 /**
- * Did herdr refuse because the agent still reads `blocked`? It says `agent_blocked`, on stdout or stderr. PURE.
- * @param error what herdr threw
+ * Log, once and as an error, the decline of a run's agent that it was never told of and now will not be (HEY-426): its window has ended. A run that has ended needs no explanation.
+ * @param context the pool
+ * @param entry the run
  */
-const isRefusedAsBlocked = (error: unknown): boolean => ["stdout", "stderr", "message"].some((field) => String((error as Record<string, unknown> | null)?.[field] ?? "").includes("agent_blocked"));
+export function reportLostDecline(context: PoolContext, entry: Entry): void {
+  const current = latestOf(context, entry);
+  if (current.phase === "running" && !isUntoldDecline(context, current)) sayLostDecline(context, current);
+}
+
+/** The error line of the decline on the run of `entry`, as `context` holds it, whose message is not sent: nothing for one the agent was told, or one already said. */
+function sayLostDecline(context: PoolContext, entry: Entry): void {
+  const { declined } = latestOf(context, entry);
+  if (declined === undefined || declined.told || declined.lost === true) return;
+  updateEach(context, runMembers(context, entry), lostDecline);
+  log(levelLine(`${entry.batch ?? entry.ticket.key}: its agent was never told that its safety prompt on \`${declined.command}\` was declined, and is not told now`, "error"));
+}
 
 /**
  * Send the agent of a run its decline's message, once: which command was refused and why. A message herdr refuses leaves the decline untold, for the next pass that finds the
@@ -110,7 +130,7 @@ const isRefusedAsBlocked = (error: unknown): boolean => ["stdout", "stderr", "me
  * @param place where the run's files are
  */
 export async function tellDeclined(context: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> {
-  const current = context.store.get().entries.find((error) => error.ticket.key === entry.ticket.key) ?? entry;
+  const current = latestOf(context, entry);
   if (!isUntoldDecline(context, current) || current.declined === undefined) return false;
   const sent = await sendDeclineMessage({ ctx: context, entry, place, declined: current.declined });
   if (!sent) return false;
@@ -121,12 +141,18 @@ export async function tellDeclined(context: PoolContext, entry: Entry, place: Ru
 async function sendDeclineMessage({ ctx: context, entry, place, declined }: DeclineMessageGiven): Promise<boolean> {
   const { herdrCall, settings } = context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), declineMessage(declined)], HERDR_CALL_MS);
+    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), declineMessage(declined)], HERDR_CALL_MS, { resent: true });
     return true;
   } catch (error) {
-    if (!isRefusedAsBlocked(error)) log(`${entry.batch ?? entry.ticket.key}: its agent could not be told its safety prompt was declined (${herdrRefusal(error)})`);
+    log(untoldLine(entry.batch ?? entry.ticket.key, error));
     return false;
   }
+}
+
+/** The log line of a decline's message to `who` that herdr refused with `error`: info, and worded as not yet told, where herdr only waits for the agent. */
+function untoldLine(who: string, error: unknown): string {
+  if (!isWaitingRefusal(error)) return `${who}: its agent could not be told its safety prompt was declined (${herdrRefusal(error)})`;
+  return levelLine(`${who}: its agent was not yet told its safety prompt was declined (${herdrReason(error)}), and is told once it takes a message`, "info");
 }
 
 /**
