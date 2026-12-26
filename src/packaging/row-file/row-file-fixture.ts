@@ -5,7 +5,6 @@ import { test } from "node:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { dirname, join } from "node:path";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
@@ -14,17 +13,16 @@ import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { RESOURCES } from "../../project/project-vocabulary.ts";
 import type { BoardItemAdd, CapturedWrites, FilingFailure, FilingRunGiven, ProjectAssertion, ReadBackOverrides, RunBody, WriteHandler } from "./row-file-fixture.types.ts";
 
-/** Skipped only where the project checkout has no tracked packages/ tree. */
-export const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
-  : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
-
-/** Skipped only where the project declares no vocabulary.resources. */
-export const SKIP_NO_RESOURCES = RESOURCES.length === 0 ? "the project declares no vocabulary.resources, so there is no fleet/lab routing to read: this reader is agent-org's own resources list and belongs to row 5 of this series" : false;
+/** Reads the folders the project checkout tracks before a scratch project's stand-in is in place, which answers only for itself while the tool asks for these too. */
+function rememberCheckoutFolders(): void {
+  trackedTopLevelDirectories();
+}
+rememberCheckoutFolders();
 
 /**
  * Declares a test that runs `assertInProject` inside a scratch project built from `files`.
@@ -63,10 +61,11 @@ const listingOf = (tracked: string[]): StandIn => ({ file, args }) => {
   return args[0] === "ls-files" && args[1] === "--" ? { stdout: listedUnder(tracked, args[2] ?? "") } : undefined;
 };
 
-/** What `git ls-files -- <prefix>` prints for a repository tracking `tracked`: the file named `prefix`, or the files under that folder. */
+/** What `git ls-files -- <prefix>` prints for a repository tracking `tracked`: the file named `prefix`, or the files under that folder. A run of slashes is one, as git reads it. */
 export function listedUnder(tracked: string[], prefix: string): string {
-  const folder = prefix.endsWith("/") ? prefix : `${prefix}/`;
-  return tracked.filter((path) => path === prefix || path.startsWith(folder)).map((path) => `${path}\n`).join("");
+  const asked = prefix.replaceAll(/\/{2,}/g, "/");
+  const folder = asked.endsWith("/") ? asked : `${asked}/`;
+  return tracked.filter((path) => path === asked || path.startsWith(folder)).map((path) => `${path}\n`).join("");
 }
 
 /** The status git ends with where the directory is in no repository. */

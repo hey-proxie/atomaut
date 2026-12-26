@@ -4,20 +4,21 @@
  * Tests for row-file's filing through the fake code host: the gh calls it makes, the board and label steps, and the refusals that stop a filing.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, SKIP_NO_PACKAGES, afterRun, capturingWrites, filed, filingReportingStderr, happyDependencies } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, afterRun, capturingWrites, filed, filingReportingStderr, happyDependencies } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 
 
 test("ACCEPTANCE: a complete body with --session= files -- spawnGh receives the body WITH Filed-by "
   + "appended and --session stripped, but NO --label at all: the board label is added later, never at "
-  + "creation time (see #844's own header for why)", { skip: SKIP_NO_PACKAGES }, () => {
+  + "creation time (see #844's own header for why)", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   let called: string[] | null = null;
   const code = createIssue(argv, {
@@ -32,7 +33,7 @@ test("ACCEPTANCE: a complete body with --session= files -- spawnGh receives the 
 test("#844 ACCEPTANCE, MUTATION TARGET: the board label is added via a SEPARATE gh issue edit call, "
   + "AFTER the Status move succeeds, never before -- the exact ordering #867's own live dogfooding run "
   + "proved necessary: a `ready` label present before the item has a Status makes the row itself the "
-  + "shape #747's board-safety floor refuses, on its own snapshot, every time", { skip: SKIP_NO_PACKAGES }, () => {
+  + "shape #747's board-safety floor refuses, on its own snapshot, every time", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE, "--ready"];
   const dependencies = happyDependencies("worker-contracts", "ready");
   const order = filed.current.log.order;
@@ -46,7 +47,7 @@ test("#844 ACCEPTANCE, MUTATION TARGET: the board label is added via a SEPARATE 
 });
 
 test("ACCEPTANCE: the issue is added to Project 2 and its Status is moved to match the label, both "
-  + "AFTER a successful gh issue create", { skip: SKIP_NO_PACKAGES }, () => {
+  + "AFTER a successful gh issue create", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const moveCalls: [number, string][] = [];
   const code = createIssue(argv, {
@@ -59,7 +60,7 @@ test("ACCEPTANCE: the issue is added to Project 2 and its Status is moved to mat
 });
 
 test("ACCEPTANCE, MUTATION TARGET: the issue number and https URL are read back and printed only after "
-  + "every check confirms -- prints exactly the issue's own URL", { skip: SKIP_NO_PACKAGES }, () => {
+  + "every check confirms -- prints exactly the issue's own URL", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const { result: code, text: printed } = capturingWrites("stdout", () => createIssue(argv, happyDependencies("worker-contracts", "backlog")));
   assert.equal(code, 0);
@@ -68,7 +69,7 @@ test("ACCEPTANCE, MUTATION TARGET: the issue number and https URL are read back 
 
 test("#883 ACCEPTANCE: a MULTI-LANE Region derives and applies BOTH lane labels through the whole "
   + "createIssue flow -- ensureLabels is asked to create both, and both are added in the same edit call "
-  + "as the board label", { skip: SKIP_NO_PACKAGES }, () => {
+  + "as the board label", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const wideLane = { ...PIPELINE_LANE, lane: "wide", owner: "worker-a", paths: ["packages/lab/"] };
   const narrowLane = { ...DOCS_LANE, lane: "narrow", owner: "worker-b", paths: ["packages/lab/src/packaging/"] };
@@ -118,7 +119,7 @@ test("ACCEPTANCE: an incomplete body still refuses even with --session= present 
   assert.equal(isCalled, false, "gh issue create must never run when the body is incomplete");
 });
 
-test("a gh failure (non-zero exit) is surfaced as this tool's own exit code, not swallowed as success", { skip: SKIP_NO_PACKAGES }, () => {
+test("a gh failure (non-zero exit) is surfaced as this tool's own exit code, not swallowed as success", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const code = createIssue(argv, {
     spawnGh: () => { throw Object.assign(new Error("gh failed"), { status: 7 }); },
@@ -128,14 +129,14 @@ test("a gh failure (non-zero exit) is surfaced as this tool's own exit code, not
 });
 
 test("#844 ACCEPTANCE: gh issue create succeeding but printing something that is not a real issue URL "
-  + "is refused distinctly -- filed, but unboardable and unverifiable", { skip: SKIP_NO_PACKAGES }, () => {
+  + "is refused distinctly -- filed, but unboardable and unverifiable", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const code = createIssue(argv, { spawnGh: () => "not a url at all", run: afterRun("") });
   assert.equal(code, 2);
 });
 
 test("#844 ACCEPTANCE: a failure adding the issue to Project 2 is refused distinctly (exit 2), naming "
-  + "the issue number and the hand-recovery command -- it is NOT reported as a plain success", { skip: SKIP_NO_PACKAGES }, () => {
+  + "the issue number and the hand-recovery command -- it is NOT reported as a plain success", () => {
   const { code, stderr } = filingReportingStderr({}, { operation: "addRowToProject", message: "gh: could not add item" });
   assert.equal(code, 2);
   assert.match(stderr, /FILED as #900/);
@@ -144,7 +145,7 @@ test("#844 ACCEPTANCE: a failure adding the issue to Project 2 is refused distin
 });
 
 test("#844 ACCEPTANCE, MUTATION TARGET: a Status move that does not succeed is refused distinctly "
-  + "(exit 2), never reported as filed cleanly", { skip: SKIP_NO_PACKAGES }, () => {
+  + "(exit 2), never reported as filed cleanly", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const code = createIssue(argv, {
     ...happyDependencies("worker-contracts", "backlog"),
@@ -154,7 +155,7 @@ test("#844 ACCEPTANCE, MUTATION TARGET: a Status move that does not succeed is r
 });
 
 test("#844 ACCEPTANCE: a label-add failure AFTER a successful Status move is refused distinctly (exit "
-  + "2), naming the issue number and the Status already set, never reported as filed cleanly", { skip: SKIP_NO_PACKAGES }, () => {
+  + "2), naming the issue number and the Status already set, never reported as filed cleanly", () => {
   const { code, stderr } = filingReportingStderr({}, { operation: "addLabelsToRowIn", message: "gh: label add failed" });
   assert.equal(code, 2);
   for (const said of [/FILED as #900, boarded with Status "Backlog"/, /`backlog`\/`lane:any` could not be added/]) assert.match(stderr, said);
@@ -162,7 +163,7 @@ test("#844 ACCEPTANCE: a label-add failure AFTER a successful Status move is ref
 
 test("#844 ACCEPTANCE, MUTATION TARGET: everything succeeds but the READ-BACK disagrees (e.g. the label "
   + "did not actually stick) -- refused distinctly (exit 2), naming what is missing, never reported as "
-  + "filed cleanly on the strength of the write calls alone", { skip: SKIP_NO_PACKAGES }, () => {
+  + "filed cleanly on the strength of the write calls alone", () => {
   const { code, stderr } = filingReportingStderr({ fetchLabels: () => ({ number: 900, title: "x", labels: [] }) });
   assert.equal(code, 2);
   assert.match(stderr, /FILED as #900/);

@@ -5,13 +5,13 @@
  * The refusal runs at the door, because the daily board read finds a copy only after it is claimable. A driver launched twice filed three rows twice, so a title an open row already carries is refused.
  * Test 9 does not assert that its run reaches the filing path, because `launchGate` refuses from a plain clone such as CI's checkout.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFiledBy, titleFromArgv } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue, promoteRow } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { duplicateTitleRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
-import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
@@ -20,10 +20,6 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import type { ExitCodeRun, FilingResult, StderrCapture, TrackerRow } from "./row-file-refuses-duplicate-title.types.ts";
 
 afterEach(() => forgetActivation());
-
-/** The cases below read the project's own tracked `packages/` tree, so they skip where that tree is absent. */
-const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
-  : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
 const SESSION = "product-manager";
 const TITLE = "layout: the long-form rows land in one place";
@@ -121,7 +117,7 @@ function captureStderr(): StderrCapture {
   return { text: () => stderr, restore: () => { process.stderr.write = original; } };
 }
 
-test("1. THE LAYOUT CASE: the same title filed twice while the first is open is refused on the second run, naming the first row, with zero creates after", { skip: SKIP_NO_PACKAGES }, () => {
+test("1. THE LAYOUT CASE: the same title filed twice while the first is open is refused on the second run, naming the first row, with zero creates after", () => {
   const stub = tracker([]);
   const first = filing(file(TITLE), stub.deps);
   assert.equal(first.code, 0, `the first filing goes through: ${first.stderr}`);
@@ -135,7 +131,7 @@ test("1. THE LAYOUT CASE: the same title filed twice while the first is open is 
   assert.match(second.stderr, /Nothing was filed/);
 });
 
-test("2. POSITIVE CONTROL: a title one word apart is NOT refused, and the tool did ask (one list call, in this tracker, open rows, limit 200, no search)", { skip: SKIP_NO_PACKAGES }, () => {
+test("2. POSITIVE CONTROL: a title one word apart is NOT refused, and the tool did ask (one list call, in this tracker, open rows, limit 200, no search)", () => {
   const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
   const result = filing(file(`${TITLE} again`), stub.deps);
   assert.equal(result.code, 0, result.stderr);
@@ -143,18 +139,18 @@ test("2. POSITIVE CONTROL: a title one word apart is NOT refused, and the tool d
   assert.deepEqual(stub.listCalls(), [`newestOpenRowsText a11ign/a11ign ${DUPLICATE_READ_LIMIT}`], "ONE list per filing, in this tracker, of the newest open rows (the plugin sends no search: #5074, `filing-rows.test.ts`)");
 });
 
-test("3. a title equal to a CLOSED row's is not refused (a reopened-and-refiled row is legitimate)", { skip: SKIP_NO_PACKAGES }, () => {
+test("3. a title equal to a CLOSED row's is not refused (a reopened-and-refiled row is legitimate)", () => {
   const stub = tracker([{ number: 4222, title: TITLE, state: "CLOSED" }]);
   const result = filing(file(TITLE), stub.deps);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(stub.creates(), 1);
 });
 
-test("4. a title differing only in case or surrounding space IS refused", { skip: SKIP_NO_PACKAGES }, () => {
+test("4. a title differing only in case or surrounding space IS refused", () => {
   for (const variant of [TITLE.toUpperCase(), `  ${TITLE}  `, `${TITLE}\t`, TITLE.replaceAll(' ', "  ")]) assertVariantRefused(variant);
 });
 
-test("5. a failed list read REFUSES rather than files, and says so (CANNOT_ASK, never \"no duplicate\")", { skip: SKIP_NO_PACKAGES }, () => {
+test("5. a failed list read REFUSES rather than files, and says so (CANNOT_ASK, never \"no duplicate\")", () => {
   for (const [name, answer] of [
     ["an outage", new Error("HTTP 502")],
     ["output that is not JSON", "Bad gateway"],
@@ -170,7 +166,7 @@ test("6. the title is read in every spelling gh takes, and a filing with no titl
   assert.deepEqual(stub.listCalls(), [], "no title, no call");
 });
 
-test("7. `--allow-same-title` files the second row, asks nothing, and is not passed on to `gh issue create`", { skip: SKIP_NO_PACKAGES }, () => {
+test("7. `--allow-same-title` files the second row, asks nothing, and is not passed on to `gh issue create`", () => {
   const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
   let filedArgv: string[] = [];
   const spawnGh = (filed: string[]) => { filedArgv = filed; return stub.deps.spawnGh(filed); };

@@ -4,12 +4,13 @@
  * Tests for the Open-check and Acceptance shapes row-file refuses or accepts before a filing: transcripts, `Acceptance: none`, and undeclared gh commands.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { directoryRegionWarning, acceptanceShapeRefusal, fileRefusalReason, openCheckTranscriptRefusal } from "../../row-file/issue-body-and-region-checks.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { COMPLETE_BODY, SKIP_NO_PACKAGES } from "./row-file-fixture.ts";
+import { COMPLETE_BODY } from "./row-file-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
@@ -101,7 +102,7 @@ const withAcceptance = (acceptance: string) => ROW_REGION + acceptance + ROW_OPE
 
 const NONE_REASON = "a docs row with nothing to run";
 
-test("#1488 ACCEPTANCE: a heading followed by an `Acceptance: none` line (the 22-row shape) is REFUSED, naming both lines", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1488 ACCEPTANCE: a heading followed by an `Acceptance: none` line (the 22-row shape) is REFUSED, naming both lines", () => {
   const body = withAcceptance(`## Acceptance\n\nAcceptance: none — ${NONE_REASON}\n\n`);
   assert.equal(extractAcceptanceSection(body).kind, "duplicate", "the fixture must be the parser's DUPLICATE case");
   const reason = fileRefusalReason(body);
@@ -122,13 +123,13 @@ function assertMissingAcceptanceRefused(acceptance: string): void {
     `fixture: ${JSON.stringify(acceptance)}`);
 }
 
-test("#1488: an Acceptance section the parser reads as MISSING is refused, in both shapes the template check lets through", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1488: an Acceptance section the parser reads as MISSING is refused, in both shapes the template check lets through", () => {
   for (const acceptance of ["## Acceptance: none\n\n", "## Acceptance\n\n<!-- nothing yet -->\n\n"]) {
     assertMissingAcceptanceRefused(acceptance);
   }
 });
 
-test("#1488 CONTROL: the one-header forms are accepted -- a heading with a command block, and `## Acceptance: none — <reason>`", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1488 CONTROL: the one-header forms are accepted -- a heading with a command block, and `## Acceptance: none — <reason>`", () => {
   assert.equal(extractAcceptanceSection(COMPLETE_BODY).kind, "commands");
   assert.equal(fileRefusalReason(COMPLETE_BODY), null);
   const inlineNone = withAcceptance(`## Acceptance: none — ${NONE_REASON}\n\n`);
@@ -136,7 +137,7 @@ test("#1488 CONTROL: the one-header forms are accepted -- a heading with a comma
   assert.equal(fileRefusalReason(inlineNone), null);
 });
 
-test("#1488: the refusal is FOLLOWABLE -- the refused body, collapsed to the one header it names, files", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1488: the refusal is FOLLOWABLE -- the refused body, collapsed to the one header it names, files", () => {
   const refused = withAcceptance(`## Acceptance\n\nAcceptance: none — ${NONE_REASON}\n\n`);
   assert.ok(fileRefusalReason(refused));
   const followed = refused.replace(`## Acceptance\n\nAcceptance: none — ${NONE_REASON}`, () => `## Acceptance: none — ${NONE_REASON}`);
@@ -176,7 +177,7 @@ test("#1488: the check CALLS the parser and keeps no copy of its rule -- it refu
 /** The acceptance job has no credential and runs commands taken from an untrusted PR body, so a `gh` line dies there. */
 const HAND_RUN_GH_ROW = "gh api repos/a11ign/a11ign/branches/main/protection --jq '.enforce_admins.enabled'";
 
-test("#2099: a row whose Acceptance is an UNDECLARED `gh` command is refused by `fileRefusalReason`, quoting it", { skip: SKIP_NO_PACKAGES }, () => {
+test("#2099: a row whose Acceptance is an UNDECLARED `gh` command is refused by `fileRefusalReason`, quoting it", () => {
   const reason = String(fileRefusalReason(withAcceptance(`## Acceptance\n\n\`\`\`\n${HAND_RUN_GH_ROW}\n\`\`\`\n\n`)));
   assert.match(reason, /^row-file: REFUSING to file --/);
   assert.ok(reason.includes(HAND_RUN_GH_ROW), `the refusal quotes the command: ${reason}`);
@@ -184,7 +185,7 @@ test("#2099: a row whose Acceptance is an UNDECLARED `gh` command is refused by 
 });
 
 test("#2099 CONTROL: the SAME row carrying the declaration files clean -- the ruling is DECLARE, not refuse, "
-  + "because a blanket refusal refuses a CORRECT row (#2084 is the live one)", { skip: SKIP_NO_PACKAGES }, () => {
+  + "because a blanket refusal refuses a CORRECT row (#2084 is the live one)", () => {
   const body = withAcceptance("## Acceptance\n\nHand-run: whoever holds the admin credential, which CI has not\n\n"
     + `\`\`\`\n${HAND_RUN_GH_ROW}\n\`\`\`\n\n`);
   assert.equal(fileRefusalReason(body), null,

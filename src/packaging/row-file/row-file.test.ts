@@ -4,6 +4,7 @@
  * Tests for reading a filing's arguments and body: the --body and --session flags, the keyed Region, the Filed-by line, and the board and lane labels derived from them.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ import { appendFiledBy, bodyFromArgv, fileRefusalReason, sessionFromArgv, withFi
 import { boardingFor, issueNumberFromUrl, laneLabelsFor, unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals.ts";
 import { filedByLine } from "../../row-claim.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE, SKIP_NO_PACKAGES } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE } from "./row-file-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { BodyFileStep } from "./row-file.types.ts";
 
@@ -81,7 +82,7 @@ test("a body with only Open-check missing is refused, naming exactly that field"
   assert.doesNotMatch(reason as string, /missing Region/);
 });
 
-test("a complete body is not refused", { skip: SKIP_NO_PACKAGES }, () => {
+test("a complete body is not refused", () => {
   assert.equal(fileRefusalReason(COMPLETE_BODY), null);
 });
 

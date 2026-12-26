@@ -4,6 +4,7 @@
  * Tests for how a filing routes a row to the fleet, the lab or a lane, from its Region, its Acceptance and its declared answer, and for directory Regions.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { testEachWith } from "../../lib/test-each.ts";
@@ -14,7 +15,7 @@ import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } 
 import { directoryRegionWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
 import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { COMPLETE_BODY, SKIP_NO_PACKAGES, SKIP_NO_RESOURCES, fileCapturingStderr, testInProject } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, fileCapturingStderr, testInProject } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -69,14 +70,14 @@ test("#1193 clause 5: a top-level directory keeps producing exactly one warning"
   assert.equal(slashlessDirectoryWarning(body), null);
 });
 
-test("#1241: a pathless row whose acceptance reaches the fleet gets lane:orchestrator", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1241: a pathless row whose acceptance reaches the fleet gets lane:orchestrator", () => {
   const body = "## Region\n\nits deliverable is not a commit\n\n## Acceptance\n\n```\n"
     + "npm run fleet:provision -- --limit=a11y-worker-2\n```\n";
   assert.match(String(fleetOrLabAcceptance(body)), /reaches the fleet/,
     "a fleet command in the acceptance names the row's owner, where the Region names nobody");
 });
 
-test("#1241: the lab is its own reason, and an ordinary row gets neither", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1241: the lab is its own reason, and an ordinary row gets neither", () => {
   const lab = "## Acceptance\n\n```\nnpm run lab:job -- -e job=train\n```\n";
   assert.match(String(fleetOrLabAcceptance(lab)), /reaches the lab/,
     "the reason is the matched pattern's own, not a generic 'needs hardware'");
@@ -85,13 +86,13 @@ test("#1241: the lab is its own reason, and an ordinary row gets neither", { ski
     "an ordinary acceptance must not route a row away from the engineer who can run it");
 });
 
-test("#1241: it reads the COMMANDS list, and a prose line IS one of those", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1241: it reads the COMMANDS list, and a prose line IS one of those", () => {
   const prose = "## Acceptance\n\nSomebody should run `npm run fleet:provision` at some point.\n";
   assert.match(String(fleetOrLabAcceptance(prose)), /reaches the fleet/,
     "a prose line is in the commands list, so it routes -- deliberately, and in the safe direction");
 });
 
-test("#1241: the two rows this was filed on are both routed", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1241: the two rows this was filed on are both routed", () => {
   const systemdRow = "## Acceptance\n\n1. A systemd USER timer on `agents` at 07:10 London running "
     + "`gh workflow run board-report.yml`.\n";
   const labRow = "## Acceptance\n\n**Not a test.** This row closes when:\n\n1. A destination exists.\n"
@@ -102,7 +103,7 @@ test("#1241: the two rows this was filed on are both routed", { skip: SKIP_NO_RE
     "#1042's shape: a destination somebody provisions and a verify only the lab can run");
 });
 
-test("#1241: a clause below the first line is still read", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1241: a clause below the first line is still read", () => {
   const body = "## Acceptance\n\n**Not a test.** It closes when:\n\n1. A thing exists.\n"
     + "2. Another thing.\n3. `npm run fleet:status` reports every box green.\n";
   assert.match(String(fleetOrLabAcceptance(body)), /reaches the fleet/,
@@ -120,14 +121,14 @@ const ROW_1911_ACCEPTANCE = "## Acceptance\n\n```bash\n"
   + "- One asserts that the script exits 2 with the `fleet.env` refusal when `A11Y_PVE_KEY` is absent.\n"
   + "- One asserts that the fetch-failure refusal carries text that the failing command wrote only to stdout.\n";
 
-test("#1912: #1911's Acceptance -- the Proxmox key named only in a bullet -- derives no fleet/lab reason", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1912: #1911's Acceptance -- the Proxmox key named only in a bullet -- derives no fleet/lab reason", () => {
   assert.equal(fleetOrLabAcceptance(ROW_1911_ACCEPTANCE), null,
     "a bullet saying what a unit test asserts about the key is not the row using the key");
   assert.match(String(untrimmedFleetMention(ROW_1911_ACCEPTANCE)?.reason), /Proxmox key/,
     "the one case the bullet rule can get wrong is reported, never silent");
 });
 
-test("#1912: the same name in a fence or a numbered clause still routes", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1912: the same name in a fence or a numbered clause still routes", () => {
   const fenced = "## Acceptance\n\n```bash\nssh -i \"$A11Y_PVE_KEY\" root@pve true\n```\n";
   const numbered = "## Acceptance\n\n1. `A11Y_PVE_KEY` opens a shell on the Proxmox host.\n";
   const fencedBullet = "## Acceptance\n\n```yaml\n- systemctl --user enable board.timer\n```\n";
@@ -139,7 +140,7 @@ test("#1912: the same name in a fence or a numbered clause still routes", { skip
     "a dash inside a code fence is YAML, not a bullet");
 });
 
-test("#1912: an INVOCATION in a bullet still routes -- only named things are read as a test's subject", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1912: an INVOCATION in a bullet still routes -- only named things are read as a test's subject", () => {
   const body = "## Acceptance\n\nThe run passes and includes:\n- `npm run fleet:status` reports every box green\n";
   assert.match(String(fleetOrLabAcceptance(body)), /reaches the fleet/,
     "`fleet:status` in any sentence is somebody running it; the bullet rule is for the five named patterns");
@@ -149,7 +150,7 @@ const WRAPPED_1911 = "## Acceptance\n\n```bash\nnpx rstest run\n```\n\nThe run p
   + "- One asserts that the script exits 2 with the `fleet.env` refusal when\n"
   + "  `A11Y_PVE_KEY` is absent.\n";
 
-test("#1914: a WRAPPED bullet is prose on every line -- its continuation does not route", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1914: a WRAPPED bullet is prose on every line -- its continuation does not route", () => {
   const lazy = WRAPPED_1911.replace("\n  `A11Y_PVE_KEY`", "\n`A11Y_PVE_KEY`");
   const secondParagraph = WRAPPED_1911.replace("\n  `A11Y_PVE_KEY`", "\n\n  `A11Y_PVE_KEY`");
   assert.notEqual(lazy, WRAPPED_1911, "the lazy-continuation replacement landed");
@@ -160,7 +161,7 @@ test("#1914: a WRAPPED bullet is prose on every line -- its continuation does no
   }
 });
 
-test("#1914: a bullet item ENDS at a numbered clause, a heading, or a blank line then unindented text", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1914: a bullet item ENDS at a numbered clause, a heading, or a blank line then unindented text", () => {
   const bullet = "## Acceptance\n\n- One asserts the refusal.\n";
   const numbered = bullet + "1. `A11Y_PVE_KEY` opens a shell on the Proxmox host.\n";
   const paragraph = bullet + "\n`A11Y_PVE_KEY` opens a shell on the Proxmox host.\n";
@@ -170,7 +171,7 @@ test("#1914: a bullet item ENDS at a numbered clause, a heading, or a blank line
   }
 });
 
-test("#1914: a fence ENDS the bullet item -- an unindented sentence after the closing fence is read", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1914: a fence ENDS the bullet item -- an unindented sentence after the closing fence is read", () => {
   const body = "## Acceptance\n\n- the run passes\n```bash\nnpm test\n```\n`A11Y_PVE_KEY` is set on the lab host.\n";
   assert.match(String(fleetOrLabAcceptance(body)), /Proxmox key/, body);
   assert.equal(untrimmedFleetMention(body), null, "and no bullet warning: that sentence was never a bullet");
@@ -189,7 +190,7 @@ const ROW_1984_SPAN = "## Acceptance\n\n```\nnpx rstest run --include packages/l
   + "**Not in scope:** the `A11IGN_BOT_TOKEN` secret and whether it should be a machine user; what the\n"
   + "check *works* as opposed to which token it is; and the three systemd units, done in #1982.\n";
 
-test("#1988: a NAMED pattern only in the scope-disclaiming paragraph does not route the row", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1988: a NAMED pattern only in the scope-disclaiming paragraph does not route the row", () => {
   const body = COMPLETE_BODY.replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n", () => ROW_1984_SPAN);
   assert.notEqual(body, COMPLETE_BODY, "the Acceptance replacement landed");
   assert.equal(fleetOrLabAcceptance(body), null,
@@ -213,7 +214,7 @@ function assertRoutedWhicheverSide(order: string): void {
   assert.equal(untrimmedFleetMention(span(order)), null, "a routed row has nothing to warn about");
 }
 
-test("#1988: a Done-when clause naming hardware still routes, before or after the same disclaimer", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1988: a Done-when clause naming hardware still routes, before or after the same disclaimer", () => {
   const disclaimer = "**Not in scope:** the three systemd units, done in #1982.\n";
   const clause = "**Done when** it holds:\n\n1. A systemd USER timer on `agents` runs the report.\n";
   for (const order of [`${clause}\n${disclaimer}`, `${disclaimer}\n${clause}`]) assertRoutedWhicheverSide(order);
@@ -222,13 +223,13 @@ test("#1988: a Done-when clause naming hardware still routes, before or after th
     + "positive control for that null, in the same run and over the same disclaimer");
 });
 
-test("#1988: an INVOCATION in the disclaimer still routes -- only NAMED things are trimmed", { skip: SKIP_NO_RESOURCES }, () => {
+test("#1988: an INVOCATION in the disclaimer still routes -- only NAMED things are trimmed", () => {
   const body = "## Acceptance\n\n```\nnpx rstest run\n```\n\n**Not in scope:** `npm run fleet:status`, which #1982 covers.\n";
   assert.match(String(fleetOrLabAcceptance(body)), /reaches the fleet/,
     "a colon-suffixed script name is an invocation wherever it appears; the trim is for the five named patterns");
 });
 
-test("#1988: createIssue on a disclaimer-only systemd mention files lane:any and NAMES the trim", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1988: createIssue on a disclaimer-only systemd mention files lane:any and NAMES the trim", () => {
   const body = COMPLETE_BODY.replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n", () => ROW_1984_SPAN);
   const { code, stderr, ensured } = fileCapturingStderr(body, ["backlog", "lane:any"]);
   assert.equal(code, 0, stderr);
@@ -241,7 +242,7 @@ test("#1988: createIssue on a disclaimer-only systemd mention files lane:any and
   assert.doesNotMatch(stderr, /lane:orchestrator added/);
 });
 
-testEachWith({ title: "#1912: createIssue files a fleet-Acceptance row with lane:orchestrator and without lane:any, and says why", skip: SKIP_NO_PACKAGES, cases: [
+testEachWith({ title: "#1912: createIssue files a fleet-Acceptance row with lane:orchestrator and without lane:any, and says why", cases: [
   {
     name: "#1912: a fleet Acceptance replaces lane:any with lane:orchestrator",
     from: "npx tsx --test x",
@@ -299,7 +300,7 @@ const row2174 = (answer: string | null) => COMPLETE_BODY
 
 const DECLARES_NO = "**No.** Pure body-parsing and its tests.";
 
-test("#2175: a row answering No is NOT routed by a named pattern in a numbered clause -- #2174's own text", { skip: SKIP_NO_RESOURCES }, () => {
+test("#2175: a row answering No is NOT routed by a named pattern in a numbered clause -- #2174's own text", () => {
   assert.notEqual(row2174(null), COMPLETE_BODY, "the Acceptance replacement landed");
   const withoutDeclaration = String(fleetOrLabAcceptance(row2174(null)));
   assert.match(withoutDeclaration, /drives systemd on the control host/,
@@ -308,7 +309,7 @@ test("#2175: a row answering No is NOT routed by a named pattern in a numbered c
     "the row said No, and a test double named in a numbered clause is not the row driving systemd");
 });
 
-test("#2175: a row answering Yes IS routed even when no pattern matches anywhere in it", { skip: SKIP_NO_RESOURCES }, () => {
+test("#2175: a row answering Yes IS routed even when no pattern matches anywhere in it", () => {
   const body = COMPLETE_BODY + `\n${FLEET_SECTION("Yes — cannot start until the orchestrator frees a worker")}`;
   assert.match(String(fleetOrLabAcceptance(body)), /declared.*need the fleet or the lab/,
     "the direction that failed silently: nothing in the body matched, so the deriver answered null and "
@@ -327,7 +328,7 @@ function assertPatternPathUntouched(answer: string | null): void {
   assert.equal(declarationDisagreement(row2174(answer)), null, `${answer}: nothing declared, nothing to disagree with`);
 }
 
-test("#2175: a body with no answer, or one that is not an unambiguous No or Yes, derives exactly as before", { skip: SKIP_NO_RESOURCES }, () => {
+test("#2175: a body with no answer, or one that is not an unambiguous No or Yes, derives exactly as before", () => {
   const forms = [null, "Partly — offline step given above, fleet step named as what remains",
     "The lab only -- `training:generate` touches no worker."];
   for (const answer of forms) assertPatternPathUntouched(answer);
@@ -335,14 +336,14 @@ test("#2175: a body with no answer, or one that is not an unambiguous No or Yes,
   assert.equal(fleetOrLabAcceptance(plain), null, "and a body no pattern matches still answers null");
 });
 
-test("#2175: an INVOCATION under a No still routes -- the declaration outranks only the five named patterns", { skip: SKIP_NO_RESOURCES }, () => {
+test("#2175: an INVOCATION under a No still routes -- the declaration outranks only the five named patterns", () => {
   const body = COMPLETE_BODY.replace("npx tsx --test x", "npm run fleet:status") + `\n${FLEET_SECTION(DECLARES_NO)}`;
   assert.match(String(fleetOrLabAcceptance(body)), /reaches the fleet/,
     "`fleet:status` in an Acceptance is somebody running it whatever the row says (#1912's ground); a "
     + "row that says No and runs it is the disagreement worth a human's eye, and under-routing it is silent");
 });
 
-test("#2175: a disagreement between the declaration and the patterns is NAMED, whichever way it resolved", { skip: SKIP_NO_RESOURCES }, () => {
+test("#2175: a disagreement between the declaration and the patterns is NAMED, whichever way it resolved", () => {
   assert.equal(untrimmedFleetMention(row2174(DECLARES_NO)), null,
     "under a declared No the DECLARATION decided; the bullet/disclaimer reader must not also speak, and if it did "
     + "it would name the wrong trim -- a numbered clause is not a bullet. (`createIssue` masks this by printing "
@@ -363,7 +364,7 @@ test("#2175: a disagreement between the declaration and the patterns is NAMED, w
   "Yes and a pattern matched agree");
 });
 
-test("#2175: createIssue on #2174's shape files lane:any and SAYS the declaration decided it", { skip: SKIP_NO_PACKAGES }, () => {
+test("#2175: createIssue on #2174's shape files lane:any and SAYS the declaration decided it", () => {
   const { code, stderr, ensured } = fileCapturingStderr(row2174(DECLARES_NO), ["backlog", "lane:any"]);
   assert.equal(code, 0, stderr);
   assert.deepEqual(ensured, ["backlog", "lane:any"],
@@ -375,7 +376,7 @@ test("#2175: createIssue on #2174's shape files lane:any and SAYS the declaratio
     "one line, and the right trim: the bullet and disclaimer warnings would send the filer to the wrong fix");
 });
 
-test("#2175: createIssue on a Yes with no pattern files lane:orchestrator, without lane:any, and says why", { skip: SKIP_NO_PACKAGES }, () => {
+test("#2175: createIssue on a Yes with no pattern files lane:orchestrator, without lane:any, and says why", () => {
   const body = COMPLETE_BODY + `\n${FLEET_SECTION("Yes — cannot start until the orchestrator frees a worker")}`;
   const { code, stderr, ensured } = fileCapturingStderr(body, ["backlog", "lane:orchestrator"]);
   assert.equal(code, 0, stderr);
@@ -383,7 +384,7 @@ test("#2175: createIssue on a Yes with no pattern files lane:orchestrator, witho
   assert.match(stderr, /lane:orchestrator added -- the row declares "Yes" to "Does the acceptance need the fleet or the lab\?", though no pattern/);
 });
 
-test("#2175: createIssue on a No that still runs an invocation routes it AND prints the disagreement", { skip: SKIP_NO_PACKAGES }, () => {
+test("#2175: createIssue on a No that still runs an invocation routes it AND prints the disagreement", () => {
   const body = COMPLETE_BODY.replace("npx tsx --test x", "npm run fleet:status") + `\n${FLEET_SECTION(DECLARES_NO)}`;
   const { code, stderr, ensured } = fileCapturingStderr(body, ["backlog", "lane:orchestrator"]);
   assert.equal(code, 0, stderr);

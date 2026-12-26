@@ -10,7 +10,7 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { listedUnder } from "./row-file-fixture.ts";
 
 const TRACKED = ["docs/a.md", "src/lib/b.ts", "src/lib/c.ts", "src/library.ts", "top.txt"];
-const PREFIXES = ["src/lib", "src/lib/", "src/lib/b.ts", "src", "docs/", "top.txt", "src/li", "nothing"];
+const PREFIXES = ["src/lib", "src/lib/", "src/lib/b.ts", "src", "docs/", "top.txt", "src/li", "nothing", "src//", "docs/adr//"];
 
 const repository = mkdtempSync(join(tmpdir(), "row-file-listing-"));
 after(() => rmSync(repository, { recursive: true, force: true }));
