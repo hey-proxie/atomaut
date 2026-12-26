@@ -139,7 +139,8 @@ function workflowOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "wor
   return {
     workflowDefinitionOf: ({ repo: repository, workflow }) => noted(world, `workflowDefinitionOf ${repository} ${workflow}`, () => workflowDefinitionRead(world, repository, workflow)),
     rawFileTextOf: ({ repo: repository, path }) => noted(world, `rawFileTextOf ${repository} ${path}`, () => (refusal(world, "rawFileTextOf", repository), seeded(world.tail.readouts.files.get(`${repository}:${path}`), `file ${path} of ${repository}`))),
-    scheduledRunsOf: ({ repo: repository, workflow, perPage }) => noted(world, `scheduledRunsOf ${repository} ${workflow}`, () => structuredClone(workflowOf(world, { operation: "scheduledRunsOf", repo: repository, workflow }).scheduledRuns.filter((run) => run.event === "schedule").slice(0, perPage))),
+    scheduledRunsOf: ({ repo: repository, workflow, perPage }) => noted(world, `scheduledRunsOf ${repository} ${workflow}`, () => structuredClone(workflowOf(world, { operation: "scheduledRunsOf", repo: repository, workflow }).scheduledRuns.filter((run) => run.event === "schedule").slice(0, perPage)
+      .map((run) => ({ ...run, conclusion: run.conclusion ?? null, status: run.status ?? null })))),
     reportCommentBodiesOf: ({ repo: repository, issue, since }) => noted(world, `reportCommentBodiesOf ${repository}#${issue}`, () => {
       refusal(world, "reportCommentBodiesOf", repository);
       return rowOf(world, repository, issue).comments.filter((comment) => since === null || Date.parse(comment.createdAt) >= Date.parse(since)).map((comment) => comment.body);

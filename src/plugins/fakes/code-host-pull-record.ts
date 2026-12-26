@@ -57,7 +57,7 @@ function openWorkOf(url: string, pull: HeldPull): ClosedWork {
 function recordOf(url: string, pull: HeldPull, pulls: ReadonlyMap<string, HeldPull>): PullRecord {
   return {
     url, repository: pull.repository, number: pull.number, title: `Pull request ${pull.number}`, body: pull.body ?? "", author: "fake-author", state: pull.state, draft: false, base: pull.base, branch: branchOf(pull), head: pull.head,
-    merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: null, armed: false, queued: false },
+    merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: null, armed: false, queued: false, queuePosition: null },
     reviews: [], inlineComments: [], checks: [], files: pull.files, filesComplete: true, overlapping: overlappingOf(url, pull, pulls), overlapComplete: true, labels: [],
     ...pull.record,
   };

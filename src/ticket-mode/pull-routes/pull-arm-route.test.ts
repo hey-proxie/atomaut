@@ -37,7 +37,7 @@ const check = (over: Partial<PullRecordCheck> = {}): PullRecordCheck => ({ name:
 
 /** An approved, green, unheld, open pull request into main, at `HEAD`, with `over` laid on its record. */
 const ready = (over: Partial<PullRecord> = {}): Partial<PullRecord> => ({
-  merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false },
+  merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false, queuePosition: null },
   reviews: [review()], checks: [check(), check({ name: "lint", conclusion: "FAILURE", required: false })], labels: ["enhancement"], ...over,
 });
 

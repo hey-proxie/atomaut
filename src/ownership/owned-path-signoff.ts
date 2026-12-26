@@ -24,7 +24,7 @@ const REPO = HOME_CHECKOUT;
  * (absent means off) and hands them in.
  */
 export const OUTSIDE_OWNED_PATHS_FLAG = "outside.ownedPaths";
-export const isOutsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_OWNED_PATHS_FLAG] === true;
+export const isOutsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>>): boolean => switches?.[OUTSIDE_OWNED_PATHS_FLAG] === true;
 
 /**
  * The project's `ownedPaths` job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed`
@@ -274,7 +274,7 @@ const parseJsonOrUndefined = (text: string) => {
  * @param given.job the job's own verdict on the head, or null when it is not read
  * @param given.verdictOf the org-side verdict of the pull request
  */
-export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job = null, verdictOf }: ShadowArguments<PR>): ShadowOwnedPaths {
+export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job, verdictOf }: ShadowArguments<PR>): ShadowOwnedPaths {
   if (!isOutsideOwnedPathsOn(switches)) return { on: false };
   const verdict = verdictOf(pr);
   const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");

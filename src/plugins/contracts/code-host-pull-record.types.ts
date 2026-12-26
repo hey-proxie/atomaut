@@ -10,7 +10,7 @@ export type PullMergeable = "mergeable" | "conflicting" | "unknown";
  * Where the pull request stands for a merge: `mergeable`, the host's own merge state as it words it (GitHub's `mergeStateStatus`, such as `BLOCKED`, `BEHIND` or `CLEAN`, or null when it gives none), the review decision, whether auto-merge is on
  * (`armed`) and whether it is in the merge queue now (`queued`).
  */
-export type PullMergeState = Readonly<{ mergeable: PullMergeable; mergeState: string | null; reviewDecision: ReviewDecision; armed: boolean; queued: boolean; /** Its place in the merge queue (contract 5.1, OPTIONAL): 1 is next. Null or absent when it is not queued or the host does not report it. */ queuePosition?: number | null }>;
+export type PullMergeState = Readonly<{ mergeable: PullMergeable; mergeState: string | null; reviewDecision: ReviewDecision; armed: boolean; queued: boolean; /** Its place in the merge queue (contract 5.1): 1 is next, and null when it is not queued. */ queuePosition: number | null }>;
 
 /** One review: who, its state as the host words it (`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED`), when (ISO), the commit it was left on (null when the host names none), its text and its address. */
 export type PullRecordReview = Readonly<{ author: string; state: string; at: string; commit: string | null; body: string; url: string }>;
@@ -43,7 +43,8 @@ export type PullRecord = Readonly<{
   /** The events of the timeline a person's hold is read from (contract 4.15, OPTIONAL), oldest first: absent from a plugin of 4.14, and when the host did not give them, so an absent list is never "nobody holds it". */
   holdEvents?: readonly HoldEvent[];
   /** The last time the merge queue removed it other than by merging it (contract 5.6, OPTIONAL): null when it never did, absent when the host does not say. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's timeline read: null when the events listed hold no removal (plugins/github/pulls/pull-record.ts:191), and left out when the events are not listed (pull-record.ts:189)
   queueRemoval?: RecordQueueRemoval | null;
-  /** When the head arrived, for an approved pull request outside the merge queue whose head has no check run at all (contract 5.6, OPTIONAL); null or absent otherwise. */
-  uncheckedSince?: string | null;
+  /** When the head arrived, for an approved pull request outside the merge queue whose head has no check run at all (contract 5.6, OPTIONAL); absent otherwise. */
+  uncheckedSince?: string;
 }>;

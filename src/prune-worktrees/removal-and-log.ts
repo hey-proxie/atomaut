@@ -28,7 +28,7 @@ const CALLER = "prune-worktrees.ts";
  * @param dependencies.now the number
  * @returns (#4620: with `recovery`, a refusal says why)
  */
-export function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { claim = claimRefusal, dryRun, git, remove, record = recordRemoval, recovery = null, now = 0 }: RemovalDependencies): ClaimThenRemoveOutcome {
+export function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { claim = claimRefusal, dryRun, git, remove, record = recordRemoval, recovery, now = 0 }: RemovalDependencies): ClaimThenRemoveOutcome {
   const claimed = claim(reported);
   if (claimed.refused) return { into: "held", reason: claimed.reason };
   if (dryRun) return { into: "removed" };

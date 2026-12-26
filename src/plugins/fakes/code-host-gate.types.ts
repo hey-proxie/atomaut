@@ -30,7 +30,7 @@ export type FakeGate = {
   /** The names of the check runs that failed at a commit, by commit. */
   failingChecks: Map<string, string[] | Error>;
   /** The newest merge-group runs, the jobs of each by run id, and the Actions jobs by job id. */
-  mergeGroupRuns: { id: number; head_branch: string; conclusion?: string | null; created_at: string }[] | Error;
+  mergeGroupRuns: { id: number; head_branch: string; conclusion: string | null; created_at: string }[] | Error;
   mergeGroupJobs: Map<number, FakeJob[] | Error>;
   actionsJobs: Map<string, FakeJob | Error>;
   /** The contexts rulesets require of `main`, or null when no source gives any. */
