@@ -1,3 +1,4 @@
+import type { planning } from "./pool-plan-send-back-fixture.ts";
 import type { QueueStore } from "../pool/pool.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { parseTicketSettings } from "../settings/settings.ts";
@@ -40,7 +41,7 @@ export type PlanningHerdr = Readonly<{
 }>;
 
 /** A planning run as the support file's `planning` makes it. */
-export type Planning = Awaited<ReturnType<typeof import("./pool-plan-send-back-fixture.ts").planning>>;
+export type Planning = Awaited<ReturnType<typeof planning>>;
 
 /** Whether a send-back test's tickets plan as one batch, and whether their fresh planners are used. */
 export type PlanningShape = Readonly<{ isBatch: boolean; isSpent?: boolean }>;

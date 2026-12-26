@@ -37,8 +37,9 @@ export async function sayGoneUnits(context: Board): Promise<void> {
   const at = context.now();
   const memory = memories.get(context);
   if (memory?.lookedAt !== undefined && at - memory.lookedAt < LOOK_MS) return;
-  memories.set(context, { ...memory, lookedAt: at });
-  memories.set(context, await look({ seams, failures: seams.failures, memory: { ...memory, lookedAt: at }, at }));
+  const looking = { ...memory, lookedAt: at };
+  memories.set(context, looking);
+  memories.set(context, await look({ seams, failures: seams.failures, memory: looking, at }));
 }
 
 /** What the board remembers once it has made the look `sweep`. */
