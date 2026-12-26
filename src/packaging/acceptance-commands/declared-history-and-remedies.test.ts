@@ -1,21 +1,14 @@
 /**
- * A `History: full` declaration inside a section, the refusal remedies a reader can follow, and piped lines.
+ * A `History: full` declaration inside a section, and piped lines.
  */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { hasFullHistoryDeclaration, jobCapabilities, deriveClosureRequirements, closureRequirementMessage } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { hasFullHistoryDeclaration, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
 import type { CommandsSection } from "./index.types.ts";
-import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";
-
-const THIS_FILE = fileURLToPath(import.meta.url);
-
-const TOOL_SRC = resolve(THIS_FILE, "..", "..", "..");
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
@@ -90,54 +83,6 @@ test("#1036: the tolerance is for the WRAPPER, never for surrounding text -- a r
   assert.deepEqual((extractAcceptanceSection(body) as CommandsSection).commands,
     ["node scripts/x.mjs --History: full-run"]);
   assert.equal(hasFullHistoryDeclaration(body), false);
-});
-
-/** The tool's own test that reaches `gh` through `mergeReadiness`: absolute, because the fixture project is the cwd and the tool is not in it. */
-const MERGE_GUARD_TEST = join(TOOL_SRC, "packaging", "merge-guard", "merge-guard.test.ts");
-
-test("#1116: a closure refusal names `// no-token:` when that declaration would actually hold", () => {
-  const hits = deriveClosureRequirements(MERGE_GUARD_TEST);
-  const token = hits.find((h: ClosureHit) => h.requirement === "token");
-  assert.ok(token, "merge-guard.test.ts reaches `gh` through mergeReadiness -- if this is empty the "
-    + "fixture has changed and the rest of this test proves nothing");
-  const message = closureRequirementMessage(token);
-
-  assert.match(message, /via mergeReadiness → closingClaimReasons → claimStatus → .+\.ts:\d+/, "the chain is still named -- the fault half is kept");
-  assert.match(message, /may declare `\/\/ no-token: \w+`/,
-    "and the REMEDY is named, with the function to declare. Without this an author learns the mechanism "
-    + "exists only by getting it wrong, which is the one path that reports it");
-  assert.match(message, /every input it passes is injected/,
-    "and the CONDITION under which it applies, because the declaration is a claim about the test and not "
-    + "a way past the check");
-});
-
-test("#1116: the remedy is NOT offered on a declaration already judged wrong", () => {
-  const wrong = { requirement: "token" as const, file: "x.mjs", line: 1, wrongDeclaration: true,
-    chain: [MERGE_GUARD_TEST, join(TOOL_SRC, "commands/pulls/merge-guard-cli.ts")] };
-  const message = closureRequirementMessage(wrong);
-  assert.match(message, /DOES call/, "the wrong-declaration refusal itself is unchanged");
-  assert.doesNotMatch(message, /may declare/,
-    "and it must NOT then suggest declaring the same thing -- advice that contradicts the sentence it is "
-    + "attached to is worse than none");
-});
-
-test("#1116: the remedy names the DISCRIMINATING condition, not only the mechanical one", () => {
-  const token = deriveClosureRequirements(MERGE_GUARD_TEST)
-    .find((h: ClosureHit) => h.requirement === "token");
-  assert.ok(token, "the fixture must still reach `gh`, or this proves nothing");
-  const message = closureRequirementMessage(token);
-  assert.match(message, /not part of what this file tests/,
-    "the question a checker cannot answer must be asked of the author");
-  assert.match(message, /unit test wearing a consumer test's name/,
-    "and the exception must be NAMED -- a remedy offered without it is how a verified-true flag gets "
-    + "taken by an author under a red CI");
-});
-
-test("#1116: the remedy is offered only when it would HOLD — advice a reader cannot follow is worse than none", () => {
-  const already = deriveClosureRequirements(join(TOOL_SRC, "packaging", "wake-orders", "wake-orphaned-handoff.test.ts"));
-  assert.deepEqual(already, [],
-    "this file already declares `// no-token: gh`, so it has no token requirement to be advised about -- "
-    + "the control that the advice is not simply appended to everything");
 });
 
 test("#728: a piped line is REFUSED as unparseable, never reported as missing files", () => {

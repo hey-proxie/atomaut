@@ -4,13 +4,13 @@
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyCommand, acceptanceReport, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { unmetCommandRequirements, singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { testFileRequirements, deriveClosureRequirements, closureRequirementMessage, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { deriveClosureRequirements, closureRequirementMessage, unmetClosureRequirements, unmetScriptRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, WITH_TOKEN, spawnLineOf, syntheticBoardDocument } from "./acceptance-commands-fixture.ts";
 import type { ImportLineWriter, ToolReachEntries } from "./closure-requirements.types.ts";
 
@@ -48,12 +48,10 @@ test("#621 closureRequirementMessage: the EXACT worked example from the issue, n
     `board-document-chrome-resolver.test.ts requires token via resolveChromeBinary → board-document.ts:${boardDocumentSpawnLine()}`);
 });
 
-test("#621 unmetClosureRequirements: refused against a job with no token, satisfied against one that "
-  + "has it", () => {
-  assert.deepEqual(
-    unmetClosureRequirements(BOARD_STYLE_FIXTURE, NO_TOKEN).map((u) => u.requirement),
-    ["token"]);
-  assert.deepEqual(unmetClosureRequirements(BOARD_STYLE_FIXTURE, WITH_TOKEN), []);
+test("a login is charged to a PROGRAM whose closure reaches `gh`, unless the job has one, and never to a TEST file with the same closure", () => {
+  assert.deepEqual(unmetScriptRequirements(BOARD_STYLE_FIXTURE, NO_TOKEN).map((unmet) => unmet.requirement), ["token"]);
+  assert.deepEqual(unmetScriptRequirements(BOARD_STYLE_FIXTURE, WITH_TOKEN), []);
+  assert.deepEqual(unmetClosureRequirements(BOARD_STYLE_FIXTURE, NO_TOKEN), []);
 });
 
 test("#621 unmetCommandClosureRequirements: a non-`tsx --test`, non-node-script command is never inspected", () => {
@@ -212,38 +210,9 @@ test("#3063 a bin script whose command the table does not name stays RUNNABLE, a
     "runnable");
 });
 
-test("#621 ACCEPTANCE: classifyCommand REFUSES board-document-chrome-resolver.test.ts, named, naming the "
-  + "chain -- with NO `// requires:` header on the file at all, proving the refusal comes from the "
-  + "closure and not from a declaration", () => {
+test("board-document-chrome-resolver.test.ts RUNS in a job with no login, though its imports reach `gh`: it calls nothing that does", () => {
   assert.ok(existsSync(BOARD_STYLE_FIXTURE), "the fixture itself must exist for this test to mean anything");
-  assert.deepEqual(testFileRequirements(readFileSync(BOARD_STYLE_FIXTURE, "utf8")), [],
-    "sanity: board-document-chrome-resolver.test.ts truly declares no // requires: header -- if this ever "
-    + "gains one, the refusal below could be coming from #510's header path instead of #621's closure "
-    + "derivation");
-  const result = classifyCommand(`npx tsx --test ${BOARD_STYLE_FIXTURE}`, { capabilities: NO_TOKEN });
-  assert.equal(result.verdict, "refused");
-  const reason = ((result)).reason;
-  assert.match(reason, /`token`/);
-  assert.match(reason,
-    new RegExp(String.raw`board-document-chrome-resolver\.test\.ts requires token via resolveChromeBinary → board-document\.ts:${boardDocumentSpawnLine()}\b`));
-});
-
-test("#621 MUTATION TARGET: the identical command RUNS once the job's capabilities carry a token -- "
-  + "proving the refusal above tracked the real capability, not a hard-coded no", () => {
-  const result = classifyCommand(`npx tsx --test ${BOARD_STYLE_FIXTURE}`, { capabilities: WITH_TOKEN });
-  assert.equal(result.verdict, "runnable");
-});
-
-test("#621 MUTATION direction (the issue's own instruction): WITHOUT the closure derivation, "
-  + "board-document-chrome-resolver.test.ts is classified purely on its (nonexistent) header and RUNS "
-  + "against a tokenless job -- reproducing, from a copy of the pre-#621 mechanism, the exact live "
-  + "failure #382/#619 measured four times", () => {
-  const preClosureUnmet = unmetCommandRequirements(`npx tsx --test ${BOARD_STYLE_FIXTURE}`, NO_TOKEN);
-  assert.deepEqual(preClosureUnmet, [],
-    "the header-only mechanism finds NOTHING unmet here -- board-document-chrome-resolver.test.ts "
-    + "declares no header, so "
-    + "the pre-#621 code would have classified this command RUNNABLE against a job with no token, which "
-    + "is precisely the defect this row exists to close");
+  assert.equal(classifyCommand(`npx tsx --test ${BOARD_STYLE_FIXTURE}`, { capabilities: NO_TOKEN }).verdict, "runnable");
 });
 
 test("#621 local-import-closure.ts's own JSDoc example is not read as a real import -- it demonstrates "

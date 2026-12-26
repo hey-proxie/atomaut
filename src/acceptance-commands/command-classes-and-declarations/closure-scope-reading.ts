@@ -2,7 +2,7 @@
  * How the closure walk reads one module: its parse, the code that can run for the names reached, the names it reaches through its imports, and the memo that keeps each answer while the tree does not change.
  */
 import { tryResolveTypescript } from "../../lib/source-reading/resolve-typescript.ts";
-import type { TypescriptCache, ClosureEdge, ClosureMemo, ClosureMemoOptions, EntryCode, MatchCache, NodeWithBody, ParsedSourceRequest, PatternQuery, ReachableScopeRequest, ScopeAnswer, ScopeReading, ScopeVisit, SourceText, StatementFacts, UnkeptBlankRequest, UnkeptScan } from "./closure-scope-reading.types.ts";
+import type { TypescriptCache, ClosureEdge, ClosureMemo, ClosureMemoOptions, MatchCache, NodeWithBody, ParsedSourceRequest, PatternQuery, ReachableScopeRequest, ScopeAnswer, ScopeReading, ScopeVisit, SourceText, StatementFacts, UnkeptBlankRequest, UnkeptScan } from "./closure-scope-reading.types.ts";
 import { readFileSync } from "node:fs";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { localImports, importedNamesFor } from "../../lib/local-import-closure.ts";
@@ -21,18 +21,6 @@ const typescriptCache: TypescriptCache = {};
 const statementFacts: WeakMap<import("typescript").SourceFile, StatementFacts[]> = new WeakMap();
 
 
-/**
- * Blanks the content of the entry's strings, using the parser the memo holds. With no parser it is left whole, so a call in a string reads as a use, the safe direction.
- * @param entry the entry's code and file name
- * @param entry.codeOnly the entry's text with comments blanked
- * @param entry.fileName the entry's file name, which says which grammar its parser reads
- * @param memo the parse and scan state shared by the caller
- */
-export function withoutStringContent({ codeOnly, fileName }: EntryCode, memo: ClosureMemo): string {
-  const { typescript: ts } = loadResolution(memo);
-  return ts === null ? codeOnly : blankStringContent(ts, parsedSource({ memo, ts, file: fileName, codeOnly }), codeOnly);
-}
-
 export function sourceOf(memo: ClosureMemo, file: string): SourceText {
   const held = memo.sources.get(file);
   if (held !== undefined) return held;
@@ -40,12 +28,6 @@ export function sourceOf(memo: ClosureMemo, file: string): SourceText {
   const read = { text, codeOnly: blankComments(text) };
   memo.sources.set(file, read);
   return read;
-}
-
-export function loadResolution(memo: ClosureMemo): TypescriptResolution {
-  if (memo.parser !== undefined) return memo.parser;
-  typescriptCache.resolution ??= tryResolveTypescript();
-  return typescriptCache.resolution;
 }
 
 /**
@@ -92,6 +74,12 @@ function entryScope(codeOnly: string, fileName: string, memo: ClosureMemo): Scop
   if (ts === null) return { scope: codeOnly, codeScope: codeOnly, referenced: null };
   const source = parsedSource({ memo, ts, file: fileName, codeOnly });
   return { scope: codeOnly, codeScope: blankStringContent(ts, source, codeOnly), referenced: referencedNames(ts, source, null) };
+}
+
+export function loadResolution(memo: ClosureMemo): TypescriptResolution {
+  if (memo.parser !== undefined) return memo.parser;
+  typescriptCache.resolution ??= tryResolveTypescript();
+  return typescriptCache.resolution;
 }
 
 /**
