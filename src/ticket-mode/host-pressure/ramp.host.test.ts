@@ -217,7 +217,7 @@ function assertQuietHostGivesMost(context: TestContext, sample: HostSample): voi
   const state = pressureState(sample, null);
   assert.equal(state.state, "calm", `the host is not quiet: ${state.why}`);
   assert.ok(sample.availableBytes >= sample.totalBytes / 2, `the host is not quiet: ${gigabytes(sample.availableBytes)} of ${gigabytes(sample.totalBytes)} available`);
-  const budget = budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runs: 1 });
+  const budget = budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runCores: 1 });
   context.diagnostic(`quiet host: ${budget.jobs} of ${sample.cores} cores, ${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)} available`);
   const reserve = reserveOf(sample);
   assert.ok(budget.jobs >= sample.cores - 1 - reserve.tokens, `jobs ${budget.jobs} of ${sample.cores} cores`);

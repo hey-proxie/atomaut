@@ -69,3 +69,10 @@ test("HEY-306: the asks that wait are listed after the leases, or after `no leas
   const detail = await call({ detail: true }, view);
   assert.deepEqual(JSON.parse(detail.text).waiting, waiting);
 });
+
+test("HEY-446: the answer says the cores the live runs hold together", async () => {
+  const head = async (runs: number, runCores: number) => (await call({}, { ...VIEW, runs, runCores })).text.split("\n", 1)[0];
+  assert.equal(await head(5, 1), "jobs=3 memory=6.3 GB state=busy; 5 live runs hold 1 core");
+  assert.equal(await head(1, 2), "jobs=3 memory=6.3 GB state=busy; 1 live run holds 2 cores");
+  assert.equal(await head(0, 0), "jobs=3 memory=6.3 GB state=busy; 0 live runs");
+});

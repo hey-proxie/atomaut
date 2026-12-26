@@ -314,3 +314,11 @@ test("HEY-431: beside an elastic lease, a second one-core worker starts only onc
   assert.ok("wait" in admit(WORKER, besideElastic(13), LIVE_FIRST));
   assert.ok("start" in admit(WORKER, besideElastic(12), LIVE_FIRST));
 });
+
+test("HEY-446: a start sees the cores the live runs use, not one for each", () => {
+  const scopes = (cores: number) => [1, 2, 3, 4, 5].map((run) => scopeSample({ unit: `agent-org-run-HEY_${run}`, scope: `${run}.scope`, bytes: GB, cores }));
+  const ledger = [{ id: "l", unit: null, name: "test", jobs: 11, memoryBytes: GB, pid: 1, at: 0, baselineBytes: 0 }];
+  const under: UnderWay = { runs: 5, claims: [] };
+  assert.ok("start" in admit(WORKER, view({ ledger, sample: hostSample({ scopes: scopes(0.1) }) }), under));
+  assert.match(waitOf(admit(WORKER, view({ ledger, sample: hostSample({ scopes: scopes(1) }) }), under)), /^waits for CPU/);
+});

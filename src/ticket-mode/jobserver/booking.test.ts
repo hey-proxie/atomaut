@@ -1,0 +1,146 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the desk is in memory
+/** HEY-446: a lease is booked at its measured peak, and allowed what it named */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Peak } from "../host-pressure/peaks.types.ts";
+import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { capOf } from "./command-cap.ts";
+import { asked, madeUpDesk } from "./desk.test.support.ts";
+import type { Ask, Lease } from "./index.types.ts";
+
+const ROOMY = { totalBytes: 512 * GB, availableBytes: 400 * GB };
+
+const peaks = (...figures: readonly (readonly [number, number])[]): Peak[] => figures.map(([gigabytes, jobs], at) => ({ memoryBytes: gigabytes * GB, cores: 1, at, jobs }));
+
+/** A desk on a roomy host that has measured the command `suite` as `kept` says. */
+function measured(kept: Peak[]) {
+  const made = madeUpDesk();
+  made.world.sample = hostSample(ROOMY);
+  made.world.peaks = { "cmd:suite": kept };
+  return made;
+}
+
+/** The lease a fresh desk that has measured `kept` gives the `ask`. */
+function leaseFor(kept: Peak[], ask: Partial<Ask>): Lease {
+  const { answers } = asked(measured(kept).desk, { pid: 1, ...ask });
+  const last = answers.at(-1);
+  assert.ok(last?.ok, JSON.stringify(answers));
+  return last.lease;
+}
+
+const allowed = ({ memoryBytes, allowedBytes }: Lease): number => allowedBytes ?? memoryBytes;
+const figures = (lease: Lease) => [lease.jobs, lease.memoryBytes, lease.allowedBytes];
+const gb = (bytes: number): number => Math.round((bytes / GB) * 10) / 10;
+
+const SMALL = peaks([4, 8], [5, 8], [4, 8]);
+const APART = { capsApart: true } as const;
+
+test("HEY-446: an ask that names far more than its command's history is booked at its worst peak with a margin, and allowed what it named", () => {
+  const lease = leaseFor(SMALL, { ...APART, jobs: 8, memoryBytes: 16 * GB });
+  assert.deepEqual([lease.jobs, gb(lease.memoryBytes), lease.allowedBytes], [8, 6, 16 * GB]);
+});
+
+test("HEY-446: two peaks do not lower a booking, and three do", () => {
+  const ask = { ...APART, jobs: 8, memoryBytes: 16 * GB };
+  assert.deepEqual(figures(leaseFor(SMALL.slice(0, 2), ask)), [8, 16 * GB, undefined]);
+  assert.equal(leaseFor(SMALL, ask).allowedBytes, 16 * GB);
+});
+
+test("HEY-446: every kept peak counts, a peak made with more jobs is not scaled down, and one made with fewer is scaled up", () => {
+  const old = peaks([9, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8]);
+  assert.equal(gb(leaseFor(old, { ...APART, jobs: 8, memoryBytes: 64 * GB }).memoryBytes), 10.8);
+  assert.equal(gb(leaseFor(old, { ...APART, jobs: 4, memoryBytes: 32 * GB }).memoryBytes), 10.8);
+  assert.equal(gb(leaseFor(old, { ...APART, jobs: 12, memoryBytes: 64 * GB }).memoryBytes), 16.2);
+});
+
+test("HEY-446: an ask from a client that does not cap apart, or one that names no memory, is booked as before", () => {
+  assert.deepEqual(figures(leaseFor(SMALL, { jobs: 8, memoryBytes: 16 * GB })), [8, 16 * GB, undefined]);
+  assert.equal(leaseFor(SMALL, { ...APART, jobs: 8 }).allowedBytes, undefined);
+  assert.equal(leaseFor(SMALL, { ...APART, single: true }).allowedBytes, undefined);
+});
+
+test("HEY-446: a single process's total, and a total named with no jobs, are booked at the worst peak when the total is more", () => {
+  const single = leaseFor(SMALL, { ...APART, single: true, memoryBytes: 16 * GB });
+  assert.deepEqual([single.jobs, gb(single.memoryBytes), single.allowedBytes], [1, 6, 16 * GB]);
+  const total = leaseFor(SMALL, { ...APART, memoryBytes: 64 * GB });
+  assert.equal(total.allowedBytes, 64 * GB);
+  assert.ok(total.memoryBytes < 12 * GB, String(gb(total.memoryBytes)));
+  assert.deepEqual(figures(leaseFor(SMALL, { ...APART, single: true, memoryBytes: 2 * GB })), [1, 2 * GB, undefined]);
+});
+
+test("HEY-446: a command is given as many jobs as their booking fits, where the named figure held fewer", () => {
+  const made = measured(SMALL);
+  made.world.sample = hostSample();
+  const before = asked(made.desk, { pid: 1, jobs: 8, memoryBytes: 48 * GB }).answers[0]!;
+  assert.ok(before.ok);
+  assert.equal(before.lease.jobs, 3);
+  made.desk.release(before.lease.id);
+  const after = asked(made.desk, { pid: 1, jobs: 8, memoryBytes: 48 * GB, ...APART }).answers[0]!;
+  assert.ok(after.ok);
+  assert.deepEqual([after.lease.jobs, gb(after.lease.memoryBytes), after.lease.allowedBytes], [8, 6, 48 * GB]);
+});
+
+test("HEY-446: an ask cut to the free cores is booked and allowed for the jobs it is given", () => {
+  const made = measured(SMALL);
+  asked(made.desk, { pid: 2, jobs: 6, name: "other" });
+  const answer = asked(made.desk, { pid: 1, ...APART, jobs: 10, minJobs: 2, memoryBytes: 20 * GB }).answers[0]!;
+  assert.ok(answer.ok);
+  assert.deepEqual([answer.lease.jobs, gb(answer.lease.memoryBytes), answer.lease.allowedBytes, answer.lease.coreCut], [6, 6, 12 * GB, true]);
+});
+
+test("HEY-446: the fewest jobs an ask names are short of memory by their booking, not by the named figure", () => {
+  const made = measured(SMALL);
+  made.world.sample = hostSample();
+  const ask = { pid: 1, jobs: 8, minJobs: 8, memoryBytes: 24 * GB };
+  assert.match(JSON.stringify(asked(made.desk, ask).answers), /waits for memory: needs about 24\.0 GB/);
+  const answer = asked(made.desk, { ...ask, ...APART }).answers[0]!;
+  assert.ok(answer.ok, JSON.stringify(answer));
+});
+
+test("HEY-446: no command's cap is under the one the named figure gave the same grant, for fixed, single and elastic leases", () => {
+  for (const [named, jobs] of [[2, 1], [8, 4], [16, 8], [24, 12]] as const) {
+    for (const kept of [SMALL, peaks([1, 1], [1, 1], [1, 1]), peaks([30, 8], [2, 8], [2, 8]), SMALL.slice(0, 1)]) {
+      for (const kind of [{}, { single: true }, { elastic: true }] as const) {
+        const ask = { ...kind, jobs, memoryBytes: named * GB };
+        const [old, apart] = [leaseFor(kept, ask), leaseFor(kept, { ...ask, ...APART })];
+        const words = JSON.stringify([ask, kept.map((peak) => gb(peak.memoryBytes)), old, apart]);
+        assert.equal(apart.jobs, old.jobs, words);
+        assert.ok(capOf(allowed(apart)) >= capOf(allowed(old)), words);
+        assert.ok(apart.memoryBytes <= old.memoryBytes, words);
+      }
+    }
+  }
+});
+
+/** An elastic lease that names 2 GB a job, on a host that calmed long enough for it to grow back after it was cut. */
+function grown(ask: Partial<Ask>) {
+  const made = measured(SMALL);
+  made.world.peaks = { "cmd:suite": SMALL };
+  const answer = asked(made.desk, { pid: 1, elastic: true, jobs: 8, memoryBytes: 16 * GB, ...ask }).answers[0]!;
+  assert.ok(answer.ok);
+  const told = { pid: 1, name: "suite", at: 0, startedJobs: 8, most: 8, perJobBytes: answer.lease.elastic!.perJobBytes, ...(answer.lease.elastic!.allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes: answer.lease.elastic!.allowedPerJobBytes }) };
+  made.desk.share({ ...told, running: 0, jobs: 2 });
+  made.world.now += 120_000;
+  made.desk.sweep();
+  made.world.now += 120_000;
+  made.desk.share({ ...told, running: 0, jobs: 8 });
+  return { ...made, told, lease: made.desk.leases()[0]! };
+}
+
+test("HEY-446: an elastic lease keeps a booked figure and an allowed one for each job, through a share that grows", () => {
+  const [old, apart] = [grown({}).lease, grown(APART).lease];
+  assert.deepEqual([old.jobs, old.memoryBytes, old.allowedBytes], [8, 16 * GB, undefined]);
+  assert.deepEqual([apart.jobs, gb(apart.memoryBytes), apart.allowedBytes], [8, 6, 16 * GB]);
+});
+
+test("HEY-446: a restarted board puts back what a lease is allowed, and takes an elastic one on with it", () => {
+  const { told } = grown(APART);
+  const made = measured(SMALL);
+  const held = made.desk.hold({ pid: 1, name: "suite", jobs: 8, memoryBytes: 6 * GB, allowedBytes: 16 * GB, at: 0 });
+  assert.ok(held.ok);
+  assert.equal(held.lease.allowedBytes, 16 * GB);
+  made.desk.release(held.lease.id);
+  made.desk.share({ ...told, running: 8 });
+  assert.equal(made.desk.leases()[0]!.allowedBytes, 16 * GB);
+});

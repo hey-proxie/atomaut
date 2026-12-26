@@ -27,7 +27,7 @@ import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-shar
 import { capArguments, capOf, stoppedWords } from "./command-cap.ts";
 import type { Ask } from "./index.types.ts";
 import { holderWords, smallWords } from "./elastic.ts";
-import type { Answered, Scope, Shared, Verb } from "./budget-command.types.ts";
+import type { Answered, Capping, Scope, Shared, Verb } from "./budget-command.types.ts";
 import { waitingLine } from "./waiting.ts";
 
 const USAGE = [
@@ -81,7 +81,7 @@ function help(dependencies: CommandDependencies): number {
 
 /** `atomaut budget`, over `dependencies`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. Its jobs are no more than a gigabyte of its memory each (HEY-246). */
 async function show(dependencies: CommandDependencies, { json }: BudgetRequest): Promise<number> {
-  const asked = await currentBudget(dependencies);
+  const { held: _held, ...asked } = await currentBudget(dependencies);
   const budget = { ...asked, jobs: asked.jobs === 0 ? 0 : Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB))) };
   dependencies.out(json ? JSON.stringify(budget) : budgetWords(budget));
   return 0;
@@ -118,13 +118,25 @@ function askOf({ pid }: CommandDependencies, { jobs, minJobs, memoryBytes, singl
   return { pid, name, ...(single ? { single } : {}), ...(elastic ? { elastic } : {}), ...(jobs === undefined ? {} : { jobs }), ...(minJobs === undefined ? {} : { minJobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
 }
 
-/** The `jobs` and `memoryBytes` granted for what `ask` names, and when fewer jobs than it declared are granted, how many it asked and either, on a `coreCut`, the cores that were free (HEY-306) or what each job takes, so the command knows the number it may use (HEY-246). PURE. */
-function shareWords({ jobs, memoryBytes, coreCut }: Share, ask: Ask): string {
-  const granted = `budget: ${jobs} jobs, ${gigabytes(memoryBytes)} for ${ask.name}`;
+/** A share that no cap is said for, as one `acquire` takes. */
+const UNCAPPED: Capping = { isCapped: false };
+
+/** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`) is told: what it may use, and that it is stopped past its cap when it `isCapped`; nothing for one booked at all of it (HEY-446). PURE. */
+const bookedWords = ({ memoryBytes, bookedBytes }: Share, { isCapped }: Capping): string => {
+  if (bookedBytes === undefined) return "";
+  const stopped = isCapped ? `, stopped past ${gigabytes(capOf(memoryBytes))}` : "";
+  return ` (${gigabytes(memoryBytes)} named; booked at its measured peak${stopped})`;
+};
+
+/** What the `share` granted for what `ask` names, `capping` saying whether it is held to a cap: its `jobs` and `memoryBytes`, and when fewer jobs than it declared are granted, how many it asked and either, on a `coreCut`, the cores that were free (HEY-306) or what each job takes, so the command knows the number it may use (HEY-246). PURE. */
+function shareWords(share: Share, ask: Ask, capping: Capping = UNCAPPED): string {
+  const { jobs, coreCut } = share;
+  const booked = share.bookedBytes ?? share.memoryBytes;
+  const granted = `budget: ${jobs} jobs, ${gigabytes(booked)} for ${ask.name}${bookedWords(share, capping)}`;
   if (ask.elastic === true) return `${granted} (elastic: ask again with atomaut budget share --running=<n>)`;
   if (ask.jobs === undefined || jobs >= ask.jobs) return granted;
   if (coreCut === true) return `${granted} (${ask.jobs} asked; ${jobs} core${jobs === 1 ? "" : "s"} free: start at most $${JOBS_ENV})`;
-  return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(memoryBytes / jobs)} each: start at most $` + JOBS_ENV + ')';
+  return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(booked / jobs)} each: start at most $` + JOBS_ENV + ')';
 }
 
 /** `budget release <lease>`, over `dependencies`, with the lease among `words`. A board that does not answer holds no lease any more. */
@@ -202,9 +214,9 @@ const scopeName = ({ now, pid }: CommandDependencies, unit: string): string => `
 /** Take the share for what `shared` asks over `dependencies`, run its command with it, and give it back. */
 async function runShared(dependencies: CommandDependencies, shared: Shared): Promise<number> {
   const { ask, scope } = shared;
-  const share = await shareOf(dependencies, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true });
+  const share = await shareOf(dependencies, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true, capsApart: true });
   if ("refused" in share) return refused(dependencies, share.refused);
-  dependencies.err(shareWords(share, ask) + oneCoreWords(shared.oneProcess));
+  dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true }) + oneCoreWords(shared.oneProcess));
   sayUncapped(dependencies, shared);
   return underShare(dependencies, share, shared);
 }
@@ -237,13 +249,13 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   return code;
 }
 
-/** What a command runs with over `dependencies`: the `jobs` and `memoryBytes` of its share, the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
-function environmentUnder(dependencies: CommandDependencies, { jobs, memoryBytes, perJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
+/** What a command runs with over `dependencies`: the `jobs` and `memoryBytes` of its share (with `bookedBytes`, `perJobBytes` and `allowedPerJobBytes` when it has them), the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
+function environmentUnder(dependencies: CommandDependencies, { jobs, memoryBytes, bookedBytes, perJobBytes, allowedPerJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(dependencies.env).filter(([key]) => key !== SHARE_ENV));
   const environment = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
   if (ask.elastic !== true) return environment;
   const most = ask.jobs === undefined ? {} : { most: ask.jobs };
-  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? memoryBytes / jobs, ...(scope === null ? {} : { scope: scope.name }), ...most };
+  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? (bookedBytes ?? memoryBytes) / jobs, ...(allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes }), ...(scope === null ? {} : { scope: scope.name }), ...most };
   return { ...environment, [SHARE_ENV]: JSON.stringify(told) };
 }
 

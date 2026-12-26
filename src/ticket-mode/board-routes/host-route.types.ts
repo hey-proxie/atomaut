@@ -23,8 +23,8 @@ export type HostService = Readonly<{ service: string; bytes: number; recentBytes
 /** A lease as `board_status` says it: its name, who holds it (a run's ticket key or its unit, a service's name, `a shell` for a person's), and what it holds. */
 export type LeaseHolder = Readonly<{ name: string; holder: string; jobs: number; memoryBytes: number }>;
 
-/** What holds the CPU tokens (an older board serves none): the cores, how many are free, what is kept for short work, the live runs and heavy services that hold one each, and the leases. */
-export type TokenRead = Readonly<{ cores: number; free: number; reserve: Reserve; runs: number; services: number; leases: readonly LeaseHolder[] }>;
+/** What holds the CPU tokens (an older board serves none): the cores, how many are free, what is kept for short work, the live runs and the cores they hold together (HEY-446; an older board says none), the heavy services that hold one each, and the leases. */
+export type TokenRead = Readonly<{ cores: number; free: number; reserve: Reserve; runs: number; runCores?: number; services: number; leases: readonly LeaseHolder[] }>;
 
 /** The board's part in the pressure (an older board serves none): its share of the disk's writes and the CPU used, and what was set aside as its own, for which no start is held. */
 export type BoardPart = Readonly<{ share: BoardShare | null; setAside: readonly SetAside[] }>;

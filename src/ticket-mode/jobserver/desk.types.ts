@@ -16,9 +16,12 @@ export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: num
 /** The ask cores are kept for, and how many leases of one job may be held past it. */
 export type Reservation = Readonly<{ waiter: Waiter; room: number }>;
 
+/** The host as last looked at, its state, and how many runs are live. */
+export type Seen = Pick<Look, "sample" | "state"> & Readonly<{ runs: number }>;
+
 /** What the desk reads: the host as last looked at, the live runs, the learnt peaks, which run a process is in, and whether it lives. */
 export type DeskSeams = Readonly<{
-  look: () => Omit<Look, "ledger">;
+  look: () => Seen;
   peaks: () => Peaks;
   unitOf: (pid: number) => string | null;
   /** The service outside the runs whose memory the process `pid` grows, or null. */
