@@ -8,6 +8,7 @@ import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts"
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { BoardRoom, Changed } from "./open-pull-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { nextStarts } from "../queue-store/queue.ts";
 
 const [URGENT, HIGH, LOW] = [1, 2, 4];
 const PULL = { repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" };
@@ -57,6 +58,15 @@ testEach("HEY-450: the room kept for a round does not hold back", [
   await run.pool.tick();
   assert.notEqual(run.phases()["NBF-2"], "queued");
   assert.equal(run.phases()["NBF-3"], "queued");
+});
+
+test("HEY-450: a batch whose run has its slot is not asked again whether it fits", () => {
+  const run = shortBoard();
+  const queue = run.store.get();
+  const batch = queue.entries.map((entry) => (["NBF-1", "NBF-2"].includes(entry.ticket.key) ? { ...entry, batch: "b1", blockers: [], blockersReadAt: 0, paths: [] } : entry)).filter(({ ticket }) => ticket.key !== "NBF-3");
+  const asked: string[] = [];
+  const started = nextStarts({ ...queue, entries: batch }, { load: 0, cores: 4, fits: (entry) => asked.push(entry.ticket.key) === 1 });
+  assert.deepEqual([asked, started.map(({ ticket }) => ticket.key)], [["NBF-1"], ["NBF-1", "NBF-2"]]);
 });
 
 test("HEY-450: a round held for its ticket's CI spend keeps no room", async () => {
