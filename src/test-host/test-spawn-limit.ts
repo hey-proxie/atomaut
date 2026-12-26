@@ -1,7 +1,7 @@
 /**
  * library + rstest globalSetup: A UNIT TEST FILE STARTS NO PROGRAM, AND A `*.e2e.test.ts` AT MOST `TEST_SPAWN_LIMIT`, counted as the suite runs.
  *
- * A file that started more when its limit came in is held in `spawn-limits.baseline.json` at the number it was measured at, which only shrinks (`src/packaging/ratchets/spawn-limits-ratchet.test.ts`): `files`
+ * A file that started more when its limit came in is held in `spawn-limits.baseline.json` at the number it was measured at, which only shrinks (`src/packaging/ratchets/spawn-limits-ratchet.test.ts`, `.e2e.test.ts`): `files`
  * holds the ones that started more than `TEST_SPAWN_LIMIT`, `light` the unit test files that started fewer. It counts programs and not
  * seconds, which differ by machine. The count is on where `ATOMAUT_SPAWN_LIMIT=1`, which `ci.yml`'s `suite` sets; each shard judges the files it ran, and writes what it counted to `.rstest/`.
  */

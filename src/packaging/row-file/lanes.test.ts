@@ -4,6 +4,7 @@
  * Tests for the lane labels a filing applies, and the board and label spellings it takes from the arguments.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
@@ -12,7 +13,7 @@ import { labelRefusal, labelValuesFromArgv, withoutLabels } from "../../row-file
 import { forgetActivation } from "../../plugins/active.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { DerivedFiling } from "./lanes.types.ts";
-import { COMPLETE_BODY, FILED_URL, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, SKIP_NO_PACKAGES, capturingWrites, fileWatching, filed, happyDependencies, lanesIn } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, FILED_URL, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, capturingWrites, fileWatching, filed, happyDependencies, lanesIn } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,14 +30,14 @@ function assertLaneSpellingRefused(spelling: string[]): void {
   assert.match(said, /\(lane:any\)/, "and the lane the Region derives");
 }
 
-test("#1322 ACCEPTANCE (case 1): an explicit lane that DIFFERS from the derived one refuses before filing, naming both", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1322 ACCEPTANCE (case 1): an explicit lane that DIFFERS from the derived one refuses before filing, naming both", () => {
   for (const spelling of [["--label=lane:orchestrator"], ["--label", "lane:orchestrator"], ["-l", "lane:orchestrator"],
     ["--label", "out-of-release,lane:orchestrator"], ["--label=Lane:Orchestrator"]]) {
     assertLaneSpellingRefused(spelling);
   }
 });
 
-test("#1322 CONTROL (case 1): an explicit lane EQUAL to the derived one files, with exactly one lane label", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1322 CONTROL (case 1): an explicit lane EQUAL to the derived one files, with exactly one lane label", () => {
   const { code, created, added } = fileWatching([...FILER, "--label=lane:any"],
     { fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", "lane:any"] }) });
   assert.equal(code, 0);
@@ -66,13 +67,13 @@ function assertReadySpellingBoardsReady(spelling: string[]): void {
     "and `ready` does not reach `gh issue create`: a ready label before the Status is #867's own refusal");
 }
 
-test("#1322 ACCEPTANCE (case 2): `--label=ready` boards Ready and is never `backlog` too", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1322 ACCEPTANCE (case 2): `--label=ready` boards Ready and is never `backlog` too", () => {
   for (const spelling of [["--label=ready"], ["--label", "ready"], ["-l", "ready,lane:any"], ["--label=Ready"]]) {
     assertReadySpellingBoardsReady(spelling);
   }
 });
 
-test("#1322 CONTROL (case 2): no board flag at all still files `backlog`", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1322 CONTROL (case 2): no board flag at all still files `backlog`", () => {
   const { code, added, moved } = fileWatching(FILER);
   assert.equal(code, 0);
   assert.deepEqual(moved, ["Backlog"]);
@@ -90,14 +91,14 @@ function assertBothBoardLabelsRefused(both: string[]): void {
   assert.match(said, /both `ready` and `backlog`/);
 }
 
-test("#1322: `ready` and `backlog` together refuse, in any mix of --ready and --label", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1322: `ready` and `backlog` together refuse, in any mix of --ready and --label", () => {
   for (const both of [["--ready", "--label", "backlog"], ["--label=ready,backlog"], ["-l", "backlog", "--label=ready"],
     ["--ready", "--label=Backlog"]]) {
     assertBothBoardLabelsRefused(both);
   }
 });
 
-test("#1322: the board and lane labels never reach `gh issue create`; every other label does, in its own spelling", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1322: the board and lane labels never reach `gh issue create`; every other label does, in its own spelling", () => {
   const { code, created } = fileWatching([...FILER, "-l", "out-of-release", "--label=backlog,lane:any,docs"],
     READ_BACK_OUT_OF_RELEASE);
   assert.equal(code, 0);
@@ -179,7 +180,7 @@ function assertDerivedFiling(filing: DerivedFiling): void {
   assert.deepEqual(filing.applied, filing.derived, `${filing.said}: the derived set, once each`);
 }
 
-test("#2147: the lanes a filing applies are the derived set exactly, and never `lane:any` beside an owned lane", { skip: SKIP_NO_PACKAGES }, () => {
+test("#2147: the lanes a filing applies are the derived set exactly, and never `lane:any` beside an owned lane", () => {
   const filings = LANE_CELLS.flatMap((cell) => TYPED_LANES.map((typed) => assertOneLaneFiling(cell, typed)));
   const filed = filings.filter(Boolean).length;
   assert.equal(filed, 4 + 1 + 2 + 2,

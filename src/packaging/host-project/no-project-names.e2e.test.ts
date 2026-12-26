@@ -1,0 +1,82 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- reads the tracked source tree (`git ls-files`) and the files in it; nothing here runs a unit or reaches a remote.
+/**
+ * (#1591) agent-org STANDS ALONE: no non-test source names the project it serves. The name is read from `.agent-org/project.json` (through
+ * `project-config.ts`) or taken as a parameter, so a second project on the same tool changes a declaration and nothing in the code.
+ *
+ * Test files may name the project -- they are fixtures of what the code reads -- and so may `src/packaging/fixtures`, which holds the host
+ * declarations those tests load, and a `*-fixture.ts` or `*-fake.ts` file beside its tests, unless a product file imports it: then it is
+ * scanned like the product. Everything else under `src` is refused on a hit, and a line that moves the name into a comment or a renamed
+ * constant is still a hit, because the guard reads the text, not the syntax. The home repository's name (`a11ign/a11ign`, #1607) is refused the
+ * same way on a non-comment line; a comment may name it, as a row reference, since a comment is not read as code.
+ *
+ * THE FILES ARE WHAT THIS REPOSITORY COMMITS, under `src`. In CI the suite runs in a copy laid into a project (ci.yml's `suite`), and that copy
+ * also holds the lab's siblings (`packaging/rehearsal-currency.ts` and others): lab's files, not this repository's, which the guard refused for
+ * a name lab owns (agent-org#1611's CI, 2026-10-16). The list is read from the checkout the copy was made from (`$GITHUB_WORKSPACE`, when set);
+ * the text of each listed file is read from the copy, so an uncommitted edit to a committed file is still scanned.
+ *
+ * POSITIVE CONTROLS (the two that need no tree are `no-project-names.test.ts`): a fixture string that contains the name is refused by the same scan (so the scan can see the name), the walk reaches
+ * a floor of files (so a path that read as empty would not pass), and the fixtures the exemption names do hold the name (so the exemption is
+ * not standing in for nothing).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { declareWalkScope } from "../../lib/walk-scope.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
+import { codeRepositoryLines, NAME, namingLines } from "./no-project-names.test.support.ts";
+
+export const WALK_SCOPE = ["src"];
+await declareWalkScope(import.meta.url);
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const FIXTURES = "packaging/fixtures";
+/** Enough files that a walk which found nothing would be obvious; the tree holds several hundred. */
+const WALK_FLOOR = 100;
+
+/** The checkout whose committed files are the source: this one, or in CI the workspace the suite's copy was laid out from. */
+const OWN_SRC = process.env.GITHUB_WORKSPACE ? join(process.env.GITHUB_WORKSPACE, "src") : SRC;
+
+/** Every file HEAD commits under `src` (relative to it). `git ls-tree` run in `src` lists only that subtree, with paths relative to it. */
+const listTrackedFiles = (): string[] => execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: OWN_SRC, encoding: "utf8", env: sandboxGitEnvironment() })
+  .split("\0").filter(Boolean);
+
+/** The listing, asked once for the whole file. */
+const TRACKED_FILES: readonly string[] = listTrackedFiles();
+const trackedFiles = (): readonly string[] => TRACKED_FILES;
+
+/** Every tracked file under `src`, excluding the test files, the fixtures, and the test support files no product file reaches. */
+const sourceFiles = (): string[] => {
+  const files = trackedFiles().filter((relativePath) => !relativePath.endsWith(".test.ts") && !relativePath.endsWith(".test.mjs") && !relativePath.startsWith(`${FIXTURES}/`));
+  return withoutTestSupport(files.map((relativePath) => join(SRC, relativePath))).map((path) => relative(SRC, path));
+};
+
+test("#1591 no non-test, non-fixture source names the project it serves", () => {
+  const hits = sourceFiles().flatMap((relativePath) => namingLines(readFileSync(join(SRC, relativePath), "utf8")).map((hit) => `${relativePath}:${hit}`));
+  assert.deepEqual(hits, []);
+});
+
+test("#1607 no non-comment line of non-test, non-fixture source names a11ign/a11ign", () => {
+  const hits = sourceFiles().flatMap((relativePath) => codeRepositoryLines(readFileSync(join(SRC, relativePath), "utf8")).map((hit) => `${relativePath}:${hit}`));
+  assert.deepEqual(hits, []);
+});
+
+test("#1591 CONTROL: the walk reaches the source tree, not an empty path", () => {
+  assert.ok(sourceFiles().length >= WALK_FLOOR, `only ${sourceFiles().length} source files were walked`);
+});
+
+test("#1591 EXEMPTION CONTROL: the fixtures the exemption names do hold the name", () => {
+  const holding = trackedFiles().filter((relativePath) => relativePath.startsWith(`${FIXTURES}/`))
+    .filter((relativePath) => NAME.test(readFileSync(join(SRC, relativePath), "utf8")));
+  assert.ok(holding.length > 0, `no file under ${FIXTURES} names the project, so the exemption is standing in for nothing`);
+});
+
+test("CONTROL: a fixture a command imports is scanned, and one only tests import is not", () => {
+  const scanned = new Set(sourceFiles());
+  assert.ok(scanned.has("install/herdr-upkeep/herdr-upkeep-fixture.ts"), "the herdr-upkeep:rows command imports it");
+  assert.ok(trackedFiles().includes("ticket-mode/pool/pool-fixture.ts") && !scanned.has("ticket-mode/pool/pool-fixture.ts"), "only tests import it");
+});

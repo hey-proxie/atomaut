@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here spawns `gh`: the git spawns only build two temporary checkouts and read their HEAD, and the install stubs every write and every removal
+// no-token: gh -- nothing here spawns `gh` or `git`: git's answer is handed in, and the install stubs every write and every removal
 /**
  * (#1505) `host:check` AND `host:install` NAME WHAT THEY READ. Two directories on one host gave one reading `1 problem` and another `14 files not
  * shipped`, and neither said which checkout it had read. The first line of each names the project checkout and its HEAD; `host:install` lists each
@@ -9,16 +9,17 @@
  * Imports `host-units-project.ts` first, for the fixture project's `ATOMAUT_HOST` and its two units.
  * An unreadable project directory withholds the install remedy, since `host:install` would act on contents nobody could read.
  * A missing project directory is silence, since the missing-unit check reports it.
+ * One real checkout, the proof of the order `rev-parse` prints in, is `host-units-project-checkout.e2e.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { PROJECT_ROOT } from "../host-units-project.ts";
 import { driftReport, emptyProjectUnitsFinding, hostUnitsInstall, projectUnitsLine } from "../../host-units.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CheckoutFixture } from "./host-units-project-checkout.types.ts";
 
@@ -28,17 +29,23 @@ const PROJECT_UNITS = join(PROJECT_ROOT, ".agent-org/units");
 /** A git stub that answers "on no ref": an orphan with no history is a plain orphan, and no real `git` is asked about this repository. */
 const ON_NO_REF = (() => "") as never;
 
-/** A checkout with one commit, and that commit's short sha. */
+/** The short sha the stand-in gives a checkout. */
+const SHA = "abc1234";
+
+/** A checkout git knows, and the sha it gives it. */
 function checkout(): CheckoutFixture {
-  const directory = temporaryDirectory("project-checkout-");
-  git(directory, ["init", "-q"]);
-  git(directory, ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"]);
-  return { directory, sha: git(directory, ["rev-parse", "--short", "HEAD"]) };
+  return { directory: temporaryDirectory("project-checkout-"), sha: SHA };
 }
 
-function git(directory: string, arguments_: string[]): string {
-  return execFileSync("git", ["-C", directory, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
-}
+/**
+ * What `git -C <dir> rev-parse --show-toplevel --short HEAD` says: the checkout `dir` is in and its short sha, or status 128 for a directory in none.
+ * @param checkouts the directories that are checkouts
+ */
+const gitAnswering = (...checkouts: string[]): StandIn => ({ file, args }) => {
+  if (file !== "git" || args.join(" ") !== `-C ${args[1]} rev-parse --show-toplevel --short HEAD`) return undefined;
+  const top = checkouts.find((directory) => args[1] === directory || args[1].startsWith(`${directory}/`));
+  return top === undefined ? { status: 128 } : { stdout: `${realpathSync(top)}\n${SHA}\n` };
+};
 
 /**
  * An installed directory holding copies of every fixture unit, and empty files named by `extra`.
@@ -58,9 +65,11 @@ test("#1505: the first line of the project-units reading names the checkout and 
   const units = join(directory, ".agent-org/units");
   mkdirSync(units, { recursive: true });
   for (const name of PROJECT_FILES) writeFileSync(join(units, name), "");
-  assert.equal(projectUnitsLine(units), `project units read from ${realpathSync(directory)} @ ${sha}, ${PROJECT_FILES.length} files\n`);
   const bare = temporaryDirectory("no-checkout-");
-  assert.equal(projectUnitsLine(bare), `project units read from ${bare} @ no HEAD (not a git checkout), 0 files\n`);
+  answeringProgramsSync(gitAnswering(directory), () => {
+    assert.equal(projectUnitsLine(units), `project units read from ${realpathSync(directory)} @ ${sha}, ${PROJECT_FILES.length} files\n`);
+    assert.equal(projectUnitsLine(bare), `project units read from ${bare} @ no HEAD (not a git checkout), 0 files\n`);
+  });
   assert.equal(projectUnitsLine(null), "project units: none read -- this run reads no project units directory.\n");
 });
 
@@ -68,18 +77,20 @@ test("#1505: host:install prints the project reading as its first line, and list
   const installed = installedWith(["a11ign-retired.timer"]);
   const out: string[] = [];
   const removed: string[] = [];
-  hostUnitsInstall({
-    installedDir: installed,
-    projectUnitsDir: PROJECT_UNITS,
-    declaredKeys: new Set(),
-    systemctl: (() => "") as never,
-    write: (() => undefined) as never,
-    mkdir: (() => undefined) as never,
-    rm: ((path: string) => { removed.push(path); }) as never,
-    git: ON_NO_REF,
-    out: (line: string) => { out.push(line); },
+  answeringProgramsSync(gitAnswering(dirname(PROJECT_UNITS)), () => {
+    hostUnitsInstall({
+      installedDir: installed,
+      projectUnitsDir: PROJECT_UNITS,
+      declaredKeys: new Set(),
+      systemctl: (() => "") as never,
+      write: (() => undefined) as never,
+      mkdir: (() => undefined) as never,
+      rm: ((path: string) => { removed.push(path); }) as never,
+      git: ON_NO_REF,
+      out: (line: string) => { out.push(line); },
+    });
+    assert.equal(out[0], projectUnitsLine(PROJECT_UNITS), "the first line is the reading, before anything is written or removed");
   });
-  assert.equal(out[0], projectUnitsLine(PROJECT_UNITS), "the first line is the reading, before anything is written or removed");
   const orphan = out.findIndex((line) => line.startsWith("ORPHAN a11ign-retired.timer -- not shipped by the directories compared: "));
   const removal = out.findIndex((line) => line.startsWith("REMOVED a11ign-retired.timer"));
   assert.ok(orphan > 0, `the orphan is listed, with the directories it was compared against: ${out.join("")}`);

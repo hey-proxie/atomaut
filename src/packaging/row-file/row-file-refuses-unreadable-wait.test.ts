@@ -6,12 +6,9 @@
 // no-token: gh
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { WAIT_STATES, parseWaits } from "../../holds/wait-condition.ts";
-import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";
 
 const COMPLETE_BODY = "## Region\n\nscripts/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
@@ -57,19 +54,12 @@ test("2. POSITIVE CONTROL: every form the gate reads, and `manual`, is accepted,
   assert.ok(WAIT_STATES.length > 0);
 });
 
-/** `--promote=` reads the Region's directory on `origin/main` of the checkout, which the acceptance fixture (a fresh `git init` with no remote) does not have. */
-const SKIP_NO_ORIGIN = (() => {
-  try {
-    execFileSync("git", ["-C", HOME_CHECKOUT, "rev-parse", "--verify", "--quiet", "origin/main"], { stdio: "ignore", env: sandboxGitEnv() });
-    return false;
-  } catch {
-    return "the checkout has no origin/main, so `--promote=` cannot read the Region's directory on it (#855); the file-filing half of the positive control still runs";
-  }
-})();
+/** `--promote=` reads the Region's directory on `origin/main` of the checkout; here the checkout's answer is given, and it has every directory. */
+const EVERY_DIRECTORY_PRESENT = { checkoutOf: () => "primary", hasTopLevel: () => true, present: () => true };
 
-test("2b. POSITIVE CONTROL, PROMOTE: every form the gate reads is accepted by `--promote=` too", { skip: SKIP_NO_ORIGIN }, () => {
+test("2b. POSITIVE CONTROL, PROMOTE: every form the gate reads is accepted by `--promote=` too", () => {
   for (const wait of READABLE) {
-    assert.equal(promoteRefusalReason(withWait(`Waiting-for: ${wait}`), 1), null, `promote: ${wait}`);
+    assert.equal(promoteRefusalReason(withWait(`Waiting-for: ${wait}`), 1, { absentDeps: EVERY_DIRECTORY_PRESENT }), null, `promote: ${wait}`);
   }
 });
 

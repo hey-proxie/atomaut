@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { projectCauseDeclarations } from "../../failures/cause-declaration.ts";
 import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "../../host/host-config.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { isSettingsPath, settingsRootOf } from "../../lib/state-files/settings-root.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
 import { readTeamAccess } from "../../org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { homeRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
-import { updatePrimary } from "../../update-primary-program.ts";
 import type { HostRead } from "./project-settings-apart.types.ts";
 
 const made: string[] = [];
@@ -26,7 +23,6 @@ const scratch = (name: string): string => {
   made.push(directory);
   return directory;
 };
-const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
 /** Writes a host file that names one project, whose `settings` is `settings` as given, and returns the host file's path. */
 const hostNaming = (settings: unknown) => {
   const host = join(scratch("host"), "host.json");
@@ -172,30 +168,4 @@ test("HEY-2: the team-access reading takes `teamAccess` from the settings folder
   assert.equal(fact.teams[0].team, "bots");
   const control = readTeamAccess(run, { root: fixture.checkout, settings: fixture.checkout });
   assert.ok(control !== undefined && "unreadable" in control, "CONTROL: the checkout holds no declaration, so reading it there is a stated unknown");
-});
-
-/** A clone with an `origin` that is one commit ahead, as the project's checkout is after a merge; and a settings folder that is a git repository with NO remote. */
-function checkoutBehindOrigin() {
-  const origin = scratch("origin");
-  git(origin, ["init", "-q", "-b", "main"]);
-  git(origin, ["commit", "-q", "--allow-empty", "-m", "first"]);
-  const checkout = join(scratch("clone"), "widgets");
-  git(dirname(checkout), ["clone", "-q", origin, checkout]);
-  git(origin, ["commit", "-q", "--allow-empty", "-m", "merged since"]);
-  const settings = scratch("settings");
-  git(settings, ["init", "-q", "-b", "main"]);
-  git(settings, ["commit", "-q", "--allow-empty", "-m", "settings"]);
-  return { git, origin, checkout, settings };
-}
-
-test("HEY-2 DONE-WHEN 3: `primary:update` moves the CHECKOUT to origin/main, and a settings folder with no remote is not what it fetches", () => {
-  const { git, origin, checkout, settings } = checkoutBehindOrigin();
-  const host = join(scratch("host"), "host.json");
-  write(host, JSON.stringify({ schema: 1, primary: "widgets", projects: [{ id: "widgets", checkout, settings }] }));
-  const root = resolveHomeProject({ env: { ATOMAUT_HOST: host } }).checkout;
-  const built: string[] = [];
-  const sha = updatePrimary(root, { run: undefined, runAt: (at, argv) => { built.push(`${at} ${argv.join(" ")}`); }, changed: () => [] });
-  assert.equal(sha, git(origin, ["rev-parse", "HEAD"]), "the checkout is at origin/main's newest commit");
-  assert.equal(git(checkout, ["rev-parse", "HEAD"]), sha);
-  assert.throws(() => updatePrimary(settings, { run: undefined, runAt: () => {}, changed: () => [] }), /origin/, "CONTROL: the settings folder, which has no remote, is what would have failed");
 });

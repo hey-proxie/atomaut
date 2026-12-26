@@ -1,15 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
- * Nothing here reaches the network or a real `gh`: the board-report dispatcher runs under a stub `gh` first on its PATH, and every other read is of repository files or a temp directory this file deletes.
+ * Nothing here reaches the network or a real program: every read is of repository files or a temp directory this file deletes, and what `host:check` would ask a program is handed in.
+ * The board-report dispatcher is a shell script, so its two runs are `host-project-paths.e2e.test.ts`.
  * ATOMAUT_HOST is set before the tool is imported, and the tool is imported dynamically after it, so the tool reads the recorded host and project and never a11ign's live tree.
  * `wake.ts`, `work-gate.ts` and `lib/worktree-resolution.ts` still name `/home/agent` and belong to rows 3b and 3c, and a11ign's own units and `host.json` are pinned in a11ign, not here.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -207,11 +207,17 @@ test("#2620: an entry classified nowhere is REFUSED, in either directory, and th
 });
 
 function assertHostCheckCarriesRefusal({ root, tool, deps }: HostCheckFixture) {
-  const asked = { ...deps, systemctl: (() => "LANG=C\n") as never, installedDir: join(root, "installed"), git: (() => "") as never, wrapper: githubWrapper() };
+  const asked = { ...deps, systemctl: (() => "LANG=C\n") as never, installedDir: join(root, "installed"), git: (() => "") as never, wrapper: githubWrapper(),
+    codexDrift: { run: noSuchProgram }, readCodexConfig: () => "", gitConfig: () => [] };
   const unclassified = () => hostUnitDrift(asked).filter((f: ProblemFinding) => f.problem === "UNCLASSIFIED ENTRY");
   assert.deepEqual(unclassified(), []);
   writeFileSync(join(tool, "stray.service"), "");
   assert.deepEqual(unclassified().map((f: UnitNamed) => f.unit), ["stray.service"]);
+}
+
+/** A program that is not on this host, as `codex` is not on a test machine. */
+function noSuchProgram(): never {
+  throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
 }
 
 test("#2620: `host:check` carries the refusal -- an unclassified entry is a FINDING, and the clean fixture has none", () => {
@@ -299,41 +305,4 @@ test("#2620: the declaration is found through $ATOMAUT_HOST, else beside the pro
   assert.equal(hostConfigPath({ env: { ATOMAUT_HOST: "/etc/agent-org/host.json" }, root: "/r" }), "/etc/agent-org/host.json");
   assert.equal(hostConfigPath({ env: {}, root: "/r" }), "/r/.agent-org/host.json");
   assert.equal(renderedName("work-tick.service.in", "acme-"), "acme-work-tick.service");
-});
-
-const DISPATCH = join(PLUGIN_HOST_DIR, "board-report-dispatch.sh");
-
-function assertDispatchFollowsDeclaration(root: string) {
-  mkdirSync(join(root, ".agent-org"));
-  writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ tracker: [{ repo: "acme/widgets" }], units: { boardReportWorkflow: "daily.yml" } }));
-  const other = dispatch(root);
-  assert.equal(other.status, 0, other.stderr);
-  assert.equal(other.calls[0], "workflow run daily.yml --repo acme/widgets", "a fixture project changes both");
-  writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ tracker: [{ repo: "acme/widgets" }], units: {} }));
-  const refused = dispatch(root);
-  assert.notEqual(refused.status, 0, "a declaration that names no workflow FAILS the dispatch");
-  assert.deepEqual(refused.calls, [], "and reaches `gh` never: a default would dispatch the wrong project's board");
-  assert.match(refused.stderr, /does not declare workflow/);
-}
-
-/**
- * Run the dispatcher in `cwd` with a stub `gh` that records its arguments, one call per line.
- * @param cwd the project directory the dispatcher runs in
- */
-function dispatch(cwd: string) {
-  const bin = mkdtempSync(join(tmpdir(), "dispatch-bin-2620-"));
-  const log = join(bin, "calls");
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\ncase "$1" in run) echo 4242;; esac\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const done = spawnSync("bash", [DISPATCH], { cwd, encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}` } });
-  const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
-  rmSync(bin, { recursive: true, force: true });
-  return { status: done.status, calls, stderr: done.stderr };
-}
-
-test("#2620: the dispatcher dispatches the workflow the project declares, on the repository it declares", () => {
-  const root = mkdtempSync(join(tmpdir(), "dispatch-project-2620-"));
-  try {
-    assertDispatchFollowsDeclaration(root);
-  } finally { rmSync(root, { recursive: true, force: true }); }
 });
