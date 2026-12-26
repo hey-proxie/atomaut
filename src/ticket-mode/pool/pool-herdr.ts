@@ -41,10 +41,10 @@ const CLIENT_CUT_GRACE_MS = 1_000;
  * @param options.echo whether a refusal is said on this process's stderr
  */
 export function herdrThroughClient({ outside = outsideClient, exec = realExecAsync, echo = true }: HerdrThroughClientOptions = {}): HerdrAsync {
-  return async (arguments_, timeoutMs) => {
+  return async (arguments_, timeoutMs, options) => {
     const answer = await outside.call("herdr", () => exec("herdr", arguments_, { timeoutMs, countedByCaller: true }),
       { exitOf: (result) => result, attemptMs: timeoutMs + CLIENT_CUT_GRACE_MS, once: true });
-    return herdrAnswer(arguments_, answer, { echo });
+    return herdrAnswer(arguments_, answer, { echo, ...options });
   };
 }
 

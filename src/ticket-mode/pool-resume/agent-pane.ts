@@ -3,6 +3,8 @@
  */
 import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
+import type { Prompting, Sender } from "./agent-pane.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 
 /**
@@ -44,8 +46,34 @@ function rootPaneOfListed(agents: readonly ListedAgent[] | null, name: string): 
 
 /**
  * Send `text` to a run's agent by its pane: null when herdr took it, or why it could not be sent. A prompt held the board thread for as long as herdr took, 300 ms and more, every time a worker was told of a pull request,
- * a budget or a wake (A11-282); the board's other work goes on while herdr answers.
+ * a budget or a wake (A11-282); the board's other work goes on while herdr answers. The sender does not send a refused text again, so herdr's refusal is written as an error; {@link offerToAgentAsync} is for one that does.
  * @param context The pool context.
  * @param place The run's place.
  */
-export async function sendToAgentAsync(context: PoolContext, place: Pick<RunPlace, "name" | "pane">, text: string): Promise<string | null> { try { await context.herdrCall(promptArguments(context, await agentTargetAsync(context, place), text), PROMPT_MS); return null; } catch (error) { return herdrReason(error); } }
+export async function sendToAgentAsync(context: PoolContext, place: Pick<RunPlace, "name" | "pane">, text: string): Promise<string | null> {
+  return promptAgent(context, place, { text });
+}
+
+/**
+ * {@link sendToAgentAsync} for a sender that sends a refused `text` again (HEY-426): a refusal that only waits for the agent is left to the sender's own line.
+ * @param context The pool context.
+ * @param place The run's place.
+ */
+export async function offerToAgentAsync(context: PoolContext, place: Pick<RunPlace, "name" | "pane">, text: string): Promise<string | null> {
+  return promptAgent(context, place, { text, resent: true });
+}
+
+async function promptAgent(context: PoolContext, place: Pick<RunPlace, "name" | "pane">, { text, ...options }: Prompting): Promise<string | null> {
+  try {
+    await context.herdrCall(promptArguments(context, await agentTargetAsync(context, place), text), PROMPT_MS, options);
+    return null;
+  } catch (error) {
+    return herdrReason(error);
+  }
+}
+
+/** A sender that sends a refused prompt again (HEY-426): how it prompts, and the level of its own line for a refusal. */
+export const SENT_AGAIN: Sender = { send: offerToAgentAsync, levelled: atRefusalLevel };
+
+/** A sender that does not: its refusal is an error, as written. */
+export const SENT_ONCE: Sender = { send: sendToAgentAsync, levelled: (sentence) => sentence };

@@ -27,7 +27,7 @@ import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 export type Phase = "queued" | "starting" | "running" | "finished";
 
 /** A Claude Code safety prompt the pool declined on a run: see {@link Entry.declined}. */
-type Declined = Readonly<{ command: string; warning: string; agent?: string; at: number; count: number; told: boolean }>;
+type Declined = Readonly<{ command: string; warning: string; agent?: string; at: number; count: number; told: boolean; lost?: true }>;
 
 export type Entry = Readonly<{
   ticket: Ticket;
@@ -120,9 +120,9 @@ export type Entry = Readonly<{
   prompt?: string;
   /**
    * Set while the run's worker is out of Claude allowance (A11-434): the message it was refused with, when the allowance returns, and when the board first held it. The run reads
-   * Waiting: allowance, and is never ended for it, as crashed, failed or for having no outcome. Dropped when its agent works again.
+   * Waiting: allowance, and is never ended for it, as crashed, failed or for having no outcome. Dropped when its agent works again. `untold`: herdr refused the word that it is back while it waited for the agent (HEY-426).
    */
-  allowance?: Readonly<{ text: string; until: number; since: number }>;
+  allowance?: Readonly<{ text: string; until: number; since: number; untold?: true }>;
   /**
    * Set while the run's pane is at Claude Code's login screen (HEY-120): when the board first held it. The run reads Waiting: Claude login, and is never given a fresh agent or ended for it: the login is the host's, not the run's.
    * Dropped when its agent works again, or when the host's login works again and the run is queued again (`login-restored`).
@@ -130,7 +130,7 @@ export type Entry = Readonly<{
   loginHeld?: Readonly<{ since: number }>;
   /**
    * The Claude Code safety prompt the pool last answered No to on this run (A11-174): the command it asked about, its warning, the subagent that raised it (absent for the main agent, A11-209), when, how many the run has had
-   * answered (bounded), and whether the agent has been told yet (herdr refuses a message to an agent that still reads blocked). Dropped when the run ends.
+   * answered (bounded), whether the agent has been told yet (herdr refuses a message to an agent that still reads blocked), and whether it was logged as never told (`lost`, HEY-426). Dropped when the run ends.
    */
   declined?: Declined;
   outcome?: Outcome;

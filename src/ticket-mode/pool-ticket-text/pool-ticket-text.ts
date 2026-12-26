@@ -21,6 +21,7 @@ import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
 import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
@@ -377,7 +378,7 @@ async function tellLiveRun(context: PoolContext, entry: Entry, read: TicketRead)
   if (before === undefined || isSameApartFromRecords(before.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key)) || !isToldNow(context, entry)) return;
   telling.add(entry.ticket.key);
   const told = await attemptAsync(() => promptChange({ context, entry, before, read }));
-  if (!told.ok) log(`${entry.ticket.key} could not be told its ticket changed: ${herdrRefusal(told.error)}`);
+  if (!told.ok) log(atRefusalLevel(`${entry.ticket.key} could not be told its ticket changed: ${herdrRefusal(told.error)}`, told.error));
   telling.delete(entry.ticket.key);
 }
 
@@ -386,7 +387,7 @@ async function promptChange({ context, entry, before, read }: PromptChange): Pro
   const place = runPlace(context, entry);
   const path = join(place.dir, `ticket-changed-${(entry.ticketChanges?.length ?? 0) + 1}.md`);
   writeFileSync(path, changeFile(before, read, recordsNow(context, entry)));
-  await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), changeMessage(path)], HERDR_CALL_MS);
+  await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), changeMessage(path)], HERDR_CALL_MS, { resent: true });
   update(context, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(context, before.description, read.description), read }));
 }
 

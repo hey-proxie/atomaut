@@ -9,6 +9,7 @@ import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { FailedProbe, HerdrAnswerOptions, ProgramFailureFields } from "./herdr-runner.types.ts";
 import type { ProgramExit } from "../ticket-mode/outside-calls/outside-client.types.ts";
 import { levelLine } from "../lib/level-line.ts";
+import { isWaitingRefusal } from "./prompt-refusals.ts";
 
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */
 const GONE_CODES = ["agent_not_found", "pane_not_found"];
@@ -82,20 +83,25 @@ export async function herdrRunAsync(commandArguments: string[], timeout: number 
 /**
  * herdr's stdout when `answer` succeeded; else it throws {@link programFailure}'s error carrying the `exit` the one rule classes it by (`failureKindOf`: a herdr cut at its bound is transient, a refusal
  * is herdr answering), and, when `echo` is on, writes a refusal's stderr to this process's stderr unless it holds a {@link GONE_CODES} code. A read refused because the agent is busy is written as one line that states it is info. `agent start`'s busy-pane retry turns the echo off: each refusal
- * it waits through is expected.
+ * it waits through is expected. A prompt its sender sends again (`resent`) that herdr refuses while it waits for the agent is written by the sender alone (HEY-426).
  *
  * @param commandArguments the arguments the program was run with
  * @param answer what the program answered
  * @param options whether a refusal's stderr is written out
  * @param options.echo write a refusal's stderr to this process's stderr
+ * @param options.resent the sender sends a refused prompt again
  */
-export function herdrAnswer(commandArguments: readonly string[], answer: ExecResult, { echo = true }: HerdrAnswerOptions = {}): string {
+export function herdrAnswer(commandArguments: readonly string[], answer: ExecResult, { echo = true, resent = false }: HerdrAnswerOptions = {}): string {
   if (answer.status === 0) return answer.stdout;
   const failure = Object.assign(programFailure("herdr", commandArguments, answer), { exit: { status: answer.status, stderr: answer.stderr } satisfies ProgramExit });
   const stderr = failure.stderr ?? "";
-  if (echo && stderr && GONE_CODES.every((code) => !stderr.includes(code))) process.stderr.write(refusalWords(commandArguments, stderr));
+  const isSaidBySender = resent && isWaitingRefusal(stderr);
+  if (echo && !isSaidBySender && isUnexpected(stderr)) process.stderr.write(refusalWords(commandArguments, stderr));
   throw failure;
 }
+
+/** Whether `stderr` says something, and not merely that the seat or its pane is gone. PURE. */
+const isUnexpected = (stderr: string): boolean => stderr !== "" && GONE_CODES.every((code) => !stderr.includes(code));
 
 /**
  * The `stderr` of a refused call as it is written out: a busy agent's refused read states that it is info. PURE.

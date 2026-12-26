@@ -1,3 +1,4 @@
+import type { PromptOptions } from "../pool/pool-herdr.types.ts";
 import type { LastTurn } from "./index.types.ts";
 
 /** What the host file says of the seat: wanted, not wanted, not a ticket host's business, unreadable, or messaging set so that its reader refuses it. */
@@ -16,7 +17,7 @@ export type ShippedRoster = { live: RosterEntry[] };
 export type ShippedSeat = { entry: RosterEntry; brief: string };
 
 /** Runs one herdr call with its command arguments, and answers what herdr printed. */
-export type HerdrCall = (commandArguments: string[]) => Promise<string>;
+export type HerdrCall = (commandArguments: string[], options?: PromptOptions) => Promise<string>;
 
 /** The answer of herdr's `agent list`, as far as the seat reads it. */
 export type AgentListAnswer = { result?: { agents?: unknown } };

@@ -1,5 +1,6 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { offerToAgentAsync } from "../pool-resume/pool-resume.ts";
+import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
 import { find, isLive } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -230,8 +231,8 @@ async function workerTold(context: PoolContext, spending: Spending): Promise<boo
  * @param spending.advisory whether the run is advisory
  */
 async function tellWorker(context: PoolContext, { entry, weighted, budget, advisory }: Spending): Promise<boolean> {
-  const refusal = await sendToAgentAsync(context, runPlace(context, entry), warnPrompt(weighted, budget, { advisory }));
-  if (refusal !== null) log(`${entry.ticket.key} could not be told its ticket is past its CI budget: ${refusal}`);
+  const refusal = await offerToAgentAsync(context, runPlace(context, entry), warnPrompt(weighted, budget, { advisory }));
+  if (refusal !== null) log(atRefusalLevel(`${entry.ticket.key} could not be told its ticket is past its CI budget: ${refusal}`, refusal));
   return refusal === null;
 }
 
