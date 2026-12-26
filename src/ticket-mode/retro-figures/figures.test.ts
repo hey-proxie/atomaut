@@ -106,6 +106,12 @@ test("HEY-440: a figure shows the period before when that is covered, and says s
   assert.match(retroText(uncovered), /covers only from 2026-12-25; no earlier period to compare/);
 });
 
+test("HEY-440: a source that covers the period and not all of the one before says so, and one that covers both says nothing", () => {
+  const part = retroText(answerOf({ record: { begun: at(24), events: EVENTS } }));
+  assert.match(part, /stopped commands: is covered; no earlier period to compare/);
+  assert.doesNotMatch(retroText(answerOf({ record: { begun: at(20), events: EVENTS } })), /stopped commands:/);
+});
+
 test("HEY-440: each source says from when it holds records", () => {
   const coverage = coverageOf({ ...SOURCES, record: null, waitDays: null, sendBacks: [] }, PERIOD);
   assert.deepEqual([coverage.record, coverage.waitDays, coverage.sendBacks], [null, null, null]);

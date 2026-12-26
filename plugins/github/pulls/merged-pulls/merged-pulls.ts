@@ -71,10 +71,10 @@ function mergedPullOf(repository: string, node: GraphqlNode): MergedPull {
   return { url: node.url, repository, number: node.number, openedAt: node.createdAt, mergedAt: node.mergedAt, firstReviewAt: firstReviewOf(node), approvedAt: approvalOf(node), removals: removalsOf(node) };
 }
 
-/** The first review of `node` that was submitted and is not the author's own, or null. PURE. */
+/** The first review of `node` that was submitted (a pending one has no time) and is not the author's own, or null. PURE. */
 function firstReviewOf(node: GraphqlNode): string | null {
   const reviews: GraphqlNode[] = node.reviews?.nodes ?? [];
-  const first = reviews.find((review) => typeof review.submittedAt === "string" && review.state !== "PENDING" && review.author?.login !== node.author?.login);
+  const first = reviews.find((review) => typeof review.submittedAt === "string" && review.author?.login !== node.author?.login);
   return first?.submittedAt ?? null;
 }
 

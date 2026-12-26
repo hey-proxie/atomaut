@@ -117,6 +117,14 @@ test("HEY-440: a wait on files is kept with the paths the two runs share", () =>
   assert.deepEqual(found.map(({ ticket, holder, at: when, paths }) => [ticket, holder, when, paths]), [["A11-229", "A11-232", at("15:30"), [`${REPO}:package.json`]]]);
 });
 
+test("HEY-440: a wait on files that names another holder than the run now waits on is not kept", () => {
+  const stateDirectory = temporaryDirectory("retro-");
+  const queue = holderAndWaiter({ merged: false, since: at("15:30") });
+  const stale = queue.entries.map((each) => (each.waitSince === undefined ? each : { ...each, waitSince: { ...each.waitSince, on: "A11-1" } }));
+  noteRetro(poolOf(stateDirectory), { ...queue, entries: stale }, NOW);
+  assert.deepEqual(loadRetroRecord(stateDirectory).events.filter(({ kind }) => kind === "files-wait"), []);
+});
+
 test("HEY-440: a read notice is kept for each live run of its unit", () => {
   const stateDirectory = temporaryDirectory("retro-");
   writeFileSync(`${stateDirectory}/unused`, "");

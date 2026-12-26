@@ -99,6 +99,37 @@ test("HEY-440: a repository the host cannot read is not read, never counted as n
   assert.ok(answer.notes.some((note) => note.includes("its pull request and queue figures are not read")));
 });
 
+test("HEY-440: a repository with a day of the period unread has no figures from the days that were read", async () => {
+  const { codeHost } = hostOf({ async readMergedPulls(repositories, window) {
+    return repositories.map((repository) => ({ repository, pulls: window.since.startsWith("2026-12-26") ? null : window.since.startsWith("2026-12-25") ? [REMOVED] : [] }));
+  } });
+  const [, answer] = await ask(dependenciesOf(codeHost), PERIOD);
+  assert.deepEqual(answer.time, []);
+});
+
+test("HEY-440: nothing is asked of the code host once its time is used up", async () => {
+  let clock = NOW;
+  const { codeHost, asked } = hostOf();
+  await ask(dependenciesOf(codeHost, { now: () => clock, repositories: async () => { clock += 20_000; return [APP]; } }), PERIOD);
+  assert.equal(asked.length, 0);
+});
+
+test("HEY-440: the news is worked out at most once an hour", async () => {
+  let clock = NOW;
+  const { codeHost, asked } = hostOf();
+  const dependencies = dependenciesOf(codeHost, { now: () => clock });
+  const newsAt = async (now: number): Promise<number> => {
+    clock = now;
+    await ask(dependencies, {}, "/api/retro/news");
+    await new Promise((done) => { setImmediate(done); });
+    return asked.length;
+  };
+  const first = await newsAt(NOW);
+  assert.ok(first > 0);
+  assert.equal(await newsAt(NOW + 59 * 60_000), first);
+  assert.ok(await newsAt(NOW + 61 * 60_000) > first);
+});
+
 testEach("HEY-440: a part the code host cannot give is said", [
   { name: "no readMergedPulls", more: { readMergedPulls: undefined }, repositories: [APP], says: /no readMergedPulls/ },
   { name: "no repositories", more: {}, repositories: [], says: /names no repositories/ },
