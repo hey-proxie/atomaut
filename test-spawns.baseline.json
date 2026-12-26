@@ -38,7 +38,6 @@
     "src/packaging/gh-calls/gh-call-inventory.test.ts",
     "src/packaging/gh-identity/gh-identity-declared.test.ts",
     "src/packaging/gh-identity/gh-identity-host-check.test.ts",
-    "src/packaging/gh-reads/gh-secondary-burst.test.ts",
     "src/packaging/gitignore-covers-install.test.ts",
     "src/packaging/home-checkout-refusal.test.ts",
     "src/packaging/host-install/host-install-atomaut-launcher.test.ts",

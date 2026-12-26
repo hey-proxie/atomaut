@@ -11,7 +11,6 @@
     "src/install/install-sh.test.ts": 770,
     "src/install/update/update-from-own-unit.test.ts": 92,
     "src/packaging/ci-workflow/ci-changeset-on-push.test.ts": 84,
-    "src/packaging/gh-reads/gh-secondary-burst.test.ts": 86,
     "src/packaging/outcome-clock/outcome-clock-feed.test.ts": 108,
     "src/packaging/outcome-clock/outcome-clock.test.ts": 83,
     "src/ticket-mode/board-server/serve-ticket-only-host.test.ts": 139,
