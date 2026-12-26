@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is answered from memory, and the two workflows are parsed from this tree; no program is started
 /**
  * THE RELEASE SHIPS THE BOARD UI'S BUILD AS ONE TARBALL AND ITS CHECKSUM (A11-191), AND THE PULL REQUEST DRY-RUNS THE SAME STEP.
  *

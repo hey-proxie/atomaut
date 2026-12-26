@@ -1,4 +1,3 @@
-/** no-token: gh -- the keeper is driven with a route stood in by a function; nothing is spawned and no network is reached. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

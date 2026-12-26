@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host is loaded from this checkout and every operation is handed a stub `run`; the children print what they read and nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";

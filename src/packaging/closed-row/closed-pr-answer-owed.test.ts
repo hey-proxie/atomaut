@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every read is the fake code host's rows (a world of issues and pull requests held in memory); the `run` the reader takes is one that throws, and nothing reaches `gh`
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readClosedAnswerRows, withoutEndedAnswerSessions, rowsOwingAnswers, answerOrders } from "../../work-gate/causes/rows-answers.ts";

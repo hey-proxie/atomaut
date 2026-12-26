@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker and the code host are fakes or throw; the store is a server on loopback
 /** HEY-338: the board sends its figures on the minute it keeps runs capped, asking nothing of another service */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";

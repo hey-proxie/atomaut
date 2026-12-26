@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches GitHub: every row, comment page and body is a fixture value, and `orgHealthNow` is given its own fakes for the waits, the merge and the fleet
 /**
  * FIRST: the fixture host is set before anything under test is imported, because `claim-scope.ts` reaches `region-paths.ts`, which resolves the project at import. `org-health.ts` does the same, so the dynamic imports below stay after the host is set.
  */

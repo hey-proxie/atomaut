@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure readers over facts in memory
 /** HEY-37: the board's 7-day window over the doctor's "host-check history" row, as `hostHistoryRows` prints it: the After-merge check of this ticket, and through it A11-354's. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

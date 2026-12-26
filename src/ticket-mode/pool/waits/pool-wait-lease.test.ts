@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, the tracker, the code host and the clock are injected; the real exec seam is in `fleet-exec-seam.e2e.test.ts`
 /** module: HEY-248 -- a run that waits on a fleet lease, or a free fleet, is read once a minute, prompted once when the lease ends, and never queued behind a ticket */
 import { test } from "node:test";
 import assert from "node:assert/strict";

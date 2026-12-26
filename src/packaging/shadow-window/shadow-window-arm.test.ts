@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Nothing here reaches the network, a real `gh`, the fleet or the lab: every directory is a temp one this file builds and deletes, `systemctl` is a stub wherever the code under test would call it, and the rendered units are read, not installed. The candidate's child process is answered by a stand-in; the command line and the real child are in `shadow-window-arm.e2e.test.ts`.
  * The shadow window is a separate `Type=oneshot` unit pair beside the work-tick unit, which runs the candidate runner every two minutes, ends itself, and records a gap as a row.

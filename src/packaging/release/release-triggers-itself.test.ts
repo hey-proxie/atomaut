@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh a11ign/a11ign#3965 (earlier #3134, #3187, #3958): this file parses release.yml as YAML and reads what the CALL says; nothing here spawns a process or needs the network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

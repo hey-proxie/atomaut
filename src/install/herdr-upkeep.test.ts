@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, `git ls-remote`, herdr.dev and the service manager are stand-ins; the status file is written into a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

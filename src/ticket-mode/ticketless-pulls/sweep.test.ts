@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- every code host here is a fake injected through the pool context; no case asks which GitHub account the host declares
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

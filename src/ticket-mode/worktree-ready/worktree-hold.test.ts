@@ -1,4 +1,3 @@
-/** no-token: none -- the queue file and the folders are made in this file's own temporary directories; nothing is spawned */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";

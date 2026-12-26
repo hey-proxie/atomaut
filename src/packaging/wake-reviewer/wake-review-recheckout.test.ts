@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is a stub or an injected seam, and `git` is a fake: nothing imported reaches a real one
 /**
  * `packages/agent-org/src/wake.ts` and `prompt-session.ts`, #2771: A REVIEWER INSTANCE ALREADY AWAITING ITS VERDICT
  * IS RE-POINTED ON EVERY PUSH, NOT ONLY WHEN IT IS SPAWNED.
@@ -11,7 +9,7 @@
  * `promptOrQueue` (a direct prompt), rather than in a cause per head -- a per-head cause would re-order a review the ledger
  * already counts as awaiting, and would still leave the author's own re-prompt as prose.
  *
- * Its own file because the row's Region names it. No real git, no real pane, per the no-token contract.
+ * Its own file because the row's Region names it. No real git, no real pane.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: `rulingOrdersNow` reads the items a ruling names and posts through the fake code host's rows (A11-160, step 6), and is handed a `run` that refuses.
 /**
  * `src/decisions/ruling-check.ts`, `src/decisions/ruling-record.ts` and their wiring in `work-gate.ts`, #2997: A RULING CARRIES ITS OWN CHECK THAT IT TOOK EFFECT, AND THE TICK
  * RE-READS IT UNTIL IT DOES.

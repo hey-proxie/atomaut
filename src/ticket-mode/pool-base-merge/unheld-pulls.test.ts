@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * module: the open pull requests no ticket holds (HEY-31): a behind one is brought up to date, and a conflicting one is said, once for its head.
  *

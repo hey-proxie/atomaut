@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `stop` and `status` of herdr in this process against a HOME and a host file that do not exist, so each refuses before it reaches herdr or a service manager
 import { test } from "node:test";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

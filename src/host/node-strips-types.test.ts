@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: nothing here reaches a remote -- every `node` asked is a stand-in script in a scratch directory, and the units are fixture text or the shipped templates read from disk.
 /**
  * `ATOMAUT_HOST` is set before the tool is imported, because `host-units.ts` resolves the project it serves at import: the imports below are dynamic for that reason.
  * `src/host/node-strips-types.ts` and `org-health`'s `node-cannot-strip` (a11ign/a11ign#4390, ADR 0043 Decision 8): A `node` THE HOST RUNS THAT CANNOT STRIP TYPES IS RAISED, NAMING THE BINARY AND ITS CALLER.

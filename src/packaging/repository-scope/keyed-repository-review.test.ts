@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `work-gate.ts` and `wake.ts`, whose default readers spawn `gh`; the gate's executor is an injected `run` that answers the open list under the arguments the fake code host builds for it, every per-tick read is a stub, and `git` and `herdr` are fakes, so nothing is spawned (#2969)
 /**
  * The readers take the project from `$ATOMAUT_HOST` at import, so the host file is set first and the tool is imported after it, dynamically.
  * The project is a recorded copy, so a11ign's own declaration cannot change this file's verdict.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the queue is made in memory
 /** HEY-284: the order the queued short runs are offered a slot, who is taken for a person, what holds each, and how the queue serves them */
 import assert from "node:assert/strict";
 import { test } from "node:test";

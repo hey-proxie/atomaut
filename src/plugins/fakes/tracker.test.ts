@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake tracker holds tickets in memory, and the suite writes only into a scratch folder
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

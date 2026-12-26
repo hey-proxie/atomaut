@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the queue is made in memory
 /** HEY-143: a live run's scope is named by its role, its repository and each label of its ticket */
 import assert from "node:assert/strict";
 import { test } from "node:test";

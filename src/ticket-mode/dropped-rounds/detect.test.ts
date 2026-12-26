@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- queues built with the board's own transitions, a fake tracker and a state directory of the test's own
 /** HEY-305: #2603's decisions round, queued at 23:27 on 2026-12-22, was dropped at 23:40 because the pull request had merged, and nothing said the decision was not met. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

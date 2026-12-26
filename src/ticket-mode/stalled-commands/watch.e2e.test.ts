@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- starts and ends a local shell and node; nothing here reaches `gh`, `herdr` or `git`
 /** HEY-367: the guard on this machine's /proc tells a real hung command once, naming it and its open child */
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

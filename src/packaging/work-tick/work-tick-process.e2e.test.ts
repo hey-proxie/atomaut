@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Ticks run as real processes from a temporary `src/`: one killed mid-run, one whose gate crashes. The ordinary tick and the slow one are `work-tick-process.test.ts`, in process.
  * Nothing here reaches the network: the tick's PATH holds no `gh`.

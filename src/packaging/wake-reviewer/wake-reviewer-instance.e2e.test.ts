@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh`, `herdr` and the entry's `git` are stubs on PATH, and the real git works in a temporary repository made here
 /**
  * The cases of `wake-reviewer-instance.test.ts` (which says what is pinned) that are about programs: the review checkout with real git, and the wake entry as the tick starts it.
  */

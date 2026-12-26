@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure choices, and a state file in a temporary folder
 /** HEY-397: which engine a review starts on, and the return to Codex at the reset. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

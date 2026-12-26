@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board is a real `createBoard` over the fake tracker in memory, with a stand-in pool; nothing is spawned and no network is reached
 /** module: `add_decision` followed by `ticket` shows the decision (HEY-207), with `text: true` and in the run's `detail: true` record */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every command here is `git`, in a throwaway repository this test creates and deletes.
 /**
  * WHAT ONLY A REAL CHECKOUT SHOWS OF THE STALE-RULE GUARD: which tree it compares when it is given nothing, in each layout, and what `git` says of a directory that is no work tree.
  * The rule's decisions are unit-tested in `row-claim-stale-rule.test.ts`.

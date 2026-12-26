@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host's rows hold the rows in memory, and the batch is a fake; nothing reaches `gh` or the network
 /**
  * The four label creates may go out in one batch, because each one create-or-updates a label to the same colour and description, so none depends on another and each is idempotent.
  */

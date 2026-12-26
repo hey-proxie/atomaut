@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the decisions are pure, and the take runs the real CLI over the fake code host in a child process with no `gh` on its PATH.
 /**
  * A hold that waits for a row nobody is working never ends, so the take refuses it.
  */

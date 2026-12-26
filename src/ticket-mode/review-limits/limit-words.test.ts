@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- session files in a temporary folder and readings held in memory
 /** HEY-397: the pace of Codex's limits, and the words `check_in`, `board_status` and `doctor` say of them. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

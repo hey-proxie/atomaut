@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the one program is `git rev-parse` in the project checkout
 /** #1352: the snapshot directory against git's own answer. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

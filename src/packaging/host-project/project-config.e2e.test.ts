@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads the tool's `src` and asks real git for the base it merges into; nothing reaches `gh` or a remote
 /**
  * The non-test files of the tool's `src` that still carry the repository's name literally are a RATCHET against the base the change merges
  * into (#3232, `lib/test-runs/pin-ratchet.ts`): each is a surface a later row of #69 moves, so a file this change ADDS to them must be declared with

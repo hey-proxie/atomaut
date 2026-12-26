@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 6): THE FAKE CODE HOST'S OPERATIONS FOR THE WORK GATE. Core's tests of the gate's readers seed `FakeRowsWorld.gate` and call the reader with no `run`; these cases hold what they rely on: a row's label
  * history, who wrote a comment, the pull requests and checks the gate reads, the writes it makes, a refused read, and the executor's process, which a fake has none of.

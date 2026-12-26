@@ -1,6 +1,4 @@
 /** The tests use only a fake `fetch`, a fake `readKey`, a fixture index and a temp directory: no network, no real key, no corpus. */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here calls `gh`; every dependency is injected, and the tracker is the fake code host (A11-160, step 9)
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

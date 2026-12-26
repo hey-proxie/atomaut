@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `main` is handed `run` and `git` seams, so nothing reaches GitHub or git
 /**
  * `pr:open` refuses a machinery change with no `Flag:`, `Health-signals:` or `Revert:` line, and passes a whole one (a11ign#5100).
  * The canary those lines set up is tested in `machinery-canary.test.ts`.

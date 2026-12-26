@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every reading is a function of values handed in; the reader reads the fake code host's release runs, jobs and changesets (A11-160, step 8), the failed job's log and the incident tracker answer through a stub `run` (the ticket port, not the code host's rows); nothing here calls `gh`, ssh or the fleet.
 /**
  * This file runs against a recorded project: the host file is set first, and the tool is imported after it, dynamically.
  */

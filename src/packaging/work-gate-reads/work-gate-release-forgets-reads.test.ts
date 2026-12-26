@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is never reached: every program is answered here, and the `gh` calls are counted as they are asked.
 /**
  * agent-org#1145: A READ AFTER A HOLD IS RELEASED IN A CHILD PROCESS IS ASKED OF GITHUB AGAIN.
  *

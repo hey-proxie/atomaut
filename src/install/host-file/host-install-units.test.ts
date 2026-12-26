@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- unit files are written into a temporary home and read back; no program is run
 /** HEY-383: a host set up with `host:install` alone records its host file only in the services that command installed. */
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";

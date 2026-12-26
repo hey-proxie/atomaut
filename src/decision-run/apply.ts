@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is reached only through the port it is given; the one file this module touches is a per-item lease under a state directory it is handed. Nothing here spawns a process.
 /**
  * This module does not decide what an answer means: the caller supplies `actions`, and nothing here names a cause.
  */

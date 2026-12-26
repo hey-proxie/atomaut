@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the environment a program is given is worked out from plain objects, and nothing is started (`bin.e2e.test.ts` runs `bin.ts` itself)
 /** HEY-123: `bin.ts` keeps the rule it applies for launchd from the program it runs. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

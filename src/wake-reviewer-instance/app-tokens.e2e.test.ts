@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the minter is a stand-in script that reads no key; nothing reaches gh
 /**
  * #1348: the one mint that starts a real minter, through the real default. The other cases hand `ensureReviewerToken` a spawn that answers in their own process (`app-tokens.test.ts`).
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 4): THE FAKE CODE HOST'S `rows`. It passes the contract suite (`plugins/github/code-host/code-host.test.ts`), and these cases hold what core's tests of row mode rely on: rows with labels, comments, the board and
  * blockers; incidents; windows; pull requests and the arming seat; the merge queue; and an operation whose answer is GitHub's own throwing by name.

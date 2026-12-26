@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a temporary home, with a stand-in service manager; no unit of this machine is asked about or changed
 /** HEY-280: the board starts the auto-update of 2026-12-19 again, against a real laid host and the stand-in `systemctl` it starts */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";

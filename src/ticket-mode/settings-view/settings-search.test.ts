@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the search is pure: its inputs are rows written in the test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { searchGroups } from "./settings-search.ts";

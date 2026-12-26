@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads .github/workflows/ci.yml; no network, no `gh`
 /** HEY-441: the `slow-core` job runs on every event, is limited to 5 minutes, installs nothing for a change that affects no file, and blocks the merge through `gate`. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

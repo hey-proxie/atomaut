@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the service manager, its files and every step of the update and of onboard are stand-ins; no program is started
 /** HEY-374: the listener is loaded only where messaging is set. The update and `onboard` unload a loaded one on a Mac with none. */
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";

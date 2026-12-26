@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is the fake code host or an injected seam; nothing imported reaches the real one
 /**
  * #2407: ONE INSTANCE, ONE ROW -- the router's half and the ledger's (`ceo`, on the chairman's direction of 2026-09-24).
  * Its own file for #2280's reason (`wake.test.ts` reaches `gh`, so the token-less acceptance job refused it): the

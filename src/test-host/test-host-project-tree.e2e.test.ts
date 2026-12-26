@@ -1,6 +1,4 @@
 /**
- * no-token: none -- reads and writes temporary directories and runs `git` in them; nothing here reaches `gh` or `herdr`
- *
  * HEY-76: the clone a test run is given of a checkout named on purpose, made by real git. The decisions are in `test-host-project-tree.test.ts`.
  */
 import { test } from "node:test";

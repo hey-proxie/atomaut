@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the transcripts are files in a temporary folder; herdr is an injected fake and nothing is spawned
 /** HEY-427: when a run last did something is read from its transcript and its subagents', and reaches `GET /api/run-changes` through the pool. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,4 @@
 /**
- * no-token: none -- the database and the old ledger are files in a temporary directory; nothing is run and no network is reached
  * HEY-310: the operator's runs are a row each in the board's database.
  */
 import assert from "node:assert/strict";

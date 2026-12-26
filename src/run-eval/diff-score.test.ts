@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- reads diff text; nothing here reaches `gh`, `git` or a model
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { comparedPath, filesOutside, readDiff, similarity } from "./diff-score.ts";

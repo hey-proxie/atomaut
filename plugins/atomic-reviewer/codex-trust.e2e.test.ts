@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a temporary CODEX_HOME and temporary clones; nothing reads or writes the real ~/.codex, and `git` runs only in temporary folders
 /** The clone root Codex is told to trust is what `git` answers for a checkout, so these ask the real `git`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

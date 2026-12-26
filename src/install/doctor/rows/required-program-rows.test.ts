@@ -1,7 +1,3 @@
-/**
- * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
- */
-
 import { test } from "node:test";
 import type { ChromiumReport } from "../../programs/chromium.types.ts";
 import { BROWSERS_READY, byName, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";

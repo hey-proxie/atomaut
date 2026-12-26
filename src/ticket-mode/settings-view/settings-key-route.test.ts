@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the host file is in a temporary folder and the tracker is the fake in memory; nothing is spawned and no network is reached
 import { decisionRoute } from "../decisions/decision-route.ts";
 import { test } from "node:test";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH; nothing imported reaches the real one
 /**
  * #4387: A SPARE'S CLAIM IS RECORDED WHEN IT IS MADE (#2407). `worker-4069` claimed #4069, released it ninety seconds later and
  * claimed #4274 two minutes after that, and `oneRowReason` did not refuse the second claim: `instanceNow` reads the registry and the

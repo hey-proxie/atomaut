@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a throwaway git repository in a temporary directory; nothing reaches `gh`
 /** `selection-bench.ts` over a real repository: a ref is selected for in a scratch clone, and the checkout it came from is left as it was (HEY-54). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

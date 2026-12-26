@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the pool over the fake code host; nothing reaches a network remote
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over strings; nothing is run
 /** A pane's text is passed through the instance's leak patterns before a person is sent it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

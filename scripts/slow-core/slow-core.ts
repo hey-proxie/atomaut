@@ -1,5 +1,5 @@
 /**
- * command: `node scripts/slow-core/slow-core.ts --base <rev> [--choose-only]` or `--files <a,b>`, with `[--root <checkout>] [--core <n>]`. The CI job `slow-core` (HEY-441).
+ * Usage: `node scripts/slow-core/slow-core.ts --base <rev> [--choose-only]` or `--files <a,b>`, with `[--root <checkout>] [--core <n>]`. The CI job `slow-core` (HEY-441).
  *
  * It runs the end-to-end test files a change affects a second and third time, slowly, and fails when a result or the number of programs started depends on speed.
  * EXIT 0 green, 1 red. `--choose-only` prints the chosen files, one a line, and needs no installed package.

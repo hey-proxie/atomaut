@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a throwaway git repository and its own `verify.mjs`; nothing reaches GitHub
 /**
  * One list of cases, run against a real project and the in-memory one (`verify-stamp-project.test.support.ts`), so the stand-in the unit tests use cannot drift.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a pure reader of pane text
 /** HEY-260: what a reviewer's pane shows of its progress. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

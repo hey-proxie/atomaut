@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, the tracker, the preflight and the clock are injected; the pool is driven over fakes
 import { test } from "node:test";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PreflightAnswer } from "./hold-since.types.ts";

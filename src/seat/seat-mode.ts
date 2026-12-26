@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads one file through an injected `read` and spawns nothing; no tracker, token or process is reached.
 /**
  * agent-org#902 (Move 3 option of a11ign/a11ign#4505): HOW A WAKE CLASS IS SERVED, CHOSEN BY THE PROJECT IN ONE FILE.
  *

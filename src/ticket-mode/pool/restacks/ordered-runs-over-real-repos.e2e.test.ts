@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, Linear and the clock are injected; git runs in repositories this file builds in its own temporary directories
 /** Two ordered runs over real repositories: what git says of a pushed and a merged branch is the subject, so programs are started. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

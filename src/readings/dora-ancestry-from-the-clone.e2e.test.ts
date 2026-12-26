@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the readers are injected, and the clones are throwaway git repositories in a temporary directory (a11ign/a11ign#4690)
 /**
  * The same reading on real clones, so the whole path from a declared clone to a lead time is run once; the decisions are in `dora-ancestry-from-the-clone.test.ts`.
  */

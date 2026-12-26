@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches a real `gh`, `herdr` or the network: every host, tool and bin directory is a temp directory, and the programs `host:check` asks are answered by a stand-in.
 /**
  * #3532: `host:install` PUTS AN `atomaut` COMMAND IN `binDir`, AND IT RUNS THE TOOL'S CHECKOUT.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /** module: HEY-325 -- what a person's review ask answers while a re-review of the head is under way */
 import assert from "node:assert/strict";
 import { test } from "node:test";

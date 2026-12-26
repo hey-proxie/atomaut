@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the processes, their output files and the clock are made up; nothing is spawned
 /** HEY-367: a background command that has stood still for 10 minutes is told to its worker once, and a wait that is meant is not */
 import assert from "node:assert/strict";
 import { test } from "node:test";

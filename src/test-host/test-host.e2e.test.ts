@@ -1,6 +1,4 @@
 /**
- * no-token: none -- reads and writes temporary directories and runs `git` and `node` in them; nothing here reaches `gh` or `herdr`
- *
  * HEY-74: the fixture host as real git commits it, and as a process of its own reads it. The decisions are in `test-host.test.ts`.
  */
 import { test } from "node:test";

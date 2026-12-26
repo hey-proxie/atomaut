@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `org-retro.ts` reads the merged lists through the `readPrs` seam every test here supplies, or (the read-limit case) from the fake code host's pull requests (A11-160, step 8); nothing imported reaches `gh`
 /**
  * The fake code host's merged list is read newest-updated first.
  */

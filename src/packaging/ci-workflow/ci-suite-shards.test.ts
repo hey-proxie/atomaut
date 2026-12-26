@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- parses ci.yml and runs one step's own script under bash with a fake `rstest`; no network, no `gh`
 /**
  * THE SUITE RUNS AS SHARDS, AND THE SHARDS ARE STILL THE WHOLE SUITE.
  *

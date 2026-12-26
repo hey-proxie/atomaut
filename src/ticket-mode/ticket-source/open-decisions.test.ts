@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure functions over the text of tickets and plans, handed in as strings; nothing here reads a tracker or spawns anything
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BEHAVIOUR_BY_PLANNER, isBehaviourOpen, doesChangeScreen, missingBehaviour, openDecisionOf, sectionsNeeded, settledDescription } from "./open-decisions.ts";

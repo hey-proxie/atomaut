@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reads and the reviewer are `EvalDependencies` fixtures below; nothing here spawns `gh`, `git` or `codex`.
 /**
  * agent-org#1268: the eval that proves the reviewer's `row-review` skill. Every behaviour of `review-eval.ts` is held here against fixtures, never against GitHub or a model:
  * the labelled set, the verdict reader, the scoring rule (agreement AND every `not convinced` agreeing), a read that fails counting against the agreement, the skill being put in the

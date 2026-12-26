@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a throwaway local git repository; nothing reaches `gh`, the fleet or the network
 /**
  * (4) of `flag-switch-ledger.test.ts`, agent-org#1135: the merge date is the first-parent merge that added the key, with its pull request number; break: drop `--first-parent` -- the branch commit is found first, whose subject names no pull request.
  */

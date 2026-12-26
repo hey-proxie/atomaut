@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `exec` answers from a table; the real-process cases are in the end-to-end file
 /**
  * A11-160 (step 6): THE PROCESS THE WORK GATE'S EXECUTOR STARTS. The executor's policy (the memo, the budget, the line told when a call is cut) is core's and tested there; here is the process: `gh`, run to completion
  * or cut at a bound, aimed at a repository, with its stderr let through or captured, and several calls started at once. The first block runs it over an injected `exec`, the second over a stub `gh` that really sleeps.

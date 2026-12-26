@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the one program is `node`, run to produce a genuine `execFileSync` failure
 /** #3032: what a real `execFileSync` failure looks like, which the cases of `wake-spawn-refusal-reason.test.ts` build by hand. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

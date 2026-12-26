@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
-
 /**
  * One input for each arm and condition of `item_list_limit_ok`: `-5` takes `abc`'s arm, `1000` the upper bound `51` takes, and `-L` alone `--limit`'s.
  * The wrapper reads every `--limit` the call carries and refuses on any bad one, so one call shows that each of these is good.

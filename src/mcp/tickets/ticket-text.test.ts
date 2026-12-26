@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the board is a fake, in memory or on 127.0.0.1, and the tracker is the fake in memory; no real instance, tracker or network is reached
- *
  * A11-507: `ticket` with `text: true` shows the ticket's Decisions, the rest of its description and its newest comments within 2 KB, and a ticket with no run is read from the tracker
  */
 import { test } from "node:test";

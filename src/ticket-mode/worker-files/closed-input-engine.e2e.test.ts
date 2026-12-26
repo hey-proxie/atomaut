@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the real `claude` talks to a server this test runs on 127.0.0.1, with a made-up key and a home of its own
 /** HEY-430: how Claude Code itself loads the script a worker's SessionStart hook adds. A stand-in for the Messages API asks for one Bash command and reads back what it printed. Skipped where `claude` is not installed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

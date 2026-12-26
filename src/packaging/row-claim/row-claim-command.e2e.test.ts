@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH; nothing imported reaches the real one
 /**
  * `row-claim` AS A PROCESS: the few things only a child can show -- the entry starts, its guards let a current rule through, the outcome is on stdout with
  * its exit status, and a claim is on the registry. The rules are tested in process (`row-claim-one-row.test.ts`, `spare-claim-recorded-at-claim.test.ts`).

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reads run on the fake code host's rows (A11-160, step 6), and the one that reaches the real `defaultRun` runs in a child with a stub `gh` first on PATH (#3724)
 /**
  * #3724: A REFUSED READ OF ONE SHA IS NAMED, AND A STALE EVIDENCE HEAD SAYS NOTHING.
  *

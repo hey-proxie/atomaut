@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a fake reviewer and files in a temporary directory, and the stand-in's program refusing before any review; nothing here reaches codex, GitHub or the tracker
 /**
  * The stand-in's program is named by its literal path, so the spawn is shown not to be git.
  */

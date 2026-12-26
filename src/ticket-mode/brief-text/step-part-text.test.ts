@@ -1,5 +1,4 @@
 /**
- * no-token: none -- pure: the text is made from the values given here
  * module: what the brief tells the worker of a further part of a plan step (HEY-353)
  */
 import { test } from "node:test";

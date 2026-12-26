@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- both trackers are the fake in memory, and the owning board is a function; nothing is spawned and no network is reached
 /**
  * HEY-420: the findings of one pass that are bound for another board are grouped by defect before they are sent, and the owning board keeps the ones of later passes as comments on the ticket it already filed.
  */

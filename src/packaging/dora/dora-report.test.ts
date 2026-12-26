@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through `githubReaders`; every test here injects its readers, so nothing imported reaches the real ones
 /**
  * Every number here is written out as a literal, because a test built from the module's own constants moves with them.
  * A refused read is `unknown`, never `no release yet`, and an empty answer is never a refusal.

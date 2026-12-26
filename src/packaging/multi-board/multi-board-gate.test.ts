@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `work-gate.ts` and `wake.ts`, whose default readers spawn `gh`; the rows of a tracker are read from the fake code host's world (one world per tracker repository), the gate's executor is handed a `run` that records its argument lists and answers the open pull request list, and every per-tick read is a stub, so nothing is spawned (#2618)
 /**
  * #2618 (child 3c of #69): THE GATE AND WAKE ENUMERATE EVERY REPOSITORY THE PROJECT DECLARES, AND A SEAT NAME CANNOT COLLIDE ACROSS TWO.
  *

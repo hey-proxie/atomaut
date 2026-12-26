@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host's rows hold the world in memory; nothing here reaches `gh` or the network (a11ign/a11ign#4793)
 /**
  * The claim honours the chairman's yield: a chairman row that overlaps only plain rows or pull requests is claimed, and a note names the holder it walked past.
  * ATOMAUT_HOST is set before the tool is imported, so the tool's imports stay dynamic and after that assignment.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board is a fake, in memory or on 127.0.0.1, and the pane is a recorded one in `src/ticket-mode/fixtures/pane/`; no herdr, instance or network is reached
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `herdr` call here is an injected seam, and the rows a release strips and comments on are the fake code host's (A11-160, step 9); nothing imported reaches the real one
 /**
  * An open row's instance may yet start, so the holder's facts alone would keep a paneless worker's order for ever.
  */

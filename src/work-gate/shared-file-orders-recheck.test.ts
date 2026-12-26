@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `sharedFileOrders` over in-memory pull requests with `recheck` on and off; nothing reaches `gh`, `git` or herdr
 /**
  * #1165: A HOLD IS RE-CHECKED AGAINST THE CURRENT FILES, AND THE APPROVED GREEN PULL REQUEST GOES FIRST. Behind `RECHECK_FLAG`, shipped OFF.
  *

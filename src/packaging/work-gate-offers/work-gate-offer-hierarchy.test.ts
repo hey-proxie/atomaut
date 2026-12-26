@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `decide` is pure, and the one reader of the tracker's history (`readChairmanPriority`) reads the fake code host's world (A11-160, step 6) in place of `gh`
 /**
  * #4524: ONE OFFER HIERARCHY FOR THE GATE -- `priority:chairman`, then `priority`, then the milestone ranking, then age; the product-share floor binds only plain rows.
  *

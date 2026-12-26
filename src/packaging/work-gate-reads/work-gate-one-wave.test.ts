@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is never reached: the code host is the in-memory one, every read is handed a fake `run` that notes the call it is asked, and the batch is a fake that notes what it was handed.
 /**
  * Nothing here is GitHub's wire format: the code host is the in-memory one, which ignores the run it is handed, so a read that goes through run is made to say so with a stand-in call.
  * The two readers' calls go out as one wave because neither needs the other's answer, so the wave costs the slower of the two instead of their sum.

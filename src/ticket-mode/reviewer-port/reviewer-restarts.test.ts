@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure, and one memory file in a temporary directory
 /**
  * A11-519: the reviewer restarts the board counts per head over the last hour. A restart is a fresh reviewer for a head (A11-459) or its retry (A11-485), never a first review or a re-review.
  */

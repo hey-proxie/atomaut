@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a stand-in process, and one `node` child that runs a fixture file written to a temporary directory
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { runCommand } from "./command-exit.ts";

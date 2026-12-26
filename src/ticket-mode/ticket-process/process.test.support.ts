@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a machine held in memory; no unit of this host is read, started or stopped
 /** What the tests of the ticket processes share (HEY-261): a machine in memory, and records written as the command writes them */
 import type { ProcessMachine } from "./machine.types.ts";
 import { processDirectory, ticketFilesDirectory, writeSpec, writeState } from "./record.ts";

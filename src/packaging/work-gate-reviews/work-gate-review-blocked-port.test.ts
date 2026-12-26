@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the ticket port is a fake and the pull requests are in memory; nothing here spawns `gh`
 import { test } from "node:test";
 import { REVIEW_BLOCKED_SWITCH_ENV, staleRefusalOf, withStaleRefusals } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import type { StaleRefusalPort } from "../../work-gate/tick/tick-decisions-and-flags/stale-refusal-record.types.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the check is pure over strings
 /** HEY-375: every miss of a pull request's paperwork, one kind each, and the cases the ticket cites, cut from the bodies as they were at their review. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

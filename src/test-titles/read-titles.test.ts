@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure reading of source text written here
 /** HEY-356: what the check reads as a test title, in the ways this repository writes one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

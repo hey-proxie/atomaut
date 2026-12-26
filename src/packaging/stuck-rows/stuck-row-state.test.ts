@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the rows `escalateStuck` writes are the fake code host's (A11-160, step 7); the repository and the board are injected as `repoOf` and `boardOf`, so nothing imported reaches the real declaration or `gh`
 import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

@@ -1,4 +1,3 @@
-/** no-token: none -- the service manager is a recording stand-in, the port's holder is a fake, and no unit file is written to disk */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

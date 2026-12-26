@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the code host is the fake in memory; nothing is spawned and no network is reached
- *
  * A11-555: the board reruns an open pull request's failed required checks, never beside a run still going at its head, and asks a dependency bot to rebase its own pull request, and no other.
  */
 import assert from "node:assert/strict";

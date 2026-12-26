@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
 /**
  * HEY-108 (A11-310, A11-586, A11-587): a run that ended `needs-human` for lost push access holds no pull request, and a person pushed its branch and opened the pull request with the run's own body ("Closes KEY"). The tracker
  * refresh finds that pull request by the key its body names (`ticketPullsOf`), adopts it as the run's own, and the run's merged pull request then completes the ticket. A mention of the key is no pull request of the ticket, a pull request

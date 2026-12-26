@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Nothing here reaches the network or a real `gh`, and nothing starts a process: a whole tick as a process is `work-tick-cost.e2e.test.ts`.
  * Only erasable TypeScript may be used (no enum, namespace or parameter property), because node strips the types itself.

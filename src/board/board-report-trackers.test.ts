@@ -1,8 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: REPO
-/**
- * Nothing here calls or spawns `gh`. The closure of board-report.ts reads REPO from board-data.ts, which is why the no-token line names it.
- */
 /**
  * #4080 (row 2 of #4056): THE EDITION READS EVERY DECLARED TRACKER, not the first one's board. A row filed in a second tracker was in no edition,
  * because `facts()` asked `issues()` of the one `REPO` and `render` printed one queue.

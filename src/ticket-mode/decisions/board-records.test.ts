@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions; nothing is spawned and no network is reached
 /** module: HEY-406 -- the record of the Decisions entries the board wrote for the record alone, and a ticket's description without them */
 import { retryWriter } from "../outside-calls/failed-retry.ts";
 import { shownEntry } from "../queue-view/queue-view.ts";

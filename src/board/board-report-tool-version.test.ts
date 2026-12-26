@@ -1,8 +1,5 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: REPO
 /**
  * Nothing here reads GitHub, runs git or reads the clock: `render` takes an injected fact set, instant and version reader, and `readToolVersionLine` an injected git.
- * `board-report.ts`'s closure reads REPO from `board-data.ts`, which is why the no-token line names it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

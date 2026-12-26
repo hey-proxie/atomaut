@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every case hands the reads a stand-in `gh`; nothing here reaches the real one
 /**
  * The host file is set first and the tool imported after it; org-health.test.ts explains the recorded project this runs against.
  * ONE CASE RUNS THE GATE AS A PROCESS (`outcome-clock-feed.e2e.test.ts`), so the wiring from its claimed-rows read to its order is run on the real thing. These call the same three steps in this process.

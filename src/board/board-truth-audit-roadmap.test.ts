@@ -1,6 +1,4 @@
 /** Fixtures only: nothing here reaches GitHub. Every `agrees` case differs from its `disagrees` twin by one fact (the value, the project, or the level of the epic), and the positive control shows that an empty answer is a reading and not an unwired question. */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `board-truth-audit.ts` reaches `gh` only through the code host's rows; every call this file makes is the fake code host, and the live read was run by hand and is pasted on the pull request (a11ign/agent-org#517) a11ign/agent-org#517: the board-truth audit flags an open row under a roadmap epic whose own `Roadmap` value is absent or another one. Fixtures only: nothing here reaches GitHub.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { QUESTIONS, boardTruthAudit, boardTruthTable, readBoardFacts } from "./board-truth-audit.ts";

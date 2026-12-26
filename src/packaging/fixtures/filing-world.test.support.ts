@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a fixture for tests that file a whole row on the fake code host; it spawns nothing and reaches nothing
 import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
 
 /** The trackers a filing may land in: the tracker a filing lands in is the one its Region names, and the project the tests run against declares these two. */

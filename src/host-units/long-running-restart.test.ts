@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- the units are rendered into text and `systemctl` is a seam; nothing here asks which gh account acts
 /**
  * HEY-110 (A11-588): A LONG-RUNNING SERVICE THAT STILL RUNS OTHER CODE THAN THE INSTALLED TOOL IS RESTARTED ONTO IT.
  *

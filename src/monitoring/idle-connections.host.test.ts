@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- it runs only docker compose on a throwaway project of its own, and the Vector binary the caller names
 /**
  * Vector keeps an idle connection for 90 s, so whatever it writes to must keep one longer: a receiver that closes it just as Vector writes on it again makes the send fail once and be retried (HEY-364). The two
  * stores of the installed compose file and the two receivers of `receive.yaml` are each left idle for 95 s, all at once. Meanwhile Vector writes every 2 s to stand-ins: those that close at about 2 s give the retry

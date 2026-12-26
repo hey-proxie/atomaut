@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in a disposable repository `withGitSandbox` builds; nothing reaches the network or `gh`.
 /**
  * What of `update-tool.ts` only real programs can show.
  * FIRST: the import of `host-units-project.ts` below makes the tool a project, which `update-tool.ts` resolves at import.

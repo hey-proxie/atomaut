@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes JSON in a temporary folder; nothing reaches `gh`, `herdr` or the network
 /**
  * A file added to `test-spawns.baseline.json` is refused against its base, over a repository in memory. The checks of the ban itself, and of the real list against its real base, start ESLint or git and are in
  * `test-spawns-ratchet.e2e.test.ts`.

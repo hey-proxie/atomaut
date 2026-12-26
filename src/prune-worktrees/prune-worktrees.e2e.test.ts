@@ -1,8 +1,6 @@
 /**
  * The prune against real git: a merged clean tree is removed, a dirty one stays, and the primary is told from a linked tree. The decisions themselves are unit tests.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `pruneWorktrees` here is handed its own `claim`, so no `gh` is spawned.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- spawns `doctor` as its own process on a temporary host file, with a `gh` of its own that refuses every call, and reads nothing else
 /**
  * END TO END: `doctor` and `doctor --fix --dry-run` as processes of their own on a ticket-only host (A11-144), which is what shows they load no project declaration there. What the planner decides is in
  * `migrate-host.test.ts`; `--fix` for real is in `migrate-host-ticket-only.e2e.test.ts` and `migrate-host-shapes.e2e.test.ts`, one host shape in each so that each file stays within its programs.

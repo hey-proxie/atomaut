@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every reader here is pure; the facts are written out and no call is made.
 /**
  * `src/holds/wait-condition.ts`, `src/queue/unpark-satisfied.ts` and signal 9 of `src/org-health.ts`, #4230: A PARKED ROW IS A WAIT THE STALL SIGNALS READ.
  *

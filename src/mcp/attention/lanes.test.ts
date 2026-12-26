@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over items; nothing is run and no network is reached
 /**
  * HEY-160: `needs_attention` places each item in one of four lanes, and only the first is a person's
  */

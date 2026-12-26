@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the remembered list and the tick's scopes are pure over one file in the run's private TMPDIR, and `view` is injected; `gh` is never reached
 /**
  * #993: A REMEMBERED OPEN-PR LIST CAN BE PATCHED FROM ONE `pr view` AND SAYS WHEN IT CANNOT.
  *

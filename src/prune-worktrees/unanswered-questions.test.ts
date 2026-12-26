@@ -2,8 +2,6 @@
  * The faults no test caught when the prune's git questions went behind a port: a question that could not be asked read as an answer, and two facts read too widely.
  * The prune asks some questions of a tree twice, so two cases fail only the second asking: a tree can stop being readable between them.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every prune here is handed its own `claim` and `rowsClosed`, so no `gh` is spawned.
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { after, test } from "node:test";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: defaultRun
 /**
  * #513: split out of `row-claim.test.ts`, because these tests made real GitHub API calls and the other 52 made
  * none. #1406: they no longer do. worker-capture's census on #1275 (5655682618) found this file making 2 live

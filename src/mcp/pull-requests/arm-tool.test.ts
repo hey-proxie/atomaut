@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the board is a fake, in memory or on 127.0.0.1, and the code host and tracker are the fakes in memory; no real instance, GitHub, tracker or network is reached
- *
  * A11-506: arm asks the board's route to ask the arm bot, then reads the pull request a bounded number of times to say whether it reached the merge queue
  */
 import assert from "node:assert/strict";

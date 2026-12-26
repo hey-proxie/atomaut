@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * a11ign#5528, agent-org#1538 (A11-160, step 9): THE CHAIRMAN'S BRIEF ON A REVIEW-GATED PULL REQUEST is two writes, and the gate's decision to file it (core's, tested on the fake code host in
  * `src/work-gate/pr-orders.test.ts`) does not see their argument lists: the label first, then the brief as a comment, each aimed at the pull request's repository.

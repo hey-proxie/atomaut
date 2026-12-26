@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure: the reading is a function of values handed in, `readTeamAccess` reads the teams the fake code host holds (A11-160, step 8) and a fake `read` of the declaration, and `orgHealthNow` is given a `teamAccess` seam; nothing here reaches `gh`
 /**
  * `src/org-health.ts`, a11ign/a11ign#3634: THE `bots` TEAM'S LEVEL ON EVERY REPOSITORY IT REACHES IS READ AGAINST THE PROJECT'S DECLARATION, and a read that cannot run is UNKNOWN, never clear.
  *

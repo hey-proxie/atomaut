@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the ticket port is a fake and the journal is a string handed in; nothing here spawns `gh` or `journalctl`
 /**
  * agent-org#492 (Phase 1 of a11ign/a11ign#4505): `repeating-log-line` DOES NOT WAKE `orchestrator` FOR A LINE AN OPEN ROW ALREADY CITES.
  *
@@ -7,7 +5,7 @@
  * calls, with `settleCitedRepeatingLines` as its `settle`, so "no order" is what the detector returns and not what a helper says it would.
  *
  * THE THRESHOLD IS WRITTEN OUT AS 30, 31, 60 HERE, NEVER AS `REPEAT_TICKS`, for the reason `packaging/repeating-lines.test.ts` gives: a test built from the
- * constant moves with it. The spawn's name is assembled from parts, so that this file does not itself hold the `// no-token:` shape it declares absent.
+ * constant moves with it.
  * The detector fails open when the lookup itself throws, so a defect here is a wake and never a silence.
  * Lines that began on the same tick form one group, and a cited headline settles the whole group.
  */

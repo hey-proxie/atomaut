@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over strings written here
 /** module: HEY-435 -- a job with no failed test is named by the error it ended on, never by a test that passed */
 import assert from "node:assert/strict";
 import { test } from "node:test";

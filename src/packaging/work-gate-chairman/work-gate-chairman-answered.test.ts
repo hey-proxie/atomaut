@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host's rows answer every read from a world held in memory, and the clock is a fixture; nothing reaches `gh`, `git` or the network
 /**
  * a11ign/a11ign#3390: A `needs:chairman` ROW THE CHAIRMAN HAS ANSWERED SINCE IT WAS LABELLED ORDERS `ceo` TO TAKE THE LABEL OFF OR RE-ASK.
  *

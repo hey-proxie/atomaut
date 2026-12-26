@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reads and writes are handed a stub `gh` that answers what GitHub answered for a11ign/announcement-emulator#18 (A11-232) on 2026-10-25; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../../src/plugins/policy.ts";

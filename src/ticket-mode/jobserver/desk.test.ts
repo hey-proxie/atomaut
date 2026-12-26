@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the desk is in memory
 /** HEY-143: leases are given when they fit, waited for when they do not, and taken back when their holder is done or gone */
 import assert from "node:assert/strict";
 import { test } from "node:test";

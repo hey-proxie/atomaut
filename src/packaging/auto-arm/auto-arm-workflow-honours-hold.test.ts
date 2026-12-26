@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh a11ign/a11ign#3867: this file runs the workflow's arming step with `gh` replaced by a stub first on PATH, so it never reaches GitHub and holds no token. Without this the acceptance job refuses the row's own command for the `gh` it spawns.
 /**
  * #3867: THE ARMING STEP MUST NOT ARM A PULL REQUEST THAT CARRIES A `hold:` LABEL.
  *

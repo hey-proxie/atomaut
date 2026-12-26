@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- real git, in repositories this file builds in its own temporary directories; nothing reaches a network remote
 /**
  * The merge of a blocker's branch with real git and the real `git` seam: what it pushes, what a conflict leaves, and what a refused push leaves.
  * `stack-rebase.test.ts` holds every case over the in-memory git.

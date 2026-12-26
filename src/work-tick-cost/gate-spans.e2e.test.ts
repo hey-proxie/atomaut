@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * `endGateSpan` measures from the gate process's own start and counts the programs that process starts, so these two ticks run as processes.
  * What the tick does with the spans is decided in `gate-spans.test.ts`, which starts nothing.

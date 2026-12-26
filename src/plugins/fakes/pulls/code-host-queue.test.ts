@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 9): THE FAKE CODE HOST'S OPERATIONS FOR THE QUEUE SECTION. Core's tests of the trunk sweep, the stalled-queue report, the org watch, the red-trunk reading and the queue table run on this fake, so these cases hold
  * what they rely on: the open pull requests are the world's, each read as the table reads it; a queue seat is the merge queue's entry for the pull request; a commit's check runs are seeded or those of the pull request whose

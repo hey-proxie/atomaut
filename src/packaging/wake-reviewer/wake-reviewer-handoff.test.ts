@@ -1,7 +1,5 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is a stub or an injected seam, and `git` is a fake: nothing imported reaches a real one
 /**
- * No real git, no real pane, per the no-token contract.
+ * No real git, no real pane.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

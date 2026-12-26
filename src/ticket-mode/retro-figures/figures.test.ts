@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the figures are worked out from facts handed over; nothing is run
 /** HEY-440: the figures of `retro`, from recorded runs, waits, send-backs and pull requests, beside the period before. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

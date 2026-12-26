@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- reads the suite's own config; the slot it takes on import is skipped inside the run's
 /** HEY-147: a test that waits on what nothing settles fails after the limit, instead of holding its run and its suite slot for as long as it lives. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

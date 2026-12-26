@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs shells in temporary directories; nothing reaches `gh`, `herdr` or the network
 /** HEY-430: the script a worker's settings add to `CLAUDE_ENV_FILE`, run as Claude Code runs it, before a command in the command's shell, whose standard input the test holds open. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

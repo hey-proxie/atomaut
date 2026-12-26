@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host is made up in memory and the clock is the test's
 /** HEY-440: `GET /api/retro` and `GET /api/retro/news`: the reading of the code host, its cache and its deadline, and what `check_in` is told. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

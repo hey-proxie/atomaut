@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the sweep over a queue in memory and a ledger file in a temporary directory
 /** HEY-26: the board folds the settled runs it holds into the daily ledger, and keeps them after their tickets are cut from the queue. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

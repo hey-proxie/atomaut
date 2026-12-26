@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- each program runs as a child process of its own on a temporary host file and a temporary HOME; nothing here reaches `gh`, `herdr`, `systemctl` or a tracker
 /**
  * HEY-101: A TICKET-ONLY HOST IS VALID FOR EVERY COMMAND, NOT ONLY FOR A TICKET RUN.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: DeclarationReading -- every input that reaches acceptanceGateOf is injected (prOf and gateOf are seams) and the tick test hands every reader a stub, so no declaration is read and no gh call runs
 /**
  * The host's own decisions file may carry `outside.acceptance`, so the tick test hands the outside switches in empty and pins only the env switches.
  */

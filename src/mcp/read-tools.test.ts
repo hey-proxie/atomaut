@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board is a fake in memory; nothing is run and no network is reached
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import { hostShapedQueue } from "../ticket-mode/queue-view/queue-view-fixture.ts";

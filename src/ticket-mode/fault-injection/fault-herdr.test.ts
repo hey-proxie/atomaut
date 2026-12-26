@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr is the pool tests' in-memory fake, wrapped; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { faultyHerdr, INTERRUPTED_SCREEN, SERVER_GONE } from "./fault-herdr.ts";

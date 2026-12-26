@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: GH_READS -- #5050. Importing anything from `work-gate.ts` reaches `defaultRun` (`execFileSync("gh", ...)`), and this file never lets it run: every reader answers from the fake code host's rows (or, in the two fold cases, from an injected `run`), and the source guard reads files and spawns nothing.
 /**
  * A read the limit refused is not asked again by any other list read of the tick.
  */

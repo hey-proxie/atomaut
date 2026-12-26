@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the sweep runs as a subprocess with a fake `gh` first on PATH; nothing reaches the real `gh` or the network
 /** The one real start of the sweep (`close-rows-sweep-retry-process.test.ts` runs its entry in process): the program, its exit code, and the refusal it reads off a real `gh`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

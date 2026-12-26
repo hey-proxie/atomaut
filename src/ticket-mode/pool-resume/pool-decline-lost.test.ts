@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git, the tracker and the clock are injected fakes; nothing is spawned
 /** HEY-426: a decline's explanation that is refused and sent again is info; one that is never delivered is one error. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

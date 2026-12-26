@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the walk is pure; nothing reaches Linear or GitHub
 /** HEY-263: which tickets the walk finds nobody working on: a chain, a loop, and every way a blocker is alive. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

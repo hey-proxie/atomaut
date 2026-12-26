@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh`, `herdr` and `git` here is answered in this process or an injected seam; nothing imported reaches the real one
 /**
  * Pins the teardown of a restored reviewer workspace: one whose label is an instance's and that is not in the registry is ended when its pull request's own repository closes or merges it, and left when open or unreadable.
  * Every clock and listing is injected; the ones the tick would start are answered in this process.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the paperwork read is an injected fake; nothing is spawned
 /** HEY-375: a `ready-pr` stop with paperwork missing is refused with all of it. */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

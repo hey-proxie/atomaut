@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * The instants in these tests are UTC and the asserted times are London wall-clock times: September is BST (UTC+1) and December is GMT.
  * The late-edition path passes "HH:MM" as the now argument and reads only `.stated`, so that spelling must keep working.

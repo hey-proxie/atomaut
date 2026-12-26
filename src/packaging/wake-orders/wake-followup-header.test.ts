@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh
 /**
  * #2538: THE FIRST-CONTACT PREAMBLE GOES ON A SESSION'S FIRST ORDER ONLY (chairman, relayed by `ceo`, 2026-09-25).
  * `worker-2443`'s second order arrived wrapped in the WHOLE preamble again -- "Before you start", "Work autonomously",

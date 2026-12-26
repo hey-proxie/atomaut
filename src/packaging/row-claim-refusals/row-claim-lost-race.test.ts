@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every read and write is the in-memory code host's, and the claim's `run` refuses to be called.
 /**
  * A LOST RACE IS SEEN: another session's label lands between the claim's own write and its re-read, since GitHub has no compare-and-swap for labels.
  * The claim takes back only what it added, and writes no claim record.

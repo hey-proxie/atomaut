@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- throwaway git repositories in temporary directories, and the CLI run as a child process; nothing reaches `gh`
 /** HEY-356: the command as CI runs it, over real git, and THE CONTRACT of the stand-in git: one list of cases, run against `titlesGitOf` and against `memoryTitlesGit`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

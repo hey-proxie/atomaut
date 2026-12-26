@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every command runs against a scratch copy of a host file, in a scratch folder
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { errorOf, HOST, NOTE, outOf, RUN, scratch, settingsOf, statusOf } from "./cli-fixture.ts";

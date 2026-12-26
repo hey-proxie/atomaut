@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the budget is pure
 /** HEY-143: a calm host gives all that is free, a busy one a fair share, one under pressure nothing, and an unreadable one a local estimate */
 import assert from "node:assert/strict";
 import { test } from "node:test";

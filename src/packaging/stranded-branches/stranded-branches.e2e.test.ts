@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `git` over a fixture repository and its bare remote; the pull requests are the fake code host's
 /** THE CONTRACT that holds the recording of git to real git, and the command over a real repository, once. */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";

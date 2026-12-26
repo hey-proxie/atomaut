@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs the slow-core command on a small checkout of its own; no network, no `gh`
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the slow-core check reads this declaration only from a line comment
 // slow-core: no-late-end -- its subject is a test run ended at a deadline or by an interrupt, and a run ended late starts more programs
 /** HEY-441: the command on a small checkout whose test files depend on speed, or do not. */

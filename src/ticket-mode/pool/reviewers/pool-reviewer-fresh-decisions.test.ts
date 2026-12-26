@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
 /**
  * module: a reviewer is briefed with the ticket's Decisions as the tracker holds them now (HEY-207): several sections, added while the run was running, by `add_decision` or by hand in the tracker.
  * Built on `pool-fixture.ts` with a fake tracker as the pool's source and `decisionRoute` writing to it, as the board serves `add_decision`. The run's copy of its ticket is what the reviewer's brief reads.

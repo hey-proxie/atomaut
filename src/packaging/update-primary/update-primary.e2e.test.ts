@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- throwaway git repositories in temporary directories and the command's read-only `--drift`; nothing reaches GitHub
 /**
  * #2781, where the primary stands against `origin/main`, read from real repositories: an origin and its clone are built with git once, and each case gets a copy of them.
  * `primary:update`'s moves over a stubbed git, and the unit that reports a stale primary, are `update-primary.test.ts`.

@@ -2,8 +2,6 @@
  * The tool is imported after `ATOMAUT_HOST` points at this fixture's host file, so it runs against the recorded project.
  * The gate keeps the release list it reads for the machinery canary, so the canary costs no second call.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the reading is a function of values handed in, and `readReleaseRuns` reads the fake code host's release runs, jobs and changesets (A11-160, step 8); nothing here calls `gh`, ssh or the fleet.
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

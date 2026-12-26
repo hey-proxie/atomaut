@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- real git over this checkout's own object database, and a recording `gh` first on `PATH`; nothing reaches GitHub
 /**
  * The cases of the row walk that need the real thing: this checkout's own `origin/main` and refs, and a `gh` that would be spawned. The decisions of the walk are `region-walk.test.ts`'s.
  */

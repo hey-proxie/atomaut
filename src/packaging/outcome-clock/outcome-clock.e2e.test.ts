@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the gate runs as a process with a scratch HOME, and every program it starts is answered inside it; nothing here reaches the real one
 /** The outcome clock in the gate's own process: what `outcome-clock.test.ts` shows from facts handed in, offered by the real entry. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

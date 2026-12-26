@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
 /** What the tests of a parked needs-human run share (A11-258, HEY-108): a pool over the in-memory tracker and code host, and the run NBF-1 parked on a question. */
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";

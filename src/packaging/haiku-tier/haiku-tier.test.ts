@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the claimer's row read is an injected `readRow`, and every launch is built from a fixture row; nothing here reaches `gh` (agent-org#468)
 /**
  * `readClosedRows` reads the window as a connection of the rows UPDATED since it opened, not the newest CREATED, which never reaches a row closed early in it.
  */

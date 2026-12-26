@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure reads of parsed host files; nothing here starts a process or reaches `gh`
 /**
  * HEY-101: THE SHAPE OF A TICKET-ONLY HOST FILE IS ONE RULE, read by `project-config.ts` and by the Settings page's readers.
  * A host file with `projects` but no `primary` is a row-mode file that lost its `primary`: it is no ticket-only host, and the Settings page refuses it as the tool does.

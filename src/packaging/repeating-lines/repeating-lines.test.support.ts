@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- builds journal text, and runs the gate with `gh` and `journalctl` stubbed on PATH; nothing here reaches the real one
 /**
  * The journal `repeating-lines.test.ts` and `repeating-lines.e2e.test.ts` read, and the gate run as a process over it.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a board-signals file in a temporary folder, read in memory; nothing is spawned
 /**
  * HEY-171: with `board-signals.json` holding one `unblocked-idle` signal, `needs_attention` lists one item of that kind in the `watching` lane, with its reason and act, after the queue-stalled items and before the missed targets.
  */

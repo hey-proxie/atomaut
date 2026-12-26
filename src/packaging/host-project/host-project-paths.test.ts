@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Nothing here reaches the network or a real program: every read is of repository files or a temp directory this file deletes, and what `host:check` would ask a program is handed in.
  * The board-report dispatcher is a shell script, so its two runs are `host-project-paths.e2e.test.ts`.

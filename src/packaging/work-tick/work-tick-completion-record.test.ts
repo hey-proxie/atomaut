@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * #3040: `incident:gate-crash` CANNOT SEE A TICK THAT CRASHED, because the unit's last-run time moves on a crashed tick.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `composeConflictMetrics` is driven over the fake code host's pull requests (A11-160, step 9); the live `conflictMetrics` is never called here
 /**
  * Whether real merge commits of this repository's history needed reconciliation, read with git.
  */

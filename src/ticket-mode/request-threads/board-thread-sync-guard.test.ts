@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the source is read off disk; no module is imported and nothing is spawned
 /**
  * It does not scan a module outside `src/ticket-mode/` and `plugins/` that the board thread imports (`src/install/`, `src/wake/`, `src/lib/`): the run-time ledger sees those, since every synchronous call of `HOLD_MS` or more is a line of the journal (`blocking-ledger.ts`). `scripts/loop-load.ts` fails on any hold of the board thread under its slow stand-ins.
  */

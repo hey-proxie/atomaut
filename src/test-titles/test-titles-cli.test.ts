@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- throwaway git repositories in temporary directories, and the CLI run as a child process; nothing reaches `gh`
 /** HEY-356: the check over revisions held in memory, and each row of the verdict table. The command over real git is in `test-titles-cli.e2e.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

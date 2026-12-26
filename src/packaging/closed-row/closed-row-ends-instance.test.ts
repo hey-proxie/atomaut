@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every row read and write here is the fake code host's rows (A11-160, steps 6 and 9); `git`, `herdr` and `row-claim` are injected seams, and the one `gh` stub left is the executor's call census, which answers `[]`; nothing imported reaches the real one
 /**
  * Every case calls the gate's own decision for a claimed row (`closedClaimsNow`, and `claimStallsNow` for the open-row control), never a copy of it.
  */

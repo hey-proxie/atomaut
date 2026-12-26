@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the releases are stood in for in memory; nothing reaches the network or starts a program
 /** Faults of the updater that no test without a program caught: each case here stands for one that could stop a server or take a release that is not whole. */
 import { test } from "node:test";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

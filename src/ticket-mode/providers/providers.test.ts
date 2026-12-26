@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure: each host file is parsed here, and nothing is read from disk or the tracker
 import { test } from "node:test";
 import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
 import { PROVIDER_BLOCKS, CONCERN_OF_BLOCK } from "../../plugins/concerns.ts";

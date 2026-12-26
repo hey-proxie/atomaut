@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board's list view, in memory
 /** HEY-172: the not-starting card says which ticket the host cannot take and how many GB it was asked for */
 import assert from "node:assert/strict";
 import { test } from "node:test";

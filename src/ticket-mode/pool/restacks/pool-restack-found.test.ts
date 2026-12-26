@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the sweep over the fake code host: a hand-made stack is seeded in memory, and the branch is brought up to date only through the fake's `updateBranch`
 /** HEY-44: the restack of a stack the board holds no record of, read from where its pull requests merge into. */
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { test } from "node:test";

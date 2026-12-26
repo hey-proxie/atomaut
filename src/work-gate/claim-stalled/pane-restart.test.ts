@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- every case is given what it reads, and no GitHub account is what this file tests
 /**
  * Panes that were interrupted or thrashed, the resume and escalation orders they get, and the deliveries a restart killed.
  */

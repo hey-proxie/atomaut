@@ -15,12 +15,9 @@
  * skipped by name on a shallow clone, and depended on a11ign never rewriting what they named. The guard's
  * behaviour is the tool's; `fixtureHistory` reproduces the two shapes the verdict depends on.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
- * `trunkRedOrders` takes its facts as an argument, so this file calls it with a fixture; `readTrunkRed` does the lookups, and the closure walk reaches `gh` through that module's graph.
+ * `trunkRedOrders` takes its facts as an argument, so this file calls it with a fixture; `readTrunkRed` does the lookups.
  * The spawned script runs `git`, not `gh`.
- * The no-token check verifies this against the entry's own code, so if `trunkRedOrders` starts doing its own lookups, the check refuses the file.
  * `assert.throws` cannot see the exit code, so the C3 test catches the status by hand.
  * A red run whose only failed job is `trunkGate` is this merge's own, since `trunkRecheck` records `pass` for that job: a question about this merge's own two parents cannot be inherited.
  * Reverting one `cwd` changes nothing a type or lint check sees, so only a check on the text can catch it; a spawn on the real checkout would fetch into the shared `.git`, and the flag-refusal spawns are pinned too, because a statement's position is the property nothing else notices moving.

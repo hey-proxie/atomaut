@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: git -- fixture repositories in a temporary folder; no gh or network
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";

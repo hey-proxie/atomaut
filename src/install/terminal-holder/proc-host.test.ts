@@ -1,4 +1,3 @@
-/** no-token: none -- a `/proc` made in a temporary folder; nothing on this machine is read or signalled */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";

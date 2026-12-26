@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git on scratch repositories whose only remote is another of them
 /** HEY-2: `primary:update` on real git. The rest of the settings-apart cases are `project-settings-apart.test.ts`, which starts no program. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

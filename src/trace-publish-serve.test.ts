@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- nothing here reaches `gh`, `tailscale`, `systemctl` or GitHub: the server listens on loopback at an ephemeral port over a temporary directory. a11ign/agent-org#1159: THE TRACE PAGES' SERVER, pinned by running it. The requests go through `node:http` with the path written as sent, because `fetch` would collapse a `%2e%2e` segment before it reached the server, and the traversal cases are the point of the test.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";

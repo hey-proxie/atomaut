@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `git` in a sandbox repository; nothing reaches `gh`, `herdr` or the network
 /** The case of `moved-entries.test.ts` that asks git itself which file was renamed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

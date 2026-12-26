@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes host files and project declarations in temporary directories; the voice servers are a fake `fetch` and `ffmpeg` is a script in a temporary `PATH`, so nothing here reaches a network, `gh` or a microphone
 /**
  * HEY-102: A TICKET-ONLY HOST SETS MESSAGING IN `tickets.messaging` OF ITS HOST FILE, AND DOCTOR CHECKS VOICE THERE.
  *

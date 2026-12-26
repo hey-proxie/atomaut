@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host is the in-memory fake, the clock is injected and the state is a directory of the test's own
 /**
  * HEY-404: which pull requests a run parked on a person keeps out of the merge queue, what ends that, and what the card says of it.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- CI's acceptance job reads the next line only as a `//` comment (#827)
-// no-token: none -- the real `pnpm` installs packages packed as local tarballs into temporary directories; nothing here reaches a registry, `git`, `herdr` or GitHub
 /**
  * HEY-275 over the real `pnpm`, offline, with the clone made read-only once the board's own step is done, as it is for the reviewer's sandbox.
  */

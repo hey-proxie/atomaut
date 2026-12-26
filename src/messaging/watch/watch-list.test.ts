@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: prepareContext -- the provider, the ledger and the readers are injected fixtures and nothing here calls it; `watch.ts` only carries it in through `WATCHED`'s `requestActions` import (#3581)
 // @ts-check
 
 import assert from "node:assert/strict";

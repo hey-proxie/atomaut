@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure reads of files in a temporary directory
 /** HEY-275: what a reviewer that can give no verdict wrote is read only when every part of it is there, and only for the commit under review */
 import { test } from "node:test";
 import assert from "node:assert/strict";

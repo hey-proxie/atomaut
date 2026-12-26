@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure transitions, one file in a temporary directory, and a pool over fakes
 /**
  * The pool writes no outcome record for a run whose agent left no transcript, so the run's tokens are unknown.
  */

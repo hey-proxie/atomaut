@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- runs real `git` against local repositories in temporary directories and the eval's own stand-ins; nothing here reaches GitHub, the tracker or a model
 /** The eval's sandbox as it runs: the clone git makes, and the stand-ins a shell runs. The environment and the git calls are in `sandbox.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

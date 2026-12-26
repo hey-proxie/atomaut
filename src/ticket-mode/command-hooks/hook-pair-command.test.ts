@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the hook decides on text; nothing is run
 import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
 import { toolVerdict } from "../hook.ts";

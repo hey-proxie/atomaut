@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `work-gate.ts`, whose default readers spawn `gh`; the lanes are handed in, the per-tick reads are stubs and the code host is the fake (A11-160, step 6) with a recorder over what it is asked, so nothing is spawned (#4386)
 import { test, after, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";

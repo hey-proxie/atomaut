@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` is a stub that answers from a table and records each call: no network
 /** HEY-171: how a pull request ended, as the code host reads it. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

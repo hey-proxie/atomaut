@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: GRACE_HOURS -- every read in this file is the fake code host's (A11-160, step 9); the live reads are run by hand and pasted on the pull request a11ign/a11ign#3659: did ci-health.yml's Monday comment arrive? Pure cases over the fake code host's workflows and comments, no network, and one read-only look at the project's own script, and one run of its reading pipeline over fixture reads.
 /**
  * The readers #4080 adds are imported by namespace, so a run without them fails each test and not the file's import.
  */

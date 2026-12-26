@@ -1,8 +1,6 @@
 /**
  * The once-an-hour re-ask of a filed row remembers its cause only through the closed rows of its title, read back.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the rows `escalateStuck` reads and writes are the fake code host's (A11-160, step 7), and the repository declaration is injected as `repoOf`; nothing imported reaches `gh`
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { escalateStuck, ESCALATION_LABEL, REASK_AFTER_MS } from "../../wake/merge-queue-wait.ts";

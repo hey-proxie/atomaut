@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` or file outside a temp directory is touched; the reads are the fake code host's world, and the source tree is only read (a11ign/agent-org#1674, A11-160)
 /**
  * The `unread` stamp keeps a refused day from ending a streak: without it, 10-10 and 10-11 would be two days and an incident would file.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- host files in a throwaway folder
 /** HEY-249: the trace jobs find the board's socket where ticket mode's settings put it */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

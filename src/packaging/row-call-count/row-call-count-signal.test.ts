@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- this file imports only `claimedRowSession`/`rowCallCountSignals`/`rowCallCountOrders`/formatter from `work-gate.ts`, three pure functions that never call or spawn `gh`; `claudeTurns` from `token-audit.ts` and `CLAIM_RECORD_MARKER` from `claim-labels.ts` are pure, leaf modules for the same reason. The token charge belongs to the rest of `work-gate.ts`'s exports, which this test never reaches.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudeTurns } from "../../accounts/token-audit.ts";

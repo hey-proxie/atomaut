@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure builders and a board status over hand-made entries
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reasonOf } from "../board-view/run-reason.ts";

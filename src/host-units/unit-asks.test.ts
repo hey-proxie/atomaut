@@ -1,6 +1,4 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- host files are written into a temporary home, and no program is run
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

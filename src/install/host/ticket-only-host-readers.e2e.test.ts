@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- each program runs as a child process on a temporary host file, a temporary HOME and a `gh` stand-in that only writes its arguments to a log; nothing reaches GitHub
 /** HEY-149: the real programs, started on a ticket-only host with a working directory that holds a project of its own, refuse by name and start no `gh`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

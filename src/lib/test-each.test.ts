@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a test of the case registration only; nothing here reaches `gh`, `herdr` or `git`
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { caseTitle, testEachWith } from "./test-each.ts";

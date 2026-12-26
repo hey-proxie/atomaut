@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the runs and what each version knows are handed in; nothing is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heldRuns } from "../queue/queue-pins.ts";

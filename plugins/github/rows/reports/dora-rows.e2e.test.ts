@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the operations are handed a stub `run`, and the budget cases run the plugin's runner over an injected `exec` (one of them over a `gh` script written into a temp directory, so a real child is cut); nothing reaches the real `gh`
 /**
  * The read bounds over a real `gh` script, so the real timeout ends a real child.
  */

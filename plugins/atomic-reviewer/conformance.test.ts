@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the gate, herdr, `gh` and the code host are fakes: nothing is spawned, no checkout is made, and nothing reaches GitHub
 import { test } from "node:test";
 import { runReviewerConformance } from "../../src/plugins/conformance/reviewer.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";

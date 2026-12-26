@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the ticket port is a fake and the state directory is a temporary one; nothing here spawns `gh`
 /**
  * The standing row is written out as 928 here, never as a constant, since a test built from the constant would move with it.
  * The orders the settle leaves alone are told apart by their cause, not by a key that names `overdue`.

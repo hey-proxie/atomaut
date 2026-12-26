@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the command's answer is a pure function of the code host's read
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pullNowOf } from "./pull-now-command.ts";

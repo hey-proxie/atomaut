@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: the gate's PR orders over in-memory pull requests, and `deliver` against a recording herdr; nothing reaches `gh`, `git` or herdr
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { perPullRequestOrders } from "../../work-gate/pr-orders.ts";

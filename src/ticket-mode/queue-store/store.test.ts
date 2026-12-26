@@ -1,4 +1,3 @@
-/** no-token: none -- the store over a save the test records; nothing is spawned */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

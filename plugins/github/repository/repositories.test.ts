@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `exec` is a recorder that answers each `gh` call from a table: no GitHub CLI runs
 import { test } from "node:test";
 import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
 import { CLONE_TIMEOUT_MS, REPOSITORY_LIST_LIMIT, cloneCommand, createRepositories, repositoryOfRemote } from "./repositories.ts";

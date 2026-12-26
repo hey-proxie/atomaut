@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount
 // @ts-check
 /** module: what the board records of a run at work: the files its worktree has changed (HEY-376) and the branch it has pushed (A11-374). The git is a stand-in in both, so no program is started. */
 import { test } from "node:test";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH; nothing reaches the real one
 /**
  * The `wake` entry as a process, once: an idle spare with a recorded row is skipped, and the row's own address is claimed after its leftover entry is gone.
  * It runs as a process because an injected seam is exactly what a deleted call goes around; the other shapes are `wake-one-row.test.ts`'s, in process.

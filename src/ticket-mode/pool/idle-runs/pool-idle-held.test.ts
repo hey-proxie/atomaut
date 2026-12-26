@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker and the clock are injected; the pool is driven over fakes
 /**
  * HEY-297: since when the board has stood with a free slot and queued runs none of which can start
  */

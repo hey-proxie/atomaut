@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
-// no-token: none -- each host is a temporary home of real files, and the service manager is answered in this process; no token, key or GitHub call is made
 /**
  * HEY-280: what an update of a host with old-named units leaves behind. The program's own `main` runs here and starts nothing
  * (`update-cut-short-in-process.test.support.ts`); the runs that have to be a process, the one in its own unit and the killed ones, are in `update-from-own-unit.e2e.test.ts`.

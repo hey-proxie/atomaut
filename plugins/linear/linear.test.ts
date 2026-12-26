@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 import { test } from "node:test";
 import type { ScopeQuery, SentQuery, SourceAt } from "./linear.test.types.ts";
 import { labelledQuery, linearSource, pickQuery, scopedQuery, searchQuery } from "./linear.ts";

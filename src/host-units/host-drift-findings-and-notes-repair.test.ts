@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every finding is built from text handed in, and the only program a repair runs is the test's own `run`; nothing reaches `codex`, `gh`, `git`, `sudo` or the network
 /**
  * A11-500 step 5: A HOST-DRIFT FINDING CARRIES ITS FIX, and `host:check --fix` runs it through the doctor's own runner, unless the fix is a person's.
  *

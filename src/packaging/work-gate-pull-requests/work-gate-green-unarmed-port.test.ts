@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code-host port is a fake and the arming read is a stub; nothing here spawns `gh`
 /**
  * The source of `settleUnarmedPrs` and `armOne` is read as text, because a call cannot show a spawn that was not made.
  * `armingPortOf` is the adapter where `runArmPr` is called, so it is the one place the tracker's CLI is reached.

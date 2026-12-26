@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a pool context over a temporary state folder
 /** HEY-48: the pass records every registered check, keeps the record between passes, and one check's failure stops neither the others nor the pass. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

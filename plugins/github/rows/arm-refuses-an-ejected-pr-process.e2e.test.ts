@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
 /** THE SWEEP AS A PROCESS, once: the real program reaches `gh` through the GitHub plugin, and says, exits and writes as the unit tests beside it have it. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` call is a fake `run`; the host is a recorded fixture project, and nothing here reaches GitHub, a runner or the fleet.
 /**
  * Every open row carries exactly one state label. `row-file` adds the state label last, so a filing has a gap of 12 to 13 seconds with none, which the grace excuses.
  * The `process.env.ATOMAUT_HOST` assignment must come before the dynamic `await import(...)` lines below, because the tool resolves the fixture project at import.

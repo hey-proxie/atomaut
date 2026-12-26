@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a state file in a temporary directory; nothing is spawned
 /** HEY-274: the `board-load` item is listed past each limit, says the figure, keeps when it began, and goes when the figures are back under */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

@@ -1,4 +1,3 @@
-/** no-token: none -- pure */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { browsersPath } from "./playwright-browsers-path.ts";

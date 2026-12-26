@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- throwaway git repositories in temporary directories; nothing reaches `gh`
 /**
  * THE CONTRACT of the planner's and the bench's stand-in git: one list of cases, run against `planGitCli` over a real repository and against `memoryPlanGit`.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reader and the report list are pure over (body, diff, readFile), and every `git` here is answered in this process, so nothing reaches `gh`
 /**
  * The outside switches are handed in empty where a test pins the env switch alone, since the host's decisions file may carry `outside.acceptance`.
  *

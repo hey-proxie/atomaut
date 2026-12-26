@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, the paperwork read and the clock are all injected fakes; nothing is spawned
 /** HEY-375: the board starts no reviewer for a head whose paperwork is incomplete. */
 import { testEach } from "../../lib/test-each.ts";
 import { loadSendBacks, reasonOfReview } from "./send-backs.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every command here is `git`, in a throwaway repository this test creates and deletes.
 /**
  * THE CONTRACT OF `claim-git-memory.test.support.ts`: one list of commands, asked in order of a real clone and of the in-memory one, and answered alike.
  * The repository is built once; the list reads it, then changes it and reads it again.

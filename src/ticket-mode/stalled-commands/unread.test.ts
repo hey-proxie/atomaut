@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the /proc files, their refusals and the clock are made up; nothing is spawned
 /** HEY-367: a process the board may not read is unknown, not absent, so its command is never called stalled; one that has ended is left out */
 import assert from "node:assert/strict";
 import { test } from "node:test";

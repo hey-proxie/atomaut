@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the reads are stand-in promises; nothing here runs gh
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { READS_AT_ONCE, readEach } from "./pool-reads.ts";

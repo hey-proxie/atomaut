@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the wrapper is RUN against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network.
 /**
  * (#1518) (b) THE CONTROL of the pacing bounds in `gh-secondary-burst.e2e.test.ts`: the same 40 calls with the bound lifted overlap. Its own file, since one file may start at most 50 programs.
  */

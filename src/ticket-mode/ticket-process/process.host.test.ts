@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- this machine's systemd, over units and scopes this test makes and stops itself, for a ticket that does not exist
 /**
  * HEY-261, ON THE HOST: a ticket process started from inside a run's scope answers on its port, with the same pid, after that scope is stopped, which is what a session restart does to a run; and the next caller of the ticket lists it, reads
  * its log, restarts it and stops it. A process at its limit leaves nothing behind, a grandchild with a session of its own included, and a command that fails at once is started 4 times.

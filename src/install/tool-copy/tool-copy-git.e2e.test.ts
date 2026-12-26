@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs only in repositories this file builds in a temporary directory; nothing reaches the network, `gh` or the real home
 /**
  * THE CONTRACT of the comparison's stand-in git: one list of cases, run against `copyGitCli` over real repositories and against `memoryCopyGit`.
  */
