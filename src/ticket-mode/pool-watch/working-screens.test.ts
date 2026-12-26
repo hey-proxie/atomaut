@@ -108,7 +108,7 @@ test("HEY-427: with 5 working panes a pass makes at most 3 screen reads, every p
   await made.pass();
   const firstDue = made.clock.at + 45_000;
   const counted: CountedRead[] = [];
-  while (counted.length < 24) counted.push(...(await readsOfOnePass(made)));
+  for (let count = 0; count < 8; count += 1) counted.push(...(await readsOfOnePass(made)));
   for (let from = firstDue; from + 90_000 <= made.clock.at; from += PASS_MS) {
     const panes = new Set(counted.filter(({ at }) => at > from && at <= from + 90_000).map(({ pane }) => pane));
     assert.equal(panes.size, 5, `panes read in the 90 s from ${from}`);
