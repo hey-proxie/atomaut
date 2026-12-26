@@ -158,9 +158,9 @@ test("HEY-446: a restarted board puts back what a lease is allowed, and takes an
 
 test("HEY-446: a command whose history is only of totals is still cut to the jobs that fit, sharing the total over the free cores", () => {
   const made = measured([]);
-  made.world.sample = hostSample({ cores: 7, availableBytes: 10 * GB });
+  made.world.sample = hostSample({ cores: 7, availableBytes: 12 * GB });
   made.world.peaks = { "cmd:suite": [{ memoryBytes: 10 * GB, cores: 1, at: 0 }] };
   const answer = asked(made.desk, { pid: 1 }).answers[0]!;
   assert.ok(answer.ok, JSON.stringify(answer));
-  assert.deepEqual([answer.lease.jobs, gb(answer.lease.memoryBytes)], [1, 3]);
+  assert.deepEqual([answer.lease.jobs, gb(answer.lease.memoryBytes)], [2, 6]);
 });
