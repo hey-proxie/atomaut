@@ -24,6 +24,7 @@ import { type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { type ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
 import { type EndedPull } from "./feedback-flags.ts";
 import { finishedNow } from "./run-state.ts";
+import { recordAsks, type Mend } from "../review-blocks/ask-worker.ts";
 import { keepPassRecord, recordQueueAnswer, recordWithoutRound } from "./feedback-records.ts";
 
 /** What one finished run's reads are answered with: the pool, the run's read of its pull requests, the foreign reds, and the records the pass keeps for runs that move on (HEY-194). */
@@ -66,24 +67,37 @@ export function blocksToAskNow(ctx: PoolContext, key: string, asked: readonly st
 
 /** What one pass of the watch read that a feedback round is queued from. */
 type RoundToQueue = Readonly<{
-  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; requested: readonly ApprovedPull[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly { url: string; read: PullFeedback }[];
+  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; requested: readonly ApprovedPull[]; mends: Mend[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly { url: string; read: PullFeedback }[];
 }>;
 
 /**
- * Queue the round that answers `lines` for the finished run of `entry`, over the pool `ctx`, and record what it answers; false when the run moved on while the findings were read, so that no block is marked as asked with no round queued.
+ * Queue the round that answers `lines` for the finished run of `entry`, over the pool `ctx`, and record what it answers; false when the run moved on, or stopped being watched, while the findings were read, so that nothing is marked as asked with no round queued.
+ * The reviewer's asks (`requested` and `mends`) are marked here alone, right after the round is queued (HEY-417).
  * `blocks` are the stale ones the board asks about itself, `reviewer` the lines its reviewer asks with and `requested` the heads it requested changes on in them (a round of nothing but those and stale blocks is marked for an approval to end, HEY-363); `checks`, `removals` and `readable` are what the pass read.
  */
-export async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, blocks, reviewer, requested, checks, removals, readable }: RoundToQueue): Promise<boolean> {
+export async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, blocks, reviewer, requested, mends, checks, removals, readable }: RoundToQueue): Promise<boolean> {
   const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
-  if (finishedNow(ctx, entry) === undefined) {
+  if (!isStillWatched(ctx, entry)) {
     keepPassRecord(ctx, entry, { checks, removals });
     return false;
   }
   recordAnswered(ctx, entry, { blocks, removals });
   const round = { key: entry.ticket.key, at: ctx.now() };
   update(ctx, (queue) => feedbackRound(queue, round.key, { feedback: lines.join("\n"), now: round.at, heads: checks.heads, options: { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings, stateOnly: isNobodysWord(entry, { reviewer, blocks, readable }) } }));
-  markIfOnlyBlocks(ctx, round, { lines, answered: [...requested, ...blocks] });
+  markAnswered(ctx, round, { lines, blocks, requested, mends });
   return true;
+}
+
+/** Whether the run of `entry` is, as the queue of `ctx` holds it now, one a feedback round is queued for. */
+function isStillWatched(ctx: PoolContext, entry: Entry): boolean {
+  const current = finishedNow(ctx, entry);
+  return current !== undefined && isWatched(current);
+}
+
+/** Marks what the round just queued asks, on the board `ctx`: the reviewer's asks (`requested` and `mends`) as asked, and the `round` as one an approval ends when its `lines` are only for those and the stale `blocks`. */
+function markAnswered(ctx: PoolContext, round: Readonly<{ key: string; at: number }>, { lines, blocks, requested, mends }: Pick<RoundToQueue, "lines" | "blocks" | "requested" | "mends">): void {
+  recordAsks(ctx, { requested, mends });
+  markIfOnlyBlocks(ctx, round, { lines, answered: [...requested, ...blocks] });
 }
 
 /** Keep on the board `ctx` what the round of `entry` answers: the merge queue's `removals`, and the stale `blocks` the board asked about. */

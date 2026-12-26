@@ -6,7 +6,6 @@ import { goingOnWhileClaimsWait, type TakeLook } from "../outside-calls/claim-re
 import { isGreenHeadDue } from "./green-head-due.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "../board-view/pull-review-state.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
@@ -16,7 +15,7 @@ import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { endReviewHolds, reconcileHolds, retryReviewHolds, settleClosedReviewHold, withBoardHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
-import { askToMendAcceptance } from "../review-blocks/ask-worker.ts";
+import { acceptanceAsk, type ReviewerAsks } from "../review-blocks/ask-worker.ts";
 import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
 import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
@@ -29,8 +28,8 @@ export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOn
 export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./reviewer-look.ts";
 
 /**
- * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): the first `not-convinced` verdict on each head asks
- * the worker to answer it (`reviewerResumed`). Returns the reviewer's word: the lines a round's brief says it answers, none for `convinced` or a head with no verdict yet, and the heads those lines ask a fix for.
+ * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): a `not-convinced` verdict on a head asks the worker to
+ * answer it until a round for it is queued (`reviewerResumed`, marked by `recordAsks`). Returns the reviewer's word: the lines a round's brief says it answers, none for `convinced` or a head with no verdict yet, and the heads those lines ask about.
  * A reviewer that ended without its verdict on the pull request is looked at first (`unpostedVerdict`), so a reviewer started in this watch is not judged
  * before it has begun. The run records what is still not posted (`verdictNotPosted`), and that is cleared once every pull request has its verdict.
  * @param ctx the pool
@@ -84,30 +83,29 @@ export async function hintedReviewerWord(ctx: PoolContext, urls: readonly string
   return word;
 }
 
-/** What a round answers of the reviewer's word: its `lines`, and the heads with requested changes that one of them each asks to have fixed (`requested`). */
-export type ReviewerWord = { lines: string[]; requested: ApprovedPull[] };
+/** What a round answers of the reviewer's word: its `lines`, and the heads they ask about. */
+export type ReviewerWord = { lines: string[] } & ReviewerAsks;
 
-const noWord = (): ReviewerWord => ({ lines: [], requested: [] });
+const noWord = (): ReviewerWord => ({ lines: [], requested: [], mends: [] });
 
 /** Adds the word `more` to `word`. */
 function addWord(word: ReviewerWord, more: ReviewerWord): void {
   word.lines.push(...more.lines);
   word.requested.push(...more.requested);
+  word.mends.push(...more.mends);
 }
 
 /**
- * What a round answers of the reviewer's word on the head of `state`: a change it asks of the description, and requested changes, each once.
+ * What a round answers of the reviewer's word on the head of `state`: a change it asks of the description, and requested changes, neither once it was asked. Marks nothing.
  * @param ctx the pool
  * @param url the pull request's address
  * @param state what the code host says of it
  */
 function verdictWord(ctx: PoolContext, url: string, state: ReviewState): ReviewerWord {
-  const key = `${url}@${state.head}`;
-  const mend = askToMendAcceptance(ctx, url, state.head);
-  if (reviewVerdict(state.reviews, state.head) !== "not-convinced" || ctx.reviewerResumed.has(key)) return { lines: mend, requested: [] };
-  ctx.reviewerResumed.add(key);
-  rememberReviewers(ctx);
-  return { lines: [...mend, `${reviewerLogin()} requested changes on ${url} at ${state.head}: fix what its review found, then push.`], requested: [{ url, head: state.head }] };
+  const { head } = state;
+  const { lines, mends } = acceptanceAsk(ctx, url, head);
+  if (reviewVerdict(state.reviews, head) !== "not-convinced" || ctx.reviewerResumed.has(`${url}@${head}`)) return { lines, mends, requested: [] };
+  return { lines: [...lines, `${reviewerLogin()} requested changes on ${url} at ${head}: fix what its review found, then push.`], mends, requested: [{ url, head }] };
 }
 
 /** What a run says of one pull request whose verdict is not posted, when the pool tries again, and whether its review is `blocked` (HEY-275). */

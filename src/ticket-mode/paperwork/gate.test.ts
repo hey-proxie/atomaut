@@ -17,11 +17,13 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { reviewerWordOn, reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { recordAsks } from "../review-blocks/ask-worker.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer } from "./command-read.ts";
 import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
 import { paperworkHoldsNow } from "./held-now.ts";
+import { readTold, setDigest } from "./told.ts";
 
 const HEAD = "a".repeat(40);
 const START = 100 * 60_000;
@@ -245,7 +247,9 @@ async function board({ held = true, miss = { kind: "region" as const, what: "src
       return [];
     }
     await reviewNewHeads(live.ctx);
-    return (await reviewerWordOn(live.ctx, entry(), [url])).lines;
+    const word = await reviewerWordOn(live.ctx, entry(), [url]);
+    recordAsks(live.ctx, word);
+    return word.lines;
   };
   const signals = () => { syncReviewBlocks(live.ctx); return loadSignals(fixture.settings.stateDir); };
   return { clock, url, pull, host, reviewer, fixture, live, reload, look, signals, asked, facts, entry };
@@ -272,3 +276,28 @@ function recordedKinds(stateDir: string): string[] {
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
   return lines.map((line) => (JSON.parse(line) as { kind: string }).kind);
 }
+
+test("a block lifted between the read and the marking keeps the time asked on its record, so the head asks for one round (HEY-417)", async () => {
+  const run = await board();
+  await reviewNewHeads(run.live.ctx);
+  const word = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
+  edit(run);
+  await reviewNewHeads(run.live.ctx);
+  const key = `${run.url}@${HEAD}`;
+  assert.equal(run.live.ctx.reviewerReposts.get(key)?.blocked, undefined, "the sweep lifted the block");
+  run.clock.ms += 1;
+  recordAsks(run.live.ctx, word);
+  assert.equal(run.live.ctx.reviewerReposts.get(key)?.asked, run.clock.ms);
+  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets[0], setDigest(word.mends[0].misses!));
+});
+
+test("a record that is gone by the time of the marking is not written back (HEY-417)", async () => {
+  const run = await board();
+  await reviewNewHeads(run.live.ctx);
+  const word = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
+  const key = `${run.url}@${HEAD}`;
+  run.live.ctx.reviewerReposts.delete(key);
+  recordAsks(run.live.ctx, word);
+  assert.equal(run.live.ctx.reviewerReposts.has(key), false);
+  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets.length, 1);
+});
