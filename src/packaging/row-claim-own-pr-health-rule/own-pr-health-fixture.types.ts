@@ -5,7 +5,7 @@ import type { World } from "./own-pr-health-fixture.ts";
 export type DependencyLog = (line: string) => void;
 
 /** The fields a test sets on a pull request the fake world holds, over its plain defaults. */
-export type PullOverrides = { state?: "OPEN" | "MERGED" | "CLOSED"; closes?: number[]; files?: string[]; reviewDecision?: string | null; headRefOid?: string };
+export type PullOverrides = { state?: "OPEN" | "MERGED" | "CLOSED"; closes?: number[]; files?: string[]; reviewDecision?: string; headRefOid?: string };
 
 /** The options of one held row: the fake world it goes in, the session holding it, its number, and the fields that differ. */
 export type HeldRowOptions = { world: World; session: string; number: number; over?: Partial<FakeRow> };

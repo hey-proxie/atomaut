@@ -41,7 +41,7 @@ export const inBuild = { number: 989, declaresPaths: true, subIssues: 0, closing
 export function pullOf(world: World, number: number, over: PullOverrides = {}): void {
   const { state = "OPEN", closes = [], ...rest } = over;
   world.pulls.set(number, { number, body: "", headRefName: `branch-${number}`, labels: [], isDraft: false, armed: false, merged: state === "MERGED", mergedAt: state === "MERGED" ? "2026-09-23T00:00:00Z" : null, createdAt: "2026-09-01T00:00:00Z", comments: [],
-    ...(state === "CLOSED" ? { closedAt: "2026-09-23T00:00:00Z" } : {}), closes: closes.map((row) => ({ number: row, labels: [] })), ...rest });
+    ...(state === "CLOSED" ? { closedAt: "2026-09-23T00:00:00Z" } : {}), closes: closes.map((row) => ({ number: row, labels: [] })), reviewDecision: null, ...rest });
 }
 /** The fake code host in place, and its world. */
 export function fakeWorld() {

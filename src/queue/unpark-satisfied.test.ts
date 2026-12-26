@@ -233,7 +233,7 @@ test("pin: the labels that block a ready row are the audit's own, one by one", (
   assert.equal(ineligibilityOf(["lane:any"]), null, "and a row with none of them passes it");
 });
 
-const pull = (number: number, { merged, closedAt = null }: PullFixtureOptions) => ({ number, body: "", headRefName: `agent/${number}`, labels: [], isDraft: false, armed: false, merged, mergedAt: merged ? "2026-10-01T00:00:00Z" : null, closedAt, createdAt: "2026-09-30T00:00:00Z", comments: [], closes: [{ number: 5, labels: [] }] });
+const pull = (number: number, { merged, closedAt }: PullFixtureOptions) => ({ number, body: "", headRefName: `agent/${number}`, labels: [], isDraft: false, armed: false, merged, mergedAt: merged ? "2026-10-01T00:00:00Z" : null, closedAt: closedAt ?? null,createdAt: "2026-09-30T00:00:00Z", comments: [], closes: [{ number: 5, labels: [] }] });
 
 test("the merged-closer read: only MERGED pull requests count, and a refused read throws rather than reading as none (how the answer is parsed is the plugin's test)", () => {
   const host = createFakeCodeHost();

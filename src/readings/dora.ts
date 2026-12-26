@@ -50,7 +50,7 @@ const isReleasable = (pr: MergedPr, repository: Repository): boolean => {
 const npmPackageOf = (repository: Repository): string | null => (repository.release.kind === "npm" ? repository.release.package : null);
 
 /** @param n @returns {number | null} whole units, `null` staying `null` */
-const whole = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
+const whole = (n: number | null): number | null => (n === null ? null : Math.round(n));
 
 /**
  * Every metric: its id, which way is better, the block of a repository's reading it comes from, and how it prints. A block that is `null` is an
@@ -407,7 +407,7 @@ function repositoryLines(reading: RepositoryReading): string[] {
   if (reading.status === "unknown") return [`- ${reading.repo}: ${UNKNOWN} -- ${reading.reason}. Not 0: nothing was measured.`];
   const age = reading.oldestUnreleasedMinutes === null ? "" : `; oldest unreleased merge is ${duration(reading.oldestUnreleasedMinutes)} old`;
   const lines = [reading.status === "no release yet" ? `- ${reading.repo}: no release yet${age}` : `- ${reading.repo}:`];
-  const ancestry: string | null | undefined = (reading as AncestryField).ancestry;
+  const ancestry = (reading as AncestryField).ancestry;
   if (typeof ancestry === "string" && ancestry.startsWith("github compare")) lines.push(`  Ancestry read from ${ancestry}`);
   return [...lines, ...PRINTED.map((metric) => metricLine(reading, metric))];
 }

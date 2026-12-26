@@ -334,7 +334,7 @@ function answerLabelSession(label: LabelOrName): string {
  * @param row the row's body, and its comments when the caller fetched them
  */
 function declaredNotBefore(row: NotBeforeRow | undefined): string | null {
-  const body = row?.body;
+  const body = row?.body ?? null;
   if (!Array.isArray(row?.comments) || readingsDeclared(body).length === 0) return notBeforeDate(body);
   return nextNotBefore({ body, comments: row.comments });
 }
