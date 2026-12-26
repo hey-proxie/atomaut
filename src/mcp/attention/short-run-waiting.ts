@@ -4,7 +4,7 @@
  */
 import { DUE_AFTER_MS, PAUSED_HOLD } from "../../ticket-mode/short-run-turn/turn.ts";
 import { agoWords, oneLine } from "../cap.ts";
-import type { HealthRead, QueueRead } from "../board-reads.types.ts";
+import type { HealthRead, QueueRead } from "../board/board-reads.types.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import type { ShortRunReads, WaitReading } from "./short-run-waiting.types.ts";
 import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.types.ts";

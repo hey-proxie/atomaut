@@ -4,7 +4,7 @@
  * That update ran in `agent-org-auto-update.service`, renamed herdr, the instance, the ui and the terminal, stopped its own timer and then its own service, and died. The host kept both old watchdog units, its
  * folders under their old names, a host file and a launcher that name them, and a status file from the update before.
  *
- * THE MIGRATION RUNS AS A REAL PROCESS, the program an update runs (`update-units.ts`), and `systemctl` is a stand-in script first on its `PATH`. The script ends the process that called it when it is told to stop
+ * `migrate` RUNS THE MIGRATION AS A REAL PROCESS, the program an update runs (`update-units.ts`), and `systemctl` is a stand-in script first on its `PATH` (`update-cut-short-in-process.test.support.ts` calls the same program's `main` without one). The script ends the process that called it when it is told to stop
  * the unit that process runs in, as systemd does, and can end it after any call, to cut the rename short there.
  */
 import { execFile } from "node:child_process";
@@ -83,8 +83,10 @@ const putIn = (home: string): Put => (path, text, mode = 0o644) => {
 function actionsOn(home: string, put: Put) {
   const old = join(home, ".agent-org");
   const environment = { HOME: home, PATH: `${join(home, "stand-in")}:/usr/bin:/bin`, ATOMAUT_HOME: old, ATOMAUT_HOST: join(old, "host.json"), [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV] };
+  const from = join(old, "tool", "versions", LEFT_AT);
   return {
-    migrate: (over: NodeJS.ProcessEnv = {}) => migrateAsUpdateDoes(join(old, "tool", "versions", LEFT_AT), { ...environment, ...over }),
+    from, environment,
+    migrate: (over: NodeJS.ProcessEnv = {}) => migrateAsUpdateDoes(from, { ...environment, ...over }),
     cutAfter: (calls: number | null) => put("stand-in/cut-after", String(calls === null ? Number.MAX_SAFE_INTEGER : calls)),
     queueWith: (entry: Record<string, unknown>) => put(QUEUE, JSON.stringify({ entries: [{ ticket: { key: "HEY-1" }, repos: [], queuedAt: 0, ...entry }] })),
   };

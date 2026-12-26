@@ -214,9 +214,12 @@ test("HEY-304: a command that only mentions a call still passes when the reader 
   assert.equal(toolVerdict("Bash", { command: "node -e 'console.log(1)'" }, {}).code, 0);
 });
 
+/** The commands of a pipeline long enough that a reader whose time grows with the square of its length takes over 10 s on any machine, and one that reads each command once takes a fraction of a second. */
+const LONG_PIPELINE = 20_000;
+
 test("HEY-304: a long pipeline and a long run of git options are judged in bounded time", () => {
   const started = Date.now();
-  toolVerdict("Bash", { command: `${"x | ".repeat(6000)}x` }, {});
+  toolVerdict("Bash", { command: `${"x | ".repeat(LONG_PIPELINE)}x` }, {});
   isHeldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
   assert.ok(Date.now() - started < 10_000);
 });
@@ -249,7 +252,7 @@ test("HEY-332: a gh pr ready with no argument is refused when it may be given on
 
 test("HEY-332: a long pipeline that mentions a board file is judged in bounded time", () => {
   const started = Date.now();
-  assert.equal(toolVerdict("Bash", { command: `${"x | ".repeat(6000)}grep ready-run f` }, {}).code, 0);
+  assert.equal(toolVerdict("Bash", { command: `${"x | ".repeat(LONG_PIPELINE)}grep ready-run f` }, {}).code, 0);
   assert.ok(Date.now() - started < 10_000);
 });
 

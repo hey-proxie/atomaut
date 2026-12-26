@@ -6,10 +6,10 @@ import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { countsOf } from "../attention/lanes.ts";
-import { liveRuns } from "../board-reads.ts";
+import { liveRuns } from "../board/board-reads.ts";
 import { attentionItems } from "../needs-attention.ts";
-import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../queued-reason.ts";
-import type { QueueRead } from "../board-reads.types.ts";
+import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../tickets/queued-reason.ts";
+import type { QueueRead } from "../board/board-reads.types.ts";
 import type { CheckInReads } from "./check-in-reads.types.ts";
 import type { RunningRow, QueuedRow, AskRow, Attention, CheckIn, TitledTicket } from "./check-in-record.types.ts";
 

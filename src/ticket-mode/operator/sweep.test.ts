@@ -7,9 +7,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { A11_231, healthOf, HOUR, MINUTE, NOW, queueOf } from "../../mcp/board-cases.test.support.ts";
-import { fakeBoard } from "../../mcp/fake-board.test.support.ts";
-import type { Routes } from "../../mcp/fake-board.test.support.types.ts";
+import { A11_231, healthOf, HOUR, MINUTE, NOW, queueOf } from "../../mcp/board/board-cases.test.support.ts";
+import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
+import type { Routes } from "../../mcp/board/fake-board.test.support.types.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { DEFAULT_OPERATOR } from "../settings/settings.ts";
 import { kindsOf } from "../board-log/board-log-kinds.ts";

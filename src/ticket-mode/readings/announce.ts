@@ -7,7 +7,7 @@
  * IT IS TOLD, NEVER ASKED. The text carries no `?` and ends {@link NOTHING_ASKED}; the kind declares its audience in {@link READING_CONFIG}, in this file where a reader meets it.
  *
  * THE MESSAGING MODULES ARE LOADED WHEN A READING IS TO BE TOLD, NOT WHEN THIS FILE IS: the messenger reaches `project-config.ts`, which resolves the project's checkout as it loads and throws on a host that declares no project, and
- * a board that starts no reviewer must not load it (`serve-ticket-only-host.test.ts`). A host with no checkout (an empty text) loads none of them.
+ * a board that starts no reviewer must not load it (`serve-ticket-only-config.e2e.test.ts`). A host with no checkout (an empty text) loads none of them.
  *
  * NOTHING HERE STOPS THE BOARD. Messaging that is not configured or is switched off, a declaration or a secret file that is refused, and a provider that fails are each ONE LOG LINE, and the readings' misses are still judged
  * (`sweep.ts`): needs-attention does not depend on Telegram.

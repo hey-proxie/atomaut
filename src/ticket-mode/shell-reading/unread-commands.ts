@@ -39,8 +39,8 @@ const SUBSTITUTION = /\$\([^)]*\)|`[^`]*`/g;
 export function readCommand(command: string): Reading {
   const record: Recorded = { seen: [], scripts: new Set(), givenUp: [] };
   const calls = followCommands(command, recorderInto(record));
-  const judged: Judged = { scripts: record.scripts, written: new Set(), assignedPhrases: [] };
-  return { calls, sure: record.givenUp.length === 0 && record.seen.every((each) => judge(each, judged)) };
+  const judged: Judged = { scripts: record.scripts, written: new Set(), assignedPhrases: [], earlierPhrases: [] };
+  return { calls, sure: record.givenUp.length === 0 && record.seen.every((each) => judgeInOrder(each, judged)) };
 }
 
 /** A follower that keeps in `record` what the reader tells it. */
@@ -58,6 +58,13 @@ export const canRun = (command: string, reading: Reading, held: Held): boolean =
  * @param word the word that may assign a path
  */
 const pathOfWord = (word: string): string => baseName(word.slice(word.indexOf("=") + 1));
+
+/** {@link judge} the command `seen`, then note in `judged` the phrases it holds, which a command after it may be fed. */
+function judgeInOrder(seen: Seen, judged: Judged): boolean {
+  const isJudgedSafe = judge(seen, judged);
+  judged.earlierPhrases.push(...textsOf(seen.command).filter((text) => isUnreadPhrase(text, judged)));
+  return isJudgedSafe;
+}
 
 /** Judge the command `seen`: false when not all it runs was read, and else true, adding what it leaves behind to `judged`. */
 function judge(seen: Seen, judged: Judged): boolean {
@@ -161,14 +168,15 @@ function subcommandAt(words: readonly string[], at: number): number {
   return next;
 }
 
-/** Whether no phrase that could be a script reaches a program that might run it unread: by `command`, through its pipes from `upstream`, or out of what it substitutes. The `scripts` were read, and `assignedPhrases` are in variables. */
-function doesTakeOnlyText({ command, upstream }: Seen, { scripts, assignedPhrases }: Judged): boolean {
+/** Whether no phrase that could be a script reaches a program that might run it unread: by `command`, through its pipes from `upstream`, or out of what it substitutes. What is piped to it is gathered only when a command before it held such a phrase, since gathering it for each command of a long pipeline takes time that grows with the square of its length. `judged` has what the commands before it left behind. */
+function doesTakeOnlyText({ command, upstream }: Seen, judged: Judged): boolean {
   const { words } = command;
-  const isUnread = (text: string): boolean => PHRASE.test(text) && !scripts.has(text);
+  const isUnread = (text: string): boolean => isUnreadPhrase(text, judged);
   if (isKnown(words)) return !runnableWords(words).some(isUnread);
-  if (assignedPhrases.length > 0 && words.some((word) => EXPANDED.test(word))) return false;
-  const fed = [...upstream(), ...command.substituted.flatMap((script) => script.filter((step) => typeof step !== "string"))];
-  return ![...givenWords(words), ...bodiesOf(command), ...fed.flatMap((before) => [...before.words, ...bodiesOf(before)])].some(isUnread);
+  if (judged.assignedPhrases.length > 0 && words.some((word) => EXPANDED.test(word))) return false;
+  const piped = judged.earlierPhrases.length > 0 ? upstream() : [];
+  const fed = [...piped, ...command.substituted.flatMap((script) => script.filter((step) => typeof step !== "string"))];
+  return ![...givenWords(words), ...bodiesOf(command), ...fed.flatMap(textsOf)].some(isUnread);
 }
 
 /** Those of the `words` of a known program that it may still run: a `git -c` value, `git grep`'s pager, and what is set in front of `git` or `gh`, which run pagers and editors. */
@@ -188,3 +196,9 @@ function givenWords(words: readonly string[]): readonly string[] {
 }
 
 const bodiesOf = ({ hereStrings, heredocs }: ShellCommand): string[] => [...hereStrings, ...heredocs.map(({ body }) => body)];
+
+/** Every text `command` holds: its words, and the bodies it is given as input. */
+const textsOf = (command: ShellCommand): string[] => [...command.words, ...bodiesOf(command)];
+
+/** Whether `text` is a phrase, so that it could be a script, and is not one of the `scripts` that were read. */
+const isUnreadPhrase = (text: string, { scripts }: Judged): boolean => PHRASE.test(text) && !scripts.has(text);

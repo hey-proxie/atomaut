@@ -1,34 +1,20 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: the clock is a function of facts handed in, and the one process test puts a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
+// no-token: gh -- pure: the clock is a function of facts handed in; nothing here reaches the real `gh`
 /**
  * The outcome clock: every open pull request and every claimed row has an age since it opened, and only a merge or a close stops it; no state exempts it.
  * The host file and the project are set before `org-health.ts` is imported, since the tool resolves the fixture project at import.
+ * The gate run as a process is in `outcome-clock.e2e.test.ts`.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, chmodSync, cpSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { answerNoLabJobs, standInRecordedProject } from "./outcome-clock-project.test.support.ts";
 import type { ClaimMoves } from "../../work-gate/claim-stall-tick.ts";
 import type { OrgHealthOrder } from "../index.types.ts";
 import type { ClockReads, ClockShape, HeldRowOptions, HoldersIn, NamedLabel, PrWait, WiredReads } from "./outcome-clock.types.ts";
 
-const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-project-"));
-after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
-const PROJECT = join(PROJECT_SCRATCH, "project");
-cpSync(fileURLToPath(new URL("../fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-const HOST_FILE = join(PROJECT_SCRATCH, "host.json");
-writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binDir: join(PROJECT_SCRATCH, "bin"), primary: "fixture",
-  projects: [{ id: "fixture", checkout: PROJECT }],
-  gh: { workers: join(PROJECT_SCRATCH, "workers"), leads: join(PROJECT_SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.ATOMAUT_HOST = HOST_FILE;
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
-process.chdir(PROJECT);
-
+standInRecordedProject("outcome-clock-project-");
+after(answerNoLabJobs());
 const orgHealth = await import("../../org-health.ts");
 const { OVERDUE_PR_MINUTES, OVERDUE_ROW_MINUTES, SIGNALS } = await import("../../org-health/thresholds.ts");
 const { overdueReading } = await import("../../org-health/overdue-readings.ts");
@@ -38,8 +24,6 @@ const { WAIT_FIELDS } = await import("../../claims/idle-claimant.ts");
 const { overdueFacts, claimedRowFacts, orgHealthNow, needsHolderAgents, OVERDUE_IDLE_CLAIM_MINUTES, IDLE_CLAIM_REASON } = await import("../../work-gate/org-health.ts");
 const { claimRecordComment } = await import("../../row-claim.ts");
 
-const GATE_ENTRY = fileURLToPath(new URL("../../work-gate.ts", import.meta.url));
-const STUB_MODE = 0o755;
 const MINUTE_MS = 60_000;
 const NOW = Date.parse("2026-10-04T16:00:00Z");
 /** The PR bound as a literal, not the exported constant: a test built from the constant would move with it. */
@@ -417,41 +401,3 @@ test("a row and a PR are judged against THEIR OWN bound: a row at 100 minutes is
   assert.deepEqual(clock(row).orders, [], "100 min is under the row bound of 135");
   assert.equal(clock(SHAPES[0].at(ROW_BOUND_MS)).orders.length, 1, "135 min is far over the PR bound");
 });
-
-function assertHeldPrRaisedToCeo(directory: string): void {
-  const ran = runGateOnHeldPr(directory);
-  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as OrgHealthOrder);
-  const offered = orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE);
-  assert.equal(offered.length, 1, ran.stderr);
-  assert.match(offered[0].prompt, /#149 \(PR, held-on-purpose, open 3 h, owner worker-149\)/);
-  const calls = readFileSync(join(directory, "calls.log"), "utf8").split("\n").filter(Boolean);
-  assert.equal(calls.some((c) => c.startsWith("api repos/") && c.includes("/commits/")), false, "the clock needs no head-commit read");
-}
-
-function runGateOnHeldPr(directory: string) {
-  const now = Date.now();
-  const pr = { ...base, number: 149, labels: label("session:worker-149", "hold:ceo"), createdAt: iso(now - 3 * 60 * MINUTE_MS), headRefName: "agent/x-149",
-    comments: [{ createdAt: iso(now - MINUTE_MS), author: BOT }], author: BOT };
-  stubHostCommands(directory, pr);
-  return spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: directory, PATH: `${directory}:${process.env.PATH ?? ""}` } });
-}
-
-function stubHostCommands(directory: string, pr: Record<string, unknown>): void {
-  writeFileSync(join(directory, "pr.json"), JSON.stringify([pr]));
-  writeFileSync(join(directory, "calls.log"), "");
-  writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "$*" >> "${directory}/calls.log"\ncase "$*" in\n  "pr list --state open"*) cat "${directory}/pr.json" ;;\n`
-    + `  "pr list"*|"issue list"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n`);
-  writeFileSync(join(directory, "journalctl"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(directory, "gh"), STUB_MODE);
-  chmodSync(join(directory, "journalctl"), STUB_MODE);
-}
-
-test("THE GATE AS A PROCESS raises #149's shape -- a HELD PR with a fresh comment -- to ceo from a stub `gh`, and makes NO call to read a head commit", () => {
-  const directory = mkdtempSync(join(tmpdir(), "outcome-clock-gate-"));
-  try {
-    assertHeldPrRaisedToCeo(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-

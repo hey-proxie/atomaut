@@ -1,5 +1,5 @@
 // @ts-check
-/** This file imports nothing: `region-paths.ts` imports `project-config.ts`, which refuses at import when the host names no project, and ticket mode runs on a host that names none (`serve-ticket-only-host.test.ts`). */
+/** This file imports nothing: `region-paths.ts` imports `project-config.ts`, which refuses at import when the host names no project, and ticket mode runs on a host that names none (`serve-ticket-only-host.e2e.test.ts`). */
 
 /** The heading of a Region section, at any level. */
 const REGION_HEADING = /^#{1,6}\s*Region\s*$/i;

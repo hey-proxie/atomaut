@@ -1,3 +1,4 @@
+import type { OrgHealthOrder } from "../index.types.ts";
 import type { ClaimMoves } from "../../work-gate/claim-stall-tick.ts";
 import type { Agent } from "../work-gate-claims/work-gate-closed-claim-keyed-pane.types.ts";
 
@@ -22,3 +23,6 @@ export type PrWait = { pr: Record<string, unknown>; others?: Agent[] };
 
 /** The reads the tick is wired with: the rows, their claimed comments, the claim facts and herdr's listing. */
 export type WiredReads = { rows: Record<string, unknown>[]; comments: Record<string, unknown>[]; claimFacts: unknown; agents: HoldersIn["agents"] };
+
+/** What one run of the gate as a process offered, and what it said on stderr. */
+export type GateOutput = { orders: OrgHealthOrder[]; stderr: string };

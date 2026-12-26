@@ -39,7 +39,7 @@ afterEach(() => { for (const server of started) server.stop(); started.clear(); 
 
 /**
  * Serve `<root>/<tag>/<file>` on a free port. The log file is `<root>.requests`. It is stopped after the test that started it.
- * It runs as a child process, because install-sh.test.ts runs install.sh with spawnSync, which blocks the test's event loop: a server in that process would never answer.
+ * It runs as a child process, because the install.sh tests run install.sh with spawnSync, which blocks the test's event loop: a server in that process would never answer.
  * @param root the directory the server serves
  */
 export async function startReleaseServer(root: string): Promise<ReleaseServer> {

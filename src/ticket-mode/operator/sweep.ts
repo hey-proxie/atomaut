@@ -13,10 +13,10 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { boardClientOf } from "../../mcp/board-client.ts";
-import type { BoardClient } from "../../mcp/board-client.types.ts";
-import { readAsks, readBoardSignals, readHealth, readQueue } from "../../mcp/board-reads.ts";
-import type { QueueRead } from "../../mcp/board-reads.types.ts";
+import { boardClientOf } from "../../mcp/board/board-client.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
+import { readAsks, readBoardSignals, readHealth, readQueue } from "../../mcp/board/board-reads.ts";
+import type { QueueRead } from "../../mcp/board/board-reads.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { askHeadless } from "../readiness/headless-claude.ts";

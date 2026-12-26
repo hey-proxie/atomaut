@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
+import { healthOf, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
 import { loadSignals } from "../board-signals/store.ts";

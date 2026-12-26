@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attentionItems } from "../../../mcp/needs-attention.ts";
-import { fakeBoard } from "../../../mcp/fake-board.test.support.ts";
+import { fakeBoard } from "../../../mcp/board/fake-board.test.support.ts";
 import { filedUnqueued } from "../../operator/filed.ts";
 import { filingsRoute } from "../route.ts";
 import type { FilingsView } from "../route.types.ts";

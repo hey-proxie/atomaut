@@ -5,7 +5,7 @@
  * A FAILED REQUEST WAS LOST WITHOUT A WORD. On 2026-12-22 every new-ticket run failed for four hours, each with its one retry, and `needs_attention` listed none: a writer run is on the queue read's `writers`, not its `entries`, and only `entries` were read.
  */
 import type { AttentionItem } from "../needs-attention.types.ts";
-import type { QueueRead } from "../board-reads.types.ts";
+import type { QueueRead } from "../board/board-reads.types.ts";
 import type { ListedRun, FailedRun } from "./failed-requests.types.ts";
 import { isFailedForGood } from "../../ticket-mode/outside-calls/failed-retry.ts";
 
