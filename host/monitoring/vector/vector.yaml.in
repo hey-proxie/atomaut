@@ -121,6 +121,8 @@ transforms:
         if match(line, r'^\S+Z +(INFO|DEBUG|TRACE) ') { stated = "info" }
         if match(line, r'^\S+Z +WARN ') { stated = "warn" }
         if match(line, r'^\S+Z +ERROR ') { stated = "error" }
+        # As Vector stops, the `journalctl` it reads ends with its place in the journal, which is no record: none is lost.
+        if match(line, r'^\S+Z +ERROR .*: Invalid record from journald, discarding\. .* text=-- cursor: ') { stated = "info" }
       }
       # A ticket's process that failed is told to the ticket's run, so it is a warning here.
       if stated == "" && match(name, r'-instance\.service$') && match(line, r'^ticket:serve: \S+: its process \S+: failed( |$)') { stated = "warn" }
