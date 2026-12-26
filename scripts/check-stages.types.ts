@@ -1,4 +1,4 @@
-/** A stage that is a child process, which runs while the stages after it in the list do. */
+/** A stage that is a child process, which runs while the stages after it in the list do, up to one that names it in `after`. */
 export interface ChildStage {
   kind: "child";
   name: string;
@@ -16,10 +16,15 @@ export interface InlineStage {
   kind: "inline";
   name: string;
   run: (out: number) => number;
+  /** The name of the child stage that must have ended, however it did, before this one starts. */
+  after?: string;
 }
 
 /** A stage of a run: either a child process or a function that runs here. */
 export type Stage = ChildStage | InlineStage;
+
+/** The file a stage's output goes to. */
+export type OutputOf = (stage: Stage) => string;
 
 /** How one stage ended: its exit status and how many milliseconds it took. */
 export interface StageResult {

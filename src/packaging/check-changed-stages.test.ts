@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkChangesets, checkLeaks, main, type RunActs } from "../../scripts/check-changed.ts";
+import { checkChangesets, checkLeaks, main, stagesOf, type RunActs } from "../../scripts/check-changed.ts";
 import type { CheckPlan } from "../../scripts/check-plan.ts";
 import type { InlineStageRun } from "./check-changed-stages.types.ts";
 import { CHECK_LOG, describeRun, failedStages, recordRun, runStages, type Stage } from "../../scripts/check-stages.ts";
@@ -149,6 +149,18 @@ test("stages in this process: each failure is named in the stages' order, a stag
   assert.deepEqual(failedStages(answer), ["lint", "tests"]);
   assert.match(printed, /== typecheck == \(\d+\.\d s\)\nNOTE\n[^]*== tests == [^]*tests stage broke/);
   assert.match(describeRun(answer), /^check:changed: FAILED: lint, tests in /);
+});
+
+test("the command's tests start after typecheck, and no other stage waits", () => {
+  const waits = stagesOf(repository(), PLAN).map((stage) => [stage.name, stage.kind === "inline" ? stage.after : undefined]);
+  assert.deepEqual(waits, [["lint", undefined], ["typecheck", undefined], ["changesets", undefined], ["leaks", undefined], ["tests", "typecheck"]]);
+});
+
+test("an `after` that names no child stage fails the run, which says the name, before any stage runs", async () => {
+  const ran: string[] = [];
+  const stages: Stage[] = [inline("typecheck", () => { ran.push("typecheck"); return 0; }), { kind: "inline", name: "tests", after: "typecheck", run: () => 0 }];
+  await assert.rejects(runStages(stages), /the tests stage starts after "typecheck", which names no child stage/);
+  assert.deepEqual(ran, []);
 });
 
 test("a run whose selection fell back is recorded as `fallback`", async () => {

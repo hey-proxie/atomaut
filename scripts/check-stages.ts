@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { format } from "node:util";
-import type { ChildStage, InlineStage, LineWriter, RestoreConsole, RunRecord, Stage, StageResult, StagedRun, StatusHandler, Work } from "./check-stages.types.ts";
+import type { ChildStage, InlineStage, LineWriter, OutputOf, RestoreConsole, RunRecord, Stage, StageResult, StagedRun, StatusHandler, Work } from "./check-stages.types.ts";
 export type { Stage } from "./check-stages.types.ts";
 
 /**
@@ -30,13 +30,15 @@ const TIMER_PROGRAM = [
 ].join(" ");
 
 /**
- * Run `stages` side by side, every one whatever another does, print each one's output under `== <name> == (<seconds> s)` once all have ended, and answer how each ended.
+ * Run `stages`, every one whatever another does, print each one's output under `== <name> == (<seconds> s)` once all have ended, and answer how each ended.
  *
- * Lint, typecheck and the tests depend on nothing that another produces, so the child stages start first and the inline ones run while they do. Each stage writes to a file of its own, never a pipe:
+ * No stage depends on what another produces, so the child stages start first and the inline ones run while they do, in their order. An inline stage with `after` waits for that child to end, because the
+ * two do not fit in a worker command's memory together (HEY-416). Each stage writes to a file of its own, never a pipe:
  * an inline stage blocks this process's event loop, and a piped child that wrote more than the pipe holds would block with it. The output is printed in the order of `stages`, so what a reader sees does
  * not depend on which stage ended first.
  * @param stages the stages, in the order their output is printed
  * @returns how each stage ended, and the run's wall time
+ * @throws {Error} when a stage's `after` names no child stage of `stages`, before any stage starts
  */
 export async function runStages(stages: readonly Stage[]): Promise<StagedRun> {
   const scratch = mkdtempSync(join(tmpdir(), "check-changed-"));
@@ -54,14 +56,42 @@ export async function runStages(stages: readonly Stage[]): Promise<StagedRun> {
  * @returns how each stage ended
  */
 async function runIn(scratch: string, stages: readonly Stage[]): Promise<StagedRun> {
+  requireAwaitedChildren(stages);
   const started = performance.now();
-  const outputOf = (stage: Stage): string => join(scratch, `${stage.name}.out`);
-  const children = stages.filter(isChild).map((stage) => startChild(stage, outputOf(stage), scratch));
-  const inline = stages.filter(isInline).map((stage) => runInline(stage, outputOf(stage)));
-  const finished = [...inline, ...(await Promise.all(children))];
+  const outputOf: OutputOf = (stage): string => join(scratch, `${stage.name}.out`);
+  const children = new Map(stages.filter(isChild).map((stage) => [stage.name, startChild(stage, outputOf(stage), scratch)]));
+  const inline = await runInTurn(stages.filter(isInline), children, outputOf);
+  const finished = [...inline, ...(await Promise.all(children.values()))];
   const results = stages.map((stage) => finished.find((result) => result.name === stage.name) ?? { name: stage.name, status: 1, ms: 0 });
   for (const [at, result] of results.entries()) printStage(result, outputOf(stages[at]));
   return { stages: results, wallMs: performance.now() - started };
+}
+
+/**
+ * Throw when a stage waits for a child stage that `stages` does not hold: a renamed stage would otherwise bring the overlap back without a word.
+ * @param stages the stages to run
+ */
+function requireAwaitedChildren(stages: readonly Stage[]): void {
+  const children = new Set(stages.filter(isChild).map((stage) => stage.name));
+  for (const stage of stages) {
+    if (isInline(stage) && stage.after !== undefined && !children.has(stage.after)) throw new Error(`check:changed: the ${stage.name} stage starts after "${stage.after}", which names no child stage`);
+  }
+}
+
+/**
+ * Run the inline `stages` one after another, each one that has `after` once that child has ended.
+ * @param stages the inline stages, in their order
+ * @param children how each started child ends, by its name
+ * @param outputOf the file a stage's output goes to
+ * @returns how each inline stage ended
+ */
+async function runInTurn(stages: readonly InlineStage[], children: ReadonlyMap<string, Promise<StageResult>>, outputOf: OutputOf): Promise<StageResult[]> {
+  const results: StageResult[] = [];
+  for (const stage of stages) {
+    if (stage.after !== undefined) await children.get(stage.after);
+    results.push(runInline(stage, outputOf(stage)));
+  }
+  return results;
 }
 
 /**

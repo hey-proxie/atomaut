@@ -97,7 +97,7 @@ function slotRefused(cause: unknown): number {
 
 const liveActs = (): RunActs => ({ plan: planInChild, tree: treeOfWorkingCopy, execute: executePlan, seed: seedCaches, publish: publishCaches });
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the tests (`check-stages.ts`).
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the leak scan, and the tests start once typecheck has ended (`check-stages.ts`).
  *
  * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
@@ -204,21 +204,30 @@ function treeToStamp(root: string, acts: RunActs): string | null {
 }
 
 /**
- * Run lint, typecheck, the changeset check, the leak scan and the tests, the child processes beside the others, every one whatever another does, so a single run reports every failure.
- * The typecheck covers the whole program, because a type error is in the file that uses the changed one.
+ * Run lint, typecheck, the changeset check, the leak scan and the tests ({@link stagesOf}), every one whatever another does, so a single run reports every failure.
  * @param root the checkout to check
  * @param plan what to run
  * @returns how each stage ended
  */
 export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
-  const stages: Stage[] = [
+  return runStages(stagesOf(root, plan));
+}
+
+/**
+ * The stages of `plan`, in the order their output is printed. They run side by side, except that the tests start once typecheck has ended: `tsc` and rstest's own process, bundling the test files, each
+ * take gigabytes, and a worker's command is stopped for the two together (HEY-416). The typecheck covers the whole program, because a type error is in the file that uses the changed one.
+ * @param root the checkout to check
+ * @param plan what to run
+ * @returns the stages
+ */
+export function stagesOf(root: string, plan: CheckPlan): Stage[] {
+  return [
     lintStage(root, plan.lint),
     { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
     { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
     { kind: "inline", name: "leaks", run: (out) => checkLeaks(root, plan.changed, out) },
-    { kind: "inline", name: "tests", run: (out) => runTests(root, plan, out) },
+    { kind: "inline", name: "tests", after: "typecheck", run: (out) => runTests(root, plan, out) },
   ];
-  return runStages(stages);
 }
 
 /** The `changesets` stage of the checkout at `root`: each problem goes to the file `out`, and any makes it fail. A change of only a changeset selects no test, so the suite's own test would not run here (HEY-303). */

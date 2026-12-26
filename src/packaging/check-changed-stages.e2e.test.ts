@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs `node` children and `git` over temporary directories; nothing reaches `gh`, `herdr` or the network
 /**
- * `check:changed` RUNS ITS CHILD STAGES BESIDE EACH OTHER (HEY-232), shown with real processes: the run takes about as long as its slowest stage and not the sum, the output is in the order of the stages and not
+ * `check:changed` RUNS ITS CHILD STAGES BESIDE EACH OTHER (HEY-232), and holds a stage that has `after` until that child has ended (HEY-416), shown with real processes: stages that wait for none take about as long as the slowest and not the sum, the output is in the order of the stages and not
  * of their ends, and a large output does not block the run while an inline stage holds this process's event loop. The command's own acts over a real repository are in `check-changed-command.e2e.test.ts`.
  * What the run keeps and records is in `check-changed-stages.test.ts`, which starts no program.
  */
@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describeRun, failedStages, runStages, type Stage } from "../../scripts/check-stages.ts";
+import type { Reading } from "./check-changed-stages.types.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
@@ -44,7 +45,7 @@ const inlineSleeper = (marker: string): Stage => ({
   run: (out) => spawnSync(process.execPath, ["-e", `setTimeout(() => { console.log(${JSON.stringify(marker)}); process.exit(0); }, ${SLEEP_MS})`], { stdio: ["inherit", out, out] }).status ?? 1,
 });
 
-test("lint, typecheck and tests run side by side: the run takes about one stage's time, and the output is in the stages' order", async () => {
+test("stages that wait for none run side by side: the run takes about one stage's time, and the output is in the stages' order", async () => {
   const started = Date.now();
   const { printed } = await capture(() => runStages([sleeper("lint", "LINT-MARKER"), sleeper("typecheck", "TYPECHECK-MARKER"), inlineSleeper("TESTS-MARKER")]));
   const took = Date.now() - started;
@@ -110,6 +111,40 @@ test("the child stages run while the inline one does: it sees what a child wrote
   const waits: Stage = { kind: "inline", name: "tests", run: () => (appears(marker) ? 0 : 1) };
   const { answer } = await capture(() => runStages([lint, waits]));
   assert.deepEqual(failedStages(answer), [], "the child had not started when the inline stage gave up waiting for it");
+});
+
+/**
+ * A child stage named `typecheck` that works for a second, writes `marker` as its last act and exits with `status`.
+ * @param marker the file it writes
+ * @param status how it exits
+ * @returns the stage
+ */
+const typecheckThatEnds = (marker: string, status = 0): Stage => child("typecheck", `setTimeout(() => { require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x"); process.exit(${status}); }, ${SLEEP_MS})`);
+
+/**
+ * An inline stage that starts after `typecheck`, and passes when `isReady` says so at once, without waiting.
+ * @param isReady what it reads as it starts
+ * @returns the stage
+ */
+const afterTypecheck = (isReady: Reading): Stage => ({ kind: "inline", name: "tests", after: "typecheck", run: () => (isReady() ? 0 : 1) });
+
+test("a stage with `after` starts only once that child has ended, and an inline stage without one does not wait for it", async () => {
+  const marker = join(temporaryDirectory("check-stages-after-"), "ended");
+  const free: Stage = { kind: "inline", name: "leaks", run: () => (existsSync(marker) ? 1 : 0) };
+  const { answer } = await capture(() => runStages([typecheckThatEnds(marker), free, afterTypecheck(() => existsSync(marker))]));
+  assert.deepEqual(failedStages(answer), []);
+});
+
+test("a stage with `after` still runs when that child failed", async () => {
+  const marker = join(temporaryDirectory("check-stages-after-"), "ended");
+  const { answer } = await capture(() => runStages([typecheckThatEnds(marker, 2), afterTypecheck(() => existsSync(marker))]));
+  assert.deepEqual(answer.stages.map((stage) => stage.status), [2, 0]);
+});
+
+test("a stage with `after` still runs when that child could not start", async () => {
+  const missing: Stage = { kind: "child", name: "typecheck", command: "/nonexistent/stage-command", args: [], cwd: process.cwd() };
+  const { answer } = await capture(() => runStages([missing, afterTypecheck(() => true)]));
+  assert.deepEqual(failedStages(answer), ["typecheck"]);
 });
 
 /** Whether `path` appears within five seconds, asked without giving up this process's event loop, as an inline stage cannot. */
