@@ -241,7 +241,7 @@ function invocationOf(argv: string[], dependencies: InvocationDependencies): Inv
  */
 function headRefusals(dependencies: HeadRefusalDependencies): string | null {
   const isInteractive = dependencies.ticket === undefined && (dependencies.owner ?? ownerOfTree)() === INTERACTIVE_SESSION;
-  return headTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, crossRepo: dependencies.crossRepo, branchHead: dependencies.branchHead }) ?? editTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, prHead: dependencies.prHead })
+  return headTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, crossRepo: dependencies.crossRepo ?? undefined, branchHead: dependencies.branchHead }) ?? editTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, prHead: dependencies.prHead })
     ?? declarationRefusal(dependencies.body) ?? (!isInteractive && dependencies.ticket === undefined ? draftRefusal(dependencies.mode, dependencies.rest, dependencies.body) : null) ?? authorshipRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, login: dependencies.login, lanes: dependencies.lanes })
     ?? machineryRefusal(localDiffReading(dependencies.rest, dependencies.git), dependencies.body);
 }

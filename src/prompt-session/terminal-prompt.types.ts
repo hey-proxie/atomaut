@@ -5,7 +5,7 @@ export type SeatOrder = { label: string; text: string; };
 
 /** The options of {@link clearThenPrompt}, each one passed on to the window preparation and the delivery. */
 export type ClearThenPromptOptions = {
-  sender?: string | null; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
+  sender?: string; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
   clock?: import("../ticket-mode/seat-prompt/order-clock.types.ts").OrderClock; session?: string;
 };
 

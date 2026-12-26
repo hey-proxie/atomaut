@@ -116,7 +116,7 @@ function assertHeldByLabel({ found, heads, verifyStamp }: VerdictCase): void {
 }
 
 test("HEY-305: no session is asked about the board's own hold", () => {
-  const prs = [{ number: 2603, labels: [{ name: "hold:board" }] }];
+  const prs = [{ number: 2603, labels: [{ name: "hold:board" }], reviewDecision: null }];
   const asked = holderOrdersOf({ prs, agents: [], declarations: new Map(), memory: {}, now: Date.parse("2026-12-23T00:00:00Z") });
   assert.deepEqual(asked, { orders: [], memory: {} });
 });

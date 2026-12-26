@@ -241,8 +241,7 @@ function armPullAutoOf(world: FakeRowsWorld): CodeHostRows["armPullAuto"] {
   return ({ repo, number }) => {
     callOf(world)(`armPullAuto ${repo}#${number}`);
     const pull = pullOf(world, number);
-    const refusal = pull.armRefusal ?? null;
-    if (refusal !== null) throw new Error(refusal);
+    if (pull.armRefusal !== undefined) throw new Error(pull.armRefusal);
     if (stateOf(pull) !== "OPEN") throw new Error(`GraphQL: Pull request is ${stateOf(pull).toLowerCase()}`);
     if (pull.armTakes !== false) pull.armed = true;
   };
@@ -323,7 +322,7 @@ function guardRecordOperations(world: FakeRowsWorld): Pick<CodeHostRows, "requir
     behindByOf: ({ head }) => pullByHead(world, head)?.behindBy ?? 0,
     closingIssuesOf: ({ number }) => [...(pullOf(world, number).closes ?? [])],
     openPullsOfBranch: ({ branch }) => openPulls(world).filter((pull) => pull.headRefName === branch)
-      .map((pull): BranchPull => ({ number: pull.number, armed: pull.armed, headRefOid: pull.headRefOid ?? `head-${pull.number}`, reviewDecision: pull.reviewDecision === undefined ? null : (pull.reviewDecision ?? "") })),
+      .map((pull): BranchPull => ({ number: pull.number, armed: pull.armed, headRefOid: pull.headRefOid ?? `head-${pull.number}`, reviewDecision: pull.reviewDecision ?? null })),
   };
 }
 

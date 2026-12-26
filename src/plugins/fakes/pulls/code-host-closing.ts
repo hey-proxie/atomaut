@@ -80,7 +80,7 @@ function closeRowIn(world: FakeRowsWorld, { repo, row, comment }: Parameters<Cod
 function fileRowIn(world: FakeRowsWorld, { repo, title, body, labels, milestone }: Parameters<CodeHostRows["fileRowInMilestone"]>[0]): number {
   const number = world.takeNumber();
   const row: FakeRow = { number, title, body, state: "OPEN", labels: [...labels], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null,
-    milestone: milestone === null ? null : { number: 0, title: milestone, description: null, dueOn: null } };
+    ...(milestone === null ? {} : { milestone: { number: 0, title: milestone, description: null, dueOn: null } }) };
   if (isHome(world, repo)) world.rows.set(number, row);
   else world.foreignRows.set(`${repo}#${number}`, row);
   return number;
@@ -210,7 +210,7 @@ function closingRowsOf(world: FakeRowsWorld, number: number | string) {
   const pull = pullOf(world, number);
   return (pull.merged ? pull.closes ?? [] : []).map((entry) => {
     const held = findRow(world, entry.repo, entry.number);
-    const row = held ?? { number: entry.number, title: entry.title ?? "", body: "", state: "OPEN" as const, labels: entry.labels, milestone: null } as unknown as FakeRow;
+    const row = held ?? { number: entry.number, title: entry.title ?? "", body: "", state: "OPEN" as const, labels: entry.labels } as unknown as FakeRow;
     return { entry, row };
   });
 }

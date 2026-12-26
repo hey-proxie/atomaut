@@ -11,7 +11,7 @@ export type LineSink = (line: string) => void;
 export type ArmSeams = {
   argv: string[]; env: Record<string, string | undefined>; run?: Run;
   sleep?: typeof defaultSleep; log?: LineSink; error?: LineSink;
-  lanes?: { lanes: Lane[]; } | null;
+  lanes?: { lanes: Lane[]; };
   deliberate?: typeof deliberateRefusalVerdict;
 };
 

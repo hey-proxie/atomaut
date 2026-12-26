@@ -34,7 +34,7 @@ const noted = <T>(world: FakeRowsWorld, line: string, read: WorldRead<T>): T => 
  * An open pull request or a closed one, as GitHub words its state.
  * @param pull the pull request, by whether it is merged and when it closed
  * @param pull.merged whether the pull request was merged
- * @param pull.closedAt when the pull request closed, or null while it is open
+ * @param pull.closedAt when the pull request closed, or absent while it is open
  */
 const stateOfPull = (pull: PullStateFacts): string => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 

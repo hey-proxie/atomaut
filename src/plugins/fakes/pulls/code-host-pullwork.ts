@@ -115,8 +115,7 @@ function heldPullWriteOperations(world: FakeRowsWorld): Pick<RowsPullwork, "edit
     editHeldPullLabel: (arguments_) => noted(world, `editHeldPullLabel #${arguments_.number} ${arguments_.how} ${arguments_.label}`, () => applyHeldPullLabel(world, arguments_)),
     armHeldPull: ({ number }) => noted(world, `armHeldPull #${number}`, () => {
       const pull = pullOf(world, number);
-      const refusal = pull.armRefusal ?? null;
-      if (refusal !== null) throw new Error(refusal);
+      if (pull.armRefusal !== undefined) throw new Error(pull.armRefusal);
       if (pull.armTakes !== false) pull.armed = true;
     }),
     disarmHeldPull: ({ number }) => noted(world, `disarmHeldPull #${number}`, () => { pullOf(world, number).armed = false; }),

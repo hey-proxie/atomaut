@@ -14,7 +14,7 @@ function arrange(scene: Scene) {
   const mainTip = scene.mergeIntoMain(mergedSha);
   scene.cherryPickIntoMain(pickedSha);
   const [ahead] = committed(scene, "ahead");
-  const detached = scene.addTree("detached", { branch: null });
+  const detached = scene.addTree("detached", { detached: true });
   return { merged, mergedSha, mainTip, ahead, picked, detached };
 }
 

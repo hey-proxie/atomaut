@@ -130,7 +130,7 @@ function printSummary(sinks: FindingSinks) {
  * @param runGit reads git's answer; a test supplies a fake, and the default is the real git binary
  */
 export function examinePr(pr: QueuedPr, now: number, runGit: GitRunner = runGitForReal): ExamineResult {
-  const isArmed = pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined;
+  const isArmed = Boolean(pr.autoMergeRequest);
   const superseded = supersededOf({ pr, armed: isArmed });
   const neverScheduled = neverScheduledOf({ pr, now, runGit });
   if (!isGreen({ pr, armed: isArmed })) return { superseded, neverScheduled, examined: false };

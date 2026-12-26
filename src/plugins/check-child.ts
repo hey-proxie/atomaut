@@ -21,7 +21,7 @@ const CHECK_PROGRAM = fileURLToPath(import.meta.url);
  * `atomaut doctor` shows those rows.
  * @param scope what the checks run on: this machine's state folder, Pick scope, clones and dependency epic, as the board started them
  */
-export const pageDependencies = (scope: CheckScope): PluginDependencies => ({ ...realPluginDependencies({ reviewing: gateHelpers(), env: process.env, ...scope }), dependencyEpic: scope.dependencyEpic ?? null, log: () => undefined, place: async (): ReturnType<PluginDependencies["place"]> => ({ kind: "skipped" }) });
+export const pageDependencies = (scope: CheckScope): PluginDependencies => ({ ...realPluginDependencies({ reviewing: gateHelpers(), env: process.env, ...scope }), dependencyEpic: scope.dependencyEpic ?? undefined, log: () => undefined, place: async (): ReturnType<PluginDependencies["place"]> => ({ kind: "skipped" }) });
 
 /** The process groups of the children still running: they end with this process, since a board that stops leaves no checks behind it. */
 const running = new Set<number>();

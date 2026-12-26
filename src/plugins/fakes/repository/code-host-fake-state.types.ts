@@ -10,9 +10,9 @@ export type FakePull = {
   /** What the pull request found, once it has merged (A11-167). */
   findings?: MergedFindings;
   /** What the pull request still holds that is not on its base (contract 1.20): its branch's name, its commits and the files they change. One that is given none holds nothing: everything it held is on its base. */
-  closedWork?: { branch?: string; commits: readonly ClosedCommit[]; files: readonly string[]; filesComplete?: boolean } | null;
+  closedWork: { branch?: string; commits: readonly ClosedCommit[]; files: readonly string[]; filesComplete?: boolean } | null;
   /** More of the pull request as `readPullRecord` answers it (contract 4.4), laid over the record the fake builds from the rest; null for a pull request the fake cannot read in full. `closedWork: null` is one whose work `readOpenWork` cannot read. */
-  record?: Partial<PullRecord> | null;
+  record: Partial<PullRecord> | null;
   /** A pull request a bot opened (contract 1.19): its title, its branch and who authored it. `openDependencyPulls` returns only those the dependency bot authored. */
   dependency?: { title: string; headRefName: string; author: string };
   /** What the merge queue did to the pull request (contract 1.21). A pull request given none is one the fake does not say anything of: `PullFeedback.queue` is then absent, which is not "no removals". */

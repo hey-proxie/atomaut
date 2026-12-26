@@ -7,12 +7,12 @@ export type Run = (arguments_: string[]) => string;
 
 /** One approved pull request as the tick's list reads it (`gh pr list --json`), with `repo` stamped on it. Only the fields named here are read. */
 export type OpenPr = {
-  repo: string; number: number; title?: string; isDraft?: boolean; reviewDecision?: string | null;
+  repo: string; number: number; title?: string; isDraft?: boolean; reviewDecision: string | null;
   labels?: ({ name?: string } | string)[]; reviews?: ReviewRead[];
 } & Parameters<typeof isBrokenRed>[0];
 
 /** One review of a pull request, as the list or the REST read carries it. */
-export type ReviewRead = { state?: string; submittedAt?: string | null; submitted_at?: string | null };
+export type ReviewRead = { state?: string; submittedAt?: string; submitted_at?: string };
 
 /** One listed pull request: approved, past the threshold, and not queued, with why and for how long it has waited. */
 export type Unqueued = { repo: string; number: number; title: string; reason: Reason; holders: string[]; approvedAt: number; waitingMinutes: number };
@@ -27,7 +27,7 @@ export type RepositoryP90 = { repo: string; measured: number; of: number; p90Min
 export type Reading = { day: string; listed: Unqueued[]; unread: Unread[]; p90: RepositoryP90[] };
 
 /** A merged pull request as the daily read returns it. */
-export type MergedPr = { number: number; mergedAt?: string | null; reviews?: ReviewRead[]; queuedAt?: (string | null)[] };
+export type MergedPr = { number: number; mergedAt: string | null; reviews?: ReviewRead[]; queuedAt?: (string | null)[] };
 
 /** What one day's post came to: a comment created or edited, or why nothing was posted, with the incidents filed. */
 export type PostResult =
@@ -70,8 +70,8 @@ export type ReadOnePr = Readonly<{ pr: OpenPr; now: number; run: Run; listed: Un
 /** The open pull request whose arming is read, and the seam that runs the read. */
 export type ArmedReadInput = { pr: OpenPr; run: Run };
 
-/** The optional end of an approval walk: the time in milliseconds after which a review is not read. */
-export type ApprovedSinceOptions = { until?: number };
+/** The reviews an approval walk reads, and the optional end of the walk: the time in milliseconds after which a review is not read. */
+export type ApprovedSinceOptions = { reviews?: ReviewRead[]; until?: number };
 
 /** The repository whose merged pull requests are read, and the seam that runs the read. */
 export type MergedNodesInput = { repo: string; run: Run };

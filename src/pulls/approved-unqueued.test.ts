@@ -77,11 +77,11 @@ test("an armed one is not listed; the same pull request unarmed is", () => {
 
 test("the approval clock starts at the first approval after the last refusal, and a second approver does not restart it", () => {
   const at = (minutes: number, state: string): ReviewRead => ({ state, submittedAt: ago(minutes) });
-  assert.equal(approvedSince([at(50, "APPROVED"), at(20, "APPROVED")]), NOW - 50 * MIN);
-  assert.equal(approvedSince([at(50, "APPROVED"), at(40, "CHANGES_REQUESTED"), at(20, "APPROVED")]), NOW - 20 * MIN);
-  assert.equal(approvedSince([at(50, "APPROVED"), at(40, "DISMISSED")]), null);
-  assert.equal(approvedSince([at(50, "COMMENTED")]), null);
-  assert.equal(approvedSince([{ state: "APPROVED", submitted_at: ago(30) }]), NOW - 30 * MIN);
+  assert.equal(approvedSince({ reviews: [at(50, "APPROVED"), at(20, "APPROVED")] }), NOW - 50 * MIN);
+  assert.equal(approvedSince({ reviews: [at(50, "APPROVED"), at(40, "CHANGES_REQUESTED"), at(20, "APPROVED")] }), NOW - 20 * MIN);
+  assert.equal(approvedSince({ reviews: [at(50, "APPROVED"), at(40, "DISMISSED")] }), null);
+  assert.equal(approvedSince({ reviews: [at(50, "COMMENTED")] }), null);
+  assert.equal(approvedSince({ reviews: [{ state: "APPROVED", submitted_at: ago(30) }] }), NOW - 30 * MIN);
 });
 
 test("the p90 is the nearest-rank value, always one that was measured", () => {
@@ -101,8 +101,8 @@ test("approval-to-queue is measured from the approval to the first queue entry, 
   assert.equal(approvalToQueueMinutes(merged(1, { approvedMin: 100, queuedMin: 93 })), 7);
   assert.equal(approvalToQueueMinutes(merged(2, { approvedMin: 100, queuedMin: null })), null);
   assert.equal(approvalToQueueMinutes(merged(3, { queuedMin: 90 })), null);
-  assert.equal(approvalToQueueMinutes({ number: 4, reviews: approvedAgo(90), queuedAt: [ago(95)] }), null);
-  assert.equal(approvalToQueueMinutes({ number: 5, reviews: approvedAgo(100), queuedAt: [ago(100)] }), 0);
+  assert.equal(approvalToQueueMinutes({ number: 4, mergedAt: ago(96), reviews: approvedAgo(90), queuedAt: [ago(95)] }), null);
+  assert.equal(approvalToQueueMinutes({ number: 5, mergedAt: ago(101), reviews: approvedAgo(100), queuedAt: [ago(100)] }), 0);
 });
 
 test("the p90 is computed over approval-to-queue and compared against 5 minutes", () => {

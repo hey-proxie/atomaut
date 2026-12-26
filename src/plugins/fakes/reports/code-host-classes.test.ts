@@ -100,7 +100,7 @@ test("the logins of main's commits and the merged pull requests since a day are 
   const { rows, world: seeded } = world();
   seeded.tail.classes.commitLogins = [{ sha: "s1", login: "DanBeckDev" }, { sha: "s2", login: null }];
   assert.deepEqual(rows.mainCommitLoginsSince({ repo: "o/r", since: new Date(0), run: NO_RUN }), seeded.tail.classes.commitLogins);
-  fakePull(seeded, 77, { merged: true, mergedAt: "2026-09-30T10:00:00Z", author: null, title: "x", body: "the body" });
+  fakePull(seeded, 77, { merged: true, mergedAt: "2026-09-30T10:00:00Z", title: "x", body: "the body" });
   fakePull(seeded, 78, { merged: true, mergedAt: "2026-08-30T10:00:00Z", author: "a", title: "old", body: "" });
   fakePull(seeded, 79, { title: "open one" });
   assert.deepEqual(rows.mergedPullsSince({ repo: "o/r", since: new Date("2026-09-03T12:00:00Z"), maxPages: 50, run: NO_RUN }), [{ number: 77, author: null, title: "x", body: "the body" }]);
