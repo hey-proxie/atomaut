@@ -90,3 +90,11 @@ test("HEY-225: a queued continuation survives a replan and counts as work alread
   assert.deepEqual(replanned.entries[0].continues, { prs: [PR], remains: "the settings page" });
   assert.equal(startedWorkOf(replanned.entries[0]), "pull requests already merged");
 });
+
+test("HEY-191: a merged run whose words name the step that remains continues from the step before it", () => {
+  const entry = merged({ partial: "step 2 of 2 continues after this merges: the one-box smoke of the released revert" });
+  assert.deepEqual(continuationOf(entry), { step: { step: 1, of: 2, prs: [PR] } });
+  const words = "A11-761's partial pull requests merged: queue it to start what remains (step 2 of 2)";
+  assert.equal(retryRefusal(entry), words);
+  assert.equal(respondRefusal("A11-761", entry, []), words);
+});

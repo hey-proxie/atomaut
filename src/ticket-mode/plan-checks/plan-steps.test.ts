@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterPartialMerge, remainingRangeOf, currentStepOf, isStepMerging, currentStepPaths, partialStepOf, stepNamed, stepQueuedLine, stepRunningLine } from "../board-view/plan-steps.ts";
+import { afterPartialMerge, remainingRangeOf, currentStepOf, isStepMerging, currentStepPaths, partialStepOf, partOfStepOf, stepNamed, stepQueuedLine, stepRunningLine } from "../board-view/plan-steps.ts";
 
 test("A11-168: a declaration names a step as `step <N> of <M>`, in any case, wherever the words are, and the first one counts", () => {
   assert.deepEqual(stepNamed("step 1 of 9 of the plan. Steps 2 to 9 remain."), { step: 1, of: 9 });
@@ -117,4 +117,34 @@ test("HEY-225: a range of remaining steps moves the plan past the step before it
   assert.deepEqual(afterPartialMerge("steps 3-5 remain", [{ step: 2, of: 5 }]), { stalled: "Partial merged: steps 3-5 remain. Step 2 is not after step 2: nothing was queued" }, "a step not past the record still stalls");
   assert.deepEqual(afterPartialMerge("step 2 of the plan; steps 4-5 remain", [{ step: 1, of: 5 }]), { next: { step: 3, of: 5, counted: true } }, "a bare step number is still counted, and the plan is as the record gives it");
   assert.deepEqual(afterPartialMerge("step 2 of the plan; steps 3 to 9 remain", [], 7), { next: { step: 3, of: 7, counted: true } }, "a range does not size a plan whose declaration names its step itself");
+});
+
+/** The words a11ign/screenreader-worker #140 merged with (A11-707): they name the step that remains. */
+const PR_140_WORDS = "step 2 of 2 continues after this merges: the one-box smoke of the released revert";
+
+test("HEY-191: a step said to be still to come leaves the step before it as the one finished", () => {
+  for (const words of [PR_140_WORDS, "step 2 of 2 continue", "step 2 of 2 remains", "step 2 of 2 remain", "Step 2 of 2 still remains", "step 2 of 2 still continues", "step 2 of 2 is left", "STEP 2 OF 2 IS NEXT"]) {
+    assert.deepEqual(stepNamed(words), { step: 1, of: 2 }, words);
+  }
+  assert.deepEqual(afterPartialMerge("step 2 of 3 remains", []), { next: { step: 2, of: 3 } }, "step 2 is queued, not skipped");
+  assert.deepEqual(partialStepOf(`Partial: ${PR_140_WORDS}`), { step: 1, of: 2 }, "what the reviewer is told");
+});
+
+test("HEY-191: words that do not touch the step, or that would leave no step finished, keep the number as written", () => {
+  assert.deepEqual(stepNamed("step 2 of 3: the docs remain"), { step: 2, of: 3 });
+  assert.deepEqual(stepNamed("step 2 of 3; remains: the docs"), { step: 2, of: 3 });
+  assert.deepEqual(stepNamed("step 2 of 3 is leftover work"), { step: 2, of: 3 });
+  assert.deepEqual(stepNamed("step 1 of 2 remains"), { step: 1, of: 2 });
+  assert.deepEqual(stepNamed("step 9 of 9 the docs"), { step: 9, of: 9 });
+  assert.deepEqual(stepNamed("step 1 of 2; step 2 of 2 continues after this merges"), { step: 1, of: 2 }, "only the first is judged");
+  assert.equal(stepNamed("step 3 of 2 remains"), null, "an impossible step stays impossible");
+  assert.deepEqual(partOfStepOf("Part-of: step 2 of 3 continues"), { step: 2, of: 3 }, "a Part-of line names the step being worked on");
+});
+
+test("HEY-191: a run that says its own step is still to come, with the one before it recorded, is on the step it names", () => {
+  const delivered = [{ step: 1, of: 3, prs: ["https://x/pull/1"] }];
+  assert.equal(currentStepOf({ partial: "step 2 of 3 continues", steps: delivered }), 2);
+  assert.equal(currentStepOf({ partial: "step 2 of 3 continues", steps: [{ step: 1, of: 3, prs: ["https://x/pull/1"], open: true }] }), 1, "a step only stacked on is not delivered");
+  assert.equal(currentStepOf({ partial: "step 2 of 3 continues" }), 1, "no record: the step before is the run's own");
+  assert.equal(currentStepOf({ partial: "step 1 of 3", steps: delivered }), 1, "words that name a finished step are read as before");
 });

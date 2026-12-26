@@ -6,7 +6,7 @@ import { isParked } from "./crashed-blockers.ts";
 import { pullLabel } from "./pull-label.ts";
 import { settledByPulls } from "./pull-settled.ts";
 import { pullsOf, RESULT_KINDS, type ViewEntry } from "./view-types-and-filters.ts";
-import type { PlanStep, RepeatingStep, RemainingRange, StepFields, AfterMerge, RecordedStep, MergedDeclaration, StepOnCard, RunPass } from "./plan-steps.types.ts";
+import type { PlanStep, MergedStep, RepeatingStep, RemainingRange, StepFields, AfterMerge, RecordedStep, MergedDeclaration, StepOnCard, RunPass } from "./plan-steps.types.ts";
 import type { BeyondPlanFacts, FinishedStepFacts } from "./plan-steps.types.ts";
 
 /** A step branch's suffix: `-step-<n>`. */
@@ -20,6 +20,9 @@ export const stepBranchOf = (branch: string, step: number): string => `${branch.
 
 /** `step <N> of <M>`, as the ticket's plan numbers its steps and the brief tells a worker to word the `Partial:` line. */
 const STEP_WORDS = /\bstep\s+(\d+)\s+of\s+(\d+)\b/i;
+
+/** Words that, straight after `step <N> of <M>`, say step N is still to come, as `step 2 of 2 continues after this merges` does (HEY-191). */
+const STILL_TO_COME = /^\s+(?:(?:still\s+)?(?:continues?|remains?)|is\s+(?:left|next))\b/i;
 
 /** `step <N> of`, with or without a total after it. */
 const STEP_OF = /\bstep\s+(\d+)\s+of\b/i;
@@ -50,15 +53,24 @@ export const partialLineOf = (body: string): string | null => PARTIAL_LINE.exec(
 /** The step the `Part-of: step K of M` line of `body` says the pull request is part of (HEY-323), or null when it has no such line or the line names no possible step. PURE. */
 export function partOfStepOf(body: string): PlanStep | null {
   const declared = PART_OF_LINE.exec(body)?.[1];
-  return declared === undefined ? null : stepNamed(declared);
+  return declared === undefined ? null : stepWritten(declared);
 }
 
 /**
- * The step a `partial` declaration names: the first `step <N> of <M>` in it, any case, or null when it names none or names an impossible one (a step 0, or one past the
- * last). PURE.
+ * The step a `partial` declaration says finished: the first `step <N> of <M>` in it, any case, or the step before it when those words say it is still to come ({@link STILL_TO_COME}, and only for N of 2 or more, since no step 0 finishes).
+ * Null when it names none or names an impossible one (a step 0, or one past the last). PURE.
  */
 export function stepNamed(partial: string): PlanStep | null {
-  const found = STEP_WORDS.exec(partial);
+  const written = stepWritten(partial);
+  if (written === null || written.step < 2) return written;
+  const found = STEP_WORDS.exec(partial)!;
+  const isToCome = STILL_TO_COME.test(partial.slice(found.index + found[0].length));
+  return isToCome ? { step: written.step - 1, of: written.of } : written;
+}
+
+/** The first `step <N> of <M>` in `words` as it is numbered, or null when there is none or it is impossible. PURE. */
+function stepWritten(words: string): PlanStep | null {
+  const found = STEP_WORDS.exec(words);
   if (found === null) return null;
   const [step, of] = [Number(found[1]), Number(found[2])];
   return step >= 1 && step <= of ? { step, of } : null;
@@ -110,9 +122,15 @@ export function currentStepOf({ partial, continues, steps, stepPaths = {} }: Ste
   const unfinished = unfinishedPartOf(partial, continues?.part);
   if (unfinished !== null) return unfinished;
   const named = partial === undefined ? repeatingStepOf(continues?.remains ?? "") : (stepNamed(partial) ?? repeatingStepOf(partial));
-  if (named !== null) return named.step;
+  if (named !== null) return isOnStepSaidToCome(partial ?? "", steps ?? []) ? named.step + 1 : named.step;
   if (steps !== undefined && steps.length > 0) return Math.max(...steps.map(({ step }) => step)) + 1;
   return Object.keys(stepPaths).length > 0 ? 1 : null;
+}
+
+/** Whether `words` name a step still to come while the record `steps` already holds the one before it as delivered, not only stacked on: the run is then on the step named, which it has not finished (HEY-191). PURE. */
+function isOnStepSaidToCome(words: string, steps: readonly MergedStep[]): boolean {
+  const [finished, written] = [stepNamed(words), stepWritten(words)];
+  return finished?.step !== written?.step && steps.some(({ step, open }) => open !== true && step === finished?.step);
 }
 
 /** The step `part` a run is a further part of, while the run's `partial` does not say it, or a later one, is finished and is no pass of a repeating step; else null. PURE. */
