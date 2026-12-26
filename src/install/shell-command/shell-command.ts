@@ -303,7 +303,7 @@ function failureOf(reading: CopiedReading, context: ShellContext): CommandCheck 
 
 function launcherFailure({ binDir: binDirectory, home, current, runs }: LauncherFailureInput): CommandCheck {
   return { name: COMMAND_CHECK_NAME, ok: false, detail: `\`atomaut\` in your shell is the launcher ${tilde(binDirectory, home)}/atomaut, which runs ${runs}, not the installed tool (${tilde(current, home)}).`,
-    fix: `run \`node ${tilde(current, home)}/src/bin.ts host:install\`, which writes the launcher this host's \`host:install\` owns, so that it runs ${tilde(current, home)}` };
+    fix: `run \`node ${tilde(current, home)}/src/bin.ts host:install\`, which writes the launcher this host's \`host:install\` owns, so that it runs ${tilde(current, home)}. If it stops at the gh wrapper because host.json's \`tool\` is another copy, run \`node ${tilde(current, home)}/src/bin.ts tool:check --fix\` first` };
 }
 
 function shimFailure({ reading, context, current, runs }: ShimFailureInput): CommandCheck {

@@ -122,7 +122,7 @@ test("#4392 (1) the incident: a release that renames the tick's programs is HELD
     assert.equal(order.session, "orchestrator", "the installer is woken");
     assert.match(order.prompt, new RegExp(`${UNIT}: host-install-pending`), "with the unit's name in the order");
     assert.match(order.prompt, /src\/work-tick\.mjs/);
-    assert.match(order.prompt, /worktree add --detach .* refs\/tags\/v1\.0\.1 && .*--install\) && .*update-tool\.ts/, "and the install-then-advance command, in that order");
+    assert.match(order.prompt, /worktree add --detach .* refs\/tags\/v1\.0\.1 && \(cd \S+ && \S+ \S+host-units-cli\.ts --install --unattended\); \(cd \S+ && node src\/update-tool\.ts && \S+ \S+host-units-cli\.ts --install\)/, "and the install-then-advance command, in that order");
   });
 });
 

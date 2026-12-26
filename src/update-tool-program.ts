@@ -81,7 +81,9 @@ const tagNames = (run: GitRunner): string[] => run(["tag", "--list"]).split("\n"
  * A dependency finding is one `package.json` finding naming the command; `update-tool` runs that install itself on every tick, so it stands only after that install failed.
  *
  * THE REMEDY NAMES A FRESH TREE AT THE RELEASE because the installer must render from the NEW units and the checkout is the OLD tree; advancing first is the incident. The install and the
- * advance are ONE command line, the second only if the first succeeded, to keep the window in which the units name programs the old tree lacks to seconds with a session awake.
+ * advance are ONE command line, to keep the window in which the units name programs the old tree lacks to seconds with a session awake. The install from the fresh tree is the unattended one, because
+ * the `gh` wrapper is written only by the tool the host file names (HEY-428): that run installs the units and the launcher past the refusal and may exit 1. So the advance does not wait on its exit:
+ * `update-tool` holds the checkout itself while anything installed still names a program the release lacks. The full install then runs from the advanced checkout, which writes the wrapper.
  *
  * `[]` ALSO WHEN IT COULD NOT LOOK (a checkout git cannot read), SAID on stderr: this finding is raised on evidence, and its absence is not a clean reading.
  * @param where what the host installed, and the checkout of the tool
@@ -123,7 +125,7 @@ function hostInstallPendingFinding({ holder, programs }: LostPrograms, { tag, to
   return { unit: holder, problem: "host-install-pending",
     detail: `it runs ${programs.join(", ")}, which release ${tag} deletes or renames, so \`update-tool\` HOLDS the tool's checkout (${tool}) where it is and the unit still works. `
       + "THE CHECKOUT MAY NOT BE ADVANCED FIRST: that is the tick crash of 2026-10-09. Install from a fresh tree at the release, then advance, as ONE command line: "
-      + `\`git -C ${tool} worktree add --detach ${fresh} refs/tags/${tag} && (cd ${fresh} && node src/commands/host-units-cli.ts --install) && (cd ${tool} && node src/update-tool.ts)\`, `
+      + `\`git -C ${tool} worktree add --detach ${fresh} refs/tags/${tag} && (cd ${fresh} && node src/commands/host-units-cli.ts --install --unattended); (cd ${tool} && node src/update-tool.ts && node src/commands/host-units-cli.ts --install)\`, `
       + `then \`git -C ${tool} worktree remove --force ${fresh}\`. Post whether a REMOVED line appeared. This finding clears when the installed units and launcher name programs the release has.` };
 }
 

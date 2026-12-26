@@ -64,6 +64,12 @@ atomaut tool:check --fix
 
 It sets `tool` to the link, keeping the old host file beside it, and rewrites the installed `gh` wrapper, keeping a copy of the old one. It changes nothing else: it installs no unit and enables no timer, and it creates no wrapper where there is none. Without `--fix` it prints the row and exits 1 when it fails. An update also moves `tool` to the link, as migration 3 of the host file ([ADR 0032](adr/0032-the-host-file-only-gains-settings.md)). `doctor --fix` and the update run the command for a row that still fails.
 
+### When the `gh` wrapper is written
+
+The wrapper is rendered from the host file `ATOMAUT_HOST` names, and its token minter and authoring switch run from that file's `tool`. It is written only when `tool`, with links resolved, is the tool the writing process runs from, so `~/.atomaut/tool/current` and the release behind it are one tool. A host file that names no `tool` is judged by the primary project's `packages/agent-org`, which is what its wrapper would run. Otherwise the wrapper is not written, and the refusal names the host file and both folders. `host:install` run by a person stops there with an error, after it has written the units; the unattended one goes on to the launcher and the rest. This holds for every writer: the tick, the instance's start-up, `host:install` and `tool:check --fix`.
+
+`atomaut host:check --json` is not read-only: it rewrites the installed wrapper when its App identity or programs are not what the host file declares, under the rule above. When the rule refuses, it says so on stderr and leaves the file as it is.
+
 ## The check at the end of every install
 
 `install.sh` and `onboard` end by running the same check: `atomaut command:check --fix --ask`, from the release just installed. If the shell's `atomaut` is an alias, a function or a file on `PATH` that is not the installed tool, they say so, show the file and line, and offer to fix it:
