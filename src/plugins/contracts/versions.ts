@@ -6,6 +6,7 @@
  * 1.13 (A11-559) adds the optional `labelled` and `Ticket.createdAt`: the open tickets that carry a label and have not started, which the board fills idle slots from. Both are optional, so a 1.12 tracker still passes: the board then fills nothing.
  * 1.15 (HEY-285) adds the optional `runFiling`: the board files a new-ticket run's tickets itself. Optional, so a 1.14 tracker still passes: its runs file their own.
  * 1.16 (HEY-288) adds the optional `changedSince`: the board reads a ticket's state and text again only when it changed. Optional, so a 1.15 tracker still passes: every ticket is read at each refresh.
+ * 1.17 (HEY-420) adds the optional `alike` of `search`'s options: a tracker whose search matches every word answers every open ticket. Optional, so a 1.16 tracker still passes: it ignores it.
  */
 export const TRACKER_CONTRACT_VERSION = "1.17";
 
