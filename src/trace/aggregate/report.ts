@@ -1,7 +1,7 @@
 /** The aggregate report: the store's events read for each week, from its rows, spend, repeats, phases, wakes and moves, and the comparison of the complete weeks. */
 import { eventsForRow, repriceEvents } from "../store.ts";
 import { mergedRows } from "../../readings/wakes-per-row.ts";
-import { waterfall } from "../waterfall.ts";
+import { waterfall } from "../waterfall/waterfall.ts";
 import { WEEK_MS } from "./constants.ts";
 import { isInWeek, weekStart } from "./tallies.ts";
 import { prRowsOf } from "./pull-keys.ts";
@@ -9,7 +9,7 @@ import { dearest, dearestPhase, phaseShares } from "./phases.ts";
 import type { Waterfall } from "./phases.types.ts";
 import { byRepository, claimsOf, perRowSpread, rowFigures } from "./row-figures.ts";
 import { moveOfWeek } from "./moves.ts";
-import { repeatClasses, repeatTotal } from "./repeat-classes.ts";
+import { repeatClasses, repeatTotal } from "./repeats/repeat-classes.ts";
 import { compareWakes, storeWakeCounts } from "./wake-counts.ts";
 import { indexes } from "./turn-index.ts";
 import { spendFigures, spendOf } from "./spend.ts";

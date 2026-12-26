@@ -1,4 +1,4 @@
-import type { waterfall } from "../waterfall.ts";
+import type { waterfall } from "../waterfall/waterfall.ts";
 
 /** One merged row's waterfall, as `waterfall` builds it. */
 export type Waterfall = ReturnType<typeof waterfall>;

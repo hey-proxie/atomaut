@@ -1,4 +1,4 @@
-import type { Ask, Validators } from "../trace/conditional-github-reads.types.ts";
+import type { Ask, Validators } from "../trace/github-reads/conditional-github-reads.types.ts";
 
 /** Whether a path is there: the test the marker file's presence is read by. */
 export type ExistsCheck = (path: string) => boolean;

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { eventsOfTranscript, repriceEvents, type TraceEvent } from "../../trace/store.ts";
 import { HAIKU_MODEL_ID } from "../../worker-profile.ts";
-import { effortOfTurns, firstHaikuStart, measuresOf, MIN_RATE_ROWS, reportLines, stopRule, type RowMeasures } from "../../trace/haiku-tier-report.ts";
+import { effortOfTurns, firstHaikuStart, measuresOf, MIN_RATE_ROWS, reportLines, stopRule, type RowMeasures } from "../../trace/reports/haiku-tier-report.ts";
 import type { EffortRecording, Fixture, FixtureGroup, FixtureTweak } from "./haiku-tier-report.types.ts";
 
 const HOUR = 3_600_000;

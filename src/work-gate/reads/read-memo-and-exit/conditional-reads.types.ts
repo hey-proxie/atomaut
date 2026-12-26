@@ -1,4 +1,4 @@
-import type { Ask } from "../../../trace/conditional-github-reads.types.ts";
+import type { Ask } from "../../../trace/github-reads/conditional-github-reads.types.ts";
 
 /**
  * a11ign#5169, THE WIRING OF #5128: `readPrs` AND `readOpenRows` ASK GITHUB LESS WHEN `gate.restConditional` IS ON, and are what they always were when it is not.

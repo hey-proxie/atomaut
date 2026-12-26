@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { main } from "../../trace/headless-pilot.ts";
+import { main } from "../../trace/headless-pilot/headless-pilot.ts";
 
 try {
   await main();

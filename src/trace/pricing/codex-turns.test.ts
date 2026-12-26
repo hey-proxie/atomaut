@@ -1,0 +1,137 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `ingestTranscripts` is the transcript half of a run: nothing here reaches GitHub, and the one directory tree read is built under the temporary directory
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { eventsOfCodexSession } from "./codex-turns.ts";
+import { eventsForRow, readStore } from "../store.ts";
+import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
+import { ingestTranscripts } from "../trace.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
+/** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */
+const ROW_REPO = "a11ign/a11ign";
+
+const record = (timestamp: string, { ordinal, type, payload }: CodexRecord) => JSON.stringify({ timestamp, ordinal, type, payload });
+const meta = (cwd: string) => record("2026-10-04T20:09:10.032Z", { ordinal: 0, type: "session_meta", payload: { id: "sess-1", cwd, originator: "codex-tui" } });
+const started = (timestamp: string) => record(timestamp, { ordinal: 1, type: "event_msg", payload: { type: "task_started", turn_id: "turn-1" } });
+const context = (timestamp: string) => record(timestamp, { ordinal: 2, type: "turn_context", payload: { turn_id: "turn-1", cwd: "/x", model: "gpt-5.6-luna" } });
+const order = (timestamp: string, role = "user") => record(timestamp, { ordinal: 3, type: "response_item", payload: { type: "message", role, content: [{ type: "input_text", text: "review it" }] } });
+const toolOutput = (timestamp: string) => record(timestamp, { ordinal: 4, type: "response_item", payload: { type: "custom_tool_call_output", call_id: "c", output: "ok" } });
+const reasoning = (timestamp: string) => record(timestamp, { ordinal: 5, type: "response_item", payload: { type: "reasoning", summary: [] } });
+/**
+ * One model request: Codex counts cached tokens INSIDE `input_tokens`, and `output_tokens` includes the reasoning.
+ * @param timestamp when the request's usage record was written
+ * @param response the response id of the request
+ * @param counts the token counts of the request
+ * @param counts.input the input tokens, cached ones included
+ * @param counts.cached the cached input tokens
+ * @param counts.output the output tokens, reasoning included
+ * @param counts.reasoningTokens the reasoning tokens, within the output
+ */
+const request = (timestamp: string, response: string, { input, cached, output, reasoningTokens = 0 }: RequestCounts) => {
+  const usage = { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, reasoning_output_tokens: reasoningTokens, total_tokens: input + output };
+  return record(timestamp, { ordinal: 6, type: "token_usage_record", payload: { thread_id: "sess-1", turn_id: "turn-1", response_id: response, usage, turn_token_usage: usage } });
+};
+/**
+ * The running total Codex also writes after each request: reading it as well would count every request twice.
+ * @param timestamp when the total was written
+ * @param input the total input tokens so far
+ * @param output the total output tokens so far
+ */
+const running = (timestamp: string, input: number, output: number) => record(timestamp, { ordinal: 7, type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: input, output_tokens: output } } } });
+
+/** A reviewer on pull request 9100: its order, a request, a tool call and its output, a second request, and the final message. */
+const REVIEWER = [
+  meta("/home/agent/reviews/reviewer-9100"),
+  started("2026-10-04T20:09:10.100Z"),
+  context("2026-10-04T20:09:10.355Z"),
+  order("2026-10-04T20:09:10.339Z", "developer"),
+  order("2026-10-04T20:09:10.400Z"),
+  reasoning("2026-10-04T20:09:12.900Z"),
+  request("2026-10-04T20:09:13.069Z", "resp_a", { input: 13027, cached: 9984, output: 213, reasoningTokens: 39 }),
+  running("2026-10-04T20:09:13.450Z", 13027, 213),
+  toolOutput("2026-10-04T20:09:16.000Z"),
+  request("2026-10-04T20:09:17.000Z", "resp_b", { input: 18194, cached: 12032, output: 185, reasoningTokens: 99 }),
+  running("2026-10-04T20:09:17.473Z", 31221, 398),
+];
+
+const read = (lines: any[], { file = "rollout-a.jsonl" } = {}) => eventsOfCodexSession({ text: `${lines.join("\n")}\n`, file, rowRepo: ROW_REPO });
+
+test("TRANSCRIPT ID (#3589): a turn carries the uuid ending its rollout's file name, which `CODEX_THREAD_ID` holds in the shell that session started; a file with no uuid carries none", () => {
+  const id = "01a109e5-898a-7183-9545-94bb9ea0c2b3";
+  assert.equal(read(REVIEWER, { file: `/h/.codex/sessions/2026/10/05/rollout-2026-10-05T03-30-00-${id}.jsonl` }).events[0].transcript, id);
+  assert.equal("transcript" in read(REVIEWER).events[0], false, "no uuid, no key: never a guessed one");
+});
+
+test("TURNS: one per model request (not per running total), keyed to the pull request the reviewer was reviewing, with tokens, model and the sourced cost", () => {
+  const { session, events } = read(REVIEWER);
+  assert.equal(session, "reviewer-9100");
+  assert.equal(events.length, 2, "two requests are two turns; the two `token_count` totals are not read");
+  const [first, second] = events;
+  assert.deepEqual([first.id, first.kind, first.source, first.harness, first.pr, first.repo, first.row], ["codex-turn:resp_a", "turn", "transcript", "codex", 9100, null, null]);
+  assert.deepEqual(first.tokens, { input: 13027 - 9984, output: 213, cacheRead: 9984, cacheWrite5m: 0, cacheWrite1h: 0 }, "input is the UNCACHED part: Codex counts cached tokens inside it");
+  assert.equal(first.model, "gpt-5.6-luna");
+  assert.equal(first.costUsd, Math.round((3043 * 0.2 + 213 * 1.2 + 9984 * 0.02) * 100) / 1e8, "priced from the sourced `gpt-5.6-luna` row (#4076): uncached input, output and cached input at OpenAI's three rates");
+  assert.equal(first.at, Date.parse("2026-10-04T20:09:13.069Z"));
+  assert.equal(first.wallClockMs, 13069 - 10400, "from the last record sent TO the model (the order) to the usage record");
+  assert.equal(second.wallClockMs, 17000 - 16000, "after a tool's output, from that output");
+  assert.equal(first.wakeId, null);
+});
+
+test("KEY: a keyed repository's reviewer is that repository's pull request; a session in another directory is named for it and has no subject", () => {
+  const keyed = read([meta("/home/agent/reviews/reviewer-agent-org-165"), context("2026-10-04T20:00:00Z"), order("2026-10-04T20:00:01Z"),
+    request("2026-10-04T20:00:05Z", "resp_k", { input: 10, cached: 0, output: 1 })]);
+  assert.deepEqual([keyed.session, keyed.events[0].pr, keyed.events[0].repo], ["reviewer-agent-org-165", 165, "agent-org"]);
+  const other = read([meta("/home/agent/repos/a11y-witness"), order("2026-10-04T20:00:01Z"), request("2026-10-04T20:00:05Z", "resp_o", { input: 10, cached: 0, output: 1 })]);
+  assert.deepEqual([other.session, other.events[0].pr, other.events[0].row], ["codex:a11y-witness", null, null]);
+  const nameless = read([order("2026-10-04T20:00:01Z"), request("2026-10-04T20:00:05Z", "resp_n", { input: 10, cached: 0, output: 1 })], { file: "rollout-zz.jsonl" });
+  assert.equal(nameless.session, "unnamed:rollout-zz.jsonl");
+});
+
+test("RESUME: a read from the offset, with the carry, gives the events of one read of the whole, and a half-written last line waits", () => {
+  const whole = read(REVIEWER);
+  const cut = REVIEWER.slice(0, 8);
+  const half = `${cut.join("\n")}\n{"timestamp":"2026-10-04T20:09:16.0`;
+  const firstPart = eventsOfCodexSession({ text: half, file: "rollout-a.jsonl", rowRepo: ROW_REPO });
+  assert.equal(firstPart.events.length, 1);
+  assert.equal(firstPart.consumed, Buffer.byteLength(`${cut.join("\n")}\n`), "the half line is not consumed");
+  const rest = `${REVIEWER.slice(8).join("\n")}\n`;
+  const secondPart = eventsOfCodexSession({ text: rest, file: "rollout-a.jsonl", rowRepo: ROW_REPO, carry: firstPart.carry });
+  assert.deepEqual([...firstPart.events, ...secondPart.events], whole.events);
+});
+
+/**
+ * A tree in the shape Codex keeps: `<root>/<year>/<month>/<day>/rollout-*.jsonl`, holding the reviewer session.
+ */
+function sessionsTree() {
+  const directory = temporaryDirectory("codex-turns-");
+  const day = join(directory, "sessions", "2026", "10", "04");
+  mkdirSync(day, { recursive: true });
+  writeFileSync(join(day, "rollout-2026-10-04T20-09-06-sess-1.jsonl"), `${REVIEWER.join("\n")}\n`);
+  mkdirSync(join(directory, "projects", "-proj"), { recursive: true });
+  return { dir: directory, codex: join(directory, "sessions"), claude: join(directory, "projects"), store: join(directory, "events.ndjson") };
+}
+
+test("INGEST: the Codex directory is walked, its turns reach the store and the pull request's trace; skipping the directory loses them (positive control)", () => {
+  const tree = sessionsTree();
+  const run = (codexRoot: string|null) => ingestTranscripts({ root: tree.claude, codexRoot, since: 0, ledger: [], rowRepo: ROW_REPO, storePath: tree.store, now: Date.parse("2026-10-05T00:00:00Z") });
+  const withoutCodex = run(null);
+  assert.equal(withoutCodex.report.codexRead, 0);
+  assert.equal(eventsForRow(readStore(tree.store), { rows: [], prs: [9100] }).length, 0, "positive control: with no Codex directory the store holds no reviewer turn, so the assertion below can fail");
+  const first = run(tree.codex);
+  assert.deepEqual([first.report.read, first.report.codexRead, first.report.added], [1, 1, 2]);
+  const held = eventsForRow(readStore(tree.store), { rows: [], prs: [9100] });
+  assert.deepEqual(held.map((event) => [event.session, event.harness, event.pr]), [["reviewer-9100", "codex", 9100], ["reviewer-9100", "codex", 9100]]);
+  const stored = readFileSync(tree.store, "utf8");
+  const second = run(tree.codex);
+  assert.deepEqual([second.report.read, second.report.unchanged, second.report.bytesRead, second.report.added], [0, 1, 0, 0], "an unchanged session is not opened");
+  assert.equal(readFileSync(tree.store, "utf8"), stored);
+});
+
+test("INGEST: a Codex directory that is absent is no error and no Codex read", () => {
+  const tree = sessionsTree();
+  const { report } = ingestTranscripts({ root: tree.claude, codexRoot: join(tree.dir, "no-such"), since: 0, ledger: [], rowRepo: ROW_REPO, storePath: tree.store });
+  assert.deepEqual([report.read, report.codexRead, report.failed], [0, 0, []]);
+});
