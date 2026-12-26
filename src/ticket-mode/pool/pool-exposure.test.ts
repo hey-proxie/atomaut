@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
 import { EXPOSURE_EVERY_MS, serveCheckBy } from "./pool-exposure.ts";
-import { duringBoardStop } from "./board-stop.ts";
+import { duringBoardStop, markBoardStopping, takingStopBack } from "./board-stop.ts";
 import { notingSignals } from "./serve-check-child/serve-check-child.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import type { RunResult } from "../../install/service/index.types.ts";
@@ -184,4 +184,11 @@ test("HEY-410: a pass of a stopping board asks for no serve check", async () => 
   const run = checked([UI_BACK]);
   await duringBoardStop(() => run.pool.tick());
   assert.equal(run.held.asked, 0);
+});
+
+test("HEY-38: a board told to stop while a serve check is out runs no more of that pass's look after the host", async () => {
+  const made = poolFixture({ keys: [] });
+  const pool = made.restart({ serveCheck: async () => { markBoardStopping(); return [{ service: "ui", state: "refused", port: 9443, why: "no name" }]; } });
+  await takingStopBack(() => logged(() => pool.tick()));
+  assert.deepEqual(pool.hostAlerts(), [], "the alerts are settled after the check, so a pass that stopped raises none");
 });
