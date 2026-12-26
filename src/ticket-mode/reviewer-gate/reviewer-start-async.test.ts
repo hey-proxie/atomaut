@@ -5,7 +5,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
@@ -343,12 +343,11 @@ for (const [name, answer] of CLOSE_CASES) {
   });
 }
 
-/** A door script that would exit with `code` after printing `message` on stderr, and the stand-in that answers its start that way, recording what each start was asked. */
+/** A door file, never started, and the stand-in that answers its start as a door exiting `code` with `message` on stderr, recording what each start was asked. */
 function door(code: number, message: string) {
   const directory = temporaryDirectory("door-");
   const file = join(directory, "pr-review-verdict");
-  writeFileSync(file, `#!/bin/sh\nprintf '%s\\n' '${message}' >&2\nexit ${code}\n`);
-  chmodSync(file, 0o755);
+  writeFileSync(file, "");
   const asked: Asked[] = [];
   const answering: StandIn = (start) => {
     if (start.file !== basename(file)) return undefined;
@@ -375,7 +374,7 @@ test("runDoorAsync rejects with the door's exit status and stderr, which the por
   assert.ok(existsSync(file));
 });
 
-/** A start of `door` fails as that of a program that is not there; any other program is left unanswered. */
+/** A start of the program a `file` named `door` is fails as that of one that is not there; any other program is left unanswered. */
 const cannotStart: StandIn = ({ file }) => (file === "door" ? { error: "ENOENT" } : undefined);
 
 test("runDoorAsync rejects with the reason as the message and no stderr for a door that cannot start, which the verdict poster reads as it reads the synchronous error", async () => {
