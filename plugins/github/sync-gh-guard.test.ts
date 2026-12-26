@@ -42,6 +42,7 @@ const ASYNCHRONOUS_READS: Readonly<Record<string, HostOperation>> = {
   readPullFeedback: (host) => host.readPullFeedback(PULL, "worker"),
   readReviewState: (host) => host.readReviewState(PULL),
   readApprovedUnqueued: (host) => host.readApprovedUnqueued!(["owner/repo"]),
+  readMergedPulls: (host) => host.readMergedPulls!(["owner/repo"], { since: "2026-12-25T00:00:00Z", until: "2026-12-26T00:00:00Z" }),
   readPullState: (host) => host.readPullState(PULL),
   openPullUrlsOf: (host) => host.openPullUrlsOf("owner/repo"),
   readReplies: (host) => host.readReplies(PULL, { since: 0, authors: ["worker"] }),

@@ -173,6 +173,11 @@ test("A11-175: a step brief with no section says so, and the reviewer goes by th
   assert.match(long, /\[cut: 1000 more characters on the pull request\]/);
 });
 
+test("HEY-440: a send-back is asked for one reason word below its Send-back: line", () => {
+  assert.match(SEND_BACK_RULE, /Below that line it carries one more, `Reason: <word>`/);
+  for (const word of ["untested", "acceptance", "contract", "paperwork", "other"]) assert.ok(SEND_BACK_RULE.includes(`\`${word}\``), word);
+});
+
 test("A11-175: with no step in the brief the prompt is the one it was: the whole ticket's Done-when under its own heading", () => {
   const words = reviewWords(GATE, { doneWhen: DONE_WHEN });
   assert.equal(words, `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`);

@@ -1,0 +1,53 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the board is a fake in memory; nothing is run and no network is reached
+/** HEY-440: the `retro` tool and `atomaut retro` ask the board for the period and word its answer. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
+import type { RetroAnswer } from "../../ticket-mode/retro-figures/figures.types.ts";
+import { COMMANDS } from "../../commands.ts";
+import { fakeBoard } from "../board/fake-board.test.support.ts";
+import { retroCommandAnswer } from "./retro-command.ts";
+import { retroTools } from "./retro-tool.ts";
+import type { Routes } from "./retro-tool.test.types.ts";
+
+const NOW = Date.parse("2026-12-27T00:00:00Z");
+const SINCE = Date.parse("2026-12-25T00:00:00Z");
+const ANSWER: RetroAnswer = { since: SINCE, until: NOW, previousSince: SINCE - (NOW - SINCE), time: [], inTwoRepositories: 0, isWhole: true, tallies: [{ section: "queue", name: "manual", count: 1, before: null, runs: ["a/b#1"] }], notes: [] };
+const PATH = `GET /api/retro?since=${SINCE}&until=${NOW}`;
+const WORDS = "Retro of 2026-12-25T00:00Z to 2026-12-27T00:00Z\nLeft the merge queue:\n  manual: 1 [a/b#1]";
+
+const ROUTES = { [PATH]: ANSWER };
+
+const toolOf = (routes: Routes = ROUTES) => retroTools({ board: fakeBoard(routes), now: () => NOW })[0]!;
+
+async function textFrom(arguments_: Record<string, unknown>, routes: Routes = ROUTES): Promise<string> {
+  const answered = await toolOf(routes).call(arguments_);
+  return answered.text;
+}
+
+test("HEY-440: the tool asks for the period it is given and answers in words, or in JSON with detail", async () => {
+  const period = { since: "2d", until: "2026-12-27T00:00:00Z" };
+  assert.equal(await textFrom(period), WORDS);
+  assert.deepEqual(JSON.parse(await textFrom({ ...period, detail: true })), ANSWER);
+  assert.equal(toolOf().annotations?.readOnlyHint, true);
+});
+
+test("HEY-440: with no period the tool leaves the default to the board", async () => {
+  assert.equal(await textFrom({}, { "GET /api/retro?": ANSWER }), WORDS);
+});
+
+test("HEY-440: atomaut retro is in the command table and prints the words, or the JSON with --json", async () => {
+  assert.equal(COMMANDS.retro, "commands/mcp/retro-cli.ts");
+  const board = fakeBoard({ [PATH]: ANSWER });
+  const argv = ["--since=2026-12-25", "--until=2026-12-27"];
+  assert.equal(await retroCommandAnswer(argv, board, NOW), WORDS);
+  assert.deepEqual(JSON.parse(await retroCommandAnswer([...argv, "--json"], board, NOW)), ANSWER);
+});
+
+testEach("HEY-440: atomaut retro refuses an argument it does not take", [
+  { name: "an unknown flag", argv: ["--host=x"] },
+  { name: "a since that is no time", argv: ["--since=lately"] },
+], async ({ argv }) => {
+  await assert.rejects(retroCommandAnswer(argv, fakeBoard({}), NOW));
+});

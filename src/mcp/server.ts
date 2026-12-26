@@ -12,6 +12,7 @@ import type { BoardClient, BoardClients } from "./board/board-client.types.ts";
 import { configTools } from "./host-tools/config-tools.ts";
 import { doctorTools } from "./host-tools/doctor-tool.ts";
 import { errorTools } from "./logs/errors-tool.ts";
+import { retroTools } from "./retro/retro-tool.ts";
 import { followTools } from "./pull-requests/follow-tool.ts";
 import { filingTools } from "./filing/filing-tools.ts";
 import { serveStdio } from "./protocol.ts";
@@ -45,7 +46,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  * over `board`, with `now` as the clock. `page` is the client of the board's page, which only `pair_code` calls (A11-480), then the following of a pull request no run opened, typing into a run's pane (HEY-5), and last a pull request's checks rerun and a dependency bot asked to rebase (A11-555). `services` are the host's services, which only `restart_board` restarts (A11-504).
  */
 export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: BoardToolOptions = {}): Tool[] =>
-  [...checkInTools({ board, now }), ...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
+  [...checkInTools({ board, now }), ...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...retroTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
     ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
 
 /**

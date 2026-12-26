@@ -13,6 +13,8 @@ export type NoticeSeams = Readonly<{
   hostDisk: () => Promise<DiskBytes | null>;
   frozen: () => readonly string[];
   tell: (unit: string, text: string) => void;
+  /** The read notice told the run of `unit` that it stalls the disk, which `retro` counts (HEY-440). */
+  noticed?: (unit: string) => void;
   log: (line: string) => void;
 }>;
 
