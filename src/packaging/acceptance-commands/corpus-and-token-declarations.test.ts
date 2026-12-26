@@ -1,5 +1,5 @@
 /**
- * The `no-token` and corpus declarations of an entry, checked against what the entry actually reaches.
+ * The `// writes:` declaration of a corpus writer, checked against what its own code does, and the login a module's `gh` spawn is found by.
  */
 
 import { after, test } from "node:test";
@@ -90,7 +90,7 @@ function assertWrongDeclarationNamed(hits: ClosureHit[], requirement: string, me
   assert.match(closureRequirementMessage(hits[0]), message);
 }
 
-testEach("#731/#827: a declaration that does not hold is named as WRONG, never silently trusted", [
+testEach("#731: a declaration that does not hold is named as WRONG, never silently trusted", [
   {
     name: "#731 `// writes:` claims a write location the file never touches, so it still refuses as corpus",
     prefix: "acceptance-writes-",
@@ -106,16 +106,6 @@ testEach("#731/#827: a declaration that does not hold is named as WRONG, never s
         "}",
       ].join("\n"));
       return fixture;
-    },
-  },
-  {
-    name: "#827 `// no-token:` names a function the entry's OWN code DOES call, so it still refuses as token",
-    prefix: "acceptance-token-",
-    requirement: "token",
-    message: /declares `\/\/ no-token:`.*DOES call/,
-    arrange: (directory: string) => {
-      writeSyntheticMixedModule(directory, "checkRelease");
-      return writeNoTokenConsumer(directory, "import { checkRelease } from \"./mixed-module.mjs\";", "checkRelease();");
     },
   },
 ], (scenario) => {
@@ -166,91 +156,10 @@ function assertSafeExportOfMixedModuleIsCharged(directory: string): void {
     `expected a token hit with no declaration; got: ${hits.map(closureRequirementMessage).join("; ")}`);
 }
 
-test("#827 REGRESSION: an entry importing ONLY the safe export of a mixed module is STILL charged token, "
-  + "with no declaration -- the exact live shape (board-markdown.test.ts before this row) proving the "
-  + "fix below is earned, not merely a walk that stopped looking", () => {
+test("#827: the walk still FINDS a `gh` spawn behind an import whose safe export alone is used -- a program is judged by it, a test is not", () => {
   const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
     assertSafeExportOfMixedModuleIsCharged(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertNoTokenEntryDerivesNothing(directory: string): void {
-  writeSyntheticMixedModule(directory, "checkRelease");
-  const entry = writeNoTokenConsumer(directory, "import { safeRender } from \"./mixed-module.mjs\";", "safeRender(1);");
-  const hits = deriveClosureRequirements(entry);
-  assert.deepEqual(hits, [], `expected no hits; got: ${hits.map(closureRequirementMessage).join("; ")}`);
-}
-
-/**
- * Writes the consumer entry the no-token cases derive from: a `// no-token: checkRelease` header, then the given import and call.
- * @param directory the directory the consumer entry is written into
- * @param importLine the import line the entry carries after its header
- * @param callLine the call line the entry carries after its import
- */
-function writeNoTokenConsumer(directory: string, importLine: string, callLine: string): string {
-  const entry = join(directory, "consumer.test.mjs");
-  writeFileSync(entry, ["// no-token: checkRelease", importLine, callLine].join("\n"));
-  return entry;
-}
-
-test("#827: an entry that declares `// no-token: <fn>` and genuinely never calls that function derives NO "
-  + "requirement at all, even though the module it imports contains a real `gh` spawn elsewhere", () => {
-  const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
-  try {
-    assertNoTokenEntryDerivesNothing(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertNoTokenReExportTwoHopsIsExempt(directory: string): void {
-  writeSyntheticMixedModule(directory, "checkRelease");
-  const helper = join(directory, "helper.mjs");
-  writeFileSync(helper, [
-    "export { safeRender } from \"./mixed-module.mjs\";",
-  ].join("\n"));
-  const entry = writeNoTokenConsumer(directory, "import { safeRender } from \"./helper.mjs\";", "safeRender(1);");
-  const hits = deriveClosureRequirements(entry);
-  assert.deepEqual(hits, [], `expected no hits two hops deep; got: ${hits.map(closureRequirementMessage).join("; ")}`);
-}
-
-test("#827: `// no-token:` is checked ONCE against the entry, not per-file -- an entry TWO HOPS from the "
-  + "risky module, through a pure re-export, is exempted the same way", () => {
-  const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
-  try {
-    assertNoTokenReExportTwoHopsIsExempt(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertEarnedExemptionIsLostOnCall(directory: string): void {
-  writeSyntheticMixedModule(directory, "checkRelease");
-  const entry = join(directory, "consumer.test.mjs");
-  const clean = [
-    "// no-token: checkRelease",
-    "import { safeRender, checkRelease } from \"./mixed-module.mjs\";",
-    "safeRender(1);",
-  ].join("\n");
-  writeFileSync(entry, clean);
-  assert.deepEqual(deriveClosureRequirements(entry), [], "sanity: the clean fixture must be exempt first");
-  const mutated = `${clean}\ncheckRelease();\n`;
-  assert.notEqual(mutated, clean, "the mutation must actually land, or this proves nothing");
-  writeFileSync(entry, mutated);
-  const hits = deriveClosureRequirements(entry);
-  assert.equal(hits.length, 1, `expected the token hit to return; got: ${JSON.stringify(hits)}`);
-  assert.equal(hits[0].wrongDeclaration, true);
-}
-
-test("#827 MUTATION: an entry that genuinely earns its exemption, then edited to also call the risky "
-  + "function, must lose it -- proving the exemption is EARNED by the entry's own code, not granted by "
-  + "the header alone", () => {
-  const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
-  try {
-    assertEarnedExemptionIsLostOnCall(directory);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

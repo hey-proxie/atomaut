@@ -1,81 +1,18 @@
 /**
- * Declarations in an entry's header and block comments (`no-token`), and what a test's imports reach.
+ * What the closure walk finds: a `gh` spawn and its line, and the corpus reads a test's imports reach.
  */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import type { BoardEntryBody } from "./declaration-headers.types.ts";
 import { deriveClosureRequirements, closureRequirementMessage, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, temporaryFixture, writeSyntheticMixedModule, reader } from "./acceptance-commands-fixture.ts";
-
-const THIS_FILE = fileURLToPath(import.meta.url);
-
-const TOOL_SRC = resolve(THIS_FILE, "..", "..", "..");
+import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, temporaryFixture, reader } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
-
-function assertDeclaredSpawnIsWrong(verb: string, quote: string, gh: string): void {
-  const hits = deriveDeclaredEntry(gh, [`${verb}(${quote}${gh}${quote}, ["issue", "list"]);`]);
-  assert.equal(hits.length, 1, `${verb}(${quote}${gh}${quote}, ...) must refuse; got ${JSON.stringify(hits)}`);
-  assert.equal(hits[0].requirement, "token");
-  assert.equal(hits[0].wrongDeclaration, true, `${verb} spawning the declared command is a wrong declaration`);
-  assert.match(closureRequirementMessage(hits[0]), /declares `\/\/ no-token:` a function its own code DOES call or spawn/);
-}
-
-/**
- * An entry declaring `// no-token: <name>` whose own code is the given lines, derived in a scratch directory.
- * @param name the command the declaration names
- * @param lines the entry's own code, one source line each
- */
-function deriveDeclaredEntry(name: string, lines: string[]) {
-  const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
-  try {
-    const entry = writeDeclaredEntry(directory, name, lines);
-    return deriveClosureRequirements(entry);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function writeDeclaredEntry(directory: string, name: string, lines: string[]): string {
-  const entry = join(directory, "consumer.test.mjs");
-  writeFileSync(entry, [`// no-token: ${name}`, "import { execFileSync, execSync, execFile, spawnSync, spawn } from \"node:child_process\";", ...lines].join("\n"));
-  return entry;
-}
-
-test("#1140: `// no-token: gh` on an entry that SPAWNS gh by string is WRONG, in every spawn spelling this repo "
-  + "charges and every quote -- `execFileSync(\"gh\", ...)` contains no `gh(`, which is how it held", () => {
-  const gh = spell("g", "h");
-  const spellings = ["execFileSync", "execSync", "execFile", "spawnSync", "spawn", "run", "npmCliInvocation"];
-  const quotes = ["\"", "'", "`"];
-  let examined = 0;
-  for (const verb of spellings) {
-    for (const quote of quotes) {
-      assertDeclaredSpawnIsWrong(verb, quote, gh);
-      examined++;
-    }
-  }
-  assert.equal(examined, spellings.length * quotes.length, "every spelling and quote was driven");
-});
-
-test("#1140 CONTROL: `// no-token: gh` still HOLDS where gh is only MENTIONED -- prose in a string, an identifier "
-  + "containing it, and an argument to a spawn of a DIFFERENT command -- a mention is not a use", () => {
-  const gh = spell("g", "h");
-  const mentions: [string, string][] = [
-    ["prose", `const note = "run ${gh} issue list by hand";`],
-    ["identifier", `const ${gh}ost = 1; console.log(${gh}ost);`],
-    ["a later argument", `execFileSync("${spell("gi", "t")}", ["log", "--grep", "${gh}"]);`],
-    ["a bare string", `console.log("${gh}");`],
-  ];
-  for (const [shape, line] of mentions) {
-    assert.deepEqual(deriveDeclaredEntry(gh, [line]), [], `${shape}: \`${line}\` mentions ${gh} and never spawns it`);
-  }
-});
 
 function assertExecFileOfGhIsCharged(directory: string, gh: string): void {
   const entry = join(directory, "consumer.test.mjs");
@@ -172,124 +109,6 @@ test("#1458 CONTROL: the shape lookup finds nothing when the function's spawns a
   assert.notEqual(earlier, real, "the insertion must land");
   assert.equal(spawnLineOf(earlier), null,
     "the deriver would report the earlier spawn, which is not publishToDraftRelease's");
-});
-
-test("#1465 ACCEPTANCE: a declaration with its reason after ` -- ` on the same line is READ, and exempts", () => {
-  const { hits, messages } = deriveWithHeaders(["// no-token: checkRelease -- every input here is injected"]);
-  assert.deepEqual(hits, [], `a reason beside the name is the habit ceo wants; got ${messages.join("; ")}`);
-});
-
-test("#1465 CONTROL: the bare header still exempts, and an entry with NO header is still charged", () => {
-  assert.deepEqual(deriveWithHeaders(["// no-token: checkRelease"]).hits, []);
-  assert.deepEqual(deriveWithHeaders([]).hits.map((h) => h.requirement), ["token"],
-    "without a declaration the mixed module's spawn charges the entry -- so the two exemptions above are earned");
-});
-
-function assertMalformedDeclarationRefused(malformed: string): void {
-  const { hits, messages } = deriveWithHeaders(["// an ordinary first line", malformed]);
-  assert.equal(hits.length, 1, `${JSON.stringify(malformed)} must be refused, not ignored; got ${JSON.stringify(hits)}`);
-  assert.equal(hits[0].requirement, "token");
-  assert.equal(hits[0].line, 2, "the refusal names the line the unreadable declaration is on");
-  assert.match(messages[0], /consumer\.test\.mjs:2 .*not a `\/\/ no-token:` declaration/,
-    `the message names the file and line and says why; got ${messages[0]}`);
-}
-
-function deriveWithHeaders(headers: string[], extraCode: string[] = []) {
-  const directory = mkdtempSync(join(tmpdir(), "acceptance-1465-"));
-  try {
-    return hitsAndMessages(writeHeaderEntry(directory, headers, extraCode));
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function writeHeaderEntry(directory: string, headers: string[], extraCode: string[]): string {
-  writeSyntheticMixedModule(directory, "checkRelease");
-  const entry = join(directory, "consumer.test.mjs");
-  writeFileSync(entry, [...headers, "import { safeRender } from \"./mixed-module.mjs\";", "safeRender(1);", ...extraCode].join("\n"));
-  return entry;
-}
-
-function hitsAndMessages(entry: string) {
-  const hits = deriveClosureRequirements(entry);
-  return { hits, messages: hits.map(closureRequirementMessage) };
-}
-
-test("#1465: a `// no-token:` line the declaration grammar cannot read is REFUSED, naming the file and line", () => {
-  for (const malformed of [
-    "// no-token: checkRelease because the inputs are injected",
-    "// no-token:",
-    "// No-Token: checkRelease",
-    "  // no-token: checkRelease",
-  ]) {
-    assertMalformedDeclarationRefused(malformed);
-  }
-  const belowReadable = deriveWithHeaders(["// no-token: gitLike", "// no-token: checkRelease because the inputs are injected"]);
-  assert.equal(belowReadable.hits.length, 1, `refused even below a declaration that holds; got ${JSON.stringify(belowReadable.hits)}`);
-  assert.equal(belowReadable.hits[0].line, 2, "the refusal names the unreadable line, not the first header's");
-});
-
-test("#1465: EVERY header line is verified -- a wrong SECOND declaration is named at its own line", () => {
-  const command = spell("chec", "kRelease");
-  const { hits } = deriveWithHeaders(["// no-token: safeRender2", "// no-token: checkRelease"],
-    ["import { checkRelease } from \"./mixed-module.mjs\";", `${command}();`]);
-  assert.equal(hits.length, 1, `the second declaration names a function the entry calls; got ${JSON.stringify(hits)}`);
-  assert.equal(hits[0].wrongDeclaration, true);
-  assert.equal(hits[0].line, 2, "flagged at the second header's own line, not the first's");
-  assert.deepEqual(deriveWithHeaders(["// no-token: safeRender2", "// no-token: gitLike"]).hits, [],
-    "CONTROL: two declarations that both hold exempt, as enumeration-completeness and queue-table rely on");
-});
-
-test("#1465: the one real header with a reason, row-claim-stale-rule.test.ts, derives no requirement and is not refused", () => {
-  const file = join(TOOL_SRC, "packaging", "row-claim", "row-claim-stale-rule.test.ts");
-  assert.match(readFileSync(file, "utf8").split("\nimport ", 1)[0], /^\/\/ no-token: gh -- /m, "the fixture's premise: its header carries a reason");
-  assert.deepEqual(deriveClosureRequirements(file), []);
-});
-
-test("HEY-193 ACCEPTANCE: a declaration in a block-comment header is READ, and exempts", () => {
-  for (const headers of [
-    ["/**", " * no-token: checkRelease -- every input here is injected", " */"],
-    ["/** no-token: checkRelease -- every input here is injected */"],
-    ["/** no-token: checkRelease */"],
-    ["/* no-token: checkRelease */"],
-  ]) {
-    const { hits, messages } = deriveWithHeaders(headers);
-    assert.deepEqual(hits, [], `${JSON.stringify(headers)} must exempt; got ${messages.join("; ")}`);
-  }
-});
-
-test("HEY-193: a block-comment declaration is VERIFIED, not trusted -- naming a function the entry calls is wrong at its line", () => {
-  const { hits } = deriveWithHeaders(["/**", " * no-token: checkRelease", " */"],
-    ["import { checkRelease } from \"./mixed-module.mjs\";", `${spell("chec", "kRelease")}();`]);
-  assert.equal(hits.length, 1, `got ${JSON.stringify(hits)}`);
-  assert.equal(hits[0].requirement, "token");
-  assert.equal(hits[0].wrongDeclaration, true);
-  assert.equal(hits[0].line, 2);
-});
-
-test("HEY-193: a block line that starts like a declaration and cannot be read is REFUSED, never ignored", () => {
-  const malformed = [
-    " * no-token: checkRelease because the inputs are injected",
-    " * No-Token: checkRelease",
-    "   * no-token: checkRelease",
-    "/** no-token: */",
-    "/** no-token: checkRelease -- injected */ call();",
-  ];
-  const refused = malformed.map((line) => deriveWithHeaders(["/**", line, " */"]));
-  assert.deepEqual(refused.map(({ hits }) => hits.map((h) => [h.requirement, h.line, h.malformedDeclaration])), malformed.map(() => [["token", 2, true]]));
-  assert.deepEqual(refused.map(({ messages }) => /consumer\.test\.mjs:2 .*not a `\/\/ no-token:` declaration/.test(messages[0])), malformed.map(() => true));
-});
-
-test("HEY-193 CONTROL: a JSDoc line that only mentions the word is the ordinary charge, neither read nor refused", () => {
-  const hits = deriveWithHeaders(["/**", " * the no-token: header is read below", " */"]).hits;
-  assert.deepEqual(hits.map((h) => [h.requirement, h.malformedDeclaration, h.wrongDeclaration]), [["token", undefined, undefined]]);
-});
-
-test("HEY-193: the real block-comment headers of ticket-text.test.ts and hook-repo-file-route.test.ts derive no token requirement", () => {
-  for (const file of [join(TOOL_SRC, "mcp", "tickets", "ticket-text.test.ts"), join(TOOL_SRC, "ticket-mode", "board-route-hooks", "hook-repository-file-route.test.ts")]) {
-    assert.match(readFileSync(file, "utf8"), /^(?:\/\*\*|[ \t]*\*)[ \t]*no-token\b/im, `the premise: ${file} declares in a block comment`);
-    assert.deepEqual(deriveClosureRequirements(file).filter((hit) => hit.requirement === "token"), []);
-  }
 });
 
 /**

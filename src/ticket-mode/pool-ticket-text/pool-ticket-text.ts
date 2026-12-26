@@ -33,6 +33,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { movesNow } from "../moved-paths/read.ts";
+import { stampForMoves } from "../moved-paths/stamp.ts";
 import { followDecisionsOf, holdSessionDecisionsOf, isToldNoChange, doesFollowDecisions, doesHoldSessionDecisions } from "./pool-decisions-change.ts";
 import { isAskingForWork, isPlanKept } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
@@ -44,7 +46,7 @@ import type { Learned, PlannedAgainst, TicketChange } from "../queue/queue-ticke
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { passReadersOf } from "../pool-tracker/merged-description.ts";
 import type { PassReader, PassReaders } from "../pool-tracker/merged-description.types.ts";
-import type { DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, UndeclaredPull } from "./pool-ticket-text.types.ts";
+import type { StaleReason, Staleness, DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, UndeclaredPull } from "./pool-ticket-text.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { TextsRead } from "../start-order/follow-priority.types.ts";
@@ -401,13 +403,14 @@ async function promptChange({ context, entry, before, read }: PromptChange): Pro
  */
 export async function replanStale(context: PoolContext, entry: Entry, fresh: Ticket): Promise<Entry> {
   const { store } = context;
-  const stamp = entry.plannedAgainst;
-  const why = canReplan(context) ? staleReason(entry, fresh, boardRecordsOf(store.get(), entry.ticket.key)) : null;
+  const moved = canReplan(context) && !doesResumeStoppedSession(entry) ? await movesNow(context, entry) : [];
+  const stamp = entry.plannedAgainst ?? (await stampForMoves(context, entry, moved));
+  const why = canReplan(context) ? staleReason(entry, fresh, { records: boardRecordsOf(store.get(), entry.ticket.key), moved }) : null;
   if (stamp === undefined || why === null) return entry;
   const copies = await copyAndDetachPlan(context, entry, stamp);
   const change = why === "description" ? changeOf(context, stamp.description, fresh.description) : undefined;
-  update(context, (queue) => replan(queue, entry.ticket.key, { plan: entry.plannedWith ?? { model: entry.model, effort: entry.effort }, previous: copies, change, now: context.now() }));
-  log(`${entry.ticket.key}: its plan is stale (${why === "description" ? "the ticket changed since it was written" : "a blocker's findings reached it after it was written"}), so it is planned again before it starts`);
+  update(context, (queue) => replan(queue, entry.ticket.key, { plan: entry.plannedWith ?? { model: entry.model, effort: entry.effort }, previous: copies, change, moved, now: context.now() }));
+  log(`${entry.ticket.key}: its plan is stale (${STALE_WORDS[why]}), so it is planned again before it starts`);
   return store.get().entries.find((candidate) => candidate.ticket.key === entry.ticket.key) ?? entry;
 }
 
@@ -435,16 +438,25 @@ async function copyThenDetach(context: PoolContext, entry: Entry, stamp: Planned
 }
 
 /**
- * Why a queued run's stamped plan must be written again against `fresh`, or null when it holds: the description changed, or a blocker's findings reached the run after the plan was written. The board's own entries (`records`) make no plan stale. PURE.
+ * Why a queued run's stamped plan must be written again against `fresh`, or null when it holds: the description changed, a blocker's findings reached the run after the plan was written, or a merged pull request split or removed a file the plan names (`moved`, HEY-444). The board's own entries (`records`) make no plan stale. PURE.
  * A run the board stopped while it worked resumes its own session; its worker was told of a change as it happened (A11-169), and reads its blockers' work in its brief (A11-272).
  * @param entry the queued run
  * @param fresh the ticket as it reads now
  */
-function staleReason(entry: Entry, fresh: Ticket, records: readonly string[]): "description" | "findings" | null {
-  if (entry.plannedAgainst === undefined || doesResumeStoppedSession(entry)) return null;
+function staleReason(entry: Entry, fresh: Ticket, { records, moved }: Staleness): StaleReason | null {
+  if (doesResumeStoppedSession(entry)) return null;
+  const areAllRenamed = moved.every(({ to }) => to !== null);
+  if (entry.plannedAgainst === undefined) return areAllRenamed ? null : "moved";
   if (isDescriptionStale(entry, fresh.description, records)) return "description";
-  return unnamedFindings(entry).length > 0 ? "findings" : null;
+  if (unnamedFindings(entry).length > 0) return "findings";
+  return areAllRenamed ? null : "moved";
 }
+
+const STALE_WORDS: Readonly<Record<StaleReason, string>> = {
+  description: "the ticket changed since it was written",
+  findings: "a blocker's findings reached it after it was written",
+  moved: "a merged pull request split or removed a file it names",
+};
 
 /**
  * Whether the description `now` makes the plan stamped on `entry` stale: it is not the text the plan was written against, and the change is not one the run goes on through (HEY-248). A run with a merged plan step keeps its plan when only its

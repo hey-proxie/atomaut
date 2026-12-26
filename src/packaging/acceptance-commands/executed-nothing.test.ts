@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { startFixtureProject } from "./acceptance-commands-fixture.ts";
+import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
 import type { RefusedFixture } from "./executed-nothing.types.ts";
 
 const fixtureProject = startFixtureProject();
@@ -95,4 +95,22 @@ test("THE BOUNDARY: a REFUTATION section that executed nothing does NOT fail -- 
   } finally {
     fixture.cleanup();
   }
+});
+
+const NO_LOGIN = { history: true, token: false, fleet: false, corpus: false };
+
+/**
+ * The report's first line for one Acceptance command that ends with the given exit code.
+ * @param command the command under `Acceptance:`
+ * @param code the exit code it ends with
+ * @param capabilities what the job can do, with no login by default
+ */
+const lineFor = (command: string, code: number, capabilities = NO_LOGIN) => acceptanceReport(`Acceptance: ${command}`, () => code, { capabilities }).lines[0];
+
+test("a FAILED test in a job with no login says so beside the failure, and a pass, a job with a login and a command that runs no test do not", () => {
+  const command = `npx tsx --test ${REAL_FILE}`;
+  assert.match(lineFor(command, 1), /-> fail \(exit 1\)\. If the output above says `gh` needs a login: this job has none/);
+  assert.match(lineFor(command, 0), /-> pass \(exit 0\)$/);
+  assert.match(lineFor(command, 1, { ...NO_LOGIN, token: true }), /-> fail \(exit 1\)$/);
+  assert.match(lineFor('node -e "process.exit(1)"', 1), /-> fail \(exit 1\)$/);
 });

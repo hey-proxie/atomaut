@@ -1,3 +1,4 @@
+import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { PullState } from "../ticket-source/source.ts";
 
 /** One merged pull request of a blocker, and the file that holds what it found (A11-167): the planner of a dependent, and its worker, are told to read it. */
@@ -13,4 +14,4 @@ export type Listed = Readonly<{ key: string; status: string; pulls: readonly Rea
 export type OpenedPull = Readonly<{ url: string; repo: string; state: "open" | "merged" | "closed"; head: string | null; failing: readonly string[]; declared: Readonly<{ kind: "partial"; remains: string } | { kind: "closes" }> | null }>;
 
 /** Why a planning run plans a ticket again (A11-167): the plan files the board copied, what changed in the description, and whether a blocker's findings reached it after the plan was written. */
-export type Replan = Readonly<{ files: readonly string[]; change?: Readonly<{ from: string; to: string }>; findings: boolean; refused?: string }>;
+export type Replan = Readonly<{ files: readonly string[]; change?: Readonly<{ from: string; to: string }>; findings: boolean; refused?: string; moved?: readonly ReplanMove[] }>;

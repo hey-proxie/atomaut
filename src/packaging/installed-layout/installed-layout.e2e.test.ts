@@ -249,7 +249,7 @@ test("(c) `atomaut no-such-command` from the installed tool REFUSES and lists th
   const run = runInstalled(installed.project, "no-such-command");
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, /`no-such-command` is not a command/);
-  assert.ok(run.stderr.includes("  row-file\n"), run.stderr);
+  assert.ok(run.stderr.includes("\n  row-file "), run.stderr);
 });
 
 test("what a project gets: src/bin.ts, host/, LICENSE, README.md, the guide pages its links name, and no test file, and why none is needed at run time", needsInstall, () => {

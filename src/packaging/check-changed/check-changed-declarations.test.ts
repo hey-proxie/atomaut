@@ -217,7 +217,7 @@ testEach("an entry run by a path built from parts is reached by what it loads", 
 test("a file that starts the checkout's entry and names a command runs that command's module, and no other reader of the table does", () => {
   const files = {
     "src/mode/serve.ts": "export const serve = () => 2;\n",
-    "src/commands.ts": 'export const COMMANDS = { "mode:serve": "mode/serve.ts", "mode:other": "mode/other.ts" };\n',
+    "src/commands.ts": 'export const COMMANDS = { "mode:serve": { program: "mode/serve.ts" }, "mode:other": { program: "mode/other.ts" } };\n',
     "src/bin.ts": 'import { COMMANDS } from "./commands.ts";\nexport const main = () => import(COMMANDS["mode:serve"]);\n',
     "scripts/start.ts": 'export const start = () => spawn(node, [join(ROOT, "src", "bin.ts"), "mode:serve"]);\n',
     "src/serve.test.ts": uses("start", "../scripts/start.ts"),

@@ -38,7 +38,7 @@ pnpm add -D typescript "github:hey-proxie/atomaut#semver:^0.1.0"
 pnpm exec atomaut <command> [args]
 ```
 
-`atomaut` with no command, or a name that is not a command, refuses and lists the commands. There is no default command. A command is the
+`atomaut` with no command, or a name that is not a command, refuses and lists the commands with what each one does; `atomaut --help` prints the same list. There is no default command. A command is the
 name a project's `package.json` script used (`row-file`, `pr:open`, `board:settle`), and `src/commands.ts` is the table.
 
 ## What an install holds

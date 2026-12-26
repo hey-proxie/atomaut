@@ -12,6 +12,8 @@ const UPDATED = "Ticket updated: ";
 const HASH = "Description sha256: ";
 const FILES = "Files attached with this plan: ";
 const NO_UPDATED = "unknown";
+const TICKET_READ = "Ticket read: ";
+const TOLD = "Moved files told of: ";
 
 /**
  * A description quoted line by line so no heading in it reads as the plan's own (`parsePaths` would take a `## Paths` heading inside it). PURE.
@@ -57,6 +59,12 @@ function withoutStamp(plan: string): string {
   return [...lines.slice(0, start), ...(end === -1 ? [] : rest.slice(end))].join("\n");
 }
 
+/** `names` as a list of code spans, which {@link listedIn} reads back. PURE. */
+const backticked = (names: readonly string[]): string => names.map((name) => `\`${name}\``).join(", ");
+
+/** The code spans of the line of the stamp's `section` that starts with `label`, or none. PURE. */
+const listedIn = (section: readonly string[], label: string): string[] => (fieldOf(section, label) ?? "").matchAll(/`([^`]+)`/g).map((match) => match[1]).toArray();
+
 /**
  * The stamp's section, as markdown. PURE.
  *
@@ -65,13 +73,15 @@ function withoutStamp(plan: string): string {
  * @param stamp.hash the sha256 of the ticket's description as planned
  * @param stamp.files the names of the files attached with the plan
  * @param stamp.description the description as planned
+ * @param stamp.ticketRead when the board read that description, when known
+ * @param stamp.told the moved paths the planner was told of
  */
-export function stampText({ updatedAt, hash, files, description }: PlanStamp): string {
+export function stampText({ updatedAt, hash, files, description, ticketRead, told = [] }: PlanStamp): string {
   return `${STAMP_HEADING}
 
 - ${UPDATED}${updatedAt ?? NO_UPDATED}
 - ${HASH}${hash}
-- ${FILES}${files.map((name) => `\`${name}\``).join(", ")}
+- ${FILES}${backticked(files)}${movedLines(ticketRead, told)}
 
 <details>
 <summary>The description as planned</summary>
@@ -80,6 +90,12 @@ ${quote(description.replaceAll('\r\n', "\n"))}
 
 </details>
 `;
+}
+
+/** The stamp's lines on moved files: when the ticket was read (`ticketRead`) and the moves the planner was `told` of, each left out when there is none. PURE. */
+function movedLines(ticketRead: string | undefined, told: readonly string[]): string {
+  const readLine = ticketRead === undefined ? "" : `\n- ${TICKET_READ}${ticketRead}`;
+  return told.length === 0 ? readLine : `${readLine}\n- ${TOLD}${backticked(told)}`;
 }
 
 /**
@@ -97,8 +113,14 @@ export function parseStamp(plan: string): PlanStamp | null {
   const quoted = section.filter((line) => line.startsWith(">"));
   const description = unquote(quoted);
   if (descriptionHash(description) !== hash) return null;
-  const files = (fieldOf(section, FILES) ?? "").matchAll(/`([^`]+)`/g).map((match) => match[1]).toArray();
-  return { updatedAt: updated === undefined || updated === NO_UPDATED ? null : updated, hash, files, description };
+  return { updatedAt: updated === undefined || updated === NO_UPDATED ? null : updated, hash, files: listedIn(section, FILES), description, ...movedFields(section) };
+}
+
+/** What the stamp's `section` records of moved files: {@link movedLines} read back. PURE. */
+function movedFields(section: readonly string[]): Pick<PlanStamp, "ticketRead" | "told"> {
+  const ticketRead = fieldOf(section, TICKET_READ);
+  const told = listedIn(section, TOLD);
+  return { ...(ticketRead === undefined ? {} : { ticketRead }), ...(told.length === 0 ? {} : { told }) };
 }
 
 /**

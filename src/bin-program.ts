@@ -5,12 +5,13 @@ import { spawn } from "node:child_process";
 import { constants, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMANDS, FIXED_ARGS } from "./commands.ts";
+import { COMMANDS, DESCRIPTIONS, FIXED_ARGS } from "./commands.ts";
 import { guardCopy, isGuarded, type Guarded } from "./install/shell-command/command-guard.ts";
 import { hostFilePath, hostGhConfigDirectory, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
 import { shellContext } from "./install/shell-command/shell-command.ts";
 import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "./bin.types.ts";
 
 const SIGNAL_EXIT_BASE = 128;
@@ -33,6 +34,10 @@ export async function main(argv: readonly string[]) {
  * @returns the exit code before launchd's rule
  */
 async function runCommand(argv: readonly string[]): Promise<number> {
+  if (argv[0] === "--help") {
+    console.log(`usage: atomaut <command> [arguments]. Commands:\n${commandList(Object.keys(COMMANDS))}`);
+    return 0;
+  }
   const plan = isGuarded(argv[0] ?? "") ? planGuardedInvocation(argv, realGuard()) : planInvocation(argv);
   if ("refusal" in plan) {
     console.error(plan.refusal);
@@ -92,11 +97,20 @@ function realGuard(): Omit<Guarded, "command" | "argv"> {
  */
 export function planInvocation(argv: readonly string[], { commands = COMMANDS, fixedArgs: fixedArguments = FIXED_ARGS }: PlanTables = {}): InvocationPlan {
   const [name, ...rest] = argv;
-  const list = Object.keys(commands).toSorted((left, right) => (left < right ? -1 : Number(left > right))).map((command) => `  ${command}`).join("\n");
+  const list = commandList(Object.keys(commands));
   if (name === undefined) return { refusal: `atomaut: no command given, and there is no default one. Commands:\n${list}` };
   const file = Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (file === undefined) return { refusal: `atomaut: \`${name}\` is not a command. Commands:\n${list}` };
   return { run: { program: join(SRC, file), args: [...(fixedArguments[name] ?? []), ...withoutRepeatedFixed(rest, fixedArguments[name] ?? [])] } };
+}
+
+/**
+ * The commands by name, one on each line with what it does.
+ * @param names the commands to list
+ */
+function commandList(names: readonly string[]): string {
+  const width = Math.max(...names.map((name) => name.length));
+  return names.toSorted(compareCodeUnits).map((name) => `  ${name.padEnd(width)}  ${DESCRIPTIONS[name] ?? ""}`.trimEnd()).join("\n");
 }
 
 /**

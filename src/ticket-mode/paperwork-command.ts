@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:paperwork -- print what a pull request's paperwork is missing, as JSON: `ticket:paperwork <pull request url> [--ticket <KEY>]` (HEY-375)
 /**
  * The Region is the ticket's and its plans' when a run holds the pull request (`--ticket`, else `ATOMAUT_TICKET`), else the body's own `## Region` section.
  * Exit 1 means the facts could not be read, and 2 means wrong arguments. It runs no acceptance command.

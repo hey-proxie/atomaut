@@ -4,8 +4,8 @@
  * `bin.ts` and its commands, a module with a main guard, a plugin, a decision class, the UI, or a path written in `package.json`, a workflow or a host unit.
  * It needs no installed package, so CI chooses before it installs.
  */
-import { posix } from "node:path";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
+import { commandModules } from "../rstest/command-table.ts";
 import { buildImporterMap, readImportsOf } from "../rstest/import-graph.ts";
 import type { ImporterMap, SourceText } from "../rstest/index.types.ts";
 import type { ChooseInput, Loaded } from "./choose.types.ts";
@@ -18,8 +18,6 @@ const SUITE_ROOTS = /^(src|plugins)\//;
 const STARTS_ITSELF = /^#!|import\.meta\.main\b|import\.meta\.url\s*===|===\s*import\.meta\.url|process\.argv\[1\]\s*===|isEntryScript\(import\.meta/m;
 const MODULE = /\.(ts|tsx|mjs|js)$/;
 const LOADED_BY_A_BUILT_PATH = /^(src\/bin\.ts|ui\/.+|plugins\/[^/]+\/index\.ts|src\/decision-run\/classes\/.+)$/;
-const COMMAND_TABLE = "src/commands.ts";
-const COMMAND = /"[\w:.-]+":\s*"([\w./-]+\.ts)"/g;
 
 const isEndToEnd = (path: string): boolean => SUITE_ROOTS.test(path) && END_TO_END.test(path);
 
@@ -61,7 +59,7 @@ function isFirstVisit(seen: Set<string>, path: string): boolean {
 /** Every module the product loads: the ones of `sources` something starts, `startedBy` naming some, and all they import under `root`. */
 function productModules({ root, sources, startedBy }: ChooseInput): Set<string> {
   const byPath = new Map(sources.filter((source) => !TEST_FILE.test(source.path)).map((source) => [source.path, source]));
-  const commands = commandModules(byPath.get(COMMAND_TABLE));
+  const commands = new Set(commandModules(sources).values());
   const entries = byPath.values().filter((source) => isStarted(source, startedBy) || commands.has(source.path)).map((source) => source.path).toArray();
   const product = new Set(entries);
   let level: readonly string[] = entries;
@@ -72,8 +70,3 @@ function productModules({ root, sources, startedBy }: ChooseInput): Set<string> 
 }
 
 const isStarted = ({ path, text }: SourceText, startedBy: string): boolean => LOADED_BY_A_BUILT_PATH.test(path) || STARTS_ITSELF.test(text) || startedBy.includes(path);
-
-/** The modules the command `table` runs, which it names without `./`, so that no import leads to them. */
-function commandModules(table: SourceText | undefined): Set<string> {
-  return new Set((table?.text ?? "").matchAll(COMMAND).map(([, module]) => posix.join(posix.dirname(COMMAND_TABLE), module!)));
-}

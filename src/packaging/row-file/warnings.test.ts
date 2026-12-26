@@ -27,6 +27,7 @@ const CLOSURE_PROJECT: Record<string, string> = {
   "packages/lab/src/training/capture-fleet-guard.test.ts": "export {};\n",
   "packages/agent-org/src/claim-labels.ts": "export {};\n",
   "packages/agent-org/src/packaging/row-file/row-file.test.ts": "export {};\n",
+  "packages/agent-org/src/starts-gh.ts": `import { execFileSync } from "node:child_process";\nexport const list = () => execFileSync("gh", ["issue", "list"]);\n`,
 };
 
 /**
@@ -57,6 +58,7 @@ testInProject("#2035 warning 1: a Region naming a corpus-reading ENTRY SCRIPT wa
 testInProject("#2035 warning 1, the other direction: a Region naming a corpus-free module does NOT warn", CLOSURE_PROJECT, () => {
   assert.equal(regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST)), null);
   assert.equal(regionClosureWarning(acceptanceBody("docs/row-filing.md", FENCED_TEST)), null);
+  assert.equal(regionClosureWarning(acceptanceBody("packages/agent-org/src/starts-gh.ts", FENCED_TEST)), null, "a test that imports a file which starts `gh` is not refused for it");
 });
 
 test("#2035 warning 1, POSITIVE CONTROL: a Region file that does not exist does NOT read as clean", () => {
@@ -88,8 +90,7 @@ const hit = (requirement: string) => () => [{ requirement, message: `x requires 
 const only = (requirement: string) => regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST),
   { exists: () => true, walk: hit(requirement) });
 
-test("#2035 warning 1: `token` is NOT charged -- a test declares `// no-token:` itself, so the walk cannot judge it", () => {
-  assert.equal(only("token"), null);
+test("#2035 warning 1: a `corpus` and a `history` charge both warn", () => {
   assert.match(String(only("corpus")), /needs `corpus`/);
   assert.match(String(only("history")), /needs `history`/);
 });
