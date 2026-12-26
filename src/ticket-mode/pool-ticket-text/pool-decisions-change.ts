@@ -1,6 +1,7 @@
 // @ts-check
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { personsDecisionLanded } from "../auto-answers/person-decision.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isAskingForWork, isLinksOnly } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
@@ -64,10 +65,18 @@ export function holdSessionDecisionsOf(context: PoolContext, entry: Entry, read:
  * @param read the ticket's text as the tracker has it now
  */
 export function followDecisionsOf(context: PoolContext, entry: Entry, read: TicketRead): void {
+  noteOfPerson(context, entry, read);
   if (entry.briefedAgainst === undefined || !doesFollowDecisions(entry)) return;
   const change = changeApartFromRecords(entry.briefedAgainst.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key));
   if (isAskingForWork(change)) update(context, (queue) => decisionsRound(queue, entry.ticket.key, { added: change.added, now: context.now() }));
   else update(context, (queue) => clearDecisionsPending(queue, entry.ticket.key, context.now()));
+}
+
+/** Record what a person's decision, now that the board reads it as `read` on the run `entry`, does to the answerer's records in the pool `context` ({@link personsDecisionLanded}), before a round takes the card's note away. */
+function noteOfPerson(context: PoolContext, entry: Entry, read: TicketRead): void {
+  const before = (entry.briefedAgainst ?? entry.ticket).description;
+  const next = personsDecisionLanded(context.store.get(), entry.ticket.key, { before, after: read.description, now: context.now() });
+  if (next !== context.store.get()) update(context, () => next);
 }
 
 /**
@@ -75,7 +84,9 @@ export function followDecisionsOf(context: PoolContext, entry: Entry, read: Tick
  * with no round queued would let the reviewer sweep re-review a head the worker is about to change. PURE.
  */
 export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "description" | "updatedAt">, now: number): Queue {
-  const moved = ticketTextRead(queue, written.key, written);
+  const known = queue.entries.find(({ ticket }) => ticket.key === written.key);
+  const answered = known === undefined ? queue : personsDecisionLanded(queue, written.key, { before: (known.briefedAgainst ?? known.ticket).description, after: written.description, now });
+  const moved = ticketTextRead(answered, written.key, written);
   const entry = moved.entries.find(({ ticket }) => ticket.key === written.key);
   if (entry?.briefedAgainst === undefined || !doesFollowDecisions(entry)) return moved;
   const change = changeApartFromRecords(entry.briefedAgainst.description, written.description, entry.boardRecords);

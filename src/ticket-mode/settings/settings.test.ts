@@ -10,6 +10,14 @@ import { SCHEMA } from "../config-schema/config-schema.ts";
 import { defaultInstance, parseTicketSettings, hasPlansInBatches, TicketSettingsRefusal } from "./settings.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
 
+test("HEY-52: the switch for a reviewer's ask is off by default, is its own, and takes only true or false", () => {
+  assert.equal(parseTicketSettings({ clones }).autoAnswer?.reviews, false);
+  const on = parseTicketSettings({ clones, tickets: { autoAnswerReviews: true } }).autoAnswer;
+  assert.deepEqual([on?.reviews, on?.on], [true, false], "it does not turn the run's own questions on");
+  assert.equal(parseTicketSettings({ clones, tickets: { autoAnswer: true } }).autoAnswer?.reviews, false);
+  assert.throws(() => parseTicketSettings({ clones, tickets: { autoAnswerReviews: "yes" } }), /tickets\.autoAnswerReviews.*must be true or false/);
+});
+
 test("only `clones` is required, every repository in it is offered, and every other setting has a default", () => {
   const settings = parseTicketSettings({ clones }, { home: "/home/me" });
   assert.deepEqual(Object.keys(settings.clones), ["nbl-ui-netbox", "nbl-ui-platform", "platform-monorepo"]);
@@ -58,7 +66,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     fixRedMain: true,
     lessons: true,
     localReview: false,
-    autoAnswer: { on: false, threshold: 0.9, model: "haiku" },
+    autoAnswer: { on: false, reviews: false, threshold: 0.9, model: "haiku" },
     readiness: false,
     capture: false,
     prReview: null,

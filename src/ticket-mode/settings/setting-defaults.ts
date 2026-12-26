@@ -7,6 +7,11 @@ import type { IdleFillSettings, OperatorSettings } from "./index.types.ts";
  */
 export const IS_AUTO_ANSWER_ON_BY_DEFAULT = false;
 
+/**
+ * Whether a reviewer's `needs a decision` is tried when `tickets.autoAnswerReviews` is absent (HEY-52). Off until its own replay, apart from a run's questions, meets the bar.
+ */
+export const IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT = false;
+
 /** The confidence an automatic answer needs when `tickets.autoAnswerThreshold` is absent (A11-438). */
 export const DEFAULT_AUTO_ANSWER_THRESHOLD = 0.9;
 
