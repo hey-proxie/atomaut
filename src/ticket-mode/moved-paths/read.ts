@@ -109,7 +109,7 @@ export async function readMoved(context: PoolContext, due: ReadonlyMap<string, C
  */
 async function didReadChange(context: PoolContext, repository: string, claims: Claims): Promise<boolean> {
   try {
-    const isChanged = await didKeep(context, { repository, clone: await cloneOf(context, repository), claims });
+    const isChanged = await didKeepChange(context, { repository, clone: await cloneOf(context, repository), claims });
     return isChanged;
   } catch (error) {
     sayUnread(context, repository, error);
@@ -122,7 +122,7 @@ async function didReadChange(context: PoolContext, repository: string, claims: C
  * @param context the pool's context
  * @param read the repository, its clone and the paths asked about
  */
-async function didKeep(context: PoolContext, read: RepositoryRead): Promise<boolean> {
+async function didKeepChange(context: PoolContext, read: RepositoryRead): Promise<boolean> {
   const before = keptFor(context).get(read.repository);
   const asked = await askedOf(read);
   if (before?.asked === asked) return false;

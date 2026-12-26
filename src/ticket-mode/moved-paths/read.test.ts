@@ -144,7 +144,7 @@ test("HEY-444: a next step and a review round keep the time the plan was read an
   const planned = { ...entry("A11-999"), plannedAgainst: stamp, phase: "finished" as const };
   assert.deepEqual(reviewRound(planned, [], 1).planRead, kept);
   assert.deepEqual(talkRound(planned, 1).planRead, kept);
-  const next = queueNextStep({ ...emptyQueue(1), entries: [planned] }, "A11-999", { step: { step: 1, total: 2, prs: [] }, now: 1 });
+  const next = queueNextStep({ ...emptyQueue(1), entries: [planned] }, "A11-999", { step: { step: 1, of: 2, prs: [] }, now: 1 });
   assert.deepEqual(next.entries[0].planRead, kept);
 });
 

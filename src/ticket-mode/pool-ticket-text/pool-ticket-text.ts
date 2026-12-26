@@ -445,11 +445,11 @@ async function copyThenDetach(context: PoolContext, entry: Entry, stamp: Planned
  */
 function staleReason(entry: Entry, fresh: Ticket, { records, moved }: Staleness): StaleReason | null {
   if (doesResumeStoppedSession(entry)) return null;
-  const isKept = moved.every(({ to }) => to !== null);
-  if (entry.plannedAgainst === undefined) return isKept ? null : "moved";
+  const areAllRenamed = moved.every(({ to }) => to !== null);
+  if (entry.plannedAgainst === undefined) return areAllRenamed ? null : "moved";
   if (isDescriptionStale(entry, fresh.description, records)) return "description";
   if (unnamedFindings(entry).length > 0) return "findings";
-  return isKept ? null : "moved";
+  return areAllRenamed ? null : "moved";
 }
 
 const STALE_WORDS: Readonly<Record<StaleReason, string>> = {
