@@ -12,7 +12,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { AnswerRecord, AnswersSince, Keeping, KeptAnswer, Overruling, QueueMove, Window } from "./record.types.ts";
 
 /** How long an answer is kept. */
-export const KEPT_MS = 30 * 86_400_000;
+const KEPT_MS = 30 * 86_400_000;
 
 const NO_RUNS = { entries: [] } as unknown as Queue;
 
