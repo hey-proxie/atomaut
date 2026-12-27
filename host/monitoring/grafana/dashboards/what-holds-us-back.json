@@ -7,7 +7,43 @@
     "from": "now-24h",
     "to": "now"
   },
+  "annotations": {
+    "list": [
+      {
+        "name": "Deploys",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "iconColor": "blue",
+        "useValueForTime": true,
+        "expr": "last_over_time(atomaut_deployed_at_seconds{host=~\"$host\"}[1h]) * 1000",
+        "titleFormat": "{{version}} deployed on {{host}}"
+      },
+      {
+        "name": "Restarts",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "iconColor": "orange",
+        "useValueForTime": true,
+        "expr": "round(last_over_time(host_boot_time{host=~\"$host\"}[1h]), 60) * 1000",
+        "titleFormat": "{{host}} restarted"
+      }
+    ]
+  },
   "links": [
+    {
+      "type": "link",
+      "title": "How work flows",
+      "url": "/d/how-work-flows",
+      "includeVars": true,
+      "keepTime": false,
+      "icon": "dashboard"
+    },
     {
       "type": "link",
       "title": "Last 7 days",
