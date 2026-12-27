@@ -1,5 +1,6 @@
 // @ts-check
 import type { FedTrouble } from "../wait-on/index.types.ts";
+import type { KeptReviewWait } from "../pool/waiting/pool-wait-pulls.types.ts";
 import { replace, type PullRequest, type Queue } from "./queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 
@@ -26,4 +27,15 @@ export function recordFed(queue: Queue, key: string, fed: Readonly<Record<string
     const rest = withoutKeys(entry.working, "fed");
     return { ...entry, working: Object.keys(fed).length === 0 ? rest : { ...rest, fed } };
   });
+}
+
+/** Keep the count of the waits a run declared over one pull request's standing review (`Entry.reviewWaits`). It is on the entry, not the `working` note, so a fresh agent does not start it over. PURE.
+ * @param queue the queue to change
+ * @param key the ticket key of the run
+ * @param kept the pull request and its count
+ * @param kept.url the pull request
+ * @param kept.wait the count
+ */
+export function recordReviewWait(queue: Queue, key: string, { url, wait }: KeptReviewWait): Queue {
+  return replace(queue, key, (entry) => ({ ...entry, reviewWaits: { ...entry.reviewWaits, [url]: wait } }));
 }

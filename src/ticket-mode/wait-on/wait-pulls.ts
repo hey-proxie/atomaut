@@ -10,7 +10,7 @@ export const WAITED_BLOCK_MINUTES = 60;
  * What the newest review on the head says, as the host gave it: its own verdict at the head, else GitHub's decision when the host says no verdict at all.
  * @param read what the host reported for the pull request
  */
-const isAskingForChanges = (read: PullFeedback): boolean => ((read.verdictAtHead === undefined ? read.reviewDecision : read.verdictAtHead) === "changes-requested");
+export const isAskingForChanges = (read: PullFeedback): boolean => ((read.verdictAtHead === undefined ? read.reviewDecision : read.verdictAtHead) === "changes-requested");
 
 /**
  * The trouble an open pull request has now, or null for one that is clear, merged or closed (a merge or a close is the wait's own end, which it is woken for). `reviewIsTheWait` leaves the review out: a wait `until: "reviewed"` ends on that review,

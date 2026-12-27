@@ -1,9 +1,8 @@
 import { test } from "node:test";
-import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
@@ -12,27 +11,11 @@ import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "../../worker-files/worker-f
 import { ciRun, gateJob, HEAD, macJob, redFeedback, RUN_ID } from "../../unacquired-jobs/fixture.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import { logOf } from "../../queue/run-log.ts";
-import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { doesRequeueOnLoss } from "../../queue/queue-readopt.ts";
-import type { PoolDependencies } from "../pool-seams.types.ts";
-import type { EntryChange, HerdrRefusal, RestoreStderr, RunPasses, WaitingRunOptions } from "./pool-wait-pulls.types.ts";
+import type { EntryChange, HerdrRefusal, RestoreStderr, RunPasses } from "./pool-wait-pulls.types.ts";
+import { CHANGES, flush, MIN, NAME, PANE, reasonOf, T0, TOOLCHAIN, waitingRun } from "./pool-wait-pulls.test.support.ts";
 import assert from "node:assert/strict";
-
-const NAME = herdrName("NBF-1");
-const PANE = "w1:p1";
-const MIN = 60_000;
-const T0 = Date.UTC(2026, 9, 27, 10, 0, 0);
-const TOOLCHAIN = "a11ign/toolchain";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
-const CHANGES: Partial<PullFeedback> = { verdictAtHead: "changes-requested" };
-/**
- * The reason a run ended `needs-human` with, or "" for a run that ended any other way.
- *
- * @param entry the run
- * @param entry.outcome the run's outcome, when it has one
- */
-const reasonOf = ({ outcome }: Entry): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 
 test("A11-358: a changes-requested review on a pull request the run waits on to merge reaches the worker at once, not at its until", async () => {
   const run = await waitingRun({ feedback: CHANGES });
@@ -325,51 +308,6 @@ async function promptHeldWithTheRunDue() {
     await flush();
   };
   return { run, meanwhile };
-}
-
-/** NBF-1 as the board holds it once its worker wrote `working` and went idle: a pool over a code host that holds toolchain#60, and the clock a test moves.
- *
- * @param options what the test sets up, all optional
- * @param options.waits what the worker declared it waits on; the pull request merged by default
- * @param options.feedback what the code host says of the pull request
- * @param options.state whether the pull request is open or merged
- * @param options.refusePrompts whether herdr refuses every prompt
- * @param options.promptAsync answers a prompt sent through the async herdr seam; the fixture answers when none is given
- */
-async function waitingRun({ waits, feedback = {}, state = "open", refusePrompts = false, promptAsync }: WaitingRunOptions = {}) {
-  const until = "2026-10-28T10:00:00Z";
-  const tickets = {};
-  let clock = T0;
-  const host = createFakeCodeHost();
-  const { url } = host.seedPull(TOOLCHAIN, 60, { feedback, state });
-  const refusal = { on: refusePrompts, attempts: 0 };
-  const made = poolFixture({ now: () => clock, tickets });
-  const throwing = (arguments_: string[]) => {
-    if (refusal.on && arguments_.includes("prompt")) {
-      refusal.attempts += 1;
-      throw new Error("herdr refused the prompt");
-    }
-    return made.herdr.run(arguments_);
-  };
-  const herdrAsync: PoolDependencies["herdrAsync"] = async (arguments_) => (promptAsync !== undefined && arguments_.includes("prompt") ? promptAsync(arguments_) : made.herdr.run(arguments_));
-  const pool = made.restart({ codeHost: host, herdr: throwing, ...(promptAsync === undefined ? {} : { herdrAsync }) });
-  await pool.tick();
-  made.status.set(NAME, "working");
-  await pool.tick();
-  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
-  const write = async (outcome: Record<string, unknown>) => {
-    writeFileSync(file, JSON.stringify(outcome));
-    utimesSync(file, new Date(clock), new Date(clock));
-    made.status.set(NAME, "idle");
-    await pool.tick();
-    await flush();
-  };
-  await write({ kind: "working", reason: `waits for ${url}`, waitingOn: waits ?? [{ pullRequest: url, until: "merged" }], until });
-  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
-  const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
-  const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };
-  const pull = host.pullAt(url)!;
-  return { ...made, host, url, pull, refusal, write, prompts, pass, passes, dir: ticketDirectory(made.settings, "NBF-1"), run: () => made.entry("NBF-1") };
 }
 
 test("A11-282: a run stopped while herdr answers the prompt is not ended needs-human by the watch that standing review would have ended", async () => {

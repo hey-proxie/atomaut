@@ -14,18 +14,20 @@ import { pullLabel } from "../../board-view/pull-label.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import { isSamePull } from "../../board-view/pull-url.ts";
 import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
-import { recordFed, recordOpened } from "../../queue/queue-wait-pulls.ts";
+import { recordFed, recordOpened, recordReviewWait } from "../../queue/queue-wait-pulls.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
-import { troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
+import { isAskingForChanges, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
-import type { FedJudgement, FeedbackReadGiven, PullAccount, PullRead, PullReads, StandingBlockGiven, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
+import type { DeclaredMove, FedJudgement, FeedbackReadGiven, KeptReviewWait, PullAccount, PullRead, PullReads, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { FedTrouble } from "../../wait-on/index.types.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
 import { recordedHolds } from "../../merge-holds/store.ts";
 import { tellPaperworkHold } from "../../paperwork/waiting-note.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
+import { replyingAccounts } from "../../pool-checks/pool-checks.ts";
+import { countWait, declaredWait, movesSpent, restartedCount } from "../../review-waits/review-waits.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;
@@ -85,7 +87,7 @@ const isIdleOnWorkingNote = (entry: Entry, seen: string): boolean => entry.phase
 
 /**
  * Watch the pull requests an idle run waits on or opened. Called for a running run on each pass that finds its agent idle or done with a `working` note; at most one read a minute. The worker is told, with one prompt for all of them, of every
- * pull request that has trouble at a head it has not been told of; a prompt herdr refuses is offered again on the next read. A read that sends no such prompt tells the worker what paperwork holds back its own pull requests (HEY-415, `paperwork/waiting-note.ts`). A review asking for changes that has stood for {@link WAITED_BLOCK_MINUTES} minutes gets the run one fresh agent, and after that ends the run `needs-human`, naming
+ * pull request that has trouble at a head it has not been told of; a prompt herdr refuses is offered again on the next read. A read that sends no such prompt tells the worker what paperwork holds back its own pull requests (HEY-415, `paperwork/waiting-note.ts`). A review asking for changes that has stood for {@link WAITED_BLOCK_MINUTES} minutes, unless the run's declared wait holds it off (HEY-495, `review-waits/`), gets the run one fresh agent, and after that ends the run `needs-human`, naming
  * the pull request and what was done, so it reads Needs you. A pull request that is clear of its trouble drops its record.
  * The feedback watch reads the pull requests of finished runs only, so a run that has not finished gets this watch.
  * The host's reads answer a promise, so the pass does not hold for them, and a read still under way is not started again.
@@ -157,7 +159,7 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
   if (entry === undefined || !isStillWaiting(context, entry)) return;
   startOwedReviews(context, entry, troubles.reads);
   const { fed, prompted } = await tellWorkerAndRecord(context, entry, troubles);
-  const isActed = endOnStandingBlock({ context, entry, troubles, fed });
+  const isActed = await endOnStandingBlock({ context, entry, troubles, fed });
   if (prompted || isActed) return;
   await tellPaperworkHold({ context, entry, reads: troubles.reads, isStillWaiting: () => isSameRun(context, entry) && isStillWaiting(context, entry) });
 }
@@ -198,11 +200,12 @@ async function tellWorkerAndRecord(context: PoolContext, entry: Entry, troubles:
  * @param options.fed what the board records for each pull request after this pass
  * @returns whether the run was given a fresh agent or ended
  */
-function endOnStandingBlock({ context, entry, troubles, fed }: StandingBlockGiven): boolean {
-  const { now } = context;
-  const block = standingBlock(troubles, fed, now());
+async function endOnStandingBlock({ context, entry, troubles, fed }: StandingBlockGiven): Promise<boolean> {
+  const judged = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key)?.working;
+  const block = await standingBlock({ context, entry, troubles, fed });
   const current = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
-  if (block === null || current === undefined || !isSameRun(context, entry)) return false;
+  if (block === null || current === undefined || !isSameWaitingRun(context, entry, current)) return false;
+  if (!isSameIdleNote(judged, current.working)) return false;
   if (!freshAgentOnce(context, current, { site: "standing-block", why: block })) end(context, current, { kind: "needs-human", reason: escalationReason(undefined, block) });
   return true;
 }
@@ -230,18 +233,121 @@ async function tellWorker(context: PoolContext, entry: Entry, fresh: readonly (r
 }
 
 /**
- * Why a standing review is a person's: the first pull request whose changes-requested review has stood for {@link WAITED_BLOCK_MINUTES} minutes with the worker idle, with what was done about it. Null while none has.
- * @param troubles the read of the run's pull requests
- * @param troubles.found the trouble found for each pull request
- * @param fed what the board recorded for each pull request
- * @param now the time now, in milliseconds
+ * Whether `current` is still the run that was read, and still waits.
+ * @param context the pool's context
+ * @param read the run whose pull requests were read
+ * @param current the run as the store now has it
  */
-function standingBlock({ found }: Pick<Troubles, "found">, fed: Readonly<Record<string, FedTrouble>>, now: number): string | null {
-  for (const [url, trouble] of found) {
-    const record = fed[url];
-    if (isStandingSince(trouble, record, now)) return standingReason(url, record);
+const isSameWaitingRun = (context: PoolContext, read: Entry, current: Entry): boolean => isSameRun(context, read) && isStillWaiting(context, current);
+
+/**
+ * Whether the worker has stayed idle on the note that was judged: asking for its replies takes a while, in which it may be woken or write a newer outcome.
+ * @param judged the note before
+ * @param now the note after
+ */
+const isSameIdleNote = (judged: Entry["working"], now: Entry["working"]): boolean => judged?.at === now?.at && judged?.idleSince === now?.idleSince;
+
+/**
+ * Why a standing review is a person's: the first pull request whose changes-requested review has stood for {@link WAITED_BLOCK_MINUTES} minutes with the worker idle and no declared wait holding it off, with what was done about it. Null while none has.
+ * @param given what the read of the pass found
+ * @param given.context the pool's context
+ * @param given.entry the running run
+ * @param given.troubles the read of the run's pull requests
+ * @param given.fed what the board records for each pull request
+ */
+async function standingBlock(given: StandingBlockGiven): Promise<string | null> {
+  for (const [url, trouble] of given.troubles.found) {
+    const reason = await unheldReason(given, url, trouble);
+    if (reason !== null) return reason;
   }
   return null;
+}
+
+/**
+ * Why the standing review of one pull request is a person's, or null while it has not stood long enough or the run's declared wait holds it off.
+ * @param given what the read of the pass found
+ * @param given.context the pool's context
+ * @param given.entry the running run
+ * @param given.troubles the read of the run's pull requests
+ * @param given.fed what the board records for each pull request
+ * @param url the pull request
+ * @param trouble the trouble found for it
+ */
+async function unheldReason({ context, entry, troubles, fed }: StandingBlockGiven, url: string, trouble: PullTrouble): Promise<string | null> {
+  const record = fed[url];
+  if (!isStandingSince(trouble, record, context.now())) return null;
+  const added = await unexcused(context, entry, { url, reads: troubles.reads });
+  return added === null ? null : `${standingReason(url, record)}${added}`;
+}
+
+/**
+ * Whether the run's declared wait holds off the standing review of one pull request (HEY-495).
+ * @param context the pool's context
+ * @param started the run whose pull requests were read
+ * @param standing the pull request whose review stands
+ * @param standing.url its address
+ * @param standing.reads what was read of the run's pull requests
+ * @returns null while the wait holds it off, else what the standing reason adds: nothing, or that the run has used its moves
+ */
+async function unexcused(context: PoolContext, started: Entry, { url, reads }: StandingPull): Promise<string | null> {
+  const entry = context.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
+  const wait = entry?.working === undefined ? null : declaredWait(entry.working, blockedPulls(reads), context.now());
+  if (entry === undefined || wait === null) return "";
+  return countedMove(context, entry, { url, head: reads.get(url)?.head ?? "", wait });
+}
+
+/**
+ * The open pull requests that now have a review asking for changes.
+ * @param reads what was read of the run's pull requests
+ */
+const blockedPulls = (reads: Troubles["reads"]): string[] => [...reads].filter(([, read]) => read.state === "open" && isAskingForChanges(read)).map(([url]) => url);
+
+/**
+ * Count the move of a wait that would hold a standing review off, and keep the count. A worker's reply, asked for only once the moves are spent, starts it over.
+ * @param context the pool's context
+ * @param entry the run that declared the wait
+ * @param move the wait and the pull request it holds off
+ * @param move.url the pull request
+ * @param move.head the head the review stands on
+ * @param move.wait the declared wait
+ * @returns null while the wait holds the review off, or the replies could not be read; else that the run has used its moves
+ */
+async function countedMove(context: PoolContext, entry: Entry, { url, head, wait }: DeclaredMove): Promise<string | null> {
+  const at = context.now();
+  const declared = { head, until: wait.until };
+  const { allowed, record } = countWait(entry.reviewWaits?.[url], declared, at);
+  const replied = allowed ? false : await hasReplied(context, url, record.since);
+  if (replied === null) return null;
+  if (!allowed && !replied) return movesSpent(wait);
+  keepReviewWait(context, entry, { url, wait: replied ? restartedCount(declared, at) : record });
+  return null;
+}
+
+/**
+ * Whether the worker has commented on the pull request since `since`, or null when the code host could not be asked.
+ * @param context the pool's context
+ * @param url the pull request
+ * @param since when the count of moves began
+ */
+async function hasReplied(context: PoolContext, url: string, since: number): Promise<boolean | null> {
+  const self = context.ownLogin.value;
+  if (self === null || typeof context.codeHost.readReplies !== "function") return false;
+  context.codeHost.refreshPull?.(url);
+  const replies = await context.codeHost.readReplies(url, { since, authors: await replyingAccounts(self) });
+  return replies === null ? null : replies.length > 0;
+}
+
+/**
+ * Keep the count of the run's moves for one pull request on every ticket of the run, writing only what changed.
+ * @param context the pool's context
+ * @param entry the running run
+ * @param counted the pull request and its count
+ * @param counted.url the pull request
+ * @param counted.wait the count
+ */
+function keepReviewWait(context: PoolContext, entry: Entry, { url, wait }: KeptReviewWait): void {
+  if (JSON.stringify(entry.reviewWaits?.[url]) === JSON.stringify(wait)) return;
+  updateEach(context, runMembers(context, entry), (queue, key) => recordReviewWait(queue, key, { url, wait }));
 }
 
 /**

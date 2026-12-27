@@ -184,6 +184,11 @@ Ticket mode is two services, both on `127.0.0.1`:
   makes it (an approval round, and a planner's, park as before). A run you answered in its pane, a talk session and a batch's run are never replaced.
   The replaced agent's round is recorded as any round's end is. Each of these happens once per ticket: the second time, the run is Needs you as before.
   A person's Retry starts the ticket with none used.
+  A declared wait holds the hour off (HEY-495): while the run's `working` outcome gives an `until` not yet passed and names something other than the
+  review itself (a `waitingOn` text whose subject is not the review, the reviewer, an approval, the merge or a blocked pull request; or a declared
+  event that is not a wait on a blocked pull request), the run stays Waiting. The wait is over at its `until`, or when the board woke the worker for it
+  if that was sooner, and the hour's rule acts five minutes later. A run may move `until` later three times for one review without a push or a comment
+  by the worker's account; the fourth move is not honoured, and the item says so.
 - **One fresh pane before a dialog the board cannot classify waits for you (A11-496).** A worker's pane stopped on a dialog that is
   not a start dialog, a safety prompt or a trust prompt (a question menu its agent raised, a dialog a new Claude Code shows, or a start
   dialog still there after the board's four answers) is not Needs you at once: once the board has seen the same dialog on two passes in a
