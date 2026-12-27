@@ -21,6 +21,7 @@ import { attempt } from "../../lib/attempt.ts";
 import type { Look, PressedProcess, ProcessOutput, ProcessRun } from "./process.types.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { unitArguments } from "./command.ts";
+import { KILLED } from "./end-others.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";
 import { processDirectory, processUnit, readState, ticketFilesDirectory, unitKeyOf, writeSpec, writeState } from "./record.ts";
@@ -253,7 +254,6 @@ test("HEY-387: a command that writes to stderr and exits 0 is recorded with that
 
 /** The share of one core a unit is held to while it is stopped, so that its supervisor runs under processor pressure. */
 const QUOTA = "1%";
-const KILLED = "killed: still running 8 s after it was told to end";
 
 /** A command that says it is ready and waits to be stopped. */
 const QUICK = `console.log("ready " + process.pid); setInterval(() => {}, 1000)`;

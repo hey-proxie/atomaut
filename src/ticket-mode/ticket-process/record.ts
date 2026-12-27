@@ -65,7 +65,7 @@ export const writeState = (directory: string, state: ProcessState): void => writ
 export const writeNote = (directory: string, note: BoardNote): void => writeJson(directory, NOTE, note);
 
 /** Write `detail` to the state in `directory` of the start that `begun` names, its status as it stands; nothing when the name was started again since. THROWS as {@link readState} and {@link writeState} do. */
-export function noteKilled(directory: string, begun: number, detail: string): void {
+export function writeKill(directory: string, begun: number, detail: string): void {
   const held = readState(directory);
   if (held?.begun === begun) writeState(directory, { ...held, detail });
 }

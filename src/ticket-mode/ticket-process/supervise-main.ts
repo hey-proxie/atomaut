@@ -16,7 +16,7 @@ import type { Ending } from "./end-others.types.ts";
 import { serviceOfProcess } from "../jobserver/service.ts";
 import { isHealthy, portProblem } from "./machine.ts";
 import { outputLog } from "./output-log.ts";
-import { noteKilled, readSpec, readState, TICKET_UNIT, writeState } from "./record.ts";
+import { writeKill, readSpec, readState, TICKET_UNIT, writeState } from "./record.ts";
 import type { ProcessSpec } from "./record.types.ts";
 import type { ChunkAppend, SupervisedProcess } from "./supervise-main.types.ts";
 import { LastLine } from "./stderr-line.ts";
@@ -55,13 +55,13 @@ function supervisedIn(directory: string): SupervisedProcess | null {
   const spec = readSpec(directory);
   const begun = readState(directory)?.begun;
   if (spec === null || begun === undefined) return null;
-  return { spec, seams: liveSeams(directory, spec, begun), sayKilled: () => sayKilled(directory, begun) };
+  return { spec, seams: liveSeams(directory, spec, begun), sayKilled: () => recordKill(directory, begun) };
 }
 
 /** Say in the log and the record in `directory` that the start `begun` names had to be killed. */
-function sayKilled(directory: string, begun: number): void {
+function recordKill(directory: string, begun: number): void {
   outputLog(directory)(`[atomaut process ${new Date().toISOString()}] ${KILLED}\n`);
-  attempt(() => noteKilled(directory, begun, KILLED));
+  attempt(() => writeKill(directory, begun, KILLED));
 }
 
 /** The machine's own seams for `spec`, whose files are in `directory`, in the start that `begun` names. A state the disk refuses, to read or to write, is dropped, as its log is: a full disk must not end a server that runs. */
@@ -74,12 +74,12 @@ function liveSeams(directory: string, spec: ProcessSpec, begun: number): Supervi
   return { now: Date.now, wait: (ms) => wait(ms), start: () => startCommand(spec, append), portProblem, isHealthy, tell };
 }
 
-/** systemd stops the unit of `spec`, and has told the command so itself. `say` tells that the others had to be killed. Whoever asked for the stop records it, but for a limit that passed, which nobody else would: that is told through `seams`. */
-async function stop({ spec, seams, sayKilled: say }: SupervisedProcess): Promise<void> {
+/** systemd stops the unit of `spec`, and has told the command so itself. `sayKilled` tells that the others had to be killed. Whoever asked for the stop records it, but for a limit that passed, which nobody else would: that is told through `seams`. */
+async function stop({ spec, seams, sayKilled }: SupervisedProcess): Promise<void> {
   if (stopping.requested) return;
   if (seams.now() >= spec.deadline) seams.tell({ status: "limit", failures: 0, detail: "" });
   stopping.requested = true;
-  if (await endOthers()) say();
+  if (await endOthers()) sayKilled();
   process.exit(0);
 }
 

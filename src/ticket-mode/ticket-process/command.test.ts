@@ -10,7 +10,7 @@ import { KILLED } from "./end-others.ts";
 import type { ListedProcess, RunOptions } from "./command.types.ts";
 import type { ProcessMachine } from "./machine.types.ts";
 import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
-import { noteKilled, processDirectory, readSpec, readState, ticketFilesDirectory, writeState } from "./record.ts";
+import { writeKill, processDirectory, readSpec, readState, ticketFilesDirectory, writeState } from "./record.ts";
 
 const WEB = "atomaut-ticket-HEY_1-web.service";
 const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "node", "server.mjs", "--name=inner"];
@@ -203,7 +203,7 @@ test("HEY-473: stop and restart say of a process whose supervisor had to kill it
   const made = runOf();
   const stop: ProcessMachine["stop"] = async (unit) => {
     await made.machine.stop(unit);
-    noteKilled(made.directoryOf("web"), readState(made.directoryOf("web"))!.begun, KILLED);
+    writeKill(made.directoryOf("web"), readState(made.directoryOf("web"))!.begun, KILLED);
   };
   const said: string[] = [];
   const killing = { env: { ATOMAUT_TICKET: "HEY-1" }, cwd: made.cwd, stateDir: made.stateDir, machine: { ...made.machine, stop }, out: (line: string) => void said.push(line), err: () => {} };
@@ -215,8 +215,7 @@ test("HEY-473: stop and restart say of a process whose supervisor had to kill it
 });
 
 test("HEY-473: a stop that killed nothing says nothing of a kill, nor of what else its supervisor wrote as it began", async () => {
-  const stop: ProcessMachine["stop"] = async () => writeState(made.directoryOf("web"), { ...readState(made.directoryOf("web"))!, detail: "exit 1" });
-  const made = runOf({ over: { stop } });
+  const made = runOf({ over: { stop: async () => writeState(made.directoryOf("web"), { ...readState(made.directoryOf("web"))!, detail: "exit 1" }) } });
   await made.run(...START_WEB);
   await made.run("stop", "web");
   assert.equal(made.said.at(-1), "web stopped, with 5h 59m left of its limit");
