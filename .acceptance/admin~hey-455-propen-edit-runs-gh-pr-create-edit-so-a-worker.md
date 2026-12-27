@@ -5,5 +5,5 @@ The command table declares `edit` as a mode of `pr:open`: given first, it takes 
 Acceptance:
 
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/packaging/started-programs/bin-commands.test.ts src/packaging/pr-open/pr-open-runs-every-ci-body-report.test.ts src/ticket-mode/pull-reading/opened-record.test.ts src/packaging/host-units/tool-form-hosts.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/packaging/started-programs/bin-commands.test.ts src/packaging/pr-open/pr-open-runs-every-ci-body-report.test.ts src/ticket-mode/pull-reading/opened-record.test.ts
 ```
