@@ -7,5 +7,5 @@ than needed; a count raised against the base fails too. No product code changes.
 Acceptance:
 
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/request-threads/board-thread-sync-guard.test.ts src/ticket-mode/request-threads/request-thread-guard.test.ts src/ticket-mode/request-threads/synchronous-calls.test.ts src/packaging/git-spawn/git-spawn-classification.test.ts src/packaging/blocking-calls/blocking-calls-ratchet.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/request-threads/board-thread-sync-guard.test.ts src/ticket-mode/request-threads/request-thread-guard.test.ts src/ticket-mode/request-threads/synchronous-calls.test.ts src/ticket-mode/request-threads/base-counts.test.ts src/packaging/git-spawn/git-spawn-classification.test.ts src/packaging/blocking-calls/blocking-calls-ratchet.test.ts
 ```

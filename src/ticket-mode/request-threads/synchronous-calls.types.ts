@@ -1,10 +1,17 @@
 import type { Node } from "typescript";
+import type { PinGit } from "../../lib/git/pin-git.types.ts";
 
 /** Each module's synchronous calls, by its path from the root. */
 export type CallCounts = Readonly<Record<string, number>>;
 
 /** The modules over their listed count, and the listed counts higher than a module needs, each as a line to print. */
 export type CountJudgement = { over: string[]; unneeded: string[] };
+
+/** The calls the base of a change makes, and the counts its baseline listed. */
+export type BaseCounts = { found: CallCounts; listed: CallCounts };
+
+/** Where the base is read from: the modules the walk starts at, and what names and reads the base. */
+export type BaseOptions = { seeds: readonly string[]; environment?: NodeJS.ProcessEnv; git?: PinGit };
 
 /** What is done with one node of a module's syntax. */
 export type NodeVisit = (node: Node) => void;

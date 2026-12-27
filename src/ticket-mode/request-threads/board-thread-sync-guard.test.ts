@@ -1,5 +1,5 @@
 /**
- * It holds two things. The spawns and herdr calls of `src/ticket-mode/` and `plugins/` are each listed below. And every module the board loads, wherever it is, is held to a count of its synchronous disk, program and SQLite calls (`blocking-calls.baseline.json`, `fileCalls`), which only goes down (HEY-490). A count is of the module's own calls: a new call of another module's synchronous function adds none, and the hold lines of the journal name such a hold (`loop-holds/`).
+ * It holds two things. The spawns and herdr calls of `src/ticket-mode/` and `plugins/` are each listed below. And every module the board loads, wherever it is, is held to a count of its synchronous disk, program and SQLite calls (`blocking-calls.baseline.json`, `fileCalls`), which only goes down (HEY-490). A difference the change took over from its merge base fails nothing (`base-counts.test.support.ts`). A count is of the module's own calls: a new call of another module's synchronous function adds none, and the hold lines of the journal name such a hold (`loop-holds/`).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,6 +9,7 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
 import { walkImports } from "./import-walk.test.support.ts";
 import { callCounts, judgeCounts } from "./synchronous-calls.test.support.ts";
+import { boardCounts, countsAtBase } from "./base-counts.test.support.ts";
 import { fileURLToPath } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
@@ -117,7 +118,7 @@ test("a one-off command or another process is listed as costing the board thread
 function boardCallCounts(): Record<string, number> {
   const listed = new Set(WALKED.flatMap((directory) => readdirSync(join(CHECKOUT, directory), { recursive: true, encoding: "utf8" }).map((path) => join(directory, path))));
   const read = (file: string): string | null => (listed.has(file) ? readFileSync(join(CHECKOUT, file), "utf8") : null);
-  return callCounts(walkImports(boardSeeds(), { read }).reached, read);
+  return boardCounts(boardSeeds(), read);
 }
 
 /** The entry modules the board's timers and requests run from. */
@@ -127,7 +128,7 @@ function boardSeeds(): string[] {
 }
 
 test("no module the board's timers or requests run makes more synchronous calls than the baseline lists, and none that it does not list makes any", () => {
-  const { over, unneeded } = judgeCounts(boardCallCounts(), baselineIn(CHECKOUT).fileCalls ?? {});
+  const { over, unneeded } = judgeCounts(boardCallCounts(), baselineIn(CHECKOUT).fileCalls ?? {}, () => countsAtBase(CHECKOUT, { seeds: boardSeeds() }));
   assert.deepEqual(over, [], "a synchronous disk, program or SQLite call holds the board thread for as long as it takes: use `node:fs/promises`, `execFile` or a worker thread");
   assert.deepEqual(unneeded, [], `${BASELINE_FILE} lists more calls than these modules make: lower each count, or take the module out, so that it cannot gain them back`);
 });

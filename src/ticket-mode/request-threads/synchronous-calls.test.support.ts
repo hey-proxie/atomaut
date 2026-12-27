@@ -5,7 +5,7 @@
 import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
 import ts from "typescript";
-import type { CallCounts, CountJudgement, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
+import type { BaseCounts, CallCounts, CountJudgement, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
 
 /** Every synchronous function of `node:fs` and `node:child_process`, and the class that opens a SQLite database. */
 const SYNCHRONOUS: ReadonlySet<string> = new Set([...[fs, childProcess].flatMap((module) => Object.keys(module)).filter((name) => name.endsWith("Sync")), "DatabaseSync"]);
@@ -102,12 +102,20 @@ function isSqlCall({ expression, arguments: given }: ts.CallExpression): boolean
 
 /**
  * How the counts found stand against the counts listed: each module over its count or not listed at all, and each listed count that is higher than the module needs.
+ * A difference the change took over from its base is not its own, so it fails nothing: a count no higher than the base's, and a listed count too high that the base listed for the same calls.
  * @param found the calls of each reached module that makes any
  * @param listed the baseline's counts
+ * @param atBase reads the base, asked only when `found` and `listed` differ; null when it cannot be read, and every difference then counts
  */
-export function judgeCounts(found: CallCounts, listed: CallCounts): CountJudgement {
-  const listedFor = (file: string): number => (Object.hasOwn(listed, file) ? listed[file]! : 0);
-  const over = Object.entries(found).filter(([file, count]) => count > listedFor(file)).map(([file, count]) => `${file}: ${count} synchronous calls, ${listedFor(file)} listed`);
-  const unneeded = Object.entries(listed).filter(([file, count]) => !(count <= (found[file] ?? 0))).map(([file, count]) => `${file}: ${count} listed, ${found[file] ?? 0} made`);
-  return { over, unneeded };
+export function judgeCounts(found: CallCounts, listed: CallCounts, atBase: () => BaseCounts | null = () => null): CountJudgement {
+  const over = Object.keys(found).filter((file) => countIn(found, file) > countIn(listed, file));
+  const unneeded = Object.keys(listed).filter((file) => !(listed[file]! <= countIn(found, file)));
+  const base = over.length + unneeded.length > 0 ? atBase() : null;
+  const isTaken = (file: string): boolean => base !== null && countIn(base.listed, file) === countIn(listed, file) && countIn(base.found, file) === countIn(found, file);
+  return {
+    over: over.filter((file) => base === null || countIn(found, file) > countIn(base.found, file)).map((file) => `${file}: ${found[file]} synchronous calls, ${countIn(listed, file)} listed`),
+    unneeded: unneeded.filter((file) => !isTaken(file)).map((file) => `${file}: ${listed[file]} listed, ${countIn(found, file)} made`),
+  };
 }
+
+const countIn = (counts: CallCounts, file: string): number => (Object.hasOwn(counts, file) ? counts[file]! : 0);
