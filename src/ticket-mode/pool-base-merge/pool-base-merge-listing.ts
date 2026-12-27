@@ -10,7 +10,7 @@ import type { Listing } from "./pool-base-merge.types.ts";
  */
 export async function listedWithin(ms: number, listing: Promise<Listing>): Promise<Listing> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<Listing>((resolve) => { timer = setTimeout(() => { log("the files of a conflict were not listed in time, so its round starts without them"); resolve({ files: null, baseSha: null }); }, ms); });
+  const late = new Promise<Listing>((resolve) => { timer = setTimeout(() => { log("the files of a conflict were not listed in time, so its round starts without them"); resolve({}); }, ms); });
   try {
     return await Promise.race([listing, late]);
   } finally {
