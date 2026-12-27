@@ -9,7 +9,7 @@ import { resolveBase } from "../../lib/test-runs/pin-ratchet.ts";
 import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
 import { walkImports } from "./import-walk.test.support.ts";
 import { callCounts } from "./synchronous-calls.test.support.ts";
-import type { BaseCounts, BaseOptions, CallCounts, ReadModule } from "./synchronous-calls.types.ts";
+import type { BaseCounts, BaseOptions, CallCounts, ReadModule, TreeRequest } from "./synchronous-calls.types.ts";
 
 /**
  * The calls of each module reached from `seeds` that makes any.
@@ -28,13 +28,21 @@ export const boardCounts = (seeds: readonly string[], read: ReadModule): CallCou
  */
 export function countsAtBase(repository: string, { seeds, environment = process.env, git = pinGitCli }: BaseOptions): BaseCounts | null {
   const base = resolveBase(repository, environment, git);
-  if ("unreadable" in base) return null;
+  return "unreadable" in base ? null : countsOfTree({ repository, ref: base.ref, seeds, git });
+}
+
+/** The counts of the tree `repository` has at `ref`, read with `git` and walked from `seeds`, in a folder that is removed again. */
+function countsOfTree({ repository, ref, seeds, git }: TreeRequest): BaseCounts {
   const root = mkdtempSync(join(tmpdir(), "base-counts-"));
   try {
-    git.extract(root, { repo: repository, ref: base.ref, paths: ["src", "plugins", BASELINE_FILE] });
-    const read = (file: string): string | null => (existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : null);
-    return { found: boardCounts(seeds, read), listed: baselineIn(root).fileCalls ?? {} };
+    return countsExtracted(root, { repository, ref, seeds, git });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+function countsExtracted(root: string, { repository, ref, seeds, git }: TreeRequest): BaseCounts {
+  git.extract(root, { repo: repository, ref, paths: ["src", "plugins", BASELINE_FILE] });
+  const read = (file: string): string | null => (existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : null);
+  return { found: boardCounts(seeds, read), listed: baselineIn(root).fileCalls ?? {} };
 }

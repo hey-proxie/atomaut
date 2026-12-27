@@ -11,6 +11,7 @@ import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocki
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardCounts, countsAtBase } from "./base-counts.test.support.ts";
 import { judgeCounts } from "./synchronous-calls.test.support.ts";
+import type { MainCounts } from "./synchronous-calls.types.ts";
 
 const SERVER = "src/ticket-mode/server.ts";
 const OLD = "src/lib/old.ts";
@@ -25,7 +26,7 @@ const reading = (reads: number): string => `import { readFileSync } from "node:f
  * @param main.made the calls its board module makes
  * @param main.listed the count its baseline lists for that module
  */
-function branchOffMain({ made, listed }: { made: number; listed: number }) {
+function branchOffMain({ made, listed }: MainCounts) {
   const directory = temporaryDirectory("base-counts-");
   const repository = new MemoryRepository(directory);
   const write = (file: string, text: string): void => {

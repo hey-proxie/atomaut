@@ -5,7 +5,7 @@
 import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
 import ts from "typescript";
-import type { BaseCounts, CallCounts, CountJudgement, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
+import type { CallCounts, CountJudgement, ReadBase, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
 
 /** Every synchronous function of `node:fs` and `node:child_process`, and the class that opens a SQLite database. */
 const SYNCHRONOUS: ReadonlySet<string> = new Set([...[fs, childProcess].flatMap((module) => Object.keys(module)).filter((name) => name.endsWith("Sync")), "DatabaseSync"]);
@@ -107,7 +107,7 @@ function isSqlCall({ expression, arguments: given }: ts.CallExpression): boolean
  * @param listed the baseline's counts
  * @param atBase reads the base, asked only when `found` and `listed` differ; null when it cannot be read, and every difference then counts
  */
-export function judgeCounts(found: CallCounts, listed: CallCounts, atBase: () => BaseCounts | null = () => null): CountJudgement {
+export function judgeCounts(found: CallCounts, listed: CallCounts, atBase: ReadBase = () => null): CountJudgement {
   const over = Object.keys(found).filter((file) => countIn(found, file) > countIn(listed, file));
   const unneeded = Object.keys(listed).filter((file) => !(listed[file]! <= countIn(found, file)));
   const base = over.length + unneeded.length > 0 ? atBase() : null;

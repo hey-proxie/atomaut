@@ -13,6 +13,15 @@ export type BaseCounts = { found: CallCounts; listed: CallCounts };
 /** Where the base is read from: the modules the walk starts at, and what names and reads the base. */
 export type BaseOptions = { seeds: readonly string[]; environment?: NodeJS.ProcessEnv; git?: PinGit };
 
+/** Reads the base's counts, null when the base cannot be read. */
+export type ReadBase = () => BaseCounts | null;
+
+/** The base's tree to count: its repository and commit, the modules the walk starts at, and what reads the repository. */
+export type TreeRequest = { repository: string; ref: string; seeds: readonly string[]; git: PinGit };
+
+/** The calls a case's board module makes on `origin/main`, and the count its baseline lists for it. */
+export type MainCounts = { made: number; listed: number };
+
 /** What is done with one node of a module's syntax. */
 export type NodeVisit = (node: Node) => void;
 
