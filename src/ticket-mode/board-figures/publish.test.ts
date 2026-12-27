@@ -64,7 +64,7 @@ test("HEY-338: one request a pass, asking nothing of the tracker, the code host 
   assert.equal(bodies.length, 2);
   for (const name of ["atomaut_slots_used", "atomaut_slots_total", "atomaut_runs", "atomaut_tickets_queued", "atomaut_tickets_held"]) assert.ok(bodies[0]!.includes(name), name);
   assert.doesNotMatch(bodies[0]!, /NBF-1/);
-  assert.deepEqual(lines.filter((line) => line.startsWith("monitoring:")), []);
+  assert.deepEqual(lines.filter((line) => line.includes("monitoring:")), []);
 });
 
 test("HEY-496: with a host view and waits it is still one request a pass, asking nothing of another service, and a name that has gone is sent as 0 until a send gets through", async () => {
