@@ -5,6 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { attempt } from "../../lib/attempt.ts";
 import { CpuLimits } from "../cpu-limits/apply.ts";
 import { fleetWatch } from "../host-pressure/fleet-drivers.ts";
+import { ForcedSaves } from "../host-pressure/forced-saves.ts";
 import { Relief } from "../host-pressure/relief.ts";
 import { liveProcessReads, signalProcess } from "../host-pressure/run-processes.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
@@ -34,12 +35,11 @@ export function pressureGuardOf(stateDirectory: string, board: BoardRead, named:
   const relief = new Relief({ stateDir: stateDirectory, log, sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
-  const watch = pressureWatchOf({ stateDir: stateDirectory, log, relief, board });
-  const stalled = stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand });
+  const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load };
   const jobserver = new Jobserver({ stateDir: stateDirectory, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
     own: () => named.load.look(), limits: cpuLimitsOf(log), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
-    onSample: (sample, state) => afterLook({ relief, watch, stalled, load: named.load }, sample, state) });
-  return { jobserver, relief };
+    onSample: (sample, state) => afterLook(looked, sample, state) });
+  return { jobserver, relief, forcedSaves: looked.forcedSaves };
 }
 
 /** What writes the CPU limits of each look through the user manager (HEY-477), saying a refusal to `writeLog`. */
@@ -48,8 +48,9 @@ function cpuLimitsOf(writeLog: LogLine): WriteLimits {
   return (look) => limits.apply(look);
 }
 
-/** Hand a look at the host, `sample` judged `state`, to each of `parts`. */
-async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
+/** Hand a look at the host, `sample` judged `state`, to each of `parts`. The scan of the forced saves is not waited for, so it holds up nothing else of the look. */
+export async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
+  void parts.forcedSaves.onSample(sample);
   const setAside = state?.setAside ?? [];
   parts.load.noteSetAside(setAside, sample.at);
   await parts.relief.onSample(sample, state);

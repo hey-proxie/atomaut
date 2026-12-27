@@ -15,7 +15,7 @@ import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { heldLoadAfter } from "../host-pressure/state.ts";
 import { pressureRead } from "../board-routes/host-route.ts";
-import type { PressureRead } from "../board-routes/host-route.types.ts";
+import type { PressureReader } from "../board-routes/host-route.types.ts";
 import { liveServeCheck } from "../pool/pool-exposure.ts";
 import { defaultHerdr } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
@@ -36,7 +36,7 @@ import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { BoardDependencies, PoolDependenciesRest } from "./board-types.types.ts";
-import type { Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs } from "./instance.types.ts";
+import type { Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs, PressureParts } from "./instance.types.ts";
 
 type Plugins = Awaited<ReturnType<typeof activateForBoard>>;
 
@@ -110,11 +110,25 @@ function boardPaths(stateDirectory: string): BoardPaths {
 }
 
 function guardedBy(settings: TicketSettings, { load, board }: Around): GuardedBoard {
-  const { jobserver, relief } = pressureGuardOf(settings.stateDir, board, {
+  const guard = pressureGuardOf(settings.stateDir, board, {
     keys: () => ({ queue: board().store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load,
   });
-  const pressure = (): PressureRead => pressureRead({ ...jobserver.hostView(), share: load.view().share ?? undefined, held: board().pool.heldForFit?.() ?? [], frozen: relief.frozen() });
-  return { jobserver, pressure };
+  return { jobserver: guard.jobserver, pressure: pressureReaderOf(guard, { load, board }) };
+}
+
+/**
+ * The host's pressure as `GET /api/host` says it, read from the pressure `guard` each time it is asked.
+ *
+ * @param guard the jobserver, the relief and the scan of the forced saves
+ * @param guard.jobserver the last look at the host, its leases and runs
+ * @param guard.relief the frozen runs
+ * @param guard.forcedSaves what forces the disk's saves
+ * @param around what the board is made with besides them
+ * @param around.load the board's own load
+ * @param around.board the board, once it is made
+ */
+export function pressureReaderOf({ jobserver, relief, forcedSaves }: PressureParts, { load, board }: Pick<Around, "load" | "board">): PressureReader {
+  return () => pressureRead({ ...jobserver.hostView(), share: load.view().share ?? undefined, held: board().pool.heldForFit?.() ?? [], frozen: relief.frozen(), forcedSaves: forcedSaves.read() });
 }
 
 function poolDependenciesOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): PoolDependenciesRest {
