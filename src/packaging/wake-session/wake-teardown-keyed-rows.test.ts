@@ -24,8 +24,6 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { isSpareRole } = await import("../../wake/merge-queue-wait.ts");
-const { withScopedPrOwners } = await import("../../work-gate/pr-owners.ts");
-const { ownerOfPr } = await import("../../work-gate/pr-orders/pr-gate-readings.ts");
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 
 const AGENT_ORG = "a11ign/agent-org";
@@ -35,14 +33,4 @@ const UNKEYED = "worker-4874";
 test("positive control: the fixture project DECLARES agent-org, so a keyed name is a spare-family member and not a stranger", () => {
   assert.equal(homeProjectDeclaration().tracker.find((t) => t.key === "agent-org")?.repo, AGENT_ORG);
   assert.deepEqual([KEYED, UNKEYED].map((label) => isSpareRole(label)), [true, true]);
-});
-
-test("agent-org#4893 (2): a red agent-org pull request with no label is OWNED by the keyed session holding the row it closes", () => {
-  const rows = [{ number: 522, labels: [{ name: "in-progress" }, { name: `session:${KEYED}` }] }];
-  const pr = { number: 713, repo: AGENT_ORG, headRefName: "agent/agent-org-deletes-its-agent-org-522", labels: [], closingIssuesReferences: [] };
-  const [owned] = withScopedPrOwners([{ ...pr, body: "Closes agent-org#522" }], rows, { rowsRepo: AGENT_ORG });
-  assert.deepEqual(ownerOfPr(owned), { session: KEYED, source: "closing-row" });
-
-  const [other] = withScopedPrOwners([{ ...pr, body: "Closes agent-org#522" }], rows, { rowsRepo: "a11ign/a11ign" });
-  assert.equal(ownerOfPr(other).source, "branch-row", "NEGATIVE CONTROL: read as the first tracker's rows the body line no longer names it, and only the branch suffix does");
 });

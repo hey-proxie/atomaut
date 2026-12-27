@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReadTeamAccessFact, TeamAccessSeam, TeamAccessTeams, TickOrder } from "./org-health-access.types.ts";
+import type { ReadTeamAccessFact, TeamAccessTeams } from "./org-health-access.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-access-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -30,8 +30,6 @@ const { watchedRows } = await import("../../plugins/fakes/watched-rows.test.supp
 const { SIGNALS } = await import("../../org-health/thresholds.ts");
 const { teamAccessReading } = await import("../../org-health/board-truth-and-access-readings.ts");
 const { readTeamAccess, parseTeamListing } = await import("../../org-health/sweep-readings.ts");
-const { orgHealthReadings } = await import("../../org-health/fleet-build-readings.ts");
-const { orgHealthNow } = await import("../../work-gate/org-health.ts");
 
 afterEach(() => forgetActivation());
 const mustNotAsk = () => { throw new Error("must not ask"); };
@@ -223,23 +221,4 @@ test("#3634: a malformed key, a path out of the project, a missing file and a de
     { ...FILES, "/p/docs/access.json": JSON.stringify({ teams: { bots: {} }, repositories: { "a/x": {} } }) }]) {
     assertDeclarationUnknown(files);
   }
-});
-
-test("#3634: the tick carries the reading, omits it when not asked, and the order names the repository", () => {
-  const facts = { now: 0, lastMergedAt: 0, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
-  assert.equal(orgHealthReadings(facts as never).some((r) => r.signal === SIGNALS.TEAM_ACCESS), false);
-  assert.equal(orgHealthReadings({ ...facts, teamAccess: access(clean) } as never).find((r) => r.signal === SIGNALS.TEAM_ACCESS)?.status, "clear");
-
-  const NOW = Date.parse("2026-10-05T12:00:00Z");
-  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-  const drifted = access([...clean, ...listing({ "a11ign/auth-capture-check": "admin" })]);
-  const tick = (teamAccess: TeamAccessSeam) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
-    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess,
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }) } as never) as TickOrder[];
-  const order = tick(() => drifted).find((o) => o.subject === SIGNALS.TEAM_ACCESS);
-  assert.deepEqual(tick(() => access(clean)).filter((o) => o.subject === SIGNALS.TEAM_ACCESS), [], "clear offers nothing");
-  assert.deepEqual(tick(() => undefined).filter((o) => o.subject === SIGNALS.TEAM_ACCESS), [], "not asked offers nothing");
-  assert.ok(order, "the drifted team level is offered");
-  assert.equal(order.session, "ceo");
-  assert.match(order.prompt, /a11ign\/auth-capture-check/);
 });

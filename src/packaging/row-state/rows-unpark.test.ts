@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../../org-health.ts";
-import { AUTO_UNPARK_FLAG, COMMENT_MARKER, PARKED, githubIo, readSatisfaction, unparkOtherTrackers, unparkSatisfied, withTrackerRows, type UnparkIo } from "../../queue/unpark-satisfied.ts";
-import { waitTickFacts } from "../../work-gate/org-health.ts";
+import { AUTO_UNPARK_FLAG, COMMENT_MARKER, githubIo, readSatisfaction, unparkOtherTrackers, unparkSatisfied, type UnparkIo } from "../../queue/unpark-satisfied.ts";
 import type { WaitFacts } from "../../holds/wait-condition.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -169,52 +168,6 @@ test("the other tracker's GitHub writes name that tracker, and a promotion from 
   assert.deepEqual(gh.writes(), [`setRowLabels ${OTHER}#7`]);
   assert.deepEqual([gh.labels(7), gh.comments(7)], [["ready"], ["x"]], "the label set and the comment landed on agent-org's row");
   assert.equal(io.promote(7).ok, false, "promotion from a row of another tracker is refused");
-});
-
-const MERGED_1116 = JSON.stringify({ state: "closed", closed_at: "2026-10-08T05:00:00Z", updated_at: "2026-10-08T05:00:00Z", merged_at: "2026-10-08T05:00:00Z", labels: [] });
-const NO_RELEASES = { distTags: () => null, tagExists: () => null };
-
-test("(9) the reviewer's path: a non-home row's `Waiting-for: merged #1116` is read against ITS repository, so the satisfied wait un-parks it; the home's #1116 cannot answer for it", () => {
-  const waiting = tickRow(904, ["parked", "lane:any"], { body: `${COMPLETE}\nWaiting-for: merged #1116\n`, repoKey: "agent-org", repo: OTHER, blockedBy: { nodes: closedAll } });
-  const otherScopes = [{ scope: { tracker: { repo: OTHER } }, read: { openRows: [waiting] } }];
-  const reads: string[] = [];
-  const run = (commandArguments: string[]): string => {
-    reads.push(commandArguments[1]);
-    if (commandArguments[1] === `repos/${OTHER}/issues/1116`) return MERGED_1116;
-    throw new Error(`the fake has no answer for: ${commandArguments.join(" ")}`);
-  };
-
-  const homeOnly = waitTickFacts({ prsRead: [], openRowsRead: [], now: NOW, run, readers: NO_RELEASES });
-  assert.equal(readSatisfaction(waiting, homeOnly!.facts, { now: NOW })!.verdict, "unread", "the row's own #1116 is not in the facts, so its satisfied wait cannot un-park it");
-
-  assert.deepEqual(withTrackerRows([], otherScopes, canaryFlagOff()), [], "flag off: the other tracker's rows are not added to the wait read");
-
-  const facts = waitTickFacts({ prsRead: [], openRowsRead: withTrackerRows([], otherScopes, canaryFlagOn()), now: NOW, run, readers: NO_RELEASES });
-  assert.deepEqual(reads, [`repos/${OTHER}/issues/1116`], "the reference is read ONCE, against agent-org, never against the home repository");
-  assert.equal(facts!.facts.items[`${OTHER}#1116`]?.state, "merged", "the fact is keyed by its repository");
-
-  const gh = ghFor({ 904: ["parked", "lane:any"] });
-  const log: string[] = [];
-  unparkOtherTrackers({ state: canaryFlagOn(), scopes: [{ repo: OTHER, rows: [waiting] }], facts: facts!.facts, now: NOW, run: gh.run, log: (line) => { log.push(line); } });
-  assert.ok(!gh.labels(904).includes(PARKED), "the satisfied wait lets the row be un-parked in its own repository");
-  assert.equal(readSatisfaction(waiting, facts!.facts, { now: NOW })!.verdict, "satisfied", "the same row is satisfied once the reference is read against its own repository");
-});
-
-const CLOSED_902 = JSON.stringify({ state: "closed", closed_at: "2026-10-08T05:00:00Z", updated_at: "2026-10-08T05:00:00Z", merged_at: null, labels: [] });
-
-test("(10) #905's shape: a parked agent-org row whose one native edge has closed, with `Waiting-for: closed #902` and `Waits-on-done-when: 902.1`, is un-parked through the full read", () => {
-  const row = tickRow(905, ["parked", "lane:any"], { body: `${COMPLETE}\nWaiting-for: closed #902\nWaits-on-done-when: 902.1\n`, repoKey: OTHER, repo: OTHER, blockedBy: { nodes: [edge(902, "CLOSED")] } });
-  const otherScopes = [{ scope: { tracker: { repo: OTHER } }, read: { openRows: [row] } }];
-  const run = (commandArguments: string[]): string => {
-    if (commandArguments[1] === `repos/${OTHER}/issues/902`) return CLOSED_902;
-    throw new Error(`the fake has no answer for: ${commandArguments.join(" ")}`);
-  };
-  const facts = waitTickFacts({ prsRead: [], openRowsRead: withTrackerRows([], otherScopes, canaryFlagOn()), now: NOW, run, readers: NO_RELEASES });
-  assert.equal(readSatisfaction(row, facts!.facts, { now: NOW, closedAt: () => CLOSED_AT })!.verdict, "satisfied", "the reference is read against agent-org, and `Waits-on-done-when` is not a standing wait");
-
-  const gh = ghFor({ 905: ["parked", "lane:any"] });
-  unparkOtherTrackers({ state: canaryFlagOn(), scopes: [{ repo: OTHER, rows: [row] }], facts: facts!.facts, now: NOW, run: gh.run, log: () => undefined });
-  assert.ok(!gh.labels(905).includes(PARKED), "parked is lifted in agent-org");
 });
 
 test("(11) a refused other-tracker read (`openRows: null`, which `readLanes` gives for a failed `gh` list) is NAMED in the log and skipped; it is not dropped silently", () => {

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { defaultRun, holdReadMemo, releaseReadMemo } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { releaseHoldViaModule } from "../../work-gate/org-health.ts";
+import { releaseHoldViaModule } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
 
 const calls: string[] = [];
 const labelReads = { isUnreadable: false };

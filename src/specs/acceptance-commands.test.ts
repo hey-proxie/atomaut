@@ -11,10 +11,8 @@ import assert from "node:assert/strict";
 
 import { acceptanceSourceOf, acceptanceSourceOfThisPullRequest, ciInputOf, pullRequestAuthorFromEnvironment, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { checkoutPullRequestMerge, installPullRequestCheckout, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, shadowAcceptanceVerdict } from "./acceptance-commands.ts";
-import type { HeadOnly, OkOnly, ReasonOnly, RowLabelsInput } from "./acceptance-commands.types.ts";
+import type { OkOnly, ReasonOnly, RowLabelsInput } from "./acceptance-commands.types.ts";
 import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
-import { acceptanceGateOf, greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { ACCEPTANCE_GATE_SWITCH_ENV, gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { resolveAcceptanceSource } from "./acceptance-file.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -235,49 +233,6 @@ test("(1502 d) checkoutPullRequestMerge refuses a stale merge ref: its second pa
   const stale = checkoutPullRequestMerge({ repoRoot: "/r", scratch: "/s", git: git("2222222222222222222222222222222222222222") });
   assert.throws(() => stale(HEAD, 7), /not 11111111/);
   assert.ok(log.every((line) => !line.startsWith("worktree add")), "a stale merge ref adds no worktree");
-});
-
-test("(1502 f) acceptanceGateOf: arm only on a pass AT THIS HEAD; a fail, a not-run, another head's pass and an unread pull request are withheld; an unrun one passes through", () => {
-  const prs: Record<number, HeadOnly> = { 1: { headRefOid: "a" }, 2: { headRefOid: "b" }, 3: { headRefOid: "c" }, 4: { headRefOid: "d" }, 5: { headRefOid: "e" } };
-  const verdicts: Record<number, ReturnType<typeof orgSideAcceptanceVerdict> | null> = {
-    1: { kind: "pass", head: "a", lines: [], why: "ok" },
-    2: { kind: "fail", head: "b", lines: ["ACCEPTANCE: RAN x", "ACCEPTANCE: FAIL exit 1"], why: "acceptance FAILED at b" },
-    3: { kind: "not-run", head: "c", lines: [], why: "not run: no checkout" },
-    4: { kind: "pass", head: "OLD", lines: [], why: "ok" },
-    5: null,
-  };
-  const gate = (numbers: number[]) => acceptanceGateOf(numbers, { prOf: (n) => prs[n], gateOf: (pr) => verdicts[Number(Object.keys(prs).find((k) => prs[Number(k)] === pr))] });
-  const out = gate([1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(out.armable, [1, 5], "the pass at this head, and the one the org does not run");
-  assert.deepEqual(out.withheld.map((w) => w.number), [2, 3, 4, 6]);
-  assert.match(out.withheld[0].why, /FAILED at b: ACCEPTANCE: FAIL exit 1/);
-  assert.match(out.withheld[2].why, /not at the head it is at now/);
-  assert.match(out.withheld[3].why, /not in the list/);
-  assert.deepEqual([...out.armable, ...out.withheld.map((w) => w.number)].toSorted((a, b) => a - b), [1, 2, 3, 4, 5, 6], "a partition: nothing is dropped");
-});
-
-test("(1502 g) the order names the withheld ones and says NOT to arm them by hand; with none withheld it is the order as it was", () => {
-  const bare = greenUnarmedOrders({ numbers: [8, 9], of: 3, armed: 1, tried: [] });
-  assert.doesNotMatch(bare[0].prompt, /ACCEPTANCE HOLDS/, "CONTROL: nothing withheld, nothing said");
-  const withheld = greenUnarmedOrders({ numbers: [8, 9], of: 3, armed: 1, tried: [], withheld: [{ number: 9, why: "acceptance FAILED at 1111aaaa" }] });
-  assert.match(withheld[0].prompt, /ACCEPTANCE HOLDS .*9.*acceptance FAILED at 1111aaaa/);
-  assert.match(withheld[0].prompt, /NOT to be armed by hand/);
-  const alone = greenUnarmedOrders({ numbers: [9], withheld: [{ number: 9, why: "acceptance FAILED" }] });
-  assert.match(alone[0].prompt, /NOT to be armed by hand/, "a bare list with a withheld one still says so");
-});
-
-test("(1502 h) gateUnarmedOnAcceptance: OFF by default reads and runs nothing; ON runs only the eligible ones and never an outside pull request", () => {
-  const prs = [agentPr({ number: 1 }), agentPr({ number: 2, headRefName: "feature/y" }), agentPr({ number: 3, isCrossRepository: true }), agentPr({ number: 4, author: { login: "a-stranger" } })];
-  const asked: number[] = [];
-  const verdictOf = (pr: any) => { asked.push(pr.number); return { kind: "fail" as const, head: pr.headRefOid, lines: ["ACCEPTANCE: FAIL exit 1"], why: "acceptance FAILED" }; };
-  const off = gateUnarmedOnAcceptance([1, 2, 3, 4], { openPrs: prs, scope: BASE, env: {}, declared: DECLARED, verdictOf, outsideSwitches: () => ({}) });
-  assert.deepEqual(off, { armable: [1, 2, 3, 4], withheld: [] });
-  assert.deepEqual(asked, [], "off: no verdict was asked for");
-  const on = gateUnarmedOnAcceptance([1, 2, 3, 4], { openPrs: prs, scope: BASE, env: { [ACCEPTANCE_GATE_SWITCH_ENV]: "on" }, declared: DECLARED, verdictOf, log: () => {} });
-  assert.deepEqual(asked, [1], "on: only the eligible agent pull request was asked about; the branch, the fork and the stranger were not");
-  assert.deepEqual(on.armable, [2, 3, 4], "the org says nothing of what it does not run");
-  assert.deepEqual(on.withheld.map((w) => w.number), [1]);
-  assert.deepEqual(gateUnarmedOnAcceptance([1], { openPrs: prs, scope: BASE, env: { [ACCEPTANCE_GATE_SWITCH_ENV]: "yes" }, declared: DECLARED, verdictOf, outsideSwitches: () => ({}) }).armable, [1], "only the word `on` turns it on");
 });
 
 const ON = { [OUTSIDE_ACCEPTANCE_FLAG]: true };

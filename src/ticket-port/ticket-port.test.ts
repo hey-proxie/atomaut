@@ -20,7 +20,6 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -175,11 +174,16 @@ function membersNamedDirectly(source: string, accessors: string): string[] {
 
 /**
  * A11-499: operations the rows contract still declares, though core no longer calls them: their only callers were row-mode work-gate paths A11-499 removed
- * (`fileReviewGatedHuman` and `chairman-ask-orders.ts`), and the row-mode tick (`writeHeartbeatVariable` and `conditionalProbeOf`). The contract keeps them, with its plugin, fakes and conformance suite, until ADR 0019 step 7
+ * (`fileReviewGatedHuman` and `chairman-ask-orders.ts`), the row-mode tick (`writeHeartbeatVariable` and `conditionalProbeOf`), and the work gate (every other one). The contract keeps them, with its plugin, fakes and conformance suite, until ADR 0019 step 7
  * removes `rows`; a delegate with no caller would be dead code, so they are named here instead. An entry that a file of src reaches again, or that the
  * rows no longer have, fails below, so the list cannot outlive its reason.
  */
-const KEPT_FOR_THE_CONTRACT = ["briefChairmanOnPull", "commentBodiesOfRow", "writeHeartbeatVariable", "conditionalProbeOf"];
+const KEPT_FOR_THE_CONTRACT = [
+  "briefChairmanOnPull", "commentBodiesOfRow", "writeHeartbeatVariable", "conditionalProbeOf",
+  "corePoolProbe", "commentActivityOf", "rowTimelineOf", "rowStateAndNewestComment", "rowForPromotion", "issueEventsPage",
+  "closedPullsPage", "tagExistsOn", "ensureLabel", "addLabelToRowByApi", "markPullReady", "releaseRunsOf",
+  "releaseJobsOf", "changesetNamesOf", "trunkRunsOf", "annotationsOfCheckRun", "originPullOfCommit", "graphqlPoolProbeArgs",
+];
 
 test("A11-160 the delegates and the code host's `rows` cover each other: an operation nobody delegates to, or a delegate to none, fails", () => {
   const operations = Object.keys(rows());
@@ -222,14 +226,4 @@ test("#484 consumer: readRowsOffBoard reads the tracker only through the port, a
     readRowsOffBoard(refusingRun, pools as never);
     assert.deepEqual(pools, [], "CONTROL: a tracker that names none tells the tick none");
   });
-});
-
-test("#484 consumer: work-gate.ts no longer names the off-board query or its paging; it asks through the port", () => {
-  const source = workGateSource();
-  const start = source.indexOf("export function readRowsOffBoard(");
-  assert.ok(start > 0, "the function is still exported from work-gate.ts, where its callers import it");
-  const body = source.slice(start, source.indexOf("\n}\n", start));
-  assert.match(body, /githubTicketAdapter\(/);
-  assert.match(body, /readOpenItems\(/);
-  assert.doesNotMatch(body, /"graphql"|projectItems|hasNextPage/, "the GitHub vocabulary is the adapter's");
 });

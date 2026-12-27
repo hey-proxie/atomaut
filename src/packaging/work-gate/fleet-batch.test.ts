@@ -2,14 +2,11 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
-import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { blockerClearedOrders } from "../../work-gate-program.ts";
 import { fleetBatchRows, fleetBatchOrders, partitionFleetBatch, FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
-import { TODAY, NOW, blockedByClosed, heldRow, openPr, decide } from "./gate-builders-fixture.ts";
+import { TODAY, NOW, blockedByClosed } from "./gate-builders-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -190,126 +187,4 @@ test("#2730: a whole batch answered `needs:chairman` produces NO ORDER, rather t
   const asked = gatedRow(2728, { labels: [{ name: "fleet-gated" }, { name: CHAIRMAN_LABEL }] });
   assert.deepEqual(fleetBatchOrders([asked], CLOCK), [],
     "the answer is already recorded in the label; re-reporting it is the treadmill #2027 exists to prevent");
-});
-
-test("#2027: one still-open blocker is not a clearing -- the positive control on the negative", () => {
-  assert.deepEqual(blockerClearedOrders([heldRow(1908, "worker-capture",
-    { blockedBy: { nodes: [{ number: 1948, state: "CLOSED" }, { number: 1918, state: "OPEN" }] } })], { today: TODAY }), [],
-    "the LAST condition to clear is the one that frees a row");
-});
-
-test("#2027: a row that never declared a blocker is not freshly unblocked", () => {
-  assert.deepEqual(blockerClearedOrders([heldRow(1908, "worker-capture")], { today: TODAY }), []);
-  assert.deepEqual(blockerClearedOrders([heldRow(1908, "worker-capture",
-    { blockedBy: { nodes: [] } })], { today: TODAY }), [], "an empty node list is the same statement");
-});
-
-test("#2027: an UNCLAIMED row's cleared blocker is not this cause -- `ready-row-unclaimed` owns that", () => {
-  const unclaimed = { number: 1908, labels: [{ name: "ready" }], ...blockedByClosed };
-  assert.deepEqual(blockerClearedOrders([unclaimed], { today: TODAY }), [],
-    "this cause exists for the gap where a row is HELD; offering a free row is another cause's job");
-  const noSession = { number: 1908, labels: [{ name: "in-progress" }], ...blockedByClosed };
-  assert.deepEqual(blockerClearedOrders([noSession], { today: TODAY }), [],
-    "a claim with no `session:` label names nobody to wake, and waking a session called \"\" is an order "
-    + "with nowhere to go");
-  const stranded = { number: 1908, ...blockedByClosed,
-    labels: [{ name: "was-ready" }, { name: "session:worker-capture" }] };
-  assert.deepEqual(blockerClearedOrders([stranded], { today: TODAY }), [],
-    "the claim label is what says a session is HOLDING the row, and it is the claim this cause resumes");
-});
-
-test("#2027: a row still waiting on a DATE or an ANSWER is not announced as runnable", () => {
-  assert.deepEqual(blockerClearedOrders([heldRow(1908, "worker-capture",
-    { ...blockedByClosed, body: "Not-before: 2026-09-30" })], { today: TODAY }), [],
-    "its `blockedBy` cleared and its `Not-before:` did not");
-  const owing = { number: 1908, ...blockedByClosed,
-    labels: [{ name: "in-progress" }, { name: "session:worker-capture" },
-      { name: `${ANSWER_PREFIX}ceo` }] };
-  assert.deepEqual(blockerClearedOrders([owing], { today: TODAY }), [],
-    "#2005's rule: a row waiting on a ruling must not be made to look free");
-});
-
-test("#2186: a row the FLEET holds is not announced as runnable until the hold passes", () => {
-  const held = heldRow(2114, "worker-judge", { ...blockedByClosed, body: "Fleet-hold-until: 2026-09-23T22:00:00Z" });
-  assert.deepEqual(blockerClearedOrders([held], { today: TODAY, nowMs: NOW }), [],
-    "a live fleet hold is as disqualifying to a holder as an open `blockedBy` edge");
-  const [order] = blockerClearedOrders([held], { today: TODAY, nowMs: Date.parse("2026-09-23T22:00:01Z") });
-  assert.equal(order?.session, "worker-judge",
-    "and the SAME row is woken once the timestamp has passed -- the other direction, or this is a mute button");
-  assert.equal(order?.cause, "blocker-cleared");
-});
-
-test("#2161: the SAME row is announced with no pull request and screened once one names it -- both ways", () => {
-  const row = heldRow(2031, "worker-capture", { blockedBy: { nodes: [{ number: 2014, state: "CLOSED" }] } });
-  const [unresumed] = blockerClearedOrders([row], { today: TODAY, nowMs: NOW, openPrs: [openPr(2999, "Closes #1111")] });
-  assert.equal(unresumed?.session, "worker-capture",
-    "POSITIVE CONTROL: an open PR for ANOTHER row is not this holder's answer, so the order still goes");
-  assert.equal(unresumed?.causeKey, "worker-capture/blocker-cleared/row-2031/2014");
-  assert.deepEqual(blockerClearedOrders([row], { today: TODAY, nowMs: NOW, openPrs: [] }).map((o) => o.causeKey),
-    ["worker-capture/blocker-cleared/row-2031/2014"], "no open PR at all: the holder has not resumed");
-  assert.deepEqual(blockerClearedOrders([row], { today: TODAY, nowMs: NOW, openPrs: [openPr(2156, "Closes #2031")] }), [],
-    "an open PR whose `Closes:` names the row proves the clearing was acted on -- and this is the SAME "
-    + "row, session and blocker as the two assertions above");
-});
-
-/**
- * An open pull request that carries labels. A held one declares its holder is waiting, so it is not evidence the holder acted on a clearing.
- * It is #2376, closing #2359, and carries the given label names.
- * @param labels the names of the pull request's labels
- */
-const heldPrOf = (labels: string[]) =>
-  ({ ...openPr(2376, "Closes #2359"), labels: labels.map((name) => ({ name })) });
-
-test("#2493: the holder of a row whose LAST blocker closed is woken although a HELD pull request names the row", () => {
-  const waiting = heldRow(2359, "worker-9", { blockedBy: { nodes: [{ number: 2399, state: "OPEN" }] } });
-  assert.deepEqual(blockerClearedOrders([waiting], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(["hold:worker-9"])] }), [],
-    "while the edge is OPEN nobody is woken -- the positive control's other side");
-  const cleared = heldRow(2359, "worker-9", { blockedBy: { nodes: [{ number: 2399, state: "CLOSED" }] } });
-  const [order] = blockerClearedOrders([cleared], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(["hold:worker-9"])] });
-  assert.equal(order?.session, "worker-9", "the edge is what wakes the owner: no other message is needed");
-  assert.equal(order?.causeKey, "worker-9/blocker-cleared/row-2359/2399");
-  assert.deepEqual(blockerClearedOrders([cleared], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(["session:worker-9"])] }), [],
-    "and an UNHELD open PR still screens, exactly as #2161 says: only the hold changes the reading");
-});
-
-test("#2161: it is the DECLARATION that screens, in every spelling the merge gate reads", () => {
-  const row = heldRow(2170, "worker-judge", { ...blockedByClosed });
-  for (const body of ["Closes #2170", "Closes: #2170", "Closes #2100, #2170", "Closes #2100\nCloses #2170"]) {
-    assert.deepEqual(blockerClearedOrders([row], { today: TODAY, nowMs: NOW, openPrs: [openPr(2246, body)] }), [], `\`${body}\``);
-  }
-  for (const body of ["Closes: none -- docs only", "see #2170 for context", "", null]) {
-    assert.equal(blockerClearedOrders([row], { today: TODAY, nowMs: NOW, openPrs: [openPr(2246, body as string)] }).length, 1,
-      `${JSON.stringify(body)} names no row`);
-  }
-});
-
-test("#2161: a truncated file list does not withdraw the screen -- it reads `prs`, not `comparablePrFiles`", () => {
-  const big = { number: 2246, body: "Closes #2170", files: [{ path: "a" }], changedFiles: 400 };
-  assert.deepEqual(blockerClearedOrders([heldRow(2170, "worker-judge", { ...blockedByClosed })], { today: TODAY, nowMs: NOW, openPrs: [big] }), []);
-});
-
-test("#2161: the narrowing REMOVES nothing but the resumed row -- one orders, one does not, side by side", () => {
-  const rows = [heldRow(2031, "worker-capture", { ...blockedByClosed }),
-    heldRow(2145, "worker-5", { ...blockedByClosed })];
-  assert.deepEqual(blockerClearedOrders(rows, { today: TODAY, nowMs: NOW, openPrs: [openPr(2156, "Closes #2031")] }).map((o) => o.session),
-    ["worker-5"], "the holder who has NOT resumed is still told, with #2027's prompt");
-  assert.match(blockerClearedOrders(rows, { today: TODAY, nowMs: NOW, openPrs: [openPr(2156, "Closes #2031")] })[0]?.prompt ?? "",
-    /PICK IT BACK UP/);
-});
-
-test("#2161: decide() hands the cause the pull requests it already read", () => {
-  const row = heldRow(2031, "worker-capture", { ...blockedByClosed });
-  const cleared = (prs: ReturnType<typeof openPr>[]) => decide({ prs, readyRows: [], openRows: [row] })
-    .filter((o) => o.cause === "blocker-cleared");
-  assert.equal(cleared([]).length, 1, "POSITIVE CONTROL: with no open PR the order is still emitted");
-  assert.equal(cleared([openPr(2156, "Closes #2031")]).length, 0,
-    "and with the holder's open PR in `prs` the same call emits none -- decide must pass `prs` through");
-});
-
-test("#2161: the narrowing spends no `gh` call -- it reads what `draftOrder` already has", () => {
-  assert.equal(GH_READS.unconditional.length, 14, "#2161 adds no unconditional read (8 since #2202, 9 since #2075, 10 since #2641, 11 since #2936, 12 since #4001, 13 since #4126, 14 since #4405)");
-  const gate = workGateSource();
-  const body = gate.slice(gate.indexOf("function rowsWithOpenPr"), gate.indexOf("export function blockerClearedOrders"));
-  assert.ok(body.length > 0 && !/\brun\(|spawnSync|defaultRun/.test(body),
-    "the helper is pure: no seam, no subprocess, so no binary for a budget to be charged against");
 });

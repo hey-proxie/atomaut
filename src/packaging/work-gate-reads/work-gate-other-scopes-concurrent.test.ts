@@ -19,14 +19,11 @@ import { join } from "node:path";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../../host/host-config.ts";
 import { readWithFirstWaveTogether } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { readElsewherePrs } from "../../work-gate/reads.ts";
-import { readOtherScopes } from "../../work-gate-program.ts";
-import { readScopeTrunkRed } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
-import { STATE, SHADOW_BEFORE, OTHERS, OTHER_CODE, giveOtherWorkflowsNoRuns } from "./work-gate-other-scopes-concurrent.test.support.ts";
+import { STATE, SHADOW_BEFORE, OTHER_CODE, giveOtherWorkflowsNoRuns } from "./work-gate-other-scopes-concurrent.test.support.ts";
 import type { Answer, Call, RefusalOf, RunFunction, ThrownGhError } from "./work-gate-other-scopes-concurrent.types.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /** The fake code host the reads are served by: `beforeEach` gives each test a new one. */
 const served = { host: createFakeCodeHost() };
@@ -54,21 +51,13 @@ const failingRepository = (repository: string) => (call: Call) => call.repo === 
 /**
  * The `run` the gate hands its readers: one call at a time, noted, and refusing the calls `isRefused` names the way `execFileSync` throws.
  * @param seen the calls made so far, in order; each call is appended here
- * @param isRefused whether a call is refused
  */
-function sequentialRun(seen: Call[], isRefused: RefusalOf = () => false): RunFunction {
+function sequentialRun(seen: Call[]): RunFunction {
   return (arguments_: string[], repository?: string) => {
     seen.push({ args: arguments_, repo: repository });
-    if (isRefused({ args: arguments_, repo: repository })) throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "refused", stdout: "" });
     return answerOf({ args: arguments_, repo: repository });
   };
 }
-/**
- * The other repositories' `main` reads, one per repository of `OTHERS`, made through the `run` they are handed.
- * @param run the run the reads are made with
- */
-const readOtherTrunks = (run: RunFunction) => OTHERS.map((scope) => readScopeTrunkRed(scope, run));
-
 /**
  * Two reads of the open list, one per repository, made through the `run` they are handed.
  * @param run the run the reads are made with
@@ -120,13 +109,6 @@ test("POSITIVE CONTROL: the trunk markers are read from this file's own state di
   assert.equal(stateEntryPath(""), STATE);
 });
 
-test("CONTROL: a run handed in is not batched -- its calls arrive one at a time, as before", () => {
-  const seen: Call[] = [];
-  const lanes = readOtherScopes(sequentialRun(seen));
-  assert.ok(seen.length >= OTHER_CODE.length, "every other repository's first read reached the run");
-  assert.deepEqual(lanes.map(({ scope }) => scope.key), OTHERS.map((scope) => scope.key));
-});
-
 test("CONTROL: a plain run makes ONE pass over the reader -- no rehearsal runs it a second time", () => {
   let passes = 0;
   readWithFirstWaveTogether((run) => { passes += 1; return [run([OPEN_LIST], "a"), run([OPEN_LIST], "b")]; }, { run: sequentialRun([]) });
@@ -144,20 +126,6 @@ test("a refused call replays as the throw `execFileSync` made: its status, stder
   assert.match(thrown.message, /^Command failed: gh fake-open-pull-list/);
 });
 
-test("the first reads of every other repository arrive in ONE batch, and the lanes are what the one-at-a-time read returned", () => {
-  const seen: Call[] = [];
-  const sequential = readOtherScopes(sequentialRun(seen));
-  const batches: Call[][] = [];
-  const through: Call[] = [];
-  const batched = readOtherScopes(sequentialRun(through), fakeBatch(batches));
-  assert.equal(batches.length, 1, "ONE batch");
-  assert.deepEqual(through, [], "and nothing the rehearsal named reached the run on its own");
-  assert.equal(batches[0].length, seen.length, "every call the one-at-a-time read made went in it");
-  assert.deepEqual(batches[0].filter((call) => call.args[0] === OPEN_LIST).map((call) => call.repo!).toSorted(compareCodeUnits), OTHER_CODE.map((scope) => scope.code!.repo).toSorted(compareCodeUnits),
-    "an open list per other code repository, each aimed at its own");
-  assert.deepEqual(batched, sequential);
-});
-
 test("the merged lists of the other repositories go out together too, and the result is the one-at-a-time result", () => {
   served.host.rowsWorld.pulls.set(77, { number: 77, body: "", headRefName: "agent/x", labels: [], isDraft: false, armed: false, merged: true, mergedAt: "2026-10-01T00:00:00Z", createdAt: "2026-10-01T00:00:00Z", comments: [] });
   const sequential = readElsewherePrs({ run: sequentialRun([]) });
@@ -166,23 +134,6 @@ test("the merged lists of the other repositories go out together too, and the re
   assert.equal(batches.length, 1);
   assert.equal(batches[0].filter((call) => call.args[0] === "fake:newestMergedPulls").length, OTHER_CODE.length);
   assert.ok(sequential !== undefined && sequential.merged !== null && sequential.merged.length > 0, "the control: the answer is not empty, so equality says something");
-  assert.deepEqual(batched, sequential);
-});
-
-test("each other repository's `main` is asked in the same wave -- the rehearsal's empty answer does not stop `readTrunkRed`", () => {
-  const batches: Call[][] = [];
-  const batched = readWithFirstWaveTogether(readOtherTrunks, { run: sequentialRun([]), batch: fakeBatch(batches) });
-  assert.equal(batches.length, 1);
-  assert.equal(batches[0].filter((call) => call.args[0] === "fake:trunkRunsOf").length, OTHER_CODE.length * 2, "a push read and a schedule read each (agent-org#539)");
-  assert.deepEqual(batched, readOtherTrunks(sequentialRun([])));
-});
-
-test("a refusal in one repository is that lane's null, beside the others' answers, as it was one at a time", () => {
-  const refused = OTHER_CODE[0].code!.repo;
-  const sequential = readOtherScopes(sequentialRun([], failingRepository(refused)));
-  const batched = readOtherScopes(sequentialRun([]), fakeBatch([], failingRepository(refused)));
-  assert.equal(batched.find(({ scope }) => scope.code?.repo === refused)!.read.prs, null);
-  assert.ok(batched.some(({ scope, read }) => scope.code?.repo !== refused && read.prs !== null && read.prs.length > 0), "and a neighbour is still read");
   assert.deepEqual(batched, sequential);
 });
 

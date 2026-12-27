@@ -12,9 +12,3 @@ export type ReleaseState = { calls: string[]; prs: Record<string, HeldPr>; };
 
 /** A stale wait the gate must NOT lift: its case name, the item it reads, the referenced facts and the kind of item. */
 export type NegativeCase = { name: string; raw: Record<string, unknown>; facts: Record<string, Fact>; kind?: "pr" | "row"; };
-
-/** The release that lifts a hold for a pull request number and a session, answering whether it did. */
-export type HoldRelease = (pullNumber: number, session: string) => boolean;
-
-/** An order the tick gives a session: the subject it is about, and the cause. */
-export type TickOrder = { session: string; subject: string; cause: string; };

@@ -17,12 +17,9 @@
  */
 import { readFileSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { poolFromHeaders } from "../gh/api-pool.ts";
-import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
 import { machineryFlagOn } from "../org-health/fleet-build-readings.ts";
 import type { Scope } from "./vocabulary.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";
-import type { RunCommand } from "../org-health/index.types.ts";
 import type { CanaryStateReader, PacedUnreadOptions, Pacing, PrimaryLanes, PrimaryReadOptions, RememberOtherScopesOptions, ReadAtMsFile, ScopesToReadOptions } from "./pacing.types.ts";
 
 export const PACING_FLAG = "gate.graphqlPacing";
@@ -55,24 +52,6 @@ export function pacingOn(read: CanaryStateReader = () => readReenqueueState()): 
     return machineryFlagOn(read(), PACING_FLAG);
   } catch {
     return false;
-  }
-}
-
-/**
- * The pool this tick has left, and whether it is below the reserve and below the floor. A probe that
- * cannot be read gives `remaining: null` and is NOT paced, because the reads it would have skipped are then refused on their own and reported.
- * @param run runs one command and returns its output, which the pool reading is parsed from
- */
-export function pacingNow(run: RunCommand): Pacing {
-  const remaining = remainingPoolNow(run);
-  return { paced: remaining !== null && remaining < GRAPHQL_RESERVE, belowFloor: remaining !== null && remaining < GRAPHQL_FLOOR, remaining };
-}
-
-function remainingPoolNow(run: RunCommand): number | null {
-  try {
-    return poolFromHeaders([...graphqlPoolProbe()], run)?.remaining ?? null;
-  } catch {
-    return null;
   }
 }
 

@@ -16,8 +16,7 @@ import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
 import { relaneTarget } from "../../wake/exit-and-limits.ts";
 import { relaneFacts } from "../../wake.ts";
 import { refusalReport } from "../../wake/merge-queue-wait.ts";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import type { FlippableOrder, PromptSent, RecordedDelivery, RecordOptions } from "./deferred-order-relane.types.ts";
+import type { PromptSent, RecordedDelivery, RecordOptions } from "./deferred-order-relane.types.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_000_000_000_000;
@@ -121,18 +120,4 @@ test("#3465: an unreadable deferral record re-lanes nothing and SAYS SO, rather 
     process.chdir(origin);
     rmSync(directory, { recursive: true, force: true });
   }
-});
-
-test("#3465: the gate declares only the ATTRIBUTED ready-flip re-laneable -- a verdict the author signed is a human's to look at", () => {
-  const HEAD = "abc12345deadbeefcafe000011112222";
-  const pr = (by: string) => ({ number: 4, isDraft: true, headRefOid: HEAD, author: { login: "worker-judge" }, labels: [],
-    statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
-    comments: [{ body: `Review of #4 at \`${HEAD.slice(0, 8)}\`, by \`${by}\`: convinced.` }] });
-    const [attributed] = decide({ prs: [pr("reviewer")], readyRows: [] }) as FlippableOrder[];
-  assert.equal(attributed.cause, "draft-convinced-not-ready", "POSITIVE CONTROL: the order exists");
-  assert.equal(attributed.mayRelane, true);
-  assert.equal(attributed.action?.kind, "ready", "and it is the one the gate flips itself: the declaration and the action share a condition");
-  const [selfSigned] = decide({ prs: [pr("worker-judge")], readyRows: [] }) as FlippableOrder[];
-  assert.equal(selfSigned.cause, "draft-convinced-not-ready");
-  assert.equal(selfSigned.mayRelane, undefined, "a self-signed verdict is not declared");
 });

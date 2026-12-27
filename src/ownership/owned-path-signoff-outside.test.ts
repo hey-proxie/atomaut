@@ -4,14 +4,12 @@
 import { test } from "node:test";
 import { OUTSIDE_OWNED_PATHS_FLAG, loadFacts, isOutsideOwnedPathsOn, ownedPathsJobOf, ownedPathsVerdict, shadowOwnedPathsVerdict } from "./owned-path-signoff.ts";
 import { orgSideAcceptanceEligibility } from "../specs/acceptance-commands.ts";
-import { gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import type { ShadowCase, VerdictSource } from "./owned-path-signoff.types.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 import assert from "node:assert/strict";
 
 const HEAD = "2222222222222222222222222222222222222222";
 const BASE = "a11ign/a11ign";
-const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
 const FACTS = { owned: ["packages/owned/", "packages/one-file.ts"], facts: [{ id: "alpha", states: ["unchanged", "bumped"] }, { id: "beta", states: ["unchanged", "moved"] }] };
 const SIGNED_BODY = "alpha: unchanged\nbeta: unchanged\n";
 const files = (...paths: string[]) => paths.map((path) => ({ path }));
@@ -22,7 +20,6 @@ const eligible = (pr: any) => orgSideAcceptanceEligibility(pr, { byDeclaredIdent
 const verdict = (pr: any) => ownedPathsVerdict(pr, { eligible, facts: () => FACTS });
 const kindOf = (over: Record<string, unknown>) => verdict(agentPr(over)).kind;
 const verdictFor = (kind: OrgSideVerdict["kind"]): VerdictSource => () => ({ kind, head: HEAD, lines: [], why: "x" }) as OrgSideVerdict;
-const rollup = (conclusion: string) => [{ name: "ownedPaths", conclusion, completedAt: "2026-10-16T10:00:00Z" }];
 const ON = { [OUTSIDE_OWNED_PATHS_FLAG]: true };
 
 test("(1598 a) the flag is `outside.ownedPaths`, and only a literal true turns it on: absent, false and every other value are off", () => {
@@ -90,25 +87,6 @@ test("(1598 f) the job's verdict is the `ownedPaths` check alone: its conclusion
     [{ name: "ts", conclusion: "SUCCESS" }], [{ name: "notownedPaths", conclusion: "SUCCESS" }]]) {
     assert.equal(ownedPathsJobOf(checkRollup as never), null, JSON.stringify(checkRollup));
   }
-});
-
-test("(1598 g) the tick: `outside.ownedPaths` records a shadow verdict beside the job's for the agent pull request only, withholds nothing, and arms exactly as it would without it", () => {
-  const real = loadFacts();
-  const prs = [agentPr({ number: 1 }), forkPr({ number: 2 })];
-  const said: string[] = [];
-  const common = { openPrs: prs, scope: BASE, declared: DECLARED, env: {}, log: (line: string) => { said.push(line); } };
-  for (const switches of [{}, { [OUTSIDE_OWNED_PATHS_FLAG]: false }]) {
-    assert.deepEqual(gateUnarmedOnAcceptance([1, 2], { ...common, outsideSwitches: () => switches }), { armable: [1, 2], withheld: [] });
-    assert.deepEqual(said, [], "off: nothing is recorded");
-  }
-  const on = gateUnarmedOnAcceptance([1, 2], { ...common, outsideSwitches: () => ON });
-  assert.deepEqual(on, { armable: [1, 2], withheld: [] }, "a SHADOW verdict withholds nothing, whatever it is");
-  assert.equal(said.length, 1, said.join("|"));
-  assert.match(said[0], /outside-ownedpaths: SHADOW #1 (pass|fail|not-run) .*beside the job's unread: not-compared; blocks nothing\./);
-  assert.ok(said.every((line) => !/#2/.test(line)), "the outside pull request meets no sign-off request, and no record is made of it");
-  said.length = 0;
-  gateUnarmedOnAcceptance([1], { ...common, openPrs: [agentPr({ number: 1, files: files("README.md"), statusCheckRollup: rollup("SUCCESS") })], outsideSwitches: () => ON });
-  if (real !== null) assert.match(said.pop() ?? "", /SHADOW #1 pass .*beside the job's pass: agree/, "an unowned path passes, as the job does");
 });
 
 /**

@@ -18,6 +18,3 @@ export type FixtureItem = { kind: string; number: number; createdAt: number; clo
 
 /** A fixture item, found by its number. */
 export type NumberedFixture = { number: any };
-
-/** The "open ..." reading the clock states, as far as the test reads it. */
-export type StatedReading = { signal?: string; status?: "tripped" | "clear" | "unknown"; detail: any; firstTrippedAt?: number; discriminator?: string | undefined; prompt?: string | undefined; };

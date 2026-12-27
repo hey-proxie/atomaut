@@ -2,15 +2,13 @@
  * Nothing here removes a hold's label.
  */
 import { after, test } from "node:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { escalationSeatFor, holdHolderKey, holderOrdersOf, holderStep, HOLD_HOLDER_CAUSE, HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES, isDeclarationExcusingHold } from "./pr-hold-state.ts";
 import type { HolderAgent, HolderDeclaration } from "./pr-hold-state.types.ts";
 import type { CycleShape, DeclaredPullRequest, HeldPrFixture, HeldPrOver, MemoryByHold, TickOver, TicksOver } from "./pr-hold.types.ts";
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
-import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "../work-gate/causes/pr-holds.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { holdOverFake } from "../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 import type { HoldPull } from "../plugins/fakes/pulls/pr-hold-cli.types.ts";
 import assert from "node:assert/strict";
@@ -201,54 +199,6 @@ test("a pull request nobody holds yields nothing, and is the positive control fo
 
 const directory = mkdtempSync(join(tmpdir(), "hold-holders-"));
 after(() => rmSync(directory, { recursive: true, force: true }));
-const freshState = (() => {
-  let nextStateNumber = 0;
-  return () => { const path = join(directory, `state-${nextStateNumber++}`); mkdirSync(join(path, "worker-state"), { recursive: true }); return path; };
-})();
-/**
- * The holds the state file keeps, as the file reads them.
- * @param stateDirectory the state directory that holds the file
- */
-const storedHolds = (stateDirectory: string): unknown => JSON.parse(readFileSync(join(stateDirectory, HOLD_HOLDERS_FILE), "utf8"));
-const quiet = () => {};
-
-test("`holdHolderOrdersNow` wakes on the tick that crosses 30 minutes, persists the clock, and a second call at the same time is silent", () => {
-  const stateDirectory = freshState();
-  const run = (minute: number) => holdHolderOrdersNow({ prs: [heldPr()], now: HELD_AT + minute * MINUTE, stateDir: stateDirectory, agents: () => listing("idle"), log: quiet });
-  assert.deepEqual(run(0), []);
-  assert.equal(run(HOLDER_IDLE_MINUTES).length, 1);
-  assert.deepEqual(run(HOLDER_IDLE_MINUTES + 1), [], "the woken hold is remembered in the file and not woken again");
-  assert.ok(existsSync(join(stateDirectory, HOLD_HOLDERS_FILE)));
-});
-
-test("`holdHolderOrdersNow` reads declarations from the state directory, and is silent on a refused read", () => {
-  const stateDirectory = freshState();
-  writeFileSync(join(stateDirectory, "worker-state", `${HOLDER}.json`), JSON.stringify({ session: HOLDER, state: "blocked", at: HELD_AT + MINUTE, row: 4970, reason: "waiting on an answer" }));
-  const run = (minute: number, prs: unknown[] | null = [heldPr()]) => holdHolderOrdersNow({ prs, now: HELD_AT + minute * MINUTE, stateDir: stateDirectory, agents: () => listing("idle"), log: quiet });
-  assert.deepEqual([run(0), run(60), run(200)].flat(), [], "declared blocked: left alone");
-  assert.deepEqual(run(200, null), [], "a refused pull-request list is silence");
-  const lines: string[] = [];
-  const unreadable = holdHolderOrdersNow({ prs: [heldPr()], now: HELD_AT + 60 * MINUTE, stateDir: freshState(), agents: () => { throw new Error("herdr refused"); }, log: (line) => { lines.push(line); } });
-  assert.deepEqual(unreadable, [], "a listing that throws is no order, not a crashed tick");
-  assert.match(lines.join(""), /hold-holders: could not run \(herdr refused\)/);
-});
-
-test("`holdHolderOrdersNow` forgets a released hold's memory in the file, and touches nothing else", () => {
-  const stateDirectory = freshState();
-  const at = (minute: number, prs: unknown[]) => holdHolderOrdersNow({ prs, now: HELD_AT + minute * MINUTE, stateDir: stateDirectory, agents: () => listing("idle"), log: quiet });
-  at(0, [heldPr()]);
-  assert.notDeepEqual(storedHolds(stateDirectory), {});
-  at(5, [{ ...heldPr(), labels: [] }]);
-  assert.deepEqual(storedHolds(stateDirectory), {});
-});
-
-test("the tick calls it: `main()` in work-gate.ts spreads `holdHolderOrdersNow` into the orders, over the pull requests it already read", () => {
-  const gate = workGateSource();
-  const calls = gate.match(/\.\.\.holdHolderOrdersNow\(\{ prs: tick\.prs === null \? null : \[\.\.\.tick\.prs, \.\.\.pullRequestsOfOthers\(tick\.otherScopes\)\] \}\)/g) ?? [];
-  assert.equal(calls.length, 1, "exactly one call in the tick, so a deleted wiring is a red test and not a silent gate");
-});
-
-
 const REPO = "a11ign/agent-org";
 const FIRST_REPO = "a11ign/a11ign";
 const PROJECT = { first: FIRST_REPO, keyed: { "agent-org": REPO } };

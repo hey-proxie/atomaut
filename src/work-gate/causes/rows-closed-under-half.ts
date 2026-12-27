@@ -1,6 +1,6 @@
 import { subjectRef } from "../../review/review-attribution.ts";
 import { machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
-import type { BlockingOrder } from "../../blocking-impact.ts";
+import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
 import { closedRowsOf } from "../../pulls/merge-guard.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";

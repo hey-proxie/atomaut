@@ -19,11 +19,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { SIGNALS } = await import("../org-health/thresholds.ts");
 const { CLAIM_REFUSED_KIND } = await import("../failures/failure-ledger.ts");
 const { claimRefusalStormReading, readClaimRefusals } = await import("../org-health/claim-and-tick-readings.ts");
-const { orgHealthReadings, orgHealthOrders, orgHealthTick } = await import("../org-health/fleet-build-readings.ts");
-
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-11T09:15:00Z");
 const STALE = "COULD NOT DETERMINE: THIS CHECKOUT'S COPY OF THE RULE IS 1 COMMIT(S) BEHIND THE RELEASE THE HOST RUNS (v0.154.11).";
@@ -113,24 +110,4 @@ test("the real ledger through the real path: a written storm trips, ten written 
   const ten = ledger(Array.from({ length: 10 }, (_, i) => `${CLAIM_REFUSED_KIND}\t${NOW - i * MINUTE}\t${STALE}`));
   assert.equal(claimRefusalStormReading({ now: NOW, refusals: readClaimRefusals({ path: eleven }) }).status, "tripped");
   assert.equal(claimRefusalStormReading({ now: NOW, refusals: readClaimRefusals({ path: ten }) }).status, "clear");
-});
-
-test("the tick reads the ledger itself, orders ceo with the reason, and the prompt carries a remedy", () => {
-  const facts = { now: NOW, lastMergedAt: NOW - MINUTE, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
-  const orders = orgHealthTick(facts, { log: () => {}, readCopies: () => null, readAutoOff: () => ({ refusal: null, readAt: NOW }), readRefusals: () => refusals(11, STALE) });
-  const storm = orders.filter((order) => order.subject === SIGNALS.CLAIM_REFUSAL_STORM);
-  assert.deepEqual(storm.map((order) => order.session), ["ceo"]);
-  assert.match(storm[0].prompt, /COULD NOT DETERMINE: THIS CHECKOUT'S COPY OF THE RULE/);
-  assert.doesNotMatch(storm[0].prompt, /undefined/, "every signal has its remedy");
-  assert.match(storm[0].prompt, /READ IT FIRST/);
-
-  const quiet = orgHealthTick(facts, { log: () => {}, readCopies: () => null, readAutoOff: () => ({ refusal: null, readAt: NOW }), readRefusals: () => refusals(10, STALE) });
-  assert.deepEqual(quiet.filter((order) => order.subject === SIGNALS.CLAIM_REFUSAL_STORM), []);
-});
-
-test("a caller that does not ask gets no reading, and one that asks with null gets an unknown", () => {
-  const base = { now: NOW, lastMergedAt: NOW - MINUTE, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
-  assert.equal(orgHealthReadings(base).some((r) => r.signal === SIGNALS.CLAIM_REFUSAL_STORM), false);
-  assert.equal(orgHealthReadings({ ...base, claimRefusals: { unreadable: "refused" } }).find((r) => r.signal === SIGNALS.CLAIM_REFUSAL_STORM)?.status, "unknown");
-  assert.deepEqual(orgHealthOrders(orgHealthReadings({ ...base, claimRefusals: { unreadable: "refused" } })).filter((o) => o.subject === SIGNALS.CLAIM_REFUSAL_STORM), []);
 });

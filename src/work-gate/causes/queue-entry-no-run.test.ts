@@ -14,7 +14,6 @@ import { afterEach, test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../../org-health.ts";
 import type { QueueEntry } from "../../plugins/contracts/code-host-rows.ts";
@@ -43,7 +42,6 @@ const SHA = (n: number) => `${String(n).padStart(4, "0")}${"a".repeat(36)}`;
  */
 const entry = (pull: number, { age = 12, state = "AWAITING_CHECKS", position = 1, sha = SHA(pull) }: EntryOptions = {}): QueueEntry =>
   ({ state, enqueuedAt: new Date(T0 - age * MIN).toISOString(), position, headSha: sha, pull, pullId: `PR_node_${pull}` });
-
 
 afterEach(() => forgetActivation());
 
@@ -241,10 +239,4 @@ test("queue-head-age: the position-1 entry past ten minutes is named WITH whethe
 
 test("both new classes are declared in the suppression table as DIGEST, and a first reader is named for each", () => {
   for (const cls of ["queue-entry-no-run", "queue-head-age"]) assert.equal(ORG_HEALTH_CLASSES[cls]?.severity, "digest", `${cls} is declared`);
-});
-
-test("WIRING: the gate calls the detector with the machinery state it reads for the other flags, so the class is not dead for want of a caller (#2980's lesson)", () => {
-  const gate = workGateSource();
-  assert.match(gate, /import \{ queueEntryNoRunOrders \} from "\.\/work-gate\/causes\/queue-entry-no-run\.ts"/);
-  assert.match(gate, /queueEntryNoRunOrders\(\{[^\n]*state: readReenqueueState\(\)/);
 });

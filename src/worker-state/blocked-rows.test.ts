@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { readClaim } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import type { ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import { DEFAULT_ANSWERER, applyBlocked, parseDeclaration, resolveBlockedRow } from "../agents/worker-state.ts";
 import type { Declaration, RowFact } from "../agents/worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { CLAIM_LABEL, MIN, NO_RUN, T0, TRACKERS, blockedOn, byNumber, fakeWriter, opsOf, refusalNamed, resolve, writableHost } from "./worker-state.test.support.ts";
+import { CLAIM_LABEL, NO_RUN, T0, TRACKERS, blockedOn, byNumber, fakeWriter, opsOf, refusalNamed, resolve, writableHost } from "./worker-state.test.support.ts";
 import type { EdgeAttempt } from "./index.types.ts";
 import type { BlockerWriter } from "../ticket-port/port.types.ts";
 
@@ -158,23 +156,6 @@ test("NEGATIVE CONTROL: a failed edge write FALLS BACK to the label, so the work
   assert.deepEqual(edgeOk.world.rows.get(12)!.labels, [], "twin: when the edge is written, no label is applied");
   assert.deepEqual(okEdges, [WRITTEN_EDGE], "twin: and the edge is the one written");
   assert.equal(ok.declaration.on, 7);
-});
-
-test("NEGATIVE CONTROL: the gate reads a holder BLOCKED by `--on` the way the shipped decider does: released when nothing is built, HOLDING while it has dirty files or unpushed commits (twin: the same claim with no edge is read by the clock)", () => {
-  const claim = (work: ReturnType<ClaimFacts["work"]>, blockedBy: number[]): ClaimFacts => ({
-    row: 12, session: "worker-agent-org-12", claimedAt: T0, branch: "agent/x", worktree: "/w", comment: null, commit: () => null, push: () => null,
-    file: () => null, work: () => work, openPrs: 0, mergedPr: null, waiting: null, blockedBy,
-  });
-  const context = { now: T0 + 60 * MIN, restartAt: null, agents: null, nudge: null, goneSince: null, idleSince: null };
-  const clean = { state: "none" as const, dirty: 0, unpushed: 0 };
-  const dirty = { state: "at-risk" as const, dirty: 2, unpushed: 1 };
-
-  const released = readClaim(claim(clean, [7]), context);
-  assert.ok(released.kind === "release" && released.why === "blocked", JSON.stringify(released));
-  assert.deepEqual(released.kind === "release" ? released.edges : null, [7], "the edge is the reason, and it is the one written");
-  assert.equal(readClaim(claim(dirty, [7]), context).kind, "holding", "a dirty holder is HELD, not released by the edge");
-  const plain = readClaim(claim(clean, []), context);
-  assert.ok(!(plain.kind === "release" && plain.why === "blocked"), `twin: with no edge the same clean claim is not read as blocked (${JSON.stringify(plain)})`);
 });
 
 test("`--on` names a row by its tracker key, and an undeclared key is REFUSED by name, as the held row is", () => {

@@ -5,24 +5,17 @@
  */
 import { test, after, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readOpenRows } from "../../work-gate/reads.ts";
-import { MAX_UNCHANGED_SECONDS, OPEN_ROWS_LIMIT, defaultRun, isAmbientRun, isGhRun, readPrs, readWithFirstWaveTogether, standingFor, TICK_SCOPES_ENV } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { MAX_UNCHANGED_SECONDS, defaultRun, isAmbientRun, isGhRun, readPrs, readWithFirstWaveTogether, standingFor, TICK_SCOPES_ENV } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { readPrList, writePrList, type PrEntry } from "../../pulls/pr-list-memory.ts";
 import { writeTickScopes } from "../../ticks/tick-scopes.ts";
-import { dueRepos, readDueIndex, writeDueIndex } from "../../readings/due-index.ts";
-import type { DueEntry } from "../../readings/due-index.types.ts";
-import { dueEntriesOf, recordDueInstants } from "../../work-gate/due-index-write.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { BACKLOG_LABEL } from "../../project/project-vocabulary.ts";
-import { AGED_BACKLOG_MS } from "../../work-gate/causes/rows-backlog.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { EnvironmentRead, OpenRowSeed, ReadRun, RecorderAnswers, StderrCaughtRead } from "./work-gate-scopes-and-due-index.types.ts";
+import type { EnvironmentRead, ReadRun, RecorderAnswers, StderrCaughtRead } from "./work-gate-scopes-and-due-index.types.ts";
 
-const OTHER = "a11ign/a11y-witness";
 const NOW = 2_000_000_000;
 const READ_AT = NOW - 60_000;
 const MAX_AGE_MS = MAX_UNCHANGED_SECONDS * 1000;
@@ -49,8 +42,6 @@ afterEach(() => forgetActivation());
  * @param calls the argument lists the recorder was called with
  */
 const named = (calls: string[][]): string[] => calls.map(([verb, first]) => (verb === "fake-open-pull-list" ? `list ${first}` : (verb === "fake-pull-view" ? `view ${first}` : verb)));
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
-
 /**
  * A pull request as `pr list --json` shapes one: no `state`, and no paged files (`changedFiles` 0 is a complete list).
  * @param number the pull request's number
@@ -270,45 +261,6 @@ test("the scopes file is read from the environment when no path is given", () =>
   });
 });
 
-test("a dated wait's instant reaches the due-index and comes due at that instant", () => {
-  const root = directory();
-  const path = join(root, "due-index.json");
-  const rows = [
-    { number: 11, body: "Not-before: 2026-10-12T16:00:00Z", labels: [], createdAt: "2026-10-01T00:00:00Z" },
-    { number: 12, body: "Fleet-hold-until: 2026-10-13T08:00:00Z", labels: [], createdAt: "2026-10-01T00:00:00Z" },
-    { number: 13, body: "", labels: [{ name: BACKLOG_LABEL }], createdAt: "2026-10-10T00:00:00Z" },
-    { number: 14, body: "no date here", labels: [], createdAt: "2026-10-10T00:00:00Z" },
-  ];
-  const agedAt = Date.parse("2026-10-10T00:00:00Z") + AGED_BACKLOG_MS + 1;
-  const entries: DueEntry[] = [
-    { number: 11, dueAtMs: Date.parse("2026-10-12T16:00:00Z"), kind: "not-before" },
-    { number: 12, dueAtMs: Date.parse("2026-10-13T08:00:00Z"), kind: "fleet-hold-until" },
-    { number: 13, dueAtMs: agedAt, kind: "aged-backlog" },
-  ];
-  assert.deepEqual(dueEntriesOf(rows), entries);
-  recordDueInstants({ path, repo: REPO, rows });
-  const read = readDueIndex(path);
-  assert.equal(read.status, "ok");
-  assert.deepEqual(read.index[REPO], entries);
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: the aged backlog instant drops its one millisecond -> the row is due at the boundary itself, not one ms after, and this is red.
-  assert.deepEqual(dueRepos({ index: read.index, afterMs: null, nowMs: Date.parse("2026-10-11T00:00:00Z") }), []);
-  assert.deepEqual(dueRepos({ index: read.index, afterMs: null, nowMs: Date.parse("2026-10-12T16:00:00Z") }), [REPO]);
-  assert.deepEqual(dueRepos({ index: read.index, afterMs: Date.parse("2026-10-12T16:00:00Z"), nowMs: Date.parse("2026-10-12T16:30:00Z") }), []);
-});
-
-test("writing one repository's due instants keeps the others' and drops its own when it has none", () => {
-  const root = directory();
-  const path = join(root, "due-index.json");
-  writeDueIndex({ path, repo: OTHER, entries: [{ number: 2, dueAtMs: 5, kind: "not-before" }] });
-  recordDueInstants({ path, repo: REPO, rows: [{ number: 11, body: "Not-before: 2026-10-12T16:00:00Z", labels: [], createdAt: "2026-10-01T00:00:00Z" }] });
-  assert.deepEqual(Object.keys(readDueIndex(path).index ?? {}).toSorted(byCodeUnit), [OTHER, REPO].toSorted(byCodeUnit));
-  recordDueInstants({ path, repo: REPO, rows: [] });
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: an empty write keeps the repository's old entries -> REPO is still listed and the test is red.
-  assert.deepEqual(Object.keys(readDueIndex(path).index ?? {}), [OTHER]);
-});
-
 test("a scope list of [] serves the remembered list as it is, with no call", () => {
   const root = directory();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
@@ -340,66 +292,7 @@ test("the code host holds the view the narrowed read asks for, and the gate spaw
   assert.match(calls[0]![2]!, /,state$/);
 });
 
-/**
- * A refusal: the open rows are the code host's, so the `run` the gate hands the read is never used.
- * @param commandArguments the arguments of a call that must never run
- */
-const noRun = (commandArguments: string[]): string => { throw new Error(`the fake code host acts on its own state: no gh is run for ${commandArguments.join(" ")}`); };
 const refuse = (): string => { throw new Error("HTTP 403: rate limit"); };
-/** Opens `rows` in the world the active code host holds. */
-const open = (rows: OpenRowSeed[]): void => {
-  for (const row of rows) fake.host.rowsWorld.rows.set(row.number, { ...row, state: "OPEN", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
-};
-const DATED: OpenRowSeed[] = [{ number: 11, title: "t", labels: [], body: "Not-before: 2026-10-12T16:00:00Z", createdAt: "2026-10-01T00:00:00Z" }];
-
-test("POSITIVE CONTROL: in webhook mode the open rows the gate reads reach the due-index, and the tick's dueRepos reads them back", () => {
-  const root = directory();
-  const dueIndexPath = join(root, "due-index.json");
-  open(DATED);
-  const rows = readOpenRows({ run: noRun, webhook: true, dueIndexPath });
-  assert.equal(rows?.length, 1);
-  const read = readDueIndex(dueIndexPath);
-  assert.equal(read.status, "ok");
-  const at = Date.parse("2026-10-12T16:00:00Z");
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: readOpenRows never records -> the index is missing, `read.index[REPO]` is undefined and this is red.
-  assert.deepEqual(read.index[REPO], [{ number: 11, dueAtMs: at, kind: "not-before" }]);
-  assert.deepEqual(dueRepos({ index: read.index, afterMs: at - 1000, nowMs: at + 1000 }), [REPO]);
-  assert.deepEqual(dueRepos({ index: read.index, afterMs: at - 2000, nowMs: at - 1000 }), []);
-});
-
-test("NEGATIVE CONTROL: poll mode makes the same call, returns the same rows and writes no index", () => {
-  const root = directory();
-  const dueIndexPath = join(root, "due-index.json");
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: the write ignores the mode -> the file exists and this is red.
-  open(DATED);
-  assert.deepEqual(readOpenRows({ run: noRun, webhook: false, dueIndexPath })?.map(({ number, body }) => ({ number, body })), DATED.map(({ number, body }) => ({ number, body })));
-  assert.equal(readDueIndex(dueIndexPath).status, "missing");
-});
-
-test("a list at the row cap may be cut, so it records nothing and keeps what an earlier pass wrote", () => {
-  const root = directory();
-  const dueIndexPath = join(root, "due-index.json");
-  writeDueIndex({ path: dueIndexPath, repo: REPO, entries: [{ number: 9, dueAtMs: 7, kind: "not-before" }] });
-  open(Array.from({ length: OPEN_ROWS_LIMIT }, (_, index) => ({ number: index + 1, title: "t", labels: [], body: "", createdAt: "2026-10-01T00:00:00Z" })));
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: the cap check is dropped -> the cut list replaces the entries with none and this is red.
-  assert.equal(readOpenRows({ run: noRun, webhook: true, dueIndexPath })?.length, OPEN_ROWS_LIMIT);
-  assert.deepEqual(readDueIndex(dueIndexPath).index?.[REPO], [{ number: 9, dueAtMs: 7, kind: "not-before" }]);
-});
-
-test("a due-index that cannot be written is said and the rows are still returned", () => {
-  const root = directory();
-  const said = stderrOf(() => {
-    writeFileSync(join(root, "blocker"), "");
-    open(DATED);
-    const rows = readOpenRows({ run: noRun, webhook: true, dueIndexPath: join(root, "blocker", "due-index.json") });
-    assert.equal(rows?.length, 1);
-  });
-  assert.match(said, /the due instants could not be recorded/);
-});
-
 test("the gate's own reads are ambient, and a lane aimed at another repository is not, so only the checkout's repository is narrowed or recorded", () => {
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the first wave's wrappers are not marked ambient -> the production path (`readTrackerLanes` reads through them) never narrows or records, and this is red.
@@ -412,16 +305,6 @@ test("the gate's own reads are ambient, and a lane aimed at another repository i
   assert.equal(isGhRun(aimed), true);
   assert.equal(isAmbientRun(aimed), false);
   assert.equal(isAmbientRun(() => "[]"), false);
-});
-
-test("NEGATIVE CONTROL: an empty list of rows (the first wave's rehearsal answer) records nothing and keeps what an earlier pass wrote", () => {
-  const root = directory();
-  const dueIndexPath = join(root, "due-index.json");
-  writeDueIndex({ path: dueIndexPath, repo: REPO, entries: [{ number: 9, dueAtMs: 7, kind: "not-before" }] });
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: the emptiness check is dropped -> the stand-in `[]` replaces the entries with none and this is red.
-  assert.deepEqual(readOpenRows({ run: noRun, webhook: true, dueIndexPath }), []);
-  assert.deepEqual(readDueIndex(dueIndexPath).index?.[REPO], [{ number: 9, dueAtMs: 7, kind: "not-before" }]);
 });
 
 test("NEGATIVE CONTROL: an empty whole list is never remembered, so a stand-in `[]` cannot be served as the repository's list", () => {

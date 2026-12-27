@@ -1,34 +1,3 @@
-import type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.types.ts";
-import type { LineSink } from "./arm-pr.types.ts";
-
-/** What one pass did, by pull request number. `failed` is a pull request the home tried to arm and could not: it is named, never counted. `cannotAsk` is a list that could not be read, which is INCONCLUSIVE and never "nothing to do". */
-export type OutsideArmResult = { armed: number[]; readied: number[]; left: Array<{ number: number; why: string; }>; failed: number[]; cannotAsk: boolean; };
-
-/** The two reads a pass decides on: the open pull requests with their policy fields, and whether each is armed. */
-export type OutsideArmLists = { listed: OutsideArmPr[]; armedBy: Map<number, boolean>; };
-
-/** The inputs of one outside-home pass over a repository. */
-export type OutsidePassInput = {
-  repo: string; switchesPath: string; on?: boolean; prs?: OutsideArmPr[]; run?: (ghArguments: string[]) => string; log?: LineSink;
-  lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; };
-  arm?: (number: number, say: LineSink) => number;
-};
-
-/** One pull request an outside pass arms, with its verdict and what the pass has done so far. */
-export type ArmOneBound = Readonly<{ repo: string; run: ((ghArguments: string[]) => string) | undefined; log: LineSink; arm: (number: number, say: LineSink) => number; result: OutsideArmResult; pr: OutsideArmPr; verdict: OutsideArmVerdict; }>;
-
-/** The part of an arm's inputs that a whole pass shares. */
-export type ArmPassBound = Omit<ArmOneBound, "pr" | "verdict">;
-
-/** The inputs that read the outside lists, with the line a failed read is said through. */
-export type ReadOutsideArmListsInput = { repo: string; prs: OutsideArmPr[] | undefined; run?: (ghArguments: string[]) => string; log: LineSink; };
-
-/** The inputs that read the outside lists, where a failed read throws. */
-export type OutsideArmListsOrThrowInput = { repo: string; prs: OutsideArmPr[] | undefined; run?: (ghArguments: string[]) => string; };
-
-/** A pull request as a read gives it, with its number. */
-export type PullNumber = { number: number | string; };
-
 /** The inputs of the sweep over one repository's unarmed candidates: whether the outside home is in charge. */
 export type SweepCandidatesInput = { repo: string; outside: boolean; candidates: string[]; };
 

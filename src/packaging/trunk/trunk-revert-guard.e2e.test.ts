@@ -33,13 +33,11 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import {
   mergeParents, deletedPaths, EXIT,
 } from "../../trunk/trunk-revert-guard.ts";
-import { trunkRedOrders } from "../../trunk/trunk-red.ts";
 import { thrownBy } from "../../lib/processes/thrown-by.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ScriptFailure, ScriptOutput, ScriptRun, ScriptRunner } from "./trunk-revert-guard.e2e.types.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../commands/trunk/trunk-revert-guard-cli.ts", import.meta.url));
-
 
 /** The paths the incident merge deletes and no commit on its branch ever touches -- the shape of `f2cdfaf3`. */
 const INCIDENT_PATHS = ["docs/lost-notes.md", "src/lost-guard.test.ts", "scripts/lost-prune.mjs"];
@@ -219,25 +217,6 @@ test("trunk-revert-guard.ts refuses to run without --merge", () => {
   assert.ok(error);
   assert.equal(error.status, 2);
   assert.match(String(error.stderr), /need --merge/);
-});
-
-test("C3 ACCEPTANCE, COMPOSED: the incident REFUSAL, once trunkGate fails on it, WAKES A FIXER", () => {
-  const { status } = incidentRun();
-  assert.equal(status, EXIT.REFUSE,
-    `expected REFUSE (${EXIT.REFUSE}); PASS (${EXIT.PASS}) would mean the guard did not flag it and `
-    + `CANNOT_ASK (${EXIT.CANNOT_ASK}) is an unanswerable question, not a refusal -- reading the second as `
-    + "the first is how this test passed while its three siblings failed for 27.8 hours");
-
-  const [order] = trunkRedOrders({
-    runId: 1, url: "https://example.test/runs/1", sha: MERGES.incident, failedJobs: ["trunkGate"],
-    failingTests: null, recheck: "pass", parentFailingTests: null,
-    originPr: { number: 232, title: "the merge that lost six files", session: "worker-tooling" },
-  });
-  assert.ok(order, "a REFUSE from the guard must reach somebody -- an empty result is a red main nobody hears about");
-  assert.equal(order.cause, "trunk-red");
-  assert.equal(order.session, "worker-tooling", "the guard's refusal is this merge's own: it goes to its session");
-  assert.match(order.prompt, /FIX FORWARD -- DO NOT REVERT/);
-  assert.match(order.prompt, /`trunkGate`/, "the order must name the job that failed");
 });
 
 test("C3 ACCEPTANCE, COMPOSED, POSITIVE CONTROL: an ordinary merge's PASS never even reaches trunkRecheck", () => {

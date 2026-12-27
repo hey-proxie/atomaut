@@ -10,12 +10,9 @@ import { join } from "node:path";
 import { forgetActivation } from "../plugins/active.ts";
 import { inDirectory } from "./work-tick-health-fixture.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
-import { orgHealthOrders, orgHealthReadings } from "../org-health/fleet-build-readings.ts";
-import { tickRecordReading, tickWallReading } from "../org-health/claim-and-tick-readings.ts";
 import { tickHealthFooter } from "../trace/trace.ts";
 import { ORG_HEALTH_CLASSES } from "../work-gate/org-health-suppression.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
-import { TICK_KILLED, TICK_OVERRAN, TICK_RECORD_FILE, TICK_SLOW_SECONDS, isSlowTick, parseCostLines, percentile, readTickRecordState, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordUnwrittenLine, isTickWallHigh, overranWakesOf } from "./work-tick-health.ts";
+import { TICK_KILLED, TICK_OVERRAN, TICK_SLOW_SECONDS, isSlowTick, parseCostLines, percentile, tickHealthLine, tickHealthOf, tickRecordOf, isTickWallHigh, overranWakesOf } from "./work-tick-health.ts";
 import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
@@ -59,48 +56,8 @@ test("agent-org#1208: lines of the cost file that are not cost lines (a cut firs
   assert.equal(parseCostLines(`ms":123}\n\n${good}\n{"at":1}\n`).length, 1);
 });
 
-test("agent-org#1208: org-health's one line names the reason and since when, and there is none while the record is written", () => {
-  assert.equal(tickRecordUnwrittenLine({ commentId: 1, row: null, unwritten: null }, NOW), null);
-  const line = tickRecordUnwrittenLine({ commentId: null, row: null, unwritten: { since: NOW - 10 * 60_000, why: "gh: HTTP 403" } }, NOW);
-  assert.match(line ?? "", /unwritten since 2026-10-04T22:30:04\.000Z \(10 min\): gh: HTTP 403\. Slow ticks are not being recorded and wake nobody\./);
-});
-
-test("agent-org#1208: an unreadable state file is an unwritten record, never a quiet one", () => inDirectory((directory) => {
-  const path = join(directory, TICK_RECORD_FILE);
-  writeFileSync(path, "{not json");
-  assert.match(readTickRecordState(path, NOW).unwritten?.why ?? "", /not valid JSON/);
-  assert.deepEqual(readTickRecordState(join(directory, "absent.json"), NOW), { commentId: null, row: null, unwritten: null }, "CONTROL: no file is nothing owed");
-}));
-
-const HEALTH_FACTS = { now: NOW, lastMergedAt: NOW - 600_000, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
-const UNWRITTEN = { commentId: null, row: null, unwritten: { since: NOW - 30 * 60_000, why: "gh: HTTP 403" } };
-
-test("agent-org#1208: the reading is clear while the record is written and trips, with the reason and the first refusal's time, while it is not", () => {
-  assert.equal(tickRecordReading({ now: NOW, state: { commentId: 5, row: null, unwritten: null } }).status, "clear");
-  const tripped = tickRecordReading({ now: NOW, state: UNWRITTEN });
-  assert.equal(tripped.status, "tripped");
-  assert.match(tripped.detail, /unwritten since .*\(30 min\): gh: HTTP 403/);
-  assert.equal(tripped.firstTrippedAt, UNWRITTEN.unwritten.since);
-  assert.equal(tripped.discriminator, `${SIGNALS.TICK_RECORD_UNWRITTEN}@2026-10-04`, "one outage is one key for the day, however many ticks retry");
-});
-
-test("agent-org#1208: through `orgHealthReadings` an unwritten record is an order to ceo that names the reason, and a caller that does not ask adds no reading", () => {
-  const orders = orgHealthOrders(orgHealthReadings({ ...HEALTH_FACTS, tickRecord: UNWRITTEN } as never)).filter((order) => order.subject === SIGNALS.TICK_RECORD_UNWRITTEN);
-  assert.deepEqual(orders.map((order) => order.session), ["ceo"]);
-  assert.match(orders[0].prompt, /HTTP 403/);
-  assert.doesNotMatch(orders[0].prompt, /undefined/);
-  const quiet = orgHealthOrders(orgHealthReadings({ ...HEALTH_FACTS, tickRecord: { commentId: 1, row: null, unwritten: null } } as never)).filter((order) => order.subject === SIGNALS.TICK_RECORD_UNWRITTEN);
-  assert.deepEqual(quiet, [], "CONTROL: a written record orders nothing");
-  const unasked = orgHealthOrders(orgHealthReadings(HEALTH_FACTS as never)).filter((order) => order.subject === SIGNALS.TICK_RECORD_UNWRITTEN);
-  assert.deepEqual(unasked, []);
-});
-
 test("agent-org#1208: the class is a DIGEST, which rides the next order and wakes `ceo` only on churn: an unwritten record is never a wake per overrun", () => {
   assert.equal(ORG_HEALTH_CLASSES[SIGNALS.TICK_RECORD_UNWRITTEN].severity, "digest");
-});
-
-test("agent-org#1208: WIRING: the gate hands `orgHealthNow` the real record state, so the line is not dead for want of a fact (#2980's lesson)", () => {
-  assert.match(workGateSource(), /readTickRecord: \(\) => readTickRecordState\(stateEntryPath\(TICK_RECORD_FILE\)\)/);
 });
 
 const HEALTH_NOW = NOW;
@@ -123,23 +80,6 @@ test("agent-org#1208: the p50/p95 are read from the record's own cost file, and 
   const unread = tickHealthOf({ costText: lines.join("\n"), ledgerText: null, now: HEALTH_NOW });
   assert.equal(unread.wakes, null, "an unreadable ledger is not a zero");
   assert.match(tickHealthLine(unread), /wakes per day: not read/);
-});
-
-test("agent-org#1208: the org-health wall reading is clear below the limit (and still carries the figures), trips once a day above it, and is a DIGEST", () => {
-  const fast = tickHealthOf({ costText: [60, 70, 80].map((s, i) => JSON.stringify({ ...costLine(s), at: HEALTH_NOW - (i + 1) * 60_000 })).join("\n"), ledgerText: "", now: HEALTH_NOW });
-  const clear = tickWallReading({ day: "2026-10-04", health: fast });
-  assert.equal(clear.status, "clear");
-  assert.match(clear.detail, /p50 70\.0 s, p95 80\.0 s/);
-  const slow = tickHealthOf({ costText: [60, 70, 200, 300].map((s, i) => JSON.stringify({ ...costLine(s), at: HEALTH_NOW - (i + 1) * 60_000 })).join("\n"), ledgerText: "", now: HEALTH_NOW });
-  const tripped = tickWallReading({ day: "2026-10-04", health: slow });
-  assert.equal(tripped.status, "tripped");
-  assert.equal(tripped.discriminator, `${SIGNALS.TICK_WALL_HIGH}@2026-10-04`);
-  assert.equal(tickWallReading({ day: "2026-10-04", health: null }).status, "clear", "no cost file is the tick's own line to say, not this reading's");
-  assert.equal(tickWallReading({ day: "2026-10-04", health: tickHealthOf({ costText: "", ledgerText: "", now: HEALTH_NOW }) }).status, "clear");
-  assert.equal(ORG_HEALTH_CLASSES[SIGNALS.TICK_WALL_HIGH].severity, "digest");
-  const orders = orgHealthOrders(orgHealthReadings({ ...HEALTH_FACTS, tickHealth: slow } as never)).filter((order) => order.subject === SIGNALS.TICK_WALL_HIGH);
-  assert.equal(orders.length, 1);
-  assert.equal(orgHealthOrders(orgHealthReadings({ ...HEALTH_FACTS, tickHealth: fast } as never)).filter((order) => order.subject === SIGNALS.TICK_WALL_HIGH).length, 0);
 });
 
 test("agent-org#1208: the weekly report prints the same two figures from the same files, and says so when the cost file is unreadable", () => inDirectory((directory) => {

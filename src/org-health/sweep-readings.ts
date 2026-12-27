@@ -5,24 +5,14 @@ import { attempt } from "../lib/attempt.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
-import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
-import { closeIncident, closedIncidentsOf, createIncident } from "../ticket-port/release-incidents.ts";
 import { TEAM_LEVELS } from "./board-truth-and-access-readings.ts";
 import type { TeamAccessFact, TeamRepository } from "./board-truth-and-access-readings.types.ts";
 import { MAX_NAMED, MAX_REASON_CHARS, MERGED_WINDOW, MINUTES_PER_TICK, MS_PER_MINUTE, SIGNALS, ageText, clear, unknown } from "./thresholds.ts";
 import type { ReadText, Reading, RunCommand } from "./index.types.ts";
-import { failedJobsText, failureStreak, firstErrorText, newestReleaseVerdict, pendingText } from "./release-run-readings.ts";
-import type { ReleaseFailureRead, ReleaseRun } from "./release-run-readings.types.ts";
-import type {
-  ClosedIncidentInput, DivergedTimesInput, FailedRelease, IncidentFiling, IncidentFilingInput, IncidentOutcome, LastMerge, LatestMerge, LateSweepRepository as LateSweepRepository,
-  NamedTeamDeclarationInput, PrimaryStandingDrift, PrimaryStandingInput, ReleaseFailedInput, ReleaseFailuresInput, ReleaseIncidentItem, ReleaseFailureLine, ReleaseRunsRead,
-  ReleasedIncidentsInput, SweepOverdueInput, TeamAccessSource, TeamDeclarationRead, TeamExceptionInput, TeamReach, UnopenedIncidentsInput,
-} from "./sweep-readings.types.ts";
+import type { DivergedTimesInput, LastMerge, LatestMerge, LateSweepRepository as LateSweepRepository, NamedTeamDeclarationInput, PrimaryStandingDrift, PrimaryStandingInput, SweepOverdueInput, TeamAccessSource, TeamDeclarationRead, TeamExceptionInput, TeamReach } from "./sweep-readings.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
-export { copyDriftReading, readDeclaredCopies } from "./copy-drift-readings.ts";
 export { firstErrorLine } from "../lib/text/first-error-line.ts";
-export { failureStreak, newestReleaseVerdict, readReleaseFailures, readReleaseRuns } from "./release-run-readings.ts";
 
 /**
  * SIGNAL 15 (agent-org#1418): A DECLARED REPOSITORY HAS GONE UNREAD LONGER THAN THE SWEEP PROMISES (a11ign/a11ign#5408: nine partial ticks, and three
@@ -266,173 +256,7 @@ function newerMerge(latest: LatestMerge | null, at: number | null, repository: s
   return isNewer ? { at, repo: repository } : latest;
 }
 
-/**
- * SIGNAL 18 (#4001): THE LAST RELEASE RUN ON `main` FAILED AND NOTHING HAS SUCCEEDED SINCE. The newest run that says whether a release happened decides (see {@link isVerdict}): a later
- * publishing `success` clears it, and a `status` run's success, or a run that was cancelled, skipped or is still going, neither trips nor clears it (a promotion is not a release). Any event
- * counts, because a failed release is a failed release whatever started it. A list with no verdict in it is UNKNOWN, never clear: a window of skipped runs says nothing.
- * The jobs and the pending changesets are the DETAIL of a failure already certain, so a refusal of either is said in the detail and does not turn the trip into an unknown.
- * @param given the release runs the reading is made from
- * @param given.releaseRuns the runs of `release.yml` on `main`, with their jobs and pending changesets, `null` when the list was refused
- */
-export function releaseFailedReading({ releaseRuns }: ReleaseFailedInput): Reading {
-  const signal = SIGNALS.RELEASE_FAILED;
-  if (releaseRuns === null) return unknown(signal, "the runs of release.yml on main could not be read, so the last release is not known to have succeeded");
-  const verdict = newestReleaseVerdict(releaseRuns.runs);
-  if (verdict === undefined) return unknown(signal, `none of the newest ${releaseRuns.runs.length} release.yml run(s) on main concluded success or failure, so no release is known to have happened or failed`);
-  if (verdict.conclusion === "success") return clear(signal);
-  const failedAt = Date.parse(verdict.updatedAt);
-  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(failedAt) ? failedAt : undefined, discriminator: `${signal}@${verdict.id}`,
-    detail: `release.yml on main FAILED and no later run succeeded: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(releaseRuns.jobs)}; ${pendingText(releaseRuns.pending)}; ${verdict.url}` };
-}
-
 /** The key the incident item carries on its `Incident:` line, so `priority:emergency` can link it and the chairman's messaging finds it (`ORG_BLOCKING_INCIDENT_KEYS`, `readFixRow`). */
 export const RELEASE_INCIDENT_KEY = `incident:${SIGNALS.RELEASE_FAILED}`;
 /** How many failed releases in a row on one repository make the order to `ceo` (the chairman's "a second consecutive failure"). */
 export const RELEASE_FAILURES_TO_WAKE = 2;
-
-/**
- * SIGNAL 18 FOR EVERY REPOSITORY THE ORG RELEASES (agent-org#887): ONE READING PER REPOSITORY, tripped while that repository's newest release verdict is a failure. The discriminator names the repository
- * and the FIRST failed run of its streak, so it holds while the streak grows (one order, not a page per failure) and is a new key for the next streak. A first failure is `incidentOnly`; the
- * {@link RELEASE_FAILURES_TO_WAKE}th in a row is an order to `ceo`. A repository whose list was refused, or in which no run concluded, is UNKNOWN and never clear, and does not hide another's trip.
- * @param given the repositories' release reads
- * @param given.failures each repository's read, `null` when the repositories could not be listed
- */
-export function releaseFailureReadings({ failures }: ReleaseFailuresInput): Reading[] {
-  const signal = SIGNALS.RELEASE_FAILED;
-  if (failures === null) return [unknown(signal, "the repositories the org releases could not be listed, so no release is known to have succeeded")];
-  const outcomes = failures.map(releaseOutcomeOf);
-  const tripped = outcomes.filter((outcome) => outcome !== null && typeof outcome !== "string");
-  const unread = outcomes.filter((outcome) => typeof outcome === "string");
-  const gap = unread.length === 0 ? [] : [unknown(signal, `${unread.join("; ")}, so those repositories are not known to have released`)];
-  if (tripped.length === 0 && gap.length === 0) return [{ ...clear(signal), detail: `${failures.map(({ repo: repository }) => repository).join(", ")}: the newest release run of each succeeded` }];
-  return [...tripped, ...gap];
-}
-
-/**
- * One repository's release read: a tripped reading, why it is unread, or `null` when its newest verdict is a success.
- * @param given the repository's release read
- * @param given.repo the repository the release runs are of
- * @param given.runs its runs, `null` when they were refused
- * @param given.firstError the failed job's first error line, when it was read
- */
-function releaseOutcomeOf({ repo: repository, runs, firstError }: ReleaseFailureRead): Reading | string | null {
-  if (runs === null) return `${repository}: the runs of release.yml on main could not be read`;
-  const verdict = newestReleaseVerdict(runs.runs);
-  if (verdict === undefined) return `${repository}: none of the newest ${runs.runs.length} release.yml run(s) on main concluded success or failure`;
-  if (verdict.conclusion === "success") return null;
-  return failedReleaseReading({ repo: repository, runs, firstError }, verdict);
-}
-
-function failedReleaseReading({ repo: repository, runs, firstError }: ReleaseRunsRead, verdict: ReleaseRun): Reading {
-  const signal = SIGNALS.RELEASE_FAILED;
-  const { failures: streak, ended } = failureStreak(runs.runs);
-  const first = streak.at(-1) as ReleaseRun;
-  const startedAt = Date.parse(first.updatedAt);
-  const times = streak.length;
-  const running = times >= RELEASE_FAILURES_TO_WAKE ? ` ${times}${ended ? "" : " or more"} times running (since run ${first.id})` : "";
-  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(startedAt) ? startedAt : undefined, discriminator: `${signal}@${repository}@${first.id}`,
-    ...(times < RELEASE_FAILURES_TO_WAKE && { incidentOnly: true as const }),
-    detail: `release.yml on ${repository}'s main FAILED${running} and no later run succeeded: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(runs.jobs)}; ${firstErrorText(firstError)}; ${pendingText(runs.pending)}; ${verdict.url}` };
-}
-
-/** The line of an incident item that names the failure it was raised for: `Release-failure: <repo>@<first failed run of the streak>`. */
-const RELEASE_FAILURE_LINE = /^Release-failure:[ \t]*(\S+)@(\d+)[ \t]*$/m;
-const releaseFailureOf = (body: string): ReleaseFailureLine | null => {
-  const found = RELEASE_FAILURE_LINE.exec(body);
-  return found === null ? null : { repo: found[1], episode: Number(found[2]) };
-};
-
-/**
- * RAISE THE INCIDENT OF EACH FAILED RELEASE, ONCE, AND CLOSE IT WHEN THAT REPOSITORY RELEASES AGAIN. `tracker` is where incidents live (the project's tracker, as the canary's and the fleet's are). An item is
- * found by its `Release-failure:` line: an OPEN one for the repository (any streak: a streak that slid out of the run window must not be filed again) or a CLOSED one for the same streak (a person who
- * closed it did not ask for it again) means nothing is filed. A list that cannot be read files nothing and closes nothing: absence is not proof. Reads only when a repository's newest verdict is a failure
- * or a success, and NEVER THROWS.
- * @param failures each repository's release read
- * @param given the tracker and the commands that file and close its incidents
- * @param given.run runs `gh` with its arguments and answers its output
- * @param given.tracker the tracker where incidents live
- * @param given.say writes a line of the tick's log
- * @returns the titles filed and the numbers closed, for the caller's log
- */
-export function fileReleaseIncidents(failures: ReleaseFailureRead[], { run, tracker, say = (line: string) => { process.stderr.write(line); } }: IncidentFilingInput): IncidentOutcome {
-  const out: IncidentOutcome = { filed: [], closed: [] };
-  const synced = attempt(() => syncReleaseIncidents(failures, { run, tracker, say, out }));
-  if (!synced.ok) say(`org-health: ${SIGNALS.RELEASE_FAILED} could not file its incident (${reasonOf(synced.error)}).\n`);
-  return out;
-}
-
-function syncReleaseIncidents(failures: ReleaseFailureRead[], filing: IncidentFiling): void {
-  const failed = failedReleasesOf(failures);
-  const released = releasedReposOf(failures);
-  if (failed.length === 0 && released.size === 0) return;
-  const open = openIncidentsOf(filing.tracker, filing.run);
-  if (open === null) {
-    filing.say(`org-health: ${SIGNALS.RELEASE_FAILED} could not read the open incidents of ${filing.tracker}, so none is filed or closed this tick.\n`);
-    return;
-  }
-  closeReleasedIncidents({ open, released }, filing);
-  fileUnopenedIncidents({ open, failed }, filing);
-}
-
-function releasedReposOf(failures: ReleaseFailureRead[]): Set<string> {
-  return new Set(failures.filter(({ runs }) => runs !== null && newestReleaseVerdict(runs.runs)?.conclusion === "success").map(({ repo: repository }) => repository));
-}
-
-function failedReleasesOf(failures: ReleaseFailureRead[]): FailedRelease[] {
-  const failed: FailedRelease[] = [];
-  for (const failure of failures) {
-    const incident = failure.runs === null ? null : releaseIncidentOf({ ...failure, runs: failure.runs });
-    if (incident !== null) failed.push({ repo: failure.repo, ...incident });
-  }
-  return failed;
-}
-
-function closeReleasedIncidents({ open, released }: ReleasedIncidentsInput, filing: IncidentFiling): void {
-  for (const item of open) {
-    const named = releaseFailureOf(item.body);
-    if (named !== null && released.has(named.repo)) closeReleasedIncident({ number: item.number, repo: named.repo }, filing);
-  }
-}
-
-function closeReleasedIncident({ number, repo: repository }: ClosedIncidentInput, { tracker, run, out }: IncidentFiling): void {
-  closeIncident(tracker, { number, comment: `release.yml on ${repository}'s main succeeded again, so the failure this was raised for is over.` }, run);
-  out.closed.push(number);
-}
-
-function fileUnopenedIncidents({ open, failed }: UnopenedIncidentsInput, filing: IncidentFiling): void {
-  for (const release of failed) {
-    if (open.every((item) => releaseFailureOf(item.body)?.repo !== release.repo)) fileUnlessClosed(release, filing);
-  }
-}
-
-function fileUnlessClosed({ repo: repository, episode, title, body }: FailedRelease, { tracker, run, say, out }: IncidentFiling): void {
-  const closed = closedIncidentsOf(tracker, run);
-  if (closed === null) {
-    say(`org-health: ${SIGNALS.RELEASE_FAILED} could not read the closed incidents of ${tracker}, so the incident of ${repository} is not filed this tick.\n`);
-    return;
-  }
-  if (closed.some((item) => { const named = releaseFailureOf(String(item?.body ?? "")); return named?.repo === repository && named.episode === episode; })) return;
-  createIncident(tracker, { title, body }, run);
-  out.filed.push(title);
-}
-
-/**
- * THE INCIDENT ITEM of one failed streak: its title names the repository and the first error line, and the body carries what the order's detail does, the `Incident:` key
- * ({@link RELEASE_INCIDENT_KEY}) and the `Release-failure:` line this file finds it again by.
- * @param given the repository's release read, with its runs
- * @param given.repo the repository the failure is in
- * @param given.runs the runs of `release.yml` on `main`
- * @param given.firstError the failed job's first error line, when it was read
- */
-function releaseIncidentOf({ repo: repository, runs, firstError }: ReleaseRunsRead): ReleaseIncidentItem | null {
-  const verdict = newestReleaseVerdict(runs.runs);
-  if (verdict?.conclusion !== "failure") return null;
-  const { failures: streak } = failureStreak(runs.runs);
-  const episode = (streak.at(-1) as ReleaseRun).id;
-  const quoted = firstError !== undefined && "line" in firstError ? `: ${firstError.line.slice(0, 100)}` : "";
-  return { episode, title: `Release failed on ${repository}${quoted}`,
-    body: [`release.yml on ${repository}'s main FAILED: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(runs.jobs)}.`,
-      `The run's ${firstErrorText(firstError)}.`, `Failed releases in a row: ${streak.length}. ${pendingText(runs.pending)}.`, verdict.url, "",
-      `Incident: ${RELEASE_INCIDENT_KEY}`, `Release-failure: ${repository}@${episode}`, "",
-      `Raised by the gate's \`${SIGNALS.RELEASE_FAILED}\` reading (agent-org#887). A second consecutive failure on ${repository} also wakes \`ceo\`. The gate closes this item when a later release.yml run on ${repository} succeeds.`].join("\n") };
-}

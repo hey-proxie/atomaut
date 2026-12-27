@@ -1,4 +1,3 @@
-import type { FakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { spawn } from "node:child_process";
 import type { ClassRow } from "../class-repeat/class-row-filing.types.ts";
 import type { FailureClass } from "../class-repeat/failure-class-index.types.ts";
@@ -7,10 +6,6 @@ import type { HostConfig } from "../host/host-config.ts";
 import type { ClosedRowTitled } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { ClassMatch } from "./class-match.types.ts";
-
-/** The fields of a closed row the tests give: its number, its labels, how long before the read it closed, and what else differs from the defaults. */
-export type ClosedRowFields = { number: number; labels: string[]; agoMs: number; over?: Partial<FakeRow>; };
-
 
 /** What a caller may inject into `readClassRepeat`: every field after `now` is opt-in, and absent means not done. */
 export type ClassRepeatIo = {
@@ -85,9 +80,6 @@ export type RememberAskedOptions = { statePath: string; row: UnclassedRow; now: 
 
 /** The class a new incident is matched to, as the label to apply (null for none-of-these). */
 export type ClassifiedIncident = ClassMatch & { label: string | null };
-
-/** The options of the fake read of the class repeats: how the tracker fails, the index text, and the clock. */
-export type FactOptions = { how?: TrackerHow; index?: string; now?: number };
 
 /** How the fake code host's tracker misbehaves: a listing that is not a list of rows, or the message every listing throws. */
 export type TrackerHow = { notAListing?: boolean; fail?: string; };

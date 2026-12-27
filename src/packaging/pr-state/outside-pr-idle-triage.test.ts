@@ -1,6 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { fileOutsideIdleTriage, OUTSIDE_IDLE_LABEL, OUTSIDE_IDLE_MS, outsideIdlePrs } from "../../work-gate/pr-orders.ts";
+import { fileOutsideIdleTriage, OUTSIDE_IDLE_LABEL, OUTSIDE_IDLE_MS, outsideIdlePrs } from "../../work-gate/outside-idle-triage.ts";
 import { OUTSIDE, INSIDE, reviewTrustOf } from "../../review/review-trust.ts";
 import type { DeclaredIdentities } from "../../review/review-trust.types.ts";
 import { CHAIRMAN_LOGINS } from "../../work-gate/vocabulary.ts";

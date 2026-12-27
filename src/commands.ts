@@ -109,7 +109,6 @@ export const COMMAND_TABLE = {
   "update": { program: "commands/install/update-cli.ts", description: "Move this install to the newest release, and restart its services" },
   "voice:enrol": { program: pluginProgram("voice", "enrolment/enrol-command.ts"), description: "Record a voice, so the voice listener can recognise it" },
   "wakes:per-row": { program: "commands/readings/wakes-per-row-cli.ts", description: "Show how many model turns each merged row took, and their size" },
-  "work:gate": { program: "work-gate.ts", description: "Say whether any session has work, one wake order per line" },
   "work:profile": { program: "commands/worker-profile-cli.ts", description: "Say which model and effort a wake order should get" },
   "work:wake": { program: "commands/wake-cli.ts", description: "Deliver the gate's orders to the sessions that can take them" },
   "worker:state": { program: "commands/agents/worker-state-cli.ts", description: "Record what a worker's turn ended on: waiting for CI or review, done or blocked" },

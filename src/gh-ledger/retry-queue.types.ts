@@ -39,6 +39,3 @@ export type QueuedCallOverrides = Partial<QueuedCall> & { id: string };
 
 /** A test's stand-in for a command: the answer it gives for the arguments it is asked with. */
 export type CommandAnswer = (argv: string[]) => { status: number | null; stderr: string };
-
-/** The body a test runs with its environment set. */
-export type EnvironmentBody = () => void;

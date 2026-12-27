@@ -20,9 +20,7 @@ import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
 import type { GhRun } from "../index.types.ts";
 import type { GithubStatusReading, GithubIncident } from "../cause-parts/github-status-reading.types.ts";
 import type { AuthorFallbackOptions, CanaryNowInput, EjectionReads, ErrorWithCode, FileTextReader, GithubIncidentOrder, GithubIncidentPromptInput, HeldOrder, HoldFacts, HoldResult, IncidentFacts, KeepOrderInput, LedgerFile, LedgerNote, OrderNamingCheck, QueuedBoundInput, ReadThunk, RunnerStartReads, SharedFailuresOptions } from "../org-health-github-incident.types.ts";
-export { GITHUB_STATUS_TIMEOUT_MS, githubIncidentOf, startGithubStatus } from "../cause-parts/github-status-reading.ts";
-export { GITHUB_STATUS_URL } from "../github-status-url.ts";
-
+export { GITHUB_STATUS_TIMEOUT_MS, githubIncidentOf } from "../cause-parts/github-status-reading.ts";
 
 const ACTIONS_JOB_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/\d+\/job\/(\d+)/;
 

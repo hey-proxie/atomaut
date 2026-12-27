@@ -5,16 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OPEN_ROWS_LIMIT, readWithFirstWaveTogether } from "./work-gate/reads/read-memo-and-exit.ts";
-import { readChairmanBlocked } from "./work-gate/causes/rows-chairman.ts";
-import { readOpenRows, readPromotableRows, readReadyRows } from "./work-gate/reads.ts";
-import { readTrackerLanes } from "./work-gate/tick.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { connectionOfSelected, readsRowsByLabel } from "./packaging/row-state/rows-by-label-fixtures.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
-import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { RepositoryCall } from "./work-gate.types.ts";
-import type { GhRun, GhRunInRepository } from "./work-gate/index.types.ts";
+import type { GhRun } from "./work-gate/index.types.ts";
 
 const row = (number: number, labels: string[]) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "## Region\n\n```\nsrc/x.ts\n```\n", blockedBy: [], milestone: null,
@@ -61,14 +57,6 @@ function countingBatch(server: GhRun) {
 }
 
 /**
- * The reference: each reader asked of the server, one by one, as the gate did before the fold.
- * @param server answers one call's arguments with its stdout
- */
-const reference = (server: GhRun) => ({
-  promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows({ run: server }),
-});
-
-/**
  * The by-label read of one lane, or `null` when the read is refused: a read asking for a field the open list does not carry is not folded.
  * @param select the fields the read asks for
  * @param read answers one call's arguments with its stdout
@@ -76,15 +64,6 @@ const reference = (server: GhRun) => ({
 const byLabel = (select: string, read: GhRun) => {
   try { return readRowsByLabel({ label: BACKLOG_LABEL, state: "OPEN", select, run: read }); } catch { return null; }
 };
-
-/**
- * The three lanes of one repository, each read through the given runner, aimed at `repository` when one is named.
- * @param read answers one call's arguments, and the repository it is aimed at, with its stdout
- */
-const lanes = (read: GhRunInRepository) => ["o/a", "o/b"].map((repository) => {
-  const aim = (commandArguments: string[]) => read(commandArguments, repository);
-  return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows({ run: aim }) };
-});
 
 /**
  * The open list and the two by-label reads of test (1c), each answered by `read`.
@@ -96,39 +75,6 @@ const wave = (read: GhRun) => ({
   same: byLabel("number", read),
 });
 
-test("(1a) THE CONTROL: the folded lanes are the server-side lanes, row for row, and the wave sends ONE call where it sent three", () => {
-  const server = serverSide(FIXTURE);
-  const unfolded = reference(server);
-  assert.ok((unfolded.promotableRows ?? []).length > 0, "POSITIVE CONTROL: the fixture has backlog rows, so an empty lane would not pass for equal");
-  assert.ok((unfolded.chairmanBlocked ?? []).length > 0, "POSITIVE CONTROL: and a chairman row");
-  const { asked, batch } = countingBatch(server);
-  const folded = readTrackerLanes(server, batch);
-  assert.deepEqual(folded, unfolded, "the same rows, in the same order, with the same fields");
-  assert.equal(asked.length, 1, `one call for three lanes: ${asked.map((a) => a.slice(0, 5).join(" ")).join(" | ")}`);
-  assert.deepEqual(asked[0].slice(0, 4), ["issue", "list", "--state", "open"]);
-  assert.ok(!asked[0].includes("--label"), "the one call is the whole open list");
-  assert.deepEqual(asked.filter((a) => readsRowsByLabel(a) !== null), [], "and no by-label connection read was sent beside it: all three are made from it (#5050)");
-});
-
-test("(1b) a FULL open list may have been cut, so nothing is made from it: the label reads are asked as they were (together, in a second batch), and a row beyond the cut is found", () => {
-  const filler = Array.from({ length: OPEN_ROWS_LIMIT + 20 }, (_, at) => row(1000 + at, []));
-  const beyond = row(2000, [BACKLOG_LABEL]);
-  const open = [...FIXTURE, ...filler, beyond];
-  const server = serverSide(open);
-  const openList = server(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]);
-  assert.ok(JSON.parse(openList).length === OPEN_ROWS_LIMIT, "POSITIVE CONTROL: the open list does come back full");
-  const unfolded = reference(server);
-  const direct: string[][] = [];
-  const answeringAlone = (commandArguments: string[]) => { direct.push(commandArguments); return server(commandArguments); };
-  const { asked, batch } = countingBatch(server);
-  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows({ run: read }) }), { run: answeringAlone, batch });
-  assert.deepEqual(folded, unfolded);
-  assert.ok((folded.promotableRows ?? []).some((r: any) => r.number === 2000), "the backlog row beyond the 500 is in the lane");
-  assert.equal(readsRowsByLabel(asked[0]), null, "the batch sent the whole list first");
-  assert.deepEqual(asked.slice(1).map((a) => readsRowsByLabel(a)?.label ?? "").toSorted(compareCodeUnits), [BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL].toSorted(compareCodeUnits), "and then the two by-label reads, together, as they were asked before the fold");
-  assert.equal(direct.filter((a) => a[0] === "issue" || readsRowsByLabel(a) !== null).length, 0, "none of them one by one");
-});
-
 test("(1c) a read that asks for a field the open list does not carry is not folded", () => {
   const server = serverSide(FIXTURE.map((r) => ({ ...r, assignees: [] })) as any);
   const { asked, batch } = countingBatch(server);
@@ -137,22 +83,4 @@ test("(1c) a read that asks for a field the open list does not carry is not fold
   assert.deepEqual(asked.map((a) => readsRowsByLabel(a) !== null), [false, true], "the one by-label read sent is the one the list could not answer");
   assert.ok((answered.narrower ?? []).length > 0 && answered.narrower!.every((r: any) => Array.isArray(r.assignees)), "POSITIVE CONTROL: the sent read has the field the list lacks");
   assert.deepEqual(answered.same, [{ number: 8 }, { number: 5 }, { number: 4 }], "and the folded one is the list's backlog rows, newest first");
-});
-
-test("(1d) each repository's tracker is folded into its OWN open list: two trackers, two calls where it was eight", () => {
-  const serverA = serverSide(FIXTURE);
-  const serverB = serverSide([row(31, [READY_LABEL]), row(30, [BACKLOG_LABEL])]);
-  const bySide = (repository: string | undefined) => (repository === "o/b" ? serverB : serverA);
-  const asked: RepositoryCall[] = [];
-  const batch = (calls: RepositoryCall[]) => {
-    asked.push(...calls);
-    return calls.map((call) => ({ stdout: bySide(call.repo)(call.args) }));
-  };
-  const run = (commandArguments: string[], repository?: string) => bySide(repository)(commandArguments);
-  const folded = readWithFirstWaveTogether(lanes, { run, batch });
-  const unfolded = lanes(run);
-  assert.deepEqual(folded, unfolded);
-  assert.deepEqual(asked.map((c) => c.repo ?? "").toSorted(compareCodeUnits), ["o/a", "o/b"], "one call per repository");
-  assert.ok(asked.every((c) => readsRowsByLabel(c.args) === null && c.args[0] === "issue"), "and each is the whole open list, with no by-label read beside it (#5050)");
-  assert.ok(unfolded[1].readyRows!.length === 1 && unfolded[1].promotableRows!.length === 1, "POSITIVE CONTROL: the second repository's lanes are not empty, so a lane made from the FIRST repository's list would differ");
 });

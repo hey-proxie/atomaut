@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { sessionClaim } from "./session-claim.ts";
 import type { ClaimDependencies } from "./session-claim.types.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
-import { withEndedLabels } from "../work-gate/pr-owners.ts";
 import { labelAfterCreate, unstampableRefusal } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -50,12 +49,4 @@ test("A11-464: pr:open takes the interactive owner and labels the pull request w
   assert.match(unstampableRefusal("create", "worker-0")!, /not a live session/);
   const commandArguments = labelAfterCreate("create", ["--head", "x"], { owner: INTERACTIVE_SESSION, branch: "x" });
   assert.ok(commandArguments.flat().includes(`session:${INTERACTIVE_SESSION}`));
-});
-
-test("A11-464: the gate reads a session:interactive label as ended, so its orders go up the ladder and not to a session that does not exist", () => {
-  const pr = { number: 5, labels: [{ name: `session:${INTERACTIVE_SESSION}` }], headRefName: "feature/x" };
-  const [read] = withEndedLabels([pr], { agents: () => ["ceo"], ended: () => new Map(), say: () => {} });
-  assert.equal(read.labelEnded, true);
-  const [worker] = withEndedLabels([{ ...pr, labels: [{ name: "session:worker-3" }] }], { agents: () => ["ceo"], ended: () => new Map(), say: () => {} });
-  assert.equal(worker.labelEnded, undefined, "control: a session not ended is untouched");
 });

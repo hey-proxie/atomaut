@@ -1,20 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
-import { isAppLogin, spenderPhraseFor } from "../gh-ledger/top-spender.ts";
-import { attempt } from "../lib/attempt.ts";
-import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.ts";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { HostConfig } from "../host/host-config.types.ts";
 import { APPROVED_DIRTY_MINUTES, APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR, HOLDS_PER_PR_SIGNAL, SAME_WAY_RERUN_SIGNAL } from "./claim-and-tick-readings.ts";
-import type { DirtyPr, PoolReading } from "./claim-and-tick-readings.types.ts";
-import { MAX_NAMED, MS_PER_MINUTE, POOL_LOW_FRACTION, SIGNALS, ageText, clear, hourOf, unknown } from "./thresholds.ts";
+import type { DirtyPr } from "./claim-and-tick-readings.types.ts";
+import { MAX_NAMED, MS_PER_MINUTE, ageText, clear, hourOf, unknown } from "./thresholds.ts";
 import type { Reading } from "./index.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type {
-  ApprovedDirtyInput, ApprovedDirtyReadingInput, ApprovedRequiredInput, ApprovedRequiredPr, ApprovedRequiredReadingInput, HoldsPerPrInput, HostLookup, LedgerPathsInput,
-  PoolLowInput, RerunFailure, RerunPr, SameWayRerunInput, SessionPrOutsideInput, SessionPrOutsideReadingInput, SpenderLookup, SpenderOfAccountInput,
-  SpenderWithoutHostInput,
-} from "./hold-and-rerun-readings.types.ts";
+import type { ApprovedDirtyInput, ApprovedDirtyReadingInput, ApprovedRequiredInput, ApprovedRequiredPr, ApprovedRequiredReadingInput, HoldsPerPrInput, LedgerPathsInput, RerunFailure, RerunPr, SameWayRerunInput, SessionPrOutsideInput, SessionPrOutsideReadingInput } from "./hold-and-rerun-readings.types.ts";
 
 const DIRTY_WINDOW_MS = APPROVED_DIRTY_MINUTES * MS_PER_MINUTE;
 
@@ -226,93 +218,10 @@ export function sessionPrOutsideReading({ now, prs }: SessionPrOutsideReadingInp
 }
 
 /**
- * SIGNAL 11: A POOL IS BELOW `POOL_LOW_FRACTION` OF ITS LIMIT. A session that meets an exhausted pool sleeps on the reset, so the reading names the account, the pool and the reset, because "low"
- * with no window is not a measurement.
- *
- * A POOL AT EXACTLY THE FRACTION IS NOT RAISED (at or above clears), and a limit of 0 is unread and never a divide. Keyed on the account, the pool and the
- * reset time, so one spent window is one signal however many ticks it lasts and the next window starts a new one.
- *
- * A LOW POOL NAMES ITS SPENDER: for a GRAPHQL pool the detail adds who spent that account's last hour, off the `plugins/github/wrapper/gh` ledger beside the config this tick ran under
- * (`spenderOf`; the default reads it). "Low" with no name is a signal nobody can act on. Only the DETAIL carries it:
- * the discriminator is unchanged, so one spent window is still one signal. A ledger that cannot be read leaves the detail as it was and says so, never a guess.
- *
- * THE SENTENCE STATES THE POOL'S OWN USED POINTS (`limit - remaining`) beside the ledger's total and the share of them the ledger accounts for, and says so when
- * that is under 90%. `poolLowReading` hands `spenderOf` the used points; the sentence is built where the ledger's total is (`gh-ledger/top-spender.ts` `spenderPhraseFor`).
- *
- * @param given the pools read this tick and the spender lookup
- * @param given.pools the pools read this tick, or `null` when none was read
- * @param given.spenderOf names an account's spender, given the points it used
- */
-export function poolLowReading({ pools, spenderOf = (account, used) => ledgerSpender(account, homeHostConfig, used) }: PoolLowInput): Reading {
-  if (pools === null) return unknown(SIGNALS.POOL_LOW, "no API pool was read this tick");
-  const low = pools.filter((p) => p.limit > 0 && p.remaining / p.limit < POOL_LOW_FRACTION).toSorted((a, b) => `${a.account}/${a.resource}`.localeCompare(`${b.account}/${b.resource}`));
-  if (low.length === 0) return clear(SIGNALS.POOL_LOW);
-  const named = low.slice(0, MAX_NAMED).map((p) => `${p.account ?? "an unnamed account"}'s ${p.resource} pool has ${p.remaining} of ${p.limit} left`
-    + ` (${Math.round((p.remaining / p.limit) * 100)}%), resetting ${p.resetAt ?? "at a time the answer did not give"}`);
-  const key = low.map((p) => `${p.account}/${p.resource}/${p.resetAt}`).join(",");
-  return { signal: SIGNALS.POOL_LOW, status: "tripped", discriminator: `${SIGNALS.POOL_LOW}@${key}`,
-    detail: `${low.length} API pool(s) are below ${Math.round(POOL_LOW_FRACTION * 100)}% of their limit: ${named.join("; ")}${spendersOf(low, spenderOf)}` };
-}
-
-/** The config directory `plugins/github/wrapper/gh` writes this process's ledger under: the one `gh` itself reads, else the default. */
-const ledgerDirectory = (): string => process.env.GH_CONFIG_DIR ?? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "gh");
-
-/**
  * @param host the host config
  * @returns the reviewer's `gh` config directory, `<home>/reviewer/gh`
  */
 export const reviewerGhDirectory = (host: HostConfig): string => join(host.home, "reviewer", "gh");
-
-/**
- * A config directory that exists and holds no `gh-calls.tsv` has had no call written to it, which is a ledger with nothing in it; a directory that is not there is unread.
- *
- * @param path the ledger file's path
- */
-const readLedgerFile = (path: string): string => (existsSync(dirname(path)) && !existsSync(path) ? "" : readFileSync(path, "utf8"));
-
-/**
- * @param host the host config
- * @returns the roles `host.json` declares as `github-apps`
- */
-const declaredAppRoles = (host: HostConfig): string[] => GITHUB_ROLES.filter((role) => roleIdentity(host, role).mode === "github-apps");
-
-export function ledgerSpender(account: string, hostOf: HostLookup = homeHostConfig, used?: number): string | null {
-  const ownDirectory = ledgerDirectory();
-  const host = attempt(hostOf);
-  if (!host.ok) return spenderWithoutHost({ account, ownDirectory, used }, host.error);
-  return spenderOfAccount({ account, host: host.value, ownDir: ownDirectory, used });
-}
-
-/**
- * The sentence for `account` when the host declaration could not be read (`cause`): an ordinary account still has this process's own ledger in `ownDirectory`,
- * `used` calls and all, but an App's role cannot be named from nothing.
- *
- * @param given the account, its own ledger folder and the amount it used
- * @param given.account the account's login
- * @param given.ownDirectory this process's own config directory
- * @param given.used the amount the account used, when known
- * @param cause the error the host declaration raised
- */
-function spenderWithoutHost({ account, ownDirectory, used }: SpenderWithoutHostInput, cause: unknown): string | null {
-  if (isAppLogin(account)) return `${account} is an App and the host declaration that names its role could not be read (${(cause as Error).message}), so its spender is UNREADABLE`;
-  return spenderPhraseFor({ ledgers: [join(ownDirectory, "gh-calls.tsv")], login: account, read: readLedgerFile, used });
-}
-
-/**
- * The spender sentence for ONE pool's login: an account is read from its own ledger line name, an App (`<slug>[bot]`) from the `app:<role>` lines of the role that
- * owns it, and both from every ledger `ledgerPathsOf` names. `read` is the seam a test uses.
- *
- * @param given the account, its host and the folders its ledgers are read from
- * @param given.account the pool's login
- * @param given.host the host config
- * @param given.ownDir this process's own config directory
- * @param given.now the clock reading, in milliseconds, if known
- * @param given.read reads a ledger file's text
- * @param given.used the amount the account used, when known
- */
-export function spenderOfAccount({ account, host, ownDir, now, read = readLedgerFile, used }: SpenderOfAccountInput): string | null {
-  return spenderPhraseFor({ ledgers: ledgerPathsOf({ host, ownDir }), login: account, appRoles: declaredAppRoles(host), now, read, used });
-}
 
 /**
  * EVERY LEDGER A DECLARED ROLE'S CALLS ARE WRITTEN TO: this process's own config directory and the workers', leads' and reviewer's (`plugins/github/wrapper/gh` routes a role to
@@ -327,23 +236,6 @@ export function spenderOfAccount({ account, host, ownDir, now, read = readLedger
 export function ledgerPathsOf({ host, ownDir }: LedgerPathsInput): string[] {
   const directories = [ownDir, join(host.gh.workers, "gh"), join(host.gh.leads, "gh"), reviewerGhDirectory(host)].map((directory) => resolve(directory));
   return [...new Set(directories)].filter((directory) => directory === resolve(ownDir) || existsSync(directory)).map((directory) => join(directory, "gh-calls.tsv"));
-}
-
-/**
- * `. Spender: ...` for each low GRAPHQL pool whose account is named, else "". An account the ledger cannot say anything of reads `UNREADABLE`, because the omission would look
- * like a clean answer.
- *
- * An account's used points are its first low graphql pool's, since one account has one graphql pool per reset window and this reading keys on the window.
- *
- * @param low the low pools
- * @param spenderOf names an account's spender, given the points it used
- */
-function spendersOf(low: PoolReading[], spenderOf: SpenderLookup): string {
-  const graphql = low.filter((p) => p.resource === "graphql" && p.account !== null);
-  const accounts = [...new Set(graphql.map((p) => (p.account as string)))];
-  if (accounts.length === 0) return "";
-  const usedOf = (a: string) => { const p = graphql.find((q) => q.account === a) as PoolReading; return p.limit - p.remaining; };
-  return `. Spender: ${accounts.map((a) => spenderOf(a, usedOf(a)) ?? `${a}'s call ledger could not be read, so the spender is UNREADABLE`).join("; ")}`;
 }
 
 /**

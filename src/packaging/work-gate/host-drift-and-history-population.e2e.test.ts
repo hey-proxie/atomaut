@@ -1,16 +1,12 @@
 /**
- * #2174: the history-requirement population against the base commit's tree, and `work-gate.ts` loaded by a real node with no `node_modules`.
+ * #2174: the history-requirement population against the base commit's tree.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { realpathSync, existsSync, cpSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { join, dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../tool-copy/copied-tool-fixture.ts";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
 import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { declaredNameOf, historyChargedTests, carriedFromLiveTree, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
 
@@ -61,28 +57,6 @@ test("#2174: no test file joins the history-requirement population without a dec
   assert.deepEqual(undeclared, [],
     `(judged ${judged}) adding a \`history\` reader to the gate's import closure taxes every test file that reaches it -- if a file joined `
     + "this population, check what was imported, and declare the file in DECLARED_HISTORY_POPULATION only if it genuinely needs history");
-});
-
-test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge included", () => {
-  const entry = toolFile("src/work-gate-program.ts");
-  const closure = importClosure(entry);
-  assert.ok(closure.size > 10 && closure.has(toolFile("src/holds/waiting-condition.ts")),
-    `the control: the closure must really be the gate's, got ${closure.size} file(s)`);
-  const root = realpathSync(temporaryDirectory("a11y-work-gate-no-modules-"));
-  cpSync(join(HOME_CHECKOUT, ".agent-org"), join(root, ".agent-org"), { recursive: true });
-  cpSync(toolFile("host"), join(root, "packages/agent-org/host"), { recursive: true });
-  const copy = copyToolAndProject(entry, closure, root);
-  assert.ok(existsSync(join(root, "packages/agent-org/host/worktree-prune.service.in")) && existsSync(join(root, ".agent-org/project.json")),
-    "the control: both directories really came across whole");
-  assert.ok(!existsSync(join(root, "node_modules")), "the tree really has none -- the premise");
-  const entryUrl = pathToFileURL(copy.entry).href;
-  const causeUrl = pathToFileURL(join(dirname(copy.entry), "failures/cause-declaration.ts")).href;
-  const run = spawnSync(process.execPath, ["--input-type=module", "-e",
-    `import(${JSON.stringify(entryUrl)})`
-    + `.then(() => import(${JSON.stringify(causeUrl)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
-  { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
-  assert.equal(run.status, 0,
-    `the gate must load with no node_modules anywhere above it: ${run.stderr}`);
 });
 
 /**

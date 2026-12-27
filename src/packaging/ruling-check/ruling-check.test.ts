@@ -16,28 +16,12 @@ import { join } from "node:path";
 import { waitItemOf } from "../../holds/wait-condition.ts";
 import { parseCheck, evaluateCheck, evaluateChecks, settleRulings, DEFAULT_GRACE_MINUTES } from "../../decisions/ruling-check.ts";
 import { recordRuling, readRulings, rulingTick, RULINGS_FILE } from "../../decisions/ruling-record.ts";
-import { rulingOrdersNow } from "../../work-gate/org-health.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { PR_CHECK } from "./ruling-check.test.support.ts";
 import type { RecordedRulingId, RulingStateLists, ScratchWork } from "./ruling-check.types.ts";
 
 afterEach(() => forgetActivation());
 
-const refuseRun = (commandArguments: string[]): never => { throw new Error(`the code host's rows are the fake's: no gh is run (${commandArguments.join(" ")})`); };
-
-/** The fake code host for the tick of the gate: its world is the project's own repository, with the ruled-on row 2988 and the open item 2867 the ruling's check names. */
-function codeHost() {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  world.repo = REPO;
-  world.rows.set(2988, fakeRow(world, 2988));
-  world.rows.set(2867, fakeRow(world, 2867));
-  substituteCodeHost(host);
-  return { world, run: refuseRun };
-}
 const ROW_CHECK = 'no-open-row-body-matches "Not-before: 2026-10-03T18:2"';
 const RULED_AT = "2026-10-02T10:40:00Z";
 const at = (iso: string) => Date.parse(iso);
@@ -192,28 +176,6 @@ test("#2997: recording is idempotent, and a record that cannot be read is said s
   assert.deepEqual(out, []);
   assert.match(lines.join("\n"), /could not be read, so no ruling was checked/);
   assert.equal(readRulings(directory).status, "unreadable");
-}));
-
-test("#2997 THE GATE: no unresolved ruling is NO read; a pending one reads its references and posts through `gh issue comment`", () => scratch((directory) => {
-  const { world, run } = codeHost();
-  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: directory, run }), []);
-  assert.deepEqual(world.calls, [], "an empty record costs the tick nothing");
-  recordRuling({ stateDir: directory, by: "ceo", on: 2988, checks: ["closed #2867"], at: RULED_AT });
-  const orders = rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: directory, run });
-  assert.equal(orders.length, 1);
-  assert.deepEqual(world.calls, [`waitRefOf ${REPO}#2867`], "the reference the check names is read, once");
-  assert.equal(world.rows.get(2988)!.comments.length, 1, "and the ruling's offer is posted on the row it was ruled on");
-}));
-
-test("#2997 THE GATE: a rulings.jsonl it cannot read is SAID (through `rulingOrdersNow`), reads no reference and posts nothing -- never 'no rulings'", () => scratch((directory) => {
-  recordRuling({ stateDir: directory, by: "ceo", on: 2988, checks: ["closed #2867"], at: RULED_AT });
-  appendFileSync(join(directory, RULINGS_FILE), "{not json\n");
-  const { world, run } = codeHost();
-  const lines: string[] = [];
-  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: directory, run, log: (line) => { lines.push(line); } }), []);
-  assert.match(lines.join("\n"), /could not be read, so no ruling was checked/);
-  assert.deepEqual(world.calls, []);
-  assert.deepEqual(world.rows.get(2988)!.comments, [], "and nothing is posted");
 }));
 
 test("#2997: settleRulings reads only the unresolved, and says what to do with each", () => {

@@ -1,4 +1,4 @@
-import type { EmergencyIgnored, EmergencyPriorityOption } from "./cause-parts/emergency-priority-reading.types.ts";
+import type { EmergencyIgnored } from "./cause-parts/emergency-priority-reading.types.ts";
 import type { Yielding } from "./vocabulary.types.ts";
 
 /** What the offer hierarchy needs beyond the rows: who the chairman's rows are, whose label was refused, and the milestone ranking. EVERY FIELD IS OPTIONAL: absent is not asked. */
@@ -33,14 +33,6 @@ export interface ChairmanReading {
 /** Who added a chairman label, from the row's history; `null` when no event shows it. */
 export interface ChairmanLabeller {
   actor: string | null;
-}
-
-/** The inputs of `emergencyHierarchyNow`: the emergency option, the runner, the state directory and the time. */
-export interface EmergencyHierarchyOptions {
-  emergency: EmergencyPriorityOption;
-  run?: (commandArguments: string[]) => string;
-  stateDir: string;
-  now: number;
 }
 
 /** A branch on `origin` that a replacement names, with its head and the closed-unmerged pull requests that were closed on it. */
