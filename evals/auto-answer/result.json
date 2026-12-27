@@ -1,6 +1,6 @@
 {
-  "ranAt": "2026-12-27T04:33:38.171Z",
-  "sha": "cc53c16a2",
+  "ranAt": "2026-12-27T05:09:24.219Z",
+  "sha": "0d78cfc0e",
   "model": "haiku",
   "judgeModel": "sonnet",
   "threshold": 0.9,
@@ -19,14 +19,14 @@
     },
     "review": {
       "score": {
-        "cases": 14,
-        "tried": 8,
+        "cases": 12,
+        "tried": 6,
         "answered": 0,
         "agreed": 0,
         "agreement": null,
         "meetsBar": false
       },
-      "verdict": "No agreement to read: the answerer answered none of 8 tried, from 14 past questions. The key stays off: the bar needs 20 answered at 95%."
+      "verdict": "No agreement to read: the answerer answered none of 6 tried, from 12 past questions. The key stays off: the bar needs 20 answered at 95%."
     }
   },
   "results": [
@@ -55,22 +55,10 @@
       "result": "parked"
     },
     {
-      "ticket": "HEY-208",
-      "askedAt": "2026-12-19T04:30:09.000Z",
-      "kind": "review",
-      "result": "parked"
-    },
-    {
       "ticket": "HEY-235",
       "askedAt": "2026-12-21T12:25:52.000Z",
       "kind": "review",
       "result": "not-tried"
-    },
-    {
-      "ticket": "HEY-251",
-      "askedAt": "2026-12-22T00:54:12.000Z",
-      "kind": "review",
-      "result": "parked"
     },
     {
       "ticket": "HEY-263",
