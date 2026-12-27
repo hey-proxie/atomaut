@@ -332,7 +332,7 @@ test("HEY-457: with the private base elsewhere, an old entry of /tmp named like 
 });
 
 /** The names of `root` in the order a directory stream gives them, which is the order the cursor counts in. */
-function streamed(root: string): string[] {
+function namesInStreamOrder(root: string): string[] {
   const stream = opendirSync(root);
   const read: string[] = [];
   for (let entry = stream.readSync(); entry !== null; entry = stream.readSync()) read.push(entry.name);
@@ -343,7 +343,7 @@ function streamed(root: string): string[] {
 test("HEY-457: the cursor stops before the first untried name when the budget runs out, and starts again once a round has tried them all", () => {
   const root = temporaryDirectory("legacy-tmp-");
   for (let at = 0; at < 10; at++) writeFileSync(join(root, `ae-${at}`), "");
-  for (const name of streamed(root).slice(5)) age(join(root, name), 2 * DAY);
+  for (const name of namesInStreamOrder(root).slice(5)) age(join(root, name), 2 * DAY);
   const context = contextOver({ root, procRoot: fakeProc() });
   sweepLegacyTemporary(context, budgetOf(2));
   assert.equal(context.legacySweep.skip, 5, "the five young names are passed, the three old ones left are not");
