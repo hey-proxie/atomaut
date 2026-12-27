@@ -19,7 +19,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { isAskingForChanges, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
-import type { DeclaredMove, FedJudgement, FeedbackReadGiven, JudgedRun, KeptReviewWait, PullAccount, PullRead, PullReads, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
+import type { DeclaredMove, FedJudgement, FeedbackReadGiven, JudgedRun, KeptReviewWait, PullAccount, PullRead, PullReads, ReplyAnswer, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { FedTrouble } from "../../wait-on/index.types.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
@@ -311,25 +311,26 @@ async function countMove(context: PoolContext, entry: Entry, { url, head, wait }
   const at = context.now();
   const declared = { head, until: wait.until };
   const { allowed, record } = countWait(entry.reviewWaits?.[url], declared, at);
-  const replied = allowed ? false : await hasReplied(context, url, record.since);
-  if (replied === null) return null;
-  if (!allowed && !replied) return movesSpent(wait);
-  keepReviewWait(context, entry, { url, wait: replied ? restartedCount(declared, at) : record });
+  const answer = allowed ? "not-needed" : await readReplyAnswer(context, url, record.since);
+  if (answer === "unknown") return null;
+  if (answer === "not-replied") return movesSpent(wait);
+  keepReviewWait(context, entry, { url, wait: answer === "replied" ? restartedCount(declared, at) : record });
   return null;
 }
 
 /**
- * Whether the worker has commented on the pull request since `since`, or null when the code host could not be asked.
+ * What the code host says of a comment by the worker on the pull request since `since`: it replied, it did not, or it is not known because the host could not be asked.
  * @param context the pool's context
  * @param url the pull request
  * @param since when the count of moves began
  */
-async function hasReplied(context: PoolContext, url: string, since: number): Promise<boolean | null> {
+async function readReplyAnswer(context: PoolContext, url: string, since: number): Promise<ReplyAnswer> {
   const self = context.ownLogin.value;
-  if (self === null || typeof context.codeHost.readReplies !== "function") return false;
+  if (self === null || typeof context.codeHost.readReplies !== "function") return "not-replied";
   context.codeHost.refreshPull?.(url);
   const replies = await context.codeHost.readReplies(url, { since, authors: await replyingAccounts(self) });
-  return replies === null ? null : replies.length > 0;
+  if (replies === null) return "unknown";
+  return replies.length > 0 ? "replied" : "not-replied";
 }
 
 /**

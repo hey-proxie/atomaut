@@ -85,3 +85,6 @@ export type JudgedRun = Readonly<{ read: Entry; judged: Entry["working"] }>;
 
 /** What the code host of a test says of a second pull request. */
 export type SeededPull = Readonly<{ state?: "open" | "merged"; feedback?: Partial<PullFeedback> }>;
+
+/** Whether a run's worker has replied on a pull request, or that the code host could not say. */
+export type ReplyAnswer = "replied" | "not-replied" | "unknown";
