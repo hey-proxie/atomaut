@@ -101,8 +101,8 @@ test("HEY-482: the Grep and Glob tools are judged by their path, and a Glob by i
 test("HEY-482: where the shell may not be where the text reads, a relative root is allowed", () => {
   const code = "/u/kim/code";
   assertAllowed([`pushd ${code} > /dev/null; popd > /dev/null; rg x`, "pushd ~ && ls && popd && rg x", "pushd; rg x", "cd web 2>/dev/null || cd ~; rg x", `cd ${code}/web || cd ..; rg x`, "if false; then cd ~; fi; rg x",
-    "D=src; if false; then D=~; fi; rg x $D", "D=src; [ -d src ] || D=~; rg x $D", "true || rg x"]);
-  assertRefused(["cd /srv/trees || exit 1; rg x", "rg x src || rg x ~", "if true; then rg x /srv/trees; fi", "popd; rg x /srv/trees"]);
+    "D=src; if false; then D=~; fi; rg x $D", "D=src; [ -d src ] || D=~; rg x $D", "D=~; [ -d src ] || D=src; rg x $D", "true || rg x"]);
+  assertRefused(["cd /srv/trees; true || rg x", "cd /srv/trees || exit 1; rg x", "rg x src || rg x ~", "if true; then rg x /srv/trees; fi", "popd; rg x /srv/trees"]);
 });
 
 test("HEY-482: a search inside a container reads the container's disk", () => {

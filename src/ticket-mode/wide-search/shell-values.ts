@@ -5,6 +5,7 @@
  */
 import { isAbsolute, resolve } from "node:path";
 import { OPENERS } from "../shell-reading/shell-handoffs.ts";
+import type { ShellCommand } from "../shell-reading/shell-script.types.ts";
 import type { Filling } from "./shell-values.types.ts";
 
 /** More values than this and a text is unread: loops inside loops multiply. */
@@ -21,10 +22,10 @@ const ASSIGNMENT = /^(\w+)=([\s\S]*)$/;
 export const CONDITIONAL: ReadonlySet<string> = new Set(["then", "else", "elif"]);
 const DECLARING: ReadonlySet<string> = new Set(["export", "local", "declare", "typeset", "readonly"]);
 
-/** Set in the variables of `filling` what the command of `commandWords` assigns for the commands after it: bare assignments, `export` and its like, a `for` loop's words and what `read` is given. */
-export function assign(commandWords: readonly string[], filling: Filling): void {
+/** Set in the variables of `filling` what the command of `commandWords` assigns for the commands after it: bare assignments, `export` and its like, a `for` loop's words and what `read` is given. One that may not run (after `then` or a `||`, its `alternative`) leaves its variables unread. */
+export function assign({ words: commandWords, alternative }: ShellCommand, filling: Filling): void {
   const words = commandWords.slice(commandWords.findIndex((word) => word === "for" || !OPENERS.has(word)));
-  if (CONDITIONAL.has(commandWords[0])) return forget(words.map((word) => word.split("=", 1)[0]), filling);
+  if (alternative === true || CONDITIONAL.has(commandWords[0])) return forget(words.map((word) => word.split("=", 1)[0]), filling);
   if (words[0] === "for" && words[2] === "in") return void filling.variables.set(words[1], every(words.slice(3), filling));
   if (words[0] === "read") return forget(words.slice(1), filling);
   const assigned = DECLARING.has(words[0]) ? words.slice(1) : words;

@@ -101,9 +101,8 @@ function commandReader(judging: Judging): CommandReader {
     if (place.remote) return;
     noteDirectory(shell, judging);
     const filling = fillingAt(place.moves, judging);
-    const isAlternative = shell.alternative === true;
-    if (!isAlternative) assign(shell.words, filling);
-    judging.judged.push(...judgedSearch(shell, upstream, { filling: isAlternative ? { ...filling, cwd: undefined } : filling, host: judging.host }));
+    assign(shell, filling);
+    judging.judged.push(...judgedSearch(shell, upstream, { filling, host: judging.host }));
   };
 }
 

@@ -144,8 +144,7 @@ function findPaths(arguments_: readonly string[]): string[] {
   while (isFindOption(arguments_[at])) at += FIND_VALUE_OPTION.test(arguments_[at]) ? 2 : 1;
   const rest = arguments_.slice(at);
   const end = rest.findIndex((word) => EXPRESSION.test(word) && word !== "--");
-  const paths = rest.slice(0, end === -1 ? rest.length : end).filter((word) => word !== "--");
-  return paths;
+  return rest.slice(0, end === -1 ? rest.length : end).filter((word) => word !== "--");
 }
 
 const isFindOption = (word = ""): boolean => FIND_OPTION.test(word) || FIND_VALUE_OPTION.test(word);
