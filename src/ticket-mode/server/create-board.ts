@@ -37,6 +37,7 @@ import type { Api } from "../read-routes.types.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
 import { sayCloningStopped } from "../worktree-ready/clone-organisation.ts";
 import { createQueueStore } from "../queue-store/store.ts";
+import { keepingAutoAnswers } from "../auto-answers/record.ts";
 import { checkedForQueue, STOPPED_BEFORE_QUEUEING } from "./queue-taken.ts";
 import { routeRequest } from "./route-table.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
@@ -85,7 +86,8 @@ function queueSideOf(dependencies: BoardDependencies, queueWritten: QueueWritten
 function storeOf(dependencies: BoardDependencies) {
   sayCloningStopped({ queuePath: dependencies.queuePath, cloneOrganisation: dependencies.settings.cloneOrganisation, say: log });
   const files = openQueueFiles({ path: dependencies.queuePath, max: dependencies.settings.max, log });
-  return createQueueStore(files.queue, { save: files.save, changed: dependencies.queueChanged, err: log });
+  const store = createQueueStore(files.queue, { save: files.save, changed: dependencies.queueChanged, err: log });
+  return keepingAutoAnswers(store, { stateDir: dependencies.settings.stateDir, now: dependencies.now ?? Date.now, say: log });
 }
 
 function claimantReader(settings: TicketSettings): ClaimantRead {

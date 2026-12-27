@@ -5,7 +5,7 @@ import { readAsks, readBoardSignals, readFilings, readHealth, readHost, readQueu
 import { askErrors } from "../logs/errors-tool.ts";
 import { settled, within } from "../read-tools.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
-import type { Part, CheckInReads } from "./check-in-reads.types.ts";
+import type { Part, CheckInReads, CheckInWindow } from "./check-in-reads.types.ts";
 import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.types.ts";
 import type { NewsRead } from "../../ticket-mode/retro-figures/news.types.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
@@ -15,8 +15,8 @@ export const PART_MS = 8_000;
 
 const part = <T>(read: Promise<T>): Promise<Part<T>> => settled(within(read, PART_MS));
 
-/** The changes of `board` since `since`, in ms. */
-const readChanges = async (board: BoardClient, since: number): Promise<RunChangesRead> => (await board.read(`/api/run-changes?since=${since}`)) as RunChangesRead;
+/** The changes of `board` since `since`, in ms; `isAsked` tells the board the caller chose it, so automatic answers already listed since then are listed again. */
+const readChanges = async (board: BoardClient, { since, isAsked }: CheckInWindow): Promise<RunChangesRead> => (await board.read(`/api/run-changes?since=${since}${isAsked ? "&asked=1" : ""}`)) as RunChangesRead;
 
 const readUnqueued = async (board: BoardClient): Promise<UnqueuedRead> => (await board.read("/api/pulls/unqueued")) as UnqueuedRead;
 
@@ -27,12 +27,13 @@ const readRetroNews = async (board: BoardClient): Promise<NewsRead> => (await bo
 /**
  * Every source of `board`, read at once.
  * @param board the board that is read
- * @param since the start of the window, in ms
+ * @param window the start of the window, in ms, and whether the caller asked for it
  */
-export async function readCheckIn(board: BoardClient, since: number): Promise<CheckInReads> {
+export async function readCheckIn(board: BoardClient, window: CheckInWindow): Promise<CheckInReads> {
+  const { since } = window;
   const [queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro] = await Promise.all([
     part(readQueue(board)), part(readAsks(board)), part(readHealth(board)), part(readBoardSignals(board)),
-    part(readFilings(board)), part(readHost(board)), part(readChanges(board, since)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)), part(readUnqueued(board)), part(readRetroNews(board)),
+    part(readFilings(board)), part(readHost(board)), part(readChanges(board, window)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)), part(readUnqueued(board)), part(readRetroNews(board)),
   ]);
   return { queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro };
 }

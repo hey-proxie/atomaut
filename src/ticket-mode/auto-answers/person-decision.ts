@@ -15,6 +15,20 @@ import type { Heard, HeadLooked, LandedDecision } from "./person-decision.types.
 /** A decision's own words open with these, after its list mark and bold label. */
 const OVERRULES = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?overrules the automatic answer\b/i;
 
+/** The time of the one answer an overrule names, when it names one: `Overrules the automatic answer of <ISO time>`. */
+const NAMED_TIME = /overrules the automatic answer of (\d{4}-\d\d-\d\dT[\d:.]+Z)/i;
+
+/**
+ * Whether a decision's `text` says it overrules the automatic answer given at `at`: a line of it opens that way, and names that time or none. PURE.
+ *
+ * @param text the decision as the person gave it
+ * @param at when the answer was given, in ms
+ */
+export const doesOverrule = (text: string, at: number): boolean =>
+  text.split("\n").some((line) => OVERRULES.test(line) && isTimeMeant(NAMED_TIME.exec(line)?.[1], at));
+
+const isTimeMeant = (named: string | undefined, at: number): boolean => named === undefined || Date.parse(named) === at;
+
 /**
  * `queue` once the Decisions of ticket `key` read as `after` where they read as `before`: the lines a person added mark the run's automatic answer overruled when they say so, and answer the reviewer's question its card asks. The board's own automatic entry counts as neither.
  *
@@ -39,7 +53,7 @@ function isListening(queue: Queue, key: string): boolean {
 
 /** `queue` once the lines a person added to the Decisions of ticket `key` (`added`, at `now`) have overruled and answered what they do. */
 function heard(queue: Queue, key: string, { added, now }: Heard): Queue {
-  const overruled = added.some((line) => OVERRULES.test(line)) ? overrule(queue, key, now) : queue;
+  const overruled = overrule(queue, key, { added, now });
   return isOpenAsk(overruled, key) ? logEvent(overruled, key, { at: now, body: { kind: "answered", by: "decision" } }) : overruled;
 }
 
@@ -58,10 +72,11 @@ export function automaticAnswerSince(held: Entry | undefined, { url, head, since
   return isFor && since !== undefined && answered.at > since ? [{ kind: "added", text: `* **Decision:** ${answered.answer} (the board's automatic answer)` }] : [];
 }
 
-/** `queue` with the automatic answer of the run of `key` marked overruled at `now`; `queue` itself when it has none open. */
-function overrule(queue: Queue, key: string, now: number): Queue {
+/** `queue` with the automatic answer of the run of `key` marked overruled at `now`, when a line a person `added` overrules it; `queue` itself when none does or it has none. One already overruled or closed stays as it is. */
+function overrule(queue: Queue, key: string, { added, now }: Heard): Queue {
   const answered = find(queue, key)?.autoAnswer;
-  return answered === undefined || answered.overruledAt !== undefined || answered.closedAt !== undefined ? queue : recordPersonAfterAuto(queue, key, { now, how: "overruled" });
+  const isMeant = answered !== undefined && added.some((line) => doesOverrule(line, answered.at));
+  return isMeant ? recordPersonAfterAuto(queue, key, { now, how: "overruled" }) : queue;
 }
 
 /** Whether the card of the run of `key` in `queue` asks a reviewer's question that no decision has been counted for yet: the ask is logged after the last one counted. */

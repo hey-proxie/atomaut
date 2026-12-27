@@ -1,4 +1,4 @@
-import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
+import type { ListedAnswers, RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import type { UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import type { AttentionLane } from "../attention/lanes.types.ts";
@@ -37,6 +37,9 @@ export type CheckIn = Readonly<{
   /** The pull requests held for paperwork now, null when their record cannot be read, absent when the board does not say. */
 // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board answers paperworkHolds null when its record cannot be read (held-now.ts:12) and leaves the key out on a board with no state directory (run-changes-route.ts:41); check-in-text.ts:113 reads the two apart
   paperworkHolds?: readonly PaperworkHold[] | null;
+  /** The automatic answers since the last check-in (HEY-52), null when their record cannot be read, absent when the board does not say. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board answers autoAnswers null when its record cannot be read and leaves the key out on a board with no state directory (run-changes-route.ts); check-in-auto-answers.ts reads the two apart
+  autoAnswers?: ListedAnswers | null;
   /** The approved pull requests that are neither armed nor queued, by repository, null when the board could not list them. */
   unqueued: readonly UnqueuedRepository[] | null;
   /** What is new to the retro or has doubled (HEY-440), none when the board has nothing to say. */

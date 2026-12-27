@@ -3,6 +3,7 @@ import { boardRecordsOf } from "./board-records.ts";
 import { decisionWritingRoute } from "./decision-writing-route.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -99,7 +100,7 @@ test("HEY-406: the recorded reason is the board's own entry", async () => {
 test("HEY-406: a Start anyway asked of the board goes on the run's record, and a decision asked of it does not", async () => {
   const held = { queue: heldQueue() };
   const store = { get: () => held.queue, set: (queue: Queue) => { held.queue = queue; } };
-  const board = { source: createFakeTracker([ticket("HEY-2")]), now: () => NOW, store, start: async () => {}, wake: () => {}, view: () => ({}) };
+  const board = { source: createFakeTracker([ticket("HEY-2")]), now: () => NOW, store, start: async () => {}, wake: () => {}, view: () => ({}), settings: { stateDir: temporaryDirectory("start-anyway-") } };
   await decisionWritingRoute(board, { verb: "start-anyway", key: "HEY-2", body: { reason: "idle" } });
   await decisionWritingRoute(board, { verb: "decision", key: "HEY-2", body: { text: "Keep it.", recordOnly: true } });
   assert.deepEqual(boardRecordsOf(held.queue, "HEY-2"), ["Start anyway: idle (it overlapped HEY-1 on src/a.ts)"]);
