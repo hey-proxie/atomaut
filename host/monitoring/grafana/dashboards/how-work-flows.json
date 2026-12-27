@@ -1,0 +1,350 @@
+{
+  "uid": "how-work-flows",
+  "title": "How work flows",
+  "schemaVersion": 41,
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "What holds us back",
+      "url": "/d/what-holds-us-back",
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "dashboard"
+    },
+    {
+      "type": "link",
+      "title": "Hosts and failures",
+      "url": "/d/hosts-and-failures",
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "dashboard"
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "name": "Deploys",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "iconColor": "blue",
+        "useValueForTime": true,
+        "expr": "last_over_time(atomaut_deployed_at_seconds{host=~\"$host\"}[1h]) * 1000",
+        "titleFormat": "{{version}} deployed on {{host}}"
+      },
+      {
+        "name": "Restarts",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "iconColor": "orange",
+        "useValueForTime": true,
+        "expr": "round(last_over_time(host_boot_time{host=~\"$host\"}[1h]), 60) * 1000",
+        "titleFormat": "{{host}} restarted"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "label": "Host",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "query": {
+          "query": "label_values(host_load1, host)",
+          "refId": "host"
+        },
+        "definition": "label_values(host_load1, host)",
+        "includeAll": true,
+        "multi": true,
+        "refresh": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "repository",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "query": {
+          "query": "label_values({__name__=~\"atomaut_(stage_runs|pulls_7d)\",host=~\"$host\"}, repository)",
+          "refId": "repository"
+        },
+        "definition": "label_values({__name__=~\"atomaut_(stage_runs|pulls_7d)\",host=~\"$host\"}, repository)",
+        "includeAll": true,
+        "multi": true,
+        "refresh": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Claude and Codex allowance used",
+      "description": "Codex's limits as the reviewer's sessions last recorded them. A reading older than 3 hours is not sent, unless the limit is spent.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host, provider, window) (atomaut_allowance_used_percent{host=~\"$host\"})",
+          "legendFormat": "{{host}} {{provider}} {{window}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No reading from the last 3 hours",
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Resets in",
+      "description": "Codex's limits as the reviewer's sessions last recorded them. A reading older than 3 hours is not sent, unless the limit is spent.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host, provider, window) (atomaut_allowance_resets_at_seconds{host=~\"$host\"}) - time()",
+          "legendFormat": "{{host}} {{provider}} {{window}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No reading from the last 3 hours",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "$repository",
+      "repeat": "repository",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Median time in each stage (over the last 7 days)",
+      "description": "Each point covers the last 7 days. Opened to first review and last approval to merged come from GitHub: Not read in the last 2 hours: a check-in reads it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host, stage) (atomaut_stage_seconds{host=~\"$host\",repository=~\"$repository\",share=\"median\"})",
+          "legendFormat": "{{stage}} ({{host}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "This host's board sends no figures",
+          "unit": "s",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "9 in 10 take at most (over the last 7 days)",
+      "description": "Each point covers the last 7 days. Opened to first review and last approval to merged come from GitHub: Not read in the last 2 hours: a check-in reads it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host, stage) (atomaut_stage_seconds{host=~\"$host\",repository=~\"$repository\",share=\"nine_in_ten\"})",
+          "legendFormat": "{{stage}} ({{host}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "This host's board sends no figures",
+          "unit": "s",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Pull requests over the last 7 days",
+      "description": "Each point covers the last 7 days. Merged, sent back, and left the merge queue for failed checks (failed_checks). Merged and failed_checks come from GitHub: Not read in the last 2 hours: a check-in reads it. Sent back comes from the board's own records.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host, result) (atomaut_pulls_7d{host=~\"$host\",repository=~\"$repository\"})",
+          "legendFormat": "{{result}} ({{host}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not read in the last 2 hours: a check-in reads it",
+          "decimals": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Runs behind each figure (over the last 7 days)",
+      "description": "Each point covers the last 7 days. Opened to first review and last approval to merged come from GitHub: Not read in the last 2 hours: a check-in reads it. A median of two runs is not to be trusted like one of fifty.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host, stage) (atomaut_stage_runs{host=~\"$host\",repository=~\"$repository\"})",
+          "legendFormat": "{{stage}} ({{host}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "This host's board sends no figures",
+          "decimals": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

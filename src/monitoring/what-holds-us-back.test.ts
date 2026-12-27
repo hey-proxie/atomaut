@@ -1,22 +1,23 @@
 // @ts-check
 /** HEY-338: the dashboard asks only for what Vector or the board sends, and Vector is configured to collect it */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join, matchesGlob } from "node:path";
+import { matchesGlob } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { boardFigures } from "../ticket-mode/board-figures/figures.ts";
 import { BOTTLENECK } from "../ticket-mode/board-figures/ticket-waits.ts";
 import { ask, lease } from "../ticket-mode/board-figures/budget-figures.test.support.ts";
 import { hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts";
-import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import { flowFigures } from "../ticket-mode/board-figures/flow-figures.ts";
+import { dashboardFile, queriedBy } from "./dashboard-queries.test.support.ts";
+import { secretPatterns } from "./journal.ts";
 import { vectorConfig } from "./render.ts";
-import type { DashboardFile, VectorConfigFile } from "./what-holds-us-back.types.ts";
+import type { VectorConfigFile } from "./what-holds-us-back.types.ts";
 
-const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/what-holds-us-back.json"), "utf8")) as DashboardFile;
+const dashboard = dashboardFile("what-holds-us-back.json");
 
 /** What Vector's sources and `log_to_metric` name each metric this dashboard may ask for. */
-const VECTOR_METRICS = ["host_load1", "host_cpu_seconds_total", "host_pressure_seconds_total", "host_temperature_celsius", "host_disk_read_bytes_total", "host_disk_written_bytes_total", "host_filesystem_used_ratio"];
+const VECTOR_METRICS = ["host_load1", "host_cpu_seconds_total", "host_pressure_seconds_total", "host_temperature_celsius", "host_disk_read_bytes_total", "host_disk_written_bytes_total", "host_filesystem_used_ratio", "host_boot_time"];
 
 const config = parse(vectorConfig("/data", secretPatterns())) as VectorConfigFile;
 const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes.some((pattern) => matchesGlob(device, pattern));
@@ -25,11 +26,12 @@ const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes
 function boardSends(): string[] {
   const host = { sample: hostSample(), state: null, ledger: [lease({})], peaks: {}, runs: 1 };
   const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
-  return boardFigures("h", reads).map((sample) => sample.labels.__name__!);
+  const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });
+  return [...boardFigures("h", reads), ...flow].map((sample) => sample.labels.__name__!);
 }
 
-/** The metrics the panels of the dashboard query. */
-const queried = (): string[] => dashboard.panels.flatMap((panel) => panel.targets ?? []).flatMap(({ expr }) => expr.match(/\b(?:host|atomaut)_[a-z0-9_]+/g) ?? []);
+/** The metrics the dashboard queries. */
+const queried = (): string[] => queriedBy(dashboard);
 
 const panelTitled = (title: string) => dashboard.panels.find((panel) => panel.title === title);
 
@@ -58,7 +60,7 @@ test("HEY-338: every metric the dashboard queries is one that Vector or the boar
 });
 
 test("HEY-338: Vector collects what those metrics come from, and ships the pressure counter", () => {
-  assert.deepEqual(config.sources.host.collectors, ["cpu", "disk", "load", "memory", "filesystem", "temperature"]);
+  assert.deepEqual(config.sources.host.collectors, ["cpu", "disk", "load", "memory", "filesystem", "temperature", "host"]);
   assert.deepEqual(config.transforms.pressure_metrics!.metrics!.map(({ namespace, name }) => `${namespace}_${name}`), ["host_pressure_seconds_total"]);
   assert.deepEqual(config.sinks.metrics.inputs, ["processor_sensor", "root_drive", "pressure_metrics", "name_dropped_secrets"]);
 });

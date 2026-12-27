@@ -32,3 +32,6 @@ export type Source<T> = () => T | Promise<T>;
 
 /** What a merge group failed on: the test's name, or null when it failed on no test. */
 export type FoundTest = Readonly<{ name: string | null }>;
+
+/** What the board's own sources are read by: its state directory and the repositories it names. */
+export type OwnAsk = Pick<HostAsk, "stateDir" | "repositories">;

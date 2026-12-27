@@ -3,11 +3,8 @@
  */
 import { agoWords } from "../../lib/text/ago-words.ts";
 import type { LimitReading } from "./codex-limits.types.ts";
-import { spentWindows, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
+import { isOldReading, spentWindows, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
 import type { Following, LimitsSaid, ReviewLimits } from "./limit-words.types.ts";
-
-/** A reading older than this is called old: reviews write one far more often, and another host may have spent the plan since. */
-const OLD_AFTER_MS = 3 * 60 * 60_000;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -23,7 +20,7 @@ export function limitsSaid(report: ReviewLimits, now: number): LimitsSaid {
   const spent = spentLine(limits, report, now);
   if (spent !== null) return { line: spent, state: "short" };
   const figures = figureWords(limits, now);
-  if (now - limits.at > OLD_AFTER_MS) return { line: `Codex limits: not known now. Last read ${agoWords(limits.at, now)} ago: ${figures}`, state: "unknown" };
+  if (isOldReading(limits.at, now)) return { line: `Codex limits: not known now. Last read ${agoWords(limits.at, now)} ago: ${figures}`, state: "unknown" };
   const runsShort = WINDOW_KEYS.some((key) => typeof report.pace[key] === "number");
   return { line: `Codex: ${figures}, read ${agoWords(limits.at, now)} ago${paceWords(report, now)}`, state: runsShort ? "short" : "read" };
 }
