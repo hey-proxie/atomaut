@@ -57,7 +57,7 @@ export type Effects = {
 export type Attempted = { key: string; extra: Record<string, unknown> };
 
 /** One entry waiting for a digest, with the audience whose digest it goes in. */
-export type HeldEntry = DigestEntry & { audience: string };
+export type HeldEntry = DigestEntry & { audience?: string };
 
 /** One digest to send: its ledger key, its audience, its text and the entries the text holds. */
 export type DigestSend = { key: string; audience: string; text: string; covered: HeldEntry[]; parts?: DigestPart[] };

@@ -128,7 +128,7 @@ async function nextHour(run: ReturnType<typeof harness>, events: unknown[] = [])
   return run.tick(events);
 }
 
-const heldLine = (key: string) => JSON.stringify({ key, status: "digested", kind: "first", text: `${key} text`, ts: new Date(START).toISOString() });
+const heldLine = (key: string, audience?: string) => JSON.stringify({ key, status: "digested", kind: "first", text: `${key} text`, audience, ts: new Date(START).toISOString() });
 
 const coversOfSentDigests = (run: ReturnType<typeof harness>) => run.lines().filter((line) => line.kind === "digest" && line.status === "sent").map((line) => [line.audience, line.covers]);
 
@@ -228,8 +228,24 @@ describe("what the cap held back goes in one digest for each audience (HEY-463)"
     const release = { key: "release:x", kind: "release", severity: "info", firstSeenAt: START, text: "notes: please reply?", links: [] };
     await run.tick([{ ...announcement("one"), text: "please reply" }, announcement("two"), release]);
     await nextHour(run);
-    const digests = run.lines().filter((line) => line.kind === "digest");
-    assert.deepEqual(auditLines(digests).misuses.map(({ misuse }) => [misuse.half, misuse.excerpt]), [["announcement-question", "please reply"]]);
+    const digest = run.lines().find((line) => line.kind === "digest")!;
+    assert.deepEqual(auditLines([digest]).misuses.map(({ misuse }) => [misuse.half, misuse.excerpt, misuse.messageRef]), [["announcement-question", "please reply", digest.providerMessageId]]);
+    assert.deepEqual(auditLines([{ ...digest, status: "failed" }]).misuses, [], "a digest that did not go out told nobody anything");
+  });
+
+  test("a held line's own audience outranks the one its key's kind declares", async () => {
+    const run = harness({ capabilities: { destinations: 2 } });
+    appendFileSync(run.path, `${heldLine("mystery:old", "announcement")}\n`);
+    run.restart();
+    await run.tick([]);
+    assert.deepEqual(coversOfSentDigests(run), [["announcement", ["mystery:old"]]]);
+  });
+
+  test("a malformed event is still recorded while an announcement waits", async () => {
+    const run = await fullHour();
+    await run.tick([announcement("one")]);
+    const [decision] = await run.tick([{ key: "broken" }]);
+    assert.deepEqual([decision.key, decision.action], ["broken", "invalid"]);
   });
 
   test("a digested line that names no audience takes its kind's, and ask when the kind is unknown", async () => {

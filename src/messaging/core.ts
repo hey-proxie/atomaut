@@ -173,9 +173,9 @@ async function flushAnnouncements(context: Effects): Promise<Decision[]> {
   return [await sendDigest(context, { key, audience: AUDIENCE.announcement, text, covered, parts })];
 }
 
-/** What waits for a digest, in the order of the `state` fold. A line that names no audience takes the one its key's kind declares in `config`, and `ask` when that is unknown. */
+/** What waits for a digest, in the order of the `state` fold. A line that names no audience takes the one its key's kind declares in `config`; one with neither goes with the asks. */
 function heldEntries({ state, config }: Effects): HeldEntry[] {
-  return state.entries().flatMap(([key, { pending }]) => (pending === null ? [] : [{ ...pending, key, audience: pending.audience ?? config.kinds[kindOf(key)]?.audience ?? AUDIENCE.ask }])).toArray();
+  return state.entries().flatMap(([key, { pending }]) => (pending === null ? [] : [{ ...pending, key, audience: pending.audience ?? config.kinds[kindOf(key)]?.audience }])).toArray();
 }
 
 const kindOf = (key: string): string => key.split(":", 1)[0];
