@@ -30,7 +30,7 @@ async function runWatched(run: LimitedRun): Promise<LimitedEnd> {
   const output = keptOutput(child);
   const [ended, stopped] = await Promise.all([exitOf(child), watched(run, child, Date.now())]);
   killIfRunning(-child.pid!);
-  return { stopped: run.signal.aborted ? "deadline" : stopped, code: ended.code, output: await output() };
+  return { stopped, code: ended.code, output: await output() };
 }
 
 /** Look at `child`, started `since`, until it ends or passes a limit of `run`, and then kill it. */

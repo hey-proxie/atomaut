@@ -20,7 +20,8 @@ const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bin
 const SANDBOX_HOME = "/tmp/home";
 /** The changed files whose tests are not to be run with a fault where there is no sandbox: they install, update and manage this host, or start programs. */
 const ACTS_ON_HOST = /^src\/(install\/|update|host-units)/;
-const STARTS_PROGRAMS = /\bchild_process\b|\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*)\b|\bmultiprocessing\b|\bpty\b/;
+const STARTS_PROGRAMS = /\bchild_process\b/;
+const PYTHON_STARTS_PROGRAMS = /\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*)\b|\bmultiprocessing\b|\bpty\b/;
 
 /** Whether bubblewrap can make the sandbox here. */
 export async function canSandbox(): Promise<boolean> {
@@ -65,9 +66,12 @@ function sandboxOf({ directory, root, job, folder, linked }: Readonly<Omit<Isola
   return ["bwrap", ...CLOSED, "--dir", SANDBOX_HOME, ...readable, ...writable, "--chdir", join(copy, folder), "--"];
 }
 
+/** Whether the `source` of `file` starts programs, in the words of its language. */
+const isStartingPrograms = (file: string, source: string): boolean => (/\.pyw?$/.test(file) ? PYTHON_STARTS_PROGRAMS : STARTS_PROGRAMS).test(source);
+
 /** The files of `faults` in the checkout at `root` that are left out where there is no sandbox. */
 export async function unsafeWithoutSandbox(root: string, faults: readonly Fault[]): Promise<string[]> {
   const files = [...new Set(faults.map((fault) => fault.file))];
-  const isUnsafe = await Promise.all(files.map(async (file) => ACTS_ON_HOST.test(file) || STARTS_PROGRAMS.test(await readFile(join(root, file), "utf8"))));
+  const isUnsafe = await Promise.all(files.map(async (file) => ACTS_ON_HOST.test(file) || isStartingPrograms(file, await readFile(join(root, file), "utf8"))));
   return files.filter((_, at) => isUnsafe[at]);
 }

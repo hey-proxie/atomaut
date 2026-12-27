@@ -21,6 +21,9 @@ test("HEY-489: a module that does not load, no tests, only skipped tests and a k
   assert.deepEqual(unittest(5, "Ran 0 tests in 0.000s\n\nNO TESTS RAN\n"), []);
   assert.deepEqual(unittest(0, "Ran 2 tests in 0.000s\n\nOK (skipped=2)\n"), []);
   assert.deepEqual(unittest(1, "Traceback: NameError"), []);
+  assert.deepEqual(statuses(2, "____ ERROR collecting test_a.py ____"), []);
+  assert.deepEqual(statuses(2, "!!! Interrupted: 1 error during collection !!!"), []);
+  assert.deepEqual(statuses(5, "==== no tests ran in 0.01s ===="), []);
   assert.deepEqual(statuses(137, ""), []);
   assert.deepEqual(statuses(null, ""), []);
 });

@@ -9,7 +9,7 @@ export const WHOLE_COMMAND = "the test command";
 /** The `Ran N tests` line of Python's unittest. */
 const RAN = /^Ran (\d+) tests? in /gm;
 const SKIPPED = /^(?:OK|FAILED) \((?:[^)\n]*, )?skipped=(\d+)/gm;
-const LOAD_FAILURE = /Failed to import test module|unittest\.loader\._FailedTest/;
+const LOAD_FAILURE = /Failed to import test module|unittest\.loader\._FailedTest|_ ERROR collecting |\d+ errors? during collection|=+ no tests ran/;
 /** How a command ends that was killed, which a sandbox says as an exit code. */
 const KILLED_EXIT = 137;
 

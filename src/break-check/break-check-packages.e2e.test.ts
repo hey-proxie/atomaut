@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { written } from "./break-check.e2e.test.support.ts";
 import { canSandbox } from "./isolation.ts";
+import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { assertLines, bareRepository, checked, faultsFile } from "./own-forms.e2e.test.support.ts";
 
 const CHECK = `import assert from "node:assert/strict";
@@ -36,6 +37,10 @@ test("HEY-489: a fault in a workspace package is seen through the link to it, pa
 
 test("HEY-489: `--link` is refused for a path git does not ignore, and where there is no sandbox", async () => {
   const root = bareRepository({ ".gitignore": "venv\n", "value.mjs": "export const value = 1;\n" }, { "faults.json": faultsFile([["two", "value.mjs", "1", "2"]]) });
+  written(root, { "venv/tracked": "x" });
+  fixtureGit(root, "add", "--force", "venv/tracked");
+  const held = await checked(root, linking("venv"), { canSandbox: async () => true });
+  assertLines(held.report, "--link venv is not a path git ignores");
   const tracked = await checked(root, linking("value.mjs"), { canSandbox: async () => true });
   assert.equal(tracked.code, 2);
   assertLines(tracked.report, "--link value.mjs is not a path git ignores");

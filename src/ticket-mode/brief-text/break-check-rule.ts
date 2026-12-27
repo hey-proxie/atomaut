@@ -9,7 +9,7 @@ export const BREAK_CHECK_RULE = [
   "Before you open the pull request, run `atomaut break-check` in every worktree, with `--base origin/<the branch the pull request merges into>` when that is not `main`: alone where the repository has `scripts/tests-reaching.ts`, else as `atomaut break-check -- <the test command for what you changed>`.",
   "For Python, for a kind of fault it does not make, and for one it reports `NOT RUN`, write your own faults to a JSON file in the ticket's folder and pass `--faults <file>` (with `-- <test command>` where needed): an array of `{ \"name\": \"<what it breaks>\", \"path\": \"<the file, from the checkout's root>\", \"old\": \"<text found exactly once in it>\", \"new\": \"<the faulty text>\" }`.",
   "Name the smallest command that holds the change, such as one test file: it runs once for each fault, and once without one.",
-  "With a command it can take 25 minutes: start it as background work, or run the same command again after a stop, and it goes on where it was.",
+  "With a command or `--faults` it can take 25 minutes: start it as background work, or run the same command again after a stop, and it goes on where it was.",
   "With `scripts/tests-reaching.ts` alone it can take 10 minutes (the wait for the host, then 5 minutes of test runs), so give the command that long.",
   "Put the table it prints in that pull request's body under `## Break check`. Each fault in it that is not caught gets a test, or one line saying why it cannot matter; to see that a test you added catches its fault, run the command again.",
   "A run with nothing to report puts its last line there. When the rows would not fit in the body, leave the `NOT RUN` rows out: the last line counts them.",

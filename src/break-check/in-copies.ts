@@ -1,6 +1,6 @@
 /** The faults tried in copies of the checkout, which are gone when the trying ends, however it ends. */
 import { execFile } from "node:child_process";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { JOBS_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
@@ -65,9 +65,12 @@ const keptOf = (journal: Journal, faults: readonly Fault[]): Tried[] => faults.f
 async function journalOf({ environment }: BreakCheckDependencies, found: Found, copy: string): Promise<Journal> {
   const { root, folder, selector, options } = found;
   const { command, reportName, memoryBytes, isFresh } = options;
-  const parts = { root, tree: await treeOfCopy(copy), folder, command, selector, reportName, links: found.linked.paths, memoryBytes };
+  const parts = { root, tree: await treeOfCopy(copy), folder, command, selector: await selectorText(selector), reportName, links: found.linked.paths, memoryBytes };
   return openJournal(join(ticketStateDirectoryOf(environment), JOURNALS), parts, { isFresh });
 }
+
+/** The path `selector` and what it says, so that an edit to one outside the checkout starts afresh too. */
+const selectorText = async (selector: string | null): Promise<string | null> => (selector === null ? null : `${selector}\n${await readFile(selector, "utf8")}`);
 
 async function tryInCopies(dependencies: BreakCheckDependencies, plan: Plan, stop: AbortSignal): Promise<string> {
   const isSandboxed = await dependencies.canSandbox();

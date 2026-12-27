@@ -16,6 +16,7 @@ const NONE_PASSES = "no test that reaches it passes without the fault";
 const STOPPED: Readonly<Record<string, string>> = {
   host: "the host stopped the run",
   deadline: TIME_ENDED,
+  changed: "its file changed while break-check ran: run the command again",
   paused: "the host paused break-check during the run",
 };
 

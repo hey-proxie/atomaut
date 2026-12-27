@@ -1,13 +1,14 @@
 /** What there is to try in a checkout, and what each copy of it needs, read before any copy, share or test is asked for. A string is why it cannot be done. */
 import { access, readFile } from "node:fs/promises";
-import { relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { attemptAsync } from "../lib/attempt.ts";
 import { packageDirectoriesOf } from "./copies.ts";
 import { gitIn } from "./git.ts";
-import type { BreakCheckDependencies, Changed, Found, Listed, Refused } from "./index.types.ts";
+import type { BreakCheckDependencies, Changed, Fault, Found, Listed, Refused } from "./index.types.ts";
 import { listFaults, otherSourcesOf } from "./listing.ts";
 import { isOwnForm } from "./options.ts";
 import { checkoutFacts, ownFaultsOf } from "./own-faults.ts";
+import { sourceHashOf } from "./source-hash.ts";
 
 const SELECTOR = "scripts/tests-reaching.ts";
 const ROOT_PACKAGES = "node_modules";
@@ -19,7 +20,7 @@ export async function foundOf(dependencies: BreakCheckDependencies, checkout: Ch
   if (typeof faults === "string") return faults;
   const links = await linkedPaths(dependencies, root, options.links);
   if (typeof links === "string") return links;
-  const found = await unselected(dependencies.cwd, checkout, { faults, links });
+  const found = await unselected(dependencies.cwd, checkout, { faults: await stamped(root, faults), links });
   return faults.length === 0 || options.command !== null ? { ...found, selector: null } : withSelector(dependencies.cwd, found);
 }
 
@@ -33,6 +34,13 @@ async function unselected(cwd: string, checkout: Changed, { faults, links }: Lis
     leftOut: options.faultsFile === null ? null : insideOf(root, resolve(cwd, options.faultsFile)),
     notes: await otherSourceNotes(checkout),
   };
+}
+
+/** `faults` of the checkout at `root`, each with the hash of the text it was placed in. */
+async function stamped(root: string, faults: readonly Fault[]): Promise<Fault[]> {
+  const files = [...new Set(faults.map(({ file }) => file))];
+  const hashes = new Map(await Promise.all(files.map(async (file) => [file, sourceHashOf(await readFile(join(root, file), "utf8"))] as const)));
+  return faults.map((fault) => ({ ...fault, sourceHash: hashes.get(fault.file) }));
 }
 
 async function ownFaults(cwd: string, root: string, file: string): ReturnType<typeof ownFaultsOf> {

@@ -16,6 +16,8 @@ export type Fault = Readonly<{
   end: number;
   text: string;
   isData?: boolean;
+  /** A hash of the file's text as the fault was placed in it: a file that has changed since is not broken at this place. */
+  sourceHash?: string;
   /** Why this fault is `not-run` without any run of the tests. */
   unrunnable?: string;
 }>;
@@ -57,7 +59,7 @@ export type Verdict =
   | Readonly<{ kind: "not-run"; why: string }>;
 
 /** Why a run ended before its command did: one of its own two limits, or something else. */
-export type Stop = "memory" | "time" | "host" | "deadline" | "paused";
+export type Stop = "memory" | "time" | "host" | "deadline" | "paused" | "changed";
 
 /** How one run of the tests ended: null `stopped` when the command ended by itself, null `report` when it wrote none. */
 export type RunEnd = Readonly<{

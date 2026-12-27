@@ -9,6 +9,7 @@ import type { LimitedEnd, LimitedRun, Ran, Made, Rewritten, RunInCopy, Run, RunE
 import { limitedRun } from "./limited-run.ts";
 import { hasRanLine, reportOfExit } from "./output-verdict.ts";
 import { PauseWatch, unfrozen } from "./pause.ts";
+import { sourceHashOf } from "./source-hash.ts";
 
 /** What a run is not given of this process's environment: a test runner inside a test runner would take itself for a worker. */
 const NOT_PASSED = new Set(["RSTEST_WORKER_ID"]);
@@ -34,11 +35,12 @@ async function runIn(setup: Seeing, request: RunRequest, scope: string | null): 
   return withFaultIn(setup.copies[request.job]!, request.fault, () => timedRun(setup, request, { scope, report }));
 }
 
-/** What `run` answers while `fault` is written into the copy at `copy`, which is as it was afterwards. */
+/** What `run` answers while `fault` is written into the copy at `copy`, which is as it was afterwards. A file that is not the one the fault was placed in is not broken. */
 async function withFaultIn(copy: string, fault: RunRequest["fault"], run: RunInCopy): Promise<RunEnd> {
   if (fault === null) return run();
   const path = join(copy, fault.file);
   const original = await readFile(path, "utf8");
+  if (fault.sourceHash !== undefined && fault.sourceHash !== sourceHashOf(original)) return { stopped: "changed", report: null, wallMs: 0 };
   return whileRewritten({ path, original, text: withFault(original, fault) }, run);
 }
 
@@ -95,7 +97,9 @@ function environmentOf({ selection, extra }: RunnerSetup, report: string): NodeJ
 
 /** The report at `path`, or null when the run wrote none that can be read. A test's path loses the `copy` it ran in, so that the runs of two copies name it alike. */
 async function reportAt(path: string, copy: string): Promise<TestReport | null> {
-  const read = await attemptAsync(async () => JSON.parse(await readFile(path, "utf8")) as TestReport);
-  if (!read.ok) return null;
-  return { tests: read.value.tests?.map((test) => ({ ...test, testPath: test.testPath.replace(`${copy}/`, "") })) };
+  const read = await attemptAsync(async () => namedWithin(JSON.parse(await readFile(path, "utf8")) as TestReport, copy));
+  return read.ok ? read.value : null;
 }
+
+/** A report of these `tests`, with each path named from `copy`. It throws for a report of another shape, which counts as none. */
+const namedWithin = ({ tests }: TestReport, copy: string): TestReport => ({ tests: tests?.map((test) => ({ ...test, testPath: test.testPath.replace(`${copy}/`, "") })) });
