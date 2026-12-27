@@ -30,7 +30,7 @@ function session() {
     writeFileSync(file, script);
     return spawnSync(process.execPath, [file], { cwd: ROOT, env: environment, encoding: "utf8", timeout: 60_000 });
   };
-  return { temporary, folder, run };
+  return { temporary, folder, environment, run };
 }
 
 test("HEY-487: require and import both see the moved mkdtemp, in its three forms", { skip }, () => {
@@ -74,4 +74,17 @@ test("HEY-487: a Chromium opened through playwright-core keeps its profile in th
   assert.equal(ran.status, 0, ran.stderr);
   assert.ok(ran.stdout.startsWith(`${folder}/playwright_chromiumdev_profile-`), `${ran.stdout}${ran.stderr}`);
   assert.deepEqual(readdirSync(folder), []);
+});
+
+test("HEY-487: the live reads find the memory available, and a process without both variables is left alone", { skip }, () => {
+  const { environment, temporary, run } = session();
+  const made = run(`
+    import { mkdtempSync } from "node:fs";
+    console.log(mkdtempSync(${JSON.stringify(join(temporary, "playwright_chromiumdev_profile-"))}));
+  `);
+  assert.equal(made.stderr, "", "a fall back would say why");
+  for (const name of ["ATOMAUT_MEMORY_FOLDER", "ATOMAUT_SESSION_TMPDIR"]) {
+    const without = spawnSync(process.execPath, ["-e", "console.log(require('node:fs').mkdtempSync.name)"], { env: { ...environment, [name]: "" }, encoding: "utf8" });
+    assert.deepEqual([without.stdout.trim(), without.stderr], ["mkdtempSync", ""], name);
+  }
 });

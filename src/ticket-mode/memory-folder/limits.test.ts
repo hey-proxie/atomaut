@@ -1,11 +1,11 @@
 /** HEY-487: a run's share of memory and its ceiling, with the sizes injected. */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { bytesUnder, FULL_MARKER, MemoryLimits, RUN_CEILING_BYTES, RUN_SHARE_BYTES } from "./limits.ts";
+import { bytesUnder, FULL_MARKER, liveLimitSeams, MemoryLimits, RUN_CEILING_BYTES, RUN_SHARE_BYTES } from "./limits.ts";
 
 const GIB = 1024 ** 3;
 
@@ -60,4 +60,51 @@ test("HEY-487: a symlink is measured as itself and never followed", async () => 
   assert.ok((await bytesUnder(folder)) < 100_000);
   assert.ok((await bytesUnder(outside)) >= 1_000_000);
   assert.equal(await bytesUnder(join(folder, "gone")), 0);
+});
+
+test("HEY-487: removal stops as soon as the run is within 1 GB", async () => {
+  const run = held({ largest: 1.5 * GIB, rest: GIB });
+  await run.limits.onSample();
+  assert.deepEqual([readdirSync(run.folder), run.isFull()], [["rest"], false]);
+});
+
+test("HEY-487: a file over the ceiling is removed as a folder is", async () => {
+  const run = held({});
+  writeFileSync(join(run.folder, "file"), "");
+  const sizes = new MemoryLimits(run.base, { bytesUnder: async () => 3 * GIB, say: () => {} });
+  await sizes.onSample();
+  assert.deepEqual(readdirSync(run.folder), []);
+});
+
+test("HEY-487: only the run folders under the base are looked at, and a look that comes while one runs is skipped", async () => {
+  const run = held({ a: 1 });
+  mkdirSync(join(run.base, "someone-else", "b"), { recursive: true });
+  const measured: string[] = [];
+  const limits = new MemoryLimits(run.base, { bytesUnder: async (path) => { measured.push(basename(path)); return 0; }, say: () => {} });
+  await Promise.all([limits.onSample(), limits.onSample()]);
+  await limits.onSample();
+  assert.deepEqual(measured, ["a", "a"]);
+});
+
+test("HEY-487: what cannot be removed or unmarked is said in one line, and frees nothing", { skip: process.getuid?.() === 0 }, async () => {
+  const run = held({ stuck: 3 * GIB });
+  chmodSync(run.folder, 0o500);
+  await run.limits.onSample();
+  chmodSync(run.folder, 0o700);
+  assert.match(run.said[1]!, /stuck could not be removed: [^\n]*(EACCES|EPERM)/);
+  assert.match(run.said[2]!, /could not be held to its limits: [^\n]*EACCES[^\n]*$/);
+  const marked = held({ a: 1 });
+  mkdirSync(join(marked.folder, FULL_MARKER));
+  await marked.limits.onSample();
+  assert.match(marked.said[0]!, /could not be held to its limits/);
+});
+
+test("HEY-487: the live sizes are the blocks a file takes, and its lines go where they are sent", async () => {
+  const said: string[] = [];
+  const seams = liveLimitSeams((line) => { said.push(line); });
+  const file = join(temporaryDirectory("memory-size-"), "file");
+  writeFileSync(file, "x".repeat(10_000));
+  assert.equal(await seams.bytesUnder(file), statSync(file).blocks * 512);
+  seams.say("a line");
+  assert.deepEqual(said, ["a line"]);
 });

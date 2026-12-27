@@ -15,6 +15,7 @@ const ENVIRONMENT = { ATOMAUT_MEMORY_FOLDER: "/shm/run-t-HEY-1", ATOMAUT_SESSION
 const PROFILE = "/tmp/run-t-HEY-1/playwright_chromiumdev_profile-";
 const MOVED = "/shm/run-t-HEY-1/playwright_chromiumdev_profile-";
 const GIB = 1024 ** 3;
+const OPTIONS = { encoding: "utf8" };
 const ROOMY: RoomReads = { isFolder: () => true, freeShare: () => 0.9, availableBytes: () => 8 * GIB, isFull: () => false };
 
 test("HEY-487: each browser's profile made in the session's TMPDIR is moved", () => {
@@ -103,4 +104,36 @@ test("HEY-487: an old Node with no fs.promises still has its other forms moved",
   const target = { mkdtempSync: (prefix: string) => `${prefix}x` };
   install(target, { environment: ENVIRONMENT, reads: ROOMY, say: () => {} });
   assert.equal(target.mkdtempSync(PROFILE), `${MOVED}x`);
+});
+
+/** A callback form of mkdtemp that fails under `failing`, asked once with options: what reached it, and what was said. */
+function askedWithOptions(failing: string) {
+  const asked: unknown[][] = [];
+  const target = {
+    mkdtemp: (...given: unknown[]) => {
+      asked.push(given.slice(0, -1));
+      (given.at(-1) as MadeCallback)(failing !== "" && String(given[0]).startsWith(failing) ? new Error("ENOSPC") : null, "made");
+    },
+  };
+  const said: string[] = [];
+  install(target, { environment: ENVIRONMENT, reads: ROOMY, say: (line) => { said.push(line); } });
+  target.mkdtemp(PROFILE, OPTIONS, () => {});
+  return { asked, said };
+}
+
+test("HEY-487: the callback form hands the caller's options on, to memory and to the drive", () => {
+  assert.deepEqual(askedWithOptions(""), { asked: [[MOVED, OPTIONS]], said: [] });
+  const fallen = askedWithOptions("/shm");
+  assert.deepEqual(fallen.asked, [[MOVED, OPTIONS], [PROFILE, OPTIONS]]);
+  assert.match(fallen.said[0]!, /ENOSPC$/);
+});
+
+test("HEY-487: the sentence of a fall back ends with the error's message, in every form", async () => {
+  const error = /: ENOSPC: no space left$/;
+  const promised = installed({ failing: "/shm" });
+  await promised.target.promises.mkdtemp(PROFILE);
+  assert.match(promised.said[0]!, error);
+  const now = installed({ failing: "/shm" });
+  now.target.mkdtempSync(PROFILE);
+  assert.match(now.said[0]!, error);
 });

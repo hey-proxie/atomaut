@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryEnvironment } from "./environment.ts";
-import { installPreload, memoryPlaceOf } from "./place.ts";
+import { installPreload, liveMemoryPlaceSeams, memoryPlaceOf } from "./place.ts";
 import type { MemoryPlaceSeams } from "./place.types.ts";
 
 const TMPFS = 0x01_02_19_94;
@@ -77,4 +77,24 @@ test("HEY-487: a board with temporary folders of its own has a base of its own, 
   const other = placeOn({ root, temporaryBase: "/elsewhere/tmp" }).place!.base;
   assert.equal(own, join(root, `atomaut-${process.getuid!()}`));
   assert.ok(other.startsWith(`${own}-`), other);
+});
+
+test("HEY-487: this machine's reads are /dev/shm, this user and the two temporary bases", () => {
+  const seams = liveMemoryPlaceSeams();
+  assert.deepEqual([seams.root, seams.uid], ["/dev/shm", process.getuid!()]);
+  assert.ok(seams.temporaryBase.length > 0 && seams.accountTemporaryBase.length > 0);
+  assert.equal(seams.filesystemType("/proc"), 0x9F_A0);
+  seams.access(temporaryDirectory("memory-access-"));
+  assert.throws(() => seams.access("/nonexistent-folder"), /ENOENT/);
+});
+
+test("HEY-487: a refusal is one line, another board's base carries 8 hex digits, and an installed preload is not written again", () => {
+  const closed = placeOn({ access: () => { throw new Error("EACCES: first\nsecond"); } });
+  assert.match(closed.said[0]!, /EACCES: first$/);
+  const other = placeOn({ temporaryBase: "/elsewhere/tmp" });
+  assert.match(other.place!.base, /\/atomaut-\d+-[0-9a-f]{8}$/);
+  assert.match(other.place!.preload, /\/memory-folder-[0-9a-f]{16}\.cjs$/);
+  writeFileSync(other.place!.preload, "kept");
+  assert.equal(installPreload(other.stateDirectory), other.place!.preload);
+  assert.equal(readFileSync(other.place!.preload, "utf8"), "kept");
 });

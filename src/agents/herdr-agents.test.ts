@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { recordingHerdr } from "../packaging/wake/stand-ins-fixture.ts";
 import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
 import type { Call, HerdrRun, ListingWorkspace, OnTick, PaneReadFaults, StringAnswer, StubHerdr, Undo } from "./herdr-agents.types.ts";
 
@@ -222,3 +223,12 @@ for (const [name, answer] of [["a workspace that closes", () => "{}"], ["a works
     assert.deepEqual(later.calls, sync.calls);
   });
 }
+
+test("HEY-487: openPaneAsync gives the pane its memory folder, as openPane does", async () => {
+  const base = temporaryDirectory("async-pane-tmp-");
+  const memory = { base: temporaryDirectory("async-pane-memory-"), preload: "/state/preload.cjs" };
+  const herdr = recordingHerdr();
+  await openPaneAsync(async (commandArguments) => herdr.run(commandArguments), "reviewer-1", { env: {}, tmpBase: base, memory });
+  const create = herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
+  assert.ok(create.includes(`ATOMAUT_MEMORY_FOLDER=${join(memory.base, "run-t-reviewer-1")}`), create.join(" "));
+});

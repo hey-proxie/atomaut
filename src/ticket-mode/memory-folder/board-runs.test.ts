@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
@@ -16,4 +17,15 @@ test("HEY-487: the pane of a run of the board's own names its memory folder", as
   const create = made.herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
   assert.ok(create.includes(`ATOMAUT_MEMORY_FOLDER=${join(memory.base, "run-t-writer-1")}`), create.join(" "));
   assert.ok(existsSync(join(memory.base, "run-t-writer-1")));
+});
+
+test("HEY-487: the board's instance makes the memory folders' place, gives it to its pool and holds its folders to their limits", () => {
+  const instance = moduleSource("ticket-mode/server/instance.ts");
+  assert.match(instance, /memoryPlaceOf\(\{ stateDir: settings\.stateDir, say: log \}\)/);
+  assert.match(instance, /guardedBy\(settings, around, memory\?\.base\)/);
+  assert.match(instance, /fleetCommand: settings\.fleetCommand, memory \}/);
+  assert.match(instance, /load, memoryBase,/);
+  assert.match(instance, /\{ memory: inputs\.memory \}/);
+  assert.match(moduleSource("ticket-mode/server/pressure-guard.ts"), /memoryLimitsOf\(named\.memoryBase\)/);
+  assert.match(moduleSource("ticket-mode/server/pressure-guard.ts"), /new MemoryLimits\(base, liveLimitSeams\(log\)\)/);
 });

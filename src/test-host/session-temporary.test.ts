@@ -182,10 +182,16 @@ test("HEY-487: a pane is given its memory folder beside its TMPDIR, keeps the NO
   assert.equal(environment.ATOMAUT_SESSION_TMPDIR, join(base, "run-t-reviewer-7"));
   assert.equal(environment.NODE_OPTIONS, "--inspect --require=/state/preload.cjs");
   assert.ok(existsSync(environment.ATOMAUT_MEMORY_FOLDER!));
+  const boards = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = "--stack-trace-limit=20";
+  openPane(herdr.run, "reviewer-9", { env: {}, tmpBase: base, memory });
+  if (boards === undefined) delete process.env.NODE_OPTIONS;
+  else process.env.NODE_OPTIONS = boards;
+  assert.equal(createdWith(herdr.calls)[1]!.NODE_OPTIONS, "--stack-trace-limit=20 --require=/state/preload.cjs");
   const blocked = join(temporaryDirectory("session-memory-"), "a-file");
   writeFileSync(blocked, "");
   const without = privateTemporaryEnvironment(base, "reviewer-8", { place: { ...memory, base: blocked }, nodeOptions: undefined });
   assert.equal(without.env.TMPDIR, join(base, "run-t-reviewer-8"));
   assert.equal("ATOMAUT_MEMORY_FOLDER" in without.env, false);
-  assert.match(without.memoryRefusal ?? "", /EEXIST|ENOTDIR|not this user's/);
+  assert.match(without.memoryRefusal ?? "", /^[^\n]*(EEXIST|ENOTDIR|not this user's)[^\n]*$/);
 });
