@@ -3,7 +3,7 @@
 import type { Json } from "../board-routes/local-http.types.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts } from "./checks.ts";
-import type { CheckResult, Runner } from "./checks.ts";
+import type { CheckResult } from "./checks.ts";
 import type { AfterMergeQueueView, AfterMergeTicketView, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition, CloseRequest } from "./route.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
@@ -73,7 +73,7 @@ function closeOf(body: Json): CloseRequest {
   if (!RESULTS.has(body.result)) throw new Error("result must be passed, failed or superseded");
   if (typeof body.evidence !== "string") throw new TypeError("evidence must be one line saying what was seen, or why the check is superseded");
   if (!ROUTE_CLOSERS.has(body.by)) throw new Error("by must be agent or person: the person's session runs no check, and the board closes its own");
-  return { result: body.result as CheckResult, evidence: body.evidence, by: body.by as Runner };
+  return { result: body.result as CheckResult, evidence: body.evidence, by: body.by as CloseRequest["by"] };
 }
 
 /**

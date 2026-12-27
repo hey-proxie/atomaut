@@ -8,11 +8,11 @@ export type ListedRun = Readonly<{ ticket: Readonly<{ key: string; url?: string 
 
 /** One After-merge line as a plan's `## After-merge checks` section names it (`plan-section.ts`): the line quoted, who runs it, the escalation item of a person's, what the board watches for, and what would close it. */
 /** One After-merge line as a plan's `## After-merge checks` section names it (`plan-section.ts`): the line quoted, who runs it, the escalation item of a person's, what the board watches for, and what would close it. */
-export type PlannedCheck = Readonly<{ line: string; runner: Runner; escalation?: string; observe?: ObserveSpec; evidence: string; window?: number }>;
+export type PlannedCheck = Readonly<{ line: string; runner: Runner; escalation?: string; observe?: ObserveSpec; evidence: string; window?: number; ticket?: string; reads?: string }>;
 
 /** A close a runner asks for: the result, its one line of evidence (or the reason, when superseded), and who closes it. */
 /** A close a runner asks for: the result, its one line of evidence (or the reason, when superseded), and who closes it. */
-export type CloseRequest = Readonly<{ result: CheckResult; evidence: string; by: Runner }>;
+export type CloseRequest = Readonly<{ result: CheckResult; evidence: string; by: Exclude<Runner, "ticket"> }>;
 
 /** What a close or a follow-up comes to: the file with the check changed, or a refusal with the HTTP status it is answered with. */
 /** What a close or a follow-up comes to: the file with the check changed, or a refusal with the HTTP status it is answered with. */

@@ -8,8 +8,8 @@ import type { createLedger } from "./ledger/ledger.ts";
 import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { inFormFor, spokenForm } from "./answers/spoken.ts";
-import { composeDigest, fit } from "./answers/digest-text.ts";
-import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, Effects, EventRead, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, OpenState, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
+import { composeAnnouncementDigest, composeDigest, fit } from "./answers/digest-text.ts";
+import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, DigestSend, Effects, HeldEntry, Observation, ObservationTest, EventRead, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, OpenState, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
 import type { KeyRecord } from "./ledger/ledger.types.ts";
 export { composeDigest } from "./answers/digest-text.ts";
@@ -59,7 +59,7 @@ export function createMessenger({ provider, ledger, now, config: overrides, refu
   const { history, state, refusedBefore } = readLedger(ledger);
   const asks = createAsks({
     provider, history, now, noteDelivered: () => limiter.noteDelivered(), append: (fields) => record(fields),
-    audienceOf: (key) => resolved.kinds[key.split(":", 1)[0]]?.audience,
+    audienceOf: (key) => resolved.kinds[kindOf(key)]?.audience,
   });
   const limiter = limiterFor({ provider, config: resolved, now, history });
   const record = ledgerWriter({ ledger, provider, state, asks });
@@ -92,13 +92,40 @@ function ledgerWriter({ ledger, provider, state, asks }: LedgerWriterSite) {
   };
 }
 
+/**
+ * One tick: the asks' digest, the events, the announcements' digest, the open-asks list. While announcements wait for their digest, the announcements this tick observes are
+ * observed after it: so a free slot goes to a new ask before the backlog, and a held announcement's digest has gone before it is observed again.
+ * @param context the messenger's effects
+ * @param events the raw events the tick observes
+ */
 async function tickAll(context: Effects, events: unknown[]): Promise<Decision[]> {
-  const decisions = await flushDigest(context);
-  for (const raw of events) {
-    const read = readEvent(raw);
+  const asked = await flushAsks(context);
+  const observed = events.map((raw) => ({ raw, read: readEvent(raw) }));
+  const isAfterDigest = afterDigestOf(context);
+  return [
+    ...asked,
+    ...(await observeAll(context, observed.filter((each) => !isAfterDigest(each)))),
+    ...(await flushAnnouncements(context)),
+    ...(await observeAll(context, observed.filter(isAfterDigest))),
+    ...(await context.asks.syncList()),
+  ];
+}
+
+/** Whether an observation is made after the announcements' digest: an announcement's, while announcements wait. Read from `context` before the tick's events, which may add to them. */
+function afterDigestOf(context: Effects): ObservationTest {
+  const isBacklogged = heldAnnouncements(context).length > 0;
+  return ({ read }) => isBacklogged && isAnnouncement(context, read);
+}
+
+const isAnnouncement = ({ config }: Effects, read: EventRead): boolean => "event" in read && config.kinds[read.event.kind]?.audience === AUDIENCE.announcement;
+
+const heldAnnouncements = (context: Effects): HeldEntry[] => heldEntries(context).filter((entry) => entry.audience === AUDIENCE.announcement);
+
+async function observeAll(context: Effects, observed: Observation[]): Promise<Decision[]> {
+  const decisions: Decision[] = [];
+  for (const { raw, read } of observed) {
     decisions.push("event" in read ? await observeOne(context, read.event) : recordInvalid(context, raw, read.error));
   }
-  decisions.push(...(await context.asks.syncList()));
   return decisions;
 }
 
@@ -118,18 +145,56 @@ function recordInvalid({ record }: Effects, raw: unknown, error: unknown): Decis
   return { key: key ?? "", action: "invalid" };
 }
 
+/** Whether a digest of `held` goes now. Each asks the `limiter` for room itself, just before it is sent: without it the digest would be written `digested`, as an event is. */
+const hasRoomFor = ({ limiter }: Pick<Effects, "limiter">, held: HeldEntry[]): boolean => held.length > 0 && limiter.hasHourlyRoom();
+
 /**
- * Returns the ONE digest line, once the hour has room for it. The digest is one message over both audiences, so it goes to the chairman's chat, where every message could always go: splitting it by audience would change the ledger.
+ * Sends the digest of the asks the hourly cap held back, one line each, to the chairman's chat, once the hour has room for it.
  * @param context the messenger's effects
  */
-async function flushDigest(context: Effects): Promise<Decision[]> {
-  const { state, limiter, now, maxText } = context;
-  const held = state.entries().filter(([, entry]) => entry.pending).map(([key, entry]) => ({ key, ...entry.pending })).toArray();
-  if (held.length === 0 || !limiter.hasHourlyRoom()) return [];
-  const key = `${DIGEST_KEY_PREFIX}${new Date(now()).toISOString()}`;
-  const message = inFormFor(context.provider.capabilities, { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask });
-  const { status } = await attemptSend(context, message, { key, extra: { kind: "digest", covers: held.map((entry) => entry.key), audience: AUDIENCE.ask } });
-  return [{ key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` }];
+async function flushAsks(context: Effects): Promise<Decision[]> {
+  const held = heldEntries(context).filter((entry) => entry.audience !== AUDIENCE.announcement);
+  if (!hasRoomFor(context, held)) return [];
+  const key = `${DIGEST_KEY_PREFIX}${new Date(context.now()).toISOString()}`;
+  return [await sendDigest(context, { key, audience: AUDIENCE.ask, text: composeDigest(held, context.maxText), covered: held })];
+}
+
+/**
+ * Sends held announcements whole to their own destination, once the hour has room. Those that do not fit stay pending for the next digest. The line keeps what each entry
+ * said, for the audit to read: an announcement that asks is flagged however it went out.
+ * @param context the messenger's effects
+ */
+async function flushAnnouncements(context: Effects): Promise<Decision[]> {
+  const held = heldAnnouncements(context);
+  if (!hasRoomFor(context, held)) return [];
+  const key = `${DIGEST_KEY_PREFIX}${AUDIENCE.announcement}:${new Date(context.now()).toISOString()}`;
+  const { text, covered } = composeAnnouncementDigest(held, context.maxText);
+  const parts = covered.map((entry) => ({ key: entry.key, text: entry.text }));
+  return [await sendDigest(context, { key, audience: AUDIENCE.announcement, text, covered, parts })];
+}
+
+/** What waits for a digest, in the order of the `state` fold. A line that names no audience takes the one its key's kind declares in `config`; one with neither goes with the asks. */
+function heldEntries({ state, config }: Effects): HeldEntry[] {
+  return state.entries().flatMap(([key, { pending }]) => (pending === null ? [] : [{ ...pending, key, audience: pending.audience ?? config.kinds[kindOf(key)]?.audience }])).toArray();
+}
+
+const kindOf = (key: string): string => key.split(":", 1)[0];
+
+/**
+ * Sends one digest, silent only when the kind of every entry it holds is.
+ * @param context the messenger's effects
+ * @param digest the ledger key, the audience, the text and the entries the text holds
+ * @param digest.key the digest's ledger key
+ * @param digest.audience who it goes to
+ * @param digest.text the message
+ * @param digest.covered the entries the message holds
+ * @param digest.parts what each entry of an announcements' digest said
+ */
+async function sendDigest(context: Effects, { key, audience, text, covered, parts }: DigestSend): Promise<Decision> {
+  const silent = covered.every((entry) => context.config.kinds[kindOf(entry.key)]?.silent === true);
+  const message = inFormFor(context.provider.capabilities, { text, silent, audience });
+  const { status } = await attemptSend(context, message, { key, extra: { kind: "digest", covers: covered.map((entry) => entry.key), audience, ...(parts === undefined ? {} : { parts }) } });
+  return { key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` };
 }
 
 
@@ -239,7 +304,7 @@ function planResolution(record: KeyRecord | undefined, { open }: OpenState): Pla
 }
 
 /**
- * A kept ask is listed in the pinned message rather than reminded, since a second message a day would be the growth the list replaces. Otherwise reminders stop at the maximum and then silence lasts until the state changes, and a release, milestone or watch is a fact rather than a condition, so it is told once and never reminded.
+ * An event still waiting for its digest has told nobody anything yet, so it is `held-back` and not a duplicate. A kept ask is listed in the pinned message rather than reminded, since a second message a day would be the growth the list replaces. Otherwise reminders stop at the maximum and then silence lasts until the state changes, and a release, milestone or watch is a fact rather than a condition, so it is told once and never reminded.
  * @param options the key's record, the kind's policy, the current time and the config
  * @param options.record what the ledger says about the key, if anything
  * @param options.policy the kind's policy
@@ -248,7 +313,7 @@ function planResolution(record: KeyRecord | undefined, { open }: OpenState): Pla
  */
 function planReminder({ record, policy, nowMs, config }: ReminderSite): Plan {
   if (config.asksKept === true && policy.audience === AUDIENCE.ask) return { action: "none", why: "listed" };
-  if (!record || !policy.remind || isReminderSpent(record, config, nowMs)) return { action: "none", why: "duplicate" };
+  if (!record || !policy.remind || isReminderSpent(record, config, nowMs)) return { action: "none", why: record?.pending ? "held-back" : "duplicate" };
   return { action: "send", kind: "reminder", reminder: record.reminders + 1 };
 }
 

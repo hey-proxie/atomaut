@@ -6,7 +6,7 @@ import type { AfterMergeActions, CloseOption } from "./after-merge-actions.types
 
 export { EVIDENCE_CHARS } from "../../../src/ticket-mode/after-merge/checks.ts";
 
-const RUNNER_WORDS: Readonly<Record<AfterMergeCheck["runner"], string>> = { session: "the session (retired)", person: "you", board: "the board", agent: "a verifier run" };
+const RUNNER_WORDS: Readonly<Record<AfterMergeCheck["runner"], string>> = { session: "the session (retired)", person: "you", board: "the board", agent: "a verifier run", ticket: "a follow-up ticket" };
 
 /**
  * Who runs a check, as its row says it: "you" for the checks the list shows, and the org's runners for any other. PURE.

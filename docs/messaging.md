@@ -132,7 +132,8 @@ decision 8).
   the original was sent). Requests send at once. **Reminders:** at most 3, 24 h apart (the measured defect: a `needs:chairman` row
   asked 19 times in a day), then silence until the state changes. All the numbers are config, with these defaults.
 - **Rate limit**, in the core, from the provider's declared capability (Telegram: about one message a second per chat): a token
-  bucket, plus an hourly cap (default 12) whose overflow collapses into ONE digest line, never a drop.
+  bucket, plus an hourly cap (default 12) whose overflow collapses into one digest for each audience, never a drop (asks as one line each; announcements whole,
+  and what does not fit in one message waits for the next digest).
 - **Delivery log:** append-only JSONL, one line per attempt `{ ts, key, provider, status, providerMessageId, error }`, and a `sent` line adds `silent`: the flag the provider APPLIED (`null` when it returned none; lines written before this field carry none). Error text
   is passed through the secret redactor first. Inbound lines (stages 2 and 3) go in the same file as
   `{ ts, direction: "in", updateId, verdict, reason }`, **with content stored as a length and a sha256, never the text** (a dropped
@@ -329,7 +330,7 @@ Nothing in this row sends a message to anyone.
 | File | What it is |
 |---|---|
 | `src/messaging/watch/event.ts` | `normalizeEvent`: the one door an event comes in through; throws a `TypeError` naming the field. |
-| `src/messaging/core.ts` | `createMessenger({ provider, ledger, now, config }).tick(events)`; the pure `planNotification`; `composeText`, `composeDigest`. |
+| `src/messaging/core.ts` | `createMessenger({ provider, ledger, now, config }).tick(events)`; the pure `planNotification`; `composeText`, `composeDigest` (the announcements' digest is `composeAnnouncementDigest` in `answers/digest-text.ts`). |
 | `src/messaging/ledger/ledger.ts` | The delivery log, `redact`, `describeError`, and `foldLedger`, which rebuilds the core's memory from the log. |
 | `src/messaging/rate-limit.ts` | The token bucket and the hourly cap, on an injected clock. |
 | `src/messaging/providers/provider-contract.ts` | `runProviderConformance(provider)`. |
@@ -346,8 +347,10 @@ Each is a decision a later row may revisit, and each is pinned by a test.
   count and the hour's allowance all survive a restart; a ledger line that is not JSON stops the core (a skipped line could send
   again what was already sent).
 - **The digest goes out when the hour has room for it**, not at the moment of overflow: the cap is a sliding hour, so a held event
-  is told about up to an hour late, as ONE line naming every event held since. The alternative (send at once) cannot be ONE line
-  if a second event overflows after it. The digest counts toward the next hour's cap.
+  is told about up to an hour late. There is one digest for each audience. The asks' digest goes first, to the chairman's chat, as ONE line for each event held since, and a newly seen ask takes a free slot before the announcements'
+  digest does. The announcements' digest goes to the announcement destination with each text whole (one alone as it would have been sent; several headed and numbered), and what does not fit
+  in one message stays held for the next digest. A digest is silent only when everything in it is. The alternative (send at once) cannot be ONE message
+  if a second event overflows after it. Each digest counts toward the next hour's cap. Until its digest has gone, an event observed again answers `held-back`, not `duplicate`.
 - **A token-bucket refusal is a deferral, not a digest:** it is a wait of seconds, the event is retried on the next tick, and one
   ledger line (`deferred`) is written per refusal.
 - **An event resolved while only a digest holds it is withdrawn** (a `withdrawn` line) and the digest stops naming it, rather than
@@ -472,7 +475,7 @@ The core's kind `release` has no hold-down, never reminds, is not silent and is 
 - **A read that failed records nothing** (`cannot-ask`), so that repository is the first run again when it answers. A draft and a pre-release are neither told nor recorded; one promoted later is told then.
 - **The sentence is read from the notes, never written for them.** Changesets' markdown has its heading, list marker, commit-hash prefix, backticks and link addresses removed, and is cut at 240 characters.
   Empty notes say `(no summary was written)`.
-- **A burst** (three releases in 75 minutes, as on 2026-10-04) is collapsed by the core's rate limit, whose overflow is one digest line. Nothing here adds a limit.
+- **A burst** (three releases in 75 minutes, as on 2026-10-04) is collapsed by the core's rate limit, whose overflow is one digest for each audience. Nothing here adds a limit.
 
 ## Stage 2, the inbound core (row 7 of 13)
 
@@ -676,7 +679,7 @@ atomaut reading:put --file=<path to reading.json>
 
 `reading:put` checks the file against the contract and copies it atomically to `<stateDir>/readings/<name>.json` (the host's `stateDir`, from `$ATOMAUT_HOST`); a newer reading of the same name replaces it. The board tells it at its next read, within the hour.
 
-**What the chairman sees.** One silent message in the announcements channel for each name and period, titled `<title>, week of <period>` (`day of` for a cadence of 1, `period from` for any other), then the reading's text, and the last line `Told, not asked: nothing here needs an answer.` It rides the existing kind `summary`, audience `announcement`, key `summary:reading:<name>:<period>`, as `decision-confidence-post.ts` does, so **the ledger dedupes it**: the board reads hourly and a project may publish a week's reading more than once, and a period is told once. A period whose send failed is tried again at the next read. When several are waiting (the first read after an update, or after the board was down), the latest of each name is sent first, then the older ones, newest first; the messenger sends a few at once and the rest at later reads. With no `announcementsFile` declared the provider sends it to the chairman's chat, as every announcement did before the channel existed. With messaging not configured or switched off, a declaration or secret file that is refused, or no project checkout, nothing is sent and the board logs one line for each reading: **needs-attention does not depend on Telegram**, so the items below are still written.
+**What the chairman sees.** One silent message in the announcements channel for each name and period, titled `<title>, week of <period>` (`day of` for a cadence of 1, `period from` for any other), then the reading's text, and the last line `Told, not asked: nothing here needs an answer.` It rides the existing kind `summary`, audience `announcement`, key `summary:reading:<name>:<period>`, as `decision-confidence-post.ts` does, so **the ledger dedupes it**: the board reads hourly and a project may publish a week's reading more than once, and a period is told once. A period whose send failed is tried again at the next read. A reading the hourly cap holds is not counted as told until its digest has gone: it arrives in full in the announcements channel, possibly in one message with others. When several are waiting (the first read after an update, or after the board was down), the latest of each name is sent first, then the older ones, newest first; the messenger sends a few at once and the rest at later reads. With no `announcementsFile` declared the provider sends it to the chairman's chat, as every announcement did before the channel existed. With messaging not configured or switched off, a declaration or secret file that is refused, or no project checkout, nothing is sent and the board logs one line for each reading: **needs-attention does not depend on Telegram**, so the items below are still written.
 
 **Two in a row.** The board keeps, for each reading name, the last two periods it saw with their misses (`<stateDir>/readings-state.json`). A miss whose `id` is in the later period and in the period one `cadenceDays` earlier is one `target-missed` item: `<label> missed two readings running: <value earlier> (<period earlier>), <value later> (<period later>); target <target>`, dated from the later period, with the action `no board action: a target the chairman set; the reading is in the announcements channel`. The list is written afresh at every read, so a target met in the next period clears its item. A period the board did not see (it was down for the whole week, or the project published none) is a gap, which breaks the run: the next miss starts counting again from one. A period with no reading at all breaks it too: the item is listed until the period after the later one has ended with no reading (two cadences from the later period and a day's grace for a late one), and is dropped then, so a project that stopped publishing is not told as still missing its target. A reading of a period already kept (a project's second run of the week) replaces it. The two latest periods are kept in whatever order they arrive, and only one older than both is left out. An item whose later period began more than three cadences ago is dropped, so a reading that stopped coming is not listed as still missed.
 

@@ -146,7 +146,7 @@ test("A11-302: a verifier run that ends with no usable result is tried again, an
   for (let attempt = 1; attempt <= MAX_RUN_TRIES; attempt += 1) await failVerifierTry(board, attempt);
   const closed = board.checks()["A11-310#1"];
   assert.deepEqual([closed.state, closed.closedBy], ["failed", "board"]);
-  assert.match(closed.result ?? "", /^the verifier run ended without a result after 2 tries: a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "perhaps"$/);
+  assert.match(closed.result ?? "", /^the verifier run ended without a result after 2 tries: a verifier run ends on "passed", "failed", "superseded", "cannot-run-here", "read-again" or "needs-work", not "perhaps"$/);
   assert.equal(board.writers().filter((one) => one.mode === "verify").length, MAX_RUN_TRIES, "no third run");
   await board.sweep();
   const followUp = board.writers().find((one) => one.mode === "quick")!;
@@ -158,7 +158,7 @@ async function failVerifierTry(board: ReturnType<typeof world>, attempt: number)
   const live = board.writers().find((one) => one.mode === "verify" && one.phase === "running")!;
   assert.equal(board.checks()["A11-310#1"].verifier?.tries, attempt);
   await board.answers(live.id, { kind: "perhaps", evidence: "x" });
-  assert.match(board.run(live.id).failure ?? "", /a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "perhaps"/);
+  assert.match(board.run(live.id).failure ?? "", /a verifier run ends on "passed", "failed", "superseded", "cannot-run-here", "read-again" or "needs-work", not "perhaps"/);
   await board.sweep();
 }
 

@@ -45,6 +45,24 @@ describe("a ticket's After-merge check rows", () => {
     ]);
   });
 
+  it("say where the work a check needs stands, and which ticket did it", () => {
+    const work = { title: "Record it" };
+    const rows = checkRowsOf([
+      check({ runner: "ticket", work }),
+      check({ id: "A11-9#2", runner: "ticket", work: { ...work, request: "f1" } }),
+      check({ id: "A11-9#3", runner: "ticket", work: { ...work, request: "f1", tickets: ["HEY-9"] } }),
+      check({ id: "A11-9#4", runner: "agent", work: { ...work, tickets: ["HEY-9"], doneBy: "HEY-9" } }),
+      check({ id: "A11-9#5", runner: "agent", work }),
+    ], NOW);
+    expect(rows.map(({ runner, detail }) => [runner, detail])).toEqual([
+      ["a follow-up ticket", "needs work: Record it · listed 2 d ago"],
+      ["a follow-up ticket", "needs work: Record it, ticket requested (f1) · listed 2 d ago"],
+      ["a follow-up ticket", "needs work: Record it, waiting for HEY-9 · listed 2 d ago"],
+      ["a verifier run", "work done by HEY-9 · listed 2 d ago"],
+      ["a verifier run", "listed 2 d ago"],
+    ]);
+  });
+
   it("say no ticket was requested for a check parked on a machine when the instance sends the request as null", () => {
     const rows = checkRowsOf([check({ runner: "agent", needs: { capability: "chairman-mac" } })], NOW);
     expect(rows.map(({ detail }) => detail)).toEqual(["cannot run here: needs chairman-mac · listed 2 d ago"]);

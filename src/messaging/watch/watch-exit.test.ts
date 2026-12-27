@@ -2,7 +2,7 @@
 /** HEY-340: a source the project does not have is "not applicable" and no failure; a source that should have answered and did not fails the run */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,7 +10,8 @@ import { writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReaders } from "../sources/readers.ts";
-import { HOST_SOURCES, RELEASES, exitCodeOf, runWatch } from "../watch-program.ts";
+import { defaultLedgerPath } from "../ledger/state.ts";
+import { HOST_SOURCES, RELEASES, exitCodeOf, main, runWatch } from "../watch-program.ts";
 import type { Answers, WatchOptions } from "./watch-exit.types.ts";
 
 const REPO = "example/project";
@@ -102,4 +103,32 @@ test("a backlog of CI annotations still being read is said and is not a failure"
 
 test("a send that fails is exit 1", () => {
   assert.equal(exitCodeOf({ decisions: [{ action: "failed" }], failures: [], unanswered: [] }), 1);
+});
+
+/** `main` over a project that declares a daily summary, on a ledger whose hour is already full. Each `tick` answers the exit code and the lines printed. */
+function watchWithFullHour() {
+  const root = mkdtempSync(join(scratch, "root-"));
+  const home = mkdtempSync(join(scratch, "home-"));
+  mkdirSync(join(root, ".agent-org"));
+  const messaging = { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman", summary: {} };
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], messaging }));
+  const ledger = createLedger({ path: defaultLedgerPath(home), now: () => NOW });
+  for (let sent = 0; sent < 12; sent += 1) ledger.append({ key: `release:${sent}`, status: "sent" });
+  const github = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
+  const tick = async () => {
+    const out: string[] = [];
+    const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github, providers: { telegram: async () => createFakeProvider() }, now: () => NOW, out: (line) => { out.push(line); }, err: () => {} });
+    return { code, out };
+  };
+  return { tick };
+}
+
+test("HEY-463: a tick whose only decision is held-back prints no line and exits 0", async () => {
+  const host = watchWithFullHour();
+
+  const first = await host.tick();
+  const second = await host.tick();
+
+  assert.deepEqual(first.out, ["summary:2026-12-23: digested"], "CONTROL: the summary is due and the cap holds it");
+  assert.deepEqual([second.code, second.out], [0, []]);
 });

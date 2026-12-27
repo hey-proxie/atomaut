@@ -5,6 +5,7 @@ import type { createLedger, foldLedger } from "./ledger/ledger.ts";
 import type { KeyRecord } from "./ledger/ledger.types.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
 import type { GiveUpPlan } from "./give-up.types.ts";
+import type { DigestEntry, DigestPart } from "./answers/digest-text.types.ts";
 import type { resolveConfig } from "./core.ts";
 
 /** What the plan reads: the resolved numbers, and whether the provider keeps the asks' record (it can edit AND pin, so an ask is listed and need not be reminded). */
@@ -22,8 +23,8 @@ export type SendPlan = Extract<Plan, { action: "send" }>;
 
 /**
  * `action` is what happened: sent, reminded, updated, cleared, digested,
- * deferred, failed, withdrawn, invalid, a sentence saying a message was given up, or a `none` reason (held, duplicate, resolved-before-sent, already-cleared,
- * abandoned).
+ * deferred, failed, withdrawn, invalid, digest-sent or digest- and a status (a digest's own key, one for each audience), a sentence saying a message was given up, or a `none` reason (held, held-back,
+ * duplicate, resolved-before-sent, already-cleared, abandoned).
  */
 export type Decision = { key: string; action: string };
 
@@ -54,6 +55,18 @@ export type Effects = {
 
 /** One attempt to send: the ledger key it is for and the fields its ledger line carries besides the outcome. */
 export type Attempted = { key: string; extra: Record<string, unknown> };
+
+/** One entry waiting for a digest, with the audience whose digest it goes in. */
+export type HeldEntry = DigestEntry & { audience?: string };
+
+/** One digest to send: its ledger key, its audience, its text and the entries the text holds. */
+export type DigestSend = { key: string; audience: string; text: string; covered: HeldEntry[]; parts?: DigestPart[] };
+
+/** One raw event of a tick and what reading it gave. */
+export type Observation = { raw: unknown; read: EventRead };
+
+/** Whether something holds of one observation. */
+export type ObservationTest = (observation: Observation) => boolean;
 
 /** What a send wrote: its status and the ledger line it wrote. */
 export type SendResult = { status: string; line: Record<string, any> };

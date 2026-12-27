@@ -4,8 +4,8 @@ import { dirname } from "node:path";
 import type { DeliveryFields, KeyRecord, LedgerHandle, LedgerOptions } from "./ledger.types.ts";
 
 /**
- * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the ONE
- * digest line, never dropped. `withdrawn` is resolved before the digest naming it went out, so the digest must not name it. `edited` is an existing message rewritten (the
+ * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the digest
+ * of its audience, never dropped. `withdrawn` is resolved before the digest naming it went out, so the digest must not name it. `edited` is an existing message rewritten (the
  * open-asks list): not a send, so it never spends the hour's allowance. `pinned` is bookkeeping that rings nobody and is not a send. `given-up` is the last line of a message
  * that kept failing and is not tried again.
  */
@@ -151,7 +151,7 @@ export function foldLedger(lines: Record<string, any>[]): Map<string, KeyRecord>
 
 /**
  * Applies one ledger line. A `digested` line applies the effect of the message it stands in for (the chairman WILL be told, in the
- * digest), so reminders count from the overflow rather than starting over; the digest line then only clears `pending`.
+ * digest), so reminders count from the overflow rather than starting over; a digest line then only clears `pending` for the keys it covers.
  * @param state the fold so far, by key
  * @param line the ledger line to apply
  */
@@ -182,7 +182,7 @@ function applyStatus(record: KeyRecord, line: Record<string, any>, at: number): 
 const unsentNone = (): Pick<KeyRecord, "failedTries" | "firstUnsentAt" | "lastError"> => ({ failedTries: 0, firstUnsentAt: null, lastError: null });
 
 function applyNotification(record: KeyRecord, line: Record<string, any>, at: number): void {
-  const pending = line.status === STATUS.digested ? { kind: line.kind, text: line.text ?? line.key } : null;
+  const pending = line.status === STATUS.digested ? { kind: line.kind, text: line.text ?? line.key, audience: line.audience } : null;
   Object.assign(record, notificationFields(record, line, at), { pending }, unsentNone());
 }
 

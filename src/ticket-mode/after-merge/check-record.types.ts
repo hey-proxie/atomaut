@@ -1,16 +1,17 @@
 // @ts-check
 import type { Watch } from "./observe.ts";
+import type { CheckWork } from "./work.types.ts";
 
 /**
  * The shape of a check as the After-merge checks file holds it: who runs it, its state and what closed it, and the fields the board and the verifier runs add as they watch and read it.
  */
 
-/** Who runs a check: the board, which watches for what the check names; an agent, in a verifier run after release; or a person, under Needs you, for an item of the escalation list. */
-export type Runner = "board" | "agent" | "person";
+/** Who runs a check: the board, which watches for what the check names; an agent, in a verifier run after release; a follow-up ticket, which does the work a verifier run would need first; or a person, under Needs you, for an item of the escalation list. */
+export type Runner = "board" | "agent" | "ticket" | "person";
 /** A runner as a record on disk may hold it: `session` is no runner any more, since the person's session may read results as anyone can, and a record written before keeps it until the migration rewrites the record. */
 export type RecordedRunner = Runner | "session";
 /** Who closed a check: the board, a verifier run, a person on the ticket board, or, on an older record, the person's session. */
-export type Closer = RecordedRunner;
+export type Closer = Exclude<RecordedRunner, "ticket">;
 export type CheckResult = "passed" | "failed" | "superseded";
 
 export type CheckState = "open" | CheckResult;
@@ -43,6 +44,8 @@ export type CheckRecord = Readonly<{
   readAgain?: Readonly<{ times: number; why: string }>;
   /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). */
   needs?: Readonly<{ capability: string; why: string; request?: string; routedTo?: string }>;
+  /** The work a check needs before a verifier run can read it (HEY-470), and where its ticket stands. */
+  work?: CheckWork;
   /** How many migration passes (A11-302) have been queued for a check still on the retired runner: after two, the board gives it to an agent. */
   migrating?: Readonly<{ tries: number }>;
   /** What the one-time migration (A11-302) did to the record: the runner it was read as, and when. */
