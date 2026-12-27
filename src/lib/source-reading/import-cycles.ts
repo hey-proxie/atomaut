@@ -5,35 +5,7 @@
  *
  * @module
  */
-
-/** Each file mapped to what it imports, or to what imports it. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-type Graph = ReadonlyMap<string, readonly string[]>;
-
-/** Every file mapped to the files that import it directly: `ImporterMap` of `scripts/rstest/import-graph.ts`, declared here because the published package ships no `scripts/`. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-export type ImporterMap = Graph;
-
-/** The two kinds of module that may not share a cycle. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-export interface Sides {
-  isRowMode: (path: string) => boolean;
-  isTicketSide: (path: string) => boolean;
-}
-
-/** One import of a row-mode module by a file the ticket side reaches. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-export interface RowModeEdge {
-  importer: string;
-  imported: string;
-}
-
-/** A cycle that holds both sides: its ticket-side members, and one chain of imports from one of them through row mode and back to it. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-export interface MixedCycle {
-  ticketSide: string[];
-  chain: string[];
-}
+import type { Frame, Graph, Growth, ImporterMap, MixedCycle, RoundTrip, RowModeEdge, SeamDrift, Search, Sides, Walk } from "./import-cycles.types.ts";
 
 /**
  * The cycles of `importers` that hold both a row-mode module and a ticket-side module.
@@ -114,8 +86,7 @@ function importsOutsideRowMode(forward: Graph, file: string, rowMode: Sides["isR
  * @param edges the seams of the tree, as `rowModeEdges` returns them
  * @param known the listed seams
  */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[]): { unlisted: string[]; cut: string[] } {
+export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[]): SeamDrift {
   const found = new Set(edges.map(({ importer, imported }) => `${importer} -> ${imported}`));
   const listed = new Set(known);
   return { unlisted: [...found.difference(listed)], cut: known.filter((seam) => !found.has(seam)) };
@@ -143,23 +114,6 @@ export function stronglyConnectedComponents(importers: ImporterMap): string[][] 
   for (const sources of importers.values()) for (const source of sources) nodes.add(source);
   for (const node of nodes) if (!walk.order.has(node)) walkFrom(walk, node);
   return walk.components;
-}
-
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-interface Walk {
-  graph: Graph;
-  order: Map<string, number>;
-  lowest: Map<string, number>;
-  open: string[];
-  isOpen: Set<string>;
-  components: string[][];
-}
-
-/** A node on the walk's own stack, and how many of its neighbours it has taken. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-interface Frame {
-  node: string;
-  next: number;
 }
 
 function walkFrom(walk: Walk, root: string): void {
@@ -211,13 +165,6 @@ function reverse(graph: Graph): Graph {
   return reversed;
 }
 
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-interface RoundTrip {
-  from: readonly string[];
-  via: ReadonlySet<string>;
-  within: ReadonlySet<string>;
-}
-
 /** The shortest chain of `imports` that starts at one of `from`, passes through one of `via` and ends where it started, `within` one component, where such a chain always exists. */
 function shortestRoundTrip(imports: Graph, { from, via, within }: RoundTrip): string[] {
   const trips = from.map((start) => {
@@ -233,13 +180,6 @@ function shortestRoundTrip(imports: Graph, { from, via, within }: RoundTrip): st
 
 /** A walk that no component bounds. */
 const EVERY_FILE: Pick<ReadonlySet<string>, "has"> = { has: () => true };
-
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-interface Search {
-  start: string;
-  isEnd: (node: string) => boolean;
-  within: Pick<ReadonlySet<string>, "has">;
-}
 
 /** The files of `imports` along `search`, from its start to the first end, both included, where such a chain always exists. */
 function shortestPath(imports: Graph, search: Search): string[] {
@@ -258,12 +198,6 @@ function searchPath(imports: Graph, { start, isEnd, within }: Search): string[] 
     found = chains.find((chain) => isEnd(chain.at(-1)!));
   }
   return found;
-}
-
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- import-cycles.test.ts pins this module to no import line, and the published package ships no types file beside it, so the type stays here
-interface Growth extends Pick<Search, "isEnd" | "within"> {
-  imports: Graph;
-  seen: Set<string>;
 }
 
 /** `chain` taken one import further, to an end or to a file of the component not yet seen, which `growth` then holds as seen. */

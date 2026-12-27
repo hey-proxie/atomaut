@@ -5,6 +5,7 @@ import http from "node:http";
 import https from "node:https";
 import { syncBuiltinESMExports } from "node:module";
 import type { AddressInfo } from "node:net";
+import { mock } from "node:test";
 import { offlineFetch } from "../src/test-host/offline-fetch.ts";
 import type { HostFields, HostTarget, RequestHolder, ResponseHandler } from "./loop-load-fetch.types.ts";
 
@@ -19,14 +20,13 @@ await new Promise<void>((listening) => { refusing.listen(0, "127.0.0.1", listeni
 const refusalPort = (refusing.address() as AddressInfo).port;
 
 const offline = offlineFetch(globalThis.fetch);
-// eslint-disable-next-line unicorn/no-global-object-property-assignment -- this preload exists to replace the global fetch of the process it is loaded into
-globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
   try {
     return await offline(input, init);
   } catch {
     return new Response(REFUSAL, { status: 401, headers: { "content-type": "application/json" } });
   }
-}) as typeof fetch;
+});
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 

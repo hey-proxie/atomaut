@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, stronglyConnectedComponents, type Sides } from "./import-cycles.ts";
+import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, stronglyConnectedComponents } from "./import-cycles.ts";
+import type { Sides } from "./import-cycles.types.ts";
 
 const SIDES: Sides = { isRowMode: (path) => path.startsWith("row/"), isTicketSide: (path) => path.startsWith("ticket/") };
 
@@ -111,6 +112,8 @@ describe("chainToRowMode", () => {
   });
 });
 
-test("the module imports nothing, so it resolves in an installed copy, which ships no scripts/", () => {
-  assert.doesNotMatch(readFileSync(new URL("./import-cycles.ts", import.meta.url), "utf8"), /^import /m);
+test("the module imports only its types, so it resolves in an installed copy, which ships no scripts/", () => {
+  const source = readFileSync(new URL("./import-cycles.ts", import.meta.url), "utf8");
+  const imported = source.matchAll(/^import .* from "(.+)";$/gm).map((match) => match[1]).toArray();
+  assert.deepEqual(imported, ["./import-cycles.types.ts"]);
 });
