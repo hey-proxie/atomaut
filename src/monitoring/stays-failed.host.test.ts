@@ -1,5 +1,5 @@
 /**
- * The "stays failed" rule (HEY-296) over made-up lines, in a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI has no store.
+ * The "stays failed" rule (HEY-296) over made-up lines, in a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI runs it where a change reaches it, and each night.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

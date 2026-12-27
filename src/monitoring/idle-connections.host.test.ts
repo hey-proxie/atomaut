@@ -1,7 +1,7 @@
 /**
  * Vector keeps an idle connection for 90 s, so whatever it writes to must keep one longer: a receiver that closes it just as Vector writes on it again makes the send fail once and be retried (HEY-364). The two
  * stores of the installed compose file and the two receivers of `receive.yaml` are each left idle for 95 s, all at once. Meanwhile Vector writes every 2 s to stand-ins: those that close at about 2 s give the retry
- * the panels showed, and one that closes at 30 s gives none. Run with ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN=<a Vector 0.64.0 binary> on a host with Docker: CI has neither. It takes under 2 minutes.
+ * the panels showed, and one that closes at 30 s gives none. Run with ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN=<a Vector 0.64.0 binary> on a host with Docker: CI runs it where a change reaches it, and each night. It takes under 2 minutes.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

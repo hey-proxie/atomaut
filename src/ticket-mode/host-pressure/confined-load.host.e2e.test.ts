@@ -55,6 +55,11 @@ function startLoops(stamp: number): Loops {
   return { child, slice };
 }
 
+/** Stops `slice` and the parent systemd made from its name and leaves up. */
+function stopWithParent(slice: string): void {
+  execFileSync("systemctl", ["--user", "stop", slice, "agent-org-hosttest.slice"]);
+}
+
 /** The cgroup directory of the slice that holds the process `pid`, once it is in `slice`, or null. */
 function sliceDirectoryOf(pid: number, slice: string): string | null {
   const group = /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))?.[1] ?? "";
@@ -84,7 +89,7 @@ test("HEY-451: 50 loops held to 2 CPUs take the load past the cores and do not s
   const { child, slice } = startLoops(Date.now());
   context.after(() => {
     child.kill("SIGKILL");
-    execFileSync("systemctl", ["--user", "stop", slice]);
+    stopWithParent(slice);
   });
   let directory: string | null = null;
   for (const deadline = Date.now() + 10_000; directory === null; await sleep(250)) {

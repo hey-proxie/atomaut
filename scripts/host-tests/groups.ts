@@ -1,0 +1,24 @@
+/** The host test files (HEY-474), each in one group of the matrix of `ci.yml` and `host-tests.yml`. `src/packaging/host-tests/groups.test.ts` holds that every one is here. */
+import type { GroupName } from "./groups.types.ts";
+
+export const GROUPS: Record<GroupName, readonly string[]> = {
+  services: [
+    "src/ticket-mode/ticket-process/process.host.test.ts",
+    "src/ticket-mode/jobserver/command-cap.host.test.ts",
+    "src/ticket-mode/host-pressure/watch.host.test.ts",
+    "src/ticket-mode/host-pressure/confined-load.host.e2e.test.ts",
+  ],
+  memory: ["src/ticket-mode/host-pressure/ramp.host.test.ts", "src/ticket-mode/jobserver/memory-replay.host.test.ts"],
+  alerts: ["src/monitoring/replay.host.test.ts", "src/monitoring/stays-failed.host.test.ts", "src/monitoring/silence-rule.host.test.ts"],
+  shipping: [
+    "src/monitoring/tunnel.host.test.ts",
+    "src/monitoring/vector.host.test.ts",
+    "src/monitoring/idle-connections.host.test.ts",
+    "src/monitoring/log-store-memory.host.test.ts",
+  ],
+};
+
+/** Files CI cannot run, for a reason of the runner and not of the code: each is printed when a change reaches it. */
+export const HOST_ONLY: Readonly<Record<string, string>> = {};
+
+export const isGroupName = (name: string): name is GroupName => Object.hasOwn(GROUPS, name);
