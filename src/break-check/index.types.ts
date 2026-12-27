@@ -101,12 +101,17 @@ export type Trials = Readonly<{
   deadline: number;
   now: Clock;
   run: Run;
+  /** The command is run as it stands, so its one unbroken run decides every fault. */
+  isWholeCommand?: boolean;
   /** Told of each fault as it settles. */
   onSettled?: (tried: Tried) => void;
 }>;
 
 /** An unbroken run that can be compared with, or why there is none. */
-export type Unbroken = Readonly<{ observed: Observed; wallMs: number }> | Readonly<{ why: string }>;
+export type Unbroken = Readonly<{ observed: Observed; wallMs: number }> | Readonly<{ why: string; end?: RunEnd }>;
+
+/** Why a command cannot be tried against any fault, and the last lines its run without one printed. */
+export type Broken = Readonly<{ why: string; tail: string }>;
 
 /** How a command ended, and the last of what it printed where that was asked for. */
 export type LimitedEnd = Readonly<{ stopped: Stop | null; code: number | null; output: string }>;
@@ -140,6 +145,8 @@ export type TrialResults = Readonly<{
   problems: readonly string[];
   /** Whether a fault a failing test caught gets a row too, as with the worker's own faults. */
   isEveryRow?: boolean;
+  /** The command given after `--` cannot be used without a fault: none was tried or settled. */
+  broken?: Broken;
 }>;
 
 /** The words of each kind of outcome, or null for one that gets no row. */
@@ -262,6 +269,8 @@ export type BreakCheckDependencies = Readonly<{
   control: UnitControl;
   /** Whether a sandbox can be made here for the runs of the tests. */
   canSandbox: SandboxProbe;
+  /** How long a suite slot is waited for before the host counts as busy; left out, 3 minutes. */
+  slotWaitMs?: number;
 }>;
 
 /** A checkout, and the commit its change is measured from. */
@@ -332,6 +341,9 @@ export type Waited = Readonly<{ code: number; isStopped: boolean; isBusy: boolea
 
 export type SandboxProbe = () => Promise<boolean>;
 
+/** What is done while a suite slot is held, to its exit code. */
+export type SlotWork = () => Promise<number>;
+
 /** One job of a run: the run's directory, the checkout, and whether a sandbox can be made. */
 export type Isolated = Readonly<{ directory: string; root: string; job: number; isSandboxed: boolean; folder: string; linked: Linked }>;
 
@@ -340,6 +352,9 @@ export type CopyOptions = Readonly<{ linked: Linked; leftOut: string | null; fol
 
 /** Where the faults are tried, what stops them, and who is told of each as it settles. */
 export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: (tried: Tried) => void }>;
+
+/** What a trial in copies printed, and whether its command could not be used without a fault. */
+export type Reported = Readonly<{ report: string; isBroken: boolean }>;
 
 /** What was found, and what an earlier run settled of it. */
 export type Asked = Readonly<{ found: Found; before: readonly Tried[] }>;

@@ -30,3 +30,7 @@ test("HEY-439: its table goes in the body", () => {
 test("HEY-439: the check blocks nothing", () => {
   assert.deepEqual(unsaid("It blocks nothing", "a busy host, a `NOT RUN`, an exit of 2 or any other failure", "carry on"), []);
 });
+
+test("HEY-505: an exit of 3 asks for the command to be corrected once, and still blocks nothing", () => {
+  assert.deepEqual(unsaid("An exit of 3 means the test command failed or ran no test with no fault in place", "correct the command and run it once more", "quote its first line and carry on"), []);
+});
