@@ -68,11 +68,24 @@ test("HEY-500: what goes by itself inside a tree does not stop its removal", asy
   const runRoot = join(base, "run-1");
   mkdirSync(join(runRoot, "inner"), { recursive: true });
   for (const name of ["a", "b", join("inner", "c")]) writeFileSync(join(runRoot, name), "");
+  let asked = 0;
   await removeRunRoot(runRoot, base, async (path) => {
+    asked++;
     for (const name of readdirSync(runRoot)) rmSync(join(runRoot, name), { recursive: true });
     await unlink(path);
   });
+  assert.ok(asked > 0, "the files went while the tree was being removed");
   assert.equal(existsSync(runRoot), false);
+});
+
+test("HEY-500: a file inside a tree that will not go for another reason stops its removal", async () => {
+  const base = freshBase("stays");
+  const runRoot = join(base, "run-1");
+  mkdirSync(runRoot);
+  writeFileSync(join(runRoot, "a"), "");
+  const refused = Object.assign(new Error("not permitted"), { code: "EPERM" });
+  await assert.rejects(removeRunRoot(runRoot, base, async () => { throw refused; }), refused);
+  assert.ok(existsSync(join(runRoot, "a")));
 });
 
 test("a file's directory is made, named from its path and read back out of it", async () => {
