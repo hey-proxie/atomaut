@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * module: the past questions a person answered, as the replay's set is rebuilt from them (HEY-52) -- PURE: `scripts/collect-auto-answers.ts` reads the tracker, the code host and the state directory, and these
- * decide what is a question, what answered it, and what the answerer would have read when it was asked. A case holds no answer to itself: every Decisions section of the day it was asked or later is taken out.
+ * decide what is a question, what answered it, and what the answerer would have read when it was asked. A case holds no answer to itself: every Decisions section stamped with the day it was asked or a later one is taken out.
  */
 import { linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
 import { AUTOMATIC_WHO } from "./entry.ts";

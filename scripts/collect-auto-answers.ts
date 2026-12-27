@@ -5,9 +5,9 @@
  * `--org <name>` (repeatable) names an organisation whose repositories are read, beside the owners of the host file's clones.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { reviewVerdict } from "../src/review/review-verdict.ts";
 import { isReviewerAuthor, loadReviewerGate } from "../src/ticket-mode/reviewer-port/reviewer-port.ts";
@@ -174,8 +174,15 @@ async function sourcesThen({ key, day, repository }: SourcesAsked): Promise<Sour
   const parent = ticket.parent ? await ticketOf(ticket.parent) : null;
   if (parent === null && ticket.parent) return { left: "the parent ticket cannot be read" };
   const then = asAt(ticket, day);
-  const sources = sourcesFor(readsAt({ ticket: then, parent: parent === null ? null : asAt(parent, day) }, day, repository));
-  return { description: then.description, sources };
+  const reads = readsAt({ ticket: then, parent: parent === null ? null : asAt(parent, day) }, day, repository);
+  return { description: then.description, sources: sourcesAndRemove(reads) };
+}
+
+/** The sources read from `reads`, whose laid folder, which holds tickets' text, is then removed. */
+function sourcesAndRemove(reads: SourceReads): ReturnType<typeof sourcesFor> {
+  const sources = sourcesFor(reads);
+  rmSync(dirname(reads.ticketDir), { recursive: true, force: true });
+  return sources;
 }
 
 function asAt(ticket: Ticket, day: string): Ticket {
