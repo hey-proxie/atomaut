@@ -11,6 +11,7 @@ import type { CommandDependencies } from "./index.types.ts";
 const SCOPE = `${UNIT_A}-cmd-771.scope`;
 const NO_PEAK = `LoadState=loaded\nActiveState=failed\nResult=oom-kill\nMemoryPeak=[not set]\nMemoryMax=${4 * GB}\n`;
 const NAMED_NEXT = "The next try without --memory is given 3.0 GB and stopped past 5.0 GB; a --memory you name is kept as it is";
+const READ_RESULT = `show ${SCOPE} --property=Result`;
 const RUN = ["run", "--name=probe", "--", "make"];
 const UNCAPPED_LINE = "budget: probe was killed (exit code 137), and why is not known: it ran without a memory cap";
 
@@ -84,7 +85,7 @@ test("HEY-483: a command that SIGTERM ended after a memory kill in its scope ans
   const { code, said, asked } = await endedWith(143, "oom-kill");
   assert.equal(code, 137);
   assert.match(said, /^budget: probe was stopped: it grew past 4\.0 GB /);
-  assert.equal(asked.at(-1), "reset-failed");
+  assert.deepEqual([asked[0], asked.at(-1)], [READ_RESULT, `reset-failed ${SCOPE}`]);
 });
 
 test("HEY-483: a command that SIGTERM ended for anything else keeps 143 and is told nothing", async () => {
@@ -96,17 +97,22 @@ test("HEY-483: an exit other than 137 or 143 is not read for a memory kill", asy
   assert.deepEqual([code, asked], [1, []]);
 });
 
+test("HEY-483: a 143 with no scope stays one, and no scope is asked about", async () => {
+  const { code, asked } = await endedWith(143, "oom-kill", async () => false);
+  assert.deepEqual([code, asked], [143, []]);
+});
+
 test("HEY-483: a 143 after a memory kill in a scope with no cap answers 137, says so and forgets the scope", async () => {
   const { code, said, asked } = await endedWith(143, "oom-kill", async (properties) => properties.length === 0);
   assert.equal(code, 137);
   assert.equal(said, "budget: probe was killed for memory (exit code 137), and it ran without a memory cap");
-  assert.deepEqual(asked, ["show", "reset-failed"]);
+  assert.deepEqual(asked, [READ_RESULT, `reset-failed ${SCOPE}`]);
 });
 
 /** Assert that a 143 whose scope shows `result` stays one, with no line about a kill. */
 async function assertStaysTerminated(result: string | null): Promise<void> {
   const { code, said, asked } = await endedWith(143, result);
-  assert.deepEqual([code, asked], [143, ["show"]]);
+  assert.deepEqual([code, asked], [143, [READ_RESULT]]);
   assert.ok(!said.includes("exit code") && !said.includes("was stopped"), said);
 }
 
@@ -119,8 +125,8 @@ test("HEY-483: the live read of the slice's memory events has its oom line", { s
 /** A command that ends with `exit`, its scope showing `result` or not readable without one, held as `scoping` allows: its exit code, what it said and what was asked of systemd. */
 async function endedWith(exit: number, result: string | null, scoping?: CommandDependencies["canScope"]) {
   const asked: string[] = [];
-  const made = await command({ exit, systemctl: async ([verb]) => {
-    asked.push(verb!);
+  const made = await command({ exit, systemctl: async (commandArguments) => {
+    asked.push(commandArguments.join(" "));
     if (result === null) throw new Error("no bus");
     return `LoadState=loaded\nActiveState=failed\nResult=${result}\nMemoryPeak=${4 * GB}\nMemoryMax=${4 * GB}\n`;
   } });
