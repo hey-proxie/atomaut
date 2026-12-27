@@ -3,13 +3,14 @@ import type { Json } from "../board-routes/local-http.types.ts";
 import type { AfterMergeCheck, TicketCheck } from "../queue-view/board-view.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import type { Transition } from "./checks.types.ts";
+import type { Written } from "./follow-up.types.ts";
 import type { WaitsFor } from "./wait-event.types.ts";
 
 /** What the routes need of the board: where its state is, and its clock. */
 export type CheckRouteBoard = Readonly<{ stateDir: string; now: () => number }>;
 
 /** What a close and a follow-up answer: the check as it now is, and a failed check's follow-up request pre-filled while its follow-up is undecided. */
-export type CheckAnswer = Readonly<{ check: CheckRecord; followUpText: string | null }>;
+export type CheckAnswer = Readonly<{ check: Written<CheckRecord>; followUpText: string | null }>;
 
 /** What a request to the routes asks: its method, its path and its parsed JSON body. */
 export type CheckRouteRequest = { method: string; path: string; body: Json };
@@ -21,7 +22,7 @@ export type CheckTransition = (file: ChecksFile) => Transition;
 export type AfterMergeQueueView = Readonly<{ afterMergeChecks?: AfterMergeCheck[]; afterMergeOrg?: Readonly<{ open: number; stale: number }>; afterMergeUnreadable?: string; afterMergePostponed?: PostponedCheck[] }>;
 
 /** What a ticket's Run detail carries of its After-merge checks (A11-302): every check of any runner, or `afterMergeUnreadable` when the file cannot be read. */
-export type AfterMergeTicketView = Readonly<{ afterMergeChecks?: TicketCheck[]; afterMergeUnreadable?: string }>;
+export type AfterMergeTicketView = Readonly<{ afterMergeChecks?: Written<TicketCheck>[]; afterMergeUnreadable?: string }>;
 
 /** What a request that acts on one check asks, and when. */
 export type ActRequest = Readonly<{ body: Json; now: number }>;

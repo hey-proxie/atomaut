@@ -3,6 +3,7 @@
  * It is sent to the browser with its types stripped (`server.ts`, through `stripTypeScriptTypes`), so it uses no Node API: it must run as it is in a browser.
  * The rule the page and the pool both apply is defined here once: `queue.ts` and `pool.ts` import `HANDED_BACK` and `isParked` from here rather than restating them.
  */
+import { isFollowUpDecided } from "../after-merge/follow-up.ts";
 import { openPulls, pullsOf, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -172,7 +173,7 @@ const isClosedByPerson = (check: CheckRecord): boolean => check.closedBy === "pe
  * @param now the current time, in milliseconds, which says whether a parked check is back
  */
 export function afterMergeChecks(file: ChecksFile, now: number): AfterMergeCheck[] {
-  const listed = Object.values(file.checks).filter((check) => personItemOf(check, now) !== undefined || isParked(check, now) || (check.state === "failed" && check.followUp === undefined && isClosedByPerson(check)));
+  const listed = Object.values(file.checks).filter((check) => personItemOf(check, now) !== undefined || isParked(check, now) || (check.state === "failed" && !isFollowUpDecided(check) && isClosedByPerson(check)));
   return listed.toSorted((a, b) => a.listedAt - b.listedAt).map((check) => ({
     id: check.id, key: check.key, url: check.url, line: check.line, runner: check.runner, listedAt: check.listedAt, state: check.state, ...(check.result === undefined ? {} : { result: check.result }),
     owner: namedOwner(check.owner) ?? runnerPhrase(check.runner), followUpText: check.state === "failed" ? followUpText(check) : null,
@@ -201,11 +202,11 @@ export function ticketChecks(file: ChecksFile, key: string): TicketCheck[] {
  * @param check the check record
  */
 function checkOf(check: CheckRecord): TicketCheck {
-  const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, dueAt, waitingFor, needs, work } = check;
+  const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, hasNoFollowUp, dueAt, waitingFor, needs, work } = check;
   const spec = check.observe?.spec;
   const end = check.observe === undefined ? Infinity : windowEnd(check.observe);
   return { id, line, runner, state, listedAt, ...(result === undefined ? {} : { result }), ...(closedBy === undefined ? {} : { closedBy }), ...(closedAt === undefined ? {} : { closedAt }),
-    ...(handedOff === undefined ? {} : { handedOff }), ...(followUp === undefined ? {} : { followUp }), ...(dueAt === undefined ? {} : { dueAt }), ...(waitingFor === undefined ? {} : { waitingFor }),
+    ...(handedOff === undefined ? {} : { handedOff }), ...(followUp === undefined ? {} : { followUp }), ...(hasNoFollowUp === undefined ? {} : { hasNoFollowUp }), ...(dueAt === undefined ? {} : { dueAt }), ...(waitingFor === undefined ? {} : { waitingFor }),
     ...(needs === undefined ? {} : { needs: needsViewOf(needs) }), ...(work === undefined ? {} : { work: workViewOf(work) }),
     watching: spec === undefined ? null : describeObserve(spec), windowEnds: windowEndsOf(check, end) };
 }

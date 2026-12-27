@@ -1,4 +1,5 @@
 // @ts-check
+import type { Written } from "../after-merge/follow-up.types.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
@@ -13,8 +14,14 @@ export type ListTicket = Pick<Ticket, "key" | "title" | "url" | "branch">;
 /** A run in full, as its own page reads it: the list's fields, and whichever of the rest the board holds. A list entry is one, so a page can draw from the list until the full read answers. */
 export type RunDetailEntry = Omit<QueueListEntry, "ticket"> & Readonly<Partial<Omit<Entry, keyof QueueListEntry | "ticket">> & { ticket: ListTicket & Partial<Ticket> }>;
 
-/** What `GET /api/queue/<key>` answers: the run in full, its log, oldest event first, and the ticket's After-merge checks of every runner (A11-302; absent on an instance from before). */
-export type QueueEntryView = Readonly<{ entry: RunDetailEntry; runLog: readonly RunEvent[]; afterMergeChecks?: readonly TicketCheck[]; afterMergeUnreadable?: string }>;
+/** A run's page apart from its checks: the run in full, its log, oldest event first, and why its checks cannot be read. */
+type RunInFull = Readonly<{ entry: RunDetailEntry; runLog: readonly RunEvent[]; afterMergeUnreadable?: string }>;
+
+/** What `GET /api/queue/<key>` answers: the run's page and the ticket's After-merge checks of every runner as written (A11-302; absent on an instance from before). */
+export type QueueEntryView = RunInFull & Readonly<{ afterMergeChecks?: readonly Written<TicketCheck>[] }>;
+
+/** A run's page as a reader holds it: the checks with each follow-up read (`followUpRead`). */
+export type HeldEntryView = RunInFull & Readonly<{ afterMergeChecks?: readonly TicketCheck[] }>;
 
 export type ViewBoard = Pick<ReadBoard, "store" | "pool" | "update" | "settings" | "now">;
 

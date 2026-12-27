@@ -7,6 +7,7 @@ import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull
 import type { CiView } from "./ci-note.types.ts";
 import type { OverlapStackRecord } from "./overlap-stack.types.ts";
 import type { RerunRecord } from "./check-rerun-record.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes/queue-entry.types.ts";
 import type { CrashRetry } from "../outside-calls/crash-retry.types.ts";
 
 /** A line of a ticket's After-merge section, and who runs it, or null when the line names no one (A11-173). */
@@ -80,8 +81,11 @@ export type ViewBlocker = Readonly<{ key: string; state: string; status: string;
 /** A worker's proposed edit to its ticket's text, as a run records it (A11-91): only whether it is there matters to the board. */
 export type ViewEdit = Readonly<{ title?: string; description?: string; why: string; base?: Readonly<{ title: string; description: string }> }>;
 
+/** The repositories a run is placed by, declared once, on the queue's own entry. */
+type PlacedRepositories = Pick<Entry, "plannedRepo" | "projectRepo">;
+
 /** The fields of a queue entry the board reads. */
-export type ViewEntry = Readonly<{
+export type ViewEntry = PlacedRepositories & Readonly<{
   ticket: Readonly<{ key: string; url?: string; branch?: string }>; phase: string; outcome?: Readonly<{ kind: string; prs?: readonly PullRef[]; edit?: ViewEdit; reason?: string; where?: string; unreadable?: boolean; escalation?: string; finished?: boolean; left?: string }>; waiting?: boolean;
   /** What the first line of the dialog a waiting run sits on says, when the pool could read one (A11-174). */
   prompt?: string;
@@ -196,12 +200,6 @@ export type ViewEntry = Readonly<{
   afterMerge?: readonly AfterMergeLine[];
   /** How many numbered steps the ticket's plan has, read once from the plan file when a partial pull request merged without saying (A11-173). 0 when the plan has none. */
   planSteps?: number;
-  /** The repository its batch's planner said its work lands in, or null when it named none. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- plannedRepo is null when the batch's planner named no repository, and left out when no plan has read it (queue-next-step.ts:196 copies it only once read)
-  plannedRepo?: string | null;
-  /** The repository its project names, or null when it names none: what a run without a planned repository stacks in (see `repoOf`). */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- projectRepo is null when the project names no repository (pool-start/blocker-and-plan-reads.ts:177), and left out when it has not been read (queue-next-step.ts:196)
-  projectRepo?: string | null;
   /** The repository-prefixed paths its plan says its work touches, as last read: unset until read, empty when the plan declares none. */
   paths?: readonly string[];
   /**
