@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { LEGACY_REMOVALS_PER_PASS, MAX_REMOVALS_PER_PASS, REMOVING_PREFIX, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary } from "./run-isolation.ts";
+import { LEGACY_REMOVALS_PER_PASS, MAX_REMOVALS_PER_PASS, REMOVING_PREFIX, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary, withRunTemporaryMade } from "./run-isolation.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -461,4 +461,19 @@ test("HEY-490: a folder that is held by the time it would be set aside is left",
   const rerun = () => (++reads < 3 ? get() : { ...get(), entries: [{ ticket: { key: "A11-1" }, phase: "running" } as Entry] });
   await sweepRunTemporary({ ...context, store: { ...context.store, get: rerun } });
   assert.deepEqual(readdirSync(base), ["run-t-A11-1"]);
+});
+
+test("HEY-490: a folder given to a run while the sweep is under way is left, although the sweep saw its run ended", async () => {
+  const base = temporaryDirectory("run-isolation-");
+  const [first, second] = [runTemporaryDirectory(base, "A11-1"), runTemporaryDirectory(base, "A11-2")];
+  for (const directory of [first, second]) {
+    mkdirSync(directory);
+    writeFileSync(join(directory, "kept"), "");
+    utimesSync(directory, new Date(0), new Date(0));
+  }
+  const context = sweepContext(base, [ended("A11-1"), ended("A11-2")], { now: Date.now() });
+  const sweeping = sweepRunTemporary(context);
+  withRunTemporaryMade(context, {}, "A11-2");
+  await sweeping;
+  assert.equal(existsSync(join(second, "kept")), true);
 });

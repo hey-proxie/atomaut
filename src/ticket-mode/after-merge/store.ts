@@ -1,7 +1,6 @@
 // @ts-check
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { loopMinutesPath, parseMinutes } from "../instance-health/loop-minutes.ts";
 import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
 import { parseDraws } from "../page-reports/page-draws.ts";
@@ -48,8 +47,11 @@ export function changeChecks(path: string, change: ChecksChange): ChecksFile {
  * @param path the checks file
  * @param file the checks to write
  */
-export function saveChecks(path: string, file: ChecksFile): Promise<void> {
-  return writeKept(path, `${JSON.stringify(file, null, 2)}\n`);
+export function saveChecks(path: string, file: ChecksFile): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const next = `${path}.next`;
+  writeFileSync(next, `${JSON.stringify(file, null, 2)}\n`);
+  renameSync(next, path);
 }
 
 /**
@@ -57,9 +59,8 @@ export function saveChecks(path: string, file: ChecksFile): Promise<void> {
  * @param path the checks file
  */
 export function loadChecks(path: string): ChecksFile {
-  const text = readKept(path);
-  if (text === null) return emptyChecks();
-  const parsed: unknown = JSON.parse(text);
+  if (!existsSync(path)) return emptyChecks();
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isChecksFile(parsed)) throw new Error(`${path} is not an After-merge check record`);
   return parsed;
 }

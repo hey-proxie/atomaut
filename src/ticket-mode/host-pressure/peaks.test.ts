@@ -1,6 +1,6 @@
 /** HEY-143: each run and each named command leaves its memory and CPU peak when its scopes are gone, and the newest peaks say what to expect */
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -167,11 +167,11 @@ test("HEY-290: two keys that share one heavy run do not count it twice", () => {
   assert.equal(expectedPeak(peaks, [KEY, other])?.samples, 3, "nor is one run counted as two in the words of a wait");
 });
 
-test("HEY-290: the peaks learnt from memory.peak are not read, and are removed once the new file is saved", () => {
+test("HEY-290: the peaks learnt from memory.peak are not read, and are removed once the new file is saved", async () => {
   const directory = temporaryDirectory("peaks-old-");
   writeFileSync(join(directory, "resource-peaks.json"), JSON.stringify({ "cmd:a": [peak(1)] }));
   assert.deepEqual(loadPeaks(directory), {});
-  savePeaks(directory, {});
+  await savePeaks(directory, {});
   assert.equal(existsSync(join(directory, "resource-peaks.json")), false);
 });
 
@@ -207,4 +207,10 @@ test("HEY-467: of 301 commands the 300 measured last are kept, and no other kind
   for (let at = 1; at <= COMMANDS_KEPT + 1; at += 1) peaks = withPeak(peaks, learntKey(`c${at}`), { memoryBytes: 1, cores: 1, at });
   assert.equal(Object.keys(peaks).length, COMMANDS_KEPT + 1);
   assert.deepEqual([peaks[learntKey("c1")], peaks[learntKey("c2")]?.length, peaks[KEY]?.length], [undefined, 1, 1]);
+});
+
+test("HEY-490: peaks whose old file cannot be removed reject the save, for the caller to say", async () => {
+  const directory = temporaryDirectory("peaks-");
+  mkdirSync(join(directory, "resource-peaks.json"));
+  await assert.rejects(savePeaks(directory, {}), /EISDIR/);
 });

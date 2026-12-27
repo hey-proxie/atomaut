@@ -26,3 +26,11 @@ test("HEY-490: a program cut at its bound, ended by its signal or missing says s
   const answer = await aborted;
   assert.notEqual(answer.error, null);
 });
+
+test("HEY-490: arguments that cannot be passed to a program fail that program alone, and the thread runs the next", async () => {
+  startProgramThread();
+  const running = realExecAsync(process.execPath, script("setTimeout(() => process.stdout.write('on'), 300)"));
+  const refused = await realExecAsync(process.execPath, ["\u0000"]);
+  assert.match(refused.spawnError ?? "", /null bytes/);
+  assert.equal((await running).stdout, "on");
+});

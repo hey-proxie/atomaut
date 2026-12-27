@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { keptLanded, readKept, startBackgroundWrites, stopBackgroundWrites, writeKept } from "./kept-writes.ts";
+import { keptFailures, keptLanded, readKept, startBackgroundWrites, stopBackgroundWrites, writeKept } from "./kept-writes.ts";
 
 afterEach(stopBackgroundWrites);
 
@@ -70,4 +70,13 @@ test("HEY-490: what still waits is on the drive when background writing stops, a
 test("HEY-490: a file that is not there reads as null", () => {
   const directory = temporaryDirectory("kept-writes-");
   assert.equal(readKept(join(directory, "none.json")), null);
+});
+
+test("HEY-490: a write that failed after the moment asked about refuses the wait, although it failed before the wait began", async () => {
+  const directory = temporaryDirectory("kept-writes-");
+  writeFileSync(join(directory, "file"), "");
+  startBackgroundWrites(() => undefined);
+  const before = keptFailures();
+  await assert.rejects(writeKept(join(directory, "file", "a.json"), "one"));
+  await assert.rejects(keptLanded(before), /ENOTDIR|EEXIST/);
 });
