@@ -77,3 +77,8 @@ test("HEY-469: both forms of a waitsFor are read, and a woken check leaves the o
   const file = { checks: { ...fileOf(check(merged)).checks, [other.id]: other } };
   assert.equal(dueByEvent(file, MERGED, NOW).checks[other.id], other);
 });
+
+test("HEY-469: a second event that wakes a check keeps the first one remembered", () => {
+  const due = dueIn(check(released, { readAgain: { times: 2, why: "young", woke: [waitKey(merged)] } }), RELEASED);
+  assert.deepEqual(due.readAgain?.woke, [waitKey(merged), waitKey(released)]);
+});

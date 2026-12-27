@@ -37,6 +37,7 @@ async function assertVerifierClosesCheck(result: "passed" | "superseded") {
   assert.equal(status, 200, result);
   assert.deepEqual(answer, { check: { ...loadChecks(made.path).checks["A11-235#1"] }, followUpText: null });
   assert.deepEqual([loadChecks(made.path).checks["A11-235#1"].state, loadChecks(made.path).checks["A11-235#1"].closedBy], [result, "agent"]);
+  assert.equal(loadChecks(made.path).checks["A11-235#1"].closedAt, 9_000);
   assert.deepEqual(await made.listed(), [["A11-233#1", "open"]], `a ${result} check was never in the person's list`);
 }
 

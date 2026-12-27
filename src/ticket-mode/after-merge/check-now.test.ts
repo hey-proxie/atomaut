@@ -40,3 +40,9 @@ testEach("HEY-469: check_now refuses by name and changes nothing", [
   assert.deepEqual(checkNow(file, "HEY-33#1", { now: NOW }), { ok: false, status, error: sentence });
   assert.deepEqual(file, before);
 });
+
+test("HEY-469: check_now leaves every other check in the file as it was", () => {
+  const other = check({ id: "HEY-33#2" });
+  const asked = checkNow({ checks: { "HEY-33#1": check(), "HEY-33#2": other } }, "HEY-33#1", { now: NOW });
+  assert.equal(asked.ok && asked.file.checks["HEY-33#2"], other);
+});

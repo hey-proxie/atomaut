@@ -46,3 +46,10 @@ test("HEY-469: check_in cuts a long reason", async () => {
   const line = text.split("\n").at(-1) ?? "";
   assert.ok(line.startsWith("A11-9#1 postponed:") && line.length < 260, line);
 });
+
+test("HEY-469: a detail answer too long to send drops postponed checks and says how to read them", async () => {
+  const many = Array.from({ length: 1200 }, (_, n) => ({ id: `A11-${n}#1`, dueAt: DUE, times: 1, why: "y".repeat(100) }));
+  const { omitted, postponedChecks } = JSON.parse(await checkIn({ afterMergePostponed: many }, { detail: true }));
+  assert.ok(postponedChecks.length < many.length);
+  assert.equal(omitted.postponedChecks.get, "check_in without detail");
+});
