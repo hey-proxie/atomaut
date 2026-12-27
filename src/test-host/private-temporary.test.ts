@@ -6,6 +6,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -60,6 +61,18 @@ test("removeRunRoot with the TMPDIR-shaped inputs the incident came from: an emp
   writeFileSync(witness, "x");
   for (const bad of ["", base, "/tmp"]) await assert.rejects(removeRunRoot(bad, base), /private-tmp: refusing/);
   assert.ok(existsSync(witness), "a refused removal leaves the base alone");
+});
+
+test("HEY-500: what goes by itself inside a tree does not stop its removal", async () => {
+  const base = freshBase("gone");
+  const runRoot = join(base, "run-1");
+  mkdirSync(join(runRoot, "inner"), { recursive: true });
+  for (const name of ["a", "b", join("inner", "c")]) writeFileSync(join(runRoot, name), "");
+  await removeRunRoot(runRoot, base, async (path) => {
+    for (const name of readdirSync(runRoot)) rmSync(join(runRoot, name), { recursive: true });
+    await unlink(path);
+  });
+  assert.equal(existsSync(runRoot), false);
 });
 
 test("a file's directory is made, named from its path and read back out of it", async () => {

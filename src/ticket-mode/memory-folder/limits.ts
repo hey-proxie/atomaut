@@ -2,6 +2,7 @@
  * What holds one run to its share of memory (HEY-487): at each look of the board, a memory folder over {@link RUN_SHARE_BYTES} is marked full, so new folders go to the drive until it is back under, and one over
  * {@link RUN_CEILING_BYTES} has its largest entries removed until it is under its share. They are throwaway by definition, and one failed test costs less than a host out of memory.
  */
+import { constants } from "node:fs";
 import { lstat, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -71,7 +72,7 @@ export class MemoryLimits {
       if (total > RUN_CEILING_BYTES) total = await this.#removeLargest(folder, entries, total);
       await (total > RUN_SHARE_BYTES ? markFull(folder) : unmarkFull(folder));
     });
-    if (!held.ok) this.#seams.say(`the memory folder ${folder} could not be held to its limits: ${messageOf(held.error)}`);
+    if (!held.ok && !isGone(held.error)) this.#seams.say(`the memory folder ${folder} could not be held to its limits: ${messageOf(held.error)}`);
   }
 
   async #entriesOf(folder: string): Promise<EntrySize[]> {
@@ -100,10 +101,11 @@ export class MemoryLimits {
     return left;
   }
 
-  /** Remove the entry `name` of `folder`, which holds `bytes`, and answer the bytes that freed: none for one that will not go, which is said. */
+  /** Remove the entry `name` of `folder`, which holds `bytes`, and answer the bytes that freed. One that will not go is said and frees none; where something of it went by itself, it is measured again. */
   async #freedBy(folder: string, { name, bytes }: EntrySize): Promise<number> {
     const path = join(folder, name);
     const removed = await attemptAsync(() => this.#remove(path));
+    if (!removed.ok && isGone(removed.error)) return bytes - (await this.#seams.bytesUnder(path));
     this.#seams.say(removed.ok ? `removed ${path} (${gigabytes(bytes)})` : `${path} could not be removed: ${messageOf(removed.error)}`);
     return removed.ok ? bytes : 0;
   }
@@ -115,14 +117,17 @@ export class MemoryLimits {
   }
 }
 
+/** Mark `folder` full. A link in the marker's place is not followed: one that leads nowhere would fail as a folder that has gone does. */
 async function markFull(folder: string): Promise<void> {
-  await writeFile(join(folder, FULL_MARKER), "");
+  await writeFile(join(folder, FULL_MARKER), "", { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
 }
 
 async function unmarkFull(folder: string): Promise<void> {
   const removed = await attemptAsync(() => unlink(join(folder, FULL_MARKER)));
-  if (!removed.ok && (removed.error as NodeJS.ErrnoException).code !== "ENOENT") throw removed.error;
+  if (!removed.ok && !isGone(removed.error)) throw removed.error;
 }
+
+const isGone = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
 
 const gigabytes = (bytes: number): string => `${(bytes / RUN_SHARE_BYTES).toFixed(1)} GB`;
 
