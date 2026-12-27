@@ -254,3 +254,20 @@ test("HEY-479: the ended children of a process are those of all its threads whos
   assert.deepEqual(await endedChildrenOf(seams, 7), [{ pid: 8, started: 1008 }, { pid: 10, started: 1010 }]);
   assert.deepEqual(await endedChildrenOf({ ...seams, children: async () => { throw new Error("ENOENT"); } }, 7), []);
 });
+
+test("HEY-479: a child that ends between the two reads of the first look is not charged to the parent that reaps it later", async () => {
+  const child = childOf(HEAVY);
+  const reads = [[parentOf(0), child], [parentOf(0)], [parentOf(0)], [parentOf(HEAVY)], [parentOf(HEAVY)]];
+  let at = 0;
+  let isStanding = true;
+  const seams = { processes: async () => reads[at++]!, startOf: async () => (isStanding ? child.started : null), endedChildren: async () => [] };
+  const hold = new Hold(0, "io");
+  const look = (): Promise<readonly RunProcess[]> => recordLook(hold, seams, { starts: 1, frozen: () => [] });
+  await look();
+  await look();
+  isStanding = false;
+  await look();
+  await look();
+  hold.nameCause([parentOf(HEAVY)]);
+  assert.equal(hold.cause, null);
+});
