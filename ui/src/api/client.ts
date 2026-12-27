@@ -1,6 +1,6 @@
 import { mutate } from "./mutate.ts";
 import { send } from "./request.ts";
-import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
+import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ParkRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
@@ -121,7 +121,7 @@ function runWrites(target: Target) {
   return {
     runAction: (key: string, action: RunAction) => post<QueueView>(`${keyed(key)}/${action}`),
     amend: (key: string, change: Partial<RunChoice>) => post<QueueView>(`${keyed(key)}/amend`, change),
-    closeCheck: (id: string, close: CloseRequest) => post<CheckAnswer>(checked(id), close),
+    closeCheck: (id: string, close: CloseRequest | ParkRequest) => post<CheckAnswer>(checked(id), close),
     decideFollowUp: (id: string, writer: string | null) => post<CheckAnswer>(`${checked(id)}/follow-up`, { writer }),
     editLesson: (repository: string, id: string, text: string) => post<LessonsView>("/api/lessons/edit", { repo: repository, id, text }),
     deleteLesson: (repository: string, id: string) => post<LessonsView>("/api/lessons/delete", { repo: repository, id }),

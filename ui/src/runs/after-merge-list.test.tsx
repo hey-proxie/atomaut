@@ -13,7 +13,7 @@ const run: RunFields = { ...completed({ key: "A11-235", title: "A merged run", s
 
 const check = (fields: Partial<AfterMergeCheck>): AfterMergeCheck => ({
   id: "A11-235#1", key: "A11-235", url: "https://linear.app/a11ign/issue/A11-235", line: LINE, runner: "person", listedAt: Date.now() - 3 * DAY - HOUR, state: "open", owner: "The chairman",
-  followUpText: null, needsYou: "legal or licensing", overdue: false, ...fields,
+  followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true, ...fields,
 });
 
 const FAILED = check({ id: "A11-236#1", key: "A11-236", state: "failed", result: "no ticket arrived", listedAt: Date.now() - 5 * HOUR, needsYou: null, followUpText: "Follow-up to A11-236: its after-merge check failed." });
@@ -124,5 +124,64 @@ describe("a failed check", () => {
     await waitFor(() => expect(posts(fetchWith, "/api/after-merge/A11-236/1/follow-up")).toHaveLength(1));
     expect(posts(fetchWith, "/api/writer")[0].body).toMatchObject({ request: "Follow-up to A11-236: its after-merge check failed.", mode: "quick" });
     expect(posts(fetchWith, "/api/after-merge/A11-236/1/follow-up")[0].body).toEqual({ writer: "w-9" });
+  });
+});
+
+/** The UTC day `days` after today. */
+const dayFromNow = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
+
+describe("parking a check", () => {
+  it("sends Later with the reason and the day, and draws the row under Watching", async () => {
+    const until = dayFromNow(10);
+    const parked = check({ needsYou: null, parked: { until, why: "the release is held" } });
+    const { fetchWith } = await pageOn({ stand: standWith([check({})], () => ({ check: {}, followUpText: null }), [parked]) });
+    fireEvent.click(list().getByRole("button", { name: "Later" }));
+    const park = () => list().getByRole("button", { name: "Park" }) as HTMLButtonElement;
+    fireEvent.change(list().getByRole("textbox", { name: "Why does it wait?" }), { target: { value: "the release is held" } });
+    expect(park().disabled).toBe(true);
+    const day = list().getByLabelText("Until") as HTMLInputElement;
+    expect([day.min, day.max, day.value]).toEqual([dayFromNow(1), dayFromNow(90), ""]);
+    fireEvent.change(day, { target: { value: dayFromNow(91) } });
+    expect(park().disabled).toBe(true);
+    fireEvent.change(day, { target: { value: until } });
+    fireEvent.click(park());
+    await waitFor(() => expect(list().getByText(`Runs it: The chairman · you · 3 d · waits until ${until}: the release is held`)).toBeTruthy());
+    expect(posts(fetchWith, "/api/after-merge/A11-235/1")[0].body).toEqual({ result: "later", evidence: "the release is held", until, by: "person" });
+    expect(rowTexts()[0]).toBe("Watching");
+    expect(list().queryByText("Needs you")).toBeNull();
+    expect(list().getByRole("button", { name: "Later" })).toBeTruthy();
+  });
+
+  it("closes the field once a parked row is parked again", async () => {
+    const parked = check({ needsYou: null, parked: { until: dayFromNow(10), why: "held" } });
+    await pageOn({ stand: standWith([parked], () => ({ check: {}, followUpText: null })) });
+    fireEvent.click(list().getByRole("button", { name: "Later" }));
+    fireEvent.change(list().getByRole("textbox", { name: "Why does it wait?" }), { target: { value: "still held" } });
+    fireEvent.change(list().getByLabelText("Until"), { target: { value: dayFromNow(20) } });
+    fireEvent.click(list().getByRole("button", { name: "Park" }));
+    await waitFor(() => expect(list().queryByRole("button", { name: "Park" })).toBeNull());
+  });
+
+  it("keeps the park's field, its text and its day when the board refuses, with the board's words", async () => {
+    await pageOn({ stand: standWith([check({})], () => ({ status: 400, error: "until must be a day after today (2027-01-01, UTC)" })) });
+    fireEvent.click(list().getByRole("button", { name: "Later" }));
+    fireEvent.change(list().getByRole("textbox", { name: "Why does it wait?" }), { target: { value: "held" } });
+    fireEvent.change(list().getByLabelText("Until"), { target: { value: dayFromNow(10) } });
+    fireEvent.click(list().getByRole("button", { name: "Park" }));
+    expect(textOf(await list().findByRole("alert"))).toBe("until must be a day after today (2027-01-01, UTC)");
+    expect((list().getByRole("textbox", { name: "Why does it wait?" }) as HTMLInputElement).value).toBe("held");
+    expect((list().getByLabelText("Until") as HTMLInputElement).value).toBe(dayFromNow(10));
+  });
+
+  it("offers no Later on a waiting row from a board that cannot park it", async () => {
+    await pageOn({ stand: standWith([check({ parkable: undefined })], () => ({})) });
+    expect(list().getByText("Needs you")).toBeTruthy();
+    expect(list().queryByRole("button", { name: "Later" })).toBeNull();
+  });
+
+  it("offers no Later on a row that neither waits on the person nor is parked", async () => {
+    await pageOn({ stand: standWith([check({ needsYou: null, parkable: undefined })], () => ({})) });
+    expect(list().queryByRole("button", { name: "Later" })).toBeNull();
+    expect(list().queryByText("Watching")).toBeNull();
   });
 });

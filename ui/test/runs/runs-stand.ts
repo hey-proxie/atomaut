@@ -72,7 +72,7 @@ export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueF
 export function queueWith(runs: readonly RunFields[], { paused = false, max = 10, pulls = {}, org }: QueueWithOptions = {}): QueueView {
   const now = Date.now();
   const planned = new Map((runs as unknown as ListedRun[]).map((run) => [run.ticket.key, (run.afterMerge ?? []).map(({ line }) => ({ line, runner: "person" as const, escalation: "outward", evidence: "the person's word" }))]));
-  const afterMergeChecks = afterMergeChecksOf(seedChecks(emptyChecks(), runs as unknown as ListedRun[], { now, planned }));
+  const afterMergeChecks = afterMergeChecksOf(seedChecks(emptyChecks(), runs as unknown as ListedRun[], { now, planned }), now);
   return { entries: runs as unknown as ViewEntry[], max, paused, pulls: { [pullUrl("a11ign/lab", 150)]: "approved at 1f6009d", ...pulls }, update: null, writers: [], held: null, claimWarning: null, afterMergeChecks, ...(org === undefined ? {} : { afterMergeOrg: org }) } as unknown as QueueView;
 }
 
