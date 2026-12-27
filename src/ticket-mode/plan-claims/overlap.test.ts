@@ -75,11 +75,18 @@ test("A11-125: a plan with no Paths section takes the prefixed lines of its fenc
   assert.deepEqual(parsePaths("## Region\natomaut:src/a.ts\n"), [], "a Region outside a fence is prose, as before");
 });
 
-test("HEY-376: a path with a space inside it is a claim, and is left out of the Region pr:open reads", () => {
+test("HEY-376: a path with a space inside it is a claim, and the Region pr:open reads holds it in backticks", () => {
   const plan = "## Paths\n- `atomaut:src/a file.ts`\n- `atomaut:src/b.ts`\n";
   assert.deepEqual(parsePaths(plan), ["atomaut:src/a file.ts", "atomaut:src/b.ts"]);
-  assert.equal(pathsAsRegion(plan), "## Region\n\n```\natomaut:src/b.ts\n```\n\n## Plan paths, end of the Region\n");
-  assert.equal(pathsAsRegion("## Paths\n- `atomaut:src/a file.ts`\n"), null);
+  assert.equal(pathsAsRegion(plan), "## Region\n\n```\n`atomaut:src/a file.ts`\natomaut:src/b.ts\n```\n\n## Plan paths, end of the Region\n");
+});
+
+test("HEY-462: a Paths section mixing plain, spaced and accented paths gives a Region that declares every one, and the plain lines as before", () => {
+  const paths = ["atomaut:src/b.ts", "atomaut:docs/My File.md", "atomaut:docs/café.md", "atomaut:docs/my notes/", "atomaut:Read Me.md", "atomaut:README.md"];
+  const region = pathsAsRegion(["## Paths", ...paths.map((path) => `- \`${path}\``)].join("\n")) ?? "";
+  assert.deepEqual([...(declaredRegionFiles(region, { rootFiles: new Set(["README.md"]) }) ?? [])].toSorted(byText), [...paths].toSorted(byText));
+  assert.match(region, /^atomaut:src\/b\.ts$/m);
+  assert.match(region, /^atomaut:README\.md$/m);
 });
 
 const bulletsOf = (...paths: string[]) => parsePaths(["## Paths", ...paths.map((path) => `- \`atomaut:${path}\``)].join("\n"));

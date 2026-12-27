@@ -205,3 +205,8 @@ test("HEY-184: a ticket that names no file overlaps the runs at work in its repo
   assert.deepEqual(startedKeys(queueOf(readOpen, working, planless)), [], "a run at work in its repository holds it, even with its branch pushed: it waits and does not stack");
   assert.equal(overlapWait(planless, [readOpen, working, planless])?.key, "A11-4");
 });
+
+test("HEY-462: a ticket's Region claims a quoted path, under its key when that repository is cloned and as the run's own when not", () => {
+  const description = "## Region\n\n- `lab:docs/My File.md`\n- `other:docs/My README.md`\n- `src/a.ts`\n";
+  assert.deepEqual(regionClaimsOf(description, [REPO, "lab"]), [":src/a.ts", "lab:docs/My File.md", ":docs/My README.md"]);
+});

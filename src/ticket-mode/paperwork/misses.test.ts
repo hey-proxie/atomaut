@@ -246,3 +246,15 @@ test("HEY-393: the two files a11ign/announcement-emulator #308 listed are read b
   const answer = paperworkOf(facts({ ticket: null, body: BODY_308, changed, root: { rootFiles: new Set(), rootDirs: [".acceptance", "middleware"] } }));
   assert.deepEqual(answer.misses.filter(({ kind }) => kind === "region").map(({ what }) => what), ["middleware/other.sh is outside the Region and no line says why"]);
 });
+
+test("HEY-462: the region miss's add line, its reason filled in, clears the miss, for a plain path and one in backticks", () => {
+  assertAddClears("lib/b.ts", "Outside-Region: lib/b.ts — <reason>");
+  assertAddClears("lib/My File.ts", "Outside-Region: `lib/My File.ts` — <reason>");
+});
+
+function assertAddClears(file: string, add: string): void {
+  const changed = [file, FILE];
+  const [miss] = paperworkOf(facts({ changed })).misses;
+  assert.equal(miss.add, add);
+  assert.deepEqual(kindsOf({ changed, body: `${COMPLETE}\n${add.replace("<reason>", "it moved")}` }), []);
+}

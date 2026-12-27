@@ -103,6 +103,7 @@ test("#2417 done-when 1: a path outside the Region is REFUSED, naming the path, 
   assert.doesNotMatch(result.err, /^ {2}packages\/agent-org\/src\/pulls\/pr-open\.ts$/m, "an in-Region path is not listed as an offender");
   assert.ok(result.err.includes(IN_REGION.join(", ")), "the Region it was read against is printed");
   assert.ok(result.err.includes(`Outside-Region: <path> ${EM} <reason>`), "the escape's exact spelling is printed");
+  assert.ok(result.err.includes(`goes in backticks:\n  Outside-Region: \`docs/My File.md\` ${EM} <reason>`), "and the form for a path with a space");
   for (const { entry, reason } of REGION_EXEMPT) {
     assert.ok(result.err.includes(entry) && result.err.includes(reason), `the exempt entry \`${entry}\` and its reason are printed`);
   }
@@ -440,4 +441,18 @@ test("HEY-393: a row's exact files are read by the root folders of the tree `pr:
   const verdict = checkRegion(prBody("Closes #2417"), [], { git, rowBody: HEY_393_ROW_BODY, rootFiles: NO_ROOT_FILES, code: [] });
   assert.equal(verdict.refusal, null, String(verdict.refusal));
   assert.match(String(verdict.note), /2 inside, 0 exempt, 0 cleared/);
+});
+
+test("HEY-462: a backticked Outside-Region path with a space clears exactly itself, also when its name holds an em dash, and unquoted it is ignored", () => {
+  const named = `docs/My File ${EM} draft.md`;
+  const changed = [...IN_REGION, named, "docs/My File.md"];
+  const one = drive(create(prBody("Closes #2417", `Outside-Region: \`${named}\` ${EM} the reason\n`)), { rows: ROW, changed });
+  assert.equal(one.code, EXIT_NOTHING_SENT);
+  assert.match(one.err, /REFUSED -- 1 path\(s\)/);
+  assert.match(one.err, /^ {2}docs\/My File\.md$/m);
+  assert.deepEqual(outsideRegionDeclarations(`Outside-Region: \`${named}\` ${EM} why`), { declared: [{ path: named, reason: "why" }], malformed: [] });
+  const unquoted = `Outside-Region: docs/My File.md ${EM} why`;
+  assert.deepEqual(outsideRegionDeclarations(unquoted), { declared: [], malformed: [unquoted] });
+  const padded = `Outside-Region: \` docs/a.md \` ${EM} why`;
+  assert.deepEqual(outsideRegionDeclarations(padded), { declared: [], malformed: [padded] });
 });

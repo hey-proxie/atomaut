@@ -1,11 +1,12 @@
 // @ts-check
 /**
- * This file imports nothing and reads no checkout or home directory, because ticket mode runs on its own.
+ * This file imports one leaf, which imports nothing, and reads no checkout or home directory, because ticket mode runs on its own.
  */
+import { isPathText, isPlainPath } from "../../region-paths/quoted-paths.ts";
 
 /**
  * The repository-prefixed paths a plan's `## Paths` section lists, in order, each once. The section is its bullets, up to the next heading, and a
- * bullet is `` - `<repo>:<path>` `` with anything after it. A path may hold a space ({@link isPathText} says when). A line that is no such bullet is nothing. A plan without the section declares none, unless
+ * bullet is `` - `<repo>:<path>` `` with anything after it. A path may hold a space (`isPathText` says when). A line that is no such bullet is nothing. A plan without the section declares none, unless
  * its `## Region` is a fenced block of prefixed paths (a plan written before the Paths section): then those are read, and a bare one is not.
  * @param markdown the plan's markdown text
  */
@@ -17,12 +18,20 @@ export function parsePaths(markdown: string): string[] {
 
 /**
  * The plan's `## Paths` as a `## Region` section: a fenced block with one `<repo>:<path>` per line, for `pr:open` to read where it reads a Region. Null
- * when the plan has no paths, so a Region in the ticket is read as it was. A path with a space is left out, since a Region takes none.
+ * when the plan has no paths, so a Region in the ticket is read as it was. A path that is not a plain token is written in backticks.
  * @param markdown the plan's markdown text
  */
 export function pathsAsRegion(markdown: string): string | null {
-  const paths = bulletPaths(sectionLines(markdown.split(/\r?\n/), "Paths") ?? []).filter((path) => !/\s/.test(path));
-  return paths.length === 0 ? null : `## Region\n\n\`\`\`\n${paths.join("\n")}\n\`\`\`\n\n## Plan paths, end of the Region\n`;
+  const paths = bulletPaths(sectionLines(markdown.split(/\r?\n/), "Paths") ?? []);
+  return paths.length === 0 ? null : `## Region\n\n\`\`\`\n${paths.map(regionLine).join("\n")}\n\`\`\`\n\n## Plan paths, end of the Region\n`;
+}
+
+/**
+ * One `<repo>:<path>` as a line of the Region: as written when the plain readers take it whole, else in backticks.
+ * @param entry the repository's key and the path, joined by the first colon
+ */
+function regionLine(entry: string): string {
+  return isPlainPath(entry.slice(entry.indexOf(":") + 1)) ? entry : `\`${entry}\``;
 }
 
 /**
@@ -49,16 +58,6 @@ export function bulletPaths(lines: string[]): string[] {
     if (match !== null && isPathText(match[2])) addOnce(paths, `${match[1]}:${match[2]}`);
   }
   return paths;
-}
-
-/**
- * Whether the text after `<repo>:` in a bullet is a path. Without a space it always is. With one, it must end as a file or a folder does, with no space at either end, no comma-separated list and no command flag, so that a backticked command
- * or note in a step section is not claimed as a file. PURE.
- * @param text what the backticks hold after the repository's name
- */
-function isPathText(text: string): boolean {
-  if (!/\s/.test(text)) return true;
-  return text === text.trim() && /(\.\w+|\/)$/.test(text) && !/,\s|\s-[-\w]/.test(text);
 }
 
 /**

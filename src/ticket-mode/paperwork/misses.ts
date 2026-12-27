@@ -4,6 +4,7 @@
  */
 import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
+import { isPlainPath } from "../../region-paths/quoted-paths.ts";
 import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/acceptance-file.ts";
 import { declaredRegionFiles, extractRegionSection, splitRegionEntry, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
@@ -45,7 +46,8 @@ function regionMisses(facts: PaperworkFacts): Paperwork {
 /** The miss of a changed `file` outside the Region, with the `ignored` escape lines and the `unread` items it lies under. PURE. */
 function outsideMiss(file: string, ignored: string, unread: readonly UnreadRegionItem[]): Miss {
   const over = unread.filter(({ paths }) => paths.some((path) => isUnder(file, path)));
-  return { kind: "region", what: `${file} is outside the Region and no line says why${ignored}${unreadWords(over)}`, add: `Outside-Region: ${file} — <reason>` };
+  const path = isPlainPath(file) ? file : `\`${file}\``;
+  return { kind: "region", what: `${file} is outside the Region and no line says why${ignored}${unreadWords(over)}`, add: `Outside-Region: ${path} — <reason>` };
 }
 
 /** Whether `file` is `path` or lies under it, a repository key on `path` left aside. PURE. */
