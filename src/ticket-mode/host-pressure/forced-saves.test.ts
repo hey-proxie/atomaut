@@ -137,6 +137,28 @@ test("one refused thread among read ones hides nothing", async () => {
   assert.equal(waitingOf(saves), 1);
 });
 
+testEach("a process of the board's user whose threads cannot be listed is not passed over as waiting for nothing", [
+  { name: "its threads refused", refuses: "list", code: "EACCES", read: { unreadable: "EACCES" } },
+  { name: "its owner refused", refuses: "ownerOf", code: "EPERM", read: { unreadable: "EPERM" } },
+  { name: "it ended before its threads were listed", refuses: "list", code: "ENOENT", read: { waiting: 0, programs: [] } },
+], async ({ refuses, code, read }) => {
+  const { seams } = madeUp({ 10: BROWSER(1, 2), 11: { comm: "node", cgroup: "0::/a.service\n", threads: [IDLE] } });
+  const { list, ownerOf } = seams;
+  const failOn = (path: string): void => {
+    if (path.startsWith("/proc/10")) throw missing(code);
+  };
+  const saves = await scanned({ ...seams,
+    list: async (directory) => {
+      if (refuses === "list") failOn(directory);
+      return list(directory);
+    },
+    ownerOf: async (path) => {
+      if (refuses === "ownerOf") failOn(path);
+      return ownerOf(path);
+    } });
+  assert.deepEqual(saves.read(), read);
+});
+
 test("a /proc that cannot be listed says why", async () => {
   const { seams } = madeUp({});
   const saves = await scanned({ ...seams, list: async () => {

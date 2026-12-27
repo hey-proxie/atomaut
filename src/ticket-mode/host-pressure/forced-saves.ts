@@ -108,12 +108,11 @@ async function scanForcedSaves(seams: ForcedSaveSeams): Promise<Scan> {
   return scanOf(looks);
 }
 
-/** What the `looks` come to: the waiting processes, or unreadable when a `wchan` was refused and none at all could be read. PURE. */
+/** What the `looks` come to: the waiting processes, or unreadable when something was refused and no waiting thread was seen, since one may wait unread. PURE. */
 function scanOf(looks: readonly ProcessLook[]): Scan {
-  const reads = looks.flatMap((look) => look.reads);
-  const refused = reads.find((read) => read.refused !== undefined)?.refused;
-  if (refused !== undefined && reads.every(({ waits }) => waits === undefined)) return { unreadable: refused };
-  return { waiters: looks.flatMap(({ waiter }) => (waiter === null ? [] : [waiter])) };
+  const waiters = looks.flatMap(({ waiter }) => (waiter === null ? [] : [waiter]));
+  const refused = looks.flatMap((look) => look.reads).find((read) => read.refused !== undefined)?.refused;
+  return refused !== undefined && waiters.length === 0 ? { unreadable: refused } : { waiters };
 }
 
 /** What the process at `directory`, read through `seams`, waits in, and its name and run when a thread of it waits for the commit. */
@@ -123,16 +122,22 @@ async function processLook(seams: ForcedSaveSeams, directory: string): Promise<P
   return { reads, waiter: waiting === 0 ? null : await waiterOf(seams, directory, waiting) };
 }
 
-/** What each thread of the process at `directory`, read through `seams`, waits in; none for a process of another user, or one that ended. */
+/** What each thread of the process at `directory`, read through `seams`, waits in; none for a process of another user, or one that ended. A process or thread list that is refused is one refused read. */
 async function threadsIn(seams: ForcedSaveSeams, directory: string): Promise<ThreadRead[]> {
   const owner = await attemptAsync(() => seams.ownerOf(directory));
-  if (!owner.ok || owner.value !== seams.uid) return [];
+  if (!owner.ok) return refusalOf(owner.error);
+  if (owner.value !== seams.uid) return [];
   const listed = await attemptAsync(() => seams.list(join(directory, "task")));
-  const threads = listed.ok ? listed.value : [];
+  if (!listed.ok) return refusalOf(listed.error);
+  return waitReads(seams, join(directory, "task"), listed.value);
+}
+
+/** What each of the `threads` listed in `tasks`, read through `seams`, waits in, a few read at a time. */
+async function waitReads(seams: ForcedSaveSeams, tasks: string, threads: readonly string[]): Promise<ThreadRead[]> {
   const reads: ThreadRead[] = [];
   for (let from = 0; from < threads.length; from += THREADS_AT_ONCE) {
     const batch = threads.slice(from, from + THREADS_AT_ONCE);
-    reads.push(...(await Promise.all(batch.map((thread) => threadRead(seams, join(directory, "task", thread, "wchan"))))));
+    reads.push(...(await Promise.all(batch.map((thread) => threadRead(seams, join(tasks, thread, "wchan"))))));
   }
   return reads;
 }
@@ -140,8 +145,13 @@ async function threadsIn(seams: ForcedSaveSeams, directory: string): Promise<Thr
 async function threadRead(seams: ForcedSaveSeams, wchanPath: string): Promise<ThreadRead> {
   const read = await attemptAsync(() => seams.read(wchanPath));
   if (read.ok) return { waits: read.value.trim() === COMMIT_WAIT };
-  const code = codeOf(read.error);
-  return GONE.has(code) ? {} : { refused: code };
+  return refusalOf(read.error)[0] ?? {};
+}
+
+/** The refused read that the failure `error` comes to, or none when the process or thread it was for had ended. PURE. */
+function refusalOf(error: unknown): ThreadRead[] {
+  const code = codeOf(error);
+  return GONE.has(code) ? [] : [{ refused: code }];
 }
 
 /** The process at `directory`, read through `seams`, `threads` of which wait: its program's name and its run. */

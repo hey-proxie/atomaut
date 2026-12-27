@@ -1,4 +1,4 @@
-On a board whose host has I/O `full avg10` at 10% or more, `check_in` names the programs and runs whose threads wait for a forced save, under `Pressure:`, and `GET /api/host` gives the same figures (HEY-487, step 1 of 2).
+On a board whose host has I/O `full avg10` at 10% or more, `check_in` names the programs and runs, of the board user's processes, whose threads wait for a forced save, under `Pressure:`, and `GET /api/host` gives the same figures (HEY-487, step 1 of 2).
 
 Acceptance:
 ```bash
