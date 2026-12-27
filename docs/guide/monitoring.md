@@ -163,7 +163,7 @@ ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src
 
 ## On the board
 
-When the board's own host has I/O `full avg10` at 10% or more, the board looks at every 5 s for threads of its user's processes that wait for a forced save (`jbd2_log_wait_commit` in `/proc/<pid>/task/<tid>/wchan`), and `check_in` names them under `Pressure:`, by program and run, over the last minute (HEY-487):
+When the board's own host has I/O `full avg10` at 10% or more, the board looks every 5 s for threads of its user's processes that wait for a forced save (`jbd2_log_wait_commit` in `/proc/<pid>/task/<tid>/wchan`), and `check_in` names them under `Pressure:`, by program and run, over the last minute (HEY-487):
 
 ```
 Disk: 57 of 58 threads waiting for a forced save were chrome-headless (A11-1052 41, A11-1042 16)
