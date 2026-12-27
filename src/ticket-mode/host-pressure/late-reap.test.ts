@@ -1,30 +1,31 @@
 /** HEY-479: the kernel gives a parent its ended child's bytes when it reaps it, however late, and the parent is never charged what the child moved before the hold */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Hold } from "./hold.ts";
+import { endedChildrenOf } from "./run-processes.ts";
 import { GB } from "./samples.test.support.ts";
 import { end, FIRST, IO_FULL, MB, MINUTE_LOOKS, move, pane, proc, reap, rig, SECOND, whileFrozen } from "./watch.test.support.ts";
+import type { MadeUpHost, Moving } from "./late-reap.types.ts";
 
 const HEAVY = 500 * GB;
 /** Run 2's reader moves this at each look: a figure of run 1 is read against it. */
 const OTHER = 100 * MB;
-type Host = ReturnType<typeof rig>;
-
-/** Run 1 whose command (pid 13) has moved 500 GB under its tool's shell (12), beside run 2's reader (23), after the first look. */
-async function begun(): Promise<Host> {
+/** A made-up host with run 1 whose command (pid 13) has moved 500 GB under its tool's shell (12), beside run 2's reader (23), after the first look. */
+async function begun(): Promise<MadeUpHost> {
   const host = rig();
   host.put(...pane(FIRST, 10, { command: "heavy", diskBytes: HEAVY }), ...pane(SECOND, 20, { command: "other" }));
   await host.look(IO_FULL);
   return host;
 }
 
-/** `count` looks, run 2's reader moving at each, and run 1's `pid` moving `bytes`. */
-const run = (host: Host, count: number, { pid = 12, bytes = 0 } = {}): Promise<void> => host.looks(count, () => {
+/** `count` looks at `host`, run 2's reader moving at each, and run 1's `pid` moving `bytes`. */
+const run = (host: MadeUpHost, count: number, { pid = 12, bytes = 0 }: Moving = {}): Promise<void> => host.looks(count, () => {
   move(host, 23, OTHER);
   if (bytes > 0) move(host, pid, bytes);
 }, IO_FULL);
 
-/** What the board says after the hold has lasted `looks` looks more, past its 5 minutes. */
-async function reasonAfter(host: Host, grow: { pid?: number; bytes?: number } = {}): Promise<string> {
+/** What the board says of `host` once its hold is past 5 minutes, `grow` naming what run 1 moves meanwhile. */
+async function reasonAfter(host: MadeUpHost, grow: Moving = {}): Promise<string> {
   await run(host, 5 * MINUTE_LOOKS, grow);
   return host.signals()[0]!.reason;
 }
@@ -119,4 +120,52 @@ test("HEY-479: a child of a run frozen before its parent reaped it is not charge
   await whileFrozen(host, FIRST, () => run(host, 3));
   reap(host);
   assert.match(await reasonAfter(host), /^HEY-2's command `other`/);
+});
+
+test("HEY-479: a grandchild reaped by a parent that then ended waits until that parent is reaped too", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { command: "make" }), proc({ pid: 30, ppid: 13, unit: FIRST, diskBytes: HEAVY }), ...pane(SECOND, 20, { command: "other" }));
+  await host.look(IO_FULL);
+  end(host, 30);
+  await run(host, 1);
+  reap(host, 30);
+  end(host);
+  await run(host, 3);
+  reap(host);
+  assert.match(await reasonAfter(host), /^HEY-2's command `other`/);
+});
+
+test("HEY-479: two children each reaped between the figures and the look for them, one look apart, are both settled", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { command: "heavy", diskBytes: HEAVY }), proc({ pid: 30, ppid: 12, unit: FIRST, diskBytes: HEAVY }), ...pane(SECOND, 20, { command: "other" }));
+  await host.look(IO_FULL);
+  host.table.delete(13);
+  await run(host, 1);
+  move(host, 12, HEAVY);
+  host.table.delete(30);
+  await run(host, 1);
+  move(host, 12, HEAVY);
+  assert.match(await reasonAfter(host), /^HEY-2's command `other`/);
+});
+
+test("HEY-479: a CPU hold, which takes no child off its parent, needs no list of the ended ones", () => {
+  assert.equal(new Hold(0, "cpu").needsEndedBefore, false);
+  assert.equal(new Hold(0, "io").needsEndedBefore, true);
+});
+
+const stat = (pid: number, state: string): string => `${pid} (sh) ${state} 1 ${"0 ".repeat(17)}${1000 + pid} 0`;
+
+test("HEY-479: the ended children of a process are those of all its threads whose stat says ended", async () => {
+  const files = new Map([
+    ["/proc/7/task/7/children", "8 9 "], ["/proc/7/task/71/children", "10 11 "],
+    ["/proc/8/stat", stat(8, "Z")], ["/proc/9/stat", stat(9, "S")], ["/proc/10/stat", stat(10, "X")],
+  ]);
+  const read = async (path: string): Promise<string> => {
+    const text = files.get(path);
+    if (text === undefined) throw new Error("ENOENT");
+    return text;
+  };
+  const seams = { procRoot: "/proc", read, children: async () => ["7", "71"] };
+  assert.deepEqual(await endedChildrenOf(seams, 7), [{ pid: 8, started: 1008 }, { pid: 10, started: 1010 }]);
+  assert.deepEqual(await endedChildrenOf({ ...seams, children: async () => { throw new Error("ENOENT"); } }, 7), []);
 });

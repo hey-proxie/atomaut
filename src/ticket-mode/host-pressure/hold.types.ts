@@ -10,10 +10,10 @@ export type Counting = Readonly<{ of: (process: RunProcess) => number; reapedInt
 
 /**
  * What one process has added up to in a hold: the process, its own total, the reading at the last look that could read it (so a look adds only what is new; null when none did), the sum over its ended children with what theirs had, the
- * largest one of them, and whether it is the pane's shell or the agent, which are never stopped. `owed` is what ended children added to a figure that could not be read then, or is not yet settled, and `deferred` says the last look was left uncounted for them. `ticks` are the CPU ticks last known, its reaped children's
+ * largest one of them, and whether it is the pane's shell or the agent, which are never stopped. `owed` is what ended children added to a figure that could not be read then, and `carried` what they added that the figure had not grown by at the last look. `ticks` are the CPU ticks last known, its reaped children's
  * included, and `ticksFrom` those at the start of the clocks; both are null while the process's `stat` was never read.
  */
-export type Tally = { process: RunProcess; total: number; last: number | null; owed: number; deferred: boolean; ticks: number | null; ticksFrom: number | null; endedSum: number; endedMax: number; guarded: boolean };
+export type Tally = { process: RunProcess; total: number; last: number | null; owed: number; carried: number; ticks: number | null; ticksFrom: number | null; endedSum: number; endedMax: number; guarded: boolean };
 
 /** A process that ended: as it was last seen, and its tally. */
 export type Ended = Readonly<{ process: RunProcess; tally: Tally }>;

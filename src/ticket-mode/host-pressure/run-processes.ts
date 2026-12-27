@@ -30,15 +30,18 @@ const BUDGET_SCOPE = /^agent-org-run-[^-]+-cmd-/;
 export function liveProcessReads(sliceDirectory: SliceDirectory): Readonly<ProcessReads> {
   const seams = liveProcSeams();
   return {
-    processes: async (scopes) => {
-      const attempted = await attemptAsync(sliceDirectory);
-      const directory = attempted.ok ? attempted.value : null;
-      return directory === null ? [] : readRunProcesses(seams, directory, scopes);
-    },
+    processes: (scopes) => processesOfSlice(seams, sliceDirectory, scopes),
     startOf: (pid) => startTimeOf(seams, pid),
     endedChildren: (pid) => endedChildrenOf(seams, pid),
     hostDisk: () => hostDiskBytes(liveDiskSeams()),
   };
+}
+
+/** The processes of the `scopes` of the slice `sliceDirectory` gives, or none when it gives no directory, read through `seams`. */
+async function processesOfSlice(seams: ProcSeams, sliceDirectory: SliceDirectory, scopes: readonly string[]): Promise<RunProcess[]> {
+  const attempted = await attemptAsync(sliceDirectory);
+  const directory = attempted.ok ? attempted.value : null;
+  return directory === null ? [] : readRunProcesses(seams, directory, scopes);
 }
 
 /**
@@ -186,7 +189,7 @@ export async function endedChildrenOf(seams: ProcSeams, pid: number): Promise<Pr
   return found.filter((child) => child !== null);
 }
 
-/** The process `pid` when its `stat` says it has ended, else null. */
+/** The process `pid` when its `stat`, read through `seams`, says it has ended, else null. */
 async function endedProcessOf(seams: ProcSeams, pid: number): Promise<ProcessIdentity | null> {
   const { text } = await procFile(seams, join(seams.procRoot, String(pid), "stat"));
   if (text === undefined || !ENDED_STATES.test(text)) return null;

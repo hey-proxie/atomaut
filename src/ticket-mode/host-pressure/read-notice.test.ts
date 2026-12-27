@@ -247,3 +247,14 @@ test("HEY-479: what is owed carries over the notice's 20-second baseline", async
   await host.looks(10, { grow: () => host.readOutside(10 * MB) });
   assert.deepEqual(host.told, []);
 });
+
+test("HEY-479: what a process read while it could not be read is not counted after the next baseline", async () => {
+  const host = rig();
+  await host.look();
+  const set = (over: Partial<RunProcess>): void => void host.table.set(13, { ...host.table.get(13)!, ...over });
+  set({ unread: true });
+  await host.looks(6, { grow: () => host.readOutside(10 * MB) });
+  set({ unread: undefined, readBytes: 50 * GB });
+  await host.looks(6, { grow: () => host.readOutside(10 * MB) });
+  assert.deepEqual(host.told, []);
+});

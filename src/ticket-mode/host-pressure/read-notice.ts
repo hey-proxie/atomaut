@@ -110,8 +110,8 @@ export class ReadNotice {
   async #look(stretch: Stretch, processes: readonly RunProcess[], now: number): Promise<void> {
     const found = await this.#find(stretch, processes, now);
     if (found !== null) this.#tellOnce(stretch.told, found);
-    stretch.hold.restartClocks(now);
-    stretch.disk = await this.#diskMoved();
+    stretch.hold.restartWindow(now);
+    this.#stretch = { ...stretch, disk: await this.#diskMoved() };
   }
 
   /** Tell the run of `found`, unless it is among `told` this stretch or its command was ever told of. */

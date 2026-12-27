@@ -9,7 +9,7 @@
  * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
  *
  * AN ENDED CHILD IS OWED UNTIL IT IS REAPED (HEY-479): the kernel adds its bytes to its parent's figure when its process entry goes, not when it leaves `cgroup.procs`, so what the hold had read of it is taken off the parent only
- * once that entry has gone. That entry is the bound: a parent that never reaps is charged its own growth in full, and one that ignores SIGCHLD, whose child goes at once and never adds its bytes, loses at most the two looks that settle it.
+ * once that entry has gone. What the figure has not grown by then is owed for one look more, as the child may have been reaped after the figure was read. That entry is the bound: a parent that never reaps is charged its own growth in full, and one that ignores SIGCHLD, whose child goes at once and never adds its bytes, loses at most the two looks that settle it.
  * The hold reads nothing: who still stands is handed to {@link Hold.record} (`ended-children.ts`).
  *
  * AN UNREAD FIGURE IS UNKNOWN, NOT ZERO (HEY-460, `unread-processes.ts`): it adds nothing and leaves the last reading as it was, and the first reading of a process only ever seen unread is its baseline.
@@ -91,9 +91,9 @@ export class Hold {
     return this.#choice;
   }
 
-  /** Whether the first look, which takes the baseline, has been taken. */
-  get isBaselined(): boolean {
-    return this.#baselined;
+  /** Whether the first look, which takes the baseline, is still to come and this hold takes ended children off their parents: those that had ended already are then listed for it. */
+  get needsEndedBefore(): boolean {
+    return !this.#baselined && this.#counting.reapedIntoParent;
   }
 
   /** The unread processes at work that kept the last {@link Hold.choose} from choosing. */
@@ -116,7 +116,7 @@ export class Hold {
     if (!this.#counting.reapedIntoParent) return [];
     const known = withKnownStarts(processes, this.#previous);
     const ended = this.#endedSince(new Map(known.map((process) => [keyOf(process), process])));
-    return [...this.#owed, ...this.#newlyOwed(ended, known)].map(({ child }) => child);
+    return this.#owedAt(ended, known).map(({ child }) => child);
   }
 
   /**
@@ -132,7 +132,7 @@ export class Hold {
     this.#recordKnown(this.#rekeyed(processes), look);
   }
 
-  /** Add up what `processes`, each with its start time, have moved or used since the last look. */
+  /** Add up what `processes`, each with its start time, have moved or used since the last look, with who is still `standing` and what had `endedBefore` the first one. */
   #recordKnown(processes: readonly RunProcess[], { standing = new Set(), endedBefore = [] }: Look): void {
     const guarded = guardedOf(processes);
     const alive = new Map(processes.map((process) => [keyOf(process), process]));
@@ -146,9 +146,8 @@ export class Hold {
     this.#baselined = true;
   }
 
-  /** Owe, to the parents among `alive`, the children that had ended before the first look: what they moved cannot be read, so it is not bounded. */
+  /** Owe, to their parents, the children of `endedBefore` that are not among `alive`, having ended before the first look: what they moved cannot be read, so it is not bounded. */
   #owe(endedBefore: NonNullable<Look["endedBefore"]>, alive: ReadonlyMap<string, RunProcess>): void {
-    if (!this.#counting.reapedIntoParent) return;
     const gone = endedBefore.filter(({ child }) => !alive.has(keyOf(child)));
     this.#owed = [...this.#owed, ...gone.map(({ child, parent }) => ({ child, heir: keyOf(parent), amount: Infinity }))];
   }
@@ -183,10 +182,15 @@ export class Hold {
     const reaped = new Map<string, number>();
     if (!this.#counting.reapedIntoParent) return reaped;
     const alive = new Set(processes.map(keyOf));
-    const owed = [...this.#rehomed(ended, processes), ...this.#newlyOwed(ended, processes)].filter(({ child }) => !alive.has(keyOf(child)));
+    const owed = this.#owedAt(ended, processes).filter(({ child }) => !alive.has(keyOf(child)));
     this.#owed = owed.filter(({ child }) => standing.has(keyOf(child)));
     for (const { child, heir, amount } of owed) if (!standing.has(keyOf(child))) reaped.set(heir, (reaped.get(heir) ?? 0) + amount);
     return reaped;
+  }
+
+  /** All that is owed to the living among `processes` once the `ended` of this look are gone from them: what was owed before, and what they owe. */
+  #owedAt(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
+    return [...this.#rehomed(ended, processes), ...this.#newlyOwed(ended, processes)];
   }
 
   /** What the `ended` of this look owe to the living among `processes`. */
@@ -196,16 +200,18 @@ export class Hold {
   }
 
   /**
-   * What was owed before, each to a parent that still lives among `processes`. A parent that is among the `ended` may have reaped its child before it ended, so its own living ancestor is owed in its place.
+   * What was owed before, each to a parent that still lives among `processes`. A parent that is among the `ended` may have reaped its child before it ended: the amount is then in its own figure, so it is owed to its living ancestor and
+   * waits for the parent to be reaped.
    */
   #rehomed(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
     const family = familyOf(ended, processes);
     const gone = new Map(ended.map((each) => [keyOf(each.process), each]));
     return this.#owed.flatMap((owed) => {
       const parent = gone.get(owed.heir);
-      if (parent === undefined) return [owed];
-      const heir = heirOf(topmostEnded(parent, family.ended), family);
-      return heir === undefined ? [] : [{ ...owed, heir }];
+      if (parent === undefined) return owed;
+      const top = topmostEnded(parent, family.ended);
+      const heir = heirOf(top, family);
+      return heir === undefined ? [] : { child: top.process, heir, amount: owed.amount };
     });
   }
 
@@ -226,7 +232,7 @@ export class Hold {
     const tally = this.#tallies.get(key) ?? this.#open(key, process);
     if (tally.process.unread !== process.unread) tally.process = process;
     if (isUnknown(process, this.#resource) || this.#isYetToReap(process, tally.owed + reaped)) tally.owed += reaped;
-    else this.#settle(tally, this.#counting.of(process), reaped);
+    else this.#add(tally, this.#counting.of(process), reaped);
     this.#keepTicks(tally, process);
     tally.guarded = guarded.has(key);
   }
@@ -237,19 +243,14 @@ export class Hold {
   }
 
   /**
-   * Add `reading` to `tally`, unless it has grown by less than what it is owed with `reaped`: then the child may have been reaped after the figure was read, so this look is not counted and the next one settles both. It waits one look only:
-   * a child whose bytes never come would otherwise hold its parent's count for good.
+   * Add to `tally` what `reading` is above its last one, without what its ended children added: first what was owed before this look, then the `reaped` amounts. What the reading has not grown by of `reaped` is carried to the next look
+   * only, so a child whose bytes never come does not hold its parent's count for good. A first reading is the baseline.
    */
-  #settle(tally: Tally, reading: number, reaped: number): void {
-    const isEarly = reaped > 0 && !tally.deferred && tally.last !== null && reading - tally.last < tally.owed + reaped;
-    if (isEarly) Object.assign(tally, { owed: tally.owed + reaped, deferred: true });
-    else this.#add(tally, reading, reaped);
-  }
-
-  /** Add to `tally` what `reading` is above its last one, without the `reaped` amounts its ended children added. A first reading is the baseline. */
   #add(tally: Tally, reading: number, reaped: number): void {
-    const added = tally.last === null ? 0 : Math.max(0, reading - tally.last - reaped - tally.owed);
-    Object.assign(tally, { total: tally.total + added, last: reading, owed: 0, deferred: false });
+    const growth = tally.last === null ? 0 : reading - tally.last;
+    const left = Math.max(0, growth - tally.owed - tally.carried);
+    const carried = tally.last === null ? 0 : Math.max(0, reaped - left);
+    Object.assign(tally, { total: tally.total + Math.max(0, left - reaped), last: reading, owed: 0, carried });
   }
 
   /** Keep on `tally` the CPU ticks of `process`, when its `stat` was read. */
@@ -267,7 +268,7 @@ export class Hold {
     const isAfterFirstLook = this.#baselined;
     const isBorn = isAfterFirstLook && process.started > this.#newestStart;
     const last = isAfterFirstLook && !isUnknown(process, this.#resource) ? 0 : null;
-    const tally = { process, total: 0, last, owed: 0, deferred: false, ticks: null, ticksFrom: isBorn ? 0 : null, endedSum: 0, endedMax: 0, guarded: false };
+    const tally = { process, total: 0, last, owed: 0, carried: 0, ticks: null, ticksFrom: isBorn ? 0 : null, endedSum: 0, endedMax: 0, guarded: false };
     this.#tallies.set(key, tally);
     return tally;
   }
@@ -307,6 +308,16 @@ export class Hold {
     const { command, below, above } = this.#choice!;
     for (const process of [command.process, ...below]) this.#stopped.add(keyOf(process));
     for (const key of above) this.#aboveStopped.add(key);
+  }
+
+  /**
+   * Start the clocks again at `now`, and forget the reading of each process that cannot be read now: what it does before it is read again belongs to no window.
+   *
+   * @param now when the window starts
+   */
+  restartWindow(now: number): void {
+    this.restartClocks(now);
+    for (const tally of this.#tallies.values()) if (isUnknown(tally.process, this.#resource)) tally.last = null;
   }
 
   /**
