@@ -130,3 +130,22 @@ test("A11-548: no readings is no read of the declaration, no provider and no led
   assert.deepEqual(built, []);
   assert.throws(() => readFileSync(defaultLedgerPath(home)), /ENOENT/);
 });
+
+test("HEY-463: a reading the hourly cap holds is not told until its digest has gone, and then it arrives whole", async () => {
+  const { provider, seams } = host();
+  const clock = { at: NOW };
+  const capped = { ...seams, now: () => clock.at, config: { ...READING_CONFIG, rate: { hourlyCap: 1 } } };
+  await announceReadings([readingOf("2026-11-30")], capped);
+  const held = readingOf("2026-12-07");
+  const key = "summary:reading:ci-health:2026-12-07";
+  const readAfter = (ms: number) => { clock.at += ms; return announceReadings([held], capped); };
+  const first = await readAfter(60_000);
+  const second = await readAfter(60_000);
+  assert.deepEqual([first.has(key), second.has(key)], [false, false], "not told while the cap is full, at the first read or the second");
+  const told = await readAfter(3_600_000);
+  assert.equal(told.has(key), true);
+  const [, digest] = provider.sent;
+  assert.equal(digest.text, renderAnnouncement(held));
+  assert.ok(digest.text.endsWith(NOTHING_ASKED));
+  assert.deepEqual([digest.destination, digest.silent, provider.sent.length], [AUDIENCE.announcement, true, 2]);
+});

@@ -7,6 +7,7 @@ import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocab
 import { DEFAULT_CONFIG } from "../core.ts";
 import { ASKS_LIST_KIND, readLedgerLines, redact, STATUS } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "../providers/provider-contract.ts";
+import type { DigestPart } from "../answers/digest-text.types.ts";
 import type { AudienceDeclaration, AuditedLines, AuditInput, AuditIo, AuditPaths, AuditResult, AudienceOf, DatedMisuse, Line, LineReporter, MisuseEntry, Misuse, Pass, UnseenLines } from "./audit.types.ts";
 
 /** A text is an ask in an announcement's clothes when it carries any of these (case-insensitive): the project's own labels, read from its vocabulary and not spelled here. */
@@ -18,8 +19,9 @@ export const EXCERPT_LENGTH = 80;
 export const HALF = Object.freeze({ question: "announcement-question", row: "ask-row", record: "ask-record" });
 
 
-/** The digest and the open-asks list are not asks, so their lines are never checked. */
+/** The asks' digest and the open-asks list are not asks, so their lines are never checked. An announcements' digest holds announcements, and names them in `parts`. */
 const KINDS_WITHOUT_AUDIENCE_SUBJECT = new Set(["digest", ASKS_LIST_KIND]);
+const hasNoAudienceSubject = (line: Line): boolean => KINDS_WITHOUT_AUDIENCE_SUBJECT.has(line.kind) && !Array.isArray(line.parts);
 const reportToStderr = (line: string) => process.stderr.write(`${line}\n`);
 const printToStdout = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -233,7 +235,7 @@ function audienceChecked(line: Line, audienceOf: AudienceOf): string | undefined
  * @param line the ledger line
  */
 function isDelivered(line: Line): boolean {
-  return line.direction !== "in" && line.status === STATUS.sent && line.edited !== true && typeof line.key === "string" && !KINDS_WITHOUT_AUDIENCE_SUBJECT.has(line.kind);
+  return line.direction !== "in" && line.status === STATUS.sent && line.edited !== true && typeof line.key === "string" && !hasNoAudienceSubject(line);
 }
 
 /**
@@ -244,11 +246,21 @@ function isDelivered(line: Line): boolean {
  */
 export function misuseOf(line: Line, audienceOf: AudienceOf = declaredAudience): Misuse[] {
   const audience = audienceChecked(line, audienceOf);
+  if (audience !== undefined && Array.isArray(line.parts)) return askingParts(line);
   const failed: string[] = [];
   if (audience === AUDIENCE.announcement && isAnnouncementAsking(String(line.key), String(line.text ?? ""))) failed.push(HALF.question);
   if (audience === AUDIENCE.ask && !isNonEmpty(line.row) && !isNonEmpty(line.rowLess)) failed.push(HALF.row);
   if (audience === AUDIENCE.ask && !isNonEmpty(line.askId)) failed.push(HALF.record);
   return failed.map((half) => ({ half, messageRef: refOf(line), excerpt: excerptOf(line.text) }));
+}
+
+/**
+ * Each announcement of a delivered digest that asks, judged by its own key as it would be alone.
+ * @param line the digest's ledger line
+ */
+function askingParts(line: Line): Misuse[] {
+  const asking = (line.parts as DigestPart[]).filter(({ key, text }) => isAnnouncementAsking(key, text));
+  return asking.map(({ text }) => ({ half: HALF.question, messageRef: refOf(line), excerpt: excerptOf(text) }));
 }
 
 function refOf(line: Line): string {

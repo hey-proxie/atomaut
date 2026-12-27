@@ -14,11 +14,11 @@ export type DeliveryFields = {
 /**
  * What the core remembers about one key.
  * `open`: the chairman has been told (or the digest holding it is pending) and has not been told it cleared.
- * `pending`: held for the digest line, with the text to name it by.
+ * `pending`: held for its audience's digest, with the text to send or name it by.
  */
 export type KeyRecord = {
   open: boolean; lastNotifiedAt: number; reminders: number; stateHash: string; messageRef: string | null;
-  clearedAt: number | null; pending: { kind: string; text: string } | null;
+  clearedAt: number | null; pending: { kind: string; text: string; audience?: string } | null;
   /** The sends that failed since the last delivered one, when the first of them (or of its deferrals) was, and whether the message was given up. */
   failedTries: number; firstUnsentAt: number | null; lastError: string | null; givenUp: boolean;
 };

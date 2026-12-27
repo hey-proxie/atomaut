@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { composeAnnouncementDigest } from "./answers/digest-text.ts";
 import { composeDigest, composeText, planNotification, resolveConfig } from "./core.ts";
 import { DAY, HOUR, START, harness, incident, request } from "./core-fixture.ts";
 
@@ -50,6 +51,20 @@ describe("the planner and the composers", () => {
     assert.ok(text.length <= 300);
     assert.match(text, /and \d+ more \(see the delivery log\)$/);
     assert.match(text, /^30 notifications held back/);
+  });
+
+  test("the announcements digest holds as many whole texts as fit in maxText, and says which", () => {
+    const entries = ["a", "b", "c"].map((key) => ({ key, kind: "first", text: `${key} first\n${key} second` }));
+    const two = "2 announcements held back by the hourly cap:\n(1 of 2)\na first\na second\n\n(2 of 2)\nb first\nb second";
+    assert.deepEqual(composeAnnouncementDigest(entries, two.length), { text: two, covered: entries.slice(0, 2) });
+    assert.deepEqual(composeAnnouncementDigest(entries, two.length - 1), { text: "a first\na second", covered: entries.slice(0, 1) });
+    assert.equal(composeAnnouncementDigest(entries, 1000).covered.length, 3);
+  });
+
+  test("an announcement alone is cut only when it alone is too long", () => {
+    const entries = [{ key: "a", kind: "first", text: "w".repeat(50) }, { key: "b", kind: "first", text: "short" }];
+    assert.deepEqual(composeAnnouncementDigest(entries, 50), { text: "w".repeat(50), covered: entries.slice(0, 1) });
+    assert.deepEqual(composeAnnouncementDigest(entries, 49), { text: `${"w".repeat(48)}…`, covered: entries.slice(0, 1) });
   });
 });
 
