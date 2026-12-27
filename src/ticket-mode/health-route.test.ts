@@ -154,3 +154,17 @@ test("HEY-274: the board's own load crosses to the request thread in the snapsho
   const snapshot = snapshotOf(board, null, { health, at: 1_000 });
   assert.deepEqual(requestHealthView(READING, { snapshot, receivedAt: 1_000 }, { now: 1_000, syncCalls: 0 }).load, load);
 });
+
+test("HEY-490: the board thread's holds go from the view to the figures, and are absent while nothing watches the thread", () => {
+  const hour = { p50Ms: 1, p99Ms: 90, maxMs: 2_020, windowMs: 3_600_000 };
+  const calls = measuredOver(READING).calls;
+  const holds = { lastHour: 4, longestMs: 4_256, longestIn: "lstatSync at src/a.ts:105" };
+  const viewOf = (figures: () => typeof holds | undefined) => healthView({ read: () => READING, readHour: () => hour }, { worst: () => [] }, { sources: { holds: { total: () => 0 }, calls: { figures: () => calls }, loopHolds: { figures } } });
+  assert.deepEqual(figuresFrom(viewOf(() => holds))?.loopHolds, holds);
+  assert.equal("loopHolds" in viewOf(() => undefined).measured, false);
+  assert.equal("loopHolds" in figuresFrom(viewOf(() => undefined))!, false);
+});
+
+function figuresFrom(view: HealthView) {
+  return figuresOf({ pool: { figures: () => ({ runs: {}, fill: {} }) } } as never, view, { at: 2_000, startedAt: 1_000 });
+}
