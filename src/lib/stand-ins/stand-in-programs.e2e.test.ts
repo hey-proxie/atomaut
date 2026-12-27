@@ -1,9 +1,9 @@
 /** The same call made to a real small program and to the stand-in, compared field by field, so that what a unit test is answered is what a program would have said. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
-import { answeringPrograms } from "./stand-in-programs.test.support.ts";
+import { answeringPrograms, standInForFile } from "./stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "./stand-in-programs.test.support.types.ts";
 import type { Attempt, CallbackStart } from "./stand-in-programs.e2e.test.types.ts";
 
@@ -65,4 +65,17 @@ test("execFile and its promisified form: a failing exit, a missing program, a ti
   await assertAlike(calledBack((done) => execFile("no-such-program-here", [], done)), NOT_FOUND);
   await assertAlike(() => promisify(execFile)("node", HANGS, { timeout: LIMIT_MS }), TIMED_OUT);
   await assertAlike(() => promisify(execFile)("node", WORKS), WORKED);
+});
+
+const textOf = (file: string): string => execFileSync(file, WORKS, { encoding: "utf8" });
+const promisedTextOf = async (file: string): Promise<string> => {
+  const { stdout } = await promisify(execFile)(file, WORKS);
+  return stdout;
+};
+
+test("standInForFile: a program named as started runs, by its path too, and every other one is answered", async () => {
+  const restore = standInForFile(() => ({ stdout: "stood in" }), ["node"]);
+  after(restore);
+  assert.deepEqual([textOf(process.execPath), textOf("git")], ["out", "stood in"]);
+  assert.deepEqual([await promisedTextOf("node"), await promisedTextOf("git")], ["out", "stood in"]);
 });

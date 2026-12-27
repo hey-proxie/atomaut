@@ -146,10 +146,12 @@ export function runServe(host: string | null, root: string, options: ServeRunOpt
   return servedOutcome(child, options);
 }
 
-/** This run's environment for `ticket:serve` on `host` in `root`, with the stand-ins of `options` first on PATH. Without a script for the stand-in gh, no program is started for an answer (`serve-ticket-only-programs.test.support.ts`). */
+/** This run's environment for `ticket:serve` on `host` in `root`, with the stand-ins of `options` first on PATH. A `gh` with a script is started, and no other program is (`serve-ticket-only-programs.test.support.ts`). */
 function serveEnvironment(host: string | null, root: string, options: ServeRunOptions): Record<string, string | undefined> {
-  const environment: Record<string, string | undefined> = { ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
-  if (options.gh === undefined) environment.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${PROGRAMS}`.trim();
+  const environment: Record<string, string | undefined> = {
+    ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}`,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${PROGRAMS}`.trim(), STARTED_PROGRAMS: options.gh === undefined ? "" : "gh",
+  };
   if (host === null) delete environment[HOST_FILE_ENV];
   else environment[HOST_FILE_ENV] = host;
   return environment;

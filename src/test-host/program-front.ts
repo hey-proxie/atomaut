@@ -8,6 +8,7 @@
  */
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
+import { basename } from "node:path";
 import { promisify } from "node:util";
 import type { AnsweringNow, Answering, Restore, Start, State } from "./program-front.types.ts";
 
@@ -22,12 +23,13 @@ const state = (): State => {
 /**
  * Makes `answering` answer every start from now on; returns what puts the one before it back.
  * @param answering the replacement of each function
+ * @param started the programs, by name, that are started all the same
  */
-export function answerProgramStarts(answering: Answering): Restore {
+export function answerProgramStarts(answering: Answering, started: readonly string[] = []): Restore {
   const held = state();
-  const before = held.answering;
-  held.answering = answering;
-  return () => void (held.answering = before);
+  const before = { answering: held.answering, started: held.started };
+  Object.assign(held, { answering, started });
+  return () => void Object.assign(held, before);
 }
 
 /** Puts the stand in front of the functions this repository starts programs with, once. */
@@ -40,14 +42,19 @@ export function standInFront(): void {
 }
 
 function fronting(name: string, original: Start): Start {
-  const answeringNow = (): Start => (state().answering?.[name] as Start | undefined) ?? original;
-  const front: Start = (...commandArguments) => answeringNow()(...commandArguments);
+  const answeringNow: AnsweringNow = (program) => (isStarted(program) ? original : ((state().answering?.[name] as Start | undefined) ?? original));
+  const front: Start = (...commandArguments) => answeringNow(commandArguments[0])(...commandArguments);
   return Object.assign(front, promisedBy(original, answeringNow));
+}
+
+/** Whether `program`, the first argument of a call, is one that is started although the others are answered. */
+function isStarted(program: unknown): boolean {
+  return state().started?.includes(basename(String(program))) ?? false;
 }
 
 /** `promisify` of the front of `original` answers as the function `answeringNow` gives does. */
 function promisedBy(original: object, answeringNow: AnsweringNow): object {
   if (!Reflect.has(original, promisify.custom)) return {};
   const custom = promisify.custom as symbol;
-  return { [custom]: (...commandArguments: unknown[]) => (answeringNow() as Record<symbol, Start>)[custom]!(...commandArguments) };
+  return { [custom]: (...commandArguments: unknown[]) => (answeringNow(commandArguments[0]) as unknown as Record<symbol, Start>)[custom]!(...commandArguments) };
 }
