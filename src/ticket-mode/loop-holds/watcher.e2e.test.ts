@@ -43,9 +43,9 @@ const cpuOf = ({ said }: ProbeAnswer): number => Number(/\(cpu (\d+) ms\)/.exec(
 
 test("HEY-490: a thread held in a file read is named by the read and the function that made it", () => {
   const held = probeHolding([
-    "execFileSync(\"mkfifo\", [fifo]);",
+    "execFileSync('mkfifo', [fifo]);",
     "await pause();",
-    "spawn(\"sh\", [\"-c\", 'sleep 1.4; echo x > \"$0\"', fifo], { stdio: \"ignore\" });",
+    "spawn('sh', ['-c', 'sleep 1.4; echo x > \"$0\"', fifo], { stdio: 'ignore' });",
     "function readTheState() {",
     "  return readFileSync(fifo, \"utf8\");",
     "}",
@@ -78,7 +78,7 @@ test("HEY-490: a spawn held under the board's ledger is named by the spawn and i
     `const { createBlockingLedger } = await import(${ledger});`,
     "createBlockingLedger({ err: () => {} }).install();",
     "function askAProgram() {",
-    "  return execFileSync(\"sleep\", [\"1.4\"]);",
+    "  return execFileSync('sleep', ['1.4']);",
     "}",
     "askAProgram();",
   ]);
