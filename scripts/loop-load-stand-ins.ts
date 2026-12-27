@@ -5,6 +5,8 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
+import { MEMINFO_ENV } from "../src/host/spawn-memory-floor.ts";
+import { RUNS_CGROUP_ENV } from "../src/ticket-mode/host-memory/reading.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
 import type { BoardHold, EnvironmentInput, GhHold, HostFilesInput, StandInsInput, ThrowawayRun, ThrowawaySeams } from "./loop-load-stand-ins.types.ts";
 
@@ -18,6 +20,10 @@ export const GH_SECONDS = 2;
 export const HERDR_SECONDS = 0.15;
 /** The tick, the tracker refresh and the feedback sweeps, all this often, so background work is always running while the reads are made. */
 export const SWEEP_MS = 1_000;
+/** How often a quiet board ticks. A board makes no pass before its first tick, so it has to tick; this far apart, a test that stops it once that pass has answered starts no program for a second one, even when its stop is some seconds late. */
+const QUIET_TICK_MS = 5_000;
+/** How often a quiet board refreshes the tracker and sweeps for feedback: longer than any test runs, so it does each only as it starts. */
+const QUIET_SWEEP_MS = 10 * 60_000;
 
 /** The file in the throwaway folder where the held call of the board thread (`loop-load-hold.ts`) says it began. */
 export const HOLD_LOG = "board-thread-hold.log";
@@ -27,10 +33,12 @@ const HOLD_PRELOAD = new URL("./loop-load-hold.ts", import.meta.url).href;
 /** The longest a gated stand-in `gh` waits for its gate, in 50 ms polls (5 minutes): past any test's own timeout, so it never returns on its own while a test runs, and a test that dies without opening the gate still leaves no `gh` behind for long. */
 const GATE_POLLS = 6_000;
 
-/** The file in the throwaway folder where the stand-in for the serve check (`loop-load-serve-check.ts`) notes each check it answered. */
-export const SERVE_CHECK_LOG = "serve-check.log";
-/** The preload that answers the board's serve check without starting its child (`loop-load-serve-check.ts`). */
-const SERVE_CHECK_PRELOAD = new URL("./loop-load-serve-check.ts", import.meta.url).href;
+/** The file in the throwaway folder where the stand-ins of a quiet board (`loop-load-quiet.ts`) note what they answered. */
+export const QUIET_LOG = "quiet.log";
+/** The preload that answers the board's background checks and calms its host's pressure (`loop-load-quiet.ts`). */
+const QUIET_PRELOAD = new URL("./loop-load-quiet.ts", import.meta.url).href;
+/** The memory a quiet board reads of its host: far above the floor under which it starts nothing. */
+const AMPLE_MEMORY = "MemTotal: 67108864 kB\nMemAvailable: 62914560 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n";
 
 /**
  * The variables the preload that holds the board thread reads (`loop-load-hold.ts`): the file that starts the hold, the gate that ends it and the log it writes.
@@ -47,15 +55,15 @@ export const boardHoldIn = (directory: string): BoardHold => ({ env: { LOOP_LOAD
  * @param seams.uiPort the port of the board's page
  * @param seams.hold how the `gh` stand-in holds its calls
  * @param seams.boardHold the variables that hold the board thread, or null when it is not held
- * @param seams.withoutServeCheck whether the check of the serves is answered without its child
+ * @param seams.quiet whether the board makes no background checks and sees a calm host
  */
-export function throwaway({ dir, port, uiPort, hold, boardHold, withoutServeCheck }: ThrowawaySeams): ThrowawayRun {
+export function throwaway({ dir, port, uiPort, hold, boardHold, quiet }: ThrowawaySeams): ThrowawayRun {
   const stateDirectory = join(dir, "state");
   const stub = join(dir, "stub");
   mkdirSync(stub, { recursive: true });
   writeHostFiles({ dir, stateDirectory, port, uiPort });
   writeStandIns({ dir, stub, hold });
-  return { env: environmentOf({ dir, stub, boardHold, withoutServeCheck }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
+  return { env: environmentOf({ dir, stub, boardHold, quiet }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
 }
 
 function writeHostFiles({ dir, stateDirectory, port, uiPort }: HostFilesInput): void {
@@ -74,11 +82,23 @@ function writeStandIns({ dir, stub, hold }: StandInsInput): void {
   for (const program of ["gh", "tailscale", "herdr", "systemctl"]) chmodSync(join(stub, program), 0o755);
 }
 
-function environmentOf({ dir, stub, boardHold, withoutServeCheck }: EnvironmentInput): NodeJS.ProcessEnv {
+function environmentOf({ dir, stub, boardHold, quiet }: EnvironmentInput): NodeJS.ProcessEnv {
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(withoutServeCheck ? [`--import=${SERVE_CHECK_PRELOAD}`] : [])].filter(Boolean).join(" "),
-    ...boardHold?.env, ...(withoutServeCheck ? { LOOP_LOAD_SERVE_CHECK_LOG: join(dir, SERVE_CHECK_LOG) } : {}), ATOMAUT_TICK_MS: String(SWEEP_MS), ATOMAUT_TRACKER_MS: String(SWEEP_MS), ATOMAUT_FEEDBACK_MS: String(SWEEP_MS) };
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(quiet ? [`--import=${QUIET_PRELOAD}`] : [])].filter(Boolean).join(" "),
+    ...boardHold?.env, ATOMAUT_TICK_MS: String(quiet ? QUIET_TICK_MS : SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? quietHostIn(dir) : {}) };
+}
+
+/** The variables that make the tracker refresh and the feedback sweeps come every `ms`. */
+function sweepsEvery(ms: number): NodeJS.ProcessEnv {
+  return { ATOMAUT_TRACKER_MS: String(ms), ATOMAUT_FEEDBACK_MS: String(ms) };
+}
+
+/** The variables of a quiet board whose throwaway folder is `directory`, which it writes the memory figures into: the runs' slice is a folder that holds nothing, so systemd is not asked for it. */
+function quietHostIn(directory: string): NodeJS.ProcessEnv {
+  const meminfo = join(directory, "meminfo");
+  writeFileSync(meminfo, AMPLE_MEMORY);
+  return { LOOP_LOAD_QUIET_LOG: join(directory, QUIET_LOG), [MEMINFO_ENV]: meminfo, [RUNS_CGROUP_ENV]: join(directory, "runs.slice") };
 }
 
 /** The shell lines that hold a call as `hold` says: a sleep of GH_SECONDS, or a wait on the gate file, after which the call is logged to `hold.doneLog`. */

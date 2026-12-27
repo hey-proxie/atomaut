@@ -9,7 +9,7 @@ import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, 
 import type { AnsweredRead, Condition, Health, PortPair, PortPicker, ReadAnswer, ReadTimes, Result, RoundLimits, RoundsRead, RouteTimes, SignalHandler, SpawnedInstance, Starter, StartFailureFacts, StartOptions, StartWait, Stopper, StopperInput, Throwaway, Unfollow } from "./loop-load.types.ts";
 import type { RequestHealthView } from "../src/ticket-mode/health-route.types.ts";
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.types.ts";
-export { HOLD_LOG, SERVE_CHECK_LOG } from "./loop-load-stand-ins.ts";
+export { HOLD_LOG, QUIET_LOG } from "./loop-load-stand-ins.ts";
 
 const ROUNDS = 20;
 const ROUND_GAP_MS = 250;
@@ -232,6 +232,7 @@ export async function waitFor(what: string, isMet: Condition): Promise<void> {
  * @param options the start's options
  * @param options.gated whether every `gh` call waits until `releaseGh()`
  * @param options.holdsBoardThread whether the instance loads the preload that holds the board thread
+ * @param options.quiet whether the instance makes no background checks and sees a calm host
  */
 export function startThrowawayInstance(directory: string, options: StartOptions = {}): Promise<Throwaway> {
   return onOtherPortsWhenTaken(async () => startOnPorts(directory, await freePorts(), options));
@@ -251,11 +252,11 @@ export async function onOtherPortsWhenTaken<Started>(start: Starter<Started>, tr
   }
 }
 
-async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gated = false, holdsBoardThread = false, withoutServeCheck = false }: StartOptions): Promise<Throwaway> {
+async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gated = false, holdsBoardThread = false, quiet = false }: StartOptions): Promise<Throwaway> {
   const gate = join(directory, "gh.gate");
   const ghDoneLog = join(directory, "gh.done.log");
   forgetLastStart([gate, ghDoneLog]);
-  const { env, ghLog, herdrLog } = throwaway({ dir: directory, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(directory) : null, withoutServeCheck });
+  const { env, ghLog, herdrLog } = throwaway({ dir: directory, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(directory) : null, quiet });
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
   const holdBoardThread = () => { writeFileSync(join(directory, "board-thread.start"), ""); };
   const { instance, output, unfollow } = spawnInstance(env);
