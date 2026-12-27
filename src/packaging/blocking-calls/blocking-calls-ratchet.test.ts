@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
@@ -30,7 +30,7 @@ function branchOffMain(seed: BaselineSeed) {
   repository.checkout("main");
   repository.branch("changes");
   const reads: GrowthReads = { pin: memoryPinGit(repository), textAt: (_, ref, file) => repository.files(ref).get(file) ?? null, renamed: () => new Map() };
-  return { dir: directory, write, judge: () => growthAgainstBase(directory,{ environment: {}, reads }), judgeCounts: () => countsGrowthAgainstBase(directory, { environment: {}, reads }) };
+  return { dir: directory, write, judge: () => growthAgainstBase(directory,{ environment: {}, reads }), reads, judgeCounts: (changed: Partial<GrowthReads> = {}) => countsGrowthAgainstBase(directory, { environment: {}, reads: { ...reads, ...changed } }) };
 }
 
 test("NEGATIVE CONTROL: a branch that adds a file to the baseline is refused against its base, naming the file, and one that drops a file is not", () => {
@@ -75,4 +75,29 @@ test("a base with no counts yet judges none, as for the pull request that adds t
   const box = branchOffMain({ file: BASELINE_FILE, text: baselineText(FIRST_BASELINE) });
   box.write(BASELINE_FILE, countsText({ "src/lib/a.ts": 2 }));
   assert.deepEqual(box.judgeCounts(), { grown: [], judged: "not judged: the base has no counts yet" });
+});
+
+/** Git's rename of the counted module to `b.ts`, answered only for a base it is asked about. */
+const renamedToB = (_: string, ref: string): Map<string, string> => new Map(ref === "" ? [] : [["b.ts", "src/lib/a.ts"]]);
+
+test("a counted module that moved answers with its new path, by git's rename or by its name once the old file is gone", () => {
+  const box = branchOffMain({ file: BASELINE_FILE, text: countsText({ "src/lib/a.ts": 2 }) });
+  box.write(BASELINE_FILE, countsText({ "b.ts": 2 }));
+  assert.deepEqual(box.judgeCounts({ renamed: renamedToB }).grown, [], "git names the move");
+  box.write(BASELINE_FILE, countsText({ "a.ts": 2 }));
+  assert.deepEqual(box.judgeCounts().grown, [], "the same name and count, with the old file gone");
+  mkdirSync(join(box.dir, "src/lib"), { recursive: true });
+  box.write("src/lib/a.ts", "still here");
+  assert.deepEqual(box.judgeCounts().grown, ["a.ts"], "CONTROL: the old file is in this checkout, so nothing moved");
+});
+
+test("a branch that drops every count is a shrink, and a base that cannot be read judges nothing and says why", () => {
+  const box = branchOffMain({ file: BASELINE_FILE, text: countsText({ "src/lib/a.ts": 2 }) });
+  box.write(BASELINE_FILE, baselineText(FIRST_BASELINE));
+  assert.deepEqual(box.judgeCounts(), { grown: [], judged: "against the base" });
+  const bare = new MemoryRepository(temporaryDirectory("blocking-calls-bare-"));
+  const reads: GrowthReads = { ...box.reads, pin: memoryPinGit(bare) };
+  const unread = countsGrowthAgainstBase(temporaryDirectory("blocking-calls-unread-"), { environment: {}, reads });
+  assert.deepEqual(unread.grown, []);
+  assert.match(unread.judged, /^not judged \(.+\)$/);
 });

@@ -74,28 +74,21 @@ function callsAt(node: ts.Node, aliases: ReadonlySet<string>): number {
 function isOnlyAName(node: ts.Identifier): boolean {
   const parent = node.parent;
   if (ts.isBindingElement(parent)) return parent.initializer !== node;
-  if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)) return true;
+  if (ts.isExportSpecifier(parent)) return true;
   const isNamed = ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent)
     || ts.isParameter(parent) || ts.isVariableDeclaration(parent) || ts.isFunctionDeclaration(parent);
   return isNamed && parent.name === node;
 }
 
-/** The synchronous calls `declaration`, an export, passes on from another module. */
-function reExported(declaration: ts.ExportDeclaration): number {
-  const passed = passedOn(declaration);
-  return passed.filter((each) => !each.isTypeOnly && SYNCHRONOUS.has((each.propertyName ?? each.name).text)).length;
-}
-
 /**
- * What an export passes on by name from another module: nothing for a type-only one.
+ * The synchronous calls an export passes on by name: another module's, or its own imports.
  * @param declaration the export
- * @param declaration.moduleSpecifier where it passes on from, if anywhere
- * @param declaration.exportClause the names it passes on
+ * @param declaration.exportClause the names it passes on, if it names any
  * @param declaration.isTypeOnly whether it passes on types alone
  */
-function passedOn({ moduleSpecifier, exportClause, isTypeOnly }: ts.ExportDeclaration): readonly ts.ExportSpecifier[] {
-  if (isTypeOnly || moduleSpecifier === undefined || exportClause === undefined) return [];
-  return ts.isNamedExports(exportClause) ? exportClause.elements : [];
+function reExported({ exportClause, isTypeOnly }: ts.ExportDeclaration): number {
+  if (isTypeOnly || exportClause === undefined || !ts.isNamedExports(exportClause)) return 0;
+  return exportClause.elements.filter((each) => !each.isTypeOnly && SYNCHRONOUS.has((each.propertyName ?? each.name).text)).length;
 }
 
 function isSqlCall({ expression, arguments: given }: ts.CallExpression): boolean {

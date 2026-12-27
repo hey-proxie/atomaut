@@ -172,6 +172,14 @@ test("a count higher than its module needs, or of a module no longer reached, fa
   assert.deepEqual(judgeMemory({ "src/ticket-mode/server.ts": ONE_READ }, listed).unneeded, ["src/ticket-mode/server.ts: 2 listed, 1 made", "src/lib/gone.ts: 1 listed, 0 made"]);
 });
 
+test("a module with no call is not counted, and a seed with no file is not reached", () => {
+  const files: Readonly<Record<string, string>> = { "src/ticket-mode/server.ts": 'import "./quiet.ts";\nimport "./gone.ts";\n', "src/ticket-mode/quiet.ts": "export const quiet = 1;\n" };
+  const read = (file: string): string | null => (Object.hasOwn(files, file) ? files[file]! : null);
+  const { reached } = walkImports(["src/ticket-mode/server.ts"], { read });
+  assert.deepEqual([...reached], ["src/ticket-mode/server.ts", "src/ticket-mode/quiet.ts"]);
+  assert.deepEqual(callCounts(reached, read), {});
+});
+
 /** Each way a synchronous call is written, with how many it is. */
 const COUNTED: Readonly<Record<string, readonly [string, number]>> = {
   "a named import and two calls": ['import { existsSync } from "node:fs";\nexistsSync("a");\nexistsSync("b");\n', 2],
@@ -190,6 +198,9 @@ const COUNTED: Readonly<Record<string, readonly [string, number]>> = {
   "a directory stream's reads": ['stream.readSync();\nstream.closeSync();\n', 2],
   "a defaulted seam and each call through it": ['import { execFileSync } from "node:child_process";\nexport const go = (run = execFileSync) => { run("a"); run("b"); };\n', 3],
   "a destructured default and its call": ['import { readFileSync } from "node:fs";\nexport const go = ({ read = readFileSync }) => read("a");\n', 2],
+  "a defaulted seam taken from the module": ['import * as cp from "node:child_process";\nexport const go = (run = cp.execFileSync) => run("a");\n', 2],
+  "an import passed on by the module": ['import { readFileSync } from "node:fs";\nexport { readFileSync };\n', 1],
+  "a renamed re-export beside a type": ['export { type rmSync, readFileSync as read } from "node:fs";\n', 1],
   "a database closed": ['database.close();\nthis.#db.close();\n', 2],
   "a plugin's synchronous program runner": ['export const who = (dependencies) => dependencies.exec("which", ["gh"]);\n', 1],
 };
@@ -202,6 +213,10 @@ const NOT_COUNTED: Readonly<Record<string, string>> = {
   "a property named for one": 'export const other = { readFileSync: 1 };\n',
   "a prepare that is given no SQL, and another thing closed": 'await ports.prepare();\nserver.close();\n',
   "a regular expression's exec": 'export const match = (text) => [/a/.exec(text), PATTERN.exec(text)];\n',
+  "a type's members": 'export interface Seams { readFileSync(): void }\nexport type Other = { rmSync(): void };\n',
+  "a string that names one, as a default": 'export const named = ({ name = "readFileSync" }) => name;\n',
+  "declarations that only carry the name": 'class Fake { readFileSync() {} rmSync = 1 }\nfunction existsSync() {}\nconst statSync = 1;\n',
+  "exports that pass on no call by name": 'export * from "node:fs";\nexport * as disk from "node:fs";\nexport type { rmSync } from "node:fs";\n',
   "another module's Sync": 'import { gzipSync } from "node:zlib";\ngzipSync("a");\n',
 };
 
