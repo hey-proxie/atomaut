@@ -47,7 +47,7 @@ function pluginChecksStoodIn(spawn: SpawnCall, into: string): SpawnCall {
   return (...call) => (isNamed(call[1], "/plugins/check-child.ts") ? noPluginChecks(into) : spawn(...call));
 }
 
-/** A child that was never started, noted in the file at `into`: it prints that there are no checks, and closes once that has been read. */
+/** A child that was never started, noted in the file at `into`: it prints the error of a board that makes no plugin checks, and closes once that has been read. */
 function noPluginChecks(into: string): StoodInChild & EventEmitter {
   appendFileSync(into, "plugin checks\n");
   const child = Object.assign(new EventEmitter(), { stdout: Readable.from([NO_PLUGIN_CHECKS]), stderr: Readable.from([]) });

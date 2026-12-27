@@ -43,7 +43,9 @@ const wasCalled = (directory: string, name: string, words: string): boolean => e
 const haveHostReadsBegun = (directory: string): boolean => wasCalled(directory, "gh.log", "actions/artifacts?name=board-reading") && wasCalled(directory, "gh.log", "per_page=100&event=schedule") && wasCalled(directory, "systemctl.log", "list-units --state=failed");
 
 /**
- * Take the host file from `instance` while its first pass is held at the listing of herdr's agents, before anything is started, then let the pass go on to judge the queued start with no host file. Wait for the queue saved at `queuePath` to say `refusal`, and for the host reads of that pass. The instance is stopped however that ends. */
+ * Take the host file from `instance` while its first pass is held at the listing of herdr's agents, before anything is started, then let the pass go on to judge the queued start with no host file.
+ * Wait for the queue saved at `queuePath` to say `refusal`, and for the host reads of that pass. The instance is stopped however that ends.
+ */
 async function refusedOnceHostFileGone(instance: Throwaway, { queuePath, refusal }: RefusedOnceGiven): Promise<void> {
   const done = await attemptAsync(async () => {
     await waitFor("the board's pass at herdr's listing", () => wasCalled(instance.dir, "herdr.log", "agent list"));
