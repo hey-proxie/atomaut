@@ -73,14 +73,14 @@ export function requirePrivate(path: string | undefined, base: string): string {
  * rstest's globalSetup entry. Runs before the first test file and returns the teardown, which rstest also calls when a test failed.
  */
 export default async function setup(): Promise<FinishRun> {
-  const given = process.env[BASE_ENV];
+  const givenBase = process.env[BASE_ENV];
   const { base, runRoot } = await makeSuiteRun();
   process.env[BASE_ENV] = base;
   process.env[RUN_ROOT_ENV] = runRoot;
   return async () => {
     delete process.env[RUN_ROOT_ENV];
-    if (given === undefined) delete process.env[BASE_ENV];
-    else process.env[BASE_ENV] = given;
+    if (givenBase === undefined) delete process.env[BASE_ENV];
+    else process.env[BASE_ENV] = givenBase;
     await finishRun({ runRoot, base });
   };
 }
