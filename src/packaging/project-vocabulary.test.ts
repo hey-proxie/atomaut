@@ -157,6 +157,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("monitoring/replay-fixture.ts", ['"started"'], "the event Vector gives systemd's started-or-finished line (HEY-289), not a label"),
   ...nonVocabulary("monitoring/own-journal/rules.ts", ['"started"'], "the same event, counted from a host's own journal (HEY-321), not a label"),
   ...nonVocabulary("ticket-mode/board-figures/figures.ts", ['"blocked"', '"ready"'], "two values of the `reason` label of the board's queue figures (HEY-338), not labels"),
+  ...nonVocabulary("ticket-mode/board-figures/ticket-waits.ts", ['"blocked"'], "the same value of that label, read to name the bottleneck (HEY-496)"),
   ...nonVocabulary("claims/claim-labels.ts", ['"ready"', '"was-ready"', '"in-progress"', '"started"'], "the import-free leaf the claim-lifecycle labels are defined in (#804)"),
   ...nonVocabulary("claims/session-claim.ts", ['`session:'], "the command's own name at the start of what it prints"),
   ...nonVocabulary("commands.ts", ['"session:'], "the command table's name for `session:claim`, a command and not a session label"),

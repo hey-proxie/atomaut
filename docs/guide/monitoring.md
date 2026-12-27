@@ -115,7 +115,7 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
 
 ## What holds us back
 
-The dashboard **What holds us back** (linked at the top of Hosts and failures) has one row for each host: processor use beside the job slots in use, queued tickets by reason, runs by state, pressure, the processor's temperature, drive activity and drive space. The board's figures come from the host's own board once a minute, so a host that has no board, or whose board has no `metrics` set, shows none of them. A host with no processor sensor reads "No sensor on this host".
+The dashboard **What holds us back** (linked at the top of Hosts and failures) has one line at the top that names what holds back each host whose board sends figures, then one row for each host: processor use beside the job slots in use, who holds the cores and the booked memory, the commands that wait for cores, the tickets that wait, queued tickets by reason, runs by state, pressure, the processor's temperature, drive activity and drive space. The board's figures come from the host's own board once a minute, so a host that has no board, or whose board has no `metrics` set, shows none of them. A host with no processor sensor reads "No sensor on this host".
 
 A queued ticket is counted under one reason, the first of these that applies:
 
@@ -132,7 +132,25 @@ A queued ticket is counted under one reason, the first of these that applies:
 
 **Is work queued?** reads "Nothing queued" while no ticket is queued.
 
-The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state}`, `atomaut_tickets_queued` and `atomaut_tickets_held{reason}`, each with the label `host`. No ticket key or text is sent.
+**What holds us back now** says one of these for each host whose board sends figures, the first that applies:
+
+| Code | Words | When |
+| --- | --- | --- |
+| 2 | Cores | a command has waited 60 s or more for cores, or a queued ticket is short of processor |
+| 1 | No work queued | no ticket is queued |
+| 3 | Slots | a queued ticket waits for a slot |
+| 5 | Something else: see Queued tickets by reason | a queued ticket is held by a paused queue, memory or disk |
+| 4 | Tickets waiting on tickets | a queued ticket is blocked by another |
+| 5 | Something else: see Queued tickets by reason | a queued ticket is held by the board |
+| 0 | Nothing: queued work is starting | none of these |
+
+**Who holds the cores** and **Booked memory** stack what each lease name has booked, the cores live runs hold outside leases, the cores heavy services hold, and what is free. A host that cannot be read shows the booked figures only. **Commands waiting for cores** counts commands short of cores, or held because cores are kept for an older one; those that wait for anything else are one line without a name. **Longest wait for cores** is the longest of the first kind.
+
+**Tickets that wait** counts each ticket once. "On another ticket" is a queued ticket that another one holds, or a run that waits on a ticket or on another ticket's pull request. "On something outside the board" is any other run in a wait: a fleet job or lease, a CI run, another pull request, a session ask or background work. A run on a dialog question is in neither.
+
+A lease's `--name` is free text, so it is cleaned before it is sent: lower-cased and split on everything but letters and digits, it loses the parts that are numbers, letters followed by two or more digits, or the team prefix of a ticket on the queue, and is cut to 40 characters (`unnamed` when nothing is left). Each figure has at most 20 names a send, the rest added up as `other`. A name that has gone is sent once more as 0, beside those 20. Other words of a `--name` are sent as written.
+
+The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state}`, `atomaut_tickets_queued`, `atomaut_tickets_held{reason}`, `atomaut_cores_total`, `atomaut_cores_free`, `atomaut_cores_runs`, `atomaut_cores_services`, `atomaut_cores_leased{name}`, `atomaut_memory_free_bytes`, `atomaut_memory_leased_bytes{name}`, `atomaut_core_waits{name}`, `atomaut_core_wait_longest_seconds{name}`, `atomaut_commands_waiting_otherwise`, `atomaut_tickets_waiting_on_tickets`, `atomaut_tickets_waiting_outside` and `atomaut_bottleneck`, each with the label `host`. No ticket key, title or description is sent.
 
 ## Alerts
 

@@ -6,6 +6,9 @@ import { join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { boardFigures } from "../ticket-mode/board-figures/figures.ts";
+import { BOTTLENECK } from "../ticket-mode/board-figures/ticket-waits.ts";
+import { ask, lease } from "../ticket-mode/board-figures/budget-figures.test.support.ts";
+import { hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { vectorConfig } from "./render.ts";
 import type { DashboardFile, VectorConfigFile } from "./what-holds-us-back.types.ts";
@@ -18,10 +21,38 @@ const VECTOR_METRICS = ["host_load1", "host_cpu_seconds_total", "host_pressure_s
 const config = parse(vectorConfig("/data", secretPatterns())) as VectorConfigFile;
 const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes.some((pattern) => matchesGlob(device, pattern));
 
+/** The names of the figures a board with a lease, a command that waits for cores and a readable host sends. */
+function boardSends(): string[] {
+  const host = { sample: hostSample(), state: null, ledger: [lease({})], peaks: {}, runs: 1 };
+  const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
+  return boardFigures("h", reads).map((sample) => sample.labels.__name__!);
+}
+
+/** The metrics the panels of the dashboard query. */
+const queried = (): string[] => dashboard.panels.flatMap((panel) => panel.targets ?? []).flatMap(({ expr }) => expr.match(/\b(?:host|atomaut)_[a-z0-9_]+/g) ?? []);
+
+const panelTitled = (title: string) => dashboard.panels.find((panel) => panel.title === title);
+
+test("HEY-496: the panels of the bottleneck figures are there, and each new figure is asked for", () => {
+  for (const title of ["What holds us back now", "Who holds the cores", "Booked memory", "Commands waiting for cores", "Longest wait for cores", "Tickets that wait"]) assert.ok(panelTitled(title), title);
+  const NEW = ["cores_total", "cores_free", "cores_runs", "cores_services", "cores_leased", "memory_free_bytes", "memory_leased_bytes", "core_waits", "core_wait_longest_seconds", "commands_waiting_otherwise", "tickets_waiting_on_tickets", "tickets_waiting_outside", "bottleneck"];
+  const asked = new Set(queried());
+  assert.deepEqual(NEW.map((name) => `atomaut_${name}`).filter((name) => !asked.has(name)), []);
+});
+
+test("HEY-496: the top line has words for every code, a no-figures text, and sits above the first row", () => {
+  const top = panelTitled("What holds us back now")!;
+  const words = top.fieldConfig!.defaults.mappings![0]!.options;
+  assert.deepEqual(Object.keys(words).map(Number), Object.values(BOTTLENECK).toSorted((a, b) => a - b));
+  assert.deepEqual(Object.values(words).map(({ text }) => text), ["Nothing: queued work is starting", "No work queued", "Cores", "Slots", "Tickets waiting on tickets", "Something else: see Queued tickets by reason"]);
+  assert.equal(top.fieldConfig!.defaults.noValue, "This host's board sends no figures");
+  assert.ok(top.gridPos.y + top.gridPos.h <= dashboard.panels.find((panel) => panel.type === "row")!.gridPos.y);
+});
+
 test("HEY-338: every metric the dashboard queries is one that Vector or the board sends", () => {
-  const board = boardFigures("h", { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false }).map((sample) => sample.labels.__name__);
+  const board = boardSends();
   const sent = new Set([...VECTOR_METRICS, ...board]);
-  const asked = dashboard.panels.flatMap((panel) => panel.targets ?? []).flatMap(({ expr }) => expr.match(/\b(?:host|atomaut)_[a-z0-9_]+/g) ?? []);
+  const asked = queried();
   assert.ok(asked.includes("atomaut_slots_used") && asked.includes("host_cpu_seconds_total"));
   assert.deepEqual(asked.filter((name) => !sent.has(name)), []);
 });

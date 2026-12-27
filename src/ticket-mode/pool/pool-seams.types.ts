@@ -20,6 +20,7 @@ import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
 import type { HerdrEvents } from "../herdr-events/subscription.types.ts";
 import type { LookTiming } from "../herdr-events/looks.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
 import type { PaperworkReader } from "../paperwork/command-read.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 import type { HerdrService, HerdrAsync, Herdr } from "./pool-herdr.types.ts";
@@ -167,6 +168,8 @@ export type PoolDependencies = Readonly<{
   strayProcesses?: ProcessSeams;
   /** The host as the jobserver last looked at it (HEY-143), which each start is admitted on. Without it, as in every test that names none, nothing waits to fit; the instance gives the jobserver's. */
   hostView?: () => HostView;
+  /** The commands that wait for a lease (HEY-496), sent with the board's figures; the instance gives the jobserver's. */
+  budgetWaits?: () => readonly WaitingAsk[];
   /** The board's own load (HEY-274), which the `board-load` item is judged from; the instance gives its own. Absent, as in every test that names none: nothing is judged. */
   boardLoad?: () => BoardLoadView;
   /** Reads how the auto-update stands, and starts it where a rename was cut short (HEY-280, `auto-update-watch/`); the instance passes the machine's. Absent, as in every test that names none: it is not watched. */
