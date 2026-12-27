@@ -17,7 +17,7 @@
  * with the run's last scope; a person's shell has no run, so one of theirs ends after {@link DETACHED_IDLE_MS} with no heartbeat.
  */
 import { loneBytes, wholeCommand } from "./desk-whole.ts";
-import { stopOf } from "./desk-stop.ts";
+import { noteStop } from "./desk-stop.ts";
 import { allowedPerJob, bookedAt, bookedBytes, bookedPerJob, cutTo, isElasticAsk, mostThatFit, totalFor } from "./booking.ts";
 import { budgetFor, gigabytes, memoryRoom, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
 import type { Budget, Look, Wanted } from "./index.types.ts";
@@ -143,7 +143,7 @@ export class Desk {
   stopped({ pid, scope, capBytes }: StoppedAsk): StoppedAnswer {
     const lease = this.#ledger.find((each) => each.pid === pid && each.scope === scope);
     if (lease === undefined) return { ok: false, reason: `no lease of process ${pid}` };
-    return stopOf(this.#seams, lease, capBytes);
+    return noteStop(this.#seams, lease, capBytes);
   }
 
   /** Put what `ask` says its process has on the ledger, or answer the lease that process already has: an elastic one that `share` took back on. */

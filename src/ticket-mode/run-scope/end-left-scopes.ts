@@ -78,7 +78,7 @@ async function passSafely(context: PoolContext, seams: ScopeSeams, listScopes: L
  * @param listScopes the read of the runs' slice
  */
 async function passOver(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<void> {
-  const scopes = await unfailedScopes(context, seams, listScopes);
+  const scopes = await clearFailedAndListRest(context, seams, listScopes);
   const panes = await openPanes(context, seams);
   const memory = memoryOf(context);
   memory.seen = seenNow(memory.seen, scopes, panes);
@@ -95,7 +95,7 @@ async function passOver(context: PoolContext, seams: ScopeSeams, listScopes: Lis
  * @param seams what the machine is read and called through
  * @param listScopes the read of the runs' slice
  */
-async function unfailedScopes(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<SliceScope[]> {
+async function clearFailedAndListRest(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<SliceScope[]> {
   const listed = await listScopes();
   const failed = listed.filter((scope) => scope.failed !== undefined).map((scope) => ({ name: scope.name, ...scope.failed! }));
   await forgetFailedScopes(context, seams, { failed, units: boardOf(context).units, say: (subject, line) => sayOnce(context, subject, line) });

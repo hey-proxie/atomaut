@@ -6,7 +6,7 @@ import type { DeskSeams } from "./desk.types.ts";
 import type { Lease, StoppedAnswer } from "./index.types.ts";
 
 /** Learn and say through `seams` that the command of `lease` was stopped at `capBytes`, and answer what its next run will be allowed. */
-export function stopOf(seams: DeskSeams, lease: Lease, capBytes: number): StoppedAnswer {
+export function noteStop(seams: DeskSeams, lease: Lease, capBytes: number): StoppedAnswer {
   const at = seams.now();
   seams.learn(keysOfLease(lease), { memoryBytes: capBytes, cores: 0, at, jobs: lease.mostJobs ?? lease.jobs });
   if (lease.unit !== null) seams.stopped(lease.unit, { kind: "command-stopped", command: lease.name, pid: lease.pid, resource: "memory", heldMs: at - lease.at, figure: gigabytes(capBytes) });
