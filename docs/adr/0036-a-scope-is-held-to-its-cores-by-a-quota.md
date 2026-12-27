@@ -24,9 +24,9 @@ A command was told how many jobs it may run and nothing held it to them, so a pr
 2026-12-27, release v0.491.1, from the monitoring store on `ai-server` (HEY-504, for the After-merge line of HEY-501).
 
 - **Run:** `agent-org-run-A11_1068-cmd-17984020386083628005`, started 20:07:18Z: `break-check -- node --test "src/checkout-follow/*.test.ts" src/control-owned/no-scheduled-install.test.ts`, on `a11ign/control`.
-- **Copies live at once:** 5. **The lease's jobs:** 5.
-- **Cores its copies used together:** 2.54 in the heaviest 30 s window with no other break check's copy live, from 20:07:52.86Z. Each copy's CPU time times the part of its life inside the window, summed and divided by 30.
-- **1-minute load:** 7.8 before the run, 10.5 to 23.0 from the window's start to 60 s after its end. It counts every run on the host.
+- **Copies live at once:** 5. **The lease's jobs:** 5, from the gauge `atomaut_cores_leased`. The gauge is of the whole host, and a second break check was live from 20:08:05Z.
+- **Cores its copies used together:** 2.54 in the heaviest 30 s window with no other break check's copy live, from 20:07:52.86Z. Each copy's CPU time times the part of its life inside the window, summed and divided by 30. Another check can only take processor time away from these copies, so it cannot make a check that went over its booking look like one that stayed within it by more than the wait it causes.
+- **1-minute load:** 7.8 before the run, 10.5 to 23.0 from the window's start to 60 s after its end. It is of the whole host and counts every run, and a second break check was live from 20:08:05Z.
 - **Result: passed.** The limit is 1.1 times the jobs, 5.5 cores. The copies are named after the lease's scope.
 
 The copies used just over half of the lease's jobs. This reading shows that they stayed within what was booked, not that the quota held copies that wanted more.
