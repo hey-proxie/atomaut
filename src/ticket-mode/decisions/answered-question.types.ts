@@ -7,10 +7,10 @@ export type Question = Readonly<{ text: string; at: number }>;
 export type Late = "unstarted" | "ended";
 
 /**
- * Where a question stands: a person's to answer (`owed`), answered and waiting for its re-review (`awaiting`), answered with no re-review in time (`late`), or unanswered with a re-review under way for something else (`reviewing`).
+ * Where a question stands: a person's to answer (`owed`), answered and waiting for its re-review (`awaiting`), answered with no re-review in time (`late`), or calling nobody for another reason (`quiet`): unanswered with a re-review under way, or the verdict given on the answer was refused and is the stand-off's.
  */
 export type QuestionStanding =
-  | Readonly<{ state: "owed" | "reviewing" }>
+  | Readonly<{ state: "owed" | "quiet" }>
   | Readonly<{ state: "awaiting"; answeredAt: number }>
   | Readonly<{ state: "late"; answeredAt: number; late: Late }>;
 
@@ -23,8 +23,10 @@ export type QuestionFacts = Readonly<{
   isAnswerNew: boolean;
   /** Whether a re-review of the head is live. */
   isLive: boolean;
-  /** Whether the re-review asked the same again, which the door dropped, or had its verdict refused. */
-  isDropped: boolean;
+  /** Whether the re-review asked the same again, which the door dropped. */
+  isRepeated: boolean;
+  /** Whether the door refused the verdict of the start the look is of. */
+  isRefused: boolean;
   /** When the run's last round ended. */
   finishedAt: number | undefined;
   now: number;

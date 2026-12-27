@@ -1,6 +1,6 @@
 /** module: HEY-466 -- an answered `needs a decision` calls nobody until a new review asks, or no re-review starts in time (A11-1019: it came back for a minute, between the decision and the re-review) */
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
@@ -11,7 +11,7 @@ import { recordAnswer } from "../../queue/queue-answer.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
-import { clock, HEAD, MINUTE, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
+import { clock, HEAD, MINUTE, refusedFile, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
 import type { AskedRun } from "./pool-answered-question.types.ts";
 
 const DESCRIPTION = "## Why\n\nScore it.";
@@ -237,6 +237,11 @@ test("HEY-466: a stale block under an answered question raises no note, and does
   assert.match(run.entry().handedBack ?? "", LATE);
 });
 
+/** Dates the door's refused copy of `run`'s reviewer by the fixture's clock, which runs far behind the file system's, so it reads as written before the next start. */
+function dateRefusedCopy(run: AskedRun): void {
+  utimesSync(run.reviewer.verdictFileOf(run.ref)!, clock.ms / 1000, clock.ms / 1000);
+}
+
 test("HEY-466: a kept ask whose answered re-review ends with no verdict is still the question", async () => {
   const tracker = trackerWith(DESCRIPTION);
   const run = { ...(await standoffRun({ descriptions: { "NBF-1": DESCRIPTION }, tracker })), tracker };
@@ -246,6 +251,7 @@ test("HEY-466: a kept ask whose answered re-review ends with no verdict is still
   await run.reviewer.close(run.ref);
   await look(run);
   assert.ok(run.entry().handedBack?.includes("Which limit?"), run.entry().handedBack);
+  dateRefusedCopy(run);
 
   clock.ms += MINUTE;
   await run.decide(DECIDED);
@@ -259,3 +265,23 @@ test("HEY-466: a kept ask whose answered re-review ends with no verdict is still
   assert.match(run.entry().handedBack ?? "", ENDED);
   assert.ok(run.entry().handedBack?.includes("Which limit?"), run.entry().handedBack);
 });
+
+for (const word of ["not convinced", "convinced"] as const) {
+  test(`HEY-466: a kept ask whose answered re-review says ${word}, which the door refuses, is not asked again`, async () => {
+    const tracker = trackerWith(DESCRIPTION);
+    const run = { ...(await standoffRun({ descriptions: { "NBF-1": DESCRIPTION }, tracker })), tracker };
+    run.reply("The limit is wrong: see the plan.");
+    await run.pool.reviewNewHeads();
+    await run.refuseRereview(`**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nWhich limit?\n`);
+    await run.reviewer.close(run.ref);
+    await look(run);
+    clock.ms += MINUTE;
+    await run.decide(DECIDED);
+    await run.refuseRereview(refusedFile(word));
+    await run.reviewer.close(run.ref);
+    refuseStarts(run);
+    clock.ms += ANSWERED_WAIT_MS;
+    await look(run);
+    assert.doesNotMatch(run.entry().handedBack ?? "", /asks for a decision/);
+  });
+}
