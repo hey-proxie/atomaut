@@ -108,3 +108,9 @@ With `tickets.autoAnswerReviews` on (off by default, and apart from `tickets.aut
 **Overruling it.** Add a decision to the ticket, with `add_decision` in `atomaut mcp` or the board's decision route. One that opens `Overrules the automatic answer` marks the card `Automatic answer overruled by a person`. Any later decision of a person outranks the automatic entry, marked or not, and the board starts the round that applies it. A pull request that merged before the answer was overruled is not undone: that fix is a new ticket.
 
 **The tally.** The answer counts in `autoAnswers`. A person's decision that lands on a run whose card asks a reviewer's question counts in `personAnswers`, once for each card.
+
+## `check_in` lists the automatic answers (HEY-52)
+
+`check_in` in `atomaut mcp` lists the automatic answers of both kinds since the last check-in, straight after the lanes: `Answered automatically since <time> (<n>), overrule what is wrong:`, then for each the ticket, the question's first line, the answer, how sure the model was, its sources and the call that overrules it. That is the answer route while the run can still take an answer to its own question, and `add_decision` for everything else. An overruled one says so and names no call. `detail: true` gives each whole. There is no part when nothing was answered, and a record that cannot be read says so.
+
+The window opens at the earlier of `since` and the last read, so nothing answered between two check-ins is missed. An answer is listed once: an earlier `since` lists it again. The board keeps one time of last read, so when two sessions check in, each answer is listed to the first and the other asks with an earlier `since`. The board keeps the answers for 30 days in `tickets/auto-answers.json` in its state directory, so one whose run has left the board is still listed.

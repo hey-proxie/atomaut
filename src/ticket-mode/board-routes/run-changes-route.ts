@@ -1,11 +1,15 @@
 // @ts-check
 /**
- * `GET /api/run-changes?since=<epoch ms>`: what happened to every run after `since`, and when each live run last did something. Read only, for the MCP's `check_in`.
+ * `GET /api/run-changes?since=<epoch ms>`: what happened to every run after `since`, when each live run last did something, and the automatic answers since the last read (HEY-52), for the MCP's `check_in`. It changes nothing but
+ * the stored time of that read.
  * The ticket hook refuses it to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
  * @module
  */
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunChange, RunChangesDependencies, RunChangesRead, RunChangesRequest } from "./run-changes-route.types.ts";
+import { readAutoAnswers } from "../auto-answers/record.ts";
+import type { KeptAnswer } from "../auto-answers/record.types.ts";
+import { isOverruling } from "../pool/pool-answer.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { ListedAnswers, RecordRead, RunChange, RunChangesDependencies, RunChangesRead, RunChangesRequest } from "./run-changes-route.types.ts";
 import { runLastEvent } from "../stalls/detect.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
@@ -32,13 +36,31 @@ export function runChangesRoute(dependencies: RunChangesDependencies, { method, 
   const since = Number(query.get("since") ?? NaN);
   if (!Number.isFinite(since)) return [400, { error: "since must be a time in milliseconds since the epoch" }];
   const queue = dependencies.queue();
-  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, dependencies), ...stateReadsOf(dependencies.stateDir, since) };
+  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, dependencies), ...stateReadsOf(dependencies, queue, since) };
   return [200, read];
 }
 
-/** The `sendBacks` since `since` and the `paperworkHolds` of the answer, for a board with a `stateDirectory`. */
-const stateReadsOf = (stateDirectory: string | undefined, since: number): Pick<RunChangesRead, "sendBacks" | "paperworkHolds"> =>
-  (stateDirectory === undefined ? {} : { sendBacks: countedSendBacks(stateDirectory, since), paperworkHolds: paperworkHoldsNow(stateDirectory) });
+/** The `sendBacks` since `since`, the `paperworkHolds` and the `autoAnswers` of the answer, for a board with a `stateDir`: `now` times the read, and `queue` says how each answer is overruled. */
+function stateReadsOf({ stateDir, now }: RunChangesDependencies, queue: Queue, since: number): Pick<RunChangesRead, "sendBacks" | "paperworkHolds" | "autoAnswers"> {
+  if (stateDir === undefined) return {};
+  return { sendBacks: countedSendBacks(stateDir, since), paperworkHolds: paperworkHoldsNow(stateDir), autoAnswers: listedAnswers({ stateDir, now }, queue, since) };
+}
+
+/** The automatic answers under `stateDir` since the earlier of `since` and the last read, which `now` times, each with the way a person overrules it on `queue`; null when their record cannot be read. */
+function listedAnswers({ stateDir, now }: RecordRead, queue: Queue, since: number): ListedAnswers | null {
+  try {
+    const read = readAutoAnswers(stateDir, since, now());
+    return { since: read.since, answers: read.answers.map((kept) => ({ ...kept, overruleBy: overruleBy(queue.entries, kept) })) };
+  } catch {
+    return null;
+  }
+}
+
+/** The answer route while the run of ticket `key` among `entries`, answered `at`, can still take an answer that replaces this one, else a decision on the ticket. PURE. */
+function overruleBy(entries: readonly Entry[], { key, at }: KeptAnswer): "answer" | "decision" {
+  const entry = entries.find((each) => each.ticket.key === key);
+  return entry?.autoAnswer?.at === at && isOverruling(entry) ? "answer" : "decision";
+}
 
 /** The counts since `since` of the record under `stateDirectory`, or null when it cannot be read. */
 function countedSendBacks(stateDirectory: string, since: number): SendBackCounts | null {

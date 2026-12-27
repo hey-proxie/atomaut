@@ -1,0 +1,170 @@
+/** The record of automatic answers (HEY-52): kept from each change of the queue, listed once by `GET /api/run-changes`, and marked when a person overrules one. */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { test } from "node:test";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { board, ticket } from "../server/board-fixture.ts";
+import { runChangesRoute } from "../board-routes/run-changes-route.ts";
+import type { RunChangesRead } from "../board-routes/run-changes-route.types.ts";
+import { decisionWritingRoute } from "../decisions/decision-writing-route.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { keepingAutoAnswers, markOverruled, readAutoAnswers, recordPath } from "./record.ts";
+
+const NOW = Date.UTC(2026, 11, 27, 12);
+const MINUTE = 60_000;
+const DAY = 86_400_000;
+const PULL = { url: "https://github.com/o/r/pull/1", head: "abc" };
+
+const answered = (at: number, more: object = {}) =>
+  ({ question: "Which repository?", answer: "agent-org", confidence: 0.97, sources: [{ label: "the parent ticket K-9", url: "u" }], at, ...more });
+
+const queueWith = (...entries: [string, object?][]): Queue =>
+  ({ entries: entries.map(([key, autoAnswer]) => ({ ticket: { key }, phase: "running", ...(autoAnswer === undefined ? {} : { autoAnswer }) })) }) as unknown as Queue;
+
+const broken = (directory: string, text = "{ half"): void => {
+  mkdirSync(dirname(recordPath(directory)), { recursive: true });
+  writeFileSync(recordPath(directory), text);
+};
+
+test("an answer between two check-ins an hour apart is listed, though each asks for 20 minutes, and only once", () => {
+  const { clock, store, read } = kept();
+  assert.deepEqual(read().answers, []);
+  clock.now = NOW + 5 * MINUTE;
+  store.set(queueWith(["K-1", answered(clock.now, { pull: PULL })]));
+  clock.now = NOW + 60 * MINUTE;
+  const second = read();
+  assert.equal(second.since, NOW);
+  assert.deepEqual(second.answers.map(({ key, answer, confidence, sources, pull }) => ({ key, answer, confidence, sources, pull })),
+    [{ key: "K-1", answer: "agent-org", confidence: 0.97, sources: ["the parent ticket K-9"], pull: PULL }]);
+  clock.now = NOW + 80 * MINUTE;
+  assert.deepEqual(read().answers, []);
+  assert.deepEqual(read(NOW).answers.map(({ key }) => key), ["K-1"]);
+});
+
+test("an answer outlives its run, those the queue held when the board started included, for 30 days", () => {
+  const { clock, store, read } = kept(queueWith(["K-1", answered(NOW)]));
+  store.set(queueWith());
+  assert.deepEqual(read(NOW - MINUTE).answers.map(({ key }) => key), ["K-1"]);
+  clock.now = NOW + 30 * DAY;
+  assert.deepEqual(read(NOW - MINUTE).answers, []);
+});
+
+test("an answer kept 30 days is dropped from the file by the next one", () => {
+  const { directory, clock, store } = kept(queueWith(["K-1", answered(NOW)]));
+  clock.now = NOW + 31 * DAY;
+  store.set(queueWith(["K-2", answered(clock.now)]));
+  assert.doesNotMatch(readFileSync(recordPath(directory), "utf8"), /K-1/);
+});
+
+test("an overrule on the run is recorded in place of the answer, and stays when a later change of the queue does not say it", () => {
+  const { directory, store, read } = kept(queueWith(["K-1", answered(NOW)]));
+  store.set(queueWith(["K-1", answered(NOW, { overruledAt: NOW + 1 })]));
+  store.set(queueWith(["K-1", answered(NOW)]));
+  assert.deepEqual(read(NOW - MINUTE).answers.map(({ overruledAt }) => overruledAt), [NOW + 1]);
+  markOverruled(directory, "K-1", NOW + 9);
+  assert.deepEqual(read(NOW - MINUTE).answers.map(({ overruledAt }) => overruledAt), [NOW + 1]);
+});
+
+test("an overrule from outside the queue marks the newest answer of that ticket alone", () => {
+  const { directory, store, read } = kept(queueWith(["K-1", answered(NOW)], ["K-2", answered(NOW)]));
+  store.set(queueWith(["K-1", answered(NOW + 1)], ["K-2", store.get().entries[1]!.autoAnswer]));
+  markOverruled(directory, "K-1", NOW + 5);
+  assert.deepEqual(read(NOW - MINUTE).answers.map(({ key, at, overruledAt }) => [key, at, overruledAt]),
+    [["K-1", NOW, undefined], ["K-2", NOW, undefined], ["K-1", NOW + 1, NOW + 5]]);
+});
+
+test("a change with no new answer does not read the record", () => {
+  const { directory, said, store } = kept(queueWith(["K-1", answered(NOW)]));
+  broken(directory);
+  store.set(queueWith(["K-1", store.get().entries[0]!.autoAnswer]));
+  assert.deepEqual(said, []);
+});
+
+test("an answer the store refuses to save is kept all the same, and the refusal is thrown on", () => {
+  const directory = temporaryDirectory("auto-answers-refused-");
+  const held = { queue: queueWith() };
+  const refusing = keepingAutoAnswers({ get: () => held.queue, set: (next: Queue) => { held.queue = next; throw new Error("disk full"); } }, { stateDir: directory, now: () => NOW, say: () => {} });
+  assert.throws(() => refusing.set(queueWith(["K-2", answered(NOW)])), /disk full/);
+  assert.match(readFileSync(recordPath(directory), "utf8"), /K-2/);
+});
+
+testEach("a record that cannot be read is said, never written over, and fails the read", [{ name: "not JSON", text: "{ half" }, { name: "no list", text: "{}" }], ({ text }) => {
+  const { directory, said, store, read } = kept();
+  broken(directory, text);
+  store.set(queueWith(["K-1", answered(NOW)]));
+  assert.match(said[0]!, /could not be recorded/);
+  assert.equal(readFileSync(recordPath(directory), "utf8"), text);
+  assert.throws(() => read());
+});
+
+const routeRead = (directory: string, queue: Queue): RunChangesRead =>
+  runChangesRoute({ now: () => NOW, queue: () => queue, stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - MINUTE) }) })![1] as RunChangesRead;
+
+testEach("the route says how each answer is overruled now", [
+  { name: "a running run's own question", entries: [["K-1", answered(NOW)]] as [string, object?][], by: "answer" },
+  { name: "a reviewer's ask", entries: [["K-1", answered(NOW, { pull: PULL })]] as [string, object?][], by: "decision" },
+  { name: "a run that has left the board", entries: [] as [string, object?][], by: "decision" },
+  { name: "a run that has answered a later question", entries: [["K-1", answered(NOW, { closedAt: NOW })]] as [string, object?][], by: "decision" },
+  { name: "a run whose record holds a newer answer", entries: [["K-1", answered(NOW + 1)]] as [string, object?][], by: "decision" },
+], ({ entries, by }) => {
+  const { directory } = kept(queueWith(["K-1", answered(NOW)]));
+  const { autoAnswers } = routeRead(directory, queueWith(...entries));
+  assert.deepEqual(autoAnswers!.answers.map(({ overruleBy }) => overruleBy), [by]);
+});
+
+test("the route answers null for a record that cannot be read", () => {
+  const { directory } = kept();
+  broken(directory);
+  assert.equal(routeRead(directory, queueWith()).autoAnswers, null);
+});
+
+/** The decision route over a run that has left the board, whose record holds one answer. */
+function decided() {
+  const stored = kept(queueWith(["HEY-2", answered(NOW)]));
+  stored.store.set(queueWith());
+  const source = createFakeTracker([ticket("HEY-2")]);
+  const given = { source, now: () => NOW + MINUTE, store: stored.store, settings: { stateDir: stored.directory }, start: async () => {}, wake: () => {}, view: () => ({}) };
+  const post = (text: unknown) => decisionWritingRoute(given, { verb: "decision", key: "HEY-2", body: { text } });
+  const overruledAt = () => readAutoAnswers(stored.directory, NOW - MINUTE, NOW).answers[0]!.overruledAt;
+  return { ...stored, post, overruledAt };
+}
+
+test("a decision that overrules the automatic answer of a run that has left the board marks it", async () => {
+  const { post, overruledAt } = decided();
+  const [status] = await post("Overrules the automatic answer: use atomaut.");
+  assert.deepEqual([status, overruledAt()], [200, NOW + MINUTE]);
+});
+
+testEach("another decision, and one that is not recorded, mark nothing", [{ name: "another decision", text: "Keep it.", status: 200 }, { name: "not text", text: 3, status: 400 }], async ({ text, status }) => {
+  const { post, overruledAt } = decided();
+  const [given] = await post(text);
+  assert.deepEqual([given, overruledAt()], [status, undefined]);
+});
+
+test("an overrule is recorded in the ticket although the record of answers cannot be read", async () => {
+  const { directory, post } = decided();
+  broken(directory);
+  const [status] = await post("Overrules the automatic answer: use atomaut.");
+  assert.equal(status, 200);
+});
+
+test("the board's own store keeps each answer its queue is given", () => {
+  const { store, dir } = board();
+  const queue = store.get();
+  store.set({ ...queue, entries: queueWith(["NBF-1", answered(7)]).entries });
+  assert.match(readFileSync(recordPath(dir), "utf8"), /"key":"NBF-1"/);
+});
+
+/** A store holding the queue `first` that keeps the record under a directory of its own, at a clock the test moves. */
+function kept(first: Queue = queueWith()) {
+  const directory = temporaryDirectory("auto-answers-");
+  const clock = { now: NOW };
+  const said: string[] = [];
+  const held = { queue: first };
+  const store = keepingAutoAnswers({ get: () => held.queue, set: (next: Queue) => { held.queue = next; } }, { stateDir: directory, now: () => clock.now, say: (line) => { said.push(line); } });
+  const read = (since = clock.now - 20 * MINUTE) => readAutoAnswers(directory, since, clock.now);
+  return { directory, clock, said, store, read };
+}

@@ -3,6 +3,9 @@
 import { decisionRoute } from "./decision-route.ts";
 import type { DecisionDependencies } from "./decision-route.types.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
+import { markOverruled } from "../auto-answers/record.ts";
+import { isOverrulingDecision } from "../auto-answers/person-decision.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 import type { DecisionBoard, WritingRequest } from "./decision-writing-route.types.ts";
 import { boardRecorderOf } from "./board-records.ts";
@@ -25,9 +28,27 @@ export async function decisionWritingRoute(board: DecisionBoard, request: Writin
   const { source, now, store } = board;
   const dependencies: DecisionDependencies = { source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())),
     recorded: boardRecorderOf(store) };
-  if (verb === "decision") return decisionRoute(dependencies, key, body);
+  if (verb === "decision") return noteOverrule(board, request, await decisionRoute(dependencies, key, body));
   const [status, done] = await startAnywayRoute({ ...dependencies, queue: () => store.get(), start: board.start }, key, body);
   if (status !== 200) return [status, done];
   board.wake();
   return [200, { ...board.view(), ...(done as object) }];
+}
+
+/**
+ * `answered`, the decision route's, once a recorded overrule is marked in the record of automatic answers: the run may have left the board, or answered a later question, and no change of the queue says it then (HEY-52).
+ *
+ * @param board what holds the state directory and the clock
+ * @param board.settings the board's settings, for its state directory
+ * @param board.now the board's clock
+ * @param request the ticket's key and the JSON body
+ * @param request.key the ticket's key
+ * @param request.body the request's JSON body
+ * @param answered the decision route's status and body
+ */
+function noteOverrule({ settings, now }: DecisionBoard, { key, body }: WritingRequest, answered: [number, unknown]): [number, unknown] {
+  if (answered[0] !== 200 || !isOverrulingDecision(String(body.text))) return answered;
+  const marked = attempt(() => markOverruled(settings.stateDir, key, now()));
+  if (!marked.ok) process.stderr.write(`ticket:serve: ${key}: its automatic answer could not be marked overruled: ${messageOf(marked.error)}\n`);
+  return answered;
 }

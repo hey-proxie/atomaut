@@ -16,6 +16,13 @@ import type { Heard, HeadLooked, LandedDecision } from "./person-decision.types.
 const OVERRULES = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?overrules the automatic answer\b/i;
 
 /**
+ * Whether a decision's `text` says it overrules the automatic answer. PURE.
+ *
+ * @param text the decision as the person gave it
+ */
+export const isOverrulingDecision = (text: string): boolean => text.split("\n").some((line) => OVERRULES.test(line));
+
+/**
  * `queue` once the Decisions of ticket `key` read as `after` where they read as `before`: the lines a person added mark the run's automatic answer overruled when they say so, and answer the reviewer's question its card asks. The board's own automatic entry counts as neither.
  *
  * @param queue the board's queue
@@ -39,7 +46,7 @@ function isListening(queue: Queue, key: string): boolean {
 
 /** `queue` once the lines a person added to the Decisions of ticket `key` (`added`, at `now`) have overruled and answered what they do. */
 function heard(queue: Queue, key: string, { added, now }: Heard): Queue {
-  const overruled = added.some((line) => OVERRULES.test(line)) ? overrule(queue, key, now) : queue;
+  const overruled = added.some(isOverrulingDecision) ? overrule(queue, key, now) : queue;
   return isOpenAsk(overruled, key) ? logEvent(overruled, key, { at: now, body: { kind: "answered", by: "decision" } }) : overruled;
 }
 
