@@ -17,6 +17,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { TestBody } from "../../lib/stand-ins/environment-fixture.types.ts";
 import type { Restore } from "../suite-slots/suite-slot-hold.types.ts";
+import type { NotFound } from "../../lib/test-runs/runner-comparison.types.ts";
 import type { AgreementOverrides, CiRunVersion, NullableCiRunVersion, PinnedCiRun, ResolvedWorktree, UnreadableCiRun, UnreadableCopy, WorktreeReadOptions } from "./tool-version-agreement.types.ts";
 import { isUnreadable } from "../../lib/unreadable.ts";
 
@@ -30,6 +31,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const library = await import("../../lib/versions/tool-version-agreement-program.ts");
+const { NOT_FOUND } = await import("../../lib/test-runs/runner-comparison.ts");
 const { readToolAgreement } = await import("../../org-health/board-truth-and-access-readings.ts");
 const { agreement, agreementReport, releaseCycleMs, shippedReleaseCycleMs, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = library;
 
@@ -58,16 +60,16 @@ function recordingRunnerWith(asked: unknown[], answers: string[][]) {
 }
 
 type Fact = Parameters<typeof agreement>[0]["runners"][number];
-const tool = (version: string | null, extra: object = {}): Fact => ({ kind: "tool", runner: "tool checkout /host/atomaut", version, ...extra });
+const tool = (version: string | NotFound, extra: object = {}): Fact => ({ kind: "tool", runner: "tool checkout /host/atomaut", version, ...extra });
 /**
  * While the project's `main` still declares the dependency, a worktree with nothing resolved is no signal; once it does not, a resolved copy is a signal whatever its version.
  * @param path the worktree's directory
- * @param resolved the version its copy resolves to, or null when none is linked
+ * @param resolved the version its copy resolves to, or `NOT_FOUND` when none is linked
  * @param options the worktree's reading options
  * @param options.declared whether the project's `main` still declares the dependency
  */
-const worktree = (path: string, resolved: string | null, { declared = true }: WorktreeReadOptions = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
-const ci = (version: string | null): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main (#1)", version });
+const worktree = (path: string, resolved: string | NotFound, { declared = true }: WorktreeReadOptions = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
+const ci = (version: string | NotFound): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main (#1)", version });
 /**
  * A newest tag whose age could not be read (`newestCutAt: null`) makes a difference unknown: never a signal on a guess, never agreement.
  * @param runners the facts read from each runner
@@ -145,8 +147,8 @@ test("(4) a worktree resolving 0.7.8 names that worktree's path; none gives no s
   assert.equal(behind.signals[0].version, "0.7.8");
   assert.equal(behind.signals[0].kind, "worktree");
 
-  assert.deepEqual(read([worktree("/w/none", null, { declared: true })]).signals, []);
-  assert.deepEqual(read([worktree("/w/none", null, { declared: false })]).signals, []);
+  assert.deepEqual(read([worktree("/w/none", NOT_FOUND, { declared: true })]).signals, []);
+  assert.deepEqual(read([worktree("/w/none", NOT_FOUND, { declared: false })]).signals, []);
   const returned = read([worktree("/w/back", "0.22.0", { declared: false })], { newestCutAt: NEWEST_FRESH });
   assert.equal(returned.signals.length, 1, "a resolved copy where none is expected is the signal, whatever its version");
   assert.equal(returned.readings[0].verdict, "returned");
@@ -161,7 +163,7 @@ test("(4) POSITIVE CONTROL: the host at 0.22.0 with a worktree at 0.7.8 -- a det
 });
 
 test("(5) a CI run that names no version is UNKNOWN, a tag list with no stable tag is UNREADABLE, an unreadable runner is NAMED -- none of them agreement", () => {
-  const unnamed = read([ci(null)]);
+  const unnamed = read([ci(NOT_FOUND)]);
   assert.equal(unnamed.readings[0].verdict, "unknown");
   assert.match(unnamed.readings[0].detail, /UNKNOWN/);
   assert.deepEqual(unnamed.signals, []);
@@ -175,7 +177,7 @@ test("(5) a CI run that names no version is UNKNOWN, a tag list with no stable t
   const ageless = read([tool("v0.21.3")], { ageUnknown: true });
   assert.equal(ageless.readings[0].verdict, "unknown");
   assert.deepEqual(ageless.signals, []);
-  const detached = read([tool(null, { commit: "abc1234" })]);
+  const detached = read([tool(NOT_FOUND, { commit: "abc1234" })]);
   assert.equal(detached.signals.length, 1);
   assert.match(detached.signals[0].detail, /at no release \(abc1234\)/);
 });
@@ -197,7 +199,7 @@ test("(6) the tick's reader asks a child, says `not asked` for a host with no to
 
 test("the worktree reader reads THROUGH node_modules, tells none from unreadable, and the project's `main` says whether the dependency is declared", () => {
   const directory = mkdtempSync(join(SCRATCH, "wt-"));
-  assert.deepEqual(readWorktree(directory), { kind: "worktree", runner: directory, resolved: null, declared: true }, "no node_modules/agent-org is none");
+  assert.deepEqual(readWorktree(directory), { kind: "worktree", runner: directory, resolved: NOT_FOUND, declared: true }, "no node_modules/agent-org is none");
   mkdirSync(join(directory, "node_modules", "agent-org"), { recursive: true });
   writeFileSync(join(directory, "node_modules", "agent-org", "package.json"), JSON.stringify({ name: "agent-org", version: "0.7.8" }));
   assert.equal((readWorktree(directory, { declared: false }) as ResolvedWorktree).resolved, "0.7.8");
@@ -234,9 +236,9 @@ test("the CI reader: the lockfile's version while it is pinned, the resolver lin
     assert.match(readFileSync(memoPath, "utf8"), /"77":"v0\.22\.0"/);
 
     plumbing.runLogs.set(77, "no resolver here");
-    assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock }) as NullableCiRunVersion).version, null, "the run names no version");
+    assert.deepEqual((readLastCiRun(where, { git: noLock, toolGit: noLock }) as NullableCiRunVersion).version, NOT_FOUND, "the run names no version");
     plumbing.runLogs.set(77, "");
-    assert.equal((readLastCiRun(where, { git: noLock, toolGit: noLock }) as NullableCiRunVersion).version, null, "an expired log is an answer about the run");
+    assert.deepEqual((readLastCiRun(where, { git: noLock, toolGit: noLock }) as NullableCiRunVersion).version, NOT_FOUND, "an expired log is an answer about the run");
     plumbing.runLogs.set(77, new Error("HTTP 403 rate limit"));
     const refused = readLastCiRun(where, { git: noLock, toolGit: noLock }) as UnreadableCiRun;
     assert.match(refused.unreadable ?? "", /HTTP 403 rate limit/, "any other refusal is UNREAD and says why");

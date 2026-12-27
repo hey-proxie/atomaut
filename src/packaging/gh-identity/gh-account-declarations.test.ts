@@ -153,7 +153,7 @@ const writeHostsYml = (directory: string, text: string) => {
  * @param files.workers the text of the workers' bot config
  * @param files.leads the text of the leads' bot config
  */
-const ghHost = (files: GhHostFiles) => {
+const ghHost = (files: Partial<GhHostFiles>) => {
   const root = temporaryDirectory("host-units-3643-");
   const directories = { person: join(root, "home", ".config", "gh"), workers: join(root, "workers", "gh"), leads: join(root, "leads", "gh") };
   const texts = { workers: "user: workers-bot\n", leads: "user: leads-bot\n", ...files };

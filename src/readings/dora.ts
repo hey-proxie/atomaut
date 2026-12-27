@@ -8,6 +8,7 @@ import { githubReaders } from "../dora/github-readers.ts";
 import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
 import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
 import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-waits.ts";
+import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import { utcDate, fixesOf, oldestCommit, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
 import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
@@ -303,7 +304,7 @@ function unknownRepository(repository: Repository, reason: string) {
  */
 function channelBlocksOf({ repository, readers, windowStart, versions, now }: ChannelBlocksInput) {
   const tags = readDistributionTags({ repository, readers, versions });
-  const decided = tags === null || isPublishingStraightToLatest(tags);
+  const decided = isUnreadable(tags) || isPublishingStraightToLatest(tags);
   return channelBlocks({ repository, versions, tags, now, records: decided ? null : readPromotions({ repository, readers, windowStart, versions }) });
 }
 
@@ -333,7 +334,7 @@ function readPromotions({ repository, readers, windowStart, versions }: ReadProm
 function readDistributionTags({ repository, readers, versions }: ReadDistributionTagsInput) {
   const { distTags } = readers;
   if (distTags === undefined || versions.length === 0 || repository.release.kind !== "npm") return undefined;
-  return attempt(() => distTags(repository));
+  return factOf(attempt(() => distTags(repository)), `the dist-tags of ${repository.release.package}`);
 }
 
 /**

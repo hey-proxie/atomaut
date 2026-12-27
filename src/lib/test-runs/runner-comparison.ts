@@ -2,7 +2,10 @@
  * The comparison of each runner's reading with the newest release tag: the verdict of each reading, the signals among them, and the report of the result that `host:check` and the org-health tick both print.
  */
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../versions/release-tag.ts";
-import type { Agreement, AgreementInput, NewestStanding, NothingToCompareInput, RunnerFact, RunnerReading } from "./runner-comparison.types.ts";
+import type { Agreement, AgreementInput, NewestStanding, NotFound, NothingToCompareInput, RunnerFact, RunnerReading } from "./runner-comparison.types.ts";
+
+/** The version of a runner that was asked for one and has none. */
+export const NOT_FOUND: NotFound = { notFound: true };
 
 export const MS_PER_MINUTE = 60_000;
 export const MINUTES_PER_HOUR = 60;
@@ -23,13 +26,24 @@ const minutesText = (ms: number): string => {
 };
 
 /**
+ * The version a fact names, `null` when it names none.
+ * @param fact the runner's fact
+ * @returns the version, or `null`
+ */
+const versionOf = (fact: RunnerFact): string | null => {
+  const named = fact.kind === "worktree" ? fact.resolved : fact.version;
+  return typeof named === "string" ? named : null;
+};
+
+/**
  * @param fact the runner's fact
  * @returns what the runner is said to run, in the words it would print
  */
 const versionWords = (fact: RunnerFact): string => {
-  if (fact.kind === "worktree") return fact.resolved ?? "none";
-  if (fact.version === undefined || fact.version === null) return fact.kind === "tool" ? `at no release${fact.commit ? ` (${fact.commit})` : ""}` : "no version";
-  return fact.version;
+  const version = versionOf(fact);
+  if (fact.kind === "worktree") return version ?? "none";
+  if (version === null) return fact.kind === "tool" ? `at no release${fact.commit ? ` (${fact.commit})` : ""}` : "no version";
+  return version;
 };
 
 /**
@@ -104,7 +118,7 @@ function readingOf(fact: RunnerFact, { newest, stale }: NewestStanding): RunnerR
   const base = { kind: fact.kind, runner: fact.runner };
   const unplaceable = unplaceableReading(fact, base);
   if (unplaceable !== null) return unplaceable;
-  const version = fact.kind === "worktree" ? fact.resolved ?? null : fact.version ?? null;
+  const version = versionOf(fact);
   if (version === null && fact.kind !== "tool") return { ...base, version, verdict: "unknown", detail: "UNKNOWN -- the run names no version" };
   const against = newestVerdict(fact, version, newest);
   if (against !== null) return { ...base, version, ...against };
@@ -121,8 +135,8 @@ function readingOf(fact: RunnerFact, { newest, stale }: NewestStanding): RunnerR
  */
 function unplaceableReading(fact: RunnerFact, base: Pick<RunnerReading, "kind" | "runner">): RunnerReading | null {
   if (fact.unreadable !== undefined) return { ...base, version: null, verdict: "unread", detail: `UNREAD -- ${fact.unreadable}` };
-  if (fact.kind === "worktree" && fact.resolved === null) return { ...base, version: null, verdict: "none", detail: "none resolved" };
-  if (fact.kind === "worktree" && fact.declared === false) return { ...base, version: fact.resolved ?? null, verdict: "returned", detail: `a copy (${fact.resolved}) is resolved although the project no longer declares the dependency` };
+  if (fact.kind === "worktree" && fact.resolved !== undefined && typeof fact.resolved !== "string") return { ...base, version: null, verdict: "none", detail: "none resolved" };
+  if (fact.kind === "worktree" && fact.declared === false) return { ...base, version: versionOf(fact), verdict: "returned", detail: `a copy (${versionWords(fact)}) is resolved although the project no longer declares the dependency` };
   return null;
 }
 

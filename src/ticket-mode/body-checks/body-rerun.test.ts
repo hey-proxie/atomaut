@@ -26,7 +26,7 @@ const failure = (name: string, run = 51662316765) => ({ name, detailsUrl: `https
 
 
 const redOf = ({ names = ["test-titles", "gate"], jobs = [TITLES, GATE], status, editedAt = EDITED, now = RUN_END + 7000 }: Asked = {}): BodyRed =>
-  bodyRedOf({ list, feedback: { failures: names.map((name) => failure(name)), failedAt: GATE_RED, bodyEditedAt: editedAt }, run: runOf(jobs, status), now });
+  bodyRedOf({ list, feedback: { failures: names.map((name) => failure(name)), failedAt: GATE_RED, bodyEditedAt: editedAt === "never" ? null : editedAt }, run: runOf(jobs, status), now });
 const stateOf = (asked?: Asked) => redOf(asked).state;
 const namedIn = (red: BodyRed) => (red.state === "other" ? [] : red.checks.map((check) => check.job));
 
@@ -41,7 +41,7 @@ test("HEY-369: a rerun that is red again is red on the description, since its ch
 });
 
 test("HEY-369: no edit is unedited, and only the checks that failed since the last edit are named", () => {
-  assert.equal(stateOf({ editedAt: null }), "unedited");
+  assert.equal(stateOf({ editedAt: "never" }), "unedited");
   const since = redOf({ names: ["test-titles", "changeset / changeset-required"], jobs: [TITLES, job("changeset / changeset-required", "20:35:00")] });
   assert.deepEqual([since.state, namedIn(since)], ["unedited", ["changeset / changeset-required"]]);
 });
@@ -65,7 +65,7 @@ test("HEY-369: edited with another red check is another red: in the run, in the 
 test("HEY-369: a rerun under way with the old `gate` still red is waiting, and a `gate` red alone otherwise is another red", () => {
   const rerunning = { names: ["gate"], jobs: [job("test-titles", null), job("gate", null)], status: "in_progress" as const };
   assert.equal(stateOf(rerunning), "waiting");
-  assert.equal(stateOf({ ...rerunning, editedAt: null }), "other");
+  assert.equal(stateOf({ ...rerunning, editedAt: "never" }), "other");
   assert.equal(stateOf({ names: ["gate"], jobs: [GATE] }), "other", "the run has completed");
 });
 

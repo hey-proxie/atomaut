@@ -1,8 +1,10 @@
+/** A version that was looked for and is not there. It is an object, so the compiler refuses code that prints or compares it as a version. */
+export type NotFound = Readonly<{ notFound: true }>;
+
 /**
  * A runner's facts, as the comparison is handed them: one of a tool checkout, a worktree or a CI run, or any of them `unreadable`.
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- null is a version looked for and not found (readWorktree, readToolCheckout, ciVersion in tool-version-agreement.ts), and the key is left out by a fact of another kind or an unreadable one (worktreeFacts, installedFact, ciFact)
-export type RunnerFact = { kind: "tool" | "worktree" | "ci"; runner: string; version?: string | null; commit?: string; resolved?: string | null; declared?: boolean; resolvesNewest?: boolean; unreadable?: string };
+export type RunnerFact = { kind: "tool" | "worktree" | "ci"; runner: string; version?: string | NotFound; commit?: string; resolved?: string | NotFound; declared?: boolean; resolvesNewest?: boolean; unreadable?: string };
 
 /** One runner's verdict against the newest release tag, with the words the report prints for it. */
 export type RunnerReading = { kind: RunnerFact["kind"]; runner: string; version: string | null; verdict: "current" | "behind" | "returned" | "none" | "unknown" | "unread"; detail: string };

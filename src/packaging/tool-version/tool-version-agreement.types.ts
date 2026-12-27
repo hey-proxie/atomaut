@@ -1,3 +1,5 @@
+import type { NotFound } from "../../lib/test-runs/runner-comparison.types.ts";
+
 /** How a worktree's reading is taken: whether the project's `main` still declares the dependency. */
 export type WorktreeReadOptions = { declared?: boolean };
 
@@ -14,7 +16,7 @@ export type UnreadableCopy = { unreadable?: string };
 export type CiRunVersion = { version: string };
 
 /** A last CI run's reading when its version may be none. */
-export type NullableCiRunVersion = { version: string | null };
+export type NullableCiRunVersion = { version: string | NotFound };
 
 /** A last CI run's reading when it names a version and the runner that reported it. */
 export type PinnedCiRun = { version: string; runner: string };

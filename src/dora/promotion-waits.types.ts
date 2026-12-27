@@ -1,3 +1,4 @@
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { TimedRelease } from "./ancestry-history.types.ts";
 import type { PromotionRecords, Repository } from "./index.types.ts";
 
@@ -17,8 +18,7 @@ export type UndefinedChannels = { promotionLeadTime: object; qualified: object; 
 export type ChannelBlocks = { promotionLeadTime: object | null; qualified: object | null; reason: string | null; };
 
 /** The inputs of the two channel readings: the repository, its versions in the window, its dist-tags, its records and the window's end. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- readDistributionTags (readings/dora.ts) gives undefined when the tags were not asked for and null when the registry would not say, which channelBlocks answers differently
-export type ChannelBlocksOptions = { repository: Repository; versions: TimedRelease[]; tags?: Record<string, string> | null; records: PromotionRecords | null; now: number; };
+export type ChannelBlocksOptions = { repository: Repository; versions: TimedRelease[]; tags?: Record<string, string> | Unreadable; records: PromotionRecords | null; now: number; };
 
 /** Both channel readings `unknown`, with the reason. */
 export type UnreadableChannels = { promotionLeadTime: null; qualified: null; reason: string; };

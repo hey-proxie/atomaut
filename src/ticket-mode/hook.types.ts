@@ -1,3 +1,4 @@
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
 import type { Refusal } from "./hook/refusal.types.ts";
 
@@ -8,7 +9,7 @@ export type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<str
 export type FolderSettings = Readonly<{ refusals: readonly Refusal[]; connectors: readonly RegExp[]; hostPrograms: readonly string[]; opened: readonly string[]; notes: readonly (string | undefined)[] }>;
 
 /** What the record of the tickets a new-ticket run created holds: their keys, and their ids, or null when it cannot be read. */
-export type CreatedRecord = Readonly<{ created: string[] | null; createdIds: string[] }>;
+export type CreatedRecord = Readonly<{ created: string[] | Unreadable; createdIds: string[] }>;
 
 /** The fields of a Stop payload the hook reads: the transcript's path and the agent's last message. */
 export type StopFields = { transcriptPath?: string; lastMessage?: string };

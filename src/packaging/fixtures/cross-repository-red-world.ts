@@ -62,7 +62,7 @@ export function labWorld(options: LabOptions = {}) {
   const { rowsWorld: world } = host;
   const pull = fakePull(world, 81, { body, author: "worker-1", headRefOid: PR_HEAD, comments: [...comments], armed: seat.armed, merged: seat.merged });
   if (seat.queued) world.queue.entries = [{ state: "QUEUED", enqueuedAt: "2026-10-13T10:00:00Z", position: 1, headSha: PR_HEAD, pull: 81, pullId: "PR_fake_81" }];
-  seedCi(world.ci, { prLeg, prLog, trunkLeg, trunkLog, totalCount: options.totalCount });
+  seedCi(world.ci, { prLeg: prLeg === "no check run" ? null : prLeg, prLog, trunkLeg: trunkLeg === "no check run" ? null : trunkLeg, trunkLog, totalCount: options.totalCount });
   refuseOperations(world.failures, options.refuse);
   substituteCodeHost(host);
   return { host, world, pull };
