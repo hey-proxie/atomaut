@@ -61,14 +61,14 @@ async function checkChanged(dependencies: BreakCheckDependencies, checkout: Chan
   if (typeof found === "string") return wrong(dependencies, found);
   if (found.faults.length === 0) return sayNothing(dependencies, found);
   await removeStale(dependencies.control);
-  const before = await earlier(dependencies, found);
+  const before = await settledEarlier(dependencies, found);
   if (before.length < found.faults.length) return takeShare(dependencies, { found, before }, argv);
   dependencies.print(settledReport(found, before));
   return 0;
 }
 
 /** What an earlier run settled of `found`, which only a form with a journal has; `dependencies` says where its state is. */
-const earlier = async (dependencies: BreakCheckDependencies, found: Found): Promise<Tried[]> =>
+const settledEarlier = async (dependencies: BreakCheckDependencies, found: Found): Promise<Tried[]> =>
   (isOwnForm(found.options) && !found.options.isFresh ? settledBefore(dependencies, found) : []);
 
 function sayNothing(dependencies: BreakCheckDependencies, { options, notes }: Found): number {

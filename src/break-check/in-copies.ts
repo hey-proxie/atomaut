@@ -132,7 +132,7 @@ async function tried(trial: CopyTrial, directory: string, stop: AbortSignal): Pr
   const first = resolve(directory, "copy-0");
   await makeCopy(plan.root, first, plan);
   if (!isOwnForm(plan.options)) return triedInCopies(trial, { directory, stop });
-  return goneOn(trial, { directory, stop }, await remainingOf(trial, first));
+  return resumed(trial, { directory, stop }, await remainingOf(trial, first));
 }
 
 /** What the journal of the `plan`, whose tree the copy `first` holds, leaves to be tried; `dependencies` says where the journal is. */
@@ -144,7 +144,7 @@ async function remainingOf({ dependencies, plan }: CopyTrial, first: string): Pr
 }
 
 /** Try what is `left` of `trial` as `trying` says, keeping each in the `journal` and saying how far it is; answer them with those settled `before`. */
-async function goneOn(trial: CopyTrial, trying: Trying, { journal, before, left }: Remaining): Promise<TrialResults> {
+async function resumed(trial: CopyTrial, trying: Trying, { journal, before, left }: Remaining): Promise<TrialResults> {
   const { dependencies, plan } = trial;
   const jobs = Math.max(1, Math.min(plan.jobs, left.length));
   const settled = [...before];

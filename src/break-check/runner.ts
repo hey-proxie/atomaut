@@ -15,7 +15,6 @@ import { sourceHashOf } from "./source-hash.ts";
 const NOT_PASSED = new Set(["RSTEST_WORKER_ID"]);
 const TAIL_LINES = 20;
 
-
 /** What runs a request: each in a scope of its own, named and noted, where `setup` gives their names. */
 export function runnerOf(setup: RunnerSetup): Run {
   let count = 0;
