@@ -1,49 +1,17 @@
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { readClaim } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import type { ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
-import { BLOCKED_TOLD_FILE, DEFAULT_ANSWERER, applyBlocked, blockedToTell, parseDeclaration, resolveBlockedRow, tellBlocked } from "../agents/worker-state.ts";
+import { DEFAULT_ANSWERER, applyBlocked, parseDeclaration, resolveBlockedRow } from "../agents/worker-state.ts";
 import type { Declaration, RowFact } from "../agents/worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { CLAIM_LABEL, MIN, NO_RUN, STANDING, T0, TRACKERS, blockedOn, byNumber, fakeWriter, opsOf, refusalNamed, resolve, scratch, writableHost } from "./worker-state.test.support.ts";
+import { CLAIM_LABEL, MIN, NO_RUN, T0, TRACKERS, blockedOn, byNumber, fakeWriter, opsOf, refusalNamed, resolve, writableHost } from "./worker-state.test.support.ts";
 import type { EdgeAttempt } from "./index.types.ts";
 import type { BlockerWriter } from "../ticket-port/port.types.ts";
 
 afterEach(() => forgetActivation());
-
-test("a failed send is retried next tick and named, not recorded as told; only worker sessions are told", () => {
-  const directory = scratch("told-failed");
-  try {
-    assertFailedSendRetried(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertFailedSendRetried(directory: string): void {
-  const path = `${directory}/${BLOCKED_TOLD_FILE}`;
-  const report: string[] = [];
-  let attempts = 0;
-  const flaky = () => { if (++attempts === 1) throw new Error("herdr: no such pane"); };
-  const roster = [...STANDING, { label: "worker-4202", status: "blocked" }, { label: "reviewer-9", status: "blocked" }];
-  const first = tellBlocked({ roster, path, send: flaky, report: (line) => { report.push(line); } });
-  assert.deepEqual(first.sent, []);
-  assert.match(report.join("\n"), /worker-4202: the declare-or-decide instruction could not be sent/);
-  assert.deepEqual(first.untold.toSorted((a, b) => Number(a > b) - Number(a < b)), ["reviewer-9", "worker-4202"], "both are still reported as blocked: nobody was told");
-  const second = tellBlocked({ roster, path, send: flaky, report: (line) => { report.push(line); } });
-  assert.deepEqual(second.sent, ["worker-4202"], "retried, and told");
-  assert.deepEqual(second.untold, ["reviewer-9"], "a reviewer is not a worker: it is reported as before, never sent a worker's instruction");
-  assert.equal(attempts, 2);
-}
-
-test("`blockedToTell` is pure: who is due and who is remembered, both from the listing and the memory", () => {
-  const roster = [{ label: "worker-1", status: "blocked" }, { label: "worker-2", status: "blocked" }, { label: "worker-3", status: "idle" }, { label: "ceo", status: "blocked" }];
-  assert.deepEqual(blockedToTell(roster, ["worker-2", "worker-3"]), { send: ["worker-1"], told: ["worker-2"] });
-  assert.deepEqual(blockedToTell(roster, []), { send: ["worker-1", "worker-2"], told: [] });
-});
 
 const BOTH: Record<string, RowFact> = {
   "a11ign/a11ign": { state: "CLOSED", labels: [] },

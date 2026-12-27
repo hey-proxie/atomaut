@@ -3,105 +3,38 @@
  */
 
 
-
-
-
-
 import { claimStallTick } from "../claim-stall-tick.ts";
-
-
-
-
 
 
 import { ledgerLine } from "../../wake/session-endings.ts";
 
 
-
-
-
-
-
-
-
-
-
-
 import { spawnClaimer } from "../../wake/release-line-and-seats.ts";
-
-
-
-
 
 
 import { claimRecordComment } from "../../row-claim-program.ts";
 
 
-
-
-
-
 import { STALL_INTERVAL_MS, type StallState } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-
-
-
-
 
 
 import { nudgeKey } from "../../claims/claim-stall.ts";
 
 
-
-
-
-
 import { StallMemory } from "../../claim-stall/stall-memory.test.support.ts";
-
-
-
-
 
 
 import { substituteCodeHost } from "../../plugins/active.ts";
 
 
-
-
-
-
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-
-
-
-
 
 
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
 
-
-
-
-
 import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
-import type { Agent, Comment, CommentWriter, ExecCall, ExecOptions, Facts, GitAnswer, HostMember, LabelEdit, LabelEditRequest, Order, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest, ReleaseSeen, SaidOptions, SpawnExecCall, SpawnHostOptions, World, FixtureRowOptions } from "./claim-stalled-fixture.types.ts";import { INTERRUPTED_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import type { Agent, Comment, CommentWriter, ExecCall, ExecOptions, Facts, GitAnswer, HostMember, LabelEdit, LabelEditRequest, Order, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest, ReleaseSeen, SaidOptions, SpawnExecCall, SpawnHostOptions, World, FixtureRowOptions } from "./claim-stalled-fixture.types.ts";
 
 
 export const MIN = 60_000;
@@ -438,9 +371,5 @@ export const BOX = "─".repeat(120);
  */
 export const pane = (...content: string[]) => [...content, "", BOX, "❯", BOX,
   "  Week ━━╸─────── 21% used (resets Thu 08:00) | Sonnet 5 · high", "  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents"].join("\n");
-/**
- * No pane was interrupted while this was written, so the needle is the row's own quotation (`INTERRUPTED_TEXT`), pinned against a layout copied from a real idle pane.
- */
-export const INTERRUPTED_LINE = `  ⎿  ${INTERRUPTED_TEXT}`;
 
 export const key = "worker-9/answer-owed/row-1/x";

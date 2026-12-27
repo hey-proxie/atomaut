@@ -1,6 +1,5 @@
 /**
- * #2323, THE TWO THINGS ONLY REAL PROCESSES SHOW: the `wake` entry registers what it spawns, and a spare's worktrees are read from git.
- * The teardown's decisions are unit-tested in `wake-spare-teardown.test.ts`.
+ * #2323, what only a real process shows: the `wake` entry registers what it spawns.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,8 +8,6 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { spareWorktrees } from "../../wake/ci-class-and-spares.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { PRIMARY_CHECKOUT } from "../../wake/fyi-queue.ts";
 import { STUB_STARTED_PANE } from "../started-programs/started-pane.ts";
@@ -75,45 +72,5 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
     const registry = JSON.parse(readFileSync(sparePathsFrom(ledger).registry, "utf8"));
     assert.deepEqual(Object.keys(registry), ["worker-4"]);
     assert.deepEqual(registry["worker-4"].rows, []);
-  });
-});
-
-/**
- * Runs git with the sandboxed environment in `cwd`, and returns what it produced.
- * @param cwd the folder git runs in
- * @param arguments_ the arguments git is given
- */
-const git = (cwd: string, ...arguments_: string[]) => spawnSync("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
-
-test("#2323: spareWorktrees reads the tree the ROLE made for the ROW from git -- stamped, named, merged and clean", () => {
-  inTemporaryDirectory("wake-trees-", (directory) => {
-    const repository = join(directory, "repo");
-    git(directory, "init", "-q", repository);
-    writeFileSync(join(repository, ".gitignore"), ".a11y-owner\n");
-    git(repository, "add", ".");
-    git(repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one");
-    git(repository, "update-ref", "refs/remotes/origin/main", "HEAD");
-    const make = (row: number, owner: string) => {
-      const path = join(directory, `wt-${row}`);
-      git(repository, "worktree", "add", "-q", "-b", `agent/thing-${row}`, path);
-      writeFileSync(join(path, ".a11y-owner"), `${owner}\n`);
-      return path;
-    };
-    const mine = make(7001, "worker-4");
-    make(7002, "worker-5");
-    make(7003, "worker-4");
-
-    const found = spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repository });
-    assert.deepEqual(found.map((t) => [t.path.replace(/^\/private/, ""), t.clean, t.merge]),
-      [[mine.replace(/^\/private/, ""), true, "merged"]], "only this role's tree for this row, and never the primary");
-
-    writeFileSync(join(mine, "scratch.txt"), "uncommitted\n");
-    assert.equal(spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repository })[0].clean, false);
-    git(mine, "add", "scratch.txt");
-    git(mine, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ahead");
-    assert.equal(spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repository })[0].merge, "not-merged",
-      "a commit origin/main lacks is work left behind, not a clean cycle");
-    assert.deepEqual(spareWorktrees({ role: "worker-4", rows: [9999], repoRoot: repository }), [],
-      "no row of this instance's names a tree: nothing was left");
   });
 });

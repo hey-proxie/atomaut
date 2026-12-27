@@ -255,11 +255,20 @@ export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UN
 
 function queuedWarning({ id, label, why }: QueuedWarningInput): string {
   return `NOT PROMPTED NOW: ${why}.\n`
-    + `QUEUED ${id} -- the next \`pnpm run work:tick\` delivers it to "${label}" once the gate judges `
-    + "that session between tasks. DO NOT RETRY: a retry that lands the instant it goes idle is a second "
+    + `QUEUED ${id} -- ${whatDelivers(label)}. DO NOT RETRY: a retry that lands the instant it goes idle is a second `
     + "copy, and for a standing seat whose previous order was NOT recent, which is cleared first, it also wipes whatever it was "
     + "working on (a per-row instance -- a spawned `worker-<n>`, a `reviewer-<n>` -- is never cleared, and a seat whose previous order "
     + "was under 30 minutes ago is kept or compacted, not cleared).\n";
+}
+
+/**
+ * What will send a queued order to this seat: the chat listener for a seat it serves, and for any other nothing by itself, which the sender has to know.
+ * @param label the seat the order is queued for
+ */
+function whatDelivers(label: string): string {
+  return LIVE_SEATS.includes(label)
+    ? `the chat listener tries "${label}" again every minute, and delivers it once that session is between tasks`
+    : `it waits for "${label}" until \`atomaut work:wake\` is run: nothing on this host delivers it by itself`;
 }
 
 /**

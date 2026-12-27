@@ -11,7 +11,7 @@ import type { DeliverRequest, FakeHerdrBody, FakeHerdrResult, OrderCause, SeatHe
 import { claimStalledOrders } from "../claims/claim-stall.ts";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
 import { freeLimitMenuSeats, limitMenuTick } from "../wake/exit-and-limits.ts";
-import { isLimitMenu, tellBlocked } from "../agents/worker-state.ts";
+import { isLimitMenu } from "../agents/worker-state.ts";
 import { INSIDE } from "../review/review-trust.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
@@ -251,16 +251,6 @@ const PAST = Date.parse("2026-10-13T12:00:00Z");
 
 const quiet = () => {};
 
-function tellBlockedOnPane(pane: string) {
-  return withFakeHerdr(pane, homeSaying(SAID), () => {
-    const path = join(madeDirectory("blocked-told-"), "blocked-told.json");
-    const sent: string[] = []; const roster = [{ label: "worker-1", status: "blocked" }];
-    const first = tellBlocked({ roster, path, send: (label) => { sent.push(label); }, report: quiet });
-    const second = tellBlocked({ roster, path, send: (label) => { sent.push(label); }, report: quiet });
-    return { sent, first, second };
-  });
-}
-
 /** Every directory the menu tests make, removed when the file is done: the run checks that nothing is left in TMPDIR. */
 const madeDirectories: string[] = [];
 after(() => { for (const directory of madeDirectories) rmSync(directory, { recursive: true, force: true }); });
@@ -374,28 +364,6 @@ test("a seat whose `esc` is refused is not counted as freed, and nothing is said
   assert.deepEqual(said, []);
 });
 
-test("CONTROL: a blocked worker on the limit menu is neither told nor reported untold, in one tick or the next", () => {
-  const path = join(madeDirectory("blocked-told-"), "blocked-told.json");
-  const sent: string[] = [];
-  const reported: string[] = [];
-  const roster = [{ label: "worker-1", status: "blocked" }];
-  const tell = () => tellBlocked({ roster, path, send: (label) => { sent.push(label); }, report: (line) => { reported.push(line); },
-    onLimitMenu: (label) => label === "worker-1" });
-  assert.deepEqual(tell(), { sent: [], untold: [] });
-  assert.deepEqual(tell(), { sent: [], untold: [] });
-  assert.deepEqual(sent, [], "no declare-or-decide text is typed into the menu");
-  assert.deepEqual(reported, [], "no `stopped on a question` repeat");
-});
-
-test("a blocked worker NOT on the menu is still told, once: the menu skip does not swallow the ordinary stall", () => {
-  const path = join(madeDirectory("blocked-told-"), "blocked-told.json");
-  const sent: string[] = [];
-  const roster = [{ label: "worker-2", status: "blocked" }];
-  const result = tellBlocked({ roster, path, send: (label) => { sent.push(label); }, onLimitMenu: () => false });
-  assert.deepEqual(sent, ["worker-2"]);
-  assert.deepEqual(result, { sent: ["worker-2"], untold: [] });
-});
-
 /** The state directory a tick writes its record to: a fresh, empty one, so the record is the test's own. */
 const tickDirectory = () => madeDirectory("limit-menu-state-");
 
@@ -474,14 +442,6 @@ test("the default herdr readers, through a fake `herdr` on PATH: the tick frees 
   assert.deepEqual(calls.filter((call) => call.includes(" send-keys ")), ["--session org agent send-keys worker-1 esc"],
     "the production reader names the seat, and the only key is `esc`");
   assert.deepEqual(said, ["freed 1 seats from the limit menu: worker-1"]);
-});
-
-test("the default pane reader, through a fake `herdr` on PATH: a blocked worker on the menu is neither told nor untold, and one on another question is told once", () => {
-  const onMenu = tellBlockedOnPane(MENU);
-  assert.deepEqual(onMenu.result, { sent: [], first: { sent: [], untold: [] }, second: { sent: [], untold: [] } });
-  const otherQuestion = tellBlockedOnPane("Which branch should I use?\n(y/n)");
-  assert.deepEqual(otherQuestion.result.sent, ["worker-1"], "the ordinary stall is told once");
-  assert.equal(otherQuestion.calls.some((call) => call.includes(" read worker-1")), true, "the pane is read through the default reader");
 });
 
 test("#1412 THE TICK CALLS IT: `main` takes its pause from `limitMenuTick`, and no second copy of the freeing sits beside it (a SOURCE pin on placement only: `main` is not driven whole by any test)", () => {

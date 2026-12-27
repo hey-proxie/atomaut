@@ -3,28 +3,26 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG } from "../../accounts/account-limit.ts";
 import { restartNotices } from "../../claims/claim-stall.ts";
 import { type ClaimFacts, type Reading } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../../host/host-config.ts";
 import { herdrAgentName, HERDR_AGENT_NAME } from "../../agents/herdr-agents.ts";
 import { promptWithContext } from "../../sessions/prompt-session-program.ts";
 import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../../org-health.ts";
-import { tellBlocked } from "../../agents/worker-state.ts";
 import { clearContext, promptTarget, readAgent } from "../../wake/fyi-queue.ts";
 import { hostSeams } from "../../agent-tool-update/host-seams.ts";
-import { assistantTimestamps, performRelease } from "../../wake/ci-class-and-spares.ts";
+import { performRelease } from "../../wake/ci-class-and-spares.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO as TRACKER } from "../../project/project-identity.ts";
 import { freeLimitMenuSeats, paneReader, sessionAllowance } from "../../wake/exit-and-limits.ts";
 import { outsidePaneReader } from "../../wake/fyi-delivery-and-limits.ts";
-import type { CallsRecorder, HerdrRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
+import type { HerdrRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
 
 /**
  * herdr answers `invalid_agent_name` to a name over 32 characters, so every call sends the shortened name.
@@ -84,11 +82,10 @@ test("A11-241: a started agent's order (promptTarget) is prompted, polled and se
   }
 });
 
-test("A11-241: `agent get` of an allowance (sessionAllowance) and of a transcript (assistantTimestamps) is addressed by the short name", () => {
+test("A11-241: `agent get` of an allowance (sessionAllowance) is addressed by the short name", () => {
   const herdr = recorder();
   sessionAllowance(LONG, { run: herdr.run, home: "/nonexistent-home" });
-  assistantTimestamps(LONG, { run: herdr.run, home: "/nonexistent-home" });
-  assert.deepEqual(herdr.named("get"), [SHORT, SHORT]);
+  assert.deepEqual(herdr.named("get"), [SHORT]);
 });
 
 test("A11-241: `agent read` of a pane (paneReader, and the outside reviewer's outsidePaneReader) is addressed by the short name", () => {
@@ -129,48 +126,10 @@ test("A11-241: a restart notice finds the session herdr lists under the short na
   assert.deepEqual(unlisted.orders, [], "a session listed under the full label is not the agent herdr named");
 });
 
-/** A `herdr` program on a temporary PATH that records its arguments, one call a line, and answers `{}` for all of them. */
-function fakeHerdrOnPath() {
-  const directory = madeDirectory("long-name-bin-");
-  const log = join(directory, "calls.log");
-  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\necho '{}'\n`);
-  chmodSync(join(directory, "herdr"), 0o755);
-  const before = process.env.PATH;
-  process.env.PATH = `${directory}:${before}`;
-  const calls = (): string[] => { try { return readFileSync(log, "utf8").trim().split("\n"); } catch { return []; } };
-  return { calls, restore: () => { process.env.PATH = before; } };
-}
-
 function madeDirectory(prefix: string): string {
   const directory = mkdtempSync(join(tmpdir(), prefix));
   madeDirectories.push(directory);
   return directory;
-}
-
-test("A11-241: a blocked seat is told the declare-or-decide instruction, and its pane read, by the short name (worker-state's paneOf)", () => {
-  const herdr = fakeHerdrOnPath();
-  const state = madeDirectory("long-name-state-");
-  const shadow = enterShadowState(state);
-  try {
-    assertBlockedSeatIsTold(herdr, state);
-  } finally {
-    herdr.restore();
-    if (shadow === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
-    else process.env[SHADOW_STATE_DIR_ENV] = shadow;
-  }
-});
-
-function enterShadowState(state: string): string | undefined {
-  writeFileSync(join(state, SHADOW_COPY_MARKER), "");
-  const shadow = process.env[SHADOW_STATE_DIR_ENV];
-  process.env[SHADOW_STATE_DIR_ENV] = state;
-  return shadow;
-}
-
-function assertBlockedSeatIsTold(herdr: CallsRecorder, state: string): void {
-  tellBlocked({ roster: [{ label: LONG, status: "blocked" }], path: join(state, "told.json"), send: () => {} });
-  assert.ok(herdr.calls().includes(`--session org agent read ${SHORT} --source recent --lines 40`), herdr.calls().join("\n"));
-  assert.ok(herdr.calls().every((line) => !line.includes(` ${LONG} `)), "no call names the long label");
 }
 
 test("A11-241: the Escape that stops a closed row's instance (performRelease, interruptHolder) is sent by the short name", () => {

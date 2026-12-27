@@ -65,7 +65,7 @@ const sha256Of = (text: string): string => createHash("sha256").update(text, "ut
  * @param options.inbound whether the ledger holds the chairman's message and its converse line
  * @param options.ran what `prompt:session` returns
  */
-async function run(argv: string[], { messaging = true, env: environment = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 2, stderr: "QUEUED handoff/ceo/abc12345 -- the next work:tick delivers it.\n", stdout: "" } }: CommandRunOptions = {}) {
+async function run(argv: string[], { messaging = true, env: environment = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 2, stderr: "QUEUED handoff/ceo/abc12345 -- it waits for ceo.\n", stdout: "" } }: CommandRunOptions = {}) {
   const base = join(scratch, `command-${commandCounter.count += 1}`);
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });

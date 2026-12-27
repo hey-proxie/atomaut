@@ -24,7 +24,7 @@ import { sparePathsFrom } from "../session-endings.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
-import { workspaceIdOf } from "./spare-teardown.ts";
+import { workspaceIdOf } from "./workspace-id.ts";
 import { releaseComment } from "./release-row-comments.ts";
 import type {
   CloseWorkspaceInput, DeclineInput, DeclineResult, FinishReleaseInput, GuardedStep, KeepInstanceInput, KeptRecordInput, MergedClaimPart,
@@ -165,7 +165,7 @@ export function keptClaimsPath(ledgerPath: string) {
 }
 
 /**
- * PERFORM ONE RELEASE (a closed row's interrupts a working instance and leaves its workspace for `spareDecision`). Refuses BEFORE any write when the fresh read of the holder's tree disagrees with the gate's (blocked and merged
+ * PERFORM ONE RELEASE (a closed row's interrupts a working instance and leaves its workspace open). Refuses BEFORE any write when the fresh read of the holder's tree disagrees with the gate's (blocked and merged
  * only); ends a spare's workspace FIRST -- so nothing it does can race the read -- then takes the claim back with `row-claim decline`, run
  * AS THE HOLDER (decline releases only its own session's claim) from the holder's launch worktree; then comments, records and cleans.
  *
@@ -258,8 +258,7 @@ function declineArguments(request: ReleaseRequest, hold: ReleaseHold): string[] 
 /**
  * A spare's line in `spare-cycles` for a claim taken back: `clean: false` and `released`, which {@link isReleaseLine} makes neither a
  * reset nor a count. Written only when the release LANDED, so a failed one leaves no line and is retried without a duplicate.
- * A closed row's instance is still running: its registry entry stays, with the row in it, so `spareDecision` ends it as a finished one (it holds no
- * open row) and not as one that "never claimed", since a row closed within one tick of its claim was never seen held.
+ * A closed row's instance is still running: its registry entry stays, with the row in it.
  * @param request the release request
  * @param dependencies the host's facts and seams for a release
  * @param given the release's outcome
@@ -317,8 +316,7 @@ function guardedStep({ request, dependencies, what, act }: GuardedStep): void {
 
 /**
  * STOP A CLOSED ROW'S INSTANCE MID-TURN, with Escape and NO PROMPT -- a prompt is a wake that re-reads the instance's whole context and the
- * instance has nothing left to do. The workspace is NOT closed here: once the turn stops, the instance holds no open row and `spareDecision` ends it as it ends
- * any finished one, so this adds no second way to end an instance. `kept` when nothing was asked of it (an order without `interrupt`, or a seat that is not a
+ * instance has nothing left to do. The workspace is NOT closed here. `kept` when nothing was asked of it (an order without `interrupt`, or a seat that is not a
  * spare), `interrupted` when the stop was sent, `failed` when herdr refused -- and that is NOT a release, retried next tick with nothing changed.
  * @param request the release request
  * @param dependencies the host's facts and seams for a release

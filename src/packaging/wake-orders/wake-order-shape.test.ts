@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { addressed } from "../../wake/fyi-queue.ts";
-import { resumePrompt } from "../../wake/ci-class-and-spares.ts";
 import { engineerBrief } from "../../wake/session-endings.ts";
 import { engineerBriefAbsolute } from "../../wake/pull-request-spawn-orders.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
@@ -175,7 +174,6 @@ const RENDERED: Record<string, Order[]> = {
   "org-health": staleWaitOrders(STALE_WAIT),
   "idle-nudge": [{ prompt: idleNudgePrompt({ row: 3390, branch: null, idleMinutes: 50, releaseMinutes: 120, canRelease: true }) },
     { prompt: idleNudgePrompt({ row: 3390, branch: null, idleMinutes: 50, releaseMinutes: 120, canRelease: false }) }],
-  "resume": [{ prompt: resumePrompt() }],
   "wrapper": [{ prompt: addressed({ session: "x", prompt: "ORDER TEXT." }, "worker-tooling") }],
 };
 const datedIn = (orders: Order[]) => orders.filter((o) => ISO_DATE.test(o.prompt));
@@ -183,7 +181,7 @@ const datedIn = (orders: Order[]) => orders.filter((o) => ISO_DATE.test(o.prompt
 test("#3444 (5) THE POPULATION: every builder rendered from a fixture produced an order, and not one carries a date literal in its text", () => {
   const empty = Object.entries(RENDERED).filter(([, orders]) => orders.length === 0).map(([name]) => name);
   assert.deepEqual(empty, [], "a builder that rendered nothing was scanned for nothing: its fixture is wrong, not clean");
-  assert.ok(Object.keys(RENDERED).length >= 15, "the scan covers each cause that carried a dated incident");
+  assert.ok(Object.keys(RENDERED).length >= 14, "the scan covers each cause that carried a dated incident");
   const dated = Object.entries(RENDERED).map(([name, orders]) => [name, datedIn(orders).length]).filter(([, n]) => n !== 0);
   assert.deepEqual(dated, []);
 });

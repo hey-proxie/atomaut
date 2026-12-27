@@ -21,10 +21,8 @@ import { readKeptClaims, writeKeptClaims } from "./ci-class-and-spares/claim-rel
 import type { AgentRows, CiEnrichSeams, ClassifiedNote, ClassifyInto, ClassifyLeading, ClassifyOrder, DepthOrder, DepthSeams, LabelReason, LedgerPaths, PruneOptions, ReadBeyondCap, ReviewDepthed, SettleArguments, SpareRegistryRef } from "./ci-class-and-spares.types.ts";
 import type { Enrichable, SpareInstance } from "./exit-and-limits.types.ts";
 export type { Escalation } from "./ci-class-and-spares.types.ts";
-export { tearDownSpares, heldRowsReadOncePerTick, heldRowsOfSpare, endFinishedSpares, workspaceIdOf, spareWorktrees } from "./ci-class-and-spares/spare-teardown.ts";
-export { RESTART_ACT_HORIZON_MS, recoverNow, recoverInterruptedWork, recoverableWork, sessionMoved, assistantTimestamps, readDeliveredHandoffs, thrashEscalationPrompt, resumePrompt } from "./ci-class-and-spares/interrupted-work-recovery.ts";
+export { workspaceIdOf } from "./ci-class-and-spares/workspace-id.ts";
 export { readKeptClaims, writeKeptClaims, performReleases, performClaimReleases, keptClaimsPath, performRelease } from "./ci-class-and-spares/claim-releases.ts";
-export type { TeardownDependencies } from "./ci-class-and-spares/spare-teardown.types.ts";
 export type { ReleaseDependencies, ReleaseRequest } from "./ci-class-and-spares/claim-releases.types.ts";
 
 
