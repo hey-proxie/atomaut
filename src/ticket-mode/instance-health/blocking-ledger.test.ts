@@ -149,3 +149,8 @@ test("install puts the wrappers on node:child_process once, and what it answers 
   runInstalled(ledger, (uninstall) => assertInstalledOnce(ledger, uninstall, before));
   assert.deepEqual({ spawnSync: childProcess.spawnSync, execFileSync: childProcess.execFileSync, execSync: childProcess.execSync }, before);
 });
+
+test("HEY-38: a spawn through the service commands' seam is named by the frame that asked", () => {
+  const stack = stackOf(`runGuarded (${CHECKOUT}/src/install/service/command-runs.ts:38:18)`, SWEEP);
+  assert.equal(callSiteOf(stack, CHECKOUT, LEDGER), "plugins/github/pulls/pull-feedback.ts:74");
+});

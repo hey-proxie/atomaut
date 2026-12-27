@@ -1,11 +1,11 @@
 /** HEY-258: the running instance refuses a start whose host file is gone, so the read it gives its pool is the real one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
+import { SERVE_CHECK_LOG, startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
 import type { Throwaway } from "../../../scripts/loop-load.types.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
@@ -48,8 +48,9 @@ test("ticket:serve refuses to start a run once its host file cannot be read", as
   const directory = temporaryDirectory("ticket-serve-host-file-");
   const queuePath = seededState(directory);
   loggedInClaude(directory);
-  const instance = await startThrowawayInstance(directory, { gated: true });
+  const instance = await startThrowawayInstance(directory, { gated: true, withoutServeCheck: true });
   const refusal = `the After-merge check run: not started: ATOMAUT_HOST would name ${join(directory, "host.json")}, which cannot be read`;
   await refusedOnceHostFileGone(instance, { queuePath, refusal });
   assert.doesNotMatch(readFileSync(instance.herdrLog, "utf8"), /workspace create/);
+  assert.ok(existsSync(join(directory, SERVE_CHECK_LOG)), "the serve check was stood in for, so this board started no child for it");
 });

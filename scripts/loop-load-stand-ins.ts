@@ -27,6 +27,11 @@ const HOLD_PRELOAD = new URL("./loop-load-hold.ts", import.meta.url).href;
 /** The longest a gated stand-in `gh` waits for its gate, in 50 ms polls (5 minutes): past any test's own timeout, so it never returns on its own while a test runs, and a test that dies without opening the gate still leaves no `gh` behind for long. */
 const GATE_POLLS = 6_000;
 
+/** The file in the throwaway folder where the stand-in for the serve check (`loop-load-serve-check.ts`) notes each check it answered. */
+export const SERVE_CHECK_LOG = "serve-check.log";
+/** The preload that answers the board's serve check without starting its child (`loop-load-serve-check.ts`). */
+const SERVE_CHECK_PRELOAD = new URL("./loop-load-serve-check.ts", import.meta.url).href;
+
 /**
  * The variables the preload that holds the board thread reads (`loop-load-hold.ts`): the file that starts the hold, the gate that ends it and the log it writes.
  * @param directory the directory the three files are in
@@ -42,14 +47,15 @@ export const boardHoldIn = (directory: string): BoardHold => ({ env: { LOOP_LOAD
  * @param seams.uiPort the port of the board's page
  * @param seams.hold how the `gh` stand-in holds its calls
  * @param seams.boardHold the variables that hold the board thread, or null when it is not held
+ * @param seams.withoutServeCheck whether the check of the serves is answered without its child
  */
-export function throwaway({ dir, port, uiPort, hold, boardHold }: ThrowawaySeams): ThrowawayRun {
+export function throwaway({ dir, port, uiPort, hold, boardHold, withoutServeCheck }: ThrowawaySeams): ThrowawayRun {
   const stateDirectory = join(dir, "state");
   const stub = join(dir, "stub");
   mkdirSync(stub, { recursive: true });
   writeHostFiles({ dir, stateDirectory, port, uiPort });
   writeStandIns({ dir, stub, hold });
-  return { env: environmentOf({ dir, stub, boardHold }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
+  return { env: environmentOf({ dir, stub, boardHold, withoutServeCheck }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
 }
 
 function writeHostFiles({ dir, stateDirectory, port, uiPort }: HostFilesInput): void {
@@ -68,11 +74,11 @@ function writeStandIns({ dir, stub, hold }: StandInsInput): void {
   for (const program of ["gh", "tailscale", "herdr", "systemctl"]) chmodSync(join(stub, program), 0o755);
 }
 
-function environmentOf({ dir, stub, boardHold }: EnvironmentInput): NodeJS.ProcessEnv {
+function environmentOf({ dir, stub, boardHold, withoutServeCheck }: EnvironmentInput): NodeJS.ProcessEnv {
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`])].filter(Boolean).join(" "),
-    ...boardHold?.env, ATOMAUT_TICK_MS: String(SWEEP_MS), ATOMAUT_TRACKER_MS: String(SWEEP_MS), ATOMAUT_FEEDBACK_MS: String(SWEEP_MS) };
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(withoutServeCheck ? [`--import=${SERVE_CHECK_PRELOAD}`] : [])].filter(Boolean).join(" "),
+    ...boardHold?.env, ...(withoutServeCheck ? { LOOP_LOAD_SERVE_CHECK_LOG: join(dir, SERVE_CHECK_LOG) } : {}), ATOMAUT_TICK_MS: String(SWEEP_MS), ATOMAUT_TRACKER_MS: String(SWEEP_MS), ATOMAUT_FEEDBACK_MS: String(SWEEP_MS) };
 }
 
 /** The shell lines that hold a call as `hold` says: a sleep of GH_SECONDS, or a wait on the gate file, after which the call is logged to `hold.doneLog`. */
