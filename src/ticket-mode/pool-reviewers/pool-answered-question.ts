@@ -6,7 +6,6 @@ import { heldBy, wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { decisionsChangeSince, rememberReviewers } from "./reviewer-start-attempts.ts";
 import { sessionAnswersSince } from "./rereview-starts.ts";
-import { keptAskAnswer } from "./unposted-verdicts.ts";
 import { isRepeatSince } from "./pool-rereview-unposted.ts";
 import { startOfLook } from "../reviewer-port/reviewer-memory-file.ts";
 import { openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
@@ -79,16 +78,12 @@ function standingFrom(context: PoolContext, looked: LookedQuestion): QuestionSta
   });
 }
 
-/** Whether a person has answered the `question` of the pull request at `url` since the head's `look`, in the pool `context`: the ticket's Decisions, or their session's answer (for a verdict the door would not post, as `keptAskAnswer` reads it). */
+/** Whether a person has answered the `question` of the pull request at `url` since it was asked, in the pool `context`: the Decisions differ from those of the head's `look`, or their session has answered. */
 function isAnswerNew(context: PoolContext, { url, question, look }: LookedQuestion): boolean {
-  if (look?.asked === question.text) {
-    const { decided, session } = keptAskAnswer(context, url, look);
-    return decided.length > 0 || session.length > 0;
-  }
   const held = heldBy(context, url);
   if (decisionsChangeSince(look, held).length > 0) return true;
   if (look === undefined || held === undefined) return false;
-  return sessionAnswersSince(context, held, Math.max(question.at, look.at)).length > 0;
+  return sessionAnswersSince(context, held, question.at).length > 0;
 }
 
 /** Writes on the `look` of the head `key`, in the pool `context`, when its answer was first seen as `standing` says, and takes it off once the answer is gone. */

@@ -8,7 +8,10 @@ import { ANSWERED_WAIT_MS } from "../../decisions/answered-question.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { recordAnswer } from "../../queue/queue-answer.ts";
-import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { decisionAskedOf } from "../standoff/pool-standoff.ts";
+import type { PoolContext } from "../pool-context.types.ts";
+import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { clock, HEAD, MINUTE, refusedFile, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
@@ -225,6 +228,7 @@ test("HEY-466: a stale block under an answered question raises no note, and does
   const pull = run.host.pullAt(run.url)!;
   pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 0, body: "Too big." }, ...pull.reviews];
   pull.view = { reviews: [{ author: { login: REVIEWER_LOGIN }, state: "CHANGES_REQUESTED", body: "Too big." }] };
+  clock.ms += 31 * MINUTE;
   await recordDecided(run);
   block();
   await watch(run);
@@ -294,3 +298,69 @@ for (const word of ["not convinced", "convinced"] as const) {
     assert.doesNotMatch(run.entry().handedBack ?? "", /asks for a decision/);
   });
 }
+
+test("HEY-466: a late question whose answer is taken back reads as owed, without the late words", async () => {
+  const run = await askedRun();
+  refuseStarts(run);
+  await run.decide(DECIDED);
+  clock.ms += ANSWERED_WAIT_MS;
+  await look(run);
+  assert.match(run.entry().handedBack ?? "", LATE);
+  await run.tracker.updateTicketText?.("NBF-1", { description: DESCRIPTION });
+  run.fixture.store.set(recordAnswer(run.fixture.store.get(), "NBF-1", ticketReadOf({ description: DESCRIPTION }, clock.ms)));
+  await watch(run);
+  assert.equal(runStatus(run.entry()), "needs-you");
+  assert.doesNotMatch(run.entry().handedBack ?? "", /newer answer/);
+});
+
+test("HEY-466: a kept ask that only a worker's reply summons a re-review over is not kept past it", async () => {
+  const tracker = trackerWith(DESCRIPTION);
+  const run = { ...(await standoffRun({ descriptions: { "NBF-1": DESCRIPTION }, tracker })), tracker };
+  run.reply("The limit is wrong: see the plan.");
+  await run.pool.reviewNewHeads();
+  await run.refuseRereview(`**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nWhich limit?\n`);
+  await run.reviewer.close(run.ref);
+  await look(run);
+  dateRefusedCopy(run);
+  clock.ms += MINUTE;
+  run.reply("And another thing.", clock.ms / MINUTE);
+  await run.pool.reviewNewHeads();
+  assert.equal(run.reviewer.started.length, 3);
+  await endReviewer(run);
+  refuseStarts(run);
+  clock.ms += ANSWERED_WAIT_MS;
+  await look(run);
+  assert.doesNotMatch(run.entry().handedBack ?? "", /asks for a decision/);
+});
+
+test("HEY-466: a question over a pull request no run holds is read without one", async () => {
+  const run = await standoffRun({ held: false, first: asking(HEAD, "Reading 1 or reading 2?") });
+  await run.pool.reviewNewHeads();
+  assert.equal(run.entry().handedBack, undefined);
+});
+
+const URL = "https://github.com/a11ign/nbl-ui-netbox/pull/1";
+
+/** The question the board reads off a `look` at {@link HEAD}, with `reviews` on the pull request. */
+const keptQuestion = (look: Look, reviews: Parameters<typeof decisionAskedOf>[2]["reviews"] = []) =>
+  decisionAskedOf({ reviewerMemory: { looks: new Map([[`${URL}@${HEAD}`, look]]) } } as unknown as PoolContext, URL, { head: HEAD, reviews } as Parameters<typeof decisionAskedOf>[2]);
+
+test("HEY-466: a kept ask is timed by when it was kept, or by its look when that was not recorded", () => {
+  assert.deepEqual(keptQuestion({ at: 5, body: "", asked: "Q", askedAt: 9 }), { text: "Q", at: 9 });
+  assert.deepEqual(keptQuestion({ at: 5, body: "", asked: "Q" }), { text: "Q", at: 5 });
+});
+
+test("HEY-466: a kept ask that was answered is the question until a review is posted since the start over it", () => {
+  const look: Look = { at: 5, body: "", answeredAsk: { text: "Q", at: 3 } };
+  const blocking = { author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, body: "Too big." };
+  assert.deepEqual(keptQuestion(look, [{ ...blocking, at: 4 }]), { text: "Q", at: 3 });
+  assert.equal(keptQuestion(look, [{ ...blocking, at: 6 }]), null);
+});
+
+test("HEY-466: what a look keeps of an answer is read back, and a look that keeps it badly is left out", () => {
+  const path = join(temporaryDirectory("answered-memory-"), "reviewers.json");
+  const good = { at: 5, body: "", answeredAt: 7, answeredAsk: { text: "Q", at: 3 } };
+  const looks = { good, "bad-time": { ...good, answeredAt: "soon" }, "no-ask": { ...good, answeredAsk: null }, "bad-text": { ...good, answeredAsk: { text: 1, at: 3 } }, "bad-at": { ...good, answeredAsk: { text: "Q", at: "x" } } };
+  writeFileSync(path, JSON.stringify({ heads: {}, started: [], resumed: [], looks }));
+  assert.deepEqual([...readReviewerMemory(path).memory.looks], [["good", good]]);
+});
