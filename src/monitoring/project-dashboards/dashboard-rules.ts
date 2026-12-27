@@ -21,6 +21,14 @@ export function judged(name: string, text: string): Judgement {
 }
 
 /**
+ * What the installed file holding `text` is known by, or why it is no dashboard. Its size was judged when it was taken, and its marks have made it longer since.
+ * @param text what the installed file holds
+ */
+export function judgedInstalled(text: string): Judgement {
+  return judgedContent(dashboardOf(text));
+}
+
+/**
  * Whether `name` may be a project's dashboard file: it is put into a path, here and at the code host.
  * @param name the file's name
  */

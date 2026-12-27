@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
 import { readCodexHistory } from "./codex-limits.ts";
-import { paceOf } from "./limit-rules.ts";
+import { paceOf, windowCounts, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
 import { limitsSaid } from "./limit-words.ts";
-import type { ReviewLimits, SessionFile } from "./limit-words.types.ts";
+import type { ReviewLimits, SentCase, SessionFile, StatedCase } from "./limit-words.types.ts";
 import { keptForAMinute, readReviewLimits } from "./review-limits.ts";
 
 const HOUR = 60 * 60_000;
@@ -125,3 +125,26 @@ test("the board's read keeps its answer for a minute", async () => {
   now = 60_000;
   assert.equal(await kept(), 2);
 });
+
+test("HEY-497: a window is sent exactly when the line states its use as current", () => {
+  const cases = [
+    { name: "fresh", limits: reading(0, 83), at: NOW },
+    { name: "3 hours old", limits: reading(3, 83), at: NOW },
+    { name: "a moment more", limits: reading(3, 83), at: NOW + 1 },
+    { name: "spent and old", limits: reading(5, 98), at: NOW },
+    { name: "one window's reset passed", limits: reading(0, 83), at: FIVE_HOUR_RESET },
+  ];
+  for (const given of cases) assertSentAsStated(given);
+  assert.deepEqual(cases.map(({ limits, at }) => [windowCounts(limits, "fiveHour", at), windowCounts(limits, "week", at)]), [[true, true], [true, true], [false, false], [false, true], [false, true]]);
+});
+
+/** Each window of `limits` is sent `at` exactly when the line states it as current, in the case `name`: a spent line states an old reading's other window too, as read then. */
+function assertSentAsStated({ name, limits, at }: SentCase): void {
+  const { line } = said({ kind: "read", ...limits }, {}, at);
+  for (const key of WINDOW_KEYS) assert.equal(windowCounts(limits, key, at), isStatedAsCurrent(line, { limits, key, at }), `${name}: ${key}: ${line}`);
+}
+
+function isStatedAsCurrent(line: string, { limits, key, at }: StatedCase): boolean {
+  if (!line.includes(`% of the ${WINDOW_NAMES[key]} limit used`) || line.startsWith("Codex limits: not known now")) return false;
+  return !line.includes("spent until") || limits[key].usedPercent > 97 || at - limits.at <= 3 * HOUR;
+}

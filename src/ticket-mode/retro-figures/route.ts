@@ -5,6 +5,7 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Answer } from "../board-routes/index.types.ts";
 import { retroAnswer } from "./figures.ts";
+import { keepAnswer } from "./kept-answers.ts";
 import { newsOf, shownNews } from "./news.ts";
 import { DAY_MS } from "./record.ts";
 import { byDeadline } from "./host-reads.ts";
@@ -76,6 +77,8 @@ function freshen(served: Served): News {
 async function workOut(served: Served, into: News): Promise<void> {
   const now = served.now();
   const done = await attemptAsync(() => retroOf(served, { since: now - DEFAULT_DAYS * DAY_MS, until: now }));
-  if (done.ok) Object.assign(into, { worked: { items: newsOf(done.value), isWhole: done.value.isWhole } });
-  else log(`the retro's news could not be worked out: ${messageOf(done.error).split("\n", 1)[0]}`);
+  if (done.ok) {
+    keepAnswer(served.stateDir, done.value);
+    Object.assign(into, { worked: { items: newsOf(done.value), isWhole: done.value.isWhole } });
+  } else log(`the retro's news could not be worked out: ${messageOf(done.error).split("\n", 1)[0]}`);
 }

@@ -1,0 +1,101 @@
+// @ts-check
+/**
+ * What the figures of "How work flows" are read from (HEY-497). Each part is read in the background when it is due and kept, so the minute's send waits for none of them and a new figure appears one minute later.
+ * A part that fails costs only itself, and is logged once until it works again. Nothing here asks the code host or the tracker.
+ */
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import { keptAnswer } from "../retro-figures/kept-answers.ts";
+import { DAY_MS } from "../retro-figures/record.ts";
+import { DEFAULT_DAYS } from "../retro-figures/route.ts";
+import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { deployOf } from "./deploy-time.ts";
+import { ownAnswerOffThread } from "./stages-off-thread.ts";
+import type { Due, FlowKept, FlowPart, FlowReads, PartRead } from "./flow-figures.types.ts";
+
+/** How often the stage times are worked out, and Codex's limits read. */
+const STAGES_EVERY_MS = 60 * 60_000;
+const LIMITS_EVERY_MS = 5 * 60_000;
+
+const KEPT = new WeakMap<PoolContext, FlowKept>();
+
+/** What is kept for the board of `context` now; each part that is due is then read again, which this does not wait for. */
+export function flowReadsOf(context: PoolContext): FlowReads {
+  const kept = keptFor(context);
+  const { own, repositories, limits, deploy } = kept;
+  const reads = { own, repositories, limits, deploy: deploy?.found ?? null, github: keptAnswer(context.settings.stateDir), now: context.now() };
+  refreshDue(context, kept);
+  return reads;
+}
+
+/** Resolves once every read under way for the board of `context` has ended. */
+export async function flowReadsSettled(context: PoolContext): Promise<void> {
+  await Promise.all(keptFor(context).underWay);
+}
+
+function keptFor(context: PoolContext): FlowKept {
+  const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, deploy: null, begun: new Map(), failing: new Set(), underWay: new Set() };
+  KEPT.set(context, kept);
+  return kept;
+}
+
+function refreshDue(context: PoolContext, kept: FlowKept): void {
+  if (isDue(context, kept, { part: "the stage times", every: STAGES_EVERY_MS })) inBackground(kept, "the stage times", () => readStages(context, kept));
+  if (isDue(context, kept, { part: "Codex's limits", every: LIMITS_EVERY_MS })) inBackground(kept, "Codex's limits", () => readLimits(context, kept));
+  if (kept.deploy === null && isDue(context, kept, { part: "the deploy time", every: 0 })) inBackground(kept, "the deploy time", () => readDeploy(kept));
+}
+
+/** Whether `part` was last begun `every` ms ago or more on the clock of `context`, or never, by what `begun` notes; a part that is due is noted as begun now. */
+function isDue(context: PoolContext, { begun }: FlowKept, { part, every }: Due): boolean {
+  const now = context.now();
+  if (now - (begun.get(part) ?? -Infinity) < every) return false;
+  begun.set(part, now);
+  return true;
+}
+
+function inBackground(kept: FlowKept, part: FlowPart, read: PartRead): void {
+  const done = attemptPart(kept, part, read);
+  kept.underWay.add(done);
+  void done.finally(() => kept.underWay.delete(done));
+}
+
+async function attemptPart({ failing }: FlowKept, part: FlowPart, read: PartRead): Promise<void> {
+  try {
+    await read();
+    failing.delete(part);
+  } catch (error) {
+    if (!failing.has(part)) log(`monitoring: ${part} could not be read for the board's figures: ${messageOf(error).split("\n", 1)[0]}`);
+    failing.add(part);
+  }
+}
+
+/** Puts into `kept` the retro's figures of the last {@link DEFAULT_DAYS} days from the own files of the board of `context`, with the repositories it names. */
+async function readStages(context: PoolContext, kept: FlowKept): Promise<void> {
+  const repositories = await namedRepositories(context);
+  const until = context.now();
+  const own = await ownAnswerOffThread({ stateDir: context.settings.stateDir, repositories, period: { since: until - DEFAULT_DAYS * DAY_MS, until } });
+  Object.assign(kept, { repositories, own });
+}
+
+/** The repositories the reviewers' passes read of the clones of `settings`, their origins read by `deps`, or none when the reviewer gate does not load: work then keeps the names the board's records give it. */
+async function namedRepositories({ settings, deps }: PoolContext): Promise<readonly string[]> {
+  try {
+    return reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, deps.originRun));
+  } catch (error) {
+    void error;
+    return [];
+  }
+}
+
+/** Puts into `kept` Codex's limits, on a board whose `settings` name a reviewer that runs on Codex; no other board has any. */
+async function readLimits({ settings }: PoolContext, kept: FlowKept): Promise<void> {
+  const limits = await reviewLimitsReaderOf(settings.providers.blocks.reviewer)?.() ?? null;
+  Object.assign(kept, { limits });
+}
+
+/** Puts into `kept` what the deploy of the running release is. */
+async function readDeploy(kept: FlowKept): Promise<void> {
+  const found = await deployOf();
+  Object.assign(kept, { deploy: { found } });
+}

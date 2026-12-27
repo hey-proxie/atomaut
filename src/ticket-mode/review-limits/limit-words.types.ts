@@ -12,3 +12,9 @@ export type Following = Pick<ReviewLimits, "fallback">;
 
 /** A session file a test writes, with the time it was last written (epoch ms) and its text. */
 export type SessionFile = { writtenAt: number; text: string };
+
+/** A reading and the time it is asked about, as a test of what is sent holds it. */
+export type SentCase = Readonly<{ name: string; limits: LimitReading; at: number }>;
+
+/** A window of a reading asked about at a time. */
+export type StatedCase = Readonly<{ limits: LimitReading; key: WindowKey; at: number }>;
