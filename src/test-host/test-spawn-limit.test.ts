@@ -78,10 +78,8 @@ test("the counts a run writes are not tracked: every check that counts rewrites 
   assert.ok(ignored.includes(`${dirname(SPAWN_COUNTS_FILE)}/`), ignored.join("\n"));
 });
 
-const named = (program: string, ...argv: string[]) => commandOf(JSON.stringify([program, argv]));
-
 test("a counted program is named by its file, and a git call by its subcommand too, whatever options come first", () => {
-  assert.equal(named("/usr/bin/git", "-C", "/repo", "-c", "core.quotepath=off", "--no-pager", "rev-parse", "HEAD"), "git rev-parse");
-  assert.equal(named("git", "--version"), "git");
-  assert.equal(named("/opt/node/bin/node", "work.ts"), "node");
+  assert.equal(commandOf('["/usr/bin/git",["-C","/repo","-c","core.quotepath=off","--no-pager","rev-parse","HEAD"]]'), "git rev-parse");
+  assert.equal(commandOf('["git",["--version"]]'), "git");
+  assert.equal(commandOf('["/opt/node/bin/node",["work.ts"]]'), "node");
 });
