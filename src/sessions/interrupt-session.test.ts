@@ -135,8 +135,11 @@ test("HEY-103: the command on a ticket-only host that sets no session uses the b
   assert.deepEqual(commandOverHerdr(sessionOn({ tickets: {} })).calls, ["--session tickets workspace list", "--session tickets agent send-keys liaison esc"]);
 });
 
-test("HEY-103: the command on a project host, or with no host file, uses `org` as before", () => {
-  for (const host of [{ primary: "app", tickets: { herdrSession: "board-x" } }, null]) {
-    assert.deepEqual(commandOverHerdr(sessionOn(host)).calls, ["--session org workspace list", "--session org agent send-keys liaison esc"], JSON.stringify(host));
-  }
+/** The herdr calls an interrupt of a working liaison makes in `session`. */
+const callsIn = (session: string): string[] => [`--session ${session} workspace list`, `--session ${session} agent send-keys liaison esc`];
+
+test("the command on a project host uses the board's session, and with no board, or no host file, uses `org`", () => {
+  assert.deepEqual(commandOverHerdr(sessionOn({ primary: "app", tickets: { herdrSession: "board-x" } })).calls, callsIn("board-x"));
+  assert.deepEqual(commandOverHerdr(sessionOn({ primary: "app" })).calls, callsIn("org"));
+  assert.deepEqual(commandOverHerdr(sessionOn(null)).calls, callsIn("org"));
 });
