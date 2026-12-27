@@ -59,3 +59,6 @@ export type Saying = (error: unknown) => void;
 
 /** Sends `codex app-server` one message. */
 export type Send = (message: object) => void;
+
+/** Something to run, whose answer is not read. */
+export type Run = () => Promise<unknown>;

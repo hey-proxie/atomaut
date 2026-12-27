@@ -8,7 +8,7 @@ import { claudeReviewerArguments } from "./claude-reviewer.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";
 import { codexHookCommand, reviewerRoots, searchHookAnswer } from "./search-hook.ts";
 import { codexHookArguments, guardedCodexReview, hostSearchHook } from "./search-hook-start.ts";
-import type { SearchHookFor } from "./search-hook.types.ts";
+import type { Run, SearchHookFor } from "./search-hook.types.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 
 const ROOTS: SearchRoots = { home: "/srv/u", guarded: ["/srv/u", "/srv/trees"], siblings: ["/srv/trees"], clones: ["/srv/repos/a"] };
@@ -107,13 +107,29 @@ test("a trust that cannot be read starts the Codex reviewer without the hook and
   assert.deepEqual(log, ["reviewer reviewer-7 starts with no refusal of a wide search: app-server is gone level=error"]);
 });
 
-test("the gate the board loads asks the host's hook for each reviewer it starts", async (context) => {
-  const errors = context.mock.method(console, "error", () => {});
+/** What `run` writes to the log, which the gate's hook source writes to the console. */
+async function loggedBy(run: Run): Promise<string> {
+  const lines: string[] = [];
+  const written = console.error;
+  console.error = (line: string) => { lines.push(line); };
+  await restoring(run, written);
+  return lines.join("\n");
+}
+
+/** `run`, with `console.error` put back to `written` afterwards. */
+async function restoring(run: Run, written: typeof console.error): Promise<void> {
+  try {
+    await run();
+  } finally {
+    console.error = written;
+  }
+}
+
+test("the gate the board loads asks the host's hook for each reviewer it starts", async () => {
   await loadReviewerGate();
-  const { run } = herdr();
-  const options = { run, cwd: temporaryDirectory("hooked-start-"), claudeReady: async () => null };
-  await reviewerGate().wake.spawnReviewerAsync({ ...ORDER, engine: "claude" }, [], options);
-  assert.match(String(errors.mock.calls[0]?.arguments[0]), /^reviewer reviewer-7 starts with no refusal of a wide search: .*`clones`.* level=error$/);
+  const options = { run: herdr().run, cwd: temporaryDirectory("hooked-start-"), claudeReady: async () => null };
+  const logged = await loggedBy(() => reviewerGate().wake.spawnReviewerAsync({ ...ORDER, engine: "claude" }, [], options));
+  assert.match(logged, /^reviewer reviewer-7 starts with no refusal of a wide search: .*`clones`.* level=error$/);
 });
 
 const SETTINGS = { clones: { a: "/srv/repos/a" }, worktreeRoot: "/srv/trees", stateDir: "/srv/state" };
