@@ -257,6 +257,7 @@ test("HEY-330: the line one board writes gives the same item on the board that r
   const { sync } = board(machine("ai-server").seams, logs.reading);
   assert.deepEqual(await sync(), [itsItem], "its own line in the store is left out");
   assert.match(logs.state.queries[0] ?? "", /^unit:="atomaut-instance\.service" _msg:~"\^ticket:serve: units down: /);
+  assert.match(logs.state.queries[0] ?? "", /\| first 1 by \(_time desc\) partition by \(host\)$/);
   logs.state.lines = [row("agents", "units down: []")];
   assert.deepEqual(await sync(), []);
 });

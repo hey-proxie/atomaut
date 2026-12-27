@@ -8,6 +8,7 @@ import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { sayGoneUnits, UNIT_FAILED_MESSAGE_ID } from "./gone-units.ts";
+import { liveUnitsDownSeams } from "./live.ts";
 import type { UnitsDownSeams } from "./own-host.types.ts";
 
 const START = Date.parse("2026-12-23T06:00:00Z");
@@ -68,6 +69,40 @@ test("only a unit that is not found and inactive is said to be gone", async () =
   assert.deepEqual(state.asked[0]?.slice(0, 4), ["--user", "show", "--property=Id,LoadState,ActiveState", "--"]);
 });
 
+/**
+ * One entry of the journal, as `journalctl -o json` prints it.
+ * @param unit what the entry names as its unit
+ * @param time when, in the journal's microseconds
+ */
+const entry = (unit: unknown, time: number): string => JSON.stringify({ USER_UNIT: unit, __REALTIME_TIMESTAMP: String(time) });
+
+test("an entry whose unit is no text is left out, and a unit's newest failure counts, whatever the journal's order", async () => {
+  let entries = [entry("gone.service", 2), entry("gone.service", 1), entry(5, 3)];
+  const { state, seams } = machine({ failures: async () => entries.join("\n") });
+  state.shown.set("gone.service", GONE);
+  const { look } = board(seams);
+
+  await look();
+  entries = [entry("gone.service", 2)];
+  await look(TEN_MINUTES);
+
+  assert.deepEqual(state.asked[0]?.slice(4), ["gone.service"]);
+  assert.deepEqual(state.said, [line(START, ["gone.service"])]);
+});
+
+test("a second sweep while the first still reads does not look again", async () => {
+  const { state, seams } = machine();
+  const { look } = board(seams);
+
+  await Promise.all([look(), look()]);
+
+  assert.equal(state.since.length, 1);
+});
+
+test("this machine's board is given the journal of failures to read", () => {
+  assert.equal(typeof liveUnitsDownSeams().failures, "function");
+});
+
 test("a name that is no unit's is never passed on, and with no failure systemd is not asked", async () => {
   const { state, seams } = machine();
   state.failed.set("a b.service", 1);
@@ -86,6 +121,7 @@ test("a failed read of the journal or of systemd writes no line, and is said onc
   state.journalBroken = true;
 
   await look();
+  assert.equal(state.said.length, 1, "said at the first failed read");
   await look(TEN_MINUTES);
   assert.deepEqual(state.said, ["units-gone: what became of this host's failed units could not be read: No journal files were opened"]);
 

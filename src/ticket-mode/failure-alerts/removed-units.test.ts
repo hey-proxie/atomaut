@@ -132,7 +132,7 @@ test("a host's newest line ends an earlier one", async () => {
 });
 
 test("a newest line that is not valid says nothing is gone", async () => {
-  const invalid = ["not JSON", `{"at":"9","units":["${TUNNEL}"]}`, `{"at":1,"units":["a b"]}`, `{"units":["${TUNNEL}"]}`, "null"];
+  const invalid = ["not JSON", `{"at":"9","units":["${TUNNEL}"]}`, `{"at":1,"units":["a b"]}`, `{"units":["${TUNNEL}"]}`, "null", `{"at":${NOW},"units":["${TUNNEL}","a b"]}`, `{"at":${NOW},"units":["${TUNNEL}",5]}`, `{"at":"${NOW}","units":["${TUNNEL}"]}`];
   for (const body of invalid) assert.deepEqual(await keptAfter(body), [`agents ${TUNNEL}`], body);
 });
 
