@@ -21,6 +21,7 @@ import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decision
 import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
 import { isLinksOnly } from "../decisions/decisions-change.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { isSummonedByPerson } from "../decisions/answered-question.ts";
 import type { StartHow, ReviewBodyLine, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
@@ -269,10 +270,10 @@ function freshLook(at: number, kind: StartKind, decisions: Pick<Look, "decisions
   return { at, body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(rereview === undefined ? {} : { rereview }) };
 }
 
-/** `look`, keeping the ask `earlier` held when what answered summons this start, so a start that ends with no verdict leaves the question standing (HEY-466). PURE. */
+/** `look`, keeping the ask `earlier` held, or had kept, when a person's answer summons this start, so a start that ends with no verdict leaves the question standing (HEY-466). PURE. */
 function withAnsweredAsk(look: Look, earlier: Look | undefined): Look {
-  if (earlier?.asked === undefined || look.rereview === undefined) return look;
-  return { ...look, answeredAsk: { text: earlier.asked, at: earlier.askedAt ?? earlier.at } };
+  const ask = earlier?.asked === undefined ? earlier?.answeredAsk : { text: earlier.asked, at: earlier.askedAt ?? earlier.at };
+  return ask === undefined || !isSummonedByPerson(look) ? look : { ...look, answeredAsk: ask };
 }
 
 /** `look` with the Decisions its reviewer was started with, `briefed`, where this start knows them (HEY-325). PURE. */

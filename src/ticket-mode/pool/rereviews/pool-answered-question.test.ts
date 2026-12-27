@@ -264,6 +264,15 @@ test("HEY-466: a kept ask whose answered re-review ends with no verdict is still
   await look(run);
   assert.match(run.entry().handedBack ?? "", ENDED);
   assert.ok(run.entry().handedBack?.includes("Which limit?"), run.entry().handedBack);
+
+  run.reviewer.refuseWith(null);
+  await run.decide(`${DECIDED}\n- And the limit is 400 KB.`);
+  assert.equal(run.reviewer.started.length, 4);
+  await endReviewer(run);
+  clock.ms += ANSWERED_WAIT_MS;
+  refuseStarts(run);
+  await look(run);
+  assert.ok(run.entry().handedBack?.includes("Which limit?"), "a second answered start keeps the ask too");
 });
 
 for (const word of ["not convinced", "convinced"] as const) {

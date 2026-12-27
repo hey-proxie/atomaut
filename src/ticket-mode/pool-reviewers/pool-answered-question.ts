@@ -1,7 +1,7 @@
 /**
  * module: the standing `needs a decision` of a head, judged from what the pool knows now (HEY-466): `standingOfQuestion` with its facts read from the pool, and the head's look keeping when a person's answer was first seen.
  */
-import { standingOfQuestion } from "../decisions/answered-question.ts";
+import { isStartedAfter, standingOfQuestion } from "../decisions/answered-question.ts";
 import { heldBy, wasRefusedSince } from "../pool/standoff/pool-standoff.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { decisionsChangeSince, rememberReviewers } from "./reviewer-start-attempts.ts";
@@ -55,12 +55,12 @@ function standingOfRead(context: PoolContext, url: string): QuestionStanding | u
 }
 
 /**
- * Where the question asked `at` a head of a pull request stands now, with `isLive` saying a re-review of the head is under way. `context` is the pool.
+ * Where the question of `asked` stands now, at its head of its pull request, with `isLive` saying a re-review of that head is under way. `context` is the pool.
  */
-export function judgeQuestion(context: PoolContext, at: AnsweredQuestionAt): QuestionStanding {
-  const key = `${at.url}@${at.head}`;
+export function judgeQuestion(context: PoolContext, asked: AnsweredQuestionAt): QuestionStanding {
+  const key = `${asked.url}@${asked.head}`;
   const look = context.reviewerMemory.looks.get(key);
-  const standing = standingFrom(context, { ...at, look });
+  const standing = standingFrom(context, { ...asked, look });
   if (look !== undefined) keepAnsweredAt(context, { key, look, standing });
   return standing;
 }
@@ -68,7 +68,7 @@ export function judgeQuestion(context: PoolContext, at: AnsweredQuestionAt): Que
 /** Where the question of `looked` stands, from the facts the pool `context` holds of it. */
 function standingFrom(context: PoolContext, looked: LookedQuestion): QuestionStanding {
   const { url, head, question, isLive, look } = looked;
-  const isStartedSince = look !== undefined && startOfLook(look) > question.at;
+  const isStartedSince = look !== undefined && isStartedAfter(look, question);
   const isRepeated = isStartedSince && isRepeatSince(context, { url, head, since: look.at });
   return standingOfQuestion({
     question, look, isLive, isRepeated,
