@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 
 import { HOUR, MINUTE, START, harness, incident, request } from "./core-fixture.ts";
 import type { FullHour } from "./core-digest.types.ts";
-import { auditLines } from "./ledger/audit.ts";
+import { auditLines, misuseOf } from "./ledger/audit.ts";
 
 async function tickThenWait(run: ReturnType<typeof harness>, events: unknown[]) {
   await run.tick(events);
@@ -230,7 +230,7 @@ describe("what the cap held back goes in one digest for each audience (HEY-463)"
     await nextHour(run);
     const digest = run.lines().find((line) => line.kind === "digest")!;
     assert.deepEqual(auditLines([digest]).misuses.map(({ misuse }) => [misuse.half, misuse.excerpt, misuse.messageRef]), [["announcement-question", "please reply", digest.providerMessageId]]);
-    assert.deepEqual(auditLines([{ ...digest, status: "failed" }]).misuses, [], "a digest that did not go out told nobody anything");
+    assert.deepEqual(misuseOf({ ...digest, status: "failed" }), [], "a digest that did not go out told nobody anything");
   });
 
   test("a held line's own audience outranks the one its key's kind declares", async () => {
