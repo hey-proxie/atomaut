@@ -120,6 +120,8 @@ const STARTS: Readonly<Record<string, StartCase>> = {
   "a merged partial run": { run: finishedAs("B-1", PARTIAL, { pullStates: { [PULL]: "merged" }, partial: "step 1 of 2", declared: { kind: "refs", urls: [PULL] } } as unknown as Partial<Entry>), start: /^queue\(keys: \["B-1"\]\) starts what remains/ },
   "a result with no open pull request": { run: finishedAs("B-1", PARTIAL, { pullStates: { [PULL]: "closed" } }), start: /^dismiss\(key: "B-1", confirm: true\) then queue/ },
   "parked on a question": { run: finishedAs("B-1", { kind: "needs-human", reason: "r" }, { workspace: "w1" }), start: /^answer its run .*close\(key: "B-1", confirm: true\) then retry/ },
+  "stopped at its plan": { run: finishedAs("B-1", { kind: "needs-human", reason: "r" }, { workspace: "w1", plan: { model: "opus", effort: "max" }, repos: [] }), start: /^retry\(key: "B-1"\) starts it again/ },
+  "stopped at its plan with a worktree": { run: finishedAs("B-1", { kind: "needs-human", reason: "r" }, { workspace: "w1", plan: { model: "opus", effort: "max" }, repos: ["agent-org"] }), start: /close\(key: "B-1", confirm: true\) then retry/ },
   "handed back": { run: finishedAs("B-1", { kind: "needs-human", reason: "r" }), start: /^retry\(key: "B-1"\) starts it again/ },
 };
 

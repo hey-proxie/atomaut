@@ -81,7 +81,7 @@ const RED: ViewEntry = { ticket: { key: "A11-502", url: "u", branch: "b" }, phas
 const QUEUED: ViewEntry = { ticket: { key: "A11-503", url: "u", branch: "b" }, phase: "queued", queuedAt: NOW - HOUR };
 
 testEach("each other kind is listed with its reason and the tool that acts on it", [
-  { name: "a Needs-you card", entries: [NEEDS_YOU], health: quiet, kind: "needs-you", reason: /Which retention period/, act: /retry\(key: "A11-500"\) or respond\(key: "A11-500"\); or dismiss\(key: "A11-500", confirm: true\) once nothing is left for the run$/ },
+  { name: "a Needs-you card", entries: [NEEDS_YOU], health: quiet, kind: "needs-you", reason: /Which retention period/, act: /then retry\(key: "A11-500"\); or dismiss\(key: "A11-500", confirm: true\) once nothing is left for the run$/ },
   { name: "a pull request that conflicts", entries: [CONFLICTING], health: quiet, kind: "pull-conflict", reason: /^a11ign\/agent-org #1933 conflicts with main$/, act: /^respond\(key: "A11-501"\)$/ },
   { name: "a pull request that is red", entries: [RED], health: quiet, kind: "pull-red", reason: /#1950 is red: suite \(3\)/, act: /^respond\(key: "A11-502"\)$/ },
   { name: "a board that starts nothing it could for 20 minutes", entries: [QUEUED], health: healthOf({ startable: 1, freeSlots: 1, sinceLastStartMs: 45 * MINUTE }), kind: "not-starting",
@@ -415,4 +415,11 @@ test("HEY-160: a person's item beats a held filing that is older: the claude-log
   const login: BoardSignal = { kind: "claude-login", key: null, reason: "the host's Claude login expired", since: NOW - 1, act: "log in again" };
   const held: BoardSignal = { kind: "filing-held", key: null, target: "stalled:A11-77", reason: "held by the daily cap", since: NOW - 9 * HOUR, act: "no board action" };
   assert.deepEqual(attentionItems({ asks: [], queue: queueOf([]), health: quiet, signals: [held, login] }, NOW).map(({ kind }) => kind), ["claude-login", "filing-held"]);
+});
+
+test("HEY-499: a Needs-you run with no call that starts it is told only of Dismiss, or of nothing while a pull request is open", () => {
+  const url = "https://github.com/a11ign/agent-org/pull/1960";
+  const concluded: ViewEntry = { ...NEEDS_YOU, handedBack: "asks", outcome: { kind: "done" } };
+  assert.equal(needsYouItemOf(concluded).act, "dismiss(key: \"A11-500\", confirm: true) once nothing is left for the run");
+  assert.equal(needsYouItemOf({ ...concluded, pullStates: { [url]: "open" }, opened: [{ repo: "agent-org", url }] }).act, "no board action: a person decides on its pull request");
 });

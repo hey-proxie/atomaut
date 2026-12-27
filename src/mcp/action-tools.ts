@@ -56,7 +56,7 @@ const REQUEST_ID = /^w[a-z0-9]{3,}(?:-[a-z0-9]+)*$/;
 
 /** The plain run actions: the page's Retry, Respond and Approve. */
 const RUN_ACTIONS = [
-  { name: "retry", title: "Retry", done: "retried", description: "Start a run again from its ticket, as the card's Retry does: for a crashed, failed or handed-back run. The board refuses a run it cannot retry, and says why." },
+  { name: "retry", title: "Retry", done: "retried", description: "Start a run again from its ticket, as the card's Retry does: for a crashed, failed or handed-back run. A planning run that stopped at its plan has its workspace closed first, unless one of its worktrees holds a commit or a changed file. The board refuses a run it cannot retry, and says why." },
   { name: "respond", title: "Respond", done: "started a round for", description: "Start a round on a finished run's pull requests now, as the card's Respond does: it answers their reviews, comments, conflicts and failing checks." },
   { name: "approve", title: "Approve", done: "approved", description: "Approve a run's draft pull requests, as the card's Approve does: the board marks them ready and sees them through their checks and review." },
 ] as const;
@@ -125,7 +125,7 @@ function dismissTool(dependencies: ActionDependencies): Tool {
 
 function closeTool(dependencies: ActionDependencies): Tool {
   return actionTool({ name: "close", title: "Close a parked run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
-    description: "Close the workspace a finished run still holds, as the card's Close does: the run, its outcome and its worktrees stay, and the pane's last screen is gone. Use it when `retry` is refused because the run still holds its workspace. "
+    description: "Close the workspace a finished run still holds, as the card's Close does: the run, its outcome and its worktrees stay, and the pane's last screen is gone. Use it when `retry` is refused because the run still holds its workspace; `retry` closes the workspace of a run that stopped at its plan by itself. "
       + "Needs confirm: true." }, (toolArguments) => close(dependencies, toolArguments));
 }
 

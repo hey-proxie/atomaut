@@ -14,6 +14,7 @@ import { find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { queueToContinue } from "../queue/queue-next-step.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
+import { isStoppedWithNoWorktree } from "../plan-stops/stopped-at-plan.ts";
 import { leftToAPersonBy } from "../queue/run-log.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { isFollowed } from "../unblocked/detect.ts";
@@ -141,8 +142,8 @@ function startOfFinished(entry: Entry): string {
   const kind = entry.outcome?.kind ?? "";
   if (queueToContinue(entry) !== null) return `queue(keys: ["${key}"]) starts what remains`;
   if (CONCLUDED.has(kind) || RESULT_KINDS.has(kind)) return `dismiss(key: "${key}", confirm: true) then queue(keys: ["${key}"]) starts it again`;
-  if (isParked(entry)) return `answer its run (pane(key: "${key}") shows it), or close(key: "${key}", confirm: true) then retry(key: "${key}")`;
-  return retryRefusal(entry) === null ? `retry(key: "${key}") starts it again` : `queue(keys: ["${key}"]) starts it`;
+  if (isParked(entry) && !isStoppedWithNoWorktree(entry)) return `answer its run (pane(key: "${key}") shows it), or close(key: "${key}", confirm: true) then retry(key: "${key}")`;
+  return retryRefusal({ ...entry, workspace: undefined }) === null ? `retry(key: "${key}") starts it again` : `queue(keys: ["${key}"]) starts it`;
 }
 
 /**
