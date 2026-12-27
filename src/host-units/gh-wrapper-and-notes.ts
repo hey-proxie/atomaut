@@ -15,8 +15,8 @@ import { kernelNotes } from "../host-kernel-program.ts";
 import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, hostConfigPath, roleIdentity, stateEntryPath } from "../host/host-config.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
-import { compileCacheNotes, isEndedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
-import { shippedUnitNames, textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
+import { compileCacheNotes, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
+import { textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 import { changedLines, keepPrevious, textIfThere, withoutSecret } from "./keep-previous.ts";
 import { sessionModelNotes } from "./session-model-reading.ts";
 import { persistentSeatNotes } from "./persistent-seat-notes.ts";
@@ -42,20 +42,7 @@ export function toolVersionNotes(reading: ReturnType<typeof readToolVersionAgree
 
 /** Every note `host:check` reports beside its findings; none of them is a failure. @returns the findings */
 export function hostNotes(): Finding[] {
-  return [...hostIdentityNotes(), ...compileCacheNotes(), ...seatWrapperNotes(), ...sessionModelNotes(), ...persistentSeatNotes(), ...windowEndNotes(), ...kernelNotes()];
-}
-
-/**
- * A disabled timer is quiet on purpose: `unitDrift` says nothing about it, and silence would read the same as a timer nobody looked at.
- * @param dependencies the unit reads, as `unitState` takes them
- * @returns the findings
- */
-export function windowEndNotes(dependencies: Parameters<typeof unitState>[1] = {}): Finding[] {
-  return shippedUnitNames(dependencies).filter((unit) => unit.endsWith(".timer")).map((unit) => unitState(unit, dependencies))
-    .filter(isEndedOnPurpose).map((state) => ({ unit: state.unit, problem: "EXPECTED DISABLED -- ITS WINDOW ENDED",
-      detail: `its window record holds a \`stop\` row (${state.windowEnded?.cause}, ${state.windowEnded?.ticks} ticks, ${state.windowEnded?.at}) `
-        + "and no marker newer than it, so `disabled` is where it was meant to end. Not a failure: `host:install` skips it "
-        + "(`SKIPPED -- its window ended`), and it is armed again by `shadow-window.ts --arm`, after which this note goes and `NOT ENABLED` returns if it is still off." }));
+  return [...hostIdentityNotes(), ...compileCacheNotes(), ...seatWrapperNotes(), ...sessionModelNotes(), ...persistentSeatNotes(), ...kernelNotes()];
 }
 
 /**

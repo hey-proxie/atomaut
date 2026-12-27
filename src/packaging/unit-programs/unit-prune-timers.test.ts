@@ -128,7 +128,6 @@ test("#2000: which shipped timers run their service at `host:install`, and which
     .filter((unit) => /^Requires=/m.test(shippedText(unit))).toSorted(compareCodeUnits);
   assert.deepEqual(requiring, [
     "a11ign-corpus-release-nightly.timer",
-    "a11ign-shadow-window.timer",
     "a11ign-tmp-prune.timer",
     "a11ign-trace-ingest.timer",
     "a11ign-trace-publish.timer",

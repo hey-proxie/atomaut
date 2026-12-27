@@ -1,6 +1,6 @@
 /**
  * Nothing here reaches the network or a real `gh`, and no program is started: `update-tool` on real clones is in `host-tool-install.e2e.test.ts`.
- * `DRAIN_MARKER`, `REVIEWER_STATE_DIR`, `LIVE_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.
+ * `DRAIN_MARKER`, `REVIEWER_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.
  * The tests that build a11ign's tool host take its project from this run's checkout, not from the host's absolute path, because a CI runner does not have that path.
  */
 import type { RefusableCall, ProjectDirectories, ProjectsBody } from "./host-tool-install.types.ts";
@@ -253,8 +253,8 @@ test("#3464: a tool command in a beforeTick is for the host's PRIMARY project on
   });
 });
 
-/** The services the tool ships and a11ign installs (the work-tick, the worktree prune, the board report, the dormant shadow window). */
-const TOOL_SERVICES = ["work-tick", "worktree-prune", "board-report", "shadow-window"] as const;
+/** The services the tool ships and a11ign installs (the work-tick, the worktree prune, the board report). */
+const TOOL_SERVICES = ["work-tick", "worktree-prune", "board-report"] as const;
 const serviceOf = (host: ReturnType<typeof parse>, name: string) => shippedUnitText(`acme-${name}.service`, { host, units: ACME_UNITS }) ?? "";
 const nonComment = (text: string) => text.split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
 

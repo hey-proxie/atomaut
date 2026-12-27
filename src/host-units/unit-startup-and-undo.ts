@@ -7,7 +7,6 @@ import { startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declaratio
 import { startAfresh } from "./forget-failures.ts";
 import { handOverSocket } from "./socket-handover.ts";
 import type { HandoverDependencies } from "./socket-handover.types.ts";
-import { isEndedOnPurpose, type WindowEnd, unitState } from "./host-drift-findings-and-notes.ts";
 import type { ReloadSeams, SocketFailure, SocketWrites, StartupSeams, SystemctlCall, UndoSeams, UnitStartSeams } from "./unit-startup-and-undo.types.ts";
 import type { LineSink } from "./unit-node.types.ts";
 
@@ -133,33 +132,14 @@ function failureToHandOver(socket: string, dependencies: HandoverDependencies): 
 }
 
 /**
- * Starts one unit `enable --now`, or says why its window ended and leaves it alone.
+ * Starts one unit `enable --now`.
  * @param started the unit's file name
  * @param dependencies the seams the unit is read and started with
  * @param out where the pass says its lines
  */
 function startUnit(started: string, dependencies: UnitStartSeams, out: LineSink): void {
-  const ended = windowEndedOnPurpose(started, dependencies);
-  if (ended !== null) {
-    out(`SKIPPED ${started} -- its window ended (${ended.cause}, ${ended.ticks} ticks, ${ended.at}); arm it with shadow-window.ts --arm\n`);
-    return;
-  }
   startAfresh(["enable", "--now"], started, dependencies.systemctl);
   out(`enabled --now ${started}\n`);
-}
-
-/**
- * The window end the installer must NOT undo (#3484): the same reading `windowEndNotes` calls `EXPECTED DISABLED`, so the checker and the
- * installer cannot disagree about one unit. Only a timer systemd reports `disabled` WITH a `stop` row is declined: a timer disabled with no
- * record, or one whose stop a later marker superseded, is somebody's deliberate stop or a re-armed window and keeps `enable --now`, and an
- * enabled one is enabled again as before (idempotent, and what restarts one that is enabled but dead -- #1858).
- * @param unit the unit's file name
- * @param dependencies the seams `unitState` reads the unit with
- * @returns the window end the installer must not undo, or `null`
- */
-function windowEndedOnPurpose(unit: string, dependencies: Parameters<typeof unitState>[1]): WindowEnd | null {
-  const state = unitState(unit, dependencies);
-  return isEndedOnPurpose(state) ? state.windowEnded ?? null : null;
 }
 
 /**

@@ -63,7 +63,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 test("#2620: no home-directory literal remains in the tool's sources, its templates or its scripts", () => {
   const files = toolFiles();
-  assert.equal(files.length, 3 + 2 + 41, "POSITIVE CONTROL: forty-six files are scanned (three sources, the wrapper's template and its renderer, which are the GitHub plugin's since A11-160, forty-one host entries --the temporary folder's age-out pair, HEY-478, the event receiver's socket, HEY-414, the compile cache janitor's pair, HEY-320, the event receiver's funnel, a11ign/a11ign#5197, the after-crash unit's service, a11ign#5127, the trace store's clock pair, a11ign/agent-org#498, the two the shadow window added, #2867, the two chairman-watch templates, #2901, the listener's, #2907, the atomaut launcher, #3532, the weekly report's pair and script, a11ign/a11ign#3627, the trace pages' pair, a11ign/a11ign#3515, the trace pages' server, a11ign/agent-org#1159, the /tmp janitor's pair and tmpfiles rule, a11ign/a11ign#3849, the OTel receiver's service, a11ign/a11ign#4071, and the kernel reboot's pair, a11ign/a11ign#4053, and the daily confidence reading's pair, a11ign/a11ign#4885, the GitHub event receiver's service, agent-org#980, and the daily manager-spend reading's pair and script, agent-org#912, included), so an emptiness below is not a scan of nothing, the `claude` seat wrapper, a11ign#4823");
+  assert.equal(files.length, 3 + 2 + 39, "POSITIVE CONTROL: forty-four files are scanned (three sources, the wrapper's template and its renderer, which are the GitHub plugin's since A11-160, thirty-nine host entries --the temporary folder's age-out pair, HEY-478, the event receiver's socket, HEY-414, the compile cache janitor's pair, HEY-320, the event receiver's funnel, a11ign/a11ign#5197, the after-crash unit's service, a11ign#5127, the trace store's clock pair, a11ign/agent-org#498, the two the shadow window added, #2867, the two chairman-watch templates, #2901, the listener's, #2907, the atomaut launcher, #3532, the weekly report's pair and script, a11ign/a11ign#3627, the trace pages' pair, a11ign/a11ign#3515, the trace pages' server, a11ign/agent-org#1159, the /tmp janitor's pair and tmpfiles rule, a11ign/a11ign#3849, the OTel receiver's service, a11ign/a11ign#4071, and the kernel reboot's pair, a11ign/a11ign#4053, and the daily confidence reading's pair, a11ign/a11ign#4885, the GitHub event receiver's service, agent-org#980, and the daily manager-spend reading's pair and script, agent-org#912, included), so an emptiness below is not a scan of nothing, the `claude` seat wrapper, a11ign#4823");
   const offenders = files.filter((file) => HOME_LITERAL.test(readFileSync(file, "utf8")));
   assert.deepEqual(offenders, [], "each of these names a host path the tool must read from host.json instead");
 });
@@ -113,7 +113,7 @@ test("#2620: the three tool units, the wrapper and the leads list render to TODA
   assert.equal(sha256(leadsListText(rendering)), TODAYS_LEADS_LIST, "the leads list installed at ~/leads/workspaces.txt");
 });
 
-test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had, and the shadow window's two (#2867)", () => {
+test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had", () => {
   assert.deepEqual(shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "a11ign-", declaredKeys: new Set(["causes", "units"]) }), [
     "a11ign-board-report.service", "a11ign-board-report.timer",
     "a11ign-compile-cache-prune.service", "a11ign-compile-cache-prune.timer",
@@ -122,7 +122,6 @@ test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had, an
     "a11ign-kernel-reboot.service", "a11ign-kernel-reboot.timer",
     "a11ign-manager-spend-post.service", "a11ign-manager-spend-post.timer",
     "a11ign-otel-receiver.service",
-    "a11ign-shadow-window.service", "a11ign-shadow-window.timer",
     "a11ign-tmp-ageout.service", "a11ign-tmp-ageout.timer",
     "a11ign-tmp-prune.service", "a11ign-tmp-prune.timer",
     "a11ign-trace-ingest.service", "a11ign-trace-ingest.timer",
@@ -136,7 +135,6 @@ test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had, an
 
 /** The entries the tool's directory holds beyond the original eight: what files each one, and how many there are. */
 const CLASSIFIED_BEYOND_THE_EIGHT: ClassifiedEntry[] = [
-  { name: "shadow-window pair", matches: (name) => name.startsWith("shadow-window."), count: 2, message: "POSITIVE CONTROL: #2867's pair is two of them, so the 8 below is the original eight and the pair" },
   { name: "chairman-watch pair", matches: (name) => name.startsWith("chairman-watch."), count: 2, message: "POSITIVE CONTROL: #2901's optional pair is two more, so the 8 below is still the original eight" },
   { name: "chairman listener", matches: (name) => name === "chairman-listen.service.in", count: 1, message: "POSITIVE CONTROL: #2907's listener service is one more, with no timer, so the 8 below is still the original eight" },
   { name: "atomaut launcher", matches: (name) => name === "atomaut", count: 1, message: "POSITIVE CONTROL: #3532's launcher is one more, copied to binDir, so the 8 below is still the original eight" },
@@ -158,7 +156,7 @@ const CLASSIFIED_BEYOND_THE_EIGHT: ClassifiedEntry[] = [
   { name: "claude seat wrapper", matches: (name) => name === "claude", count: 1, message: "POSITIVE CONTROL: a11ign#4823's wrapper is one more, copied to the first PATH directory and not binDir, so the 8 below is still the original eight" },
 ];
 
-testEach("#2620: the tool's 38 entries are classified -- the original 8, the trace store's clock pair (a11ign/agent-org#498), the shadow window's two (#2867), the chairman watcher's two (#2901), the listener's one (#2907), the atomaut launcher (#3532) the weekly report's two (a11ign/a11ign#3627; its script, and the daily manager-spend reading's, are the GitHub plugin's since A11-160) the daily manager-spend reading's two (agent-org#912) the trace pages' two (a11ign/a11ign#3515) the trace pages' server (a11ign/agent-org#1159) the /tmp janitor's three (a11ign/a11ign#3849) the OTel receiver's one (a11ign/a11ign#4071) the kernel reboot's two (a11ign/a11ign#4053) the daily confidence reading's two (a11ign/a11ign#4885) the GitHub event receiver's one (agent-org#980) the compile cache janitor's two (HEY-320) the temporary folder's age-out pair (HEY-478) and the `claude` seat wrapper (a11ign#4823) -- and the host-data entry is host.json's, not a file", CLASSIFIED_BEYOND_THE_EIGHT, (testCase) => {
+testEach("#2620: the tool's 36 entries are classified -- the original 8, the trace store's clock pair (a11ign/agent-org#498), the chairman watcher's two (#2901), the listener's one (#2907), the atomaut launcher (#3532) the weekly report's two (a11ign/a11ign#3627; its script, and the daily manager-spend reading's, are the GitHub plugin's since A11-160) the daily manager-spend reading's two (agent-org#912) the trace pages' two (a11ign/a11ign#3515) the trace pages' server (a11ign/agent-org#1159) the /tmp janitor's three (a11ign/a11ign#3849) the OTel receiver's one (a11ign/a11ign#4071) the kernel reboot's two (a11ign/a11ign#4053) the daily confidence reading's two (a11ign/a11ign#4885) the GitHub event receiver's one (agent-org#980) the compile cache janitor's two (HEY-320) the temporary folder's age-out pair (HEY-478) and the `claude` seat wrapper (a11ign#4823) -- and the host-data entry is host.json's, not a file", CLASSIFIED_BEYOND_THE_EIGHT, (testCase) => {
   const inTool = readdirSync(SHIPPED_DIR).toSorted(compareCodeUnits);
   assert.equal(inTool.filter(testCase.matches).length, testCase.count, testCase.message);
 });
@@ -243,7 +241,7 @@ test("#2620: a fixture project's paths and prefix change the units, the wrapper 
   assert.match(work, /^Environment=HOME=\/srv\/ci$/m);
   assert.match(shippedUnitText("acme-work-tick.timer", ACME) ?? "", /^Requires=acme-work-tick\.service$/m);
   assert.deepEqual(shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "acme-", declaredKeys: new Set() }).filter((u) => u.endsWith(".service")),
-    ["acme-board-report.service", "acme-compile-cache-prune.service", "acme-confidence-post.service", "acme-crash-recover.service", "acme-kernel-reboot.service", "acme-manager-spend-post.service", "acme-otel-receiver.service", "acme-shadow-window.service", "acme-tmp-ageout.service", "acme-tmp-prune.service", "acme-trace-ingest.service", "acme-trace-publish-serve.service", "acme-trace-publish.service", "acme-trace-weekly.service", "acme-work-tick.service", "acme-worktree-prune.service"], "the prefix names the tool's units");
+    ["acme-board-report.service", "acme-compile-cache-prune.service", "acme-confidence-post.service", "acme-crash-recover.service", "acme-kernel-reboot.service", "acme-manager-spend-post.service", "acme-otel-receiver.service", "acme-tmp-ageout.service", "acme-tmp-prune.service", "acme-trace-ingest.service", "acme-trace-publish-serve.service", "acme-trace-publish.service", "acme-trace-weekly.service", "acme-work-tick.service", "acme-worktree-prune.service"], "the prefix names the tool's units");
   const acmeWrapper = githubWrapper().file(wrapperInputsOf(ACME_HOST)).expected ?? "";
   for (const text of [work, acmeWrapper]) assert.doesNotMatch(text, /\/home\/agent/, "and none of a11ign's host survives");
   assert.match(acmeWrapper, /A11Y_GH_REAL:-\/srv\/ci\/bin\/gh-real/);

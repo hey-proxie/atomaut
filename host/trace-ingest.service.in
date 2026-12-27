@@ -39,7 +39,7 @@ Environment=GH_CONFIG_DIR=@@workersDir@@/gh
 # minute limit inside this one.
 TimeoutStartSec=2400
 
-# `%h/.local/bin/node <repository-relative path>`, the shape shadow-window.service explains: the tree copy IS the program, not copied anywhere.
+# `%h/.local/bin/node <repository-relative path>`: the tree copy IS the program, not copied anywhere.
 ExecStart=%h/.local/bin/node packages/agent-org/src/trace/freshness.ts
 
 # NO [Install] SECTION, and its absence is load-bearing: `WantedBy=default.target` would run this oneshot at every boot. The timer is the only thing that may start it.

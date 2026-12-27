@@ -67,9 +67,8 @@ export function roleIdentity(host: HostConfig, role: GithubRole): Readonly<RoleI
 }
 
 /**
- * Handed by the shadow-window runner (#2846) to the CANDIDATE gate it runs, naming the COPY of the state directory that candidate may read
- * (`decide(args)` has no state-directory parameter, so an environment variable is the only way to give it one). The runner makes that
- * directory and writes `SHADOW_COPY_MARKER` into it last.
+ * Names a COPY of the state directory (#2846), which a test hands to the code it runs so that nothing reads or writes the live one. `decide(args)` has no
+ * state-directory parameter, so an environment variable is the only way to give it one. Whoever makes the copy writes `SHADOW_COPY_MARKER` into it last.
  */
 export const SHADOW_STATE_DIR_ENV = "A11IGN_SHADOW_STATE_DIR";
 export const SHADOW_COPY_MARKER = ".shadow-copy";
@@ -344,8 +343,8 @@ export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) 
 /**
  * The directory `$A11IGN_SHADOW_STATE_DIR` names, or `undefined` when it is unset (today's behaviour, byte for byte). SET AND UNUSABLE REFUSES,
  * naming the path, and never falls back: a variable that leaked into the LIVE tick's environment would otherwise point the drain marker and the
- * reviewer state at somewhere else, and the tick would go on running as though nothing had moved. A directory counts as usable only when the
- * runner made it (`SHADOW_COPY_MARKER`), which is also what the runner demands before it empties one.
+ * reviewer state at somewhere else, and the tick would go on running as though nothing had moved. A directory counts as usable only when it is
+ * marked as a copy (`SHADOW_COPY_MARKER`).
  * @param environment the environment the directory is read from
  */
 function shadowStateDirectory(environment: Record<string, string | undefined>) {
@@ -353,7 +352,7 @@ function shadowStateDirectory(environment: Record<string, string | undefined>) {
   if (directory === undefined) return undefined;
   if (!isAbsolute(directory)) throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `it must be an absolute path, not ${JSON.stringify(directory)}`, { source: "the environment" });
   if (!existsSync(join(directory, SHADOW_COPY_MARKER))) {
-    throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `${directory} has no ${SHADOW_COPY_MARKER}, so the shadow-window runner did not make it; only a copy it made may stand in for the state directory`, { source: "the environment" });
+    throw new HostConfigRefusal(SHADOW_STATE_DIR_ENV, `${directory} has no ${SHADOW_COPY_MARKER}, so it was not made as a copy; only a marked copy may stand in for the state directory`, { source: "the environment" });
   }
   return directory;
 }

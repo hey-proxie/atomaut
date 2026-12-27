@@ -3,7 +3,7 @@ import type { ItemRef } from "../ticket-port/port.ts";
 import type { StateChange, TicketPort } from "../ticket-port/port.types.ts";
 import type { BriefQuestion } from "./brief.types.ts";
 
-/** The part of a gate order a class reads: the cause it is woken for and who it was addressed to. `GateOrder` and `shadow-gate`'s `Order` both satisfy it. */
+/** The part of a gate order a class reads: the cause it is woken for and who it was addressed to. `GateOrder` satisfies it. */
 export type DecisionOrder = Readonly<{ causeKey: string; cause?: string; session?: string; subject?: string; discriminator?: string; prompt?: string }>;
 
 /** What a decision turns into, applied by the caller through the ticket port; the class never writes anything itself. */

@@ -138,11 +138,11 @@ test("#3464: a `beforeTick` naming a tool command runs it from the tool, one tha
  */
 const renderShipped = (template: string) => renderTemplate(readFileSync(join(SHIPPED_DIR, template), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), template.replace(/\.service\.in$/, ""));
 
-test("#920: the work-tick unit weighs more than the default CPUWeight and the three maintenance units keep their Nice=", () => {
+test("#920: the work-tick unit weighs more than the default CPUWeight and the two maintenance units keep their Nice=", () => {
   const weight = /^CPUWeight=(\d+)$/m.exec(renderShipped("work-tick.service.in"));
   assert.ok(weight, "the work-tick unit declares a CPUWeight=");
   assert.ok(Number(weight[1]) > 100, `a weight above the default 100 (it is ${weight[1]})`);
-  for (const [template, nice] of [["tmp-prune.service.in", "19"], ["worktree-prune.service.in", "19"], ["shadow-window.service.in", "10"]]) {
+  for (const [template, nice] of [["tmp-prune.service.in", "19"], ["worktree-prune.service.in", "19"]]) {
     assert.match(renderShipped(template), new RegExp(`^Nice=${nice}$`, "m"), `${template} keeps Nice=${nice}`);
     assert.doesNotMatch(renderShipped(template), /^CPUWeight=/m, `${template} is slowed by Nice, not made heavier`);
   }

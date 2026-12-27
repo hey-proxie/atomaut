@@ -79,7 +79,6 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/pr-owner/pr-owner-gone.test.ts` | 4 / 21 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-state/pr-stall-reason.test.ts` | 4 / 19 | not identified | unresolved (read the test body) |
 | `src/packaging/documentation/pr-template-acceptance.test.ts` | 4 / 4 | `.github/PULL_REQUEST_TEMPLATE.md` | project content |
-| `src/packaging/shadow-window/shadow-window-arm.test.ts` | 4 / 23 | `.agent-org/project.json` | declaration |
 | `src/packaging/review-verdict/verdict-valid-while-patch-unchanged.test.ts` | 4 / 22 | not identified | unresolved (read the test body) |
 | `src/packaging/host-install/host-tool-install.test.ts` | 3 / 20 | `.agent-org/project.json` | declaration |
 | `src/packaging/row-specification/owned-path-signoff.test.ts` | 3 / 12 | `packages/lab/src/packaging/fixtures/pr-584-body.md`, `packages/lab/src/packaging/fixtures/pr-613-body.md` | tests the project |
@@ -453,10 +452,9 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 | `src/packaging/host-project/project-roles.test.ts` | 5 | The fixture declares no cause module, so a11ign's project causes (`fleet-batch-due` among them) are absent. The test that the tool's 30 causes stand alone with no project cause is not skipped, and passes. |
 | `src/packaging/project-vocabulary.test.ts` | 2 | The fixture's `vocabulary.resources` is `[]`: the 15 a11ign patterns are absent, and `home` refuses no `fleet:` command. |
 | `src/packaging/reconstitution-drill.test.ts` | 2 | The drill refuses the fixture because `.agent-org/roles/README.md` is absent there, by design. |
-| `src/packaging/shadow-window/shadow-window-arm.test.ts` | 4 | The same `units.prefix`: the shadow pair and the live work-tick pair are `fixture-*`, so the `a11ign-*` names these read are not shipped. |
 | `src/packaging/worker-profile.test.ts` | 2 | The fixture declares no cause module, so `PROFILES` lacks a11ign's project causes; and its `.claude/rules/` has no `agent-practices.md` to read the policy from. |
 
-Candidate tracker rows, not filed (the row's Done-when asks for one per moved file, and filing is outward-facing): the fixture's `units.prefix` and `dora` and `vocabulary` declarations (for `host-kernel`, `host-tool-install`, `shadow-window-arm`, `dora-*`, `project-vocabulary`); the drill's roles README; and the `ceo.md` section and `ci.yml` job the retro reads. The rows for the moved files wait on product-manager.
+Candidate tracker rows, not filed (the row's Done-when asks for one per moved file, and filing is outward-facing): the fixture's `units.prefix` and `dora` and `vocabulary` declarations (for `host-kernel`, `host-tool-install`, `dora-*`, `project-vocabulary`); the drill's roles README; and the `ceo.md` section and `ci.yml` job the retro reads. The rows for the moved files wait on product-manager.
 
 Not covered: the other families that touch the fixture are in the #1604 section and the table in its "Open" list; this row does not change them.
 

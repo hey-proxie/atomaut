@@ -253,7 +253,7 @@ press, and the closing message says what it unblocked. **The walk's memory is th
 ## Where it runs
 
 The host executes the tool from the monorepo copy today and from this repository's checkout after the cut-over
-(`a11ign/a11ign#2623`). **Nothing here edits `work-gate.ts`, `wake.ts` or any file of the shadow window's import closure**: events
+(`a11ign/a11ign#2623`). **Nothing here edits `work-gate.ts` or `wake.ts`**: events
 come from a SEPARATE watcher unit (the `fleet-watch` / `lab-watch` pattern) that reads GitHub and the ledger, never from inside the
 tick.
 

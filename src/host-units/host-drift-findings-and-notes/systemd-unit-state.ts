@@ -7,16 +7,7 @@ import { join } from "node:path";
 import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { identityDeclarations, INSTALLED_DIR, shippedUnitText, startedByEnable, textOf, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./index.types.ts";
-import type { InstalledCopy, ProcessFailure, SystemctlRunner, UnitAnswers, UnitState, UnitStateOptions, UnitTimerState } from "./systemd-unit-state.types.ts";
-import { windowEnd } from "./unit-window-end.ts";
-
-/**
- * A timer systemd reports `disabled` whose window record says it ended itself: expected, so not a finding (#2971).
- * @param state the object with `enabled`, `windowEnded`
- * @param state.enabled the object with `enabled`, `windowEnded`
- * @param state.windowEnded the object with `enabled`, `windowEnded`
- */
-export const isEndedOnPurpose = (state: UnitTimerState) => state.enabled === "disabled" && Boolean(state.windowEnded);
+import type { InstalledCopy, ProcessFailure, SystemctlRunner, UnitAnswers, UnitState, UnitStateOptions } from "./systemd-unit-state.types.ts";
 
 /**
  * THE FINDINGS, one line each, or an empty list when the host matches the repository.
@@ -42,7 +33,6 @@ function unitDriftOf(state: ReturnType<typeof unitState>): Finding[] {
   }
   if (state.current === false) return staleFindings(state);
   if (state.enabled === null && state.active === null) return [];
-  if (isEndedOnPurpose(state)) return [];
   if (state.unit.endsWith(".socket")) return socketDrift(state);
   if (!state.unit.endsWith(".timer")) return longRunningDrift(state);
   return timerFindings(state);
@@ -98,11 +88,9 @@ export function unitState(unit: string, dependencies: UnitStateOptions = {}): Un
 function unitStateOf(unit: string, dependencies: UnitStateOptions): UnitState {
   const { present, current, identityRevert } = installedCopyOf(unit, dependencies);
   if (!startedByEnable(unit, unitPrefix(dependencies))) {
-    return { unit, present, current, identityRevert, enabled: null, active: null, windowEnded: null };
+    return { unit, present, current, identityRevert, enabled: null, active: null };
   }
-  const asked = askSystemd(unit, dependencies);
-  if (!unit.endsWith(".timer")) return { unit, present, current, identityRevert, ...asked, windowEnded: null };
-  return { unit, present, current, identityRevert, ...asked, windowEnded: windowEnd(unit, dependencies) };
+  return { unit, present, current, identityRevert, ...askSystemd(unit, dependencies) };
 }
 
 function installedCopyOf(unit: string, dependencies: UnitStateOptions): InstalledCopy {

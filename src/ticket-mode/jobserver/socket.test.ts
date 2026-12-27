@@ -1,14 +1,12 @@
 /** HEY-143: the jobserver's socket serves budget, acquire, release and heartbeat, and a lease ends when its holder's connection closes */
 import assert from "node:assert/strict";
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
-import { join } from "node:path";
 import { test } from "node:test";
-import { refreshCopy } from "../../shadow-window-program.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
-import { asked, closedAfter, madeUpDesk, socketPath, socketStateDirectory, UNIT_A, until } from "./desk.test.support.ts";
+import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
 import type { Answer } from "./index.types.ts";
-import { jobserverSocket, serveJobserver } from "./socket.ts";
+import { serveJobserver } from "./socket.ts";
 
 async function served() {
   const path = socketPath();
@@ -111,16 +109,6 @@ test("HEY-143: an error of the listening socket is told, not thrown", async () =
   closedAfter(() => server.close());
   server.listener.emit("error", new Error("accept EMFILE"));
   assert.deepEqual(told, ["accept EMFILE"]);
-});
-
-test("HEY-143: the socket in the state directory does not stop shadow-window copying it", async () => {
-  const live = socketStateDirectory();
-  writeFileSync(join(live, "queue.json"), "{}");
-  const server = await serveJobserver(jobserverSocket(live), madeUpDesk().desk);
-  closedAfter(() => server.close());
-  const copy = join(socketStateDirectory(), "copy");
-  refreshCopy({ liveDir: live, copyDir: copy });
-  assert.deepEqual([existsSync(join(copy, "queue.json")), existsSync(jobserverSocket(copy))], [true, false]);
 });
 
 test("HEY-143: a file a stopped instance left is replaced, and a socket that answers is not", async () => {

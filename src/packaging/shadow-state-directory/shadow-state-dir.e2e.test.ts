@@ -9,27 +9,24 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { READS_DIR, shadowTick } from "../../shadow-window-program.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../../host/host-config.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import type { CandidateDifference, RefusalExpectation, ReadStatePaths, RootBody, SubjectDiscriminator } from "./shadow-state-dir.e2e.types.ts";
+import type { RefusalExpectation, ReadStatePaths, RootBody } from "./shadow-state-dir.e2e.types.ts";
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
 const STDERR_EXCERPT = 400;
 /**
  * The fixture project's checkout must hold a `project.json`, because `project-config.ts` reads it from the host's primary.
- * This file reads the four state paths, not the vocabulary, so a11ign's own checkout stands in for the fixture's.
+ * This file reads the three state paths, not the vocabulary, so a11ign's own checkout stands in for the fixture's.
  */
 const PRIMARY_CHECKOUT = HOME_CHECKOUT;
 
 const READER = `
   const gate = await import(${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)});
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
-  const shadow = await import(${JSON.stringify(`${SRC}readings/shadow-gate.ts`)});
   const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
-  process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
-    LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
+  process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
 
 function withRoot(body: RootBody) {
   const directory = mkdtempSync(join(tmpdir(), "a11y-shadow-state-dir-"));
@@ -48,13 +45,13 @@ function runnerCopy(root: string) {
   return copy;
 }
 
-test("with a runner-made copy named, all four readers resolve under it, ahead of what host.json declares", () => {
+test("with a runner-made copy named, all three readers resolve under it, ahead of what host.json declares", () => {
   withRoot((root) => {
     const copy = runnerCopy(root);
     const run = readFour(root, copy, "/srv/acme/state");
     assert.equal(run.status, 0, `the modules failed to import: ${run.stderr.slice(0, STDERR_EXCERPT)}`);
     assert.deepEqual(JSON.parse(run.stdout) as ReadStatePaths, {
-      DRAIN_MARKER: `${copy}/drain`, REVIEWER_STATE_DIR: copy, LIVE_STATE_DIR: copy, ledger: `${copy}/wake-ledger`,
+      DRAIN_MARKER: `${copy}/drain`, REVIEWER_STATE_DIR: copy, ledger: `${copy}/wake-ledger`,
     });
     assert.equal(stateEntryPath("", { host: { stateDir: "/srv/acme/state" }, env: {} }), "/srv/acme/state",
       "POSITIVE CONTROL: the same host with the variable unset reads its own stateDir, so the copy above was chosen by the variable");
@@ -69,7 +66,7 @@ function assertImportRefused(root: string, value: string, { what, message }: Ref
 }
 
 /**
- * Import the four readers with `shadowDirectory` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDirectory` is given.
+ * Import the three readers with `shadowDirectory` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDirectory` is given.
  * The runner hands the candidate its copy through this variable, because `decide` has no state-directory parameter. A host is always written, since the tool finds its project through it and a standalone tool has no other way.
  * @param root the directory `host.json` is written in
  * @param shadowDirectory the value of the variable, or undefined to leave it unset
@@ -106,25 +103,3 @@ test("set and unusable REFUSES naming the path, and prints no path: not a direct
   });
 });
 
-test("end to end: the runner hands the REAL gate's state paths its copy, and the live directory is not among them", () => {
-  withRoot((root) => {
-    const live = join(root, "live");
-    mkdirSync(join(live, READS_DIR), { recursive: true });
-    const tickMs = Date.UTC(2026, 9, 1, 8, 0, 0);
-    writeFileSync(join(live, READS_DIR, `${tickMs}.json`), JSON.stringify({ tick: tickMs, args: { prs: [], readyRows: [] }, orders: [] }));
-    const candidate = join(root, "candidate.mjs");
-    writeFileSync(candidate, `import { decide as real } from ${JSON.stringify(`${SRC}work-gate/tick/tick-decisions-and-flags.ts`)};
-import { REVIEWER_STATE_DIR } from ${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)};
-import { DRAIN_MARKER } from ${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)};
-export function decide(args) {
-  return [...real(args), { causeKey: "paths", cause: "paths", session: "s", subject: REVIEWER_STATE_DIR, discriminator: DRAIN_MARKER, prompt: "p" }];
-}`);
-    const copy = join(root, "copy");
-    const result = shadowTick({ liveDir: live, copyDir: copy, recordPath: join(root, "out", "diff.jsonl"), candidate });
-    assert.equal(result.status, "RECORDED");
-    const record = result.record!;
-    assert.equal(record.candidateExit, 0, `the real gate ran as a candidate: ${(record.differences[0] as CandidateDifference | undefined)?.error ?? ""}`);
-    assert.deepEqual(record.candidate?.map((o: SubjectDiscriminator) => [o.subject, o.discriminator]), [[copy, `${copy}/drain`]]);
-    assert.notEqual(copy, live, "POSITIVE CONTROL: the live directory and the copy are different paths, so the reading above is the copy and not a coincidence");
-  });
-});

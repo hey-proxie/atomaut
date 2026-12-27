@@ -53,8 +53,7 @@
  * invisible), and counted any comment as activity, so a PR the bots kept commenting on never aged (#2950 sat 7.5 h; #3460 was re-queued).
  * WHAT `host-units-stale` AND `primary-not-at-main` ALREADY COVER, so this does not repeat them: the first asks about the systemd UNIT
  * files against the installed ones, the second about the primary checkout the work-tick unit runs from (its code IS that working
- * tree) against `origin/main`. NEITHER READS A DECLARED COPY. The extracted `a11ign/agent-org` repo is a third thing and is NOT read
- * here: it is a shadow-window snapshot that lags by design (`shadow-window.service.in`), so reading it would be a standing false alarm.
+ * tree) against `origin/main`. NEITHER READS A DECLARED COPY.
  *
  * NO STATE OF ITS OWN. Every "first tripped" time is DERIVED from a fact the tick reads (the last merge plus N hours, the failing
  * check's own time plus M minutes, the oldest commit the primary lacks plus 60 minutes), so the discriminator is stable across
