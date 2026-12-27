@@ -89,10 +89,10 @@ export const recordPathOf = (root: string): string => join(reuseDirectory(root),
  */
 export function didSaveRun(arguments_: SaveRunInput): boolean {
   const report = arguments_.exitStatus === null ? null : readReport(textOf(arguments_.summaryPath));
-  const refused = isRunRefused(arguments_.summaryPath, arguments_.root);
+  const isRefused = isRunRefused(arguments_.summaryPath, arguments_.root);
   removeReport(arguments_.summaryPath);
   if (report === null || didTreeChangeDuring(arguments_.root, arguments_.reuse)) return false;
-  const isOnlyFilesFailed = !refused && report.failed > 0;
+  const isFailureInFilesOnly = !isRefused && report.failed > 0;
   return didWriteRecord(arguments_.root, arguments_.reuse, arguments_.exitStatus === 0 || isOnlyFilesFailed ? report.passed : []);
 }
 
