@@ -108,8 +108,8 @@ test("#2149: the same standing tree is refused straight from `heldByOwner`, with
     assert.equal(heldByOwner(standing, mainLine, { git }).refused, true);
     assert.deepEqual(heldByOwner(delivered, mainLine, { git }), { refused: false },
       "the gate answers at all: a branch-attached delivered tree passes through it");
-    assert.equal(git.hasBranch(standing), false);
-    assert.equal(git.hasBranch(delivered), true);
+    assert.equal(git.branchState(standing), false);
+    assert.equal(git.branchState(delivered), true);
   });
 });
 
@@ -117,8 +117,8 @@ test("#2149: a stamped tree whose branch state cannot be read is REFUSED, never 
   const { root, delivered } = buildStandingFixture();
   withRemoved([root], () => {
     const failing = cliWorktreeGit(root, () => { throw new Error("no"); });
-    assert.equal(failing.hasBranch(delivered), "unknown");
-    assert.equal(cliWorktreeGit(root, () => "\n").hasBranch(delivered), "unknown");
+    assert.equal(failing.branchState(delivered), "unknown");
+    assert.equal(cliWorktreeGit(root, () => "\n").branchState(delivered), "unknown");
     const refusal = heldByOwner(delivered, repositoryAt(root).git.mainLine(), { git: failing });
     assert.equal(refusal.refused, true);
     assert.match((refusal as StatedRefusal).reason, /whether it has a branch of its own could not be determined/);

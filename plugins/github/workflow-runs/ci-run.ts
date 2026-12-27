@@ -41,9 +41,9 @@ function runIn(text: string): CiRun | null {
   const concluded = typeof conclusion === "string" && conclusion !== "" ? conclusion : null;
   if ((known === "completed") !== (concluded !== null)) return null;
   const attempt = Number.isSafeInteger(answer.attempt) ? { attempt: answer.attempt, startedAt: timeOf(answer.startedAt) } : {};
-  const jobList = Array.isArray(answer.jobs) ? { jobList: answer.jobs.map(jobOf) } : {};
+  const listedJobs = Array.isArray(answer.jobs) ? { jobList: answer.jobs.map(jobOf) } : {};
   const headSha = typeof answer.headSha === "string" && answer.headSha !== "" ? { headSha: answer.headSha } : {};
-  return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs), ...attempt, ...jobList, ...headSha };
+  return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs), ...attempt, ...listedJobs, ...headSha };
 }
 
 /**

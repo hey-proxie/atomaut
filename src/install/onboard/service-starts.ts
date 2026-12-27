@@ -1,7 +1,7 @@
 /**
  * Starts the services onboard sets up, in order, and says what became of each: the services onboard requires, and the lines of what started and what did not.
  */
-import { type ServiceName, ServiceRefusal, TailnetRefusal } from "../service.ts";
+import { type ServiceName, ServiceRefusal } from "../service.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { ServiceOutcome, ServiceStart, ServiceStarter, ServicesSetUp } from "./service-starts.types.ts";
 
@@ -43,7 +43,7 @@ async function startOutcome({ name, start }: ServiceStart): Promise<ServiceOutco
     return { name, ok: true, line: `started the ${name} service (${unit.manager} ${unit.id})${unit.address === null ? "" : `, served at ${unit.address}`}`, address: unit.address };
   } catch (error) {
     if (REQUIRED.has(name) || !(error instanceof ServiceRefusal)) throw error;
-    return { name, ok: false, line: error instanceof TailnetRefusal ? error.message : `did not start the ${name} service: ${error.message}`, address: null };
+    return { name, ok: false, line: error.kind === "out-of-reach" ? error.message : `did not start the ${name} service: ${error.message}`, address: null };
   }
 }
 

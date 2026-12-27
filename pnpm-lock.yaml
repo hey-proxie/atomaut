@@ -31,8 +31,8 @@ importers:
         specifier: 3.2.0
         version: 3.2.0
       '@hey-proxie/clean-code-lint':
-        specifier: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.e4cba61.tgz
-        version: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.e4cba61.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint-plugin-unicorn@81.0.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))
+        specifier: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.ec16275.tgz
+        version: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.ec16275.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)
       '@rstest/core':
         specifier: ^0.12.6
         version: 0.12.6
@@ -51,9 +51,6 @@ importers:
       eslint-plugin-package-json:
         specifier: 1.15.1
         version: 1.15.1(eslint@10.17.0(jiti@2.7.0))
-      eslint-plugin-unicorn:
-        specifier: 81.0.2
-        version: 81.0.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
       jiti:
         specifier: 2.7.0
         version: 2.7.0
@@ -295,22 +292,21 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@hey-proxie/clean-code-lint@file:vendor/hey-proxie-clean-code-lint-0.0.0-main.e4cba61.tgz':
-    resolution: {integrity: sha512-JgtAQvzwTndnyyxPj3xO1DtCoLjsy3EBLA9r5qjIvEiZBLWJ3WXfgs1BjAPtylNd/MPAoV2iojslr0AXUjB1ug==, tarball: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.e4cba61.tgz}
-    version: 0.0.0-main.e4cba61
+  '@hey-proxie/clean-code-lint@file:vendor/hey-proxie-clean-code-lint-0.0.0-main.ec16275.tgz':
+    resolution: {integrity: sha512-1P45S+K/GVsIDkwsXbqj34oarnG7kKwrkiFn/ZYScAwZ/tI8XTnQ36eME46efymd6cWa0M7ct2q4T8bqWRv7RQ==, tarball: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.ec16275.tgz}
+    version: 0.0.0-main.ec16275
     engines: {node: '>=22.18.0'}
     peerDependencies:
       '@eslint/css': '>=2.0.1'
       '@eslint/json': '>=2.1.2'
       '@html-eslint/eslint-plugin': '>=0.70.0'
-      eslint: '>=10.0.0'
+      eslint: '>=10.4.0'
       eslint-plugin-jsdoc: '>=65.0.0'
       eslint-plugin-n: '>=17.0.0'
       eslint-plugin-package-json: '>=1.15.0'
       eslint-plugin-promise: '>=7.2.0'
       eslint-plugin-react: '>=7.37.0'
       eslint-plugin-react-hooks: '>=6.0.0'
-      eslint-plugin-unicorn: '>=81.0.0'
       oxlint: '>=1.92.0'
       typescript-eslint: ^8.72.1
     peerDependenciesMeta:
@@ -333,8 +329,6 @@ packages:
       eslint-plugin-react:
         optional: true
       eslint-plugin-react-hooks:
-        optional: true
-      eslint-plugin-unicorn:
         optional: true
       oxlint:
         optional: true
@@ -1701,16 +1695,18 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@hey-proxie/clean-code-lint@file:vendor/hey-proxie-clean-code-lint-0.0.0-main.e4cba61.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint-plugin-unicorn@81.0.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))':
+  '@hey-proxie/clean-code-lint@file:vendor/hey-proxie-clean-code-lint-0.0.0-main.ec16275.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)':
     dependencies:
+      eslint-plugin-unicorn: 81.0.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
       espree: 11.2.0
       semver: 7.8.6
     optionalDependencies:
       eslint: 10.17.0(jiti@2.7.0)
       eslint-plugin-jsdoc: 65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
       eslint-plugin-package-json: 1.15.1(eslint@10.17.0(jiti@2.7.0))
-      eslint-plugin-unicorn: 81.0.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
       typescript-eslint: 8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
+    transitivePeerDependencies:
+      - typescript
 
   '@hey-proxie/toolchain@0.18.1(@rstest/core@0.12.6)(typescript@6.0.3)':
     dependencies:

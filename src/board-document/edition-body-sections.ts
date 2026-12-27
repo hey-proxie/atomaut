@@ -99,15 +99,15 @@ const RELEASE_DATE_STEPS = [
 
 /**
  * A date is never stated without its reason and its confidence, because the board reads every edition as the answer to "when" and a bare date reads as a promise.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-export function releaseDateSection(factSet: any) {
-  const { word, days, unbounded } = trackStatus(factSet.release, factSet.open);
-  const due = factSet.release?.due_on ? longDate(factSet.release.due_on) : "no date";
+export function releaseDateSection(editionFacts: any) {
+  const { word, days, unbounded } = trackStatus(editionFacts.release, editionFacts.open);
+  const due = editionFacts.release?.due_on ? longDate(editionFacts.release.due_on) : "no date";
   return [
     `## The first public release is dated ${due} and ${word}.`,
     "",
-    releaseDaysLine(factSet.release?.open_issues ?? 0, days, unbounded),
+    releaseDaysLine(editionFacts.release?.open_issues ?? 0, days, unbounded),
     "",
     ...RELEASE_DATE_STEPS,
   ].join("\n");
@@ -150,10 +150,10 @@ export function outsideUserSection() {
 
 /**
  * The count is taken from the same filtered list as the bullets, so the sentence cannot disagree with them.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-export function demonstrableSection(factSet: any) {
-  const shown = inBody(factSet.achievements);
+export function demonstrableSection(editionFacts: any) {
+  const shown = inBody(editionFacts.achievements);
   const lines = [demonstrableHeading(shown.length), ""];
   if (shown.length === 0) {
     lines.push(NOTHING_DEMONSTRABLE);
@@ -213,10 +213,10 @@ export function numberWord(n: number) {
 
 /**
  * The decisions section: how many are asked, the table of them, the one rule seen only on some pages, and the live risks.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-export function decisionsSection(factSet: any) {
-  const blockers = factSet.open.filter((i: any) => i.milestone?.title === MILESTONE);
+export function decisionsSection(editionFacts: any) {
+  const blockers = editionFacts.open.filter((i: any) => i.milestone?.title === MILESTONE);
   return [
     ...decisionsIntro(blockers.length),
     ...decisionsTableLines(),

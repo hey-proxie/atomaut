@@ -137,7 +137,7 @@ export function assessWorktree(entry: WorktreeEntry, { git, now, ignoreAuthority
  * @param authority the checkout whose ignore rules decide what is work, or null for none
  */
 export function cleanlinessIn(git: WorktreeGit, tree: string, authority: string | null): ReturnType<typeof cleanlinessFrom> {
-  return cleanlinessFrom(git.statusOf(tree), authority === null ? null : (path) => git.isIgnoredBy(authority, path));
+  return cleanlinessFrom(git.statusOf(tree), authority === null ? null : (path) => git.ignoredState(authority, path));
 }
 
 /**

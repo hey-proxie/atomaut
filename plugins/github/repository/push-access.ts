@@ -36,7 +36,7 @@ const pushAddress = (repository: string, origin: string): string =>
  * @param from where the dry run is made from
  * @param run the plugin's runner
  */
-export async function canPushTo(repository: string, from: PushFrom, run: PushRunner): Promise<boolean | null> {
+export async function pushAccessOf(repository: string, from: PushFrom, run: PushRunner): Promise<boolean | null> {
   const first = await dryRun(repository, from, run);
   return first === false ? dryRun(repository, from, run) : first;
 }

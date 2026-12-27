@@ -1,10 +1,10 @@
 /**
- * The sections of the report that state a figure read from the record: the last conformance gate, the fleet hours and the conflict metrics, each with its refusal when it cannot be read. They read nothing themselves; the figures come in through `factSet`.
+ * The sections of the report that state a figure read from the record: the last conformance gate, the fleet hours and the conflict metrics, each with its refusal when it cannot be read. They read nothing themselves; the figures come in through `editionFacts`.
  */
 import type { Conflict, FleetReading, GateReading, Lifetime } from "./recorded-figure-sections.types.ts";
 
-export function lastGate(factSet: any, lines: string[]) {
-  const { latestGate, gateIsFresh } = factSet;
+export function lastGate(editionFacts: any, lines: string[]) {
+  const { latestGate, gateIsFresh } = editionFacts;
   const staleNote = gateIsFresh ? "" : STALE_GATE_NOTE;
   lines.push("## Last conformance gate result (`rules-real-pages`)");
   if (latestGate) {
@@ -36,11 +36,11 @@ function gateLines(latestGate: GateReading, staleNote: string): string[] {
 /**
  * A fleet-hours total with no run behind it is refused, not printed with a caveat, since a number is only meaningful with the runs it summed.
  * A total naming a run that has not finished is refused too, because that number cannot have come from the run it cites.
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function fleetHoursSection(factSet: any, lines: string[]) {
-  const { fleetHours } = factSet;
+export function fleetHoursSection(editionFacts: any, lines: string[]) {
+  const { fleetHours } = editionFacts;
   lines.push("## Fleet hours");
   if (!fleetHours || fleetHours.status === "not instrumented") {
     lines.push("**not instrumented.** " + (fleetHours?.note ?? ""));
@@ -79,11 +79,11 @@ function measuredFleetHours(fleetHours: FleetReading): string[] {
 
 /**
  * An uninspectable PR is never counted as no conflict, because "no conflicts found" and "could not look" must not print the same line.
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function conflictMetricsSection(factSet: any, lines: string[]) {
-  const { conflict, since } = factSet;
+export function conflictMetricsSection(editionFacts: any, lines: string[]) {
+  const { conflict, since } = editionFacts;
   lines.push("## Conflict metrics", ...conflictCounts(conflict, since), ...lifetimeLines(conflict.lifetimeMinutes), "",
     ...reconciliationLines(conflict.reconciliation), "", ...hotspotLines(conflict.hotspotFiles), "");
 }

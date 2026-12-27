@@ -19,7 +19,7 @@ const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
  * The packages whose version each lint job must install exactly as reviewed. The test names them and never their versions: a Dependabot bump moves the manifest and the lockfile
  * together and passes; a hand edit of one side, a range, or a missing entry does not.
  */
-const LINT_TOOLS = ["eslint", "typescript-eslint", "@hey-proxie/clean-code-lint", "eslint-plugin-jsdoc", "eslint-plugin-unicorn", "eslint-plugin-package-json"] as const;
+const LINT_TOOLS = ["eslint", "typescript-eslint", "@hey-proxie/clean-code-lint", "eslint-plugin-jsdoc", "eslint-plugin-package-json"] as const;
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 /**
  * The lint tools that have no published home yet, so they are pinned by a tarball committed under `vendor/`: the file name carries the version, and the lockfile

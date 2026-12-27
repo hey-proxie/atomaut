@@ -137,12 +137,12 @@ async function holdIt(disarming: Disarming, owner: string | null): Promise<Answe
   const after = await freshRecord(dependencies, pull.url);
   if (after?.state === "merged") return mergedFirst(dependencies, pull);
   const why = owner === null ? null : await recordedWhy(dependencies, owner, { record, body });
-  const approved = await isApproved(dependencies.codeHost, record);
+  const approved = await headApprovalOf(dependencies.codeHost, record);
   return [200, { url: pull.url, head: record.head, queued: record.merge.queued, armed: record.merge.armed, place: record.merge.queuePosition ?? null, checks: record.checks, why, approved } satisfies Disarmed];
 }
 
 /** Whether an approval covers the head of `record`, at it or at an equal patch as `codeHost` reads it; null when that read cannot answer. Never throws. */
-async function isApproved(codeHost: PullRouteDependencies["codeHost"], record: PullRecord): Promise<boolean | null> {
+async function headApprovalOf(codeHost: PullRouteDependencies["codeHost"], record: PullRecord): Promise<boolean | null> {
   if (isApprovedAtHead(record)) return true;
   const equal = await equalPatchApprovalOf(codeHost, record);
   return equal === null ? null : equal !== "none";

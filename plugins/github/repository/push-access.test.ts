@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { testEach } from "../../../src/lib/test-each.ts";
 import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
-import { canPushTo } from "./push-access.ts";
+import { pushAccessOf } from "./push-access.ts";
 import type { PushCall } from "./push-access.types.ts";
 
 const FROM = { checkout: "/repos/atomaut", origin: "https://github.com/a11ign/agent-org.git" };
@@ -25,14 +25,14 @@ const git = (...answers: ExecResult[]) => {
 
 test("HEY-392: a dry run that is let through is true, asked as the worker over the current name", async () => {
   const { run, calls } = git(OK);
-  assert.equal(await canPushTo("hey-proxie/atomaut", FROM, run), true);
+  assert.equal(await pushAccessOf("hey-proxie/atomaut", FROM, run), true);
   assert.deepEqual(calls.map(({ args }) => args), [["git", "-C", "/repos/atomaut", "push", "--dry-run", "--no-verify", "https://github.com/hey-proxie/atomaut.git", "HEAD:refs/heads/atomaut-push-check"]]);
   assert.deepEqual(calls[0].options, { timeoutMs: 30_000, env: { GIT_TERMINAL_PROMPT: "0", ATOMAUT_GH_ROLE: "workers" } });
 });
 
 test("HEY-392: an SSH origin is asked over SSH", async () => {
   const { run, calls } = git(OK);
-  await canPushTo("hey-proxie/atomaut", { ...FROM, origin: "git@github.com:a11ign/agent-org.git" }, run);
+  await pushAccessOf("hey-proxie/atomaut", { ...FROM, origin: "git@github.com:a11ign/agent-org.git" }, run);
   assert.ok(calls[0].args.includes("git@github.com:hey-proxie/atomaut.git"));
 });
 
@@ -43,7 +43,7 @@ testEach("a refusal seen twice is false", [
   { name: "denied over SSH", said: "ERROR: Permission to hey-proxie/atomaut.git denied to a-user.\nfatal: Could not read from remote repository." },
 ], async ({ said }) => {
   const { run, calls } = git(refused(said as string), refused(said as string));
-  assert.equal(await canPushTo("hey-proxie/atomaut", FROM, run), false);
+  assert.equal(await pushAccessOf("hey-proxie/atomaut", FROM, run), false);
   assert.equal(calls.length, 2);
 });
 
@@ -57,10 +57,10 @@ testEach("anything else is could-not-ask", [
   { name: "a checkout that is not one", answer: refused("fatal: not a git repository") },
 ], async ({ answer }) => {
   const { run } = git(answer as ExecResult);
-  assert.equal(await canPushTo("x/y", FROM, run), null);
+  assert.equal(await pushAccessOf("x/y", FROM, run), null);
 });
 
 test("HEY-392: one refusal followed by a dry run that is let through is not a no", async () => {
   const { run } = git(DENIED, OK);
-  assert.equal(await canPushTo("x/y", FROM, run), true);
+  assert.equal(await pushAccessOf("x/y", FROM, run), true);
 });

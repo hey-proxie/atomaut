@@ -44,7 +44,7 @@ export function heldUnlessReleased(entry: WorktreeEntry, context: PruneContext):
 export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, { git = cliWorktreeGit(worktreePath), owner = worktreeOwner }: HeldByOwnerOptions = {}): ClaimCheck {
   const who = owner(worktreePath);
   if (who === null) return { refused: false };
-  const branched = git.hasBranch(worktreePath);
+  const branched = git.branchState(worktreePath);
   if (branched !== true) return { refused: true, reason: detachedOrUnknownReason(worktreePath, who, branched) };
   const delivered = deliveredOwnCommit(worktreePath, mainLine, { git });
   if (delivered === true) return { refused: false };

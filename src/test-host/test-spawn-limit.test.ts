@@ -13,7 +13,7 @@ const E2E = "src/a.e2e.test.ts";
 const spawned = (programs: number, command = "git rev-parse", file = UNIT): FileSpawns => ({ file, programs, commands: [[command, programs]] });
 const endToEnd = (programs: number): FileSpawns => spawned(programs, "git rev-parse", E2E);
 const LISTED = 100;
-const ONE_PROGRAM_LIST: SpawnList = { files: {}, light: { [UNIT]: 1 } };
+const ONE_PROGRAM_ALLOWED: SpawnList = { files: {}, light: { [UNIT]: 1 } };
 
 test("a file within the limit, or within its listed number and the margin, is not reported", () => {
   const endToEndLimit = spawnProblems([endToEnd(TEST_SPAWN_LIMIT)], { files: {} });
@@ -59,9 +59,9 @@ test("ACCEPTANCE: a number in `light` allows itself and a retry's room, and no m
   assert.equal(lightLimit(1), 1 + LIGHT_SPAWN_ROOM);
   assert.equal(lightLimit(40), withMargin(40), "ten percent, where that is more");
   const allowed = spawned(lightLimit(1));
-  assert.deepEqual(spawnProblems([allowed], ONE_PROGRAM_LIST), []);
+  assert.deepEqual(spawnProblems([allowed], ONE_PROGRAM_ALLOWED), []);
   const over = spawned(lightLimit(1) + 1);
-  assert.match(spawnProblems([over], ONE_PROGRAM_LIST)[0]!, /started 4 programs, and its limit is 3 /);
+  assert.match(spawnProblems([over], ONE_PROGRAM_ALLOWED)[0]!, /started 4 programs, and its limit is 3 /);
 });
 
 test("NEGATIVE CONTROL: a `light` entry of a file that starts nothing is reported, and so is a heavy entry that has become light", () => {

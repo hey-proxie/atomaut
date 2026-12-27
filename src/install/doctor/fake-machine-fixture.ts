@@ -33,7 +33,7 @@ export const HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets:
   exposure: { provider: "local", port: 4800, uiPort: 4801, terminal: TERMINAL } } } });
 /** The same host file with a `primary` project, which is the host that installs the `gh` wrapper. */
 export const HOST_WITH_PROJECT = JSON.stringify({ ...JSON.parse(HOST), primary: "p", projects: [] });
-const MCP_LIST = "Checking MCP server health…\n\nbookctx: http://127.0.0.1:8421/mcp (HTTP) - ✔ Connected\nlinear: https://linear.invalid/mcp (HTTP) - ✔ Connected\n";
+const MCP_LISTING = "Checking MCP server health…\n\nbookctx: http://127.0.0.1:8421/mcp (HTTP) - ✔ Connected\nlinear: https://linear.invalid/mcp (HTTP) - ✔ Connected\n";
 export const KEY = "lin_api_SECRETSECRETSECRET";
 /** The `agent-org` command the doctor tests find on PATH: a file whose copy is the installed tool (A11-285). */
 const SHIM = "/home/me/.local/bin/agent-org";
@@ -138,7 +138,7 @@ function withoutCallsCount(made: DoctorDependencies): DoctorDependencies {
  * @param options.codex where `which codex` finds Codex, or false for none
  * @param options.codexStatus the exit status of `codex login status`
  */
-export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: ExecOptions = {}): DoctorDependencies["exec"] {
+export function execOf({ key = KEY, mcp = MCP_LISTING, gh = ghFake(), origin, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: ExecOptions = {}): DoctorDependencies["exec"] {
   return (file, arguments_) => {
     if (file === "gh") return gh(arguments_);
     if (file === "which" && arguments_[0] === "codex") return codexPathAnswer(codex);

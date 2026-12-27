@@ -9,13 +9,13 @@ import type { GateHeadlineOptions } from "./appendix-sections.types.ts";
 
 /**
  * The appendix does not filter, because a retired achievement is still a thing the product can do, so the heading carries the total.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-export function appendix(factSet: any) {
-  const lines = [...APPENDIX_OPENING, ...sourceTable(factSet), ""];
+export function appendix(editionFacts: any) {
+  const lines = [...APPENDIX_OPENING, ...sourceTable(editionFacts), ""];
   throughputBackground(lines);
-  if (factSet.achievements.length > 0) {
-    lines.push(...evidenceLines(factSet.achievements));
+  if (editionFacts.achievements.length > 0) {
+    lines.push(...evidenceLines(editionFacts.achievements));
   }
   lines.push(generatedNote());
   return lines.join("\n");
@@ -61,15 +61,15 @@ function evidenceLines(achievements: any[]) {
  * The source table: every figure the body states, with where it came from.
  * Exclusions are printed rather than silent, because a count that quietly drops rows is worse than one that counts the wrong thing.
  * It sits in the appendix rather than the body, because sections one to five are capped in words.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function sourceTable(factSet: any) {
+function sourceTable(editionFacts: any) {
   return [
-    ...issueSourceRows(factSet),
-    ...gitSourceRows(factSet),
-    foundByChairmanRow(factSet),
-    conformanceRow(factSet),
-    fleetRow(factSet),
+    ...issueSourceRows(editionFacts),
+    ...gitSourceRows(editionFacts),
+    foundByChairmanRow(editionFacts),
+    conformanceRow(editionFacts),
+    fleetRow(editionFacts),
     sourceRow("Version one, planned date", "**none — version one is undefined**",
       "the project's planning documents, all checked; a definition is proposed in section 2 for approval "
       + "(`PLAN.md`, `README.md`, `docs/backlog.md`)"),
@@ -88,86 +88,86 @@ function sourceRow(what: string, value: string, source: string) {
 
 /**
  * The rows about the release and the issue tracker.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function issueSourceRows(factSet: any) {
+function issueSourceRows(editionFacts: any) {
   return [
-    releaseRow(factSet),
-    blockerRow(factSet),
-    openTotalRow(factSet),
-    sourceRow("Work items closed in this period", String(factSet.closed.length), "the project's issue tracker"),
+    releaseRow(editionFacts),
+    blockerRow(editionFacts),
+    openTotalRow(editionFacts),
+    sourceRow("Work items closed in this period", String(editionFacts.closed.length), "the project's issue tracker"),
   ];
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function releaseRow(factSet: any) {
-  return sourceRow("First public release, planned date", factSet.release?.due_on ? longDate(factSet.release.due_on) : "no date",
+function releaseRow(editionFacts: any) {
+  return sourceRow("First public release, planned date", editionFacts.release?.due_on ? longDate(editionFacts.release.due_on) : "no date",
     "the project's issue tracker, on the release milestone; every change of this date is logged against "
     + "it (GitHub milestone `v0.1.0 — first publish`)");
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function blockerRow(factSet: any) {
+function blockerRow(editionFacts: any) {
   return sourceRow("Pieces of work blocking that release",
-    String(factSet.open.filter((i: any) => i.milestone?.title === MILESTONE).length),
+    String(editionFacts.open.filter((i: any) => i.milestone?.title === MILESTONE).length),
     "the project's issue tracker (GitHub Issues API)");
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function openTotalRow(factSet: any) {
-  return sourceRow("Open work items in total", String(factSet.open.length),
+function openTotalRow(editionFacts: any) {
+  return sourceRow("Open work items in total", String(editionFacts.open.length),
     "the project's issue tracker, excluding rows marked as containers rather than work — the daily "
     + "report's own issue is one of these, and counting it would inflate this figure for ever. "
-    + reconciliation(factSet));
+    + reconciliation(editionFacts));
 }
 
 /**
  * The rows about merges, unpublished changes and the wrong author.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function gitSourceRows(factSet: any) {
-  return [mergesRow(factSet), unpushedRow(factSet), strayRow(factSet)];
+function gitSourceRows(editionFacts: any) {
+  return [mergesRow(editionFacts), unpushedRow(editionFacts), strayRow(editionFacts)];
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function mergesRow(factSet: any) {
-  return sourceRow("Saved changes merged in this period", String(factSet.merges.length),
+function mergesRow(editionFacts: any) {
+  return sourceRow("Saved changes merged in this period", String(editionFacts.merges.length),
     "the project's own version history, over the stated window — two correct counts over different "
-    + `windows read as a disagreement, so the window is named (\`git log main --merges --since=${factSet.since}\`)`);
+    + `windows read as a disagreement, so the window is named (\`git log main --merges --since=${editionFacts.since}\`)`);
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function unpushedRow(factSet: any) {
+function unpushedRow(editionFacts: any) {
   return sourceRow("Unpublished local changes",
-    factSet.unpushed === null ? "could not be compared" : `${factSet.unpushed} change(s)`,
+    editionFacts.unpushed === null ? "could not be compared" : `${editionFacts.unpushed} change(s)`,
     "compared directly against the published copy, checked rather than assumed "
     + "(`git rev-list --count origin/main..main`)");
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function strayRow(factSet: any) {
-  return sourceRow("Changes carrying the wrong author", String(factSet.strays.length),
+function strayRow(editionFacts: any) {
+  return sourceRow("Changes carrying the wrong author", String(editionFacts.strays.length),
     `the project's own version history, over the SAME window as the merge count above (since `
-    + `${factSet.since}); the cause is diagnosed and the record is kept by decision`);
+    + `${editionFacts.since}); the cause is diagnosed and the record is kept by decision`);
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function foundByChairmanRow(factSet: any) {
-  return sourceRow("Rows the chairman found, last seven UTC days", foundByChairmanLine(factSet.foundByChairman),
+function foundByChairmanRow(editionFacts: any) {
+  return sourceRow("Rows the chairman found, last seven UTC days", foundByChairmanLine(editionFacts.foundByChairman),
     "the project's issue tracker: rows labelled `found-by-chairman`, counted in the week their opening falls in. The label is applied by hand "
     + "from the chairman's own message or answer, so a row whose origin is not shown is not counted; the target is zero");
 }
@@ -178,31 +178,31 @@ const NO_GATE_SOURCE = "no result has been recorded. This report does not run th
   + "longer existed";
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function conformanceRow(factSet: any) {
-  const captureAge = factSet.latestGate ? realPageCaptureAge(factSet.latestGate.output) : null;
-  const worst = factSet.latestGate ? worstVerdict(factSet.latestGate.output) : null;
+function conformanceRow(editionFacts: any) {
+  const captureAge = editionFacts.latestGate ? realPageCaptureAge(editionFacts.latestGate.output) : null;
+  const worst = editionFacts.latestGate ? worstVerdict(editionFacts.latestGate.output) : null;
   return sourceRow("Most recent conformance check result",
-    factSet.latestGate
-      ? gateHeadline(factSet.latestGate, worst, { fresh: factSet.gateIsFresh })
+    editionFacts.latestGate
+      ? gateHeadline(editionFacts.latestGate, worst, { fresh: editionFacts.gateIsFresh })
       : "**not reported**",
-    factSet.latestGate
-      ? gateSource(factSet.latestGate, captureAge, worst)
+    editionFacts.latestGate
+      ? gateSource(editionFacts.latestGate, captureAge, worst)
       : NO_GATE_SOURCE);
 }
 
 /**
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function fleetRow(factSet: any) {
-  const isNotInstrumented = factSet.fleetHours?.status === "not instrumented";
+function fleetRow(editionFacts: any) {
+  const isNotInstrumented = editionFacts.fleetHours?.status === "not instrumented";
   return sourceRow("Machine time consumed by the capture fleet",
-    isNotInstrumented ? "**not instrumented**" : String(factSet.fleetHours.total),
+    isNotInstrumented ? "**not instrumented**" : String(editionFacts.fleetHours.total),
     isNotInstrumented
       ? "printed rather than estimated. The report refuses a total that cannot name the finished run it "
         + "came from, so no figure appears until one does"
-      : `measured from ${factSet.fleetHours.run}`);
+      : `measured from ${editionFacts.fleetHours.run}`);
 }
 
 /** Why the open-items total exceeds the blocker count, in buckets that add up on the page.
@@ -215,18 +215,18 @@ function fleetRow(factSet: any) {
  * defined to, so it could never fail, verified nothing, and looked exactly like a check. Counting it
  * independently means the four can genuinely disagree -- and the sentence says so when they do, rather
  * than printing a total that hides it.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-function reconciliation(factSet: any) {
-  const onRelease = factSet.open.filter((i: any) => i.milestone?.title === MILESTONE).length;
-  const out = outOfRelease(factSet.open).length;
-  const none = unclassified(factSet.open).length;
-  const later = factSet.open.filter((i: any) => i.milestone && i.milestone.title !== MILESTONE
+function reconciliation(editionFacts: any) {
+  const onRelease = editionFacts.open.filter((i: any) => i.milestone?.title === MILESTONE).length;
+  const out = outOfRelease(editionFacts.open).length;
+  const none = unclassified(editionFacts.open).length;
+  const later = editionFacts.open.filter((i: any) => i.milestone && i.milestone.title !== MILESTONE
     && outOfRelease([i]).length === 0).length;
   const sum = onRelease + later + out + none;
   return `It reconciles with the figure above: ${onRelease} block this release, ${later} sit on a later `
     + `milestone, ${out} ${out === 1 ? "is" : "are"} deliberately out of the release`
-    + `${unclassifiedClauseOf(none)}. ${onRelease} + ${later} + ${out} + ${none} = ${sum}${disagreementOf(sum, factSet.open.length)}`;
+    + `${unclassifiedClauseOf(none)}. ${onRelease} + ${later} + ${out} + ${none} = ${sum}${disagreementOf(sum, editionFacts.open.length)}`;
 }
 
 /**

@@ -13,12 +13,12 @@ const check = (id: string, fields: Partial<CheckRecord> = {}): CheckRecord => ({
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 
 test("A11-302: only a person check on an item of the escalation list waits under Needs you; an agent's, a board's, a retired session's and a person's on no item do not", () => {
-  const onList = check("A11-233#1", { owner: "The chairman", runner: "person", escalation: "legal" });
-  const offList = check("A11-233#2", { owner: "The chairman", runner: "person" });
+  const listedCheck = check("A11-233#1", { owner: "The chairman", runner: "person", escalation: "legal" });
+  const unlistedCheck = check("A11-233#2", { owner: "The chairman", runner: "person" });
   const unknownItem = check("A11-233#3", { owner: "The chairman", runner: "person", escalation: "lunch" });
   const others = [check("A11-178#1"), check("A11-245#1", { runner: "board" }), check("A11-190#1", { runner: "session" })];
-  assert.deepEqual([onList, offList, unknownItem, ...others].map((one) => isWaitingOnPerson(one, 0)), [true, false, false, false, false, false]);
-  assert.equal(personItemOf(onList, 0)?.id, "legal");
+  assert.deepEqual([listedCheck, unlistedCheck, unknownItem, ...others].map((one) => isWaitingOnPerson(one, 0)), [true, false, false, false, false, false]);
+  assert.equal(personItemOf(listedCheck, 0)?.id, "legal");
   assert.equal(isWaitingOnPerson(check("A11-233#4", { runner: "person", escalation: "legal", state: "passed" }), 0), false, "a closed check waits on no one");
 });
 

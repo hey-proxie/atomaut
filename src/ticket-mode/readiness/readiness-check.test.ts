@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
-import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf } from "./readiness-check.ts";
+import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET_SIZE, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf } from "./readiness-check.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
 import { parseTicketSettings, IS_READINESS_ON_BY_DEFAULT } from "../settings/settings.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
@@ -44,7 +44,7 @@ test("A11-443: a ticket's history adds up the rounds and Needs-you of each run's
 });
 
 test("A11-443: the set is the tickets whose first recorded run is oldest, at most 10, picked by when they ran and never by how", () => {
-  assert.equal(MAX_SET, 10);
+  assert.equal(MAX_SET_SIZE, 10);
   const records = [record("A11-3", 300, { rounds: 9, needsYou: 2 }), record("A11-1", 100, { rounds: 1 }), record("A11-2", 200, { rounds: 1 }), record("A11-1", 50, { rounds: 1 })];
   assert.deepEqual(pickSet(records), ["A11-1", "A11-2", "A11-3"]);
   assert.deepEqual(pickSet(records, 2), ["A11-1", "A11-2"]);
@@ -101,7 +101,7 @@ const stored = JSON.parse(readFileSync(new URL("../../../evals/readiness/result.
 test("A11-443: the key is on by default exactly when the stored check meets the bar, and the stored score and verdict are the ones its tickets give", () => {
   assert.deepEqual(stored.score, linkOf(stored.tickets), "the stored score is its tickets' score");
   assert.ok(stored.verdict.startsWith(verdictOf(stored.score)), "the stored verdict is its score's");
-  assert.ok(stored.tickets.length <= MAX_SET, "the set is within the grill's cap");
+  assert.ok(stored.tickets.length <= MAX_SET_SIZE, "the set is within the grill's cap");
   assert.equal(IS_READINESS_ON_BY_DEFAULT, stored.score.meetsBar, "the default follows the check");
   assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).readiness, stored.score.meetsBar, "a host file with no tickets.readiness reads the default");
   assert.equal(SCHEMA.find(({ key }) => key === "tickets.readiness")?.default, String(stored.score.meetsBar), "the Settings page shows the same default");

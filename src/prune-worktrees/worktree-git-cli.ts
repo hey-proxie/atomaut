@@ -26,13 +26,13 @@ export function cliWorktreeGit(repositoryRoot: string, run: Run = defaultRun): W
   };
 }
 
-function listingReads(repositoryRoot: string, run: Run): Pick<RepositoryReads, "worktrees" | "registrations" | "mainLine" | "isIgnoredBy"> {
+function listingReads(repositoryRoot: string, run: Run): Pick<RepositoryReads, "worktrees" | "registrations" | "mainLine" | "ignoredState"> {
   const listed = () => run("git", ["worktree", "list", "--porcelain"], { cwd: repositoryRoot });
   return {
     worktrees: () => parseWorktreeList(listed()),
     registrations: () => parseRegistrations(listed()),
     mainLine: () => answered(() => commitSet(run("git", ["rev-list", "--first-parent", "origin/main"], { cwd: repositoryRoot })), null),
-    isIgnoredBy: (authority, path) => ignoredByAuthority(authority, path, { run }),
+    ignoredState: (authority, path) => ignoredByAuthority(authority, path, { run }),
   };
 }
 
@@ -53,12 +53,12 @@ function statusReads(run: Run): Pick<TreeReads, "statusOf" | "changedFileCount" 
   };
 }
 
-function headReads(run: Run): Pick<TreeReads, "headMergeStatus" | "gitDirOf" | "hasBranch" | "headSha"> {
+function headReads(run: Run): Pick<TreeReads, "headMergeStatus" | "gitDirOf" | "branchState" | "headSha"> {
   const revParse = (tree: string, arguments_: string[]) => answered(() => run("git", ["rev-parse", ...arguments_], { cwd: tree }).trim(), "");
   return {
     headMergeStatus: (tree) => detachedMergeStatus(tree, { run }),
     gitDirOf: (tree) => revParse(tree, ["--absolute-git-dir"]) || "unknown",
-    hasBranch: (tree) => branchNamed(revParse(tree, ["--abbrev-ref", "HEAD"])),
+    branchState: (tree) => branchNamed(revParse(tree, ["--abbrev-ref", "HEAD"])),
     headSha: (tree) => revParse(tree, ["HEAD"]) || "unknown",
   };
 }

@@ -50,7 +50,7 @@ export type RepositoryReads = {
   /** How many commits `branch` has that `origin/main` does not. */
   commitsAhead: (branch: string) => number | "unknown";
   /** Whether the checkout at `authority` ignores `path`. */
-  isIgnoredBy: (authority: string, path: string) => boolean | "unknown";
+  ignoredState: (authority: string, path: string) => boolean | "unknown";
 };
 /** What is asked of one worktree. */
 export type TreeReads = {
@@ -65,7 +65,7 @@ export type TreeReads = {
   /** The private git directory of `tree`, whose files move with git activity. */
   gitDirOf: (tree: string) => string | "unknown";
   /** Whether `tree` has a branch checked out; `false` is a detached HEAD. */
-  hasBranch: (tree: string) => boolean | "unknown";
+  branchState: (tree: string) => boolean | "unknown";
   /** The commit `tree` is at. */
   headSha: (tree: string) => string | "unknown";
 };

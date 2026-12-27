@@ -9,14 +9,14 @@ import { numberWord, STAGES } from "./edition-body-sections.ts";
  * The heading and the claim come from the same facts as the body, and the claim comes before its caveats, so a reader meets the recommendation first.
  * The fleet-hours line stays out of the body, because a caveat about what we cannot yet measure does not belong above what we have measured.
  * The home is read from the project config rather than typed here, because a typed domain once reached the board without resolving.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-export function fleetAskSection(factSet: any) {
-  const scaling = scalingArms(factSet);
+export function fleetAskSection(editionFacts: any) {
+  const scaling = scalingArms(editionFacts);
   return [
     ...fleetAskHeading(scaling),
     ...scalingLines(scaling),
-    ...fleetHoursLines(factSet.fleetHours),
+    ...fleetHoursLines(editionFacts.fleetHours),
     ...captureCostLines(),
     ...homeLines(),
   ].join("\n");
@@ -100,10 +100,10 @@ function homeLines() {
  * Returns null when no gate carries it, and the section then says the number is missing -- which is the
  * honest state and was the TRUE state until the re-run landed. What must never happen is the section
  * saying it is missing while the record holds it.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  */
-export function scalingArms(factSet: any) {
-  const gate = (factSet.gates ?? []).find((g: any) => /medianSeconds/.test(g.output ?? ""));
+export function scalingArms(editionFacts: any) {
+  const gate = (editionFacts.gates ?? []).find((g: any) => /medianSeconds/.test(g.output ?? ""));
   if (!gate) return null;
   const ten = armReading(gate.output, "arm-ten");
   const five = armReading(gate.output, "arm-five");
