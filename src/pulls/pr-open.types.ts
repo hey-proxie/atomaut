@@ -1,7 +1,6 @@
 import type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
 import type { ClaimedRow, ClaimedRows } from "../closes-mismatch-check-program.ts";
 import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
-import type { sendToGitHub } from "../pr-open/create-send-and-labels.ts";
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 /** The part of an invocation a check reads: its body and its arguments. */
@@ -74,15 +73,6 @@ export type CommandRunner = (command: string) => number;
 
 /** Writes one line of the report. */
 export type LineWriter = (line: string) => void;
-
-/** The options of one send in the tests: the sender's own seams, and the status the fake run exits with. */
-export type SendOver = Partial<Parameters<typeof sendToGitHub>[2]> & { status?: number };
-
-/** A queued entry the wrapper left: its directory and its id. */
-export type QueuedFixture = { dir: string; id: string };
-
-/** A queued entry attached to a send, with the steps that travel with it. */
-export type AttachedQueued = { entry: QueuedFixture; steps: string[][]; };
 
 /** The request the code host's runner is asked with. */
 export type RunnerRequest = Parameters<NonNullable<ReturnType<typeof createFakeCodeHost>["rows"]>["runnerWith"]>[0];

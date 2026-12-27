@@ -1,17 +1,13 @@
 /**
  * Sends a create or an edit through `gh`, holds it when GitHub rate-limits it, and labels and arms the pull request that was made.
  */
-import { EXIT_NOTHING_SENT, EXIT_LANDED_THEN_FAILED, EXIT_QUEUED } from "./exit-codes.ts";
+import { EXIT_NOTHING_SENT, EXIT_LANDED_THEN_FAILED } from "./exit-codes.ts";
 import { defaultGit } from "./git-and-row-reads.ts";
 import { isOwnerSession } from "./tree-and-author-refusals.ts";
 import { ownerOfTree } from "./pr-owner.ts";
-import { readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
-import { attachFollowUps } from "../gh-ledger/retry-queue.ts";
-import type { ArmStepsInput, AttachStepsInput, Attempt, BranchRead, BranchReadState, CiPendingInput, EnsureLabelSeams, ExitStatusError, GitFactRead, HeldInQueueDependencies, HeldLineInput, LabelAfterCreateInput, LabelCreatedInput, LabelOwnerInput, LabelStepsInput, LabelWarnInput, LandedFailureInput, LandedThenFailedInput, OnThrow, QueuedEntry, QueuedRef, SendDependencies, SendFailureDependencies, SendFailureLineInput } from "./create-send-and-labels.types.ts";
+import type { ArmStepsInput, Attempt, BranchRead, BranchReadState, CiPendingInput, EnsureLabelSeams, GitFactRead, LabelAfterCreateInput, LabelCreatedInput, LabelWarnInput, LandedFailureInput, LandedThenFailedInput, OnThrow, SendDependencies, SendFailureDependencies, SendFailureLineInput } from "./create-send-and-labels.types.ts";
 import type { CommandRead } from "./index.types.ts";
 import { messageOf, flagAfter } from "./invocation-arguments.ts";
 
@@ -32,12 +28,8 @@ export const PR_OPEN_ENV = "A11Y_PR_OPEN";
  * @param commandArguments the arguments of the `gh` call
  */
 export const defaultGh = (commandArguments: string[]) => {
-  rmSync(QUEUED_TO, { force: true });
-  rows().runnerWith({ inherit: true, env: { [PR_OPEN_ENV]: "1", A11Y_GH_QUEUED_TO: QUEUED_TO } })(commandArguments);
+  rows().runnerWith({ inherit: true, env: { [PR_OPEN_ENV]: "1" } })(commandArguments);
 };
-/** (#4898) WHERE `plugins/github/wrapper/gh` LEAVES THE QUEUE ENTRY IT HELD: `<queue dir> TAB <id> TAB <reset epoch>`, written only for a call it queued. */
-const QUEUED_TO = join(tmpdir(), `pr-open-queued-${process.pid}`);
-
 /**
  * The spawn, with its dependencies injected so the failure path has a test. `head` and `branch` are read only
  * when something has already gone wrong, so the happy path pays nothing for them.
@@ -55,15 +47,13 @@ const QUEUED_TO = join(tmpdir(), `pr-open-queued-${process.pid}`);
  * @param dependencies.err the function
  * @param dependencies.owner the function
  * @param dependencies.labelExists the function
- * @param dependencies.queued the function
- * @param dependencies.attach the attach
  * @param dependencies.arm the boolean
  * @returns the exit code: 0, EXIT_NOTHING_SENT, or EXIT_LANDED_THEN_FAILED
  */
-export function sendToGitHub(mode: string, rest: string[], { run = defaultGh, git = defaultGit, err: printError = writeError, owner = ownerOfTree, labelExists, queued = readQueuedEntry, attach = attachFollowUps, arm = true }: SendDependencies = {}): number {
+export function sendToGitHub(mode: string, rest: string[], { run = defaultGh, git = defaultGit, err: printError = writeError, owner = ownerOfTree, labelExists, arm = true }: SendDependencies = {}): number {
   const { fact, head, eightCharHead, branch } = treeReads(mode, git);
   const failure = attemptOr(() => run(rows().pullWriteArguments(mode, rest)),
-    (error) => sendFailure({ mode, rest, error, fact, head, branch, owner, labelExists, queued, attach, arm, err: printError }));
+    (error) => sendFailure({ mode, error, fact, head, err: printError }));
   if (failure !== null) return failure;
   const landed = runArmSteps(mode, rest, { run, err: printError, arm, branch, fact, head });
   if (landed !== null) return landed;
@@ -129,27 +119,17 @@ function landedFailure({ mode, branch, head, step, message, err }: LandedFailure
 
 
 /**
- * The line a create `gh` refused gets, and its exit code: the hold's, when the queue holds it (EXIT_QUEUED), and the
- * failure's for every other throw.
- * @param dependencies the create's mode and args, the throw, the tree's reads, and the seams the hold's steps ask
+ * Says why `gh` refused the send, a rate limit included, and that nothing was sent: the caller runs the same command again.
+ * @param dependencies the refused send
+ * @param dependencies.mode `create` or `edit`
+ * @param dependencies.error what `gh` threw
+ * @param dependencies.fact reads one git fact
+ * @param dependencies.head reads the short commit the tree is at
+ * @param dependencies.err prints the line
  */
-function sendFailure(dependencies: SendFailureDependencies): number {
-  if ((dependencies.error as ExitStatusError)?.status === EXIT_QUEUED) return heldInQueue({ mode: dependencies.mode, rest: dependencies.rest, arm: dependencies.arm, branch: dependencies.branch, owner: dependencies.owner, labelExists: dependencies.labelExists, queued: dependencies.queued, attach: dependencies.attach, fact: dependencies.fact, head: dependencies.head, err: dependencies.err });
-  dependencies.err(`${sendFailureLine({ mode: dependencies.mode, branch: branchName(dependencies.fact), head: dependencies.head(), message: messageOf(dependencies.error) })}\n`);
+function sendFailure({ mode, error, fact, head, err }: SendFailureDependencies): number {
+  err(`${sendFailureLine({ mode, branch: branchName(fact), head: head(), message: messageOf(error) })}\n`);
   return EXIT_NOTHING_SENT;
-}
-
-
-/**
- * The line and exit code for a create `gh` held in the queue: the hold's steps, the entry the queue read -- read once,
- * because reading it consumes the file the wrapper left -- and EXIT_QUEUED.
- * @param dependencies the create's mode and args, the hold's seams, and the tree's reads
- */
-function heldInQueue(dependencies: HeldInQueueDependencies): number {
-  const steps = dependencies.mode === "create" ? [...(dependencies.arm ? armAfterCreate(dependencies.mode, dependencies.rest, dependencies.branch()) : []), ...labelStepsAfterCreate(dependencies.mode, dependencies.rest, { owner: dependencies.owner(), labelExists: dependencies.labelExists, branch: dependencies.branch() })] : [];
-  const entry = dependencies.queued();
-  dependencies.err(heldLine({ mode: dependencies.mode, branch: branchName(dependencies.fact), head: dependencies.head(), entry, attached: attachSteps(steps, { entry, attach: dependencies.attach }), arm: dependencies.arm }));
-  return EXIT_QUEUED;
 }
 
 /**
@@ -216,114 +196,6 @@ function landedThenFailedLine({ mode, branch, head, step, message }: LandedThenF
 }
 
 /**
- * The line a held call ends the turn with. It says WHAT is true (nothing was sent, the gate makes it, and when), WHAT NOT TO DO (rerun it,
- * ask a human), and, when the follow-ups could not travel with it, the one thing a person must still do.
- * @param dependencies the held call's mode, branch and head, its queue entry, the follow-ups that did not travel, and whether an arm was held
- * @param dependencies.mode `create` or `edit`
- * @param dependencies.branch the branch the call is for
- * @param dependencies.head the commit it was opened at
- * @param dependencies.entry the queue entry the call was held as, or null
- * @param dependencies.attached what went wrong attaching the follow-ups, or null
- * @param dependencies.arm whether the arm is held with it
- */
-function heldLine({ mode, branch, head, entry, attached, arm }: HeldLineInput): string {
-  const where = branch.startsWith("detached at ") ? `Detached at \`${head}\`` : `Branch \`${branch}\` at \`${head}\``;
-  const when = entry === null ? "after the reset" : `as ${entry.id} after ${new Date(entry.resetAt * 1000).toISOString().slice(11, 19)}Z`;
-  const follows = mode === "create" && arm ? " The arm and the session label are held with it and made right after." : "";
-  const unattached = attached === null ? "" : `\n  NOT ATTACHED: ${attached}; once the PR exists, arm and label it by hand.`;
-  return `pr-open: QUEUED, NOT FAILED -- GitHub is rate-limiting this account, so \`gh pr ${mode}\` was NOT sent; the gate holds it and makes it ${when}.${follows} `
-    + `${where}. Do NOT rerun pr-open (that is a second copy) and do not ask a human: the work is finished, and the turn may end.${unattached}\n`;
-}
-
-/**
- * @param steps the `gh` argv of each follow-up step
- * @param dependencies the entry the call was held as and the function that attaches the steps to it
- * @param dependencies.entry the entry the call was held as, or null
- * @param dependencies.attach attaches the steps to that entry
- * @returns what went wrong attaching `steps` to the held call, or null when they are attached (or there was none to attach)
- */
-function attachSteps(steps: string[][], { entry, attach }: AttachStepsInput): string | null {
-  if (steps.length === 0) return null;
-  if (entry === null) return "the entry the wrapper held could not be found, so the arm and the label were NOT attached";
-  return attachOrWhy(entry, steps, attach);
-}
-
-function attachOrWhy(entry: QueuedRef, steps: string[][], attach: typeof attachFollowUps): string | null {
-  try {
-    attach(entry, steps);
-    return null;
-  } catch (error) {
-    return `the arm and the label could not be attached (${messageOf(error)})`;
-  }
-}
-
-/**
- * (#4898) A RATE-LIMITED CREATE IS HELD, NOT FAILED, and the steps after it travel with it. The arm and the label name the branch (`--head`, or
- * the tree's own), not a PR number, so they can be written down before the PR exists and made by the gate once the create has been.
- * @param mode the operation, `create` or `edit`
- * @param rest the args handed to `gh pr <mode>`
- * @param dependencies the owner, the label reader and the branch
- * @param dependencies.owner the session the tree is stamped with, or null
- * @param dependencies.labelExists answers whether the repository has a label
- * @param dependencies.branch the branch the create is made from
- * @returns the label's own `gh` argv, preceded by the label's creation when the repository is known not to have it
- */
-function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExists, branch }: LabelStepsInput): string[][] {
-  const steps: string[][] = [];
-  const labelSteps = labelAfterCreate(mode, rest, { owner, branch });
-  for (const commandArguments of labelSteps) {
-    steps.push(...labelStepsOf(commandArguments, rest, { owner, labelExists }));
-  }
-  return steps;
-}
-
-function labelStepsOf(commandArguments: string[], rest: string[], { owner, labelExists }: LabelOwnerInput): string[][] {
-  const name = `${SESSION_PREFIX}${owner}`;
-  const repository = flagAfter(rest, "--repo");
-  if (labelExists !== undefined && !labelExists(name, ...(repository === null ? [] : [repository]))) return [rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo: repository }), commandArguments];
-  return [commandArguments];
-}
-
-/**
- * THE SESSION LABEL BELONGS ON THE PR AT CREATION, NOT AT ARM -- and arming is the LAST thing that happens.
- *
- * `arm-pr.ts`'s `labelArmedPr` already copies a row's `session:*` onto the PR, but only when the PR is
- * armed (green AND convinced) and only via `closedRowNumbers(prBody)`. Both conditions fail on exactly the
- * population that needs routing:
- *
- *   - A PR that goes RED BEFORE IT IS EVER ARMED is unlabelled BY CONSTRUCTION. The label lands when the PR
- *     is about to merge -- when nobody needs to be told whose it is -- and is missing while it is stuck.
- *   - A PR declaring `Closes: none -- <reason>` (an accepted, merge-blocking-compliant declaration) names no
- *     row at all, so `closedRowNumbers` returns `[]` and `labelArmedPr` returns early. Such a PR is
- *     PERMANENTLY unroutable.
- *
- * Measured 2026-09-21: 11 of the last 20 merged PRs carried no `session:*` label. #1844 -- `orchestrator`'s
- * own nightly-batch scheduler -- went red with no label, so `work-gate.ts`'s `failingChecksOrder` fell back
- * to `product-manager`, whose entire job on that order is to find out whose PR it is and hand it back: an
- * extra session, an extra turn and an extra tick of latency, for a fact that was on disk the whole time.
- *
- * THE FACT IS ALREADY WRITTEN DOWN. `.a11y-owner` in the worktree root names the session that owns this
- * tree (#1128), `pr:open` runs from that tree, and 84 of the 93 worktrees on the agent host carry one. This
- * reads it -- it does not ask anyone to remember anything, which is the only kind of fix that has held in
- * this repository.
- *
- * NOTHING IS INVENTED. An unstamped tree yields no label rather than a guessed one -- `worktree-owner.ts`'s
- * own ruling, that a stamp naming nobody is worse than no stamp, applies with more force here because the
- * wrong session would then be woken for every red check. A retired or unknown owner is likewise refused,
- * for #1000's reason: a claim on the attribution record that no live session can answer for.
- *
- * @param mode the string
- * @param rest the args handed to `gh pr <mode>`
- * @param options the worktree's stamped session, and the tree's own branch
- * @param options.owner the worktree's stamped session, or null when nobody stamped it
- * @param options.branch the tree's own branch, which the create was made from
- */
-export function labelAfterCreate(mode: string, rest: string[], { owner, branch }: LabelAfterCreateInput): string[][] {
-  if (mode !== "create" || owner === null || !isOwnerSession(owner)) return [];
-  return rows().labelArgumentsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
-}
-
-/**
  * #1277: A FAILED `gh pr create` SAYS WHERE IT STOPPED, IN ONE LINE, LIKE EVERY OTHER REFUSAL HERE.
  *
  * Measured 2026-09-13 11:32Z, filing #1254 while the account's GraphQL budget was exhausted: the
@@ -381,6 +253,45 @@ function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelEx
   }
 }
 
+/**
+ * THE SESSION LABEL BELONGS ON THE PR AT CREATION, NOT AT ARM -- and arming is the LAST thing that happens.
+ *
+ * `arm-pr.ts`'s `labelArmedPr` already copies a row's `session:*` onto the PR, but only when the PR is
+ * armed (green AND convinced) and only via `closedRowNumbers(prBody)`. Both conditions fail on exactly the
+ * population that needs routing:
+ *
+ *   - A PR that goes RED BEFORE IT IS EVER ARMED is unlabelled BY CONSTRUCTION. The label lands when the PR
+ *     is about to merge -- when nobody needs to be told whose it is -- and is missing while it is stuck.
+ *   - A PR declaring `Closes: none -- <reason>` (an accepted, merge-blocking-compliant declaration) names no
+ *     row at all, so `closedRowNumbers` returns `[]` and `labelArmedPr` returns early. Such a PR is
+ *     PERMANENTLY unroutable.
+ *
+ * Measured 2026-09-21: 11 of the last 20 merged PRs carried no `session:*` label. #1844 -- `orchestrator`'s
+ * own nightly-batch scheduler -- went red with no label, so `work-gate.ts`'s `failingChecksOrder` fell back
+ * to `product-manager`, whose entire job on that order is to find out whose PR it is and hand it back: an
+ * extra session, an extra turn and an extra tick of latency, for a fact that was on disk the whole time.
+ *
+ * THE FACT IS ALREADY WRITTEN DOWN. `.a11y-owner` in the worktree root names the session that owns this
+ * tree (#1128), `pr:open` runs from that tree, and 84 of the 93 worktrees on the agent host carry one. This
+ * reads it -- it does not ask anyone to remember anything, which is the only kind of fix that has held in
+ * this repository.
+ *
+ * NOTHING IS INVENTED. An unstamped tree yields no label rather than a guessed one -- `worktree-owner.ts`'s
+ * own ruling, that a stamp naming nobody is worse than no stamp, applies with more force here because the
+ * wrong session would then be woken for every red check. A retired or unknown owner is likewise refused,
+ * for #1000's reason: a claim on the attribution record that no live session can answer for.
+ *
+ * @param mode the string
+ * @param rest the args handed to `gh pr <mode>`
+ * @param options the worktree's stamped session, and the tree's own branch
+ * @param options.owner the worktree's stamped session, or null when nobody stamped it
+ * @param options.branch the tree's own branch, which the create was made from
+ */
+export function labelAfterCreate(mode: string, rest: string[], { owner, branch }: LabelAfterCreateInput): string[][] {
+  if (mode !== "create" || owner === null || !isOwnerSession(owner)) return [];
+  return rows().labelArgumentsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
+}
+
 
 function labelOrWarn(commandArguments: string[], { run, err, owner, labelExists, rest }: LabelWarnInput): void {
   try {
@@ -408,29 +319,4 @@ function labelOrWarn(commandArguments: string[], { run, err, owner, labelExists,
 function ensureLabel(name: string, { run, labelExists, repo }: EnsureLabelSeams) {
   if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
   run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
-}
-/**
- * The entry the last `gh` call was held as, or null when none was (or an older wrapper left no file).
- * The file is consumed when it is read, because it is a per-process note, and the next call must not read this one's. No file means the call was not held, and nothing is guessed.
- * @param path the file the wrapper left its entry in
- */
-export function readQueuedEntry(path: string = QUEUED_TO): QueuedEntry | null {
-  const text = textOfQueuedEntry(path);
-  if (text === null) return null;
-  const [directory, id, resetAt] = text.trim().split("\t", 3);
-  return directory && id && Number.isFinite(Number(resetAt)) ? { dir: directory, id, resetAt: Number(resetAt) } : null;
-}
-
-function textOfQueuedEntry(path: string): string | null {
-  try {
-    return takeFileText(path);
-  } catch {
-    return null;
-  }
-}
-
-function takeFileText(path: string): string {
-  const text = readFileSync(path, "utf8");
-  rmSync(path, { force: true });
-  return text;
 }
