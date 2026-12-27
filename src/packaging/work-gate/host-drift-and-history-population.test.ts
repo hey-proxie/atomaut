@@ -5,6 +5,7 @@ import { mkdtempSync, realpathSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { TOOL_ROOT, importClosure } from "../tool-copy/copied-tool-fixture.ts";
 import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
@@ -132,9 +133,10 @@ test("HEY-459: the live tree's scan holds on to nothing but what each closure vi
 function assertLiveScanIsReleased(directory: string) {
   const { current, memo } = scanLiveTree(directory);
   assert.deepEqual(current, historyChargedTests(directory));
-  assert.deepEqual([memo.sources, memo.parsed, memo.scopes, memo.edges, memo.texts].map((cache) => cache.size), [0, 0, 0, 0, 0],
-    "the base's scan builds its own caches, and the live tree's are over 1 GB");
-  assert.ok(memo.visited.size > 0, "what each closure visited is all the carried answers read");
+  const stillHeld = Object.entries(memo).filter(([, cache]) => cache instanceof Map && cache.size > 0).map(([name]) => name);
+  assert.deepEqual(stillHeld, ["visited"], "the base's scan builds its own caches, and the live tree's are over 1 GB");
+  const entries = ["bystander.test.ts", "joiner.test.ts", "second.test.ts"].map((file) => join(directory, file));
+  assert.deepEqual(memo.visited.keys().toArray().toSorted(compareCodeUnits), entries, "what each closure visited is all the carried answers read");
   assertCarriedAnswers(directory, memo);
 }
 
