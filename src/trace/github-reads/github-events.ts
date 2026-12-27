@@ -57,8 +57,8 @@ export function readGithubEvents({ rows, prs, repo, gh }: GithubEventsInput): Tr
 function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
   const issue = gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]);
   const timeline = readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply);
-  const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue?.created_at, `#${subject.number}`), actor: issue?.user?.login ?? null,
-    ...(subject.isPull ? { draft: openedAsDraft({ pull: issue, timeline }) } : {}) } });
+  const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue?.created_at, `#${subject.number}`), actor: issue?.user?.login ?? undefined,
+    ...(subject.isPull ? { draft: openedAsDraft({ pull: issue, timeline }) ?? undefined } : {}) } });
   const events = [born, ...eventsOfTimeline({ subject, repo, timeline })];
   if (!subject.isPull) return events;
   for (const sha of headsOf(timeline)) {
@@ -107,7 +107,7 @@ function timeOf(iso: string | undefined, what: string): number {
  */
 function record({ subject, repo, kind, key, fields }: RecordInput): TraceEvent {
   return { id: `gh:${repo}#${subject.number}:${kind}:${key}`, kind, source: "github", session: "github", row: subject.isPull ? null : subject.number,
-    pr: subject.isPull ? subject.number : null, repo: null, cause: null, causeKey: null, wakeId: null, actor: null, ...fields };
+    pr: subject.isPull ? subject.number : null, repo: null, cause: null, causeKey: null, wakeId: null, actor: undefined, ...fields };
 }
 
 /**
@@ -134,7 +134,7 @@ export function eventsOfTimeline({ subject, repo, timeline }: TimelineInput) {
  * @param input.mergedAt when the pull request merged, or `null`
  */
 function fromTimeline(raw: any, { mergedAt }: MergeContext): MadeRecord | null {
-  const actor = raw.actor?.login ?? null;
+  const actor: string | undefined = raw.actor?.login ?? undefined;
   if (PLAIN.has(raw.event)) return { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor } };
   return fromChangeEvent(raw, actor) ?? fromMergeEvent(raw, actor, mergedAt);
 }
@@ -142,9 +142,9 @@ function fromTimeline(raw: any, { mergedAt }: MergeContext): MadeRecord | null {
 /**
  * The record of a timeline event about what the pull request or row says or holds: a review, a head, a wait label or a claim comment.
  * @param raw the timeline event
- * @param actor the login that did it, or `null`
+ * @param actor the login that did it, left out when there is none
  */
-function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor: string | null): MadeRecord | null {
+function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor?: string): MadeRecord | null {
   switch (raw.event) {
     case "reviewed": return reviewedRecord(raw);
     case "committed": return committedRecord(raw);
@@ -158,10 +158,10 @@ function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor: string |
 /**
  * The record of a timeline event about the merge of a pull request: the merge itself, or a leave of the merge queue.
  * @param raw the timeline event
- * @param actor the login that did it, or `null`
+ * @param actor the login that did it, left out when there is none
  * @param mergedAt when the pull request merged, or `null`
  */
-function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | null, mergedAt: number | null): MadeRecord | null {
+function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | undefined, mergedAt: number | null): MadeRecord | null {
   switch (raw.event) {
     case "merged": return mergedRecord(raw, actor);
     case "removed_from_merge_queue": return removedRecord(raw, mergedAt, actor);
@@ -174,8 +174,8 @@ function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | 
  * @param raw the timeline event of the review
  */
 function reviewedRecord(raw: any) {
-  return { kind: "reviewed" as GithubKind, key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? null,
-    state: String(raw.state).toUpperCase(), headSha: raw.commit_id } };
+  return { kind: "reviewed" as GithubKind, key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? undefined,
+    state: String(raw.state).toUpperCase(), headSha: raw.commit_id ?? undefined } };
 }
 
 /**
@@ -186,11 +186,11 @@ function committedRecord(raw: any) {
   return { kind: "head_moved" as GithubKind, key: raw.sha, fields: { at: timeOf(raw.committer?.date ?? raw.author?.date, `commit ${raw.sha}`), headSha: raw.sha } };
 }
 
-function forcePushRecord(raw: any, actor: string | null) {
-  return { kind: "head_moved" as GithubKind, key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, raw.event), actor, headSha: raw.commit_id } };
+function forcePushRecord(raw: any, actor?: string) {
+  return { kind: "head_moved" as GithubKind, key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, raw.event), actor, headSha: raw.commit_id ?? undefined } };
 }
 
-function mergedRecord(raw: any, actor: string | null) {
+function mergedRecord(raw: any, actor?: string) {
   return { kind: "merged" as GithubKind, key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id } };
 }
 
@@ -199,15 +199,15 @@ function mergedRecord(raw: any, actor: string | null) {
  * GitHub writes removed_from_merge_queue for both.
  * @param raw the timeline event of the exit
  * @param mergedAt when the pull request merged, or `null`
- * @param actor the login that took it out, or `null`
+ * @param actor the login that took it out, left out when there is none
  */
-function removedRecord(raw: any, mergedAt: number | null, actor: string | null) {
+function removedRecord(raw: any, mergedAt: number | null, actor?: string) {
   const at = timeOf(raw.created_at, raw.event);
   const outcome = mergedAt !== null && Math.abs(at - mergedAt) <= MERGE_REMOVAL_WINDOW_MS ? "merged" : "unmerged";
   return { kind: raw.event, key: String(raw.id), fields: { at, actor, outcome } };
 }
 
-function waitLabelRecord(raw: any, actor: string | null) {
+function waitLabelRecord(raw: any, actor?: string) {
   return isWaitLabel(raw.label?.name ?? "")
     ? { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor, name: raw.label.name } } : null;
 }
@@ -221,7 +221,7 @@ function fromComment(raw: any) {
   const claim = body.includes(CLAIM_RECORD_MARKER) ? CLAIM_RECORD.exec(body) : null;
   if (!claim) return null;
   return { kind: (claim[1] === "claimed" ? "claimed" : "released") as GithubKind, key: String(raw.id),
-    fields: { at: timeOf(raw.created_at, "a claim record"), actor: raw.user?.login ?? raw.actor?.login ?? null, claimant: claim[2] } };
+    fields: { at: timeOf(raw.created_at, "a claim record"), actor: raw.user?.login ?? raw.actor?.login ?? undefined, claimant: claim[2] } };
 }
 
 /**
@@ -234,9 +234,9 @@ function fromComment(raw: any) {
 export function eventsOfCheckRuns({ subject, repo, checkRuns }: CheckRunsInput) {
   return checkRuns.map((run) => {
     const startedAt = timeOf(run.started_at, `check-run ${run.id}`);
-    const completedAt = run.completed_at ? timeOf(run.completed_at, `check-run ${run.id}`) : null;
+    const completedAt = run.completed_at ? timeOf(run.completed_at, `check-run ${run.id}`) : undefined;
     return record({ subject, repo, kind: "ci_run", key: `${run.id}:${run.status}`, fields: { at: completedAt ?? startedAt, name: run.name, status: run.status,
-      state: run.conclusion ?? null, startedAt, completedAt, headSha: run.head_sha } });
+      state: run.conclusion ?? undefined, startedAt, completedAt, headSha: run.head_sha } });
   });
 }
 

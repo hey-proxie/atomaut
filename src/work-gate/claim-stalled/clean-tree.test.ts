@@ -58,18 +58,19 @@ test("#2842 `worktreeCleanliness` -- a git that cannot answer is NOT clean, and 
   assert.match((out as WhyOf).why, /git could not answer \(fatal: cannot change.*"could not ask" is not "clean"/);
 });
 
+const rule = (over: ImplicitAdoptRule = {}) => implicitAdoptSession({
+  worktree: WT, mySession: "worker-2842", exists: () => true,
+  owner: over.owner ?? (() => "worker-2842"),
+  predecessorGone: () => (over.gone ?? null),
+  clean: () => over.clean ?? true,
+});
+
 test("#2842 `implicitAdoptSession`: a CLEAN own tree is adopted with NO predecessor-gone record; a dirty one, a stranger's, and a live predecessor are not", () => {
-  const rule = (over: ImplicitAdoptRule = {}) => implicitAdoptSession({
-    worktree: WT, mySession: "worker-2842", exists: () => true,
-    owner: () => (over.owner === undefined ? "worker-2842" : over.owner),
-    predecessorGone: () => (over.gone ?? null),
-    clean: () => over.clean ?? true,
-  });
   assert.equal(rule(), "worker-2842", "the row's Open-check: own stamped tree, clean, NO record (gone is null) -- adopted");
   assert.equal(rule({ clean: false }), undefined, "CONTROL: the same tree dirty and no record -- refused as before");
   assert.equal(rule({ clean: false, gone: true }), "worker-2842", "CONTROL: dirty with the record is #2748's path, unchanged");
-  assert.equal(rule({ owner: "worker-9" }), undefined, "a clean tree stamped by someone else is never adopted");
-  assert.equal(rule({ owner: null }), undefined, "nor an unstamped one");
+  assert.equal(rule({ owner: () => "worker-9" }), undefined, "a clean tree stamped by someone else is never adopted");
+  assert.equal(rule({ owner: () => null }), undefined, "nor an unstamped one");
   assert.equal(rule({ gone: false }), undefined, "a reading that the predecessor is ALIVE outranks a clean tree");
 });
 

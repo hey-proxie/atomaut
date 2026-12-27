@@ -97,7 +97,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   });
 
   test("a reader that answers with nothing is a failure too: a blank render would read as 'nothing to report'", async () => {
-    for (const empty of ["", " ".repeat(3), null, undefined]) await assertEmptyStateRefused(empty);
+    for (const stated of [`"state":"",`, `"state":"${" ".repeat(3)}",`, `"state":null,`, ""]) await assertEmptyStateRefused(stated);
   });
 
   test("a reader's reason is redacted: a token in an error message does not reach the caller's refusal", async () => {
@@ -121,11 +121,11 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   });
 });
 
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the test passes both, since the pull request reader's answer is not type-checked and a state of either must refuse
-async function assertEmptyStateRefused(empty: string | null | undefined) {
-  const { reply, provider } = harness({ overrides: { pr: async (number) => ({ number, state: empty, review: "x" }) } });
+/** `stated` is the state member of the pull request reader's JSON answer, which nothing type-checks: empty, null, or left out. */
+async function assertEmptyStateRefused(stated: string) {
+  const { reply, provider } = harness({ overrides: { pr: async () => JSON.parse(`{"number":1,${stated}"review":"x"}`) } });
   const result = await reply.send("{{pr:1.state}}");
-  assert.equal(result.outcome, "refused", `a ${JSON.stringify(empty)} state refuses`);
+  assert.equal(result.outcome, "refused", `an answer holding ${stated || "no state"} refuses`);
   assert.deepEqual(provider.sent, []);
 }
 

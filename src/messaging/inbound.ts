@@ -171,7 +171,7 @@ function classified(book: InboundBook, accepted: Readonly<Record<string, any>>, 
 
 function record(book: InboundBook, facts: Facts, { verdict, reason, hashed = true }: VerdictRecord) {
   book.ledger.append(inboundLine({ ...facts, verdict, reason, hashed }));
-  if (facts.updateId !== null) (facts.from === undefined ? book.seen : book.heard).add(facts.updateId);
+  if (facts.updateId !== null) (facts.event === undefined ? book.seen : book.heard).add(facts.updateId);
 }
 
 function dropped(book: InboundBook, facts: Facts, reason: string): Handled {
@@ -199,13 +199,13 @@ function noted(book: InboundBook, chat: ChatSeen): Handled {
   * @param need.kind whether a message or a button press
   * @param need.length the length of the text, if any
   * @param need.sha256 the hash of the text, if any
-  * @param need.from the declared identity, for an event only
+  * @param need.event the declared identity, for an event only
   * @param need.verdict the classifier's verdict
   * @param need.reason why it was dropped or withheld, if it was
   * @param need.hashed whether the hash is kept
  */
-function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256, from, verdict, reason, hashed }: VerdictLine) {
-  return { direction: "in", updateId, verdict, reason, kind, userId, chatId, chatType, length, sha256: hashed ? sha256 : null, ...(from === undefined ? {} : { from }) };
+function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256, event, verdict, reason, hashed }: VerdictLine) {
+  return { direction: "in", updateId, verdict, reason, kind, userId, chatId, chatType, length, sha256: hashed ? sha256 : null, ...event };
 }
 
 /**
@@ -217,7 +217,7 @@ function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256,
 function acceptEvent(event: unknown, { declared, chairman }: EventCheck): Acceptance {
   const content = eventContent(event);
   const updateId = isObject(event) ? safeId(event.id) : null;
-  const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: content?.kind ?? null, from: declared, ...describeContent(content?.words) };
+  const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: content?.kind ?? null, event: { from: declared }, ...describeContent(content?.words) };
   if (updateId === null || content === null) return { ok: false, reason: DROP_REASON.malformed, facts };
   if (declared === null) return { ok: false, reason: DROP_REASON.noIdentity, facts };
   if ((event as Record<string, unknown>).from !== declared) return { ok: false, reason: DROP_REASON.wrongIdentity, facts };

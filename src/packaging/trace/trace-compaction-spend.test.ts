@@ -10,6 +10,7 @@ import type { SummaryRequest, TraceEvent } from "../../trace/store.ts";
 import { ingestTranscripts } from "../../trace/trace.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { AggregateEventsOptions, CompactionEventOptions, TurnEventOptions, TurnUsageCounts } from "./trace-compaction-spend.types.ts";
+import { storedFormOf } from "../../trace/store/stored-form.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const SESSION_ID = "d932fffc-b627-42b0-bb1a-5a69060624ef";
@@ -64,7 +65,7 @@ test("a compaction with a readable summary usage stores its tokens, its model an
 
 test("NEGATIVE CONTROL: a compaction with no usage record stores costUsd null and the unmeasured marker, not 0", () => {
   const [bare] = compactionsOf(read());
-  assert.equal(bare.costUsd, null);
+  assert.equal(storedFormOf(bare).costUsd, null);
   assert.equal(bare.unmeasured, NO_USAGE_RECORD);
   assert.equal(bare.tokens, undefined, "no tokens are invented for a call nobody recorded");
   const [still] = measureCompactions([bare], []);
@@ -74,16 +75,16 @@ test("NEGATIVE CONTROL: a compaction with no usage record stores costUsd null an
     { ...REQUEST, id: "otel:late", at: bare.at + SUMMARY_MATCH_MS + 1 } as never, { ...REQUEST, id: "otel:partial", usage: { ...REQUEST.usage, output: null } } as never,
   ];
   assert.deepEqual(measureCompactions([bare], others), [bare], "none of them is its call");
-  assert.equal(measureCompactions([bare], others)[0].costUsd, null, "and a compaction nothing measured is never priced 0");
+  assert.equal(storedFormOf(measureCompactions([bare], others)[0]).costUsd, null, "and a compaction nothing measured is never priced 0");
 });
 
 test("a compaction whose model has no price is costUsd null with its tokens kept, never 0", () => {
   const [made] = measureCompactions(compactionsOf(read()), [{ ...REQUEST, model: "claude-unpriced-9" } as never]);
-  assert.equal(made.costUsd, null);
+  assert.equal(storedFormOf(made).costUsd, null);
   assert.equal(made.tokens?.output, 646);
   assert.equal(made.unmeasured, undefined, "the usage was read; only the price is missing");
   const [nameless] = measureCompactions(compactionsOf(read()), [{ ...REQUEST, model: null } as never]);
-  assert.equal(nameless.costUsd, null, "a request that names no model cannot be priced either: null, not 0");
+  assert.equal(storedFormOf(nameless).costUsd, null, "a request that names no model cannot be priced either: null, not 0");
   assert.equal(nameless.tokens?.output, 646);
   assert.equal(nameless.model, undefined, "and no model is guessed for it");
 });
@@ -138,7 +139,7 @@ test("a measured compaction is repriced at read like a turn, and an unmeasured o
   const [made] = measureCompactions(compactionsOf(read()), [REQUEST]);
   const [again, bare] = repriceEvents([{ ...made, costUsd: 99 }, ...compactionsOf(read())]);
   near(again.costUsd, REQUEST_COST);
-  assert.equal(bare.costUsd, null);
+  assert.equal(storedFormOf(bare).costUsd, null);
 });
 
 /**
@@ -166,7 +167,7 @@ const turnEvent = (id: string, at: number, { session, tokens }: TurnEventOptions
   costUsd: costOf("claude-sonnet-5-5", tokens), sidechain: false,
 }) as TraceEvent;
 const compactionEvent = (id: string, at: number, { session, extra = {} }: CompactionEventOptions) => ({
-  id, kind: "compaction", source: "transcript", at, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, costUsd: null, unmeasured: NO_USAGE_RECORD, ...extra,
+  id, kind: "compaction", source: "transcript", at, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, costUsd: undefined, unmeasured: NO_USAGE_RECORD, ...extra,
 }) as TraceEvent;
 
 const AGGREGATE_AT = Date.parse("2026-10-08T12:00:00Z");
@@ -179,7 +180,7 @@ const AGGREGATE_EVENTS = ({ measured }: AggregateEventsOptions) => {
   const tokens = { input: 1998, output: 646, cacheRead: 22415, cacheWrite5m: 0, cacheWrite1h: 70 };
   return [
     turnEvent("t-a", AGGREGATE_AT + 60_000, { session: "worker-1", tokens: { input: 1000, output: 100, cacheRead: 50_000, cacheWrite5m: 0, cacheWrite1h: 0 } }),
-    compactionEvent("c-a", AGGREGATE_AT, { session: "worker-1", extra: measured ? { model: "claude-haiku-5-5", tokens, costUsd: costOf("claude-haiku-5-5", tokens), unmeasured: undefined } : {} }),
+    compactionEvent("c-a", AGGREGATE_AT, { session: "worker-1", extra: measured ? { model: "claude-haiku-5-5", tokens, costUsd: costOf("claude-haiku-5-5", tokens) ?? undefined, unmeasured: undefined } : {} }),
     turnEvent("t-b", AGGREGATE_AT + 3_660_000, { session: "worker-2", tokens: { input: 500, output: 100, cacheRead: 10_000, cacheWrite5m: 0, cacheWrite1h: 0 } }),
     compactionEvent("c-b", AGGREGATE_AT + 3_600_000, { session: "worker-2" }),
   ];

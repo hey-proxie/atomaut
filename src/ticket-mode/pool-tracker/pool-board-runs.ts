@@ -231,7 +231,7 @@ async function madeTicket(context: PoolContext, key: string): Promise<MadeTicket
   if (read === null) return { ticket: unread, problem: null };
   if (read.found === null) return { ticket: unread, problem: `${key} is not in the tracker` };
   const found = read.found;
-  const ticket: WriterTicket = { key, url: found.url, inPick: isInPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project };
+  const ticket: WriterTicket = { key, url: found.url, inPick: isInPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project ?? undefined };
   if (settings.plan !== null && !hasPlan(found, new RegExp(settings.plan))) return { ticket, problem: `${key} has no plan attached` };
   return { ticket, problem: null };
 }

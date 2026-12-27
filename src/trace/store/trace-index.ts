@@ -9,6 +9,7 @@ import { catchUp, finishBlanking, holdsLineOf, lineAt, metaOf, setMeta, writeNew
 import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
 import { indexPathOf, INDEX_VERSION, inWriteTransaction, loadingWhole, openIndexDatabase, resetTables, SECONDARY_INDEXES, versionOf } from "./index-database.ts";
 import { NEWLINE_BYTE } from "./store-reading.ts";
+import { eventOfStoredText, storedLineOf } from "./stored-form.ts";
 import type { Duplicates } from "./store-reading.types.ts";
 import type { Change, DuplicateCount, IndexView, Intent, StoreFileWork, StoreWork, TraceIndex, Upserted, ViewWork, Writer } from "./trace-index.types.ts";
 
@@ -51,7 +52,7 @@ function lockedOver(index: IndexDatabase, path: string): Pick<TraceIndex, "locke
   let rebuilt: string | null = null;
   const locked = <T>(work: ViewWork<T>): T => inWriteTransaction(index.db, () => withStoreFile(path, (store) => {
     rebuilt = bringUpToDate(index, store) ?? rebuilt;
-    return work({ ...index, read: (location) => JSON.parse(lineAt(store, location).toString("utf8")) as TraceEvent });
+    return work({ ...index, read: (location) => eventOfStoredText(lineAt(store, location).toString("utf8")) });
   }));
   return { locked, rebuilt: () => rebuilt };
 }
@@ -191,8 +192,8 @@ function writeBatch(view: IndexView, path: string, batch: Map<string, TraceEvent
 /** A new id is appended. A held one is compared with its stored line through `view`: `event` equal to it is left alone, different is a correction. */
 function changeOf(view: IndexView, event: TraceEvent): Change[] {
   const held = view.statement("SELECT offset, length FROM events WHERE id = ?").get(event.id) as Location | undefined;
-  const line = JSON.stringify(event);
-  if (held !== undefined && JSON.stringify(view.read(held)) === line) return [];
+  const line = storedLineOf(event);
+  if (held !== undefined && storedLineOf(view.read(held)) === line) return [];
   return [{ line: `${line}\n`, corrects: held === undefined ? null : { id: event.id, ...held } }];
 }
 

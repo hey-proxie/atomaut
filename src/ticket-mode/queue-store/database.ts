@@ -16,6 +16,7 @@ import type { SavedQueue } from "./queue.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow, Checkpoints, Checkpointing } from "./database.types.ts";
 import type { LineSink } from "./store.types.ts";
+import { writtenForm } from "./written-form.ts";
 
 /** The version of the tables below, kept in the file: a database of a later one is refused, not misread. */
 const SCHEMA_VERSION = 1;
@@ -176,7 +177,7 @@ export class QueueDatabase {
   }
 
   #put(table: Table, key: string, value: unknown): void {
-    this.#db.prepare(`INSERT INTO ${table} (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(key, JSON.stringify(value));
+    this.#db.prepare(`INSERT INTO ${table} (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).run(key, JSON.stringify(value, writtenForm));
   }
 }
 

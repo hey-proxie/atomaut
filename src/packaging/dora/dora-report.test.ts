@@ -288,3 +288,11 @@ test("the declaration: `dora` is read, an absent field is an empty list, and eac
 test("`atomaut dora` is a command", () => {
   assert.equal((COMMANDS as Any).dora, "commands/readings/dora-cli.ts");
 });
+
+test("the line naming github as the ancestry's source is printed for a reading that says so, and not for `null` or a report saved before the field", () => {
+  const unknown = { repo: "acme/widgets", status: "unknown", reason: "refused" };
+  const read = dora({ repositories: [FRESH] as Any, readers: readersOf({ "acme/fresh": EMPTY_WORLD }) as Any, now: NOW }).repositories[0];
+  const linesOf = (reading: object) => renderDora({ date: "2026-10-03", now: NOW, repositories: [reading] } as Any).filter((line) => line.includes("Ancestry read from"));
+  assert.deepEqual(linesOf({ ...read, ancestry: "github compare (no clone)" }), ["  Ancestry read from github compare (no clone)"]);
+  assert.deepEqual([linesOf({ ...read, ancestry: null }), linesOf({ ...read, ancestry: undefined }), linesOf(unknown)], [[], [], []]);
+});

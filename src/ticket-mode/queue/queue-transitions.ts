@@ -324,7 +324,7 @@ function backgroundMark(note: WorkingNote, background: Background, now: number):
  * @param options.now the time of the plan
  */
 export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = [], now }: BatchPlanOptions): Queue {
-  return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo, ...(waitMerged.length > 0 ? { waitMerged } : {}) }));
+  return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo ?? undefined, ...(waitMerged.length > 0 ? { waitMerged } : {}) }));
 }
 
 /**

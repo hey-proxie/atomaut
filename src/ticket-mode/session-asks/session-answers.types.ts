@@ -1,9 +1,8 @@
 import type { Json } from "../board-routes/local-http.types.ts";
 import type { Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 
-/** One answer: the run's ticket, the ask as it was listed, the `at` of the working note it was given for, what the session saw, when the board recorded it, when the worker was told it (null untold, absent on an older board's record), and the escalation id the ask named, "" when it named none (absent on an older board's record), which the answerer's replay bars it on (HEY-52). */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- answers files written before HEY-405 (a36e4aa3b) have no toldAt, and session-answers.ts writes null for an untold answer
-export type AnswerRecord = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number; toldAt?: number | null; escalation?: string }>;
+/** One answer: the run's ticket, the ask as it was listed, the `at` of the working note it was given for, what the session saw, when the board recorded it, when the worker was told it, `isUntold` while it has not been (`toldAt: null` in the file; an older board's record says neither), and the escalation id the ask named, "" when it named none (absent on an older board's record), which the answerer's replay bars it on (HEY-52). */
+export type AnswerRecord = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number; toldAt?: number; isUntold?: true; escalation?: string }>;
 
 /** What the answers file holds. */
 export type AnswersFile = Readonly<{ answers: readonly AnswerRecord[] }>;

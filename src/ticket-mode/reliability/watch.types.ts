@@ -1,4 +1,5 @@
 import type { FigureSpec } from "./figures.types.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 
 /** What a watch is doing: waiting for the ticket to be completed (`open`), watching its figure (`watching`), breached and not yet reopened (`breached`), reopened by the board (`reopened`), or its window closed clean (`held`). */
 export type WatchState = "open" | "watching" | "breached" | "reopened" | "held";
@@ -36,9 +37,8 @@ export type Watch = Readonly<{
   reopenedAt?: number;
   commented?: boolean;
   queued?: boolean;
-  /** The release this host ran when the board first saw a fix merged after the reopen (null when it could not read one). The new fix is installed only once a release other than this one is (A11-366 review): the files of the first fix's pull request are still in the tool folder, so they say nothing of the second. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- releaseAtFix is null when the release could not be read at the fix (sweep.ts:248 reads it as released) and left out before a fix is seen (sweep.ts:247 and :286 test for it)
-  releaseAtFix?: string | null;
+  /** The release this host ran when the board first saw a fix merged after the reopen ({@link Unreadable} when it could not read one, `null` in the file). The new fix is installed only once a release other than this one is (A11-366 review): the files of the first fix's pull request are still in the tool folder, so they say nothing of the second. */
+  releaseAtFix?: string | Unreadable;
   /** Set when {@link releaseAtFix} was noted because the ticket stayed completed with no fix merged on its run log (a fix made by hand): a merge recorded after all notes the release again, as the first sweep that saw it. */
   closeTakenForFix?: boolean;
 }>;

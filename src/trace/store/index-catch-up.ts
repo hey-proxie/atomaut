@@ -7,7 +7,8 @@ import { NO_USAGE_RECORD, type TraceEvent } from "./event-types.ts";
 import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
 import type { CorrectionIntent, IndexedLocation, IndexedRange, Keys, KeysReader, Line, MetaRow, Target } from "./index-catch-up.types.ts";
 import { eachLine, idOfLine, NEWLINE_BYTE } from "./store-reading.ts";
-import { hourOf } from "./wake-outcomes.ts";
+import { eventOfStoredText } from "./stored-form.ts";
+import { hourOf, isTold } from "./wake-outcomes.ts";
 
 /**
  * What one kind of event is looked up by, and when it waits. A kind not here is found by its id alone. Of the `api_request` events only those that wrote a summary are given an owner: they are the only ones
@@ -15,8 +16,8 @@ import { hourOf } from "./wake-outcomes.ts";
  */
 const KEYS: Record<string, KeysReader> = {
   turn: (event) => ({ owner: event.transcript ?? null, wake: event.wakeId ?? null }),
-  gh_call: (event) => ({ owner: event.sessionId ?? null, waiting: Number(event.keyedBy === null && Boolean(event.sessionId || event.unkeyed !== "script")) }),
-  wake: (event) => ({ owner: event.session ?? null, waiting: Number(typeof event.outcome !== "string") }),
+  gh_call: (event) => ({ owner: event.sessionId ?? null, waiting: Number(event.keyedBy === "none" && Boolean(event.sessionId || event.unkeyed !== "script")) }),
+  wake: (event) => ({ owner: event.session ?? null, waiting: Number(!isTold(event.outcome)) }),
   compaction: (event) => ({ owner: event.transcript ?? null, waiting: Number(event.unmeasured === NO_USAGE_RECORD) }),
   api_request: (event) => ({ owner: event.querySource === "compact" ? (event.sessionId ?? null) : null }),
 };
@@ -55,7 +56,7 @@ function indexFrom(target: Target, from: number): IndexedRange {
 
 /** Indexes one `line` of the `target` store, at `location`, and returns its id. */
 function indexText(target: Target, line: Buffer, location: Location): string {
-  const event = JSON.parse(line.toString("utf8")) as TraceEvent;
+  const event = eventOfStoredText(line.toString("utf8"));
   if (typeof event.id !== "string") throw new TypeError(`a stored line carries no id: ${line.toString("utf8", 0, 120)}`);
   indexLine(target, { event, ...location });
   return event.id;

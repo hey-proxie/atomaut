@@ -38,7 +38,8 @@ test("the tracker core runs is the enabled tracker plugin's source, built with t
   const seen: unknown[] = [];
   const dependencies = fakePluginDependencies({ pick: { team: "MY" } });
   const active = await loadActive(providers, catalog, { deps: dependencies, importModule: importing({ [MY_TRACKER_URL]: moduleOf((settings, given) => { seen.push([settings, given.pick]); return tracker; }) }) });
-  assert.equal(active.tracker(), tracker);
+  assert.deepEqual([await active.tracker().read("MY-1"), await active.tracker().assigned()], [await tracker.read("MY-1"), await tracker.assigned()]);
+  assert.equal(active.tracker(), active.tracker(), "one tracker stays one object to every caller");
   assert.deepEqual(seen, [[{}, { team: "MY" }]], "create is given the block's settings, and the board's pick scope through the deps");
   assert.deepEqual(active.loaded.map(({ plugin }) => plugin.name), ["my-tracker"]);
 });

@@ -27,7 +27,7 @@ const wake = (id: string, session: string, at: number) => ({ id, kind: "wake", s
  */
 const turn = ({ id, session = "ceo", wakeId, at, transcript, write, write5m = 0, input = 2, read = 0, cost, sidechain = false, harness }) => ({
   id: `turn:${id}`, kind: "turn", source: "transcript", at: minute(at), session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId, ...(transcript ? { transcript } : {}),
-  model: "claude-fable-5-1", tokens: { input, output: 10, cacheRead: read, cacheWrite5m: write5m, cacheWrite1h: write }, costUsd: cost, sidechain, ...(harness ? { harness } : {}),
+  model: "claude-fable-5-1", tokens: { input, output: 10, cacheRead: read, cacheWrite5m: write5m, cacheWrite1h: write }, costUsd: cost ?? undefined, sidechain, ...(harness ? { harness } : {}),
 });
 const compaction = (at: number) => ({ id: `compaction:ceo:${at}`, kind: "compaction", source: "transcript", at: minute(at), session: "ceo", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null });
 
