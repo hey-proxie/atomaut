@@ -1,6 +1,6 @@
 export interface Step { name?: string; id?: string; "continue-on-error"?: boolean; if?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string> }
 
-export interface Job { if?: string; needs?: string[] | string; env?: Record<string, string>; steps?: Step[] }
+export interface Job { if?: string; "continue-on-error"?: boolean; needs?: string[] | string; env?: Record<string, string>; steps?: Step[] }
 
 export interface Workflow { on: Record<string, unknown>; jobs: Record<string, Job> }
 

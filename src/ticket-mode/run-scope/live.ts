@@ -34,16 +34,16 @@ const systemctl = (commandArguments: readonly string[]): Promise<string> => new 
   });
 });
 
+const resetFailed = async (unit: string): Promise<void> => void (await systemctl(["reset-failed", unit]));
+
+export function liveScopeSeams(): ScopeSeams {
+  return { resetFailed, busctl, isLoaded: isUnitLoaded, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
+}
+
 /** Whether the user manager, asked through `ask`, still has the unit `unit` loaded; rejects when it cannot be asked. */
 export async function isUnitLoaded(unit: string, ask: AskManager = systemctl): Promise<boolean> {
   const shown = await ask(["show", "--property=LoadState", unit]);
   return shown.trim() !== "LoadState=not-found";
-}
-
-const resetFailed = async (unit: string): Promise<void> => void (await systemctl(["reset-failed", unit]));
-
-export function liveScopeSeams(): ScopeSeams {
-  return { resetFailed, busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
 }
 
 /** The variable herdr sets in every pane, which what runs there inherits: the herdr session the pane is in. */

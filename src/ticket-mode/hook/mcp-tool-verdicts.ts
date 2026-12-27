@@ -1,6 +1,7 @@
 /**
  * The verdicts on the `mcp__` tools a worker may call: a filing tool a new-ticket run alone may use, and the reads and connectors this machine allows.
  */
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { inputValues } from "../../plugins/renamed-tools.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { CREATED_FILE, MAX_CREATED } from "../run-filing/writer.ts";
@@ -49,7 +50,7 @@ function writerFiling(call: WriterFilingCall, run: ToolVerdictOptions, writings:
   const { grants = [], created = [], createdIds = [] } = run;
   const writing = writings.find(({ createTool, attachTools }) => createTool === name || attachTools.includes(name));
   if (writing === undefined || !grants.includes(name)) return refuse(`${called} is not a tool the board granted this new-ticket run: it creates and attaches only with the tools its brief names, and with none when the board files its tickets`);
-  if (created === null) return refuse(`${CREATED_FILE} cannot be read, so ${called} cannot be checked against the tickets this run created`);
+  if (isUnreadable(created)) return refuse(`${CREATED_FILE} cannot be read, so ${called} cannot be checked against the tickets this run created`);
   return name === writing.createTool
     ? creationFiling({ called, input, created, writing })
     : attachmentFiling({ called, input, known: [...created, ...createdIds], writing });

@@ -1,5 +1,5 @@
 /**
- * EVERY LINT COMMAND CI'S `lint` JOB RUNS IS ONE `check:changed` RUNS TOO (HEY-449). A worker that is told "passed" opens a ready pull request, so a lint step added to CI alone turns it red.
+ * EVERY LINT COMMAND CI'S `lint` AND `lint-types` JOBS RUN IS ONE `check:changed` RUNS TOO (HEY-449). A worker that is told "passed" opens a ready pull request, so a lint step added to CI alone turns it red.
  *
  * A command is resolved, through `package.json`'s scripts, to the ESLint config it lints with, and that config must be one the arguments `check:changed` builds name. A command that cannot be
  * resolved is a problem, never passed over. Each check is also run on a copy with the thing it checks broken.
@@ -21,6 +21,7 @@ const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
 const ci = parse(read(".github/workflows/ci.yml")) as Workflow;
 const scripts = (JSON.parse(read("package.json")) as Pins).scripts ?? {};
 
+const LINT_JOBS = ["lint", "lint-types"] as const;
 const DEFAULT_CONFIG = "eslint.config.ts";
 /** The actions that set the job up. Any other action may be a linter. */
 const SETUP_ACTIONS = /^(?:actions\/checkout|actions\/setup-node|pnpm\/action-setup)@/;
@@ -29,7 +30,8 @@ const NOT_A_LINT = /^(?:fi$|(?:set|exit|echo|git diff|pnpm install|if \[) )/;
 
 const configOf = (command: string): string => /(?:^| )(?:--config|-c)[ =](\S+)/.exec(command)?.[1] ?? DEFAULT_CONFIG;
 
-const lintProblems = (workflow: Workflow, known = scripts): string[] => (workflow.jobs.lint?.steps ?? []).flatMap((step) => stepProblems(step, known));
+const lintSteps = (workflow: Workflow): Step[] => LINT_JOBS.flatMap((job) => workflow.jobs[job]?.steps ?? []);
+const lintProblems = (workflow: Workflow, known = scripts): string[] => lintSteps(workflow).flatMap((step) => stepProblems(step, known));
 
 function stepProblems(step: Step, known: Record<string, string>): string[] {
   if (step.run === undefined) return SETUP_ACTIONS.test(step.uses ?? "") ? [] : [`the action ${step.uses} may lint what check:changed does not`];
@@ -65,17 +67,10 @@ function checkedConfigs(): Set<string> {
   return new Set([configOf(untyped.join(" ")), configOf(typedLintCommand(REPO, ["src"], {}).args.join(" "))]);
 }
 
-/** A copy of the workflow with `step` added to its `lint` job. */
-function withStep(step: Step): Workflow {
-  const edited = structuredClone(ci);
-  edited.jobs.lint.steps?.push(step);
-  return edited;
-}
-
-test("every lint command of CI's lint job is one check:changed runs", () => {
+test("every lint command of CI's two lint jobs is one check:changed runs", () => {
   assert.deepEqual(lintProblems(ci), []);
-  const resolved = (ci.jobs.lint.steps ?? []).flatMap((step) => commandsOf(step.run ?? "")).flatMap((command) => configsOf(command, scripts) ?? []);
-  assert.deepEqual(resolved, ["eslint.config.ts", "eslint.types.config.ts", "eslint.config.ts"]);
+  const resolved = lintSteps(ci).flatMap((step) => commandsOf(step.run ?? "")).flatMap((command) => configsOf(command, scripts) ?? []);
+  assert.deepEqual(resolved, ["eslint.config.ts", "eslint.config.ts", "eslint.types.config.ts"]);
   assert.deepEqual([...checkedConfigs()], ["eslint.config.ts", "eslint.types.config.ts"]);
 });
 
@@ -85,14 +80,29 @@ test("check:changed holds a stage for each of the two", () => {
   assert.deepEqual(names.filter((name) => name.startsWith("lint")), ["lint", "lint:types"]);
 });
 
-test("a lint step added to CI alone is a problem, on a copy", () => {
+/**
+ * A lint step added to the job `job` alone is a problem, on a copy.
+ * @param job the lint job
+ */
+function assertAddedLinterSeen(job: (typeof LINT_JOBS)[number]): void {
   const css = { ...scripts, "lint:css": "stylelint src" };
-  assert.match(lintProblems(withStep({ run: "npm run lint:css" }), css).join("\n"), /npm run lint:css/);
-  assert.match(lintProblems(withStep({ run: "npx stylelint src" })).join("\n"), /npx stylelint src/);
-  assert.match(lintProblems(withStep({ run: "npx eslint --config other.config.ts src" })).join("\n"), /lints with other\.config\.ts/);
-  assert.match(lintProblems(withStep({ run: "npm run lint -- --config other.config.ts" })).join("\n"), /lints with other\.config\.ts/);
-  assert.match(lintProblems(withStep({ run: "npm run lint:missing" })).join("\n"), /cannot tell/);
-  assert.match(lintProblems(withStep({ run: "npm run lint:types && npx stylelint src" })).join("\n"), /npx stylelint src/);
-  assert.match(lintProblems(withStep({ run: "set -euo pipefail\nbiome check ." })).join("\n"), /biome check/);
-  assert.match(lintProblems(withStep({ uses: "super-linter/super-linter@v8" })).join("\n"), /super-linter/);
+  assert.match(lintProblems(withStep(job, { run: "npm run lint:css" }), css).join("\n"), /npm run lint:css/);
+  assert.match(lintProblems(withStep(job, { run: "npx stylelint src" })).join("\n"), /npx stylelint src/);
+  assert.match(lintProblems(withStep(job, { run: "npx eslint --config other.config.ts src" })).join("\n"), /lints with other\.config\.ts/);
+  assert.match(lintProblems(withStep(job, { run: "npm run lint -- --config other.config.ts" })).join("\n"), /lints with other\.config\.ts/);
+  assert.match(lintProblems(withStep(job, { run: "npm run lint:missing" })).join("\n"), /cannot tell/);
+  assert.match(lintProblems(withStep(job, { run: "npm run lint:types && npx stylelint src" })).join("\n"), /npx stylelint src/);
+  assert.match(lintProblems(withStep(job, { run: "set -euo pipefail\nbiome check ." })).join("\n"), /biome check/);
+  assert.match(lintProblems(withStep(job, { uses: "super-linter/super-linter@v8" })).join("\n"), /super-linter/);
+}
+
+/** A copy of the workflow with `step` added to its job `job`. */
+function withStep(job: (typeof LINT_JOBS)[number], step: Step): Workflow {
+  const edited = structuredClone(ci);
+  edited.jobs[job].steps?.push(step);
+  return edited;
+}
+
+test("a lint step added to CI alone is a problem, on a copy", () => {
+  for (const job of LINT_JOBS) assertAddedLinterSeen(job);
 });

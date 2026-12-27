@@ -9,8 +9,8 @@ const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.sli
 /** A process of a pane that is still in herdr's cgroup, at the score every process of a user unit has, with these `children`. */
 export const inHerdr = (...children: number[]): FakeProcess => ({ cgroup: HERDR_CGROUP, score: 200, children });
 
-/** A host of `processes`, whose `busctl` refuses a call when `refuse` gives a reason. */
-export function fakeHost(processes: Record<number, FakeProcess>, { refuse }: Refusing = {}) {
+/** A host of `processes`, whose `busctl` refuses a call when `refuse` gives a reason, and which has every unit loaded unless `isLoaded` says otherwise. */
+export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoaded = async () => true }: Refusing = {}) {
   const calls: (readonly string[])[] = [];
   const busctl = async (commandArguments: readonly string[]) => {
     calls.push(commandArguments);
@@ -18,7 +18,7 @@ export function fakeHost(processes: Record<number, FakeProcess>, { refuse }: Ref
     if (why !== undefined) throw new Error(why);
     move(processes, commandArguments);
   };
-  const seams: ScopeSeams = { busctl, ...procOf(processes), wait: async () => {} };
+  const seams: ScopeSeams = { busctl, isLoaded, ...procOf(processes), wait: async () => {} };
   return { seams, calls, processes };
 }
 

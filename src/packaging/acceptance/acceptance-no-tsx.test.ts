@@ -52,7 +52,7 @@ const ACCEPTED = [
   `npx tsx --test x`,
 ];
 
-const dependencies = { exists: () => true, trackedDirs: ["src"], regionEntries: [], primaryCheckout: null };
+const dependencies = { exists: () => true, trackedDirs: ["src"], regionEntries: [], primaryCheckout: { unreadable: "the primary checkout the host declaration names" } };
 /**
  * The seam `row-file` calls, as `row-file` calls it: a refusal, or null.
  * @param lines the Acceptance's commands, each its own line

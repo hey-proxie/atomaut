@@ -54,9 +54,10 @@ async function stopSeenTwice(context: PoolContext, scopes: ScopeSeams, found: re
   }
 }
 
-/** Stop a browser's `scope` through `scopes`, and say so with the `processes` it held and its `run`, or why the manager did not. */
+/** Stop a browser's `scope` through `scopes`, and say so with the `processes` it held and its `run`, or why the manager did not. Nothing is said of a scope that was gone before the stop. */
 async function stopBrowser(scopes: ScopeSeams, { scope, processes, run }: LeftBrowser): Promise<void> {
   const stopped = await attemptAsync(() => stopScope(scopes, scope));
+  if (stopped.ok && stopped.value === "gone") return;
   const whose = run === null ? "" : ` of ${run}`;
   log(stopped.ok ? `${scope}: stopped a leftover browser${whose}, ${processes} process${processes === 1 ? "" : "es"}` : `${scope}: a leftover browser${whose} was not stopped (${messageOf(stopped.error)})`);
 }

@@ -256,6 +256,7 @@ export function currentScopeTimes(panes: OpenPanes): Map<string, number> {
 
 /**
  * Stop the left scope `scope` of the board `context` through `seams`, and say so once, with its run and what it held; a refusal is said once too, and the scope is tried again at the next pass.
+ * Nothing is said of a scope that was gone before the stop: the board ended nothing.
  * @param context the board
  * @param seams the manager's seams
  * @param scope the left scope to stop
@@ -263,7 +264,7 @@ export function currentScopeTimes(panes: OpenPanes): Map<string, number> {
 async function stopLeft(context: PoolContext, seams: ScopeSeams, scope: SliceScope): Promise<void> {
   const label = labelOf(scope.name);
   try {
-    await stopScope(seams, scope.name);
+    if (await stopScope(seams, scope.name) === "gone") return;
     sayOnce(context, `ended ${scope.name}`, `${label}: ended its left scope ${scope.name}, which held ${heldBy(scope)}`);
   } catch (error) {
     sayOnce(context, scope.name, `${label}: its left scope ${scope.name} (${heldBy(scope)}) was not ended (${messageOf(error)}); tried again at the next pass`);

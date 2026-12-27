@@ -4,9 +4,14 @@ import { REPO } from "../project/project-identity.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { delegates, rows } from "../plugins/rows.ts";
+import { factOf } from "../lib/unreadable.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import { approvalFactsOf, type ApprovalFacts } from "../ticket-port/approval-reads.ts";
 import type { ClosingIssue, LookupRead, RecentClosesPr } from "./lookups.types.ts";
 import type { GhRunner, LookedUpCheckRun } from "./index.types.ts";
+
+/** What could not be read when the approval facts are unreadable. */
+export const APPROVALS_UNREAD = "this PR's reviews and the commits since each approval (#5038)";
 
 const reads = delegates("requiredContextsOf", "checkRunsOfCommit", "closingIssuesOf", "recentClosesPrsOf");
 
@@ -84,12 +89,12 @@ export function lookupClosingIssues(number: number, repository: string = REPO, r
 }
 
 /**
- * What `approvalHeadReasons` needs for PR `number`, or `null` if any read failed. The reads live in the port, which names no `gh`.
+ * What `approvalHeadReasons` needs for PR `number`, or an Unreadable if any read failed. The reads live in the port, which names no `gh`.
  * @param number the pull request whose approval facts are read
  * @param head the head the approval facts are read for
  */
-export function lookupApprovalFacts(number: number, head: string): ApprovalFacts | null {
-  return approvalFactsOf({ repo: REPO, number, head });
+export function lookupApprovalFacts(number: number, head: string): ApprovalFacts | Unreadable {
+  return factOf(approvalFactsOf({ repo: REPO, number, head }), APPROVALS_UNREAD);
 }
 
 /**

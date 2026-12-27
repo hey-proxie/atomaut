@@ -9,6 +9,8 @@ import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { testsFirstReadsOf, type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import { lookup } from "./lookups.ts";
+import { factOf, isUnreadable } from "../lib/unreadable.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import { headTipMismatchReason } from "./head-tip-rule.ts";
 import { approvalHeadReasons } from "./approval-head-rule.ts";
 import { holdersOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
@@ -29,6 +31,9 @@ const CLOSING_LIST = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+((?:[\w.
 
 export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 
+/** What could not be read when the tests-first facts are unreadable. */
+const TESTS_FIRST_UNREAD = "the tests its rows name, its first commit and its reviews (#5109)";
+
 /**
  * The facts come from REST only, because the required gate answers through a GraphQL outage. The rows a PR closes are read from its own `Closes` line, which `pr:open` and CI already refuse a PR for omitting.
  * @param pr the pull request: its number, head, author and body
@@ -40,20 +45,19 @@ export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
  * @param given.run reads the API's output, for tests
  * @param given.enabled whether the tests-first flag is on; off by default is read from the project declaration
  * @param given.repo the PR's own repository; each closed row is read in the repository it is in
- * @returns the facts for PR `number`, or `undefined` when there is nothing to ask (flag off, no closed row names a test), never `[]` for that, or `null` when a read failed, which is inconclusive and never "the tests are where they were"
+ * @returns the facts for PR `number`, or `undefined` when there is nothing to ask (flag off, no closed row names a test), never `[]` for that, or an Unreadable when a read failed, which is inconclusive and never "the tests are where they were"
  */
 export function lookupTestsFirstFacts(
-  pr: TestsFirstPull,
-  { run, enabled = readTestsFirstFlag(), repo: repository = REPO }: TestsFirstOptions = {},
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tests-first read from GitHub gives null when it failed (lookup) and undefined when there is nothing to ask (flag off, or no closed row names a test), two facts this returns apart
-): TestsFirstFacts | null | undefined {
+  pr: TestsFirstPull, { run, enabled = readTestsFirstFlag(), repo: repository = REPO }: TestsFirstOptions = {},
+): TestsFirstFacts | Unreadable | undefined {
   if (!enabled) return undefined;
   const rows = closedRowsOf(pr.body ?? "", repository);
   if (rows.length === 0) return undefined;
-  return lookup(() => testsFirstReadsOf({
-    repo: repository, number: pr.number, head: pr.head, author: pr.author, rows,
-    pathsOf: (rowBody) => testsFirstOf(rowBody).paths, isApproval: (reviewBody) => TESTS_FIRST_APPROVAL.test(reviewBody),
+  const read = lookup(() => testsFirstReadsOf({
+    repo: repository, number: pr.number, head: pr.head, author: pr.author, rows, pathsOf: (rowBody) => testsFirstOf(rowBody).paths,
+    isApproval: (reviewBody) => TESTS_FIRST_APPROVAL.test(reviewBody),
   }, run));
+  return factOf(read, TESTS_FIRST_UNREAD);
 }
 
 /**
@@ -136,17 +140,17 @@ function textBeforeNextHeading(lines: readonly string[]): string {
  * @param given the pull request and the facts read for the verdict
  * @param given.pr the pull request
  * @param given.branchTip the branch's real tip, or `null` when it could not be read
- * @param given.prLabels the PR's labels, or `null` when they could not be read
- * @param given.approvals the approval facts, `undefined` when the caller did not ask, or `null` when they could not be read
- * @param given.testsFirst the tests-first facts, `undefined` when there is nothing to ask, or `null` when they could not be read
+ * @param given.prLabels the PR's labels, `undefined` when the caller did not ask, or an Unreadable when they could not be read
+ * @param given.approvals the approval facts, `undefined` when the caller did not ask, or an Unreadable when they could not be read
+ * @param given.testsFirst the tests-first facts, `undefined` when there is nothing to ask, or an Unreadable when they could not be read
  */
 export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: VerdictFacts): GuardVerdict {
   if (branchTip === null) return unreadTipVerdict(pr);
-  if (prLabels === null) return unreadLabelsVerdict(pr);
+  if (isUnreadable(prLabels)) return unreadLabelsVerdict(pr);
   const holders = heldSessionsOf(pr, prLabels);
   if (holders.length > 0) return heldVerdict(pr, holders);
-  if (approvals === null) return unreadApprovalsVerdict(pr);
-  if (testsFirst === null) return unreadTestsFirstVerdict(pr);
+  if (isUnreadable(approvals)) return unreadApprovalsVerdict(pr);
+  if (isUnreadable(testsFirst)) return unreadTestsFirstVerdict(pr);
   const reasons = movedOnReasons(pr, branchTip, { approvals, testsFirst });
   return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons };
 }
@@ -206,7 +210,7 @@ function heldVerdict(pr: VerdictPr, holders: string[]): GuardVerdict {
 }
 
 /**
- * The verdict for approvals that were asked for and could not be read: `null` is "asked and could not read", never "covered", and `undefined` is "the caller did not ask".
+ * The verdict for approvals that were asked for and could not be read: an Unreadable is "asked and could not read", never "covered", and `undefined` is "the caller did not ask".
  * @param pr the pull request the verdict is about
  */
 function unreadApprovalsVerdict(pr: VerdictPr): GuardVerdict {
@@ -217,7 +221,7 @@ function unreadApprovalsVerdict(pr: VerdictPr): GuardVerdict {
 }
 
 /**
- * The verdict for tests-first facts that were asked for and could not be read: `undefined` is nothing to ask, and `null` is asked and could not be read.
+ * The verdict for tests-first facts that were asked for and could not be read: `undefined` is nothing to ask, and an Unreadable is asked and could not be read.
  * @param pr the pull request the verdict is about
  */
 function unreadTestsFirstVerdict(pr: VerdictPr): GuardVerdict {

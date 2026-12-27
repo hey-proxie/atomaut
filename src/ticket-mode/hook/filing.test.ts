@@ -65,8 +65,8 @@ test("A11-135: a new-ticket run may create a ticket with no id and no blocks, an
   assert.equal(verdict(UPLOAD, { ticket: "A11-3", filename: "x.md" }), 2, "an attachment to a ticket this run did not create");
   assert.equal(verdict(CREATE, { title: "x" }, { created: Array.from({ length: 24 }, (_, i) => `A11-${i + 1}`) }), 0, "the twenty-fifth creation is allowed");
   assert.equal(verdict(CREATE, { title: "x" }, { created: Array.from({ length: 25 }, (_, i) => `A11-${i + 1}`) }), 2, "a twenty-sixth creation");
-  assert.equal(verdict(CREATE, { title: "x" }, { created: null }), 2, "a record that cannot be read refuses a creation");
-  assert.equal(verdict(UPLOAD, { ticket: "A11-140" }, { created: null }), 2, "and an attachment");
+  assert.equal(verdict(CREATE, { title: "x" }, { created: { unreadable: "the tickets this run created" } }), 2, "a record that cannot be read refuses a creation");
+  assert.equal(verdict(UPLOAD, { ticket: "A11-140" }, { created: { unreadable: "the tickets this run created" } }), 2, "and an attachment");
   assert.equal(toolVerdict("mcp__fake__save_comment", {}, GRANTED).code, 2, "every other write stays refused");
   assert.equal(toolVerdict("mcp__fake__delete_ticket", { id: "x" }, GRANTED).code, 2);
   assert.equal(verdict("mcp__fake__attach_file", { ticket: "A11-140" }), 2, "the plain attachment creator is not granted");

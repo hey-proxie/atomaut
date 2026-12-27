@@ -6,7 +6,7 @@ import { acceptanceSourceOf } from "../acceptance-commands/acceptance-report-and
 import { readSwitches } from "./decision-provider.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { sourceLine } from "../specs/acceptance-file.ts";
-import { lookup, lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
+import { APPROVALS_UNREAD, lookup, lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
 import { mergeSafetyVerdict, lookupTestsFirstFacts } from "../merge-guard/safety-verdict.ts";
 import { approvalFactsOf } from "../ticket-port/approval-reads.ts";
 import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "../ticket-port/deliberate-refusal-reads.ts";
@@ -18,6 +18,7 @@ import {
   closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor,
 } from "../closes-mismatch-check-program.ts";
 import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
+import { factOf } from "../lib/unreadable.ts";
 
 /**
  * The key in a project's `.agent-org/decisions.json` that lets agent-org ask, from outside the project, what its `deliberateRefusals` job asks.
@@ -117,12 +118,14 @@ function verdictOf(need: VerdictNeed): DeliberateRefusal {
  */
 function safetyVerdictOf(need: VerdictNeed): SafetyVerdict {
   const { number, repo, run, headSha, headRef, prLabels, author, body, reads } = need;
+  const approvals = factOf(approvalFactsOf({ repo, number: Number(number), head: headSha }, run), APPROVALS_UNREAD);
+  const testsFirst = lookupTestsFirstFacts({ number: Number(number), head: headSha, author, body }, { run, repo });
   return mergeSafetyVerdict({
     pr: { number: Number(number), state: "open", headRefOid: headSha },
     branchTip: (reads.branchTip ?? ((branch) => tipOf(repo, run, branch)))(headRef),
-    prLabels,
-    approvals: approvalFactsOf({ repo, number: Number(number), head: headSha }, run),
-    testsFirst: lookupTestsFirstFacts({ number: Number(number), head: headSha, author, body }, { run, repo }),
+    prLabels: factOf(prLabels, "this PR's own labels"),
+    approvals,
+    testsFirst,
   });
 }
 

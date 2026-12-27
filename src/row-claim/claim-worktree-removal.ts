@@ -8,7 +8,7 @@ import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.t
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { primaryWorktreeOf } from "../lib/git/worktree-git.ts";
 import { unverifiedRecords } from "../lib/git/worktree-records.ts";
-import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
+import { claimRefusal, DETACHED_TREE, recordRemoval } from "../worktree/worktree-removal.ts";
 import { CALLER, defaultRun, PREDECESSOR_GONE_FILE } from "./claim-runners-and-vocabulary.ts";
 import { worktreeStatus } from "./worktree-git-readings.ts";
 import type { DeclineRefusal, DeclineWorktreeInputs, KeepWorktreeInputs, LoggedRemovalInputs, PredecessorGoneOptions, Removal, RemovalCheckInputs, RemovalLine, RemovalOptions } from "./claim-worktree-removal.types.ts";
@@ -100,7 +100,7 @@ function dirtyRefusal(worktreePath: string, files: string[]): Removal {
 }
 
 function loggedRemoval(worktreePath: string, { run, session = "an unnamed session", branch, record }: LoggedRemovalInputs): Removal {
-  const line = { path: worktreePath, branch, caller: CALLER, reason: `decline by ${session}` };
+  const line = { path: worktreePath, branch: branch ?? DETACHED_TREE, caller: CALLER, reason: `decline by ${session}` };
   const unlogged = unloggedRefusal(line, record);
   return unlogged ?? gitRemoval(line, run, record);
 }

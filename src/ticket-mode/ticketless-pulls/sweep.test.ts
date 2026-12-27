@@ -193,7 +193,7 @@ function redirectStderr(take: LineTake): Restore {
   return () => { process.stderr.write = write; };
 }test("A11-618: a Dependabot pull request of a11ign reads as inside, so the sweep reads it: #5771's own fields", () => {
   const read = { isCrossRepository: false, author: { login: "app/dependabot" } };
-  assert.equal(reviewTrustOf(read, declaredIdentities({ host: null })), "inside");
+  assert.equal(reviewTrustOf(read, declaredIdentities({ host: { unreadable: "the host declaration" } })), "inside");
 });
 
 test("A11-618: #5771's shape: the first sweep reruns the first cancelled run only, a busy head is left alone, and the next quiet sweep reruns the second", async () => {

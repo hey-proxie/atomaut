@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { NotFound } from "../../lib/test-runs/runner-comparison.types.ts";
 import type { WorktreeReadOptions } from "./tool-version-agreement.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-agreement-"));
@@ -25,6 +26,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const library = await import("../../lib/versions/tool-version-agreement-program.ts");
+const { NOT_FOUND } = await import("../../lib/test-runs/runner-comparison.ts");
 const { SIGNALS } = await import("../../org-health/thresholds.ts");
 const { toolVersionReading } = await import("../../org-health/board-truth-and-access-readings.ts");
 const { agreement, agreementReport } = library;
@@ -40,16 +42,16 @@ const TAGS = ["v0.9.0", "v0.21.3", "v0.22.0"];
 const NEWEST_OLD = NOW - 30 * MINUTE;
 
 type Fact = Parameters<typeof agreement>[0]["runners"][number];
-const tool = (version: string | null): Fact => ({ kind: "tool", runner: "tool checkout /host/atomaut", version });
+const tool = (version: string | NotFound): Fact => ({ kind: "tool", runner: "tool checkout /host/atomaut", version });
 /**
  * While the project's `main` still declares the dependency, a worktree with nothing resolved is no signal; once it does not, a resolved copy is a signal whatever its version.
  * @param path the worktree's directory
- * @param resolved the version its copy resolves to, or null when none is linked
+ * @param resolved the version its copy resolves to, or `NOT_FOUND` when none is linked
  * @param options the worktree's reading options
  * @param options.declared whether the project's `main` still declares the dependency
  */
-const worktree = (path: string, resolved: string | null, { declared = true }: WorktreeReadOptions = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
-const ci = (): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main (#1)", version: null });
+const worktree = (path: string, resolved: string | NotFound, { declared = true }: WorktreeReadOptions = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
+const ci = (): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main (#1)", version: NOT_FOUND });
 /**
  * A newest tag whose age could not be read (`newestCutAt: null`) makes a difference unknown: never a signal on a guess, never agreement.
  * @param runners the facts read from each runner

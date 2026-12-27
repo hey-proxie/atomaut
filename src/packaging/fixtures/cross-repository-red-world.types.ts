@@ -1,15 +1,16 @@
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 
+/** How a cross-repo leg ended, or that the commit has no such check run. */
+export type LegConclusion = "success" | "failure" | "cancelled" | "skipped" | "no check run";
+
 /**
- * `prLeg` is the PR head's leg conclusion, `null` when the head has no cross-repo check run; `trunkLeg` is the same for the newest trunk run.
+ * `prLeg` is the PR head's leg conclusion, `no check run` when the head has no cross-repo check run; `trunkLeg` is the same for the newest trunk run.
  * `totalCount` is how many check runs exist, for when a page was not read.
  */
 export type LabOptions = {
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- labWorld gives a left-out leg its default conclusion, and cross-repository-red-refusal.test.ts passes null for no check run
-  prLeg?: string | null;
+  prLeg?: LegConclusion;
   prLog?: string | Error;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- labWorld gives a left-out leg its default conclusion, and cross-repository-red-refusal.test.ts passes null for no check run
-  trunkLeg?: string | null;
+  trunkLeg?: LegConclusion;
   trunkLog?: string | Error;
   comments?: string[];
   body?: string;

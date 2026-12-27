@@ -6,6 +6,7 @@ import { herdrName } from "../pool/pool.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 import { liftCapsArguments } from "./scope.ts";
+import type { IsLoaded } from "./scope.types.ts";
 import type { ScheduledRun, PendingWork, RestoreStream, HerdrRun } from "./cap-pane.types.ts";
 
 const SHELL = 4000;
@@ -14,11 +15,11 @@ const NAME = herdrName("NBF-1");
 
 const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
 
-/** A pool that scopes runs, over a herdr that names every pane's shell and a host that refuses the scope for `refusal`, with the order of herdr's and busctl's calls. */
-function capping(refusal?: string) {
+/** A pool that scopes runs, over a herdr that names every pane's shell and a host that refuses the scope for `refusal` and answers `isLoaded`, with the order of herdr's and busctl's calls. */
+function capping(refusal?: string, isLoaded?: IsLoaded) {
   const made = poolFixture();
   const order: string[] = [];
-  const host = fakeHost({ [SHELL]: inHerdr(), [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal });
+  const host = fakeHost({ [SHELL]: inHerdr(), [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal, ...(isLoaded === undefined ? {} : { isLoaded }) });
   const herdr = (commandArguments: string[]): string => {
     if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: commandArguments.includes("reviewer:p1") ? REVIEWER_SHELL : SHELL } } });
     if (commandArguments.includes("pane") && commandArguments.includes("list")) return JSON.stringify({ result: { panes: [{ pane_id: "reviewer:p1" }] } });
@@ -129,6 +130,25 @@ test("HEY-143: the sweep lifts the caps of a scope an earlier release made", asy
   made.host.processes[SHELL]!.cgroup = `/user.slice/agent-org-runs.slice/${scope}`;
   await made.capped().keepRunsCapped();
   assert.deepEqual(made.host.calls, [liftCapsArguments(scope)]);
+});
+
+/** What the sweep says of a run in a scope of an earlier release, whose cap lift is refused, when the manager answers `isLoaded`. */
+async function saidOfRefusedLift(isLoaded: IsLoaded): Promise<string[]> {
+  const made = capping("Access denied", isLoaded);
+  await made.pool.tick();
+  made.status.set(NAME, "working");
+  made.host.processes[SHELL]!.cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-NBF_1-7.scope";
+  return logged(() => made.capped().keepRunsCapped());
+}
+
+test("HEY-486: a cap lift that finds the scope gone logs nothing", async () => {
+  assert.deepEqual(await saidOfRefusedLift(async () => false), []);
+});
+
+test("HEY-486: a refused cap lift is one line", async () => {
+  const said = await saidOfRefusedLift(async () => true);
+  assert.equal(said.length, 1, said.join(""));
+  assert.match(said[0]!, /NBF-1: a memory cap of an earlier release may still be on the run's scope \(Access denied\) level=error\n$/);
 });
 
 /** What the board says of a run whose pane herdr refuses to describe with `code`. */

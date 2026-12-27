@@ -126,9 +126,9 @@ test("2: the finding names the seat, the report carries the line, and a present 
 test("2: an unreadable roster or an unreadable herdr is UNKNOWN by name, never clean", () => {
   const noHerdr = persistentSeatNotes({ seats: ["liaison"], agents: null });
   assert.match(noHerdr[0].detail, /herdr's workspace listing could not be read/);
-  const noRoster = persistentSeatNotes({ seats: null, agents: [] });
+  const noRoster = persistentSeatNotes({ seats: { unreadable: "the roster (sessions.json)" }, agents: [] });
   assert.match(noRoster[0].detail, /the roster \(sessions\.json\) could not be read/);
-  assert.deepEqual(persistentSeatDrift({ seats: null, agents: [] }), [], "an unknown is not a finding to wake anyone for");
+  assert.deepEqual(persistentSeatDrift({ seats: { unreadable: "the roster (sessions.json)" }, agents: [] }), [], "an unknown is not a finding to wake anyone for");
   assert.deepEqual(persistentSeatNotes({ seats: ["liaison"], agents: [] }), [], "the control: when both read, there is nothing to note");
 });
 

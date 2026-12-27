@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { rows } from "../../plugins/rows.ts";
 import { sandboxGitEnvironment } from "../git-environment.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
-import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "../test-runs/runner-comparison.ts";
+import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE, NOT_FOUND } from "../test-runs/runner-comparison.ts";
 import type { RunnerFact, AgreementInput } from "../test-runs/runner-comparison.types.ts";
 import type { GitCall } from "./tool-version.types.ts";
 import type { CiReaders, CiRunTarget, CiVersion, CiVersionReaders, CodedError, FactsOptions, GatingRunOf, HostDeclaration, InstalledToolReaders, MessageCarrier, PathMapper, RemoteTagReaders, RemoteTags, RunMemo, RunOfRepository, TagCutSources, ToolCheckoutReaders, ToolHost, WorktreeReaders } from "./tool-version-agreement.types.ts";
@@ -191,7 +191,7 @@ function ciFact(checkout: string, tool: string, memo: RunMemo | undefined): Runn
  * `gh-readonly-queue/...` branch, so `branch=main` never returns it), else the newest completed run on `main` for a repository with no queue. #3746, measured 2026-10-06: the host repository's
  * `ci.yml` last ran on a `push` to `main` on 2026-09-18 and on `merge_group` since, so the `branch=main` question answered that one failed run for ever and no event could change it.
  * Its version is what its commit's LOCKFILE names while the project pins the tool (the tarball's commit, read as the `version` in the tool's own `package.json` at that commit); once it
- * holds no entry, the tag the resolver step printed in the run's log ({@link RESOLVER_LINE}). A run that names no version is `version: null`, which the comparison reports UNKNOWN.
+ * holds no entry, the tag the resolver step printed in the run's log ({@link RESOLVER_LINE}). A run that names no version is {@link NOT_FOUND}, which the comparison reports UNKNOWN.
  * @param target the checkout, the tool's checkout, and the repository whose last run is read
  * @param target.checkout the checkout whose gating run is read
  * @param target.tool the tool's checkout, which holds the tool's history
@@ -213,7 +213,8 @@ export function readLastCiRun({ checkout, tool, repo }: CiRunTarget, { git = qui
 function factOfRun({ run, repo }: GatingRunOf, read: Parameters<typeof ciVersion>[1]): RunnerFact {
   const runner = `last completed ci.yml ${run.event} run (#${run.id}, ${String(run.sha).slice(0, 7)}, ${String(run.createdAt).slice(0, 10)})`;
   try {
-    return { kind: "ci", runner, ...ciVersion({ run, repo }, read) };
+    const { version, ...found } = ciVersion({ run, repo }, read);
+    return { kind: "ci", runner, ...found, version: version ?? NOT_FOUND };
   } catch (error) {
     return { kind: "ci", runner, unreadable: why(error) };
   }
@@ -303,9 +304,9 @@ export function mainDeclaresAgentOrg(checkout: string, git: GitCall = quietGit(c
  */
 export function readWorktree(path: string, { declared = true, read = (file) => readFileSync(file, "utf8") }: WorktreeReaders = {}): RunnerFact {
   try {
-    return { kind: "worktree", runner: path, resolved: JSON.parse(read(join(path, "node_modules", "agent-org", "package.json"))).version ?? null, declared };
+    return { kind: "worktree", runner: path, resolved: JSON.parse(read(join(path, "node_modules", "agent-org", "package.json"))).version ?? NOT_FOUND, declared };
   } catch (error) {
-    if ((error as CodedError | undefined)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: null, declared };
+    if ((error as CodedError | undefined)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: NOT_FOUND, declared };
     return { kind: "worktree", runner: path, unreadable: why(error) };
   }
 }
@@ -378,7 +379,7 @@ export function readToolCheckout({ tool }: ToolHost, { git = gitIn(tool) }: Tool
   const runner = `tool checkout ${tool}`;
   try {
     const version = liveToolVersion(git);
-    return version === null ? { kind: "tool", runner, version: null, commit: git(["rev-parse", "--short", "HEAD"]).trim() } : { kind: "tool", runner, version };
+    return version === null ? { kind: "tool", runner, version: NOT_FOUND, commit: git(["rev-parse", "--short", "HEAD"]).trim() } : { kind: "tool", runner, version };
   } catch (error) {
     return { kind: "tool", runner, unreadable: why(error) };
   }
