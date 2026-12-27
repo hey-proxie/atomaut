@@ -22,7 +22,6 @@
     "src/packaging/board/board-reported-data-integrity.test.ts": 1,
     "src/packaging/dependabot-config.test.ts": 2,
     "src/packaging/documentation/pr-template-acceptance.test.ts": 1,
-    "src/packaging/herdr-agents/herdr-agent-call-sites.test.ts": 5,
     "src/packaging/installed-layout/bounded-install.test.ts": 4,
     "src/packaging/org-retro/org-retro.test.ts": 2,
     "src/packaging/pr-state/no-update-branch-sweep.test.ts": 7,
@@ -38,7 +37,6 @@
     "src/specs/spec-lint-promotion.test.ts": 1,
     "src/specs/spec-lint.test.ts": 3,
     "src/ticket-mode/pair-command.test.ts": 4,
-    "src/ticket-mode/run-environment/legacy-temporary.test.ts": 1,
-    "src/worker-state/blocked-rows.test.ts": 4
+    "src/ticket-mode/run-environment/legacy-temporary.test.ts": 1
   }
 }
