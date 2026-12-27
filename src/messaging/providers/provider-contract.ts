@@ -262,12 +262,11 @@ const CONDITIONAL: Record<string, ConditionalCheck> = {
  */
 async function checkPoll(provider: any) {
   expect({ condition: typeof provider.poll === "function" }, "capabilities.conversation is declared and poll is not a function");
-  const aborted = new AbortController();
-  aborted.abort();
+  const polling = provider.poll(undefined, AbortSignal.abort());
+  expect({ condition: polling instanceof Promise }, "poll must answer a promise");
   let timer;
   const deadline = new Promise<PollOutcome>((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), POLL_DEADLINE_MS); });
-  const settled = pollOutcome(provider.poll(undefined, aborted.signal));
-  const outcome = await Promise.race([settled, deadline]);
+  const outcome = await Promise.race([pollOutcome(polling), deadline]);
   clearTimeout(timer);
   expect({ condition: !outcome.timedOut }, `poll with an already-aborted signal did not settle within ${POLL_DEADLINE_MS} ms`);
   if ("value" in outcome) expect({ condition: Array.isArray(outcome.value?.updates) }, "poll must resolve { updates: [...], cursor }");
