@@ -35,7 +35,10 @@ const PAGE_SERVICE_SPAWNS: Readonly<Record<string, string>> = {
 };
 
 const read = (file: string): string | null => (existsSync(join(CHECKOUT, file)) ? readFileSync(join(CHECKOUT, file), "utf8") : null);
-/** The walk sees only static imports, so the request thread's runtime ledger (`/api/health`'s `requestThreadSyncCalls`, which `request-thread-load.test.ts` holds to 0) counts the synchronous calls it misses. */
+/**
+ * The modules reached from `from`. The walk sees only static imports, so the request thread's runtime ledger (`/api/health`'s `requestThreadSyncCalls`, which `request-thread-load.test.ts` holds to 0) counts the synchronous calls it misses.
+ * @param from the modules the walk starts from
+ */
 const walk = (from: readonly string[]) => walkImports(from, { read, cuts: EDGE_EXCEPTIONS });
 
 const doesSpawnSynchronously = (file: string): boolean => SYNC_SPAWN.test(readFileSync(join(CHECKOUT, file), "utf8"));
