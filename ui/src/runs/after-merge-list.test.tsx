@@ -162,6 +162,17 @@ describe("parking a check", () => {
     await waitFor(() => expect(list().queryByRole("button", { name: "Park" })).toBeNull());
   });
 
+  it("keeps the park's field, its text and its day when the board refuses, with the board's words", async () => {
+    await pageOn({ stand: standWith([check({})], () => ({ status: 400, error: "until must be a day after today (2027-01-01, UTC)" })) });
+    fireEvent.click(list().getByRole("button", { name: "Later" }));
+    fireEvent.change(list().getByRole("textbox", { name: "Why does it wait?" }), { target: { value: "held" } });
+    fireEvent.change(list().getByLabelText("Until"), { target: { value: dayFromNow(10) } });
+    fireEvent.click(list().getByRole("button", { name: "Park" }));
+    expect(textOf(await list().findByRole("alert"))).toBe("until must be a day after today (2027-01-01, UTC)");
+    expect((list().getByRole("textbox", { name: "Why does it wait?" }) as HTMLInputElement).value).toBe("held");
+    expect((list().getByLabelText("Until") as HTMLInputElement).value).toBe(dayFromNow(10));
+  });
+
   it("offers no Later on a waiting row from a board that cannot park it", async () => {
     await pageOn({ stand: standWith([check({ parkable: undefined })], () => ({})) });
     expect(list().getByText("Needs you")).toBeTruthy();
