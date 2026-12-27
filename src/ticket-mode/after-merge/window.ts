@@ -83,7 +83,7 @@ const isClosedTooSoon = (check: CheckRecord): boolean => {
 export function reopenClosedTooSoon(file: ChecksFile): ChecksFile {
   const early = Object.values(file.checks).filter(isClosedTooSoon);
   if (early.length === 0) return file;
-  const reopened = early.map(({ result: _result, closedBy: _by, closedWho: _who, posted: _posted, followUp: _followUp, verifier: _verifier, closedAt = 0, ...check }) => ({ ...check, state: "open" as const, dueAt: closedAt + (delayOf(check) ?? 0) }));
+  const reopened = early.map(({ result: _result, closedBy: _by, closedWho: _who, posted: _posted, followUp: _followUp, hasNoFollowUp: _noFollowUp, verifier: _verifier, closedAt = 0, ...check }) => ({ ...check, state: "open" as const, dueAt: closedAt + (delayOf(check) ?? 0) }));
   return { checks: { ...file.checks, ...Object.fromEntries(reopened.map((check) => [check.id, check])) } };
 }
 

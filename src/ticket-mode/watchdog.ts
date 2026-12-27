@@ -1,4 +1,5 @@
 // @ts-check
+import { receivedFigures } from "./instance-health/received-figures.ts";
 import { uptime } from "node:os";
 import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -161,7 +162,7 @@ function answerOf(body: HealthBody | null): Probe {
   if (figures !== null && !isHealthFigures(figures)) return { kind: "unanswered", why: "it answered with figures the watchdog cannot read" };
   const age = body?.boardSnapshotAgeMs;
   if (figures !== null && !isNumber(age)) return { kind: "unanswered", why: "it answered figures without a readable snapshot age" };
-  return { kind: "answered", health: { boardSnapshotAgeMs: isNumber(age) ? age : 0, figures } };
+  return { kind: "answered", health: { boardSnapshotAgeMs: isNumber(age) ? age : 0, figures: figures === null ? null : receivedFigures(figures) } };
 }
 
 /**
@@ -307,7 +308,7 @@ function sinceStartMs(figures: HealthFigures, age: number): number {
 function stallDetail(runs: HealthFigures["runs"], sinceStartMs: number, age: number): string {
   const { startable, freeSlots, startableForMs } = runs;
   const queued = `${startable} queued run${startable === 1 ? "" : "s"}`;
-  const could = startableForMs === undefined || startableForMs === null ? "could start" : `${startable === 1 ? "has" : "have"} been startable for ${minutes(startableForMs + age)}`;
+  const could = startableForMs === undefined ? "could start" : `${startable === 1 ? "has" : "have"} been startable for ${minutes(startableForMs + age)}`;
   return `${queued} ${could}, ${freeSlots} slot${freeSlots === 1 ? " is" : "s are"} free, and nothing has started for ${minutes(sinceStartMs)}`;
 }
 

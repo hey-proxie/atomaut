@@ -1,5 +1,6 @@
 // @ts-check
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
@@ -118,7 +119,7 @@ function jobsWords({ reason, failedJobs }: UnqueuedRemoval): string {
 /** Every pull request held for paperwork now by the `record`, with how much is missing and since when told at `now`, or that they could not be read. PURE. */
 function holdsPart({ record, now }: Said): string[] {
   const holds = record.paperworkHolds;
-  if (holds === null) return ["Held for paperwork: could not be read"];
+  if (isUnreadable(holds)) return ["Held for paperwork: could not be read"];
   if (holds === undefined || holds.length === 0) return [];
   const lines = holds.map(({ url, misses, since }) => `- ${pullLabel(url)}: ${piecesWords(misses.length)} missing, since ${clockOf(since)} (${agoWords(since, now)} ago)`);
   return [`Held for paperwork now (${holds.length}), pr names what is missing:`, ...lines];

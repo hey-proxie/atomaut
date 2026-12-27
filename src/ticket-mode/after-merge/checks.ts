@@ -1,4 +1,5 @@
 // @ts-check
+import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
 import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move.ts";
@@ -277,8 +278,8 @@ export function decideFollowUp(file: ChecksFile, id: string, writer: string | nu
   const check = file.checks[id];
   if (check === undefined) return refused(404, `no After-merge check ${id}`);
   if (check.state !== "failed") return refused(409, `${id} is ${check.state}, and only a failed check has a follow-up`);
-  if (check.followUp !== undefined) return refused(409, `${id}'s follow-up is decided already: ${check.followUp === null ? "none" : `writer request ${check.followUp}`}`);
-  const decided: CheckRecord = { ...check, followUp: writer };
+  if (isFollowUpDecided(check)) return refused(409, `${id}'s follow-up is decided already: ${check.hasNoFollowUp ? "none" : `writer request ${check.followUp}`}`);
+  const decided: CheckRecord = { ...check, ...followUpOf(writer) };
   return { ok: true, file: { checks: { ...file.checks, [id]: decided } }, check: decided };
 }
 

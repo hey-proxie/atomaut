@@ -33,7 +33,7 @@ export const checkRowsOf = (checks: readonly TicketCheck[] | undefined, now: num
  */
 function checkDetail(check: TicketCheck, now: number): string {
   if (check.state === "open") return openCheckDetail(check, now);
-  const followUp = check.state !== "failed" || check.followUp === undefined ? [] : [check.followUp === null ? "no follow-up" : `follow-up filed (${check.followUp})`];
+  const followUp = check.state === "failed" ? followUpWords(check) : [];
   return [check.result ?? "", check.closedBy === undefined ? "" : `closed by ${CLOSED_BY[check.closedBy]}`, ...followUp].filter((part) => part !== "").join(" · ");
 }
 
@@ -58,4 +58,10 @@ function workWords({ runner, work }: TicketCheck): string[] {
 function whereNeedsWent(needs: NonNullable<TicketCheck["needs"]>): string {
   if (needs.routedTo !== undefined) return `, routed to ${needs.routedTo}`;
   return typeof needs.request === "string" ? `, ticket requested (${needs.request})` : "";
+}
+
+/** What a failed check's `followUp` and `hasNoFollowUp` say of its follow-up, nothing while it is undecided. PURE. */
+function followUpWords({ followUp, hasNoFollowUp }: TicketCheck): string[] {
+  if (hasNoFollowUp) return ["no follow-up"];
+  return followUp ? [`follow-up filed (${followUp})`] : [];
 }

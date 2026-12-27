@@ -28,7 +28,7 @@ test("HEY-297: the line appears at 10 minutes and not before, and never on a pau
   assert.equal(queueHeldItems(queueOf(BOARD), idle(10)).length, 1);
   assert.deepEqual(queueHeldItems(queueOf(BOARD), healthOf({ idleHeldForMs: 10 * MINUTE - 1, freeSlots: 2 })), []);
   assert.deepEqual(queueHeldItems(queueOf(BOARD, { paused: true }), idle(14)), []);
-  assert.deepEqual(queueHeldItems(queueOf(BOARD), healthOf({ idleHeldForMs: null, holding: "8 queued, and the host's load is past its 16 cores" })), []);
+  assert.deepEqual(queueHeldItems(queueOf(BOARD), healthOf({ idleHeldForMs: undefined, holding: "8 queued, and the host's load is past its 16 cores" })), []);
   assert.deepEqual(queueHeldItems(queueOf([holder]), idle(14)), []);
   assert.deepEqual(queueHeldItems(queueOf(BOARD), idle(14, 0)), []);
   assert.deepEqual(queueHeldItems(queueOf(BOARD), null), []);

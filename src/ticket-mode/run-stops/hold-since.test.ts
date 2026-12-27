@@ -33,7 +33,7 @@ test("a pass held for load serves holdingForMs 0, a later pass under the same ho
   host.load = UNDER;
   clock.at += MINUTE;
   await pool.tick();
-  assert.deepEqual([runs().holding, runs().holdingForMs], [null, null]);
+  assert.deepEqual([runs().holding, runs().holdingForMs], [null, undefined]);
 });
 
 test("a hold whose reason changes is one hold: a run queued under it, or the load giving way to a spent allowance, does not restart its age", async () => {
@@ -72,7 +72,7 @@ test("a pass that would start runs shows no ended hold while it asks the preflig
   const passing = pool.tick();
   for (let turn = 0; turn < 50 && answer.pass === undefined; turn += 1) await new Promise((next) => setImmediate(next));
   assert.ok(answer.pass, "the pass asks the preflight");
-  assert.deepEqual([pool.figures().runs.holding, pool.figures().runs.holdingForMs], [null, null], "the load hold ended with this pass, before its preflight answers");
+  assert.deepEqual([pool.figures().runs.holding, pool.figures().runs.holdingForMs], [null, undefined], "the load hold ended with this pass, before its preflight answers");
   answer.pass();
   await passing;
   assert.equal(made.entry("NBF-1").phase, "running");

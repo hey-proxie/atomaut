@@ -118,11 +118,12 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
     reason: conflictNote(entry) ?? conflictingPulls(entry).map(({ url }) => `${pullLabel(url)} conflicts`).join("; "), since: entry.finishedAt ?? null, act: respondAct(entry) }));
 
 /**
- * Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`, `filings`) at `now`, in lane order (needs you first, a kind this version does not know last of all), within a lane the most urgent kind first, and within a kind the oldest first. PURE.
+ * Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`, `filings`) at `now`, the reads given as `reads`, in lane order (needs you first, a kind this version does not know last of all), within a lane the most urgent kind first, and within a kind the oldest first. PURE.
  * It runs the same pure functions over the same list view as the page, so its words match the page's, and a change to a card changes this list too.
  */
-export function attentionItems({ asks, queue, health, signals = null, filings = null }: AttentionReads, now: number): LanedItem[] {
-  const { entries } = queue;
+export function attentionItems(reads: AttentionReads, now: number): LanedItem[] {
+  const { asks, queue, health } = reads;
+  const [{ entries }, signals, filings] = [queue, reads.signals ?? null, reads.filings ?? null];
   const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...personCheckItems(queue), ...repositoryHeldItems(queue), ...failedRequestItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health), ...shortRunWaitingItems(queue, health, now), ...queueHeldItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries), ...findingsBacklogItems(filings, now)];
   const laned = withGroupedFilings(withoutSignalledHold(withoutExplainedStalls(items), signals), filings).map((item): LanedItem => ({ ...item, lane: laneOf(item) }));

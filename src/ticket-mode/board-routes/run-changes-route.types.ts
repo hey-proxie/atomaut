@@ -1,3 +1,4 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { AnswersSince, KeptAnswer } from "../auto-answers/record.types.ts";
 import type { LastEvent } from "../stalls/detect.types.ts";
 import type { PaperworkHold } from "../paperwork/held-now.types.ts";
@@ -20,19 +21,24 @@ export type RecordRead = Readonly<{ stateDir: string; now: () => number }>;
 /** The automatic answers of the window, which opens at `since`. */
 export type ListedAnswers = Readonly<{ since: AnswersSince["since"]; answers: readonly ListedAnswer[] }>;
 
-/** What the route answers: the changes, oldest first, and by ticket key the newest thing each starting or running run did. */
-export type RunChangesRead = Readonly<{
-  changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>>;
-  /** The send-backs by kind and the heads held back since `since` (HEY-375), null when their record cannot be read, absent on a board that keeps none. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- run-changes-route.ts leaves it out with no state directory and gives null when the record cannot be read (countedSendBacks)
-  sendBacks?: SendBackCounts | null;
-  /** The pull requests held for paperwork now (HEY-393), whatever `since` is; null when their record cannot be read, absent on a board that keeps none. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- run-changes-route.ts leaves it out with no state directory and gives null when the record cannot be read (paperwork/held-now.ts)
-  paperworkHolds?: readonly PaperworkHold[] | null;
-  /** The automatic answers since the last read, or since an earlier `since` that was asked for (HEY-52); null when their record cannot be read, absent on a board that keeps none. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- run-changes-route.ts leaves it out with no state directory and gives null when the record cannot be read (listedAnswers)
-  autoAnswers?: ListedAnswers | null;
+/** What every answer of the route holds: the changes, oldest first, and by ticket key the newest thing each starting or running run did. */
+type Changes = Readonly<{ changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>> }>;
+
+/** What a board with a state directory adds, each null when its record cannot be read. */
+export type StateReads = Readonly<{
+  /** The send-backs by kind and the heads held back since `since` (HEY-375). */
+  sendBacks: SendBackCounts | null;
+  /** The pull requests held for paperwork now (HEY-393), whatever `since` is. */
+  paperworkHolds: readonly PaperworkHold[] | null;
+  /** The automatic answers since the last read, or since an earlier `since` that was asked for (HEY-52). */
+  autoAnswers: ListedAnswers | null;
 }>;
+
+/** What the route writes: with the state reads, or without them on a board that keeps no state. */
+export type RunChangesServed = Changes | (Changes & StateReads);
+
+/** The answer as a reader holds it, of a board of any version (`check-in-reads.ts`): a field is absent from a board that keeps none, and unreadable when its record cannot be read. */
+export type RunChangesRead = Changes & Readonly<{ sendBacks?: SendBackCounts; paperworkHolds?: readonly PaperworkHold[] | Unreadable; autoAnswers?: ListedAnswers | Unreadable }>;
 
 /** The request as the route is asked it: its method, its path and its query. */
 export type RunChangesRequest = Readonly<{ method: string; path: string; query: URLSearchParams }>;
