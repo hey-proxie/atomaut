@@ -52,6 +52,9 @@
  * `host-install-pending` with the command, through the same `dependencyDrift` the move asks. THIS FILE'S OWN IMPORTS MUST STAY `node:*` AND LOCAL: it has to run on the host that lacks the
  * dependency, which is the only host it is needed on. It checks on EVERY run, the checkout already being at the release included: an older mover that advanced without installing leaves
  * exactly that host, and an update that only looked when it moved would never mend it.
+ *
+ * THE HOST FILE'S NUMBERED MIGRATIONS RUN AFTER THE MOVE AND BEFORE THE RESTARTS (HEY-475), on every run, moved or not, so that one waiting for a live run is tried again. They are a program of
+ * the checkout, the release moved to (`update-tool/host-file-migration.ts`).
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -62,7 +65,8 @@ import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tes
 import { gitIn } from "./lib/versions/tool-version.ts";
 import { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
 import { dependenciesPendingFinding, dependencyDrift, installDependencies } from "./update-tool/dependency-install.ts";
-import type { FailedInstall, LostPrograms, PendingFinding, PendingFindingsOptions, PendingFindingsWithRun, ProgramHolder, ProgramReaders, ProgramsLostQuery, RecordingInstaller, ReleaseAndTool, RestartDependencies, RestartUnitOptions, UpdateToolOptions, InstalledPrograms } from "./update-tool.types.ts";
+import { migrateHostFileOfCheckout } from "./update-tool/host-file-migration.ts";
+import type { FailedInstall, LostPrograms, PendingFinding, PendingFindingsOptions, PendingFindingsWithRun, ProgramHolder, ProgramReaders, ProgramsLostQuery, RecordingInstaller, ReleaseAndTool, CheckoutSeams, RestartDependencies, RestartUnitOptions, UpdateToolOptions, InstalledPrograms } from "./update-tool.types.ts";
 import type { GitRunner } from "./update-primary.types.ts";
 import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
 export { dependenciesAt, dependencyDrift, installCommand, installDependencies, satisfies } from "./update-tool/dependency-install.ts";
@@ -198,15 +202,28 @@ const NOT_INSTALLED = 5;
  * A swapped `node_modules` is a new version for a process that holds the old one, though the checkout did not move, so the long-running units restart then too.
  */
 export async function updateFromCommandLine(): Promise<void> {
-  const root = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim();
-  const run = gitIn(root);
+  await updateCheckout(gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim());
+}
+
+/**
+ * The work of {@link updateFromCommandLine} on the checkout at `root`: move it, migrate the host file with the program it then holds, and restart the long-running units when something changed.
+ * A test hands it a root; the command line never does.
+ * @param root the tool's checkout
+ * @param [seams] git, the service manager, the migration's start and where their lines go; each the real one by default
+ * @param [seams.run] git, run in `root`
+ * @param [seams.exec] the service manager
+ * @param [seams.start] the start of the migration's program
+ * @param [seams.out] where the lines go
+ */
+export async function updateCheckout(root: string, { run = gitIn(root), exec, start, out = console }: CheckoutSeams = {}): Promise<void> {
   const before = run(["rev-parse", "HEAD"]).trim();
-  const { homeHostConfig } = await import("./host/host-config.ts");
+  const { homeHostConfig, hostConfigPath } = await import("./host/host-config.ts");
   const restartable = await longRunningUnits();
   const holders = await installedProgramHolders();
   const installer = recordingInstaller(root, run);
   console.log(updateTool(root, { run: run, toolVersion: homeHostConfig().toolVersion, lostByMove: (tag) => programsLostByMove({ tag, holders, root, run }), installDeps: installer.installDeps }));
-  if (installer.state.installed || run(["rev-parse", "HEAD"]).trim() !== before) restartLongRunning(restartable);
+  migrateHostFileOfCheckout({ root, hostPath: hostConfigPath(), start, out });
+  if (installer.state.installed || run(["rev-parse", "HEAD"]).trim() !== before) restartLongRunning(restartable, { exec, out });
 }
 
 /**

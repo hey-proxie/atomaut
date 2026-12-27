@@ -1,6 +1,7 @@
 import type { readdirSync, readFileSync } from "node:fs";
 import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
 import type { GitRunner } from "./update-primary.types.ts";
+import type { StartProgram } from "./update-tool/host-file-migration.types.ts";
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
 import type { GitSandbox } from "./lib/git/git-sandbox.ts";
 
@@ -36,6 +37,9 @@ export type ServiceExec = (file: string, commandArguments: string[], options: ob
 export type RestartDependencies = { exec?: ServiceExec; out?: Pick<Console, "log" | "error">; };
 /** One unit to restart, with the service manager and where its lines go. */
 export type RestartUnitOptions = { unit: string; exec: ServiceExec; out: Pick<Console, "log" | "error">; };
+
+/** The seams `updateCheckout` takes, each defaulted to the real one. */
+export type CheckoutSeams = RestartDependencies & { run?: GitRunner; start?: StartProgram };
 
 /** The stand-in git a test hands `fakeGit`: the release tags it holds and the output of `git status`. */
 export type FakeGitOptions = { tags: string[]; dirty?: string };
