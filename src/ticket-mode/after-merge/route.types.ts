@@ -26,7 +26,6 @@ export type AfterMergeQueueView = Readonly<{ afterMergeChecks?: AfterMergeCheck[
 /** What a ticket's Run detail carries of its After-merge checks (A11-302): every check of any runner, or `afterMergeUnreadable` when the file cannot be read. */
 export type AfterMergeTicketView = Readonly<{ afterMergeChecks?: TicketCheck[]; afterMergeUnreadable?: string }>;
 
-
 /** What a request that acts on one check asks, and when. */
 export type ActRequest = Readonly<{ body: Json; now: number }>;
 

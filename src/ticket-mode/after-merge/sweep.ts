@@ -111,6 +111,9 @@ async function sweepReadings(context: PoolContext, file: ChecksFile): Promise<Sw
   return { isChangeInstalled, events: eventFacts(reads, mergeOf) };
 }
 
+/** The repository the tool in `toolRoot` was installed from, or null when there is no tool folder or it names none. */
+const toolRepositoryOf = (toolRoot: string | undefined): string | null => (toolRoot === undefined ? null : ownRepositoryOf(toolRoot));
+
 /** The merge of the pull request at an address, as any run log of `context` records it. */
 function recordedMergeOf(context: PoolContext): EventFacts["mergeOf"] {
   const recorded = Object.values(context.store.get().runLog ?? {}).flatMap(mergesIn);
@@ -119,7 +122,7 @@ function recordedMergeOf(context: PoolContext): EventFacts["mergeOf"] {
 
 /** The events a sweep knows, with each merge as `mergeOf` finds it: one into the repository of `toolRoot` is released once the running version holds its commit (`held`), any other once a release does (`released`), and never by the hour. */
 function eventFacts({ toolRoot, held, released }: InstalledReads, mergeOf: EventFacts["mergeOf"]): EventFacts {
-  const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
+  const own = toolRepositoryOf(toolRoot);
   const isReleased = (merge: Merge): boolean => otherRepositoryOf(merge, own) === null ? merge.commit !== undefined && held.has(merge.commit) : released?.(merge) === true;
   return { mergeOf, isReleased };
 }
@@ -138,7 +141,7 @@ function isAwaitingInstall({ state, runner, dueAt, verifier, needs, observe }: C
 /** What the releases of the other repositories say of the merges of the `waiting` checks and of the `awaited` merges, read through the code host of `context`; `toolRoot` names the tool's own repository, and `merges` the merges of a ticket. */
 function releasedBySweep(context: PoolContext, { toolRoot, merges }: Pick<InstalledReads, "toolRoot" | "merges">, { waiting, awaited }: ReleaseWaits): Promise<Released> {
   const { codeHost, now } = context;
-  const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
+  const own = toolRepositoryOf(toolRoot);
   return releaseReading({ codeHost, memory: memoryOf(context).releases, now, reads: readsOf(context), own }, waiting.flatMap(({ key }) => merges(key)), awaited);
 }
 
