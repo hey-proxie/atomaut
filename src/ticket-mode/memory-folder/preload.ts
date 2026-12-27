@@ -2,15 +2,16 @@
  * HEY-487: the preload every Node process of a session loads through NODE_OPTIONS (ADR 0037). It makes browser profiles in the session's memory folder under /dev/shm instead of the drive, and leaves
  * everything else where it was asked for. Each failure of the memory path means the drive: it never throws in place of mkdtemp and never makes the memory folder.
  *
- * COMMONJS, NO IMPORT OUTSIDE NODE AND NO NEW SYNTAX OR METHOD: it is copied out of the tool and loaded by whatever Node a repository runs. A Node with no `fs.statfsSync` (before 18.15) keeps to the drive.
+ * THIS FILE RUNS ONLY AS ITS INSTALLED COPY: `installPreload` strips its types and writes it as CommonJS, which whatever Node a repository runs can load. So it has `require` and `module.exports`, `import type` alone,
+ * no import outside Node and no new syntax or method. A Node with no `fs.statfsSync` (before 18.15) keeps to the drive.
  *
  * @module
  */
-"use strict";
+import type { Call, Fs, Given, InstallOptions, MadeCallback, Make, ModuleApi, MovedCall, NodePath, Place, Plan, RoomReads } from "./preload.types.ts";
 
-const fs = require("fs");
-const path = require("path");
-const moduleApi = require("module");
+const fs: Fs = require("fs");
+const path: NodePath = require("path");
+const moduleApi: ModuleApi = require("module");
 
 /** The names Playwright gives a browser's profile. */
 const BROWSER_PROFILES = ["playwright_chromiumdev_profile-", "playwright_firefoxdev_profile-", "playwright_webkitdev_profile-"];
@@ -22,23 +23,23 @@ const FREE_SHARE_NEEDED = 0.25;
 const AVAILABLE_NEEDED = 4 * 1024 * 1024 * 1024;
 
 /** What is read of the memory folder and the host before a folder is made. */
-const liveReads = {
-  isFolder: (folder) => fs.statSync(folder).isDirectory(),
-  freeShare: (folder) => {
+const liveReads: RoomReads = {
+  isFolder: (folder: string) => fs.statSync(folder).isDirectory(),
+  freeShare: (folder: string) => {
     const stats = fs.statfsSync(folder);
     return stats.bavail / stats.blocks;
   },
-  availableBytes: () => Number(/^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync("/proc/meminfo", "utf8"))[1]) * 1024,
-  isFull: (folder) => fs.existsSync(path.join(folder, FULL_MARKER)),
+  availableBytes: () => Number(/^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync("/proc/meminfo", "utf8"))![1]) * 1024,
+  isFull: (folder: string) => fs.existsSync(path.join(folder, FULL_MARKER)),
 };
 
 /** Wraps this process's fs. ES modules see the wrappers only after the sync. */
 function loadIntoSession() {
   try {
-    install(fs, { environment: process.env, say: (line) => process.stderr.write(`${line}\n`) });
+    install(fs, { environment: process.env, say: (line: string) => process.stderr.write(`${line}\n`) });
     if (moduleApi.syncBuiltinESMExports) moduleApi.syncBuiltinESMExports();
   } catch (error) {
-    process.stderr.write(`atomaut: folders stay on the drive: ${error.message}\n`);
+    process.stderr.write(`atomaut: folders stay on the drive: ${(error as Error).message}\n`);
   }
 }
 
@@ -51,17 +52,17 @@ function loadIntoSession() {
  * @param options.reads what is read of the host
  * @param options.say where the sentence goes
  */
-function install(target, { environment, reads = liveReads, say }) {
-  const place = { environment, reads, fellBack: onceOnly((prefix, reason) => say(`atomaut: ${prefix} is on the drive, not in memory: ${reason}`)) };
+function install(target: Fs, { environment, reads = liveReads, say }: InstallOptions): void {
+  const place = { environment, reads, fellBack: onceOnly((prefix: unknown, reason: string) => say(`atomaut: ${prefix} is on the drive, not in memory: ${reason}`)) };
   wrapForms(target, ["mkdtemp"], { wrapper: wrapCallback, place });
   wrapForms(target, ["mkdtempSync", "mkdtempDisposableSync"], { wrapper: wrapSync, place });
   if (target.promises) wrapForms(target.promises, ["mkdtemp", "mkdtempDisposable"], { wrapper: wrapPromise, place });
 }
 
 /** `say`, the first time it is called only. */
-function onceOnly(say) {
+function onceOnly(say: Place["fellBack"]): Place["fellBack"] {
   let isSaid = false;
-  return (prefix, reason) => {
+  return (prefix: unknown, reason: string) => {
     if (!isSaid) say(prefix, reason);
     isSaid = true;
   };
@@ -75,9 +76,9 @@ function onceOnly(say) {
  * @param how.wrapper makes the function that takes its place
  * @param how.place what the wrapper is given
  */
-function wrapForms(owner, names, { wrapper, place }) {
-  const present = names.filter((name) => typeof owner[name] === "function");
-  for (const name of present) Reflect.set(owner, name, wrapper(owner[name], place));
+function wrapForms(owner: object, names: readonly string[], { wrapper, place }: Given): void {
+  const present = names.filter((name) => typeof Reflect.get(owner, name) === "function");
+  for (const name of present) Reflect.set(owner, name, wrapper(Reflect.get(owner, name) as Make, place));
 }
 
 /**
@@ -85,8 +86,8 @@ function wrapForms(owner, names, { wrapper, place }) {
  * @param original the function wrapped
  * @param place the session's variables, the host's reads and where a fall back is said
  */
-function wrapCallback(original, place) {
-  return (prefix, ...rest) => {
+function wrapCallback(original: Make, place: Place): Make {
+  return (prefix: unknown, ...rest: unknown[]) => {
     const [callback] = rest.slice(-1);
     const moved = typeof callback === "function" ? movedFor(place, prefix) : null;
     if (moved === null) return original(prefix, ...rest);
@@ -102,11 +103,11 @@ function wrapCallback(original, place) {
  * @param call.prefix what the caller asked for
  * @param call.rest the caller's other arguments
  */
-function driveOnError({ original, place, prefix, rest }) {
-  const [callback] = rest.slice(-1);
-  return (error, made) => {
+function driveOnError({ original, place, prefix, rest }: Call): MadeCallback {
+  const callback = rest.at(-1) as MadeCallback;
+  return (error: Error | null, made?: string) => {
     if (!error) return callback(null, made);
-    place.fellBack(prefix, error.message);
+    place.fellBack(prefix, (error as Error).message);
     return original(prefix, ...rest);
   };
 }
@@ -116,8 +117,8 @@ function driveOnError({ original, place, prefix, rest }) {
  * @param original the function wrapped
  * @param place the session's variables, the host's reads and where a fall back is said
  */
-function wrapSync(original, place) {
-  return (prefix, ...rest) => {
+function wrapSync(original: Make, place: Place): Make {
+  return (prefix: unknown, ...rest: unknown[]) => {
     const moved = movedFor(place, prefix);
     return moved === null ? original(prefix, ...rest) : makeNow({ original, place, prefix, moved, rest });
   };
@@ -132,11 +133,11 @@ function wrapSync(original, place) {
  * @param call.moved the same in memory
  * @param call.rest the caller's other arguments
  */
-function makeNow({ original, place, prefix, moved, rest }) {
+function makeNow({ original, place, prefix, moved, rest }: MovedCall): unknown {
   try {
     return original(moved, ...rest);
   } catch (error) {
-    place.fellBack(prefix, error.message);
+    place.fellBack(prefix, (error as Error).message);
     return original(prefix, ...rest);
   }
 }
@@ -146,8 +147,8 @@ function makeNow({ original, place, prefix, moved, rest }) {
  * @param original the function wrapped
  * @param place the session's variables, the host's reads and where a fall back is said
  */
-function wrapPromise(original, place) {
-  return async (prefix, ...rest) => {
+function wrapPromise(original: Make, place: Place): Make {
+  return async (prefix: unknown, ...rest: unknown[]) => {
     const moved = movedFor(place, prefix);
     return moved === null ? original(prefix, ...rest) : makeLater({ original, place, prefix, moved, rest });
   };
@@ -162,11 +163,11 @@ function wrapPromise(original, place) {
  * @param call.moved the same in memory
  * @param call.rest the caller's other arguments
  */
-async function makeLater({ original, place, prefix, moved, rest }) {
+async function makeLater({ original, place, prefix, moved, rest }: MovedCall): Promise<unknown> {
   try {
     return await original(moved, ...rest);
   } catch (error) {
-    place.fellBack(prefix, error.message);
+    place.fellBack(prefix, (error as Error).message);
     return original(prefix, ...rest);
   }
 }
@@ -176,7 +177,7 @@ async function makeLater({ original, place, prefix, moved, rest }) {
  * @param place the session's variables, the host's reads and where a fall back is said
  * @param prefix what the caller asked for
  */
-function movedFor(place, prefix) {
+function movedFor(place: Place, prefix: unknown): string | null {
   const planned = planFor(prefix, place);
   if (planned.reason !== null) place.fellBack(prefix, planned.reason);
   return planned.moved;
@@ -187,11 +188,11 @@ function movedFor(place, prefix) {
  * @param prefix what the caller asked for
  * @param place the session's variables and the host's reads
  */
-function planFor(prefix, place) {
+function planFor(prefix: unknown, place: Place): Plan {
   try {
     return plannedIn(prefix, place);
   } catch (error) {
-    return { moved: null, reason: String((error && error.message) || error) };
+    return { moved: null, reason: String((error && (error as Error).message) || error) };
   }
 }
 
@@ -202,10 +203,10 @@ function planFor(prefix, place) {
  * @param place.environment the session's variables
  * @param place.reads what is read of the host
  */
-function plannedIn(prefix, { environment, reads }) {
+function plannedIn(prefix: unknown, { environment, reads }: Place): Plan {
   const moved = movedPrefix(prefix, environment);
   if (moved === null) return { moved, reason: null };
-  const reason = roomRefusal(environment.ATOMAUT_MEMORY_FOLDER, reads);
+  const reason = roomRefusal(environment.ATOMAUT_MEMORY_FOLDER!, reads);
   return { moved: reason === null ? moved : null, reason };
 }
 
@@ -214,7 +215,7 @@ function plannedIn(prefix, { environment, reads }) {
  * @param prefix what the caller asked for
  * @param environment the session's variables
  */
-function movedPrefix(prefix, environment) {
+function movedPrefix(prefix: unknown, environment: Place["environment"]): string | null {
   const folder = environment.ATOMAUT_MEMORY_FOLDER;
   const temporary = environment.ATOMAUT_SESSION_TMPDIR;
   if (!folder || !temporary || typeof prefix !== "string") return null;
@@ -228,7 +229,7 @@ function movedPrefix(prefix, environment) {
  * Is a folder of this name a browser's profile?
  * @param name the folder's name
  */
-function isBrowserProfile(name) {
+function isBrowserProfile(name: string): boolean {
   return BROWSER_PROFILES.some((start) => name.startsWith(start));
 }
 
@@ -237,7 +238,7 @@ function isBrowserProfile(name) {
  * @param folder the session's memory folder
  * @param reads what is read of the host
  */
-function roomRefusal(folder, reads) {
+function roomRefusal(folder: string, reads: RoomReads): string | null {
   if (!isThere(folder, reads)) return "the memory folder is missing";
   if (reads.isFull(folder)) return "this run's memory folder is over its share of 1 GB";
   if (reads.freeShare(folder) < FREE_SHARE_NEEDED) return "the memory filesystem has less than 25% free";
@@ -249,11 +250,11 @@ function roomRefusal(folder, reads) {
  * @param folder the session's memory folder
  * @param reads what is read of the host
  */
-function isThere(folder, reads) {
+function isThere(folder: string, reads: RoomReads): boolean {
   try {
     return reads.isFolder(folder);
   } catch (error) {
-    if (error.code === "ENOENT") return false;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
   }
 }

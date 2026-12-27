@@ -1,10 +1,15 @@
 /** HEY-487: what the preload moves to memory, and when it keeps to the drive. */
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { test } from "node:test";
-import type { Make, MadeCallback, Preload, RoomReads, StandInGiven } from "./preload.types.ts";
+import { after, test } from "node:test";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { installPreload } from "./place.ts";
+import type { MakeNow, MadeCallback, Preload, RoomReads, StandInGiven } from "./preload.types.ts";
 
-const { install, movedPrefix, roomRefusal } = createRequire(import.meta.url)("./preload.cjs") as Preload;
+const state = temporaryDirectory("memory-preload-state-");
+after(() => rmSync(state, { recursive: true, force: true }));
+const { install, movedPrefix, roomRefusal } = createRequire(import.meta.url)(installPreload(state)) as Preload;
 
 const ENVIRONMENT = { ATOMAUT_MEMORY_FOLDER: "/shm/run-t-HEY-1", ATOMAUT_SESSION_TMPDIR: "/tmp/run-t-HEY-1" };
 const PROFILE = "/tmp/run-t-HEY-1/playwright_chromiumdev_profile-";
@@ -73,7 +78,7 @@ function installed({ failing = "", reads = ROOMY }: StandInGiven = {}) {
 }
 
 /** Calls `callback` with what `make` answers, or with what it throws. */
-function answer(make: Make, callback: MadeCallback): void {
+function answer(make: MakeNow, callback: MadeCallback): void {
   try {
     callback(null, make());
   } catch (error) {

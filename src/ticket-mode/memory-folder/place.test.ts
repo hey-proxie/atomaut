@@ -1,5 +1,6 @@
 /** HEY-487: where the memory folders are, and the hosts that get none. */
 import assert from "node:assert/strict";
+import { stripTypeScriptTypes } from "node:module";
 import { existsSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -24,7 +25,8 @@ test("HEY-487: a writable tmpfs gets a base of mode 700 for this user, and the p
   assert.equal(place?.base, join(root, `atomaut-${process.getuid!()}`));
   assert.equal(statSync(place!.base).mode & 0o777, 0o700);
   assert.ok(place!.preload.startsWith(join(stateDirectory, "preloads", "memory-folder-")));
-  assert.equal(readFileSync(place!.preload, "utf8"), readFileSync(new URL("./preload.cjs", import.meta.url), "utf8"));
+  const source = readFileSync(new URL("./preload.ts", import.meta.url), "utf8");
+  assert.equal(readFileSync(place!.preload, "utf8"), stripTypeScriptTypes(source));
   assert.deepEqual(said, []);
 });
 

@@ -2,6 +2,7 @@
  * Where the sessions' memory folders are and the preload that sends small folders into them (HEY-487, ADR 0037): `/dev/shm/atomaut-<uid>`, and `<state>/preloads/memory-folder-<hash>.cjs`.
  * A host with no `/dev/shm`, or one that is not a writable tmpfs, has no place, and everything is as it was.
  */
+import { stripTypeScriptTypes } from "node:module";
 import { createHash } from "node:crypto";
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -16,7 +17,7 @@ const SHARED_MEMORY = "/dev/shm";
 /** `statfs`'s type of a tmpfs. */
 const TMPFS = 0x01_02_19_94;
 
-const PRELOAD_SOURCE = fileURLToPath(new URL("./preload.cjs", import.meta.url));
+const PRELOAD_SOURCE = fileURLToPath(new URL("./preload.ts", import.meta.url));
 
 /** This machine's reads. */
 export const liveMemoryPlaceSeams = (): MemoryPlaceSeams => ({
@@ -75,13 +76,13 @@ export function ensureMemoryBase(base: string, uid: number = process.getuid?.() 
 }
 
 /**
- * The preload, copied under the state directory and named by its content. It is written beside its name and renamed, so no process reads half of it, and an older one is never removed: a live run may name it, and a missing
+ * The preload, copied under the state directory as JavaScript, its types stripped, and named by its content. It is written beside its name and renamed, so no process reads half of it, and an older one is never removed: a live run may name it, and a missing
  * `--require` file stops every `node` command of that run.
  * @param stateDirectory the board's state directory
  * @param source the preload's source file
  */
 export function installPreload(stateDirectory: string, source: string = PRELOAD_SOURCE): string {
-  const text = readFileSync(source);
+  const text = stripTypeScriptTypes(readFileSync(source, "utf8"));
   const directory = join(stateDirectory, "preloads");
   const path = join(directory, `memory-folder-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.cjs`);
   if (existsSync(path)) return path;

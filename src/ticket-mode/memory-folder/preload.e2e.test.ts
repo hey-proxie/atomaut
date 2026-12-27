@@ -1,9 +1,9 @@
 /** HEY-487: the installed preload in a real Node and a real Chromium, over the variables a session is given. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryEnvironment } from "./environment.ts";
@@ -19,6 +19,7 @@ const skip = hasShortRoom ? "no /dev/shm with room here" : false;
 function session() {
   const temporary = temporaryDirectory("memory-preload-");
   const base = temporaryDirectory("atomaut-test-", "/dev/shm");
+  after(() => rmSync(base, { recursive: true, force: true }));
   const folder = join(base, "run-t-HEY-1");
   mkdirSync(folder);
   const preload = installPreload(join(temporaryDirectory("memory preload state-")));

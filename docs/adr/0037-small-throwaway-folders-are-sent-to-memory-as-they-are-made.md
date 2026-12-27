@@ -11,4 +11,5 @@ A run's `TMPDIR` holds both tiny folders that force many saves (browser profiles
 ## Consequences
 
 - Folders made by programs other than Node, or by a command that replaces `NODE_OPTIONS`, stay on the drive.
+- The preload is TypeScript in the tool, and is installed as CommonJS with its types stripped, so whatever Node a repository runs can load it.
 - The preload file must outlive every run that names it, because a missing `--require` file stops every `node` command. It is stored under its content hash and never removed by an update.

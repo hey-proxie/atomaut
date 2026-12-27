@@ -5,6 +5,6 @@ Acceptance:
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/memory-folder src/ticket-mode/run-environment/run-environment.test.ts src/ticket-mode/run-environment/run-isolation.test.ts src/ticket-mode/run-scope/end-left-browsers.test.ts src/ticket-mode/server/forced-saves-wiring.test.ts src/test-host/session-temporary.test.ts
 ```
 
-Mutation: make `movedPrefix` in `preload.cjs` answer null and `preload.test.ts` fails; drop the second base from `ownedBy` in `end-left-browsers.ts` and `end-left-browsers.test.ts` fails.
+Mutation: make `movedPrefix` in `preload.ts` answer null and `preload.test.ts` fails; drop the second base from `ownedBy` in `end-left-browsers.ts` and `end-left-browsers.test.ts` fails.
 
 Consumer-declaration: none -- no host file key changes; a run's pane gains `ATOMAUT_MEMORY_FOLDER`, `ATOMAUT_SESSION_TMPDIR` and `NODE_OPTIONS`.
