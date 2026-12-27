@@ -8,7 +8,7 @@ import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { sayGoneUnits, UNIT_FAILED_MESSAGE_ID } from "./gone-units.ts";
-import { liveUnitsDownSeams } from "./live.ts";
+import { failedSince, liveUnitsDownSeams } from "./live.ts";
 import type { UnitsDownSeams } from "./own-host.types.ts";
 
 const START = Date.parse("2026-12-23T06:00:00Z");
@@ -103,6 +103,19 @@ test("this machine's board is given the journal of failures to read", () => {
   assert.equal(typeof liveUnitsDownSeams().failures, "function");
 });
 
+test("the journal is asked for the failures since the given time, and an answer that is an error throws", async () => {
+  const asked: unknown[] = [];
+  const answering = (status: number) => async (...call: unknown[]) => {
+    asked.push(call);
+    return { status, stdout: "entries", stderr: "No journal files were opened\n" };
+  };
+
+  assert.equal(await failedSince(START + 999, answering(0)), "entries");
+  await assert.rejects(failedSince(START, answering(1)), { message: "journalctl exited 1: No journal files were opened" });
+  const asking = ["--user", `MESSAGE_ID=${UNIT_FAILED_MESSAGE_ID}`, `--since=@${START / 1000}`, "-o", "json", "--output-fields=USER_UNIT", "--quiet", "--no-pager"];
+  assert.deepEqual(asked[0], ["journalctl", asking, { timeoutMs: 10_000 }]);
+});
+
 test("a name that is no unit's is never passed on, and with no failure systemd is not asked", async () => {
   const { state, seams } = machine();
   state.failed.set("a b.service", 1);
@@ -121,7 +134,8 @@ test("a failed read of the journal or of systemd writes no line, and is said onc
   state.journalBroken = true;
 
   await look();
-  assert.equal(state.said.length, 1, "said at the first failed read");
+  await look();
+  assert.deepEqual([state.said.length, state.since.length], [1, 1], "said at the first failed read, which is not asked again at once");
   await look(TEN_MINUTES);
   assert.deepEqual(state.said, ["units-gone: what became of this host's failed units could not be read: No journal files were opened"]);
 
