@@ -11,3 +11,6 @@ export type Pace = number | "lasts" | "unknown";
 
 /** What a pace is worked out from: the readings read, and the time asked about (epoch ms). */
 export type PaceGiven = { history: readonly LimitReading[]; now: number };
+
+/** A window with when it was read (epoch ms). */
+export type TimedWindow = LimitWindow & Readonly<{ at: number }>;

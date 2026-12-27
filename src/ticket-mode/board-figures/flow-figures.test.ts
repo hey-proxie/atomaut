@@ -6,7 +6,7 @@ import { answerOf, APP, PERIOD, valuesOf, WEB } from "./flow-figures.test.suppor
 import type { FlowReads } from "./flow-figures.types.ts";
 
 const HOUR = 3_600_000;
-const NONE: FlowReads = { own: null, github: null, repositories: [APP, WEB], limits: null, deploy: null, now: PERIOD.until };
+const NONE: FlowReads = { own: null, github: null, repositories: [APP, WEB], limits: null, claude: null, deploy: null, now: PERIOD.until };
 const figures = (more: Partial<FlowReads> = {}) => flowFigures("h", { ...NONE, own: answerOf(), github: answerOf(), ...more });
 
 const STAGES = { queued: "queued", planning: "planning", building: "building", "waiting on files": "waiting_on_files", "opened to first review": "opened_to_first_review", "last approval to merged": "last_approval_to_merged" } as const;
@@ -78,4 +78,11 @@ test("only removals for failed checks count as failed checks", () => {
   const others = [{ section: "queue", name: "manual" }, { section: "reason", name: "failed_checks" }].map((each) => ({ ...each, count: 1, runs: [`${APP}#7`], before: null }));
   const github = { ...answerOf(), tallies: [...tallies, ...others] as never };
   assert.ok(valuesOf(figures({ github }), "atomaut_pulls_7d").includes(`${APP} failed_checks = 1`));
+});
+
+test("HEY-497: Claude's windows are sent beside Codex's, each by the age of its own reading", () => {
+  const claude = { fiveHour: { usedPercent: 41.6, resetsAt: PERIOD.until + 3_600_000, at: PERIOD.until }, week: { usedPercent: 10, resetsAt: PERIOD.until + 3_600_000, at: PERIOD.until - 4 * 3_600_000 } };
+  const sent = figures({ claude });
+  assert.deepEqual(valuesOf(sent, "atomaut_allowance_used_percent"), ["claude five_hour = 42"]);
+  assert.deepEqual(valuesOf(sent, "atomaut_allowance_resets_at_seconds"), [`claude five_hour = ${claude.fiveHour.resetsAt / 1000}`]);
 });

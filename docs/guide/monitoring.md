@@ -155,7 +155,7 @@ The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state
 
 ## How work flows
 
-The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.
+The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Claude and Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.
 
 Each host's board sends the figures once a minute, with those of "What holds us back". They are `retro`'s own, over the last 7 days, so each point covers a week and not a moment:
 
@@ -164,13 +164,14 @@ Each host's board sends the figures once a minute, with those of "What holds us 
 | `atomaut_stage_seconds` | `repository`, `stage`, `share` (`median`, `nine_in_ten`) | the time a stage takes: `queued`, `planning`, `building`, `waiting_on_files`, `opened_to_first_review`, `last_approval_to_merged` |
 | `atomaut_stage_runs` | `repository`, `stage` | how many runs or pull requests are behind it |
 | `atomaut_pulls_7d` | `repository`, `result` (`merged`, `sent_back`, `failed_checks`) | pull requests; `failed_checks` are those that left the merge queue for failed checks |
-| `atomaut_allowance_used_percent` | `provider` (`codex`), `window` (`five_hour`, `week`) | how much of the limit is used, on a board whose reviewer is the atomic one |
+| `atomaut_allowance_used_percent` | `provider` (`codex`, `claude`), `window` (`five_hour`, `week`) | how much of the limit is used. Codex's is sent by a board whose reviewer is the atomic one |
 | `atomaut_allowance_resets_at_seconds` | `provider`, `window` | when it resets, epoch seconds |
 | `atomaut_deployed_at_seconds` | `version` | when the release the board runs was deployed: the time of the tool's `current` link. A board run from a checkout sends none |
 
 - **The board's own stages and `sent_back`** are worked out from its own files once an hour.
 - **GitHub's stages, `merged` and `failed_checks`** are taken from what was last worked out for `check_in`'s news. The board asks GitHub nothing for Grafana, so they stop 2 hours after the last check-in, and a restarted board has none until the next one.
-- **A figure too old to trust is not sent**, so its line stops: a `retro` answer older than 2 hours, and a Codex reading older than 3 hours unless that limit is spent, or one whose reset has passed.
+- **A figure too old to trust is not sent**, so its line stops: a `retro` answer older than 2 hours, and a reading of an allowance older than 3 hours unless that limit is spent, or one whose reset has passed.
+- **Claude's allowance is what the status line of the board's live runs says.** Claude Code gives it to a status-line command after a run's first answer, to a claude.ai subscriber, and each window can be absent. The board's runs keep it in `claude-limits.json` in their ticket folders, removed when a run starts there, and their status line replaces any the person's own settings name; the board reads no login and asks Anthropic nothing. The newest reset of each window wins, and among its readings the highest use. With no run live there is no figure.
 - A repository the board names has 0 pull requests when everything was read and none is its own, and no figure when a source could not be read.
 
 Every dashboard marks **deploys** (blue) and **restarts** of a host (orange), so that a change in a line can be matched to what was deployed. Each mark can be switched off at the top of the dashboard. A restart is the host starting (`host_boot_time`, from Vector), not the board's service restarting.
