@@ -57,3 +57,11 @@ test("cores that are not back in time are not waited for: the run says so, close
   assert.deepEqual(board.calls, ["park", "resume", "close"]);
   assert.match(said.join(""), /cores were not back after 0\.03 s/);
 });
+
+test("a lease that is let go makes no connection afterwards, so a run that has ended is not kept alive by one", async () => {
+  const board = silentBoard();
+  const lease = slotLease(INSIDE, { directories: [temporaryDirectory("parked-")], slots: 2, write: doNothing, connect: board.connect })!;
+  lease.drop();
+  await lease.resume(process.pid);
+  assert.deepEqual(board.calls, []);
+});

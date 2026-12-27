@@ -3,7 +3,7 @@
  * The rule is a part of the watch's `sh` ({@link IDLE_FUNCTIONS}), so both kinds of holder have it.
  */
 import { join } from "node:path";
-import { IDLE_ENDS_LOG, textOf } from "./suite-slot-record.ts";
+import { IDLE_ENDS_LOG, ON_LEASE_PREFIX, textOf, WAITING_PREFIX } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
 import type { IdleArgumentsInput, IdleRun } from "./idle-holder.types.ts";
 
@@ -33,9 +33,9 @@ walk() {
   done
 }
 waits_for_named() {
-  started=; { IFS='\t' read -r _ started _ < "$dir/waiting-$1"; } 2>/dev/null
+  started=; { IFS='\t' read -r _ started _ < "$dir/${WAITING_PREFIX}$1"; } 2>/dev/null
   [ "$started" = "$2" ] && return 0
-  started=; { read -r started < "$dir/on-lease-$1"; } 2>/dev/null
+  started=; { read -r started < "$dir/${ON_LEASE_PREFIX}$1"; } 2>/dev/null
   [ "$started" = "$2" ]
 }
 runs_or_reads_disk() {

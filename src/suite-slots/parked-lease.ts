@@ -43,7 +43,7 @@ class Lease implements SlotLease {
     const { directories, slots } = this.#asker;
     if (directories.some((directory) => hasHolderBelow(directory, slots, this.#pid))) return;
     const parked = await attemptAsync(() => this.#withClient((client) => client.park(this.#pid)));
-    if (!parked.ok) this.drop();
+    if (!parked.ok) this.#disconnect();
   }
 
   /** Wait, `resumeMs` at most, until the lease is booked again, while the process `waiter`, which has the slot, is named as waiting for a lease; then close the connection. */
@@ -57,15 +57,20 @@ class Lease implements SlotLease {
     this.drop();
   }
 
-  /** Close the connection, which books a lease this still has parked. */
+  /** Let the lease go for good: close the connection, which books a lease this still has parked, and make no other, also for a `resume` still under way. */
   drop(): void {
+    this.#isDropped = true;
+    this.#disconnect();
+  }
+
+  /** Close the open connection, if there is one. */
+  #disconnect(): void {
     attempt(() => this.#client?.close());
     this.#client = null;
   }
 
   /** The cores are not back in time: the run goes on, and closing the connection has its lease booked with no admission. */
   #giveUp(): void {
-    this.#isDropped = true;
     this.#asker.write(`suite-slots: its cores were not back after ${this.#asker.resumeMs / 1000} s, so it goes on with its whole lease booked beside the others (HEY-506)\n`);
     this.drop();
   }

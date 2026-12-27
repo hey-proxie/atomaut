@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import { endedIdle, IDLE_FUNCTIONS, IDLE_MS, idleArguments } from "./idle-holder.ts";
 import { signalEach } from "./suite-slot-end.ts";
-import { OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
+import { IDLE_ENDS_LOG, OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
 import type { TextWriter } from "./index.types.ts";
 import type { CeilingEnd, CeilingOptions, KillStep, Start, Watched } from "./hold-ceiling.types.ts";
@@ -60,7 +60,7 @@ while alive "$caller"; do
   if [ "$up" -gt "$stop_at" ]; then end_caller "$log" "$message" & wait $!; break; fi
   if [ "$up" -ge "$next_look" ]; then
     next_look=$((up + look))
-    if stands_idle; then end_caller "$dir/idle-ends.log" "$idle_message" & wait $!; break; fi
+    if stands_idle; then end_caller "$dir/${IDLE_ENDS_LOG}" "$idle_message" & wait $!; break; fi
   fi
   pause
 done`;
