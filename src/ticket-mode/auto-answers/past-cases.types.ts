@@ -5,7 +5,10 @@ export type DatedSection = Readonly<{ who: string; day: string; from: number; to
 export type QuestionAndAnswer = Readonly<{ question: string; answer: string; day: string }>;
 
 /** An ask the person's session answered, as `tickets/session-answers.json` keeps it. */
-export type SessionAnswer = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number }>;
+export type SessionAnswer = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number; escalation?: string }>;
+
+/** A run's question as the record holds it: its ticket, its words, the person's answer, the day and time it was asked, and the item it named, when that was stored. */
+export type RecordedQuestion = Readonly<{ key: string; question: string; answer: string; day: string; askedAt: string; escalation?: string }>;
 
 /** A reviewer's ask as it is looked up: its ticket, its pull request and when it was posted, in ms. */
 export type Asked = Readonly<{ ticket: string; url: string; at: number }>;

@@ -9,20 +9,19 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { reviewVerdict } from "../src/review/review-verdict.ts";
-import { isReviewerAuthor, loadReviewerGate } from "../src/ticket-mode/reviewer-port/reviewer-port.ts";
+import { loadReviewerGate } from "../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { sourcesFor } from "../src/ticket-mode/decisions/auto-answer.ts";
 import { planTexts } from "../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
 import type { PoolContext } from "../src/ticket-mode/pool/pool-context.types.ts";
 import type { SourceReads } from "../src/ticket-mode/decisions/auto-answer.types.ts";
 import { planDecisionsOf } from "../src/ticket-mode/plan-claims/plan-decisions.ts";
-import { answeredQuestions, answerToReview, bodyAt, dayOf, firstAsks, withoutDecisionsFrom } from "../src/ticket-mode/auto-answers/past-cases.ts";
-import type { BodyRead, PastPull, PostedAsk } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
+import { answeredQuestions, answerToReview, asksOn, bodyAt, dayOf, firstAsks, queuedQuestions, withoutDecisionsFrom } from "../src/ticket-mode/auto-answers/past-cases.ts";
+import type { BodyRead, PastPull, PostedAsk, RecordedQuestion } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
 import type { ReplayCase } from "../src/ticket-mode/decisions/auto-answer-replay.types.ts";
 import { trackerOf } from "../src/ticket-mode/pull-opening/pr-open-ticket.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import type { Ticket } from "../src/ticket-mode/ticket-source/source.ts";
-import type { LeftOut, PastQuestion, SessionFile, SourcesAsked, SourcesThen, TicketsThen } from "./collect-auto-answers.types.ts";
+import type { LeftOut, SessionFile, SourcesAsked, SourcesThen, TicketsThen } from "./collect-auto-answers.types.ts";
 
 const DOCUMENTS = ["AGENTS.md", "CLAUDE.md", "README.md"] as const;
 
@@ -98,21 +97,6 @@ for (const ask of firstAsks(asks, planDecisionsFor)) cases.push(...(await review
 for (const asked of pastQuestions()) cases.push(...(await runCaseOf(asked)));
 write();
 
-/**
- * The reviewer's asks on one pull request, of the ticket its branch (`headRefName`) or `title` names.
- * @param pull the pull request and its reviews
- * @param pull.url its address
- * @param pull.headRefName its branch
- * @param pull.title its title
- * @param pull.reviews its reviews
- */
-function asksOn({ url, headRefName, title, reviews }: PastPull): PostedAsk[] {
-  const ticket = /\b(?:hey|a11)-\d+\b/i.exec(`${headRefName} ${title}`)?.[0].toUpperCase();
-  if (ticket === undefined) return [];
-  const posted = reviews.nodes.filter(({ body, author }) => isReviewerAuthor(author?.login ?? "") && reviewVerdict(body).verdict === "needs-decision");
-  return posted.flatMap(({ body, submittedAt }) => (submittedAt === null ? [] : { ticket, url, at: Date.parse(submittedAt), verdict: body }));
-}
-
 async function reviewCaseOf(ask: PostedAsk): Promise<readonly ReplayCase[]> {
   const ticket = await ticketOf(ask.ticket);
   if (ticket === null) return leftOut(ask.ticket, "the ticket cannot be read");
@@ -144,13 +128,12 @@ function repositoryOfPull(url: string): string | undefined {
 }
 
 /** The runs' questions a person answered: those the tickets' Decisions record, then those the session's queue holds. */
-function pastQuestions(): readonly PastQuestion[] {
+function pastQuestions(): readonly RecordedQuestion[] {
   const written = known.flatMap(({ key, description }) => answeredQuestions(description).map(({ question, answer, day }) => ({ key, question, answer, day, askedAt: day })));
-  const queued = sessions.map(({ key, ask, at, result }) => ({ key, question: ask, answer: result, day: dayOf(at), askedAt: new Date(at).toISOString() }));
-  return [...written, ...queued];
+  return [...written, ...queuedQuestions(sessions)];
 }
 
-async function runCaseOf({ key, question, answer, day, askedAt }: PastQuestion): Promise<readonly ReplayCase[]> {
+async function runCaseOf({ key, question, answer, day, askedAt, escalation }: RecordedQuestion): Promise<readonly ReplayCase[]> {
   const ticket = await ticketOf(key);
   const repository = /\*\*Repository:\*\*\s*`?([\w-]+)/.exec(ticket?.description ?? "")?.[1];
   const then = await sourcesThen({ key, day, repository });
@@ -158,7 +141,7 @@ async function runCaseOf({ key, question, answer, day, askedAt }: PastQuestion):
     left.push({ ticket: key, kind: "run", why: then.left });
     return [];
   }
-  return [{ kind: "run", ticket: key, askedAt, question, personAnswer: answer, ...then }];
+  return [{ kind: "run", ticket: key, askedAt, question, escalation, personAnswer: answer, ...then }];
 }
 
 /**

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answeredQuestions, answerToReview, bodyAt, decisionSections, firstAsks, withoutDecisionsFrom } from "./past-cases.ts";
+import { REVIEWER_LOGIN, loadReviewerGate, takeReviewerApp } from "../reviewer-port/reviewer-port.ts";
+import { answeredQuestions, answerToReview, asksOn, bodyAt, queuedQuestions, decisionSections, firstAsks, withoutDecisionsFrom } from "./past-cases.ts";
 
 const description = [
   "Do the thing.",
@@ -116,4 +117,19 @@ test("HEY-52: an ask whose verdict cannot be read is still one case, and an edit
   const unread = { ticket: "HEY-1", url, at: 1, verdict: "needs a decision" };
   assert.deepEqual(firstAsks([unread], () => "- a plan decision that is long enough"), [unread]);
   assert.equal(bodyAt("now", [{ at: 10, body: "first" }, { at: 20, body: "then" }], 20), "then");
+});
+
+test("HEY-52: an ask the session answered keeps the escalation item it named", () => {
+  const record = { key: "HEY-1", ask: "Push?", at, result: "no", answeredAt: at + 1, escalation: "outward" };
+  assert.deepEqual(queuedQuestions([record]), [{ key: "HEY-1", question: "Push?", answer: "no", day: "2026-12-10", askedAt: "2026-12-10T09:00:00.000Z", escalation: "outward" }]);
+});
+
+test("HEY-52: only a reviewer's needs-a-decision review on a pull request that names a ticket is a past ask", async () => {
+  await loadReviewerGate();
+  takeReviewerApp({ app: null });
+  const review = { body: "**Review of #48 at `a1b2c3d4`, by r: needs a decision**\nwhy", submittedAt: "2026-12-10T09:00:00Z", author: { login: REVIEWER_LOGIN } };
+  const nodes = [review, { ...review, author: { login: "someone" } }, { ...review, body: "approved" }, { ...review, submittedAt: null }];
+  const pull = { url, headRefName: "me/hey-1-thing", title: "a change", reviews: { nodes } };
+  assert.deepEqual(asksOn(pull), [{ ticket: "HEY-1", url, at, verdict: review.body }]);
+  assert.deepEqual(asksOn({ ...pull, headRefName: "me/thing" }), []);
 });

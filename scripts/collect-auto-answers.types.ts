@@ -3,9 +3,6 @@ import type { Kind } from "../src/ticket-mode/decisions/auto-answer-replay.types
 import type { Ticket } from "../src/ticket-mode/ticket-source/source.ts";
 import type { SessionAnswer } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
 
-/** A past question as it is looked for in the record: its ticket, its words, the person's answer, the day and the time it was asked. */
-export type PastQuestion = Readonly<{ key: string; question: string; answer: string; day: string; askedAt: string }>;
-
 /** What the sources of one past question are built from: the ticket, the day it was asked, and the repository asked about, when one is known. */
 export type SourcesAsked = Readonly<{ key: string; day: string; repository?: string }>;
 

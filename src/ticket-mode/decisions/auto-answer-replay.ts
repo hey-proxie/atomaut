@@ -6,6 +6,8 @@ import { isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from ".
 import { readVerdictForAnswer } from "../auto-answers/verdict.ts";
 import type { CaseResult, GateResult, JudgeCall, Judgement, JudgeReply, PublicCase, PublicResult, Kind, KindScored, KindScores, Outcome, Passed, ReplayLimits, ReplayCase, ReplayDependencies, ReplayResult, ReplayScore, ReviewCase, RunCase, Scored } from "./auto-answer-replay.types.ts";
 
+const ITEM_NOT_STORED = "the escalation item it named was not stored, so it cannot be told from one a person answers";
+
 /** The share of answered questions the answerer must agree with the person on before the key may be on by default. */
 export const AGREEMENT_BAR = 0.95;
 
@@ -127,7 +129,7 @@ export async function replayCase(each: ReplayCase, dependencies: ReplayDependenc
 }
 
 /**
- * The gates of a run's own question, as a live run has them before the model is asked. PURE.
+ * The gates of a run's own question, as a live run has them before the model is asked. A past question whose item was not stored is parked too: it cannot be told from one on the escalation list, which always reaches a person. PURE.
  * @param each the past question
  * @param each.question the question as the run wrote it
  * @param each.escalation the item it named
@@ -137,7 +139,7 @@ export async function replayCase(each: ReplayCase, dependencies: ReplayDependenc
  */
 function runGate({ question, escalation, description, sources, ticket }: RunCase): GateResult {
   const asked = { question, escalation, sources, ticket: description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
-  const barred = barredQuestion(asked);
+  const barred = barredQuestion(asked) ?? (escalation === undefined ? ITEM_NOT_STORED : null);
   return barred === null ? { asked } : { barred };
 }
 

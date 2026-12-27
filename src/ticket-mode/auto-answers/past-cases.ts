@@ -5,9 +5,11 @@
  */
 import { linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
 import { AUTOMATIC_WHO } from "./entry.ts";
+import { reviewVerdict } from "../../review/review-verdict.ts";
+import { isReviewerAuthor } from "../reviewer-port/reviewer-port.ts";
 import { compared, planDecisionIn } from "./review-gate.ts";
 import { readVerdictForAnswer } from "./verdict.ts";
-import type { Asked, Bullet, DatedSection, OpenBullet, PastAnswer, PlanOf, PostedAsk, PullEdit, QuestionAndAnswer, SessionAnswer } from "./past-cases.types.ts";
+import type { Asked, Bullet, DatedSection, OpenBullet, PastAnswer, PlanOf, PastPull, PostedAsk, PullEdit, QuestionAndAnswer, RecordedQuestion, SessionAnswer } from "./past-cases.types.ts";
 
 /** A `Decisions` heading of level 2 to 4: the groups are the hashes and what its brackets hold. */
 const HEADING = /^(#{2,4})\s+decisions\b\s*(?:\((.*)\))?/i;
@@ -159,3 +161,22 @@ export function bodyAt(now: string, edits: readonly PullEdit[], at: number): str
   const ordered = edits.toSorted((a, b) => a.at - b.at);
   return (ordered.findLast((edit) => edit.at <= at) ?? ordered[0])?.body ?? now;
 }
+
+/**
+ * The reviewer's asks on one pull request, of the ticket its branch or title names; none when neither names one. PURE, past the reviewer's login having been loaded.
+ * @param pull the pull request and its reviews
+ * @param pull.url its address
+ * @param pull.headRefName its branch
+ * @param pull.title its title
+ * @param pull.reviews its reviews
+ */
+export function asksOn({ url, headRefName, title, reviews }: PastPull): PostedAsk[] {
+  const ticket = /\b(?:hey|a11)-\d+\b/i.exec(`${headRefName} ${title}`)?.[0].toUpperCase();
+  if (ticket === undefined) return [];
+  const posted = reviews.nodes.filter(({ body, author }) => isReviewerAuthor(author?.login ?? "") && reviewVerdict(body).verdict === "needs-decision");
+  return posted.flatMap(({ body, submittedAt }) => (submittedAt === null ? [] : { ticket, url, at: Date.parse(submittedAt), verdict: body }));
+}
+
+/** The asks the session answered, `sessions`, as past questions, each with the item it named when the record holds it. PURE. */
+export const queuedQuestions = (sessions: readonly SessionAnswer[]): readonly RecordedQuestion[] =>
+  sessions.map(({ key, ask, at, result, escalation }) => ({ key, question: ask, answer: result, day: dayOf(at), askedAt: new Date(at).toISOString(), escalation }));

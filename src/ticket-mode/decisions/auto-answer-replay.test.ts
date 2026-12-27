@@ -7,7 +7,7 @@ import { SCHEMA } from "../config-schema/config-schema.ts";
 import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
 
 const sources = [{ label: "the parent ticket A11-429", url: "https://linear.app/x/A11-429", text: "**Repository:** agent-org" }];
-const asked = (over: Partial<RunCase> = {}): RunCase => ({ kind: "run", ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", personAnswer: "agent-org", sources, ...over });
+const asked = (over: Partial<RunCase> = {}): RunCase => ({ kind: "run", ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", escalation: "", personAnswer: "agent-org", sources, ...over });
 const sure = (answer: string, confidence = 0.95) => async () => JSON.stringify({ answer, confidence, sources: ["the parent ticket A11-429"], never: null });
 const agreeing: Judge = async (_q, person, auto) => ({ agrees: person === auto, why: "compared" });
 const dependencies = (answer: string, confidence?: number) => ({ ask: sure(answer, confidence), model: "haiku", judge: agreeing, threshold: 0.9 });
@@ -44,6 +44,15 @@ test("A11-438: a replayed question goes through the live gate, prompt and thresh
   const whole = asked({ question: quoting.question, description: quoting.sources.at(-1)?.text });
   const read = await replayCase(whole, dependencies("agent-org"));
   assert.equal(read.result, "not-tried", "read from the whole description, which the source may cut");
+});
+
+test("HEY-52: a past question whose escalation item was not stored is never put to the model, and one that named none is", async () => {
+  const unknown = await replayCase(asked({ escalation: undefined }), dependencies("agent-org"));
+  assert.equal(unknown.result === "not-tried" && unknown.why, "the escalation item it named was not stored, so it cannot be told from one a person answers");
+  const topic = await replayCase(asked({ escalation: undefined, question: "Publish the package now?" }), dependencies("agent-org"));
+  assert.equal(topic.result === "not-tried" && topic.why, "the question is about publishing, releasing or announcing, which a person answers", "a topic it is barred for is still named");
+  const none = await replayCase(asked({ escalation: "" }), dependencies("agent-org"));
+  assert.equal(none.result, "answered");
 });
 
 test("A11-438: an answerer that fails parks the question, and a judge that fails counts the answer as not agreeing", async () => {

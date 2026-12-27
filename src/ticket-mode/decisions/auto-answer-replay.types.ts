@@ -6,7 +6,7 @@ export type Kind = "run" | "review";
 /** What every past question holds: the ticket it was asked on, when, the person's answer, and the sources the answerer would have read then. The person's answer is taken out of the sources, so the replay never scores a copy of the answer it is checking against. */
 type PastCase = Readonly<{ ticket: string; askedAt: string; personAnswer: string; sources: readonly Source[] }>;
 
-/** A run's own past question, as the run wrote it, with the item it named. */
+/** A run's own past question, as the run wrote it, with the item it named: "" when it named none, absent when that was not stored. */
 export type RunCase = PastCase & Readonly<{
   kind: "run"; question: string; escalation?: string;
   /** The ticket's whole description as it stood when it was asked, for the never list: the `the ticket` source is cut to the answerer's budget. */
