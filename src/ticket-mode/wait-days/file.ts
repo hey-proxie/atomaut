@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
+import { readKept, writeKept, forgetIfLost } from "../../lib/state-files/kept-writes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -35,6 +35,7 @@ export function noteWaitDay(context: PoolContext, queue: Queue, at: number): voi
   const why = kept.ok ? null : messageOf(kept.error).split("\n", 1)[0];
   if (why !== null && why !== held.said) log(`the record of queued waits cannot be kept, so this pass is not in it: ${why}`);
   HELD.set(context, { record: kept.ok ? kept.value : held.record, said: why });
+  forgetIfLost(path, () => { HELD.delete(context); });
 }
 
 /**

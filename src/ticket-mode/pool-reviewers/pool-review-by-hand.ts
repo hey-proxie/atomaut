@@ -344,7 +344,7 @@ async function retireReviewer(ask: Ask, head: string): Promise<void> {
   const unread = read.ok ? "" : `; whether it is stalled cannot be read: ${messageOf(read.error)}`;
   if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}${unread}`);
   if (retired.report !== null) log(retired.report);
-  if (stalled && ask.byBoard !== true) writeStall(stateDirectory, key, { fallback: true });
+  if (stalled && ask.byBoard !== true) await writeStall(stateDirectory, key, { fallback: true });
 }
 
 /**

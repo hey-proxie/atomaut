@@ -1,4 +1,4 @@
-import type { opendirSync } from "node:fs";
+import type { Dir } from "node:fs";
 import type { Budget } from "./bounded-removal.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 /** Where the sweep looks and as whom: the directory (`/tmp`), the user whose entries it takes (the process's own when absent), and the `/proc` it asks which entries are open (the machine's when absent). */
@@ -10,8 +10,8 @@ export type LegacySweepState = { skip: number; doomed: string[]; backlogSaidAt?:
 /** What one pass has to hand a removal: the config, the clock and the budget, and the open entries, asked for once and only when an entry is there to take. */
 export type Pass = { config: LegacyTemporary; uid: number; dev: number; now: number; budget: Budget; isKept: KeptName; open: OpenEntriesRead; guard: (path: string) => string };
 
-/** One directory stream of `/tmp`, as `opendirSync` gives it. */
-export type DirectoryStream = ReturnType<typeof opendirSync>;
+/** One directory stream of `/tmp`, as `opendir` gives it. */
+export type DirectoryStream = Dir;
 
 /** One pass over `/tmp`: the pool, the config it sweeps by, the user whose entries it takes, and the budget left. */
 export type LegacySweepOptions = { context: PoolContext; config: LegacyTemporary; uid: number; budget: Budget };

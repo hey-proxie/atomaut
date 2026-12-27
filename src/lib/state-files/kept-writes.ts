@@ -7,11 +7,11 @@
  *
  * @module
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { messageOf } from "../attempt.ts";
-import type { KeptText, SayFailed, Unlanded, Writer } from "./kept-writes.types.ts";
+import type { Forget, KeptText, Loss, SayFailed, Unlanded, Writer } from "./kept-writes.types.ts";
 
 const unlanded = new Map<string, Unlanded>();
 const writer: Writer = { say: null, last: Promise.resolve(), failed: { count: 0, error: null } };
@@ -36,16 +36,33 @@ export function stopBackgroundWrites(): void {
  * Write `text` as the whole of the file at `path`. Without background writing it is there on return, and a failure is THROWN. With it, the promise resolves once the file holds the text and rejects when it cannot.
  * @param path the state file
  * @param text its whole new text
+ * @param loss what a failed background write of it means: by default it refuses whoever waits on {@link keptLanded}, and `said` is for a file that only reports, whose failure is said and refuses nothing
  */
-export function writeKept(path: string, text: string): Promise<void> {
+export function writeKept(path: string, text: string, loss: Loss = "refuses"): Promise<void> {
   if (writer.say === null) return writtenNow(path, text);
-  const write: Unlanded = { text };
+  const write: Unlanded = { text, loss };
   unlanded.delete(path);
   unlanded.set(path, write);
   const landed = landAfter(writer.last, path, write);
   writer.last = settled(landed, path, write);
+  write.landed = landed;
   return landed;
 }
+
+/**
+ * Call `forget` when the write of the file at `path` that waits now fails: for a caller that holds in memory what it wrote, so that it writes it again.
+ * @param path the state file
+ * @param forget drops what the caller holds as written
+ */
+export function forgetIfLost(path: string, forget: Forget): void {
+  void unlanded.get(path)?.landed?.catch(forget);
+}
+
+/**
+ * The landing of the write of the file at `path` that waits now; resolved when none waits.
+ * @param path the state file
+ */
+export const keptLanding = (path: string): Promise<void> => unlanded.get(path)?.landed ?? Promise.resolve();
 
 function writtenNow(path: string, text: string): Promise<void> {
   writeNow(path, text);
@@ -103,7 +120,7 @@ async function settled(landed: Promise<void>, path: string, write: Unlanded): Pr
 }
 
 function sayFailed(path: string, write: Unlanded, error: unknown): void {
-  writer.failed = { count: writer.failed.count + 1, error };
+  if (write.loss === "refuses") writer.failed = { count: writer.failed.count + 1, error };
   forget(path, write);
   writer.say?.(`${path} cannot be written, so it is as it was: ${messageOf(error).split("\n", 1)[0]}`);
 }
@@ -112,7 +129,7 @@ function forget(path: string, write: Unlanded): void {
   if (unlanded.get(path) === write) unlanded.delete(path);
 }
 
-/** A neighbour of its own name: a write under way may still hold `<path>.next`. */
+/** A neighbour of its own name: a write under way may still hold `<path>.next`, which is removed so that its rename, run late, fails and puts no older text back. */
 function landKeptNow(): void {
   for (const [path, { text }] of unlanded) landAtExit(path, text);
   unlanded.clear();
@@ -120,10 +137,15 @@ function landKeptNow(): void {
 
 function landAtExit(path: string, text: string): void {
   try {
-    writeNow(path, text, `${path}.exit.next`);
+    replaceAtExit(path, text);
   } catch (error) {
     writer.say?.(`${path} cannot be written at exit: ${messageOf(error).split("\n", 1)[0]}`);
   }
+}
+
+function replaceAtExit(path: string, text: string): void {
+  rmSync(`${path}.next`, { force: true });
+  writeNow(path, text, `${path}.exit.next`);
 }
 
 function writeNow(path: string, text: string, next = `${path}.next`): void {

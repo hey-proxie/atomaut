@@ -100,13 +100,13 @@ async function recurAfter(settling: Settling, commandArguments: KindTicket): Pro
     return;
   }
   const held = await heldBy(settling.dependencies, commandArguments.ticket);
-  if (held === null) openGeneration(settling, commandArguments, fresh);
+  if (held === null) await openGeneration(settling, commandArguments, fresh);
   else settling.sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${held}, so no new ticket is filed for ${fresh.map(({ id }) => id).join(", ")} of ${KIND_WORDS[commandArguments.kind]}`);
 }
 
-function openGeneration(settling: Settling, commandArguments: KindTicket, fresh: readonly FiringWait[]): void {
+async function openGeneration(settling: Settling, commandArguments: KindTicket, fresh: readonly FiringWait[]): Promise<void> {
   const next = commandArguments.record.generation + 1;
-  setRecord(settling.dependencies, commandArguments.kind, { generation: next, reported: commandArguments.record.reported, told: commandArguments.record.reported });
+  await setRecord(settling.dependencies, commandArguments.kind, { generation: next, reported: commandArguments.record.reported, told: commandArguments.record.reported });
   settling.ask(requestFor({ dependencies: settling.dependencies, kind: commandArguments.kind, generation: next, cases: fresh, told: commandArguments.record.reported }));
 }
 
@@ -119,7 +119,7 @@ async function commentNew({ dependencies, sayOnce }: Settling, { kind, record, t
   }
   const posted = await postCaseComment(dependencies, { kind, ticket, fresh });
   if (posted === null) return;
-  setRecord(dependencies, kind, { ...record, reported: [...record.reported, ...fresh.map(({ id }) => id)] });
+  await setRecord(dependencies, kind, { ...record, reported: [...record.reported, ...fresh.map(({ id }) => id)] });
   if (posted !== GONE) dependencies.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
 }
 
@@ -137,7 +137,7 @@ function requestFor({ dependencies, kind, generation, cases, told = [] }: Reques
   return waitTicketRequest(waitKey(kind, generation), kind, {
     cases, now: dependencies.now,
     asked: (ids) => {
-      if (recordOf(dependencies, kind).generation === generation) setRecord(dependencies, kind, { generation, reported: [...told, ...ids], told });
+      if (recordOf(dependencies, kind).generation === generation) void setRecord(dependencies, kind, { generation, reported: [...told, ...ids], told });
     },
   });
 }
@@ -146,9 +146,9 @@ function recordOf(dependencies: WaitSweepDependencies, kind: WaitKind): KindReco
   return loadWaitsState(dependencies.statePath).kinds[kind] ?? { generation: 1, reported: [] };
 }
 
-function setRecord(dependencies: WaitSweepDependencies, kind: WaitKind, record: KindRecord): void {
+function setRecord(dependencies: WaitSweepDependencies, kind: WaitKind, record: KindRecord): Promise<void> {
   const current = loadWaitsState(dependencies.statePath);
-  saveWaitsState(dependencies.statePath, { ...current, kinds: { ...current.kinds, [kind]: record } });
+  return saveWaitsState(dependencies.statePath, { ...current, kinds: { ...current.kinds, [kind]: record } });
 }
 
 /**

@@ -8,11 +8,12 @@
  *
  * It reads what the pool last read of each pull request (`pullReads`) and runs nothing. The clock is per pull request and head and is in memory: a restart starts it again, which delays the item and never loses it.
  */
+import { forgetIfLost } from "../../lib/state-files/kept-writes.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
-import { setSignals } from "../board-signals/store.ts";
+import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -39,7 +40,13 @@ export function syncReviewCheckouts(context: PoolContext): void {
   const list = JSON.stringify(signals);
   if (list === before?.written) return;
   setSignals(context.settings.stateDir, "review-checkouts", signals);
-  TRACKED.set(context, { refused, written: list });
+  noteWritten(context, { refused, written: list }, before?.written);
+}
+
+/** Hold `tracked` for the board `context` until the write of its list proves lost, when the list `before` it is held again. */
+function noteWritten(context: PoolContext, tracked: Tracked, before: string | undefined): void {
+  TRACKED.set(context, tracked);
+  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { TRACKED.set(context, { ...tracked, written: before }); });
 }
 
 /** The refused checkouts after the reads `reads` at `now`, given those `before`; a pull request no longer read is dropped. PURE. */

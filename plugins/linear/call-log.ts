@@ -56,7 +56,7 @@ function countsIn(found: Partial<CallCounts> | null): CallCounts | null {
  * @param options.now the clock, in milliseconds, that dates each attempt
  * @param options.write the function that writes the snapshot file
  */
-export function callLog({ stateDir, now = Date.now, write = keep }: CallLogOptions): CallLog {
+export function callLog({ stateDir, now = Date.now, write = keptWrite }: CallLogOptions): CallLog {
   const attempts: Attempt[] = [];
   const keep = snapshotKeeper(stateDir, write);
   return {
@@ -69,7 +69,7 @@ export function callLog({ stateDir, now = Date.now, write = keep }: CallLogOptio
 }
 
 /** The default write of the snapshot's `text` to its `file`: whole or not at all, and off the board's thread (HEY-490). */
-const keep: SnapshotWrite = (file, text) => void writeKept(file, text);
+const keptWrite: SnapshotWrite = (file, text) => void writeKept(file, text, "said");
 
 function countAttempt(attempts: Attempt[], attempt: Attempt): CallCounts {
   const { at } = attempt;
@@ -98,7 +98,7 @@ function writeWherePossible(stateDirectory: string, counts: CallCounts, write: S
   }
 }
 
-/** Writes `counts` to `file` with `write`, making its folder first. THROWS when it cannot. */
+/** Writes `counts` to `file` with `write`. THROWS when it cannot. */
 function writeCounts(file: string, counts: CallCounts, write: SnapshotWrite): void {
   write(file, `${JSON.stringify(counts)}\n`);
 }

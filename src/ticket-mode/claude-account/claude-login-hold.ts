@@ -11,7 +11,7 @@
  */
 import { hostname } from "node:os";
 import { withinTime } from "../../install/time-limit.ts";
-import { readKept } from "../../lib/state-files/kept-writes.ts";
+import { readKept, forgetIfLost } from "../../lib/state-files/kept-writes.ts";
 import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, isLoginHoldChanging, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
@@ -163,11 +163,18 @@ const sessionOf = (context: PoolContext, entry: Entry): string | undefined => (e
 
 /** Write the `claude-login` list of the board's signals for `context` when it is not what was last written: one item while the hold stands, and none once it is dropped, which is how the item clears itself. Nothing is written for a board that never held and has no signal file. */
 function settleSignal(context: PoolContext): void {
-  const state = context.claudeLogin;
   const signals = signalsOf(context);
   const text = JSON.stringify(signals);
   if (!areSignalsDue(context, text, signals)) return;
-  if (writeSignals(context, signals)) state.signalled = text;
+  if (writeSignals(context, signals)) noteSignalled(context, text);
+}
+
+/** Hold `text` as what the pool `context` last wrote, until its write proves lost. */
+function noteSignalled(context: PoolContext, text: string): void {
+  const state = context.claudeLogin;
+  const before = state.signalled;
+  state.signalled = text;
+  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { state.signalled = before; });
 }
 
 /** Whether the list `signals`, as the `text` of it, is to be written for the pool `context`: it is not what was last written, and an empty first list is written only where there is a file it may clear an earlier item from. */

@@ -114,7 +114,6 @@ export class QueueDatabase {
     });
   }
 
-  /** Closes the database when a `using` declaration that holds it ends. */
   /** SQLite's own checkpoint is off on this database, open at `path`, so a thread that ends is started again while it is open, and `say` told why: the log must not grow without bound. */
   #checkpointElsewhere(path: string, say: LineSink): void {
     const thread = new Worker(new URL("./checkpoint-thread.ts", import.meta.url), { workerData: { path } });
@@ -126,6 +125,7 @@ export class QueueDatabase {
     this.#checkpointer = thread;
   }
 
+  /** Closes the database when a `using` declaration that holds it ends. */
   [Symbol.dispose](): void {
     this.close();
   }

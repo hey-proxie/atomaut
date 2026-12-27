@@ -22,7 +22,7 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 | `prepare`, `queue-store/database.ts` | 2,036 | 2,036 | **Left.** About 400 statements of one transaction. |
 | `run`, `queue-store/database.ts` | 2,034 | 2,034 | **Left**, with the line above. The queue store commits synchronously so that a change is saved when `set` returns (ADR 0024). Its checkpoint, which forces the drive, moved to a thread of its own. |
 | `existsSync`, `after-merge/store.ts` | 321 | under 200 | Unchanged: it was over 200 ms only in a turn that no longer happens in the trial. |
-| `existsSync` and `readFileSync`, `board-signals/store.ts` | about 220 each (an earlier run) | gone | The same. |
+| `existsSync` and `readFileSync`, `board-signals/store.ts` | about 220 each (an earlier run) | gone | Written by the shared writer, and read without asking first whether it is there. |
 
 ## What the live lines named, 14:02Z to 16:20Z on 2026-12-27
 
@@ -30,7 +30,7 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 | --- | --- | --- |
 | `legacy-temporary.ts` reads | 7,651 | asynchronous |
 | `run-isolation.ts` `utimesSync` | 5,700 | asynchronous |
-| `board-signals/store.ts`, `reviewer-stall/record.ts`, `wait-days/file.ts`, `host-pressure/peaks.ts`, `ci-spend/ledger.ts`, `unrouted-waits/state.ts`, `ticketless-pulls/hand-off-ledger.ts`, `plugins/linear/call-log.ts` | 5,728 | written by the shared writer (`lib/state-files/kept-writes.ts`): one after another, in the order asked, across files |
+| `board-signals/store.ts`, `reviewer-stall/record.ts`, `wait-days/file.ts`, `host-pressure/peaks.ts`, `ci-spend/ledger.ts`, `unrouted-waits/state.ts`, `ticketless-pulls/hand-off-ledger.ts`, `plugins/linear/call-log.ts` | 5,728 | written by the shared writer (`lib/state-files/kept-writes.ts`): one after another, in the order asked among these writes |
 | `outside-client.ts` `execFile` (the `gh` calls) | 3,025 | programs run through `realExecAsync` start on a thread of their own (`plugins/program-thread.ts`) |
 | `ticket-process/record.ts` reads | 2,604 | the board's pass reads with `node:fs/promises` |
 | `bounded-removal.ts` `unlinkSync` | 2,333 | asynchronous |
@@ -43,4 +43,5 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 - `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.
 - Small state files are still read synchronously, as before.
 - A program the board starts other than through `realExecAsync` still starts on the board thread. None was named by a live line.
-- A process killed outright (not asked to stop) loses the state writes still waiting; each file keeps what it held. A write that is acted on (a post, a filed ticket, a reviewer's restart, an answered request) is awaited first.
+- A process killed outright (not asked to stop) loses the state writes still waiting; each file keeps what it held. A write that is acted on (a post, a filed ticket, a reviewer's restart, an answered request) is awaited first, with one exception: the list of cases an unrouted-wait ticket request names is recorded as the request is built, so a killed board may name a case in a later comment again.
+- The order holds among the shared writer's writes. A synchronous write (a database commit, a filing ledger) can land before a state write asked earlier.
