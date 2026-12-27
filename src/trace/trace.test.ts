@@ -7,6 +7,7 @@ import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { LEDGER, ROW_REPO, WORKER, at, block, orchestrator, read, readPm, turns, usage, wake } from "./trace-fixture.ts";
 import type { GithubExtra, IdentifiedEvent, LeadTurn, WakeTurn } from "./trace.types.ts";
+import { storedFormOf } from "./store/stored-form.ts";
 
 const worker = () => read(WORKER, "w.jsonl");
 
@@ -50,7 +51,8 @@ test("TURNS: one per message id, from its LAST block (a transcript writes a mess
   assert.equal(first?.wallClockMs, 8000, "from the order at :00 to the last block at :08");
   assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_2")?.wallClockMs, 10000, "from the tool result at :20 to the block at :30");
   assert.equal(first?.costUsd, costOf("claude-sonnet-5-5", first.tokens));
-  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_3")?.costUsd, null);
+  const unpriced = found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_3");
+  assert.equal(unpriced && storedFormOf(unpriced).costUsd, null);
 });
 
 /**
@@ -82,7 +84,7 @@ test("TOOL TIME (#3669): a message that follows a 6-minute tool call carries it 
   const after = found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_t2");
   assert.equal(after?.toolMs, 6 * 60 * 1000, "from the call's last block at 10:00:05 to its result at 10:06:05");
   assert.equal(after?.wallClockMs, 5000, "from the attachment at 10:06:07 to the block at 10:06:12: `store.ts` once said this included the tool, and it does not");
-  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_t1")?.toolMs, null, "it follows an order, not a tool call: null, never 0");
+  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_t1")?.toolMs, "none", "it follows an order, not a tool call: null, never 0");
 });
 
 test("TOOL TIME (#3669): a read that resumes between the call and its result still measures it, from the carried time of the last record", () => {
@@ -94,16 +96,16 @@ test("TOOL TIME (#3669): a read that resumes between the call and its result sti
   assert.equal(whole.find((turn: IdentifiedEvent) => turn.id === "turn:msg_t2")?.toolMs, 6 * 60 * 1000, "POSITIVE CONTROL: a whole read measures it, so equality below is not null equal to null");
   assert.equal(turns(resumed.events)[0].toolMs, 6 * 60 * 1000);
   const cold = eventsOfTranscript({ text: LONG_TOOL.slice(2).join("\n"), file: "t.jsonl", ledger: LEDGER, rowRepo: ROW_REPO });
-  assert.equal(turns(cold.events)[0].toolMs, null, "with nothing carried nobody can say when the call began: null, never a guess");
+  assert.equal(turns(cold.events)[0].toolMs, "none", "with nothing carried nobody can say when the call began: null, never a guess");
 });
 
 test("TOOL TIME (#3669): an order or a prompt between two messages means no tool ran before the second, whatever the gap", () => {
   const afterOrder = [LONG_TOOL[1], wake("2026-10-04T10:30:00.000Z", "worker-9001", "a second order."), block({ timestamp: "2026-10-04T10:30:09.000Z", id: "msg_t3", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 40, read: 200, write1h: 0 }) })];
   const afterReading = read(afterOrder.join("\n"), "t2.jsonl");
-  assert.equal(turns(afterReading.events).find((turn: IdentifiedEvent) => turn.id === "turn:msg_t3")?.toolMs, null);
+  assert.equal(turns(afterReading.events).find((turn: IdentifiedEvent) => turn.id === "turn:msg_t3")?.toolMs, "none");
   const promptAfterResult = [...LONG_TOOL.slice(0, 3), wake("2026-10-04T10:30:00.000Z", "worker-9001", "typed after the result."), block({ timestamp: "2026-10-04T10:30:09.000Z", id: "msg_t3", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 40, read: 200, write1h: 0 }) })];
   const promptReading = read(promptAfterResult.join("\n"), "t3.jsonl");
-  assert.equal(turns(promptReading.events).find((turn: IdentifiedEvent) => turn.id === "turn:msg_t3")?.toolMs, null, "the gap before the message is the prompt's wait, not the tool's, even with a result before it");
+  assert.equal(turns(promptReading.events).find((turn: IdentifiedEvent) => turn.id === "turn:msg_t3")?.toolMs, "none", "the gap before the message is the prompt's wait, not the tool's, even with a result before it");
 });
 
 test("WAKES: the ledger line pairs with the delivery, names the row, and its typing lag is measured", () => {

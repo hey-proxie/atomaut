@@ -161,11 +161,12 @@ function execAsyncOptionsOf(options: ExecOptions, environment: NodeJS.ProcessEnv
 function execAsyncAnswer({ file, error, stdout, stderr }: ExecAsyncOutcome): ExecResult {
   if (error === null) return { status: 0, stdout, stderr };
   const failure = error as ExecFailure;
-  if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, ...signalFields(failure.signal ?? null) };
+  const signal = failure.signal ?? null;
+  if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, ...signalFields(signal) };
   const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : (failure.killed === true ? "ETIMEDOUT" : undefined);
-  if (code === undefined && failure.signal !== undefined && failure.signal !== null) return { status: null, stdout, stderr, ...signalFields(failure.signal) };
+  if (code === undefined && signal !== null) return { status: null, stdout, stderr, ...signalFields(signal) };
   const spawnError = code === undefined ? failure.message : `spawn ${file} ${code}`;
-  return { status: null, stdout, stderr: spawnError, spawnError, ...signalFields(failure.signal ?? null) };
+  return { status: null, stdout, stderr: spawnError, spawnError, ...signalFields(signal) };
 }
 
 /**

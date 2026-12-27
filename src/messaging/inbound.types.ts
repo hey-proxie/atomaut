@@ -17,13 +17,15 @@ export type InboundLedger = InboundPorts["ledger"];
 /** A chat the bot was put in, as the ledger holds it. `title` is the chat's name, which is not a secret, and null when there is none. */
 export type ChatSeen = { chatId: number; type: string; title: string | null };
 
+/** Who an `InboundEvent`'s line says it is from: the identity the provider declares, or `null` when it declares none. */
+export type EventSender = { from: string | null };
+
 /** What the ledger may say about an update. Never the text. */
 export type Facts = {
   updateId: number | null; userId: number | null; chatId: number | null; chatType: string | null; kind: string | null;
   length: number | null; sha256: string | null;
-  /** The provider's declared identity, on an `InboundEvent`'s line only. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the provider's declared sender is null when the update names none (inbound.ts:220), and the ledger lines that are not an InboundEvent's leave the key out (inbound.ts:208), a fact of its own
-  from?: string | null;
+  /** Set for an `InboundEvent`, and left out for an update of a provider with a user and chat id. */
+  event?: EventSender;
 };
 
 /** The verdict of an update's classification and the reason for it; `hashed` says whether the hash of the text is kept. */

@@ -41,4 +41,4 @@ function wavesOf(runs: TraceEvent[]): TraceEvent[][] {
  * When the wave's last check-run completed, or `null` while one is still going.
  * @param wave the check-runs of one wave
  */
-export const waveEnd = (wave: TraceEvent[]): number | null => (wave.some((run) => run.completedAt === null || run.completedAt === undefined) ? null : Math.max(...wave.map((run) => (run.completedAt as number))));
+export const waveEnd = (wave: TraceEvent[]): number | null => (wave.some((run) => run.completedAt === undefined) ? null : Math.max(...wave.map((run) => (run.completedAt as number))));

@@ -3,9 +3,14 @@ import type { TraceEvent } from "./event-types.ts";
 /** A send from a session's log: who sent it (`null` for a caller that could not be named), and when it was sent. */
 export type Send = { from: string | null; at: number };
 
-/** Who sent a logged record, and when, from either log's shape; `from` is `undefined` for a line that is no send. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the prompt logs another tool writes give a send with no session as null and a line that is no send as absent, and the two are told apart
-export type SenderOf = { from: string | null | undefined; at: unknown; };
+/** What a logged record says of a send, from either log's shape: none, or who sent it and when. `from` is `null` for a caller the log could not name. */
+export type SenderOf = { isSend: false } | SentBy;
+
+/** Who sent a logged record, and when. */
+export type SentBy = { isSend: true; from: string | null; at: unknown };
+
+/** What of a prompt log's record says who sent it. */
+export type PromptRecord = { prompt: string; queuedAt?: unknown };
 
 /** A window of time in milliseconds: from its first time, up to but not including its last. */
 export type OutcomeWindow = { from: number; to: number; };

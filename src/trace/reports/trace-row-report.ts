@@ -24,20 +24,20 @@ const isoMinute = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-D
 const tokenLine = (tokens: Tokens) => `in ${tokens.input} out ${tokens.output} read ${tokens.cacheRead} write ${tokens.cacheWrite5m + tokens.cacheWrite1h}`;
 
 const GITHUB_DETAIL: Record<string, GithubDetailOf> = {
-  filed: (event) => `FILED   row #${event.row} by ${event.actor}`,
-  opened: (event) => `OPENED  pull request #${event.pr} by ${event.actor}`,
+  filed: (event) => `FILED   row #${event.row} by ${event.actor ?? null}`,
+  opened: (event) => `OPENED  pull request #${event.pr} by ${event.actor ?? null}`,
   claimed: (event) => `CLAIMED by ${event.claimant}`,
   released: (event) => `RELEASED by ${event.claimant}`,
-  labeled: (event) => `LABEL   + ${event.name} by ${event.actor}`,
-  unlabeled: (event) => `LABEL   - ${event.name} by ${event.actor}`,
-  ready_for_review: (event) => `READY   for review by ${event.actor}`,
-  reviewed: (event) => `REVIEW  ${event.state} by ${event.actor} at head ${event.headSha?.slice(0, SHORT_SHA)}`,
+  labeled: (event) => `LABEL   + ${event.name} by ${event.actor ?? null}`,
+  unlabeled: (event) => `LABEL   - ${event.name} by ${event.actor ?? null}`,
+  ready_for_review: (event) => `READY   for review by ${event.actor ?? null}`,
+  reviewed: (event) => `REVIEW  ${event.state ?? null} by ${event.actor ?? null} at head ${event.headSha?.slice(0, SHORT_SHA)}`,
   head_moved: (event) => `HEAD    ${event.headSha?.slice(0, SHORT_SHA)}`,
   ci_run: (event) => `CI      ${event.name} ${event.state ?? event.status}${event.completedAt ? ` in ${clock(Math.max(0, event.completedAt - (event.startedAt ?? event.completedAt)))}` : ""} at head ${event.headSha?.slice(0, SHORT_SHA)}`,
-  added_to_merge_queue: (event) => `QUEUED  by ${event.actor}`,
+  added_to_merge_queue: (event) => `QUEUED  by ${event.actor ?? null}`,
   removed_from_merge_queue: (event) => `DEQUEUED (${event.outcome})`,
-  merged: (event) => `MERGED  by ${event.actor}`,
-  closed: (event) => `CLOSED  ${event.row === null ? `pull request #${event.pr}` : `row #${event.row}`} by ${event.actor}`,
+  merged: (event) => `MERGED  by ${event.actor ?? null}`,
+  closed: (event) => `CLOSED  ${event.row === null ? `pull request #${event.pr}` : `row #${event.row}`} by ${event.actor ?? null}`,
 };
 
 const githubDetail = (event: TraceEvent) => (GITHUB_DETAIL[event.kind] ?? (() => event.kind))(event);
@@ -228,15 +228,15 @@ function line(event: TraceEvent): string {
   if (event.kind === "deferral") return `${when}  ${who} DEFERRED ${event.causeKey}  waited ${clock((event.completedAt ?? event.at) - (event.startedAt ?? event.at))} (from ${isoSeconds(event.startedAt ?? event.at)}Z), ${event.how}`;
   if (event.kind === "turn" && event.tokens) return `${when}  ${who} ${turnDetail(event, event.tokens)}`;
   if (event.kind === "wake") {
-    const lag = event.deliveryLagMs === null || event.deliveryLagMs === undefined ? "" : `  lag ${clock(event.deliveryLagMs)}`;
+    const lag = event.deliveryLagMs === undefined ? "" : `  lag ${clock(event.deliveryLagMs)}`;
     return `${when}  ${who} WAKE   ${event.causeKey ?? "(no ledger line)"}${lag}`;
   }
   return `${when}  ${who} COMPACTION`;
 }
 
 function turnDetail(event: TraceEvent, tokens: NonNullable<TraceEvent["tokens"]>) {
-  const cost = event.costUsd === null || event.costUsd === undefined ? "$?" : `$${event.costUsd.toFixed(COST_DECIMALS)}`;
-  const wall = event.wallClockMs === null || event.wallClockMs === undefined ? "?" : clock(event.wallClockMs);
+  const cost = event.costUsd === undefined ? "$?" : `$${event.costUsd.toFixed(COST_DECIMALS)}`;
+  const wall = event.wallClockMs === undefined ? "?" : clock(event.wallClockMs);
   return `turn   ${wall.padStart(7)}  ${cost.padStart(8)}  ${tokenLine(tokens)}  ${event.model}${event.sidechain ? " (subagent)" : ""}`;
 }
 

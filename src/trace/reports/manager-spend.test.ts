@@ -25,9 +25,18 @@ const base = (kind: "turn" | "wake", session: string, when: number): Fixture => 
 const turn = (session: string, when: number, usage: ReturnType<typeof tokens>): Fixture => ({ ...base("turn", session, when), model: "claude-fable-5-1", tokens: usage, costUsd: 999 });
 const wake = (session: string, when: number, extra: Record<string, unknown> = {}): Fixture => ({ ...base("wake", session, when), ...extra });
 
+/** The `wakes` as a store holds them, read back: the way an old line with `servedBy: null` reaches the reading. */
+const storedWakes = (wakes: Fixture[]) => {
+  const directory = mkdtempSync(join(tmpdir(), "manager-spend-"));
+  made.push(directory);
+  const store = join(directory, "events.ndjson");
+  writeFileSync(store, wakes.map((event) => `${JSON.stringify(event)}\n`).join(""));
+  return readStore(store);
+};
+
 const ON_DAY = [
   turn("ceo", at(DAY, 1), tokens(MILLION_TOKENS)), turn("ceo", at(DAY, 2), tokens(0, 2 * MILLION_TOKENS)), turn("product-manager", at(DAY, 3), tokens(2 * MILLION_TOKENS)),
-  wake("ceo", at(DAY, 1), { outcome: "wrote", servedBy: "run" }), wake("ceo", at(DAY, 2), { outcome: "no-op", servedBy: "seat" }), wake("ceo", at(DAY, 3), { outcome: null }),
+  wake("ceo", at(DAY, 1), { outcome: "wrote", servedBy: "run" }), wake("ceo", at(DAY, 2), { outcome: "no-op", servedBy: "seat" }), wake("ceo", at(DAY, 3), { outcome: "untold" }),
   wake("product-manager", at(DAY, 4), { outcome: "wrote", servedBy: "run" }), wake("product-manager", at(DAY, 5), { outcome: "escalated", servedBy: "seat" }),
 ];
 /** Everything that must NOT be in 2026-10-10: the neighbouring days (one at the day's last millisecond, one at the next day's first), and a worker's turn on the day. The same events are counted when their session is asked for, so the exclusion comes from the filter, not from the data. */
@@ -71,7 +80,7 @@ test("NEGATIVE CONTROL: a superseded copy of a wake is the later copy, not both"
   const directory = mkdtempSync(join(tmpdir(), "manager-spend-"));
   made.push(directory);
   const store = join(directory, "events.ndjson");
-  const first = wake("ceo", at(DAY), { outcome: null });
+  const first = wake("ceo", at(DAY), { outcome: "untold" });
   writeFileSync(store, `${JSON.stringify(first)}\n${JSON.stringify({ ...first, outcome: "wrote", servedBy: "run" })}\n`);
   const ceo = row(managerSpendReading(readStore(store), { day: DAY }), "ceo");
   assert.deepEqual([ceo.wakes, ceo.wrote, ceo.outcomeUnknown, ceo.servedByRun], [1, 1, 0, 1]);
@@ -86,7 +95,7 @@ test("NEGATIVE CONTROL: an event outside the day or of a non-manager session is 
 });
 
 test("NEGATIVE CONTROL: wakes lacking servedBy are counted in `lacking`, as neither seat nor run", () => {
-  const old = [wake("ceo", at(DAY, 1), { outcome: "wrote" }), wake("ceo", at(DAY, 2), { outcome: "no-op", servedBy: null }), wake("ceo", at(DAY, 3), { outcome: "wrote", servedBy: "seat" })];
+  const old = storedWakes([wake("ceo", at(DAY, 1), { outcome: "wrote" }), wake("ceo", at(DAY, 2), { outcome: "no-op", servedBy: null }), wake("ceo", at(DAY, 3), { outcome: "wrote", servedBy: "seat" })]);
   const ceo = row(managerSpendReading(old, { day: DAY }), "ceo");
   assert.deepEqual([ceo.wakes, ceo.servedByRun, ceo.lackingServedBy], [3, 0, 2]);
   assert.match(renderReading(managerSpendReading(old, { day: DAY })), /2 wakes carried no `servedBy`/);

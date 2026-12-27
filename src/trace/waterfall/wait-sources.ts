@@ -73,7 +73,7 @@ function approvedDraftSource(context: Context, pull: Pull): WaitSource[] {
 }
 
 function approvalEvidence({ approval, orders, sessions, turns }: ApprovalEvidenceInput): string[] {
-  return [`review ${reviewIdOf(approval)} APPROVED by ${approval.actor} at ${stamp(approval.at)} at head ${short(approval.headSha ?? undefined)}`,
+  return [`review ${reviewIdOf(approval)} APPROVED by ${approval.actor ?? null} at ${stamp(approval.at)} at head ${short(approval.headSha ?? undefined)}`,
     ...(orders.length === 0 ? ["no order about it in the ledger within the gap"] : orders.map((wake) => `order ${wake.causeKey} delivered to ${wake.session} at ${stamp(wake.at)}`)),
     ...sessions.map((session) => `${session}: ${turns.filter((turn) => turn.session === session).length} turns in the gap`)];
 }
@@ -163,7 +163,7 @@ function holdSources(context: Context): WaitSource[] {
 function labelSourceOf(put: TraceEvent, to: number): WaitSource {
   const name = put.name ?? "";
   const target = name.startsWith(ANSWER_PREFIX) ? `waiting on ${name.slice(ANSWER_PREFIX.length)}` : "held";
-  return { source: "label", inferred: false, evidence: [put.id], label: `label ${name} (${target}; put on by ${put.actor})`, spans: normalize([[put.at, to]]) };
+  return { source: "label", inferred: false, evidence: [put.id], label: `label ${name} (${target}; put on by ${put.actor ?? null})`, spans: normalize([[put.at, to]]) };
 }
 
 /**

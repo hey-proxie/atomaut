@@ -11,6 +11,5 @@ export type WhyOf = { why: string };
 export type ImplicitAdoptRule = {
   clean?: boolean;
   gone?: boolean;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out takes the case's own session, and `null` is an unstamped tree (worktreeOwner), which the test passes
-  owner?: string | null;
+  owner?: () => string | null;
 };

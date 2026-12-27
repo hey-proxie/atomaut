@@ -65,7 +65,7 @@ export function repriceEvents(events: TraceEvent[]): TraceEvent[] {
   return events.map((event) => {
     if (event.kind !== "turn" && event.kind !== "compaction") return event;
     if (!event.tokens) return event;
-    const costUsd = costOf(event.model, event.tokens);
+    const costUsd = costOf(event.model, event.tokens) ?? undefined;
     return costUsd === event.costUsd ? event : { ...event, costUsd };
   });
 }
@@ -253,7 +253,7 @@ function placedWake(wake: ReturnType<typeof matchLedger>["wakes"][number], { led
   const cause = wake.cause === "unknown" ? null : wake.cause;
   const owner = { at: wake.at, id, ...named, cause, causeKey: key };
   const event: TraceEvent = { id, kind: "wake", source: "wake-ledger", at: wake.at, session, ...named, cause, causeKey: key, wakeId: id, bytes: wake.bytes,
-    deliveryLagMs: cause === null ? null : Math.max(0, wake.at - wake.typedAt) };
+    deliveryLagMs: cause === null ? undefined : Math.max(0, wake.at - wake.typedAt) };
   return { owner, event, spentLines: key ? [{ at: wake.typedAt, key }] : [] };
 }
 
@@ -334,7 +334,7 @@ function compactionsOf({ records, session, owner, transcript }: CompactionsInput
   return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp))).map(({ at }) => {
     const own = owner(at);
     return { id: `compaction:${session}:${at}`, kind: "compaction", source: "transcript", at, session, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own),
-      cause: own.cause, causeKey: own.causeKey, wakeId: own.id, transcript, costUsd: null, unmeasured: NO_USAGE_RECORD };
+      cause: own.cause, causeKey: own.causeKey, wakeId: own.id, transcript, costUsd: undefined, unmeasured: NO_USAGE_RECORD };
   });
 }
 
@@ -378,7 +378,7 @@ function measuredCompaction(compaction: TraceEvent, { wanted, used }: MeasureSta
   if (!found) return compaction;
   used.add(found.id);
   const tokens: Tokens = { input: found.usage.input as number, output: found.usage.output as number, cacheRead: found.usage.cacheRead as number, cacheWrite5m: 0, cacheWrite1h: found.usage.cacheCreation as number };
-  const measured: TraceEvent = { ...compaction, tokens, costUsd: found.model === null ? null : costOf(found.model, tokens) };
+  const measured: TraceEvent = { ...compaction, tokens, costUsd: found.model === null ? undefined : (costOf(found.model, tokens) ?? undefined) };
   if (found.model !== null) measured.model = found.model;
   delete measured.unmeasured;
   return measured;
