@@ -74,8 +74,7 @@ export async function serve(): Promise<void> {
   const health = startHealth("ticket:serve", load);
   const settings = await settingsAtStart();
   const instance = await makeInstance(settings, { load, health });
-  await instance.jobserver.start();
-  stopOnSignals(instance);
+  await startStoppable(instance);
   await openSession(instance.board.pool);
   await startServing(instance);
 }
@@ -87,6 +86,16 @@ async function settingsAtStart(): Promise<TicketSettings> {
   if (doesStartReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
   await checkGhWrapperAtStart();
   return settings;
+}
+
+/**
+ * Starts the jobserver with the stop signals already held: a signal that ends the process unhandled would drop the saves still waiting to be written (HEY-490).
+ *
+ * @param instance the instance to start
+ */
+export async function startStoppable(instance: Instance): Promise<void> {
+  stopOnSignals(instance);
+  await instance.jobserver.start();
 }
 
 /**

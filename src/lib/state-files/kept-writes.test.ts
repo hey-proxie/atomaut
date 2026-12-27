@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { forgetIfLost, keptFailures, keptLanded, keptLanding, readKept, startBackgroundWrites, stopBackgroundWrites, writeKept } from "./kept-writes.ts";
+import { endBackgroundWrites } from "./kept-writes.test.support.ts";
+import { forgetIfLost, keptIdle, keptFailures, keptLanded, keptLanding, readKept, startBackgroundWrites, stopBackgroundWrites, writeKept } from "./kept-writes.ts";
 
-afterEach(stopBackgroundWrites);
+afterEach(endBackgroundWrites);
 
 const onDrive = (path: string): string | null => (existsSync(path) ? readFileSync(path, "utf8") : null);
 
@@ -92,3 +93,17 @@ test("HEY-490: a caller that holds what it wrote is told to drop it when that wr
   await assert.rejects(keptLanding(path));
   assert.equal(isHeld, false);
 });
+
+test("HEY-490: the writer says nothing is pending only once the writes asked while it was waited on have ended too", async () => {
+  const directory = temporaryDirectory("kept-writes-");
+  const later = join(directory, "later.json");
+  startBackgroundWrites(() => undefined);
+  void askAfter(writeKept(join(directory, "first.json"), "one"), later);
+  await keptIdle();
+  assert.equal(onDrive(later), "two");
+});
+
+async function askAfter(earlier: Promise<void>, path: string): Promise<void> {
+  await earlier;
+  void writeKept(path, "two");
+}

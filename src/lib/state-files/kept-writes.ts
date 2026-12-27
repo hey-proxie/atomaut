@@ -17,18 +17,18 @@ const unlanded = new Map<string, Unlanded>();
 const writer: Writer = { say: null, last: Promise.resolve(), failed: { count: 0, error: null } };
 
 /**
- * Make each later write run off the thread that asks for it, and land what is still waiting when the process exits.
+ * Make each later write run off the thread that asks for it. When the process exits, what is still waiting lands, and a write asked by a later exit handler is made at once.
  * @param say where a write that failed is said
  */
 export function startBackgroundWrites(say: SayFailed): void {
-  if (writer.say === null) process.on("exit", landKeptNow);
+  if (writer.say === null) process.on("exit", stopBackgroundWrites);
   writer.say = say;
 }
 
 /** Land every waiting write now and write at once again. For the board's end and for tests. */
 export function stopBackgroundWrites(): void {
   landKeptNow();
-  process.removeListener("exit", landKeptNow);
+  process.removeListener("exit", stopBackgroundWrites);
   writer.say = null;
 }
 
@@ -62,6 +62,15 @@ export function forgetIfLost(path: string, forget: Forget): void {
  * @param path the state file
  */
 export const keptLanding = (path: string): Promise<void> => unlanded.get(path)?.landed ?? Promise.resolve();
+
+/** Resolves once nothing is pending: no write waits and none is under way, whether it landed or failed. For a test, before it removes the folder it wrote in. */
+export async function keptIdle(): Promise<void> {
+  let waited: Promise<void> | null = null;
+  while (waited !== writer.last) {
+    waited = writer.last;
+    await waited;
+  }
+}
 
 function writtenNow(path: string, text: string): Promise<void> {
   writeNow(path, text);

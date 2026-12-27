@@ -1,9 +1,10 @@
 /** HEY-143: under memory pressure the largest run that is not the board's own is frozen, one at a time, and thawed once the host is calm */
-import { keptLanded, startBackgroundWrites, stopBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
+import { keptIdle, keptLanded, startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
+import { endBackgroundWrites } from "../../lib/state-files/kept-writes.test.support.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { FROZEN_FILE, frozenMatcher, Relief } from "./relief.ts";
@@ -28,6 +29,8 @@ const SCOPES = [scope(OWN, 12), scope("agent-org-run-publish", 11), scope(BIG, 9
 const PRESSED: Partial<HostSample> = { psi: { memory: stall(30), cpu: stall(), io: stall() } };
 
 const units = (relief: Relief): string[] => relief.frozen().map(({ unit }) => unit);
+
+afterEach(endBackgroundWrites);
 
 test("HEY-143: the largest run that is not the board's own is frozen after two looks of pressure, and written down first", async () => {
   const host = reliefOver();
@@ -281,6 +284,6 @@ test("HEY-490: a run-frozen card whose write is lost is written again at the nex
   await assert.rejects(keptLanded(0));
   rmdirSync(`${boardSignalsPath(host.stateDir)}.next`);
   await host.look(relief, only);
-  stopBackgroundWrites();
+  await keptIdle();
   assert.equal(loadSignals(host.stateDir).length, 1);
 });

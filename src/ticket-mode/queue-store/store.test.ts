@@ -1,7 +1,8 @@
 import { afterEach, test } from "node:test";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { startBackgroundWrites, stopBackgroundWrites, writeKept } from "../../lib/state-files/kept-writes.ts";
+import { endBackgroundWrites } from "../../lib/state-files/kept-writes.test.support.ts";
+import { startBackgroundWrites, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import assert from "node:assert/strict";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -11,7 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { createQueueStore, JOIN_MS, onceSaved } from "./store.ts";
 import type { CallOff, Task } from "./store.types.ts";
 
-afterEach(stopBackgroundWrites);
+afterEach(endBackgroundWrites);
 
 const START: Queue = { ...queueOf("NBF-1", "NBF-2"), ciSpend: { "NBF-1": { runs: {}, readAt: 1 } } };
 
