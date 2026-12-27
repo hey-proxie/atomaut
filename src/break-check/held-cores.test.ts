@@ -1,0 +1,142 @@
+/** HEY-508: the cores held are asked for again before a copy starts, and parted among the copies that run */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { heldCoresOf } from "./held-cores.ts";
+import type { CopyPart, MadeUpLease, TakePart } from "./held-cores.types.ts";
+
+/** A lease held at first at `started` cores, of which it can use `most`, shared among `copies`: what the board was asked, what was said, and the answer and clock the test moves. */
+function lease({ started, most = 4, copies = 1 }: MadeUpLease) {
+  const board = { jobs: started, now: 1000, takes: 0, asked: [] as Array<[number, number]>, said: [] as string[] };
+  const environment = { ATOMAUT_BUDGET_JOBS: String(started), ATOMAUT_BUDGET_SHARE: JSON.stringify(most === 0 ? {} : { most }) };
+  const take = heldCoresOf({
+    environment, copies, say: (words) => void board.said.push(words), now: () => board.now,
+    ask: async (running, jobs) => {
+      board.asked.push([running, jobs]);
+      board.now += board.takes;
+      return board.jobs;
+    },
+  });
+  return { board, take };
+}
+
+const quotas = (...parts: CopyPart[]): number[] => parts.map((part) => part.quotaPercent);
+
+/** A copy that starts by `take` and ends at once. */
+async function takeAndGiveBack(take: TakePart): Promise<void> {
+  const part = await take();
+  part.release();
+}
+
+/** Let every promise that can settle do so. */
+const settled = (): Promise<void> => new Promise((done) => setImmediate(done));
+
+test("HEY-508: the board is asked before the first copy, then not for 5 seconds, then again", async () => {
+  const { board, take } = lease({ started: 1 });
+  await takeAndGiveBack(take);
+  board.jobs = 4;
+  board.now += 4999;
+  const early = await take();
+  early.release();
+  board.now += 1;
+  const due = await take();
+  assert.deepEqual([board.asked.length, quotas(early, due), due.told.ATOMAUT_BUDGET_JOBS], [2, [100, 400], "4"]);
+  assert.deepEqual(board.said, ["break-check: holds 4 cores now (1 before)"]);
+});
+
+test("HEY-508: it says one core as one, and nothing while the number stands", async () => {
+  const { board, take } = lease({ started: 2 });
+  await takeAndGiveBack(take);
+  board.jobs = 1;
+  board.now += 5000;
+  await take();
+  assert.deepEqual(board.said, ["break-check: holds 1 core now (2 before)"]);
+});
+
+test("HEY-508: the board is told the cores of the running copies, rounded up, and 2 copies of 2.5 cores are 5", async () => {
+  const { board, take } = lease({ started: 5, most: 8, copies: 2 });
+  const first = await take();
+  board.now += 5000;
+  const second = await take();
+  board.now += 5000;
+  first.release();
+  await take();
+  assert.deepEqual(quotas(first, second), [250, 250]);
+  assert.deepEqual(board.asked, [[0, 8], [3, 8], [3, 8]]);
+});
+
+test("HEY-508: a lease that grows from 2 to 4 leaves the running copy 1 core and gives the next one 2", async () => {
+  const { board, take } = lease({ started: 2, copies: 2 });
+  const running = await take();
+  board.jobs = 4;
+  board.now += 5000;
+  const next = await take();
+  assert.deepEqual(quotas(running, next), [100, 200]);
+});
+
+test("HEY-508: after a lease shrank to 1 while a copy runs, the next copy waits for it to end and then has 1", async () => {
+  const { board, take } = lease({ started: 4, copies: 4 });
+  const running = await take();
+  board.jobs = 1;
+  board.now += 5000;
+  let next: CopyPart | undefined;
+  const waiting = (async () => {
+    next = await take();
+  })();
+  await settled();
+  assert.equal(next, undefined);
+  running.release();
+  await waiting;
+  assert.equal(next!.quotaPercent, 100);
+});
+
+test("HEY-508: a copy gets no more than the running ones leave free, and at least a core of a lease smaller than its copies", async () => {
+  const { board, take } = lease({ started: 4, copies: 2 });
+  const wide = await take();
+  board.jobs = 3;
+  board.now += 5000;
+  const narrow = await take();
+  assert.deepEqual(quotas(wide, narrow), [200, 100]);
+  const small = lease({ started: 2, copies: 4 });
+  const only = await small.take();
+  assert.equal(only.quotaPercent, 100);
+});
+
+test("HEY-508: two takes at once never have the same free core", async () => {
+  const { take } = lease({ started: 3, copies: 2 });
+  const parts = await Promise.all([take(), take()]);
+  assert.deepEqual(quotas(...parts), [150, 150]);
+});
+
+test("HEY-508: a caller that named no --jobs never gets more than it started with", async () => {
+  const { board, take } = lease({ started: 2, most: 0 });
+  board.jobs = 9;
+  const part = await take();
+  assert.deepEqual([board.asked, part.quotaPercent, board.said], [[[0, 2]], 200, []]);
+});
+
+test("HEY-508: after an ask slower than 5 seconds there is none for 60 seconds", async () => {
+  const { board, take } = lease({ started: 1 });
+  board.takes = 5001;
+  await takeAndGiveBack(take);
+  board.takes = 0;
+  board.now += 59_999;
+  await takeAndGiveBack(take);
+  assert.equal(board.asked.length, 1);
+  board.now += 1;
+  await take();
+  assert.equal(board.asked.length, 2);
+});
+
+test("HEY-508: an ask of 5 seconds is not a slow one", async () => {
+  const { board, take } = lease({ started: 1 });
+  board.takes = 5000;
+  await takeAndGiveBack(take);
+  await take();
+  assert.equal(board.asked.length, 2);
+});
+
+test("HEY-508: a fixed lease is never asked, and each copy has an equal part of it", async () => {
+  const take = heldCoresOf({ environment: { ATOMAUT_BUDGET_JOBS: "2" }, copies: 4, say: () => assert.fail("nothing is said"), ask: async () => assert.fail("nothing is asked") });
+  const parts = [await take(), await take()];
+  assert.deepEqual(quotas(...parts), [50, 50]);
+});

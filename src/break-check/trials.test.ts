@@ -41,6 +41,11 @@ test("HEY-439: a run stopped by its own memory or time limit is caught, with thr
   }
 });
 
+test("HEY-508: the time limit the run was held to is the one in the outcome", async () => {
+  const run = running(() => ended({ stopped: "time", report: null, timeLimitMs: 12_000 }));
+  assert.deepEqual(await outcomeOf({ run }), { kind: "limit", limit: "time", limitMs: 12_000 });
+});
+
 test("HEY-439: a run that dies before its first test, or whose test file does not load, is NOT RUN", async () => {
   assert.deepEqual(await outcomeOf({ run: running(() => ended({ report: null })) }), { kind: "not-run", why: "the run failed before any test started" });
   const two = [NEAR, { test: "src/b.test.ts", distance: 1 }];

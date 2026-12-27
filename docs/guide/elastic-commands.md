@@ -25,7 +25,9 @@ Use `--elastic` when the work is many items that can start at any time. A comman
 - Ask at most once every 5 seconds: the board looks at the host that often.
 - The CPU limit follows the lease within one look. An elastic command starts with no limit of its own, so a pool sized at its start can still grow, and the board holds its scope from its next look to the lease's jobs and its part of the free cores ([how commands are held](services.md)).
 
-`atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more.
+`atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more. For an elastic lease, "could hold" is no more than its next ask would be given: a core kept for or owed to an ask that waits is not counted.
+
+`atomaut break-check` takes its own lease this way and asks before each copy (HEY-508).
 
 ## A thread pool in Python
 

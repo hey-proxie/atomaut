@@ -177,7 +177,7 @@ export class Desk {
 
   /** The leases that hold far less than the host could give. */
   small(): SmallLease[] {
-    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now() });
+    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null });
   }
 
   /** The leases that their CPU quota held back lately. */
