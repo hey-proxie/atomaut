@@ -9,7 +9,8 @@
  * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
  *
  * AN ENDED CHILD IS OWED UNTIL IT IS REAPED (HEY-479): the kernel adds its bytes to its parent's figure when its process entry goes, not when it leaves `cgroup.procs`, so what the hold had read of it is taken off the parent only
- * once that entry has gone. What the figure has not grown by then is owed for one look more, as the child may have been reaped after the figure was read. That entry is the bound: a parent that never reaps is charged its own growth in full, and one that ignores SIGCHLD, whose child goes at once and never adds its bytes, loses at most the two looks that settle it.
+ * once that entry has gone. What the figure has not grown by then is owed for one look more, as the child may have been reaped after the figure was read. That entry is the bound: a parent that never reaps is charged its own growth in
+ * full, and one that ignores SIGCHLD, whose child goes at once and never adds its bytes, loses at most the two looks that settle it.
  * The hold reads nothing: who still stands is handed to {@link Hold.record} (`ended-children.ts`).
  *
  * AN UNREAD FIGURE IS UNKNOWN, NOT ZERO (HEY-460, `unread-processes.ts`): it adds nothing and leaves the last reading as it was, and the first reading of a process only ever seen unread is its baseline.
@@ -126,18 +127,18 @@ export class Hold {
    * @param look what else the look found
    */
   record(processes: readonly RunProcess[], look: Look): void {
-    this.#frozen = look.frozen ?? new Set();
+    this.#frozen = look.frozen;
     this.#quiet = 0;
     this.#starts = look.starts;
     this.#recordKnown(this.#rekeyed(processes), look);
   }
 
   /** Add up what `processes`, each with its start time, have moved or used since the last look, with who is still `standing` and what had `endedBefore` the first one. */
-  #recordKnown(processes: readonly RunProcess[], { standing = new Set(), endedBefore = [] }: Look): void {
+  #recordKnown(processes: readonly RunProcess[], { standing, endedBefore }: Look): void {
     const guarded = guardedOf(processes);
     const alive = new Map(processes.map((process) => [keyOf(process), process]));
     const ended = this.#endedSince(alive);
-    const reaped = this.#reapedBy(ended, processes, standing);
+    const reaped = this.#takeReaped(ended, processes, standing);
     for (const process of processes) this.#take(process, guarded, reaped.get(keyOf(process)) ?? 0);
     this.#keepEnded(ended, processes);
     this.#owe(endedBefore, alive);
@@ -147,7 +148,7 @@ export class Hold {
   }
 
   /** Owe, to their parents, the children of `endedBefore` that are not among `alive`, having ended before the first look: what they moved cannot be read, so it is not bounded. */
-  #owe(endedBefore: NonNullable<Look["endedBefore"]>, alive: ReadonlyMap<string, RunProcess>): void {
+  #owe(endedBefore: Look["endedBefore"], alive: ReadonlyMap<string, RunProcess>): void {
     const gone = endedBefore.filter(({ child }) => !alive.has(keyOf(child)));
     this.#owed = [...this.#owed, ...gone.map(({ child, parent }) => ({ child, heir: keyOf(parent), amount: Infinity }))];
   }
@@ -176,9 +177,9 @@ export class Hold {
   }
 
   /**
-   * What each of `processes` has had added to its figure by the children that have gone since it was last read, by its key: their last readings. What the `ended` of this look and the ones owed before add up to stays owed for those that are still `standing`.
+   * What each of `processes` has had added to its figure by the children that have gone since it was last read, by its key: their last readings. It forgets what it answers: what the `ended` of this look and the ones owed before add up to stays owed only for those that are still `standing`.
    */
-  #reapedBy(ended: readonly Ended[], processes: readonly RunProcess[], standing: ReadonlySet<string>): Map<string, number> {
+  #takeReaped(ended: readonly Ended[], processes: readonly RunProcess[], standing: ReadonlySet<string>): Map<string, number> {
     const reaped = new Map<string, number>();
     if (!this.#counting.reapedIntoParent) return reaped;
     const alive = new Set(processes.map(keyOf));

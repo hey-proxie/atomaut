@@ -40,7 +40,7 @@ export type EndedBefore = Readonly<{ child: ProcessIdentity; parent: RunProcess 
  * What a look found beside the processes: how many starts wait, the units of the frozen runs (a parent among them has reaped nothing yet, so what its ended children added is owed until it is thawed), the keys of the ended children
  * that still stand, and, at the first look, those that had already ended.
  */
-export type Look = Readonly<{ starts: number; frozen?: ReadonlySet<string>; standing?: ReadonlySet<string>; endedBefore?: readonly EndedBefore[] }>;
+export type Look = Readonly<{ starts: number; frozen: ReadonlySet<string>; standing: ReadonlySet<string>; endedBefore: readonly EndedBefore[] }>;
 
 /** The processes of one run as a tree: by pid, the children of each pid, and each one's tally. */
 export type Tree = Standing & Readonly<{ byPid: ReadonlyMap<number, RunProcess>; children: ReadonlyMap<number, readonly RunProcess[]> }>;

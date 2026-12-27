@@ -37,7 +37,7 @@ export type Grow = () => void;
 /** The children a test's loop starts one after another, each by its number from 0: its start, its work at one look and its end. */
 export type Successive = Readonly<{ start: (nth: number) => void; work: (nth: number) => void; end: (nth: number) => void }>;
 
-/** What a test's made-up host holds: the starts that wait, the frozen runs, the pids another process has since, and what its disks have read. */
+/** What a test's made-up host holds: the starts that wait, the frozen runs, the pids another process has since, the processes that ended and are not reaped, and what its disks have read. */
 export type MadeUpState = { held: number; frozen: string[]; reused: Set<number>; zombies: Map<number, RunProcess>; disk: number | null };
 
 /** What a watch did to a test's made-up host: the signals sent, the stops logged, and the lines told and logged. */
