@@ -77,5 +77,5 @@ test("#1941: the retired timer's units are gone from the shipped host set", { sk
   const units = shippedUnits();
   assert.ok(units.every((u: string) => !u.startsWith("a11ign-fleet-gated-nightly")),
     `a11ign-fleet-gated-nightly.* must not ship any more -- found ${units.join(", ")}`);
-  assert.ok(units.includes("a11ign-work-tick.timer"), "POSITIVE CONTROL: the tick's own units still ship");
+  assert.ok(units.includes("a11ign-worktree-prune.timer"), "POSITIVE CONTROL: a unit in use still ships");
 });
