@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync, mkdirSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { GITHUB_STATUS_URL } from "../github-status-url.ts";
@@ -30,17 +30,14 @@ const COMPONENT_STATUSES = Object.freeze(["operational", "degraded_performance",
 
 /**
  * The one HTTP call of the tick, run by a CHILD `node` so the gate -- which is synchronous -- does not wait for it: it is started before the first read and
- * collected after the last, by which time it is long finished. It leaves ONE file, written whole and renamed into place, carrying the token of the tick that
- * asked, so a reading an earlier tick left can never stand in for this tick's. It never throws past its own end: any failure is an `error` in the file.
+ * collected after the last, by which time it is long finished. It writes its answer once, to the file the gate opened as its stdout, carrying the token of the
+ * tick that asked, so a reading an earlier tick left can never stand in for this tick's. It is given no path, so it cannot add an entry to a folder that is
+ * being removed (HEY-488). It never throws past its own end: any failure is an `error` in the file.
  */
 const GITHUB_STATUS_WORKER = `
-const { writeFileSync, renameSync } = require("node:fs");
-const [url, timeoutMs, file, token] = process.argv.slice(1);
+const [url, timeoutMs, token] = process.argv.slice(1);
 const began = performance.now();
-const answer = (reading) => {
-  writeFileSync(file + ".part", JSON.stringify({ token, wallMs: Math.round(performance.now() - began), ...reading }));
-  renameSync(file + ".part", file);
-};
+const answer = (reading) => process.stdout.write(JSON.stringify({ token, wallMs: Math.round(performance.now() - began), ...reading }));
 fetch(url, { signal: AbortSignal.timeout(Number(timeoutMs)) })
   .then((res) => res.text().then((body) => answer({ status: res.status, body })))
   .catch((err) => answer({ error: String((err && err.name) || err) }));
@@ -49,7 +46,7 @@ fetch(url, { signal: AbortSignal.timeout(Number(timeoutMs)) })
 const sleepMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * START THE ONE STATUS CALL and return the means of collecting it. STARTING costs a process spawn and nothing else, so the tick's first read is not
+ * START THE ONE STATUS CALL and return the means of collecting it. The child is killed when this process exits, however it exits. STARTING costs a process spawn and nothing else, so the tick's first read is not
  * delayed by it; `settle()` is called once the orders are decided and finds the answer already written. IT NEVER WAITS PAST THE BOUND: with no answer by
  * `timeoutMs` plus the worker's boot it returns `unknown`, and a worker that could not be started is `unknown` at once; its failed start leaves no file, which `settle` reads as unknown. The call's own wall comes back as
  * `wallMs` (the worker times itself), which `main` prints so the tick's cost can be read per call.
@@ -79,11 +76,20 @@ function startWorker(start: StatusWorkerStart): string | null {
   }
 }
 
+/** The old file is removed first, so each call has a file of its own and two overlapping gates never write into one. */
 function launchWorker({ url, timeoutMs, file, token, spawnWorker }: StatusWorkerStart): void {
   mkdirSync(dirname(file), { recursive: true });
-  const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), file, token], { stdio: "ignore" });
-  worker.on("error", () => {});
-  worker.unref();
+  rmSync(file, { force: true });
+  const answerFile = openSync(file, "wx");
+  try {
+    const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), token], { stdio: ["ignore", answerFile, "ignore"] });
+    worker.on("error", () => {});
+    worker.unref();
+    // Registered where the child is started, so no way out of the gate (an early `process.exit`, a throw, a late answer) can leave it running.
+    process.once("exit", () => worker.kill("SIGKILL"));
+  } finally {
+    closeSync(answerFile);
+  }
 }
 
 function collectGithubStatus({ file, token, deadline, nowMs }: StatusCollectInput): GithubIncident {

@@ -1,3 +1,5 @@
+import type { ServerResponse } from "node:http";
+
 /** A status page served by a worker thread, with the address it answers on and the call that stops it. */
 export type ServedPage = { url: string, stop: () => void };
 
@@ -9,3 +11,6 @@ export type StaleReadingCase = { url: string; stop: () => void; file: string };
 
 /** The state a status fetch settles on, with the incident name and the wall time of the call when they are known. */
 export type StatusReading = { state: string, name?: string, wallMs?: number };
+
+/** A status page that holds its first request: `request` resolves with the response the test ends when it chooses. */
+export type HeldPage = { url: string; request: Promise<ServerResponse>; stop: () => void };

@@ -23,7 +23,8 @@ import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat-program.ts";
 import { tapShadowReads } from "./readings/shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
+import { homeProjectDeclaration, HOME_SETTINGS } from "./project/project-config.ts";
+import { projectRootOrRefuse, TicketOnlyHostRefusal } from "./lib/state-files/settings-root.ts";
 import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";
 import { readTrunkRed } from "./trunk/trunk-red.ts";
 import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";
@@ -106,7 +107,22 @@ export function blockerClearedOrders(...readingArguments: Parameters<typeof bloc
 
 export function main() {
   refuseUnknownFlags([], { entry: new URL("./work-gate.ts", import.meta.url).href, command: "node packages/agent-org/src/work-gate.ts" });
+  refuseTicketOnlyHost();
   emitTick(readGateTick());
+}
+
+/**
+ * A ticket-only host has no project to ask about, so the gate refuses before it starts a program or writes a file (HEY-488).
+ * It exits `CANNOT_ASK` rather than throwing, because Node exits 1 on a throw and `work-tick` reads 1 from the gate as "there is work".
+ */
+function refuseTicketOnlyHost(): void {
+  try {
+    projectRootOrRefuse(HOME_SETTINGS, "`work:gate` (the project's pull requests and rows)");
+  } catch (error) {
+    if (!(error instanceof TicketOnlyHostRefusal)) throw error;
+    process.stderr.write(`${error.name}: ${error.message}\n`);
+    process.exit(EXIT.CANNOT_ASK);
+  }
 }
 
 /**
