@@ -23,11 +23,21 @@ export function ticketAsAnswered(ticket: Ticket): Ticket {
 
 const pageAsAnswered = ({ tickets, next }: ScopePage): ScopePage => ({ tickets: ticketsAsAnswered(tickets), next });
 
+/** What each tracker is read as, so that one tracker stays one object to every caller. */
+const READ_AS = new WeakMap<TicketSource, TicketSource>();
+
 /**
- * `source` with every ticket it answers read as {@link ticketAsAnswered} does. An operation the source has not stays absent.
+ * `plugin` with every ticket it answers read as {@link ticketAsAnswered} does, the same object each time it is asked for. An operation the plugin has not stays absent.
  * @param plugin the tracker plugin's source
  */
 export function trackerAnswersRead(plugin: TicketSource): TicketSource {
+  const read = READ_AS.get(plugin) ?? answersRead(plugin);
+  READ_AS.set(plugin, read);
+  return read;
+}
+
+/** The members of `plugin`, those that answer tickets reading them as answered. */
+function answersRead(plugin: TicketSource): TicketSource {
   const source = membersOf(plugin) as unknown as TicketSource;
   const assigned = async () => ticketsAsAnswered(await source.assigned());
   const read = async (key: string) => {
