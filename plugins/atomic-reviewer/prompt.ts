@@ -357,12 +357,12 @@ function stepDoneWhenWords(doneWhen: string, { of, part }: ReviewStep): string {
 }
 
 /**
- * What a first review is told, as the `brief` says, when its head's checks wait only for this review (A11-549, HEY-391): the gate's own line says the checks have settled green, which is not true of this head, and the reviewer's verdict is what clears them. Nothing for any other head. PURE.
+ * What a first review is told, as the `brief` says, when its head's checks wait only for this review (A11-549, HEY-391): the gate's own line says the checks have settled green, which is not true of this head. They wait for the reviewer's verdict or for a hold on merging (HEY-468). Nothing for any other head. PURE.
  * @param brief the brief, which says whether the head's checks wait only for this review
  */
 export function approvalOnlyRedWords(brief: Pick<ReviewBrief, "approvalOnlyRed"> | undefined): string {
   if (brief?.approvalOnlyRed !== true) return "";
-  return " Correction to that line: this head's checks have not settled green. `deliberateRefusals`, and the `gate` that needs it, are red, cancelled or still waiting only because no review of yours approves this head yet, and every other check that holds a review has passed. Review the head as you would any other: your verdict is what clears them.";
+  return " Correction to that line: this head's checks have not settled green. `deliberateRefusals`, and the `gate` that needs it, are red, cancelled or still waiting only for your review or for a hold that keeps the pull request from merging; neither is a reason to wait or to block, and every other check that holds a review has passed. Review the head as you would any other.";
 }
 
 /**

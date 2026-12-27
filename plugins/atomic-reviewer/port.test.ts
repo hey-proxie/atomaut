@@ -76,7 +76,8 @@ test("A11-549: a head not settled green gets its reviewer when the pool says it 
   const sent = herd.calls.find((arguments_) => arguments_.includes("prompt"))!.join(" ");
   assert.match(sent, /Correction to that line: this head's checks have not settled green/);
   assert.match(sent, /`deliberateRefusals`/);
-  assert.match(sent, /are red, cancelled or still waiting only because no review of yours approves this head yet/);
+  assert.match(sent, /are red, cancelled or still waiting only for your review or for a hold that keeps the pull request from merging; neither is a reason to wait or to block/);
+  assert.doesNotMatch(sent, /your verdict is what clears them/);
   assert.doesNotMatch(sent, /an earlier commit was approved/);
 });
 

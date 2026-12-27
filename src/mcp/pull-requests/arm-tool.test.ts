@@ -173,3 +173,14 @@ test("A11-506: arm is offered after close_pr, and the only way to GitHub is the 
     assert.doesNotMatch(source, /from "node:child_process"|plugins\/github|\bgh\(|mergePull|armMerge/, `${file} reaches GitHub only through the board's code host, and never merges`);
   }
 });
+
+const ENDED = { url: URL, key: "A11-1", heading: HEADING, head: HEAD, handHoldEnded: true, waitsFor: "no approval at its head 2222222 or at an equal patch", stillHeld: null };
+const ENDED_SAID = `${URL} at 2222222: the hold disarm placed is ended. It is not armed yet, because no approval at its head 2222222 or at an equal patch. The arm bot will arm it once it is approved and green; nothing was asked of it now. The decision is recorded in A11-1's Decisions under "${HEADING}"`;
+
+testEach("HEY-468: arm that ended a hand hold before approval says so, and reads nothing afterwards", [
+  { name: "nothing else holds it", route: ENDED, said: ENDED_SAID },
+  { name: "something else does", route: { ...ENDED, stillHeld: "it is held by hold:ceo" }, said: `${ENDED_SAID}. Still held: it is held by hold:ceo; the arm bot arms it once that has ended too` },
+], async ({ route, said }) => {
+  const answer = await arm(CONFIRMED, [], { [ARM_ROUTE]: route });
+  assert.deepEqual([answer.text, answer.calls.length, answer.waits], [said, 1, []]);
+});

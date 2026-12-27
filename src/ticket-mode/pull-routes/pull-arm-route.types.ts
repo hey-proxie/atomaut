@@ -20,6 +20,9 @@ export type Armed = Readonly<{ url: string; key: string; heading: string; head: 
 /** What an arm that had nothing to do answers: the pull request is already in the merge queue, merged, or armed with auto-merge. */
 export type AlreadyArmed = Readonly<{ url: string; key: string; already: "queued" | "merged" | "armed"; handHoldEnded?: true }>;
 
+/** What an arm answers that ended a hand hold on a head not approved yet (HEY-468): why it is not armed, and what else holds it (null when nothing does). The arm bot was not asked. */
+export type HandHoldEnded = Readonly<{ url: string; key: string; heading: string; head: string; handHoldEnded: true; waitsFor: string; stillHeld: string | null }>;
+
 /** Why a condition is not met. */
 export type Unmet = Readonly<{ reason: string }>;
 
@@ -34,6 +37,12 @@ export type ConditionsInput = Readonly<{ record: PullRecord; byHand: HandHeld | 
 
 /** The conditions of an arm, when all are met: the stack facts, and how the head is approved. */
 export type ConditionsMet = Readonly<{ facts: StackMergeFacts; approval: Approval }>;
+
+/** The conditions of a hand hold that ends before the head is approved: the hold, why an ask holds the pull request if one does, and why the head is not approved. */
+export type ConditionsWaiting = Readonly<{ byHand: HandHeld; asked: string | null; waitsFor: string }>;
+
+/** Everything an arm that ends a hand hold on an unapproved head has read and checked. */
+export type Waiting = ConditionsWaiting & Readonly<{ key: string; pull: PullRef; record: PullRecord }>;
 
 /** The conditions of an arm, when one could not be checked or is not met: the status, and the sentence that says why. */
 export type ConditionsRefused = Readonly<{ status: number; error: string }>;
@@ -55,6 +64,12 @@ export type ReviewVerdict = Readonly<{ state: string; commit: string | null }>;
 
 /** The options a decision's text is written from: how the head is approved, and whether a hand hold ends with the arm. */
 export type DecisionOptions = Readonly<{ approval: Approval; endsHandHold: boolean }>;
+
+/** The `stillHeld` field of an arm that ended a hand hold, as a test reads it. */
+export type StillHeldField = { stillHeld: string };
+
+/** The `heading` field of an arm's answer, as a test reads it. */
+export type HeadingAnswer = { heading: string };
 
 /** What an arm test's board is built from: the pull request's record ("unreadable" for one that cannot be read), and the fields laid over its seed. */
 export type ArmBoardOptions = Readonly<{ record?: Partial<PullRecord> | "unreadable"; pull?: Partial<FakePull> }>;
