@@ -22,8 +22,8 @@ export type ProcessLook = Readonly<{ reads: readonly ThreadRead[]; waiter: Waite
 /** Anything that holds a count of threads. */
 export type Counted = Readonly<{ threads: number }>;
 
-/** A process of a made-up `/proc`: its name, its `cgroup` text, what each thread waits in, and whose it is. */
-export type MadeUpProcess = Readonly<{ comm: string; cgroup: string; threads: readonly string[]; uid?: number }>;
+/** A process of a made-up `/proc`: its name, its `cgroup` text, what each thread waits in, whose it is and its command line. */
+export type MadeUpProcess = Readonly<{ comm: string; cgroup: string; threads: readonly string[]; uid?: number; cmdline?: string }>;
 
 /** A scan's answer when `wchan` could be read. */
 export type CountedSaves = Extract<ForcedSavesRead, Readonly<{ waiting: number }>>;

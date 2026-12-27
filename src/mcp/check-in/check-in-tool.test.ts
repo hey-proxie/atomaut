@@ -335,6 +335,7 @@ testEach("HEY-487: one line under Pressure names the programs that force the sav
   { name: "one program", saves: { waiting: 58, programs: [CHROME] }, line: "Disk: 57 of 58 threads waiting for a forced save were chrome-headless (A11-1052 41, A11-1042 16)" },
   { name: "a program outside every run, and one partly in a run", saves: { waiting: 9, programs: [program("postgres", run(null, 5)), program("node", run("HEY-1", 3), run(null, 1))] }, line: "Disk: 5 of 9 threads waiting for a forced save were postgres; 4 were node (HEY-1 3, no run 1)" },
   { name: "more programs than are named", saves: { waiting: 10, programs: ["a", "b", "c", "d", "e"].map((name, index) => program(name, run(null, 4 - Math.min(index, 3)))) }, line: "Disk: 4 of 10 threads waiting for a forced save were a; 3 were b; 2 were c; 2 were other programs" },
+  { name: "a single thread", saves: { waiting: 1, programs: [program("postgres", run(null, 1))] }, line: "Disk: 1 of 1 thread waiting for a forced save was postgres" },
   { name: "none seen", saves: { waiting: 0, programs: [] }, line: "Disk: no thread seen waiting for a forced save" },
   { name: "unreadable", saves: { unreadable: "EACCES" }, line: "Disk: what waits for a forced save cannot be read (/proc wchan: EACCES)" },
 ], async ({ saves, line }) => {

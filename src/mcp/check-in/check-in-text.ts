@@ -190,10 +190,12 @@ function diskLine({ pressure }: HostRead): string[] {
   if ("unreadable" in saves) return [`Disk: what waits for a forced save cannot be read (/proc wchan: ${oneLine(saves.unreadable, 80)})`];
   const [first, ...others] = saves.programs;
   if (first === undefined) return ["Disk: no thread seen waiting for a forced save"];
-  const named = others.slice(0, PROGRAMS_NAMED - 1).map((program) => `; ${program.threads} were ${programWords(program)}`);
+  const named = others.slice(0, PROGRAMS_NAMED - 1).map((program) => `; ${program.threads} ${verbFor(program.threads)} ${programWords(program)}`);
   const rest = others.slice(PROGRAMS_NAMED - 1).reduce((sum, { threads }) => sum + threads, 0);
-  return [`Disk: ${first.threads} of ${saves.waiting} threads waiting for a forced save were ${programWords(first)}${named.join("")}${rest === 0 ? "" : `; ${rest} were other programs`}`];
+  return [`Disk: ${first.threads} of ${saves.waiting} thread${saves.waiting === 1 ? "" : "s"} waiting for a forced save ${verbFor(first.threads)} ${programWords(first)}${named.join("")}${rest === 0 ? "" : `; ${rest} ${verbFor(rest)} other programs`}`];
 }
+
+const verbFor = (count: number): string => (count === 1 ? "was" : "were");
 
 /** A `program` with its `runs` and their counts, as `chrome-headless (A11-1052 41, A11-1042 16)`; its name alone when no run holds it. PURE. */
 function programWords({ program, runs }: ProgramThreads): string {

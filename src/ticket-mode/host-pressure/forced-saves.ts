@@ -6,7 +6,7 @@
  * A CALM HOST IS NOT SCANNED, and two scans never run at once: a look that comes while one runs is skipped. The read is asynchronous and its caller does not wait for it, so the board's loop is not held.
  */
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { runLabel } from "../host-memory/words.ts";
@@ -23,6 +23,9 @@ const COMMIT_WAIT = "jbd2_log_wait_commit";
 
 /** The most `wchan` files read at once: a whole host's threads opened together would run out of file descriptors. */
 const THREADS_AT_ONCE = 32;
+
+/** What Node calls its main thread, and so what `/proc/<pid>/comm` says of a Node program. */
+const NODE_MAIN_THREAD = "MainThread";
 
 /** The codes of a process or thread that ended while it was read. */
 const GONE = new Set(["ENOENT", "ESRCH"]);
@@ -143,8 +146,23 @@ async function threadRead(seams: ForcedSaveSeams, wchanPath: string): Promise<Th
 
 /** The process at `directory`, read through `seams`, `threads` of which wait: its program's name and its run. */
 async function waiterOf(seams: ForcedSaveSeams, directory: string, threads: number): Promise<Waiter> {
-  const [comm, cgroup] = await Promise.all(["comm", "cgroup"].map((file) => attemptAsync(() => seams.read(join(directory, file)))));
-  return { program: comm!.ok ? comm!.value.trim() : "a program that ended", run: cgroup!.ok ? runOf(cgroup!.value) : null, threads };
+  const [program, cgroup] = await Promise.all([programAt(seams, directory), attemptAsync(() => seams.read(join(directory, "cgroup")))]);
+  return { program, run: cgroup.ok ? runOf(cgroup.value) : null, threads };
+}
+
+/** The name of the program of the process at `directory`, read through `seams`: its `comm`, or for a Node program the file it was started from. */
+async function programAt(seams: ForcedSaveSeams, directory: string): Promise<string> {
+  const comm = await attemptAsync(() => seams.read(join(directory, "comm")));
+  if (!comm.ok) return "a program that ended";
+  const name = comm.value.trim();
+  return name === NODE_MAIN_THREAD ? startedAs(seams, directory, name) : name;
+}
+
+/** The name of the file the process at `directory`, read through `seams`, was started as, or `otherwise` when its command line cannot be read or is empty. */
+async function startedAs(seams: ForcedSaveSeams, directory: string, otherwise: string): Promise<string> {
+  const cmdline = await attemptAsync(() => seams.read(join(directory, "cmdline")));
+  const [file] = cmdline.ok ? cmdline.value.split("\0", 1) : [];
+  return file ? basename(file) : otherwise;
 }
 
 /** The run a `/proc/<pid>/cgroup` text, `cgroup`, places a process in, by its ticket's key or unit, or null for one outside every run. PURE. */

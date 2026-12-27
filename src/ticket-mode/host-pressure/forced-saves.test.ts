@@ -29,6 +29,7 @@ function madeUp(processes: Readonly<Record<string, MadeUpProcess>>, refused?: st
       const [file, thread] = [path.split("/").at(-1)!, Number(path.split("/").at(-2))];
       if (file === "comm") return `${processAt(path).comm}\n`;
       if (file === "cgroup") return processAt(path).cgroup;
+      if (file === "cmdline") return processAt(path).cmdline ?? "";
       counted.mostOpen = Math.max(counted.mostOpen, ++counted.open);
       await Promise.resolve();
       counted.open -= 1;
@@ -149,6 +150,15 @@ test("a process that ends while it is named is kept, as a program that ended and
     throw missing("ENOENT");
   } });
   assert.deepEqual(saves.read(), { waiting: 2, programs: [{ program: "a program that ended", threads: 2, runs: [{ run: null, threads: 2 }] }] });
+});
+
+testEach("a Node program, whose main thread is renamed, is named by the file it was started as", [
+  { name: "started by its path", cmdline: "/usr/bin/node\0server.ts\0", program: "node" },
+  { name: "with no command line", cmdline: "", program: "MainThread" },
+], async ({ cmdline, program }) => {
+  const { seams } = madeUp({ 10: { comm: "MainThread", cgroup: "0::/a.service\n", threads: [WAIT], cmdline } });
+  const saves = await scanned(seams);
+  assert.deepEqual(saves.read(), { waiting: 1, programs: [{ program, threads: 1, runs: [{ run: null, threads: 1 }] }] });
 });
 
 test("the live reads find this machine's /proc", { skip: process.platform !== "linux" && "it needs /proc" }, async () => {
