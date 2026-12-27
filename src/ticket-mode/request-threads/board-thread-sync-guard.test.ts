@@ -176,7 +176,6 @@ test("a count higher than its module needs, or of a module no longer reached, fa
 const COUNTED: Readonly<Record<string, readonly [string, number]>> = {
   "a named import and two calls": ['import { existsSync } from "node:fs";\nexistsSync("a");\nexistsSync("b");\n', 2],
   "a renamed one": ['import { spawnSync as run } from "child_process";\nrun("ls");\n', 1],
-  "one handed on as a default": ['import { readFileSync } from "node:fs";\nexport const make = ({ read = readFileSync } = {}) => read("a");\n', 1],
   "one put in an object": ['import { readFileSync } from "node:fs";\nexport const deps = { readFileSync };\n', 1],
   "a call through the default import": ['import fs from "node:fs";\nfs.statSync("a");\n', 1],
   "a call through a namespace": ['import * as cp from "node:child_process";\ncp.execSync("ls");\n', 1],
@@ -186,6 +185,12 @@ const COUNTED: Readonly<Record<string, readonly [string, number]>> = {
   "a re-export": ['export { readFileSync, promises } from "node:fs";\n', 1],
   "a database opened and read": ['import { DatabaseSync } from "node:sqlite";\nconst database = new DatabaseSync("a");\ndatabase.exec("BEGIN");\ndatabase.prepare("SELECT 1").get();\n', 3],
   "the trace index's statement and a held database": ['view.statement("SELECT 1").get();\nindex.db.exec("DELETE");\nthis.#db.exec(SCHEMA);\n', 3],
+  "calls through an injected fs": ['export const added = (fs: LinkFs) => { fs.readdirSync("/"); fs.rmSync("/x"); };\n', 2],
+  "names taken from an injected fs": ['export const added = ({ readdirSync, rmSync: remove }: LinkFs) => { readdirSync("/"); remove("/x"); };\n', 2],
+  "a directory stream's reads": ['stream.readSync();\nstream.closeSync();\n', 2],
+  "a defaulted seam and each call through it": ['import { execFileSync } from "node:child_process";\nexport const go = (run = execFileSync) => { run("a"); run("b"); };\n', 3],
+  "a destructured default and its call": ['import { readFileSync } from "node:fs";\nexport const go = ({ read = readFileSync }) => read("a");\n', 2],
+  "a database closed": ['database.close();\nthis.#db.close();\n', 2],
   "a plugin's synchronous program runner": ['export const who = (dependencies) => dependencies.exec("which", ["gh"]);\n', 1],
 };
 
@@ -194,7 +199,8 @@ const NOT_COUNTED: Readonly<Record<string, string>> = {
   "the asynchronous forms": 'import { readFile } from "node:fs/promises";\nimport { execFile } from "node:child_process";\nimport { promises } from "node:fs";\nawait readFile("a");\nexecFile("ls");\npromises.stat("a");\n',
   "a comment and a string": '// readFileSync("a")\nimport { readFileSync } from "node:fs";\n/** readFileSync("b") */\nexport const name = "readFileSync";\n',
   "a type": 'import { readFileSync, type StatSyncOptions } from "node:fs";\nimport type { DatabaseSync } from "node:sqlite";\nexport type Read = typeof readFileSync;\n',
-  "a property named for one": 'import { readFileSync } from "node:fs";\nexport const seam = (deps) => deps.readFileSync;\nexport const other = { readFileSync: 1 };\n',
+  "a property named for one": 'export const other = { readFileSync: 1 };\n',
+  "a prepare that is given no SQL, and another thing closed": 'await ports.prepare();\nserver.close();\n',
   "a regular expression's exec": 'export const match = (text) => [/a/.exec(text), PATTERN.exec(text)];\n',
   "another module's Sync": 'import { gzipSync } from "node:zlib";\ngzipSync("a");\n',
 };

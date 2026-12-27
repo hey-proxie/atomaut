@@ -1,13 +1,17 @@
 /**
- * Test support: how many synchronous disk, program and SQLite calls a module's own text makes. A reference counts where a call would, so a function handed on as a default is one. Comments and types are no part of the syntax read.
+ * Test support: how many synchronous disk, program and SQLite calls a module's own text makes. A call is known by the function's name, whatever holds it, so one made through an injected `fs` or a directory stream counts too. A reference counts where a
+ * call would, so a function handed on as a default is one, and so is each use of the name it is given. Comments and types are no part of the syntax read.
  */
+import * as childProcess from "node:child_process";
+import * as fs from "node:fs";
 import ts from "typescript";
-import type { CallCounts, CountJudgement, ModuleBindings, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
+import type { CallCounts, CountJudgement, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
 
-const MODULES: ReadonlySet<string> = new Set(["node:fs", "fs", "node:child_process", "child_process", "node:sqlite"]);
-/** The methods that run SQL on the thread: a statement's preparation, by its own name or the trace index's cached one. */
+/** Every synchronous function of `node:fs` and `node:child_process`, and the class that opens a SQLite database. */
+const SYNCHRONOUS: ReadonlySet<string> = new Set([...[fs, childProcess].flatMap((module) => Object.keys(module)).filter((name) => name.endsWith("Sync")), "DatabaseSync"]);
+/** The methods that run SQL on the thread, given the SQL: a statement's preparation, by its own name or the trace index's cached one. */
 const PREPARES: ReadonlySet<string> = new Set(["prepare", "statement"]);
-/** A database by the name it is held under: its `exec` runs SQL, where a regular expression's matches text. */
+/** A database by the name it is held under: its `exec` runs SQL, where a regular expression's matches text, and its `close` writes to the disk. */
 const DATABASE = /(?:^|\.)#?(?:db|database)$/;
 
 /**
@@ -21,16 +25,16 @@ export function callCounts(files: Iterable<string>, read: ReadModule): Record<st
 }
 
 /**
- * How many synchronous calls the module at `path` makes, of those `node:fs`, `node:child_process` and `node:sqlite` offer. A call through another module's function is that module's.
+ * How many synchronous calls the module at `path` makes. A call through another module's function is that module's.
  * @param path the module's path, which says whether it is TSX
  * @param text its source
  */
 export function synchronousCalls(path: string, text: string): number {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  const bindings: ModuleBindings = { functions: new Set(), objects: new Set() };
-  eachNode(source, (node) => bind(node, bindings));
+  const aliases = new Set<string>();
+  eachNode(source, (node) => noteAlias(node, aliases));
   let count = 0;
-  eachNode(source, (node) => { count += callsAt(node, bindings); });
+  eachNode(source, (node) => { count += callsAt(node, aliases); });
   return count;
 }
 
@@ -38,65 +42,52 @@ export function synchronousCalls(path: string, text: string): number {
 function eachNode(node: ts.Node, visit: NodeVisit): void {
   if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return;
   visit(node);
-  if (!ts.isImportDeclaration(node)) ts.forEachChild(node, (child) => eachNode(child, visit));
+  if (ts.isImportDeclaration(node)) node.importClause?.namedBindings?.forEachChild(visit);
+  else ts.forEachChild(node, (child) => eachNode(child, visit));
 }
 
-/** Note in `bindings` the names `node` binds to a module that has synchronous calls, or to one of those calls. */
-function bind(node: ts.Node, bindings: ModuleBindings): void {
-  if (ts.isImportDeclaration(node) && isWatched(node.moduleSpecifier)) bindImport(node.importClause, bindings);
-  if (ts.isVariableDeclaration(node) && isModuleLoad(node.initializer)) bindName(node.name, bindings);
+/** Note in `aliases` the other name `node` gives a synchronous function: an import's or a destructuring's new name, or the parameter or binding it is the default of. */
+function noteAlias(node: ts.Node, aliases: Set<string>): void {
+  if (!ts.isImportSpecifier(node) && !ts.isBindingElement(node) && !ts.isParameter(node)) return;
+  if (!ts.isIdentifier(node.name)) return;
+  const taken = ts.isParameter(node) ? undefined : node.propertyName;
+  const fallback = ts.isImportSpecifier(node) ? undefined : node.initializer;
+  if (isSynchronousReference(taken) || isSynchronousReference(fallback)) aliases.add(node.name.text);
 }
 
-function bindImport(clause: ts.ImportClause | undefined, { functions, objects }: ModuleBindings): void {
-  if (clause === undefined || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return;
-  if (clause.name !== undefined) objects.add(clause.name.text);
-  const named = clause.namedBindings;
-  if (named === undefined) return;
-  if (ts.isNamespaceImport(named)) objects.add(named.name.text);
-  else for (const local of importedLocals(named)) functions.add(local);
+/** Whether `node` is a synchronous function by its own name: `readFileSync` or `fs.readFileSync`. */
+function isSynchronousReference(node: ts.Node | undefined): boolean {
+  if (node === undefined) return false;
+  if (ts.isPropertyAccessExpression(node)) return SYNCHRONOUS.has(node.name.text);
+  return ts.isIdentifier(node) && SYNCHRONOUS.has(node.text);
 }
 
-/** The local names `named` gives the synchronous functions it imports, type-only ones left out. */
-function importedLocals(named: ts.NamedImports): string[] {
-  return named.elements.filter((each) => !each.isTypeOnly && isSynchronousName((each.propertyName ?? each.name).text)).map((each) => each.name.text);
-}
-
-/** Note in `bindings` what `name` takes of a loaded module: the whole of it, as `const x = require(...)`, or some of its names, as `const { readFileSync } = await import(...)`. */
-function bindName(name: ts.BindingName, bindings: ModuleBindings): void {
-  if (ts.isIdentifier(name)) bindings.objects.add(name.text);
-  else if (ts.isObjectBindingPattern(name)) for (const local of synchronousLocals(name)) bindings.functions.add(local);
-}
-
-/** The local names `pattern` gives the synchronous functions it takes. */
-function synchronousLocals(pattern: ts.ObjectBindingPattern): string[] {
-  const taken = pattern.elements.filter((each) => isSynchronousName((each.propertyName ?? each.name).getText()));
-  return taken.flatMap((each) => (ts.isIdentifier(each.name) ? [each.name.text] : []));
-}
-
-/** How many synchronous calls `node` itself makes or hands on, its names read through `bindings`. */
-function callsAt(node: ts.Node, bindings: ModuleBindings): number {
-  if (ts.isIdentifier(node)) return Number(bindings.functions.has(node.text) && !isOnlyAName(node));
-  if (ts.isPropertyAccessExpression(node)) return Number(isSynchronousName(node.name.text) && isModule(node.expression, bindings));
+/** How many synchronous calls `node` itself makes or hands on, `aliases` being the module's other names for them. */
+function callsAt(node: ts.Node, aliases: ReadonlySet<string>): number {
+  if (ts.isIdentifier(node)) return Number((SYNCHRONOUS.has(node.text) || aliases.has(node.text)) && !isOnlyAName(node));
+  if (ts.isPropertyAccessExpression(node)) return Number(SYNCHRONOUS.has(node.name.text));
   if (ts.isExportDeclaration(node)) return reExported(node);
   return ts.isCallExpression(node) ? Number(isSqlCall(node)) : 0;
 }
 
-/** Whether `node` names a property or a binding, rather than use what the name holds. */
+/** Whether `node` names a property or a declaration, rather than use what the name holds. */
 function isOnlyAName(node: ts.Identifier): boolean {
   const parent = node.parent;
   if (ts.isBindingElement(parent)) return parent.initializer !== node;
-  const isNamed = ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent);
+  if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)) return true;
+  const isNamed = ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent)
+    || ts.isParameter(parent) || ts.isVariableDeclaration(parent) || ts.isFunctionDeclaration(parent);
   return isNamed && parent.name === node;
 }
 
 /** The synchronous calls `declaration`, an export, passes on from another module. */
 function reExported(declaration: ts.ExportDeclaration): number {
   const passed = passedOn(declaration);
-  return passed.filter((each) => !each.isTypeOnly && isSynchronousName((each.propertyName ?? each.name).text)).length;
+  return passed.filter((each) => !each.isTypeOnly && SYNCHRONOUS.has((each.propertyName ?? each.name).text)).length;
 }
 
 /**
- * What an export passes on by name from a watched module: nothing for a type-only one, or one that is not from such a module.
+ * What an export passes on by name from another module: nothing for a type-only one.
  * @param declaration the export
  * @param declaration.moduleSpecifier where it passes on from, if anywhere
  * @param declaration.exportClause the names it passes on
@@ -104,28 +95,17 @@ function reExported(declaration: ts.ExportDeclaration): number {
  */
 function passedOn({ moduleSpecifier, exportClause, isTypeOnly }: ts.ExportDeclaration): readonly ts.ExportSpecifier[] {
   if (isTypeOnly || moduleSpecifier === undefined || exportClause === undefined) return [];
-  return isWatched(moduleSpecifier) && ts.isNamedExports(exportClause) ? exportClause.elements : [];
+  return ts.isNamedExports(exportClause) ? exportClause.elements : [];
 }
 
 function isSqlCall({ expression, arguments: given }: ts.CallExpression): boolean {
   if (!ts.isPropertyAccessExpression(expression)) return false;
   const method = expression.name.text;
-  if (PREPARES.has(method)) return true;
-  return method === "exec" && (given.length > 1 || DATABASE.test(expression.expression.getText()));
+  if (PREPARES.has(method)) return given.length > 0;
+  const isDatabase = DATABASE.test(expression.expression.getText());
+  if (method === "close") return isDatabase;
+  return method === "exec" && (given.length > 1 || isDatabase);
 }
-
-const isModule = (node: ts.Expression, { objects }: ModuleBindings): boolean => (ts.isIdentifier(node) && objects.has(node.text)) || isModuleLoad(ts.isParenthesizedExpression(node) ? node.expression : node);
-
-/** Whether `node` loads a watched module as it runs: `require(...)`, `import(...)` or `await import(...)`. */
-function isModuleLoad(node: ts.Expression | undefined): boolean {
-  const load = node !== undefined && ts.isAwaitExpression(node) ? node.expression : node;
-  if (load === undefined || !ts.isCallExpression(load) || load.arguments.length === 0) return false;
-  const isLoader = load.expression.kind === ts.SyntaxKind.ImportKeyword || load.expression.getText() === "require";
-  return isLoader && isWatched(load.arguments[0]);
-}
-
-const isWatched = (specifier: ts.Expression): boolean => ts.isStringLiteralLike(specifier) && MODULES.has(specifier.text);
-const isSynchronousName = (name: string): boolean => name.endsWith("Sync");
 
 /**
  * How the counts found stand against the counts listed: each module over its count or not listed at all, and each listed count that is higher than the module needs.
