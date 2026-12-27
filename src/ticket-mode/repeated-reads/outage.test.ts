@@ -62,7 +62,11 @@ test("HEY-503: reads so sparse that the breaker is not yet open write their own 
   };
   for (const failures of [1, 2]) missTenMinutesApart(failures);
   outages.noted("github", { failures: 10, isOpen: true, retryMs: 30 * SECOND });
+  calls.observe("github", false);
+  outages.noted("github", { failures: 0, isOpen: false, retryMs: 30 * SECOND });
+  reads.answered("a");
   assert.equal(lines.filter((line) => line.endsWith("level=error")).length, 1, lines.join("\n"));
+  assert.equal(lines.filter((line) => line.includes("answers again")).length, 1, lines.join("\n"));
 });
 
 /** What `check_in` says of the errors when the store holds `lines` of the board's unit, at the time of its `clock`. */

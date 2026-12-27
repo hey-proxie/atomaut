@@ -28,8 +28,8 @@ export type Joined = Readonly<{ failing: Failing; isOpening: boolean }>;
 /** One read that has failed and not answered since. */
 export type Failing = Readonly<{ miss: Miss; firstAt: number; askedAt: number; isSaid: boolean; isInOutage: boolean }>;
 
-/** One service's outage: when it began, whether its error was said, and whether the breaker's outage lines say it and its end (HEY-503). */
-export type Outage = Readonly<{ since: number; isSaid: boolean; isHandedOver?: boolean }>;
+/** One service's outage: when it began, and whether its error was said. */
+export type Outage = Readonly<{ since: number; isSaid: boolean }>;
 
 /** One board's reads, and the context that asked of them last, whose clock times them. */
 export type Board = { seen: BoardReads; readonly reads: RepeatedReads };

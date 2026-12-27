@@ -45,6 +45,7 @@ export class GitHubOutageLines implements OutageLines {
   readonly #now: Required<OutageClock>["now"];
   #sinks: OutageSinks | null = null;
   #outage: BreakerOutage | null = null;
+  #endSaidAt: number | null = null;
 
   constructor({ now = Date.now }: OutageClock = {}) {
     this.#now = now;
@@ -70,6 +71,10 @@ export class GitHubOutageLines implements OutageLines {
     return service === "github" && this.#sinks !== null && this.#outage?.isOpen === true;
   }
 
+  isEndSaidSince(service: string, at: number): boolean {
+    return service === "github" && this.#endSaidAt !== null && this.#endSaidAt >= at;
+  }
+
   errorSaid(service: string): void {
     if (service === "github" && this.#outage !== null) this.#outage.isErrorSaid = true;
   }
@@ -86,8 +91,13 @@ export class GitHubOutageLines implements OutageLines {
   }
 
   #answered(): void {
-    if (this.#outage?.isOpen === true) this.#say(`GitHub answers again, after ${this.#away(this.#outage)}; ${counted(this.#outage.waited, "read")} waited`, "info");
+    if (this.#outage?.isOpen === true && this.#sinks !== null) this.#sayEnd(this.#outage);
     this.#outage = null;
+  }
+
+  #sayEnd(outage: BreakerOutage): void {
+    this.#endSaidAt = this.#now();
+    this.#say(`GitHub answers again, after ${this.#away(outage)}; ${counted(outage.waited, "read")} waited`, "info");
   }
 
   #sayErrorWhenDue(): void {

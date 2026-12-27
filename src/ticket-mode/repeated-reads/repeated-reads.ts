@@ -61,14 +61,15 @@ export class RepeatedReads {
     return ok !== undefined && ok > at;
   }
 
-  #endOutage(service: CallService, { since, isSaid, isHandedOver }: Outage): void {
+  #endOutage(service: CallService, { since, isSaid }: Outage): void {
     this.#outages.delete(service);
     const joined = this.#inOutageOf(service);
     for (const each of joined) {
       if (isSaid) this.#failing.delete(each.miss.key);
       else this.#failing.set(each.miss.key, { ...each, isInOutage: false });
     }
-    if (isSaid && !isHandedOver) this.#info(`${SERVICE_NAMES[service]} answers again, after ${minutes(this.#dependencies.now() - since)}`);
+    const isEndSaid = this.#dependencies.outages?.isEndSaidSince(service, since) === true;
+    if (isSaid && !isEndSaid) this.#info(`${SERVICE_NAMES[service]} answers again, after ${minutes(this.#dependencies.now() - since)}`);
   }
 
   #inOutageOf(service: CallService): Failing[] {
@@ -124,9 +125,8 @@ export class RepeatedReads {
   #sayOutage(service: CallService, outage: Outage): void {
     if (outage.isSaid) return;
     const lines = this.#dependencies.outages;
-    const isHandedOver = lines?.isOn(service) === true;
-    this.#outages.set(service, { ...outage, isSaid: true, isHandedOver });
-    if (isHandedOver) return lines.sayError();
+    this.#outages.set(service, { ...outage, isSaid: true });
+    if (lines?.isOn(service) === true) return lines.sayError();
     lines?.errorSaid(service);
     this.#error(`${SERVICE_NAMES[service]} has not answered for ${minutes(this.#dependencies.now() - outage.since)}, so meanwhile: ${this.undoneOf(service).join("; ")}`);
   }
