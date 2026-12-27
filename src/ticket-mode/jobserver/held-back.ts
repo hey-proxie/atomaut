@@ -9,7 +9,7 @@ import type { ScopeSample } from "../host-pressure/sample.types.ts";
 import { holderWords } from "./elastic.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { Lease, Ledger } from "./index.types.ts";
-import { isPartOfLease } from "./lease-parts.ts";
+import { isOfLease } from "./lease-parts.ts";
 
 const HELD_SHARE = 0.5;
 
@@ -22,7 +22,7 @@ export const heldBackLeases = (ledger: Ledger, scopes: readonly ScopeSample[]): 
 function heldBackLease(lease: Lease, scopes: readonly ScopeSample[]): HeldBack[] {
   const { name, unit, service, scope, jobs } = lease;
   if (scope === undefined) return [];
-  const held = scopes.filter((each) => (each.scope === scope || isPartOfLease(each.scope, scope)) && isHeld(each));
+  const held = scopes.filter((each) => isOfLease(each.scope, scope) && isHeld(each));
   if (held.length === 0) return [];
   const own = held.find((each) => each.scope === scope);
   return [{ name, unit, ...(service === undefined ? {} : { service }), cores: own?.quota ?? jobs }];

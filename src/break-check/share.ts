@@ -18,6 +18,9 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** Where the part that `budget run` started writes that it has its share and its suite slot. */
 export const MARKER_ENV = "ATOMAUT_BREAK_CHECK_GRANTED";
 
+/** The cores `environment` says are held: the jobs of its share, and one with none. PURE. */
+const heldJobs = (environment: NodeJS.ProcessEnv): number => Number(environment[JOBS_ENV] ?? 1);
+
 /** What Python 3.13 and later answers `os.cpu_count()` with. */
 const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";
 
@@ -26,7 +29,7 @@ const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";
  * more than what is held, and what a copy is told. A `PYTHON_CPU_COUNT` the caller set, not the one `budget run` did, is left as it is. PURE.
  */
 export function copyShare(environment: NodeJS.ProcessEnv, copies: number): CopyShare {
-  const held = Number(environment[JOBS_ENV] ?? 1);
+  const held = heldJobs(environment);
   const jobs = String(Math.max(1, Math.floor(held / copies)));
   const python = environment[PYTHON_CPUS_ENV];
   const isOurs = python === undefined || python === environment[JOBS_ENV];
@@ -44,7 +47,7 @@ export const isInsideBudget = (environment: NodeJS.ProcessEnv): boolean => envir
  * @param most the most runs at once that are asked for
  */
 export function jobsFor(environment: NodeJS.ProcessEnv, memoryBytes: number, most: number = MOST_JOBS): number {
-  const jobs = Number(environment[JOBS_ENV] ?? 1);
+  const jobs = heldJobs(environment);
   const fits = environment[MEMORY_ENV] === undefined ? jobs : Math.floor(Number(environment[MEMORY_ENV]) / neededBytes(memoryBytes));
   return Math.max(1, Math.min(jobs, fits, most));
 }

@@ -8,7 +8,7 @@
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { Sample, ScopeSample } from "../host-pressure/sample.types.ts";
 import type { Ledger } from "./index.types.ts";
-import { isPartOfLease } from "./lease-parts.ts";
+import { isOfLease } from "./lease-parts.ts";
 
 /** The cores that the `runs` live runs, and whatever else runs in their slice, hold together on the host of `sample` beside the leases of `ledger`: to the nearest whole core, and never under 1 while a run is live. PURE. */
 export function runCores(ledger: Ledger, sample: Sample, runs: number): number {
@@ -21,9 +21,7 @@ export function runCores(ledger: Ledger, sample: Sample, runs: number): number {
 
 /** What each unit of `scopes` that has a figure uses outside the leases of `ledger`. PURE. */
 function usedByUnit(ledger: Ledger, scopes: readonly ScopeSample[]): ReadonlyMap<string, number> {
-  const leased = new Set(ledger.map((lease) => lease.scope));
-  const isCounted = (scope: string): boolean => leased.has(scope) || ledger.some((lease) => lease.scope !== undefined && isPartOfLease(scope, lease.scope));
-  const figured = scopes.filter((scope) => scope.cores !== undefined && !isCounted(scope.scope));
+  const figured = scopes.filter((scope) => scope.cores !== undefined && ledger.every((lease) => !isOfLease(scope.scope, lease.scope)));
   return new Map(groupBy(figured, (scope) => scope.unit).entries().map(([unit, own]) => {
     const total = own.reduce((sum, scope) => sum + scope.cores!, 0);
     return [unit, Math.max(0, total - unscopedJobs(ledger, unit))];

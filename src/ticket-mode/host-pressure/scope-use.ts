@@ -2,36 +2,46 @@
 /**
  * What CPU each scope of the runs' slice used over the last {@link SCOPE_WINDOW_MS} (HEY-446). PURE, but for what {@link scopeWatch} remembers.
  *
- * A SCOPE'S THROTTLED SHARE (HEY-501) is the part of its quota periods it was stopped in over the same window. A scope that appears after the first look was born since the last one, so its first reading counts from nothing:
- * the scopes of a break check's runs often live for one look only.
+ * A SCOPE'S THROTTLED SHARE (HEY-501) is the part of its quota periods it was stopped in over the same window. A scope that appears after the first look, with no more periods than have passed since the last one, was born since,
+ * so its first reading counts from nothing: the scopes of a break check's runs often live for one look only. One with more periods is old and was only missed.
  *
  * A RUN MOSTLY WAITS FOR THE MODEL, so it holds what it uses and not a core for being live (`jobserver/run-cores.ts`). One reading of `cpu.stat` counts CPU time since the scope began, so a scope has no figure until it has been seen twice.
  */
-import type { ScopeSample } from "./sample.types.ts";
-import type { CpuAt, LatestCpu, WatchScopes } from "./scope-use.types.ts";
+import type { HostSample, ScopeSample } from "./sample.types.ts";
+import type { CpuAt, LatestCpu, Periods, WatchScopes } from "./scope-use.types.ts";
 
 export const SCOPE_WINDOW_MS = 30_000;
 
 /** The quota periods of a scope that has just been made. */
 const AT_BIRTH = { periods: 0, throttled: 0 };
 
+/** How long one quota period is: the kernel's default, which no scope here changes. */
+const PERIOD_MS = 100;
+
 const USEC_PER_MS = 1000;
 
 /** A watch over the scopes: given each sample as it is read, it answers the sample with the `cores` each scope used within {@link SCOPE_WINDOW_MS}. A scope that is gone is forgotten, and a counter that went down starts again. */
 export function scopeWatch(): WatchScopes {
   let history: ReadonlyMap<string, readonly Readonly<CpuAt>[]> = new Map();
-  let hasLooked = false;
+  let lookedAt: number | null = null;
   return (sample) => {
-    const born = new Set(hasLooked ? sample.scopes.map(({ scope }) => scope).filter((scope) => !history.has(scope)) : []);
-    hasLooked = true;
+    const born = bornSince(sample, lookedAt, history);
+    lookedAt = sample.at;
     history = new Map(sample.scopes.map((each) => [each.scope, recentWith(history.get(each.scope) ?? [], { at: sample.at, ...countersOf(each) })]));
     return { ...sample, scopes: sample.scopes.map((each) => figured(each, history.get(each.scope)!, born)) };
   };
 }
 
+/** The `scopes` of a sample read `at` a time that were made since the look at `lookedAt`: none before there was one, and none that `history` holds or that has counted more periods than have passed. PURE. */
+function bornSince({ at, scopes }: HostSample, lookedAt: number | null, history: ReadonlyMap<string, unknown>): ReadonlySet<string> {
+  if (lookedAt === null) return new Set();
+  const most = (at - lookedAt) / PERIOD_MS + 1;
+  return new Set(scopes.filter(({ scope, periods = 0 }) => !history.has(scope) && periods <= most).map(({ scope }) => scope));
+}
+
 /** `scope` with the figures its `readings` give; one of those `born` since the last look counts its periods from nothing. PURE. */
 function figured(scope: ScopeSample, readings: readonly Readonly<CpuAt>[], born: ReadonlySet<string>): ScopeSample {
-  const since = born.has(scope.scope) ? [{ ...AT_BIRTH, at: 0, cpuUsec: 0 }, ...readings] : readings;
+  const since = born.has(scope.scope) ? [AT_BIRTH, ...readings] : readings;
   return withThrottled(withCores(scope, readings), since);
 }
 
@@ -39,7 +49,7 @@ function figured(scope: ScopeSample, readings: readonly Readonly<CpuAt>[], born:
 const countersOf = ({ cpuUsec, periods, throttled }: ScopeSample): Omit<LatestCpu, "at"> => ({ cpuUsec, ...(periods === undefined || throttled === undefined ? {} : { periods, throttled }) });
 
 /** `scope` with the part of the periods over its `readings` that it was throttled in, or as it is when no period passed. PURE. */
-function withThrottled(scope: ScopeSample, readings: readonly Readonly<CpuAt>[]): ScopeSample {
+function withThrottled(scope: ScopeSample, readings: readonly Readonly<Periods>[]): ScopeSample {
   const first = readings[0];
   const last = readings.at(-1);
   const periods = (last?.periods ?? 0) - (first?.periods ?? 0);

@@ -1,11 +1,14 @@
 // @ts-check
 /**
- * The scopes that are parts of a lease's own (HEY-501): a command that makes scopes of its own, as break-check does for its copies, names each after its lease's scope, so that what they use is its lease's. PURE.
+ * The scopes that are parts of a lease's own (HEY-501): a command that makes scopes of its own, as break-check does for its copies, names each after its lease's scope, so that what they use, cores and memory, is its lease's. PURE.
  *
  * A PART'S NAME is the lease's scope name without `.scope`, then digits, then `-break-check.scope` (`break-check/scope-name.ts`).
  */
 const PART = /^(.+-cmd-\d+)-break-check\.scope$/;
 const DIGITS = /^\d+$/;
+
+/** Whether `scope` is the lease's own, `leaseScope`, or a part of it. PURE. */
+export const isOfLease = (scope: string, leaseScope: string | undefined): boolean => leaseScope !== undefined && (scope === leaseScope || isPartOfLease(scope, leaseScope));
 
 /** Whether `scope` is a part of the lease whose own scope is `leaseScope`. PURE. */
 export function isPartOfLease(scope: string, leaseScope: string): boolean {

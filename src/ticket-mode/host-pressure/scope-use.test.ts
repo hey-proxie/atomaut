@@ -53,3 +53,8 @@ test("HEY-501: a scope born since the last look counts its first reading from no
   assert.deepEqual(sharesOver([null, [5, 40, 30]]), [undefined, 0.75]);
   assert.deepEqual(sharesOver([[0, 40, 30]]), [undefined]);
 });
+
+test("HEY-501: a scope with more periods than have passed since the last look was only missed, and counts from its first reading", () => {
+  assert.deepEqual(sharesOver([null, [5, 51, 51]]), [undefined, 1]);
+  assert.deepEqual(sharesOver([null, [5, 52, 52]]), [undefined, undefined]);
+});
