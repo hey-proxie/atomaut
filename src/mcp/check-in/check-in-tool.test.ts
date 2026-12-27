@@ -357,3 +357,19 @@ test("HEY-487: a long reason that wchan cannot be read is cut at 80 characters",
   const line = text.split("\n").find((each) => each.startsWith("Disk:"))!;
   assert.equal(line, `Disk: what waits for a forced save cannot be read (/proc wchan: ${oneLine("x".repeat(200), 80)})`);
 });
+
+const healthHolding = (loopHolds: object) => ({ ...healthOf({}), figures: { ...healthOf({}).figures, loopHolds } });
+
+test("HEY-490: the host part says how often the board thread was held and the longest, with its call and nearest frame", async () => {
+  const said = async (loopHolds: object) => textOf({ ...ROUTES, "GET /api/health": healthHolding(loopHolds) });
+  assert.match(await said({ lastHour: 4, longestMs: 4_256, longestIn: "lstatSync at src/a.ts:105 < src/b.ts:142" }),
+    /\nHost: .*(\n.*)*\nBoard thread: held over 1 s 4 times in the last hour, the longest 4\.3 s in lstatSync at src\/a\.ts:105\n/);
+  assert.match(await said({ lastHour: 1, longestMs: 1_200, longestIn: "no JavaScript frame" }), /\nBoard thread: held over 1 s 1 time in the last hour, the longest 1\.2 s in no JavaScript frame\n/);
+  assert.match(await said({ lastHour: 0, longestMs: 0, longestIn: null }), /\nBoard thread: no hold over 1 s in the last hour\n/);
+  assert.doesNotMatch(await textOf(ROUTES), /Board thread/);
+});
+
+test("HEY-490: the board thread's holds are said although the host could not be read", async () => {
+  const text = await textOf({ ...ROUTES, "GET /api/health": healthHolding({ lastHour: 0, longestMs: 0, longestIn: null }), "GET /api/host": undefined as never });
+  assert.match(text, /Host: unknown .*\nBoard thread: no hold over 1 s/);
+});

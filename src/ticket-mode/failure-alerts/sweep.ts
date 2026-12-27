@@ -7,6 +7,7 @@
 import { hostname } from "node:os";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import { loopHoldRecord } from "../loop-holds/record.ts";
 import { CALL_SERVICES } from "../outside-calls/call-outcomes.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { downTarget } from "../units-down/items.ts";
@@ -116,12 +117,22 @@ async function trySend(context: Board, metrics: string): Promise<void> {
   }
 }
 
-/** The board's calls and failed calls of the last hour (`calls`), by service. */
+/** The board's calls and failed calls of the last hour (`calls`), by service, and its thread's holds of the last hour, when they are watched. */
 function countsOf({ calls }: Board): Sample[] {
   const figures = calls.figures();
   const host = hostname();
-  return CALL_SERVICES.flatMap((service) => [
+  const sent = CALL_SERVICES.flatMap((service) => [
     { labels: { __name__: "atomaut_calls_last_hour", host, service }, value: figures[service].calls },
     { labels: { __name__: "atomaut_call_failures_last_hour", host, service }, value: figures[service].failures },
   ]);
+  return [...sent, ...holdCounts(host)];
+}
+
+function holdCounts(host: string): Sample[] {
+  const holds = loopHoldRecord.figures();
+  if (holds === undefined) return [];
+  return [
+    { labels: { __name__: "atomaut_loop_holds_last_hour", host }, value: holds.lastHour },
+    { labels: { __name__: "atomaut_loop_hold_longest_ms_last_hour", host }, value: holds.longestMs },
+  ];
 }
