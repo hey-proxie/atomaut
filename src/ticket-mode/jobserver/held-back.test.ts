@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { asked, madeUpDesk } from "./desk.test.support.ts";
 import { heldBackLeases, heldBackWords } from "./held-back.ts";
 import type { Lease } from "./index.types.ts";
 
@@ -30,4 +31,11 @@ test("HEY-501: one rarely throttled, one with no figure or no scope, and another
 test("HEY-501: a service's lease of one core is named by the service", () => {
   const [held] = heldBackLeases([lease({ unit: null, service: "board.service", jobs: 1 })], [scope(OWN, 1)]);
   assert.equal(heldBackWords(held!), "break-check (board.service) is held back by its CPU quota of 1 core");
+});
+
+test("HEY-501: the desk names none on a host that cannot be read", () => {
+  const { desk, world } = madeUpDesk();
+  asked(desk, { pid: 1, name: "break-check", jobs: 1, scope: OWN });
+  world.sample = { at: 0, unavailable: "no PSI", cores: 8, freeBytes: GB };
+  assert.deepEqual(desk.heldBack(), []);
 });

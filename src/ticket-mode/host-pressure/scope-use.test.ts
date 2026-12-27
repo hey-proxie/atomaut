@@ -54,6 +54,14 @@ test("HEY-501: a scope born since the last look counts its first reading from no
   assert.deepEqual(sharesOver([[0, 40, 30]]), [undefined]);
 });
 
+test("HEY-501: a scope born with one period has a share and keeps what else it says, and one with no CPU controller has none", () => {
+  const watch = scopeWatch();
+  watch(hostSample({ at: 0, scopes: [] }));
+  const born = scopeSample({ unit: UNIT, scope: "s", bytes: GB, cpuUsec: 1, periods: 1, throttled: 1 });
+  const bare = scopeSample({ unit: UNIT, scope: "t", bytes: GB, cpuUsec: 1 });
+  assert.deepEqual(watch(hostSample({ at: 5000, scopes: [born, bare] })).scopes, [{ ...born, throttledShare: 1 }, bare]);
+});
+
 test("HEY-501: a scope with more periods than have passed since the last look was only missed, and counts from its first reading", () => {
   assert.deepEqual(sharesOver([null, [5, 51, 51]]), [undefined, 1]);
   assert.deepEqual(sharesOver([null, [5, 52, 52]]), [undefined, undefined]);

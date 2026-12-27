@@ -34,6 +34,6 @@ test("HEY-439: a scope is killed and then forgotten by its own name, however its
 
 test("HEY-501: a copy's scope is held to its CPU quota and yields a busy core", () => {
   const properties = scopeProperties({ memoryBytes: 1000, timeLimitMs: null, quotaPercent: 250 });
-  assert.deepEqual(properties.filter((each) => each.startsWith("CPU")), ["CPUWeight=25", "CPUQuota=250%"]);
+  assert.deepEqual(properties.slice(properties.indexOf("CPUWeight=25") - 1, properties.indexOf("KillSignal=SIGKILL") - 1), ["-p", "CPUWeight=25", "-p", "CPUQuota=250%"]);
   assert.ok(scopeProperties({ memoryBytes: 1000, timeLimitMs: null }).every((each) => !each.startsWith("CPUQuota")));
 });
