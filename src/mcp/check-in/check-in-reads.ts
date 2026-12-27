@@ -8,15 +8,13 @@ import type { BoardClient } from "../board/board-client.types.ts";
 import type { Part, CheckInReads, CheckInWindow } from "./check-in-reads.types.ts";
 import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.types.ts";
 import type { NewsRead } from "../../ticket-mode/retro-figures/news.types.ts";
+import { namingUnreadable, withoutNulls } from "../../lib/received.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 
 /** The longest one source is waited for. The sources are read at once, so the whole call answers in about this long. */
 export const PART_MS = 8_000;
 
 const part = <T>(read: Promise<T>): Promise<Part<T>> => settled(within(read, PART_MS));
-
-/** The changes of `board` since `since`, in ms; `isAsked` tells the board the caller chose it, so automatic answers already listed since then are listed again. */
-const readChanges = async (board: BoardClient, { since, isAsked }: CheckInWindow): Promise<RunChangesRead> => (await board.read(`/api/run-changes?since=${since}${isAsked ? "&asked=1" : ""}`)) as RunChangesRead;
 
 const readUnqueued = async (board: BoardClient): Promise<UnqueuedRead> => (await board.read("/api/pulls/unqueued")) as UnqueuedRead;
 
@@ -36,4 +34,10 @@ export async function readCheckIn(board: BoardClient, window: CheckInWindow): Pr
     part(readFilings(board)), part(readHost(board)), part(readChanges(board, window)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)), part(readUnqueued(board)), part(readRetroNews(board)),
   ]);
   return { queue, asks, health, signals, filings, host, changes, errors, budget, unqueued, retro };
+}
+
+/** The changes of `board` since `since`, in ms; `isAsked` tells the board the caller chose it, so automatic answers already listed since then are listed again. */
+async function readChanges(board: BoardClient, { since, isAsked }: CheckInWindow): Promise<RunChangesRead> {
+  const read = (await board.read(`/api/run-changes?since=${since}${isAsked ? "&asked=1" : ""}`)) as RunChangesRead;
+  return namingUnreadable(withoutNulls(read, ["sendBacks"]), { paperworkHolds: "the record of the reviewers cannot be read", autoAnswers: "the record of automatic answers cannot be read" });
 }

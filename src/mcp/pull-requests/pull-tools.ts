@@ -1,4 +1,6 @@
 // @ts-check
+import { namingUnreadable } from "../../lib/received.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { missList } from "../../ticket-mode/paperwork/list.ts";
 import { actionTool } from "../action-tools.ts";
 import { isPending, isRed } from "../check-state.ts";
@@ -131,8 +133,8 @@ async function readPull(dependencies: PullToolDependencies, commandArguments: Ar
  */
 async function readRecord(board: BoardClient, pull: string, failures: string | null): Promise<BoardPullRecord> {
   const path = `/api/pulls/record?pull=${encodeURIComponent(pull)}&queue=1`;
-  if (failures === null) return (await board.read(path)) as BoardPullRecord;
-  return (await board.read(`${path}&failures=${failures}`, { timeoutMs: FAILURES_CALL_MS })) as BoardPullRecord;
+  const read = failures === null ? await board.read(path) : await board.read(`${path}&failures=${failures}`, { timeoutMs: FAILURES_CALL_MS });
+  return namingUnreadable(read as BoardPullRecord, { queueRun: "the queue run could not be read" });
 }
 
 /**
@@ -151,7 +153,7 @@ const failureBlock = ({ name, conclusion, excerpt, note }: CheckFailure): string
 
 /** The lines `failures: true` adds for the merge queue run (`queueRun`) that removed the pull request, none when there is no such run to explain. PURE. */
 function queueFailureLines({ queueRun }: BoardPullRecord): string[] {
-  const failures = queueRun?.failures ?? [];
+  const failures = queueRun === undefined || isUnreadable(queueRun) ? [] : (queueRun.failures ?? []);
   return failures.length === 0 ? [] : ["why the queue run failed:", ...failures.map(failureBlock)];
 }
 
@@ -214,16 +216,16 @@ function queueRemovalLines({ state, head, queueRemoval, queueRun }: BoardPullRec
   return [`merge queue: last taken out ${when}: ${reasonWords(queueRemoval)}${queueRunWords(queueRun)}${builtHeadWords(queueRun, head)}${movedWords(queueRemoval)}`];
 }
 
-/** What failed in the `queueRun`: nothing when the board read none, and that it could not be read when it says null. PURE. */
+/** What failed in the `queueRun`: nothing when the board read none, and that it could not be read when it is unreadable. PURE. */
 function queueRunWords(queueRun: BoardPullRecord["queueRun"]): string {
   if (queueRun === undefined) return "";
-  if (queueRun === null) return "; the queue run's failed jobs could not be read";
+  if (isUnreadable(queueRun)) return "; the queue run's failed jobs could not be read";
   return queueRun.jobs.length === 0 ? "; the queue run names no failed job" : `; failed in the queue run: ${queueRun.jobs.join(", ")}`;
 }
 
 /** That the `queueRun` built an older head than the `head` the pull request has now, so its failure is not this head's; or that which it built could not be read. PURE. */
 function builtHeadWords(queueRun: BoardPullRecord["queueRun"], head: string): string {
-  if (!queueRun || queueRun.builtHead === head) return "";
+  if (!queueRun || isUnreadable(queueRun) || queueRun.builtHead === head) return "";
   if (queueRun.builtHead === null) return "; which head that run built could not be read";
   return `; that run built ${short(queueRun.builtHead)}, not the head ${short(head)}, so the failure is not the head's`;
 }
