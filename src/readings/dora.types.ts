@@ -91,4 +91,3 @@ export type ReadRepositoryInput = { repository: Repository; readers?: Readers; n
 
 /** The inputs of `measureOrUnknown`: the repository, its readers, the time and where it is cloned. */
 export type MeasureOrUnknownInput = { repository: Repository; readers: Readers; now: number; clones: DeclaredClones; };
-
