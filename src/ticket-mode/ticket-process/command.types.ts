@@ -14,6 +14,9 @@ export type Verb = (call: Call) => Promise<number>;
 /** A process to start: its folder, and what is recorded of it. */
 export type Startable = Readonly<{ dir: string; spec: ProcessSpec }>;
 
+/** How stopping a unit came out: whether it lived, and what its supervisor said of having to kill it, or "". */
+export type Stopping = Readonly<{ wasLive: boolean; killed: string }>;
+
 /** Work done while the ticket's processes are locked: it answers what it does. */
 export type Task<T> = () => Promise<T>;
 

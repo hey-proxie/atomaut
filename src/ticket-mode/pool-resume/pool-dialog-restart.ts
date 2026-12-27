@@ -7,6 +7,8 @@
  * fresh agent, through A11-490's `freshAgentOnce`, which closes the pane's workspace and queues the run again with no session to resume, once per ticket. Its text is logged first, every time a run's pane shows it, so a
  * later classifier can learn it; the second time, the run waits for a person as before.
  *
+ * A DIALOG THAT SAYS IT BLOCKS ITSELF IS WAITED OUT (HEY-471, `pool-dialog-self-block.ts`): until a minute after the time it names, it is neither restarted nor left for a person.
+ *
  * NOTHING IS PRESSED IN THE DIALOG. A trust prompt is a person's call (`access`, A11-468 and A11-511) and a safety prompt has its own bound (`pool-decline.ts`): neither is restarted.
  *
  * SEEN ON TWO PASSES IN A ROW. Just after a start, the start path answers its dialogs one at a time (`settleStart`), and the watch that reads the same pane meanwhile finds the dialog still there and not its own to
@@ -14,6 +16,7 @@
  * by then. Its first line is not compared, since a dialog with a clock or a counter in it would never match.
  */
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { forgetDeadline, isLeftToBlock } from "./pool-dialog-self-block.ts";
 import { isFallbackLeft } from "../outside-calls/fallback-once.ts";
 import { freshAgentOnce, isReplaceable } from "./pool-fresh-agent.ts";
 import { log, runPlace } from "../pool/pool-state.ts";
@@ -30,7 +33,7 @@ const seenBy = new WeakMap<PoolContext, Seen>();
 /**
  * Restart the agent of the running `entry` in a fresh pane, once per ticket, when its pane shows `prompt`, a dialog the board cannot classify, on this pass and the one before. The dialog's text is logged once per run
  * and dialog first, whether or not the agent is replaced. `context` is the pool's. True when the agent was replaced, or when this is the first pass that saw the dialog and the next one would replace it: the caller then
- * does not observe the run, so no person is asked meanwhile. False otherwise, and the caller observes it as it did: Needs you, with the dialog's first line.
+ * does not observe the run, so no person is asked meanwhile. True also while a dialog that blocks itself is left to do so. False otherwise, and the caller observes it as it did: Needs you, with the dialog's first line.
  */
 export function restartOnDialog(context: PoolContext, entry: Entry, prompt: PanePrompt | null): boolean {
   if (prompt?.kind !== "unrecognised") {
@@ -38,18 +41,20 @@ export function restartOnDialog(context: PoolContext, entry: Entry, prompt: Pane
     return false;
   }
   logDialog(context, entry, prompt);
-  if (!isSeenAgain(context, entry)) return canRestart(context, entry);
+  const isAgain = isSeenAgain(context, entry);
+  if (isLeftToBlock(context, entry, prompt)) return true;
+  if (!isAgain) return canRestart(context, entry);
   return freshAgentOnce(context, entry, { site: SITE, why: `its pane stopped on a dialog the board cannot classify ("${prompt.firstLine}")` });
 }
 
 /**
- * What a quick look (HEY-281) does with the `prompt` on the pane of `entry`'s run: a dialog the board cannot classify is logged, and the answer is whether a pass of the pool `context` may still replace the agent. It counts no
+ * What a quick look (HEY-281) does with the `prompt` on the pane of `entry`'s run: a dialog the board cannot classify is logged, and the answer is whether it is left to block itself or a pass of the pool `context` may still replace the agent. It counts no
  * sighting and replaces no agent, so the two sightings {@link restartOnDialog} wants are two passes.
  */
 export function isHeldForPass(context: PoolContext, entry: Entry, prompt: PanePrompt | null): boolean {
   if (prompt?.kind !== "unrecognised") return false;
   logDialog(context, entry, prompt);
-  return canRestart(context, entry);
+  return isLeftToBlock(context, entry, prompt) || canRestart(context, entry);
 }
 
 /** Records that the pane of `entry`'s run shows a dialog the board cannot classify on this pass of the pool `context`, and answers whether it showed one in the same workspace on the pass before. */
@@ -65,6 +70,7 @@ function isSeenAgain(context: PoolContext, entry: Entry): boolean {
 /** The pane of `entry`'s run showed no dialog the board cannot classify on this pass of the pool `context`, or one the board answered or declined: the next such dialog is seen afresh. */
 export function dialogGone(context: PoolContext, entry: Entry): void {
   seenOf(context).last.delete(runPlace(context, entry).name);
+  forgetDeadline(context, entry);
 }
 
 /**

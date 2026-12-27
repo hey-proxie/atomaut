@@ -1,5 +1,6 @@
 // @ts-check
-/** This file imports nothing: `region-paths.ts` imports `project-config.ts`, which refuses at import when the host names no project, and ticket mode runs on a host that names none (`serve-ticket-only-host.e2e.test.ts`). */
+/** This file imports one leaf, which imports nothing: `region-paths.ts` imports `project-config.ts`, which refuses at import when the host names no project, and ticket mode runs on a host that names none (`serve-ticket-only-host.e2e.test.ts`). */
+import { quotedSection } from "../../region-paths/quoted-paths.ts";
 
 /** The heading of a Region section, at any level. */
 const REGION_HEADING = /^#{1,6}\s*Region\s*$/i;
@@ -21,7 +22,9 @@ const KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
  * @param clones the repository keys this machine clones
  */
 export function regionClaimsOf(description: string, clones: readonly string[]): string[] {
-  const claims = regionSectionOf(description).matchAll(PATH_TOKEN).map(([, token]) => {
+  const { entries, rest } = quotedSection(regionSectionOf(description));
+  const tokens = [...rest.matchAll(PATH_TOKEN).map(([, token]) => token), ...entries];
+  const claims = tokens.map((token) => {
     const key = KEY_PREFIX.exec(token)?.[1];
     return key === undefined ? `:${token}` : `${clones.includes(key) ? key : ""}:${token.slice(key.length + 1)}`;
   });

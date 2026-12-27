@@ -31,6 +31,8 @@ export const REGION_EXEMPT = [
 const OUTSIDE_REGION_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|__)?Outside-Region:(?:\*\*|__)?\s*(.*)$/i;
 /** `<path> — <reason>`: an EM DASH, and a reason. A hyphen or two is `Closes: none`'s spelling and does not clear. */
 const OUTSIDE_REGION_SHAPE = /^`?([^\s`]+)`?\s+—\s+(\S.*)$/;
+/** The same with a path that holds a space, which only backticks delimit. Read first: such a name may itself hold ` — `. */
+const QUOTED_OUTSIDE_REGION_SHAPE = /^`([^\s`](?:[^`]*[^\s`])?)`\s+—\s+(\S.*)$/;
 
 /**
  * The Region of `declared` and the body's `Outside-Region:` lines, as one tree reads them: a bare entry is `tree`'s, and an escape keyed to another repository clears nothing here.
@@ -63,7 +65,8 @@ export function outsideRegionDeclarations(body: string): OutsideRegionDeclaratio
 function recordEscapeLine(line: string, declared: OutsideRegionDeclaration[], malformed: string[]): void {
   const named = OUTSIDE_REGION_LINE.exec(line);
   if (!named) return;
-  const shape = OUTSIDE_REGION_SHAPE.exec(named[1].trim());
+  const escape = named[1].trim();
+  const shape = QUOTED_OUTSIDE_REGION_SHAPE.exec(escape) ?? OUTSIDE_REGION_SHAPE.exec(escape);
   if (shape) declared.push({ path: shape[1], reason: shape[2].trim() });
   else malformed.push(line.trim());
 }
@@ -103,7 +106,7 @@ export function regionRefusalText({ rows, outside, region, base, malformed }: Re
     + `\nThe Region it was read against: ${region.length > 0 ? region.join(", ") : "(names no path)"}.`
     + "\nIf the change really belongs in this PR, say so, one line per path, in the PR body (the em dash is required, "
     + "and a hyphen does not clear it):\n  Outside-Region: <path> — <reason>"
-    + `${ignored.join("")}\nExempt without a line, because nobody chooses them:\n`
+    + `\nA path with a space goes in backticks:\n  Outside-Region: \`docs/My File.md\` — <reason>${ignored.join("")}\nExempt without a line, because nobody chooses them:\n`
     + REGION_EXEMPT.map(({ entry, reason }) => `  ${entry} -- ${reason}`).join("\n")
     + "\nNothing was sent to GitHub (#2417).";
 }

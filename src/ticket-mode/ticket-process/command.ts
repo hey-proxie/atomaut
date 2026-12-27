@@ -12,12 +12,13 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { ticketStateDirectoryOf } from "../jobserver/ticket-state-directory.ts";
+import { KILLED } from "./end-others.ts";
 import { liveMachine } from "./machine.ts";
 import type { Lock, ProcessMachine } from "./machine.types.ts";
 import { lastLines, moveLogAside } from "./output-log.ts";
 import { ownedBy } from "./owner.ts";
 import type { Owned } from "./owner.types.ts";
-import type { Call, ProcessDependencies, Startable, Task, UnitArgumentsOptions, Verb } from "./command.types.ts";
+import type { Call, ProcessDependencies, Startable, Stopping, Task, UnitArgumentsOptions, Verb } from "./command.types.ts";
 import { allRecords, isLiveStatus, processDirectory, processUnit, readState, recordsOf, UnreadableRecord, writeSpec, writeState } from "./record.ts";
 import type { ProcessRecord, ProcessSpec, ProcessState } from "./record.types.ts";
 import { linesOf, ownArguments, PASSED_ENV, startRequestOf, valueOf } from "./request.ts";
@@ -44,7 +45,7 @@ const READY_LOOK_MS = 500;
 const SETTLED_MS = 1_000;
 const FAILED_LOG_LINES = 20;
 /** How long a call waits for another that starts or stops a process of the same ticket: longer than a unit takes to end. */
-const LOCK_MS = 15_000;
+const LOCK_MS = 25_000;
 const LOCK_LOOK_MS = 200;
 /** How long after its limit systemd itself ends a unit whose supervisor hangs. */
 const BACKSTOP_MS = 60_000;
@@ -239,7 +240,7 @@ export function unitArguments(unit: string, startable: Startable, options: UnitA
   const { dir: directory, spec } = startable;
   const { now, env } = options;
   const seconds = Math.ceil((spec.deadline - now + BACKSTOP_MS) / MS_PER_SECOND);
-  const properties = ["Restart=no", `RuntimeMaxSec=${seconds}`, "KillMode=control-group", "TimeoutStopSec=10", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"];
+  const properties = ["Restart=no", `RuntimeMaxSec=${seconds}`, "KillMode=control-group", "TimeoutStopSec=20", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"];
   const names = [...new Set([...PASSED_ENV.filter((name) => env[name] !== undefined), ...spec.env])];
   const bus = spec.env.includes(SESSION_BUS_ENV) ? [] : [`--setenv=${SESSION_BUS_ENV}=${NO_SESSION_BUS}`];
   return ["--quiet", `--unit=${unit}`, "--service-type=exec", ...properties.map((each) => `--property=${each}`), ...names.map((name) => `--setenv=${name}`), ...bus, "--", process.execPath, SUPERVISOR, directory];
@@ -338,20 +339,31 @@ async function restart(call: Call): Promise<number> {
   const { dir: directory, spec } = namedRecord(call);
   if (deps.machine.now() >= spec.deadline) throw new Refusal(`${spec.name}'s time limit (${spec.limit}) has passed: start it again with a new --limit`);
   refuseMissingEnvironment(deps, spec);
-  await alone(deps, owned, async () => {
-    await stopUnit(deps, processUnit(owned.key, spec.name), directory);
-    refuseTooMany(await liveUnits(deps), owned.key);
-    await launch(deps, owned.key, { dir: directory, spec });
-  });
+  await alone(deps, owned, () => stopAndLaunch(deps, owned, { dir: directory, spec }));
   return untilReady(deps, owned.key, { dir: directory, spec });
+}
+
+/**
+ * Stop the process of `startable`, over `dependencies`, say so when it had to be killed, and start it again for the ticket `owned`.
+ * @param dependencies the machine and the streams the command uses
+ * @param owned the ticket the process is for
+ * @param startable the process, its folder and its spec
+ */
+async function stopAndLaunch(dependencies: ProcessDependencies, owned: Owned, startable: Startable): Promise<void> {
+  const { dir: directory, spec } = startable;
+  const { killed } = await stopUnit(dependencies, processUnit(owned.key, spec.name), directory);
+  if (killed !== "") dependencies.out(`${spec.name} was ${killed}`);
+  refuseTooMany(await liveUnits(dependencies), owned.key);
+  await launch(dependencies, owned.key, startable);
 }
 
 /** `process stop`: end the process `call` names and everything it started. One that has ended is left as it is. */
 async function stop(call: Call): Promise<number> {
   const { deps, owned } = call;
   const { dir: directory, spec, state } = namedRecord(call);
-  const wasLive = await alone(deps, owned, () => stopUnit(deps, processUnit(owned.key, spec.name), directory));
-  deps.out(wasLive ? `${spec.name} stopped, with ${limitLeft(spec, deps.machine)} left of its limit` : `${spec.name} had already ended (${isLiveStatus(state.status) ? "lost" : state.status})`);
+  const { wasLive, killed } = await alone(deps, owned, () => stopUnit(deps, processUnit(owned.key, spec.name), directory));
+  const how = killed === "" ? "" : ` (${killed})`;
+  deps.out(wasLive ? `${spec.name} stopped, with ${limitLeft(spec, deps.machine)} left of its limit${how}` : `${spec.name} had already ended (${isLiveStatus(state.status) ? "lost" : state.status})`);
   return 0;
 }
 
@@ -365,23 +377,26 @@ function limitLeft(spec: ProcessSpec, machine: ProcessMachine): string {
 }
 
 /**
- * Stop `unit`, whose process is in `dir`, over `deps`, and answer whether it lived. `stopped` is written first, so the supervisor and the board both take the end for the stop it is, and what stood before is put back when systemd refuses.
+ * Stop `unit`, whose process is in `dir`, over `deps`, and answer whether it lived and what its supervisor said of having to kill it. `stopped` is written first, so the supervisor and the board both take the end for the stop it is, and what stood before is put back when systemd refuses.
  * THROWS {@link Refusal} when it still lives after.
  * @param dependencies the machine and the streams the command uses
  * @param unit the unit to stop
  * @param directory the folder of the process
  */
-async function stopUnit(dependencies: ProcessDependencies, unit: string, directory: string): Promise<boolean> {
+async function stopUnit(dependencies: ProcessDependencies, unit: string, directory: string): Promise<Stopping> {
   const { machine } = dependencies;
   const before = readState(directory);
-  if (before === null || !(await isLive(dependencies, unit))) return false;
+  if (before === null || !(await isLive(dependencies, unit))) return { wasLive: false, killed: "" };
   const stopped: ProcessState = { ...before, status: "stopped", at: machine.now(), detail: "" };
   writeState(directory, stopped);
   const asked = await attemptAsync(() => machine.stop(unit));
-  if (asked.ok || !(await isLive(dependencies, unit))) return true;
+  if (asked.ok || !(await isLive(dependencies, unit))) return { wasLive: true, killed: killOf(readState(directory)) };
   writeState(directory, before);
   throw new Refusal(`systemd did not stop it (${messageOf(asked.error)})`);
 }
+
+/** What `state` says of a kill, or "": a supervisor's last word of the command, written as the stop began, is none. PURE. */
+const killOf = (state: ProcessState | null): string => (state?.detail === KILLED ? KILLED : "");
 
 /** The verbs that take `--ticket=`, from the Owner's shell. */
 const OWNERS_VERBS: ReadonlySet<string> = new Set(["list", "log", "stop"]);

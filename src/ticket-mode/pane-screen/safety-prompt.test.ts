@@ -44,6 +44,7 @@ test("A11-496: an unrecognised dialog carries its text, the dialog's own lines, 
   assert.deepEqual(readSafetyPrompt(IMPORTS), {
     kind: "unrecognised", firstLine: "This project's CLAUDE.md imports files outside the current working directory.",
     text: "Allow external CLAUDE.md file imports?\n\nThis project's CLAUDE.md imports files outside the current working directory.\nYes, allow external imports\nNo, disable external imports",
+    dialog: "Allow external CLAUDE.md file imports?\nThis project's CLAUDE.md imports files outside the current working directory.\nYes, allow external imports\nNo, disable external imports",
   });
   const asked = readSafetyPrompt(ASK_USER);
   assert.equal(asked?.kind === "unrecognised" && asked.text, "Which database should the migration use?\nPostgres\nSQLite (esc)\nType something else");

@@ -10,7 +10,7 @@ import { unitOfProcess } from "../jobserver/service.ts";
 import { TICKET_UNIT } from "./record.ts";
 import type { UnitSeams, UnitCleaner, Lock, LockHeld, ProcessMachine } from "./machine.types.ts";
 
-/** The longest a call of systemd's is waited for: a stop takes up to its unit's `TimeoutStopSec`, 10 seconds. */
+/** The longest a call of systemd's is waited for: a stop takes up to its unit's `TimeoutStopSec`, 20 seconds. */
 const SYSTEMD_MS = 30_000;
 const CONNECT_MS = 2_000;
 const HEALTH_MS = 5_000;

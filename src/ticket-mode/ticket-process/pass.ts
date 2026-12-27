@@ -98,7 +98,7 @@ function logStep(context: PoolContext, record: ProcessRecord, step: TicketProces
   log(`${key}: its process ${spec.name}: ${step}${detail === "" ? "" : ` (${detail})`}`);
 }
 
-/** Why a process in `state` ended with `step`: what the state says, which a process that is lost or was stopped for its ticket has not written. PURE. */
+/** Why a process in `state` ended with `step`: what the state says, which is left out for a process that is lost or was stopped for its ticket. PURE. */
 const endDetail = ({ state }: ProcessRecord, step: TicketProcessStep): string => (step === "lost" || step === "ticket-ended" ? "" : state.detail);
 
 /**
