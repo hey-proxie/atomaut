@@ -14,7 +14,8 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import { gigabytes } from "../jobserver/budget.ts";
-import { clip, Hold, keyOf, nameOf } from "./hold.ts";
+import { shownCommand } from "../stalled-commands/commands.ts";
+import { Hold, keyOf, nameOf } from "./hold.ts";
 import type { Cause } from "./hold.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
@@ -128,7 +129,7 @@ export class ReadNotice {
   #tell(found: Finding): void {
     this.#seams.tell(found.unit, messageOf(found));
     this.#seams.noticed?.(found.unit);
-    const what = found.command === null ? "processes" : `command \`${shown(found.command)}\` (pid ${found.command.pid})`;
+    const what = found.command === null ? "processes" : `command \`${shownCommand(found.command.command)}\` (pid ${found.command.pid})`;
     this.#seams.log(`host pressure: read notice for ${nameOf(found.unit)}: its ${what} stalls the disk: ${figuresOf(found)}`);
   }
 }
@@ -148,15 +149,12 @@ function theReader(cause: Cause, processes: readonly RunProcess[]): RunProcess |
   return processes.find((process) => keyOf(process) === keyOf(command.process)) ?? null;
 }
 
-/** The command of `process` on one line with no control character, cut. PURE. */
-const shown = (process: RunProcess): string => clip(process.command.replaceAll(/[\s\p{Cc}]+/gu, " "));
-
 /** What `found` read, in how long, and its share of the disk's traffic. PURE. */
 const figuresOf = (found: Finding): string => `read ${gigabytes(found.read)} in ${Math.round(found.elapsedMs / 1_000)} s, ${Math.min(100, Math.round((found.read / found.diskMoved) * 100))}% of the disk's traffic`;
 
 /** The one line typed into the pane of the run of `found`. PURE. */
 function messageOf(found: Finding): string {
   const { command } = found;
-  const what = command === null ? "your run's processes" : `your command \`${shown(command)}\` (pid ${command.pid})`;
+  const what = command === null ? "your run's processes" : `your command \`${shownCommand(command.command)}\` (pid ${command.pid})`;
   return `The board sees ${what} stalling the host's disk: ${figuresOf(found)}, and other runs wait on the disk. If this is a search, stop it and search inside your own worktree, or with \`git grep\` / \`git ls-files\` in one repository. If it is work your ticket needs, carry on. The board stopped nothing.`;
 }
