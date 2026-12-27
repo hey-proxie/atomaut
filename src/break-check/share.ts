@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { attemptAsync } from "../lib/attempt.ts";
 import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { BYTES_PER_GB } from "../ticket-mode/jobserver/budget.ts";
-import type { Granted, ShareWait, Waited, Wanted } from "./index.types.ts";
+import type { CopyShare, Granted, ShareWait, Waited, Wanted } from "./index.types.ts";
 
 const MOST_JOBS = 4;
 /** What one run is booked at: a run of the tests peaks near 1.5 GB at most, far under its limit, which only a fault reaches. */
@@ -17,6 +17,24 @@ const LOOK_MS = 500;
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** Where the part that `budget run` started writes that it has its share and its suite slot. */
 export const MARKER_ENV = "ATOMAUT_BREAK_CHECK_GRANTED";
+
+/** The cores `environment` says are held: the jobs of its share, and one with none. PURE. */
+const heldJobs = (environment: NodeJS.ProcessEnv): number => Number(environment[JOBS_ENV] ?? 1);
+
+/** What Python 3.13 and later answers `os.cpu_count()` with. */
+const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";
+
+/**
+ * The share of each of `copies` runs that are under way at once, of the cores `environment` says break-check holds (one with no share): the CPU quota of a copy's scope, as percent of one core, so that the quotas add up to no
+ * more than what is held, and what a copy is told. A `PYTHON_CPU_COUNT` the caller set, not the one `budget run` did, is left as it is. PURE.
+ */
+export function copyShare(environment: NodeJS.ProcessEnv, copies: number): CopyShare {
+  const held = heldJobs(environment);
+  const jobs = String(Math.max(1, Math.floor(held / copies)));
+  const python = environment[PYTHON_CPUS_ENV];
+  const isOurs = python === undefined || python === environment[JOBS_ENV];
+  return { quotaPercent: Math.floor((100 * held) / copies), told: { [JOBS_ENV]: jobs, ...(isOurs ? { [PYTHON_CPUS_ENV]: jobs } : {}) } };
+}
 
 const neededBytes = (memoryBytes: number): number => Math.min(memoryBytes, NEEDED_BYTES);
 
@@ -29,7 +47,7 @@ export const isInsideBudget = (environment: NodeJS.ProcessEnv): boolean => envir
  * @param most the most runs at once that are asked for
  */
 export function jobsFor(environment: NodeJS.ProcessEnv, memoryBytes: number, most: number = MOST_JOBS): number {
-  const jobs = Number(environment[JOBS_ENV] ?? 1);
+  const jobs = heldJobs(environment);
   const fits = environment[MEMORY_ENV] === undefined ? jobs : Math.floor(Number(environment[MEMORY_ENV]) / neededBytes(memoryBytes));
   return Math.max(1, Math.min(jobs, fits, most));
 }

@@ -1,5 +1,6 @@
 import type { RepeatedReads } from "./repeated-reads.ts";
 import type { CallLedger, CallService, Clock } from "../outside-calls/call-outcomes.types.ts";
+import type { OutageLines } from "../outside-calls/outage-lines.types.ts";
 
 /** What the rule is told of one read that failed and that a sweep asks again. */
 export type Miss = Readonly<{
@@ -16,10 +17,10 @@ export type Miss = Readonly<{
 }>;
 
 /** What the rule reads and writes: a clock, the ledger of the calls the board makes and its log. */
-export type ReadsDependencies = Readonly<{ now: Clock; calls: CallLedger; log: (line: string) => void }>;
+export type ReadsDependencies = Readonly<{ now: Clock; calls: CallLedger; log: (line: string) => void; outages?: OutageLines }>;
 
 /** What tells one board's reads from another's: its clock and its ledger of calls. */
-export type BoardReads = Readonly<{ now: Clock; calls?: CallLedger }>;
+export type BoardReads = Readonly<{ now: Clock; calls?: CallLedger; outages?: OutageLines }>;
 
 /** A read put in its service's outage or left out of it, and whether it opened the outage. */
 export type Joined = Readonly<{ failing: Failing; isOpening: boolean }>;

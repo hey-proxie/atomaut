@@ -1,5 +1,5 @@
 /**
- * The level a program states for a line it logs (HEY-364): the line ends ` level=info` or ` level=error`, and the monitoring rules believe it instead of searching its words (`host/monitoring/vector/vector.yaml.in`).
+ * The level a program states for a line it logs (HEY-364): the line ends ` level=info`, ` level=warn` or ` level=error`, and the monitoring rules believe it instead of searching its words (`host/monitoring/vector/vector.yaml.in`).
  * @module
  */
 import type { Level } from "./level-line.types.ts";

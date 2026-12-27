@@ -35,6 +35,7 @@ import { claimTicket, takeTicket } from "./tracker-start-writes.ts";
 import type { RunWorker } from "../queue/queue-run-detail.types.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
 import { withRunTemporaryMade } from "../run-environment/run-isolation.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { OpenedPane } from "./index.types.ts";
 import type { MissingRunFiles, OpenRun, PoolClock, RoundToStart, RunStartOptions, TalkBatchStart, TalkPlace } from "./ticket-run-starts.types.ts";
 
@@ -116,11 +117,11 @@ function markOutcomeStaleOf(directory: string): void {
 function recordTalkFailure(context: PoolContext, members: readonly Entry[], error: unknown): void {
   const [entry] = members;
   const { key } = entry.ticket;
-  if (phaseOf(context, key) !== "starting") return log(`${key}: the talk session failed after it started (${messageOf(error)})`);
+  if (phaseOf(context, key) !== "starting") return log(lostLine(`${key}: the talk session failed after it started (${messageOf(error)})`));
   const keys = members.map(({ ticket }) => ticket.key);
   const { dir } = runPlace(context, entry);
   rmSync(join(dir, STALE_OUTCOME_FILE), { force: true });
-  log(`${keys.join(", ")}: the talk session could not start (${messageOf(error)}), so the run is back on the board as it was`);
+  log(lostLine(`${keys.join(", ")}: the talk session could not start (${messageOf(error)}), so the run is back on the board as it was`));
   const failure = { now: context.now(), reason: shortReason(messageOf(error)) ?? undefined };
   updateEach(context, members.filter(({ ticket }) => phaseOf(context, ticket.key) === "starting"), (queue, memberKey) => talkFailed(queue, memberKey, failure));
 }

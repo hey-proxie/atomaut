@@ -1,7 +1,7 @@
 /** HEY-439: the runs at once, from the share and the memory limit */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { grantedOf, budgetArguments, isInsideBudget, jobsFor } from "./share.ts";
+import { copyShare, grantedOf, budgetArguments, isInsideBudget, jobsFor } from "./share.ts";
 
 const GB = 1024 ** 3;
 
@@ -33,4 +33,19 @@ test("HEY-489: a form that asks for more than four gets as many as its share hol
   assert.equal(jobsFor(share, 4 * GB, 7), 7);
   assert.equal(jobsFor(share, 4 * GB), 4);
   assert.deepEqual(budgetArguments(4 * GB, ["x"], 8), ["budget", "run", "--name=break-check", "--jobs=8", "--min-jobs=1", `--memory=${12 * GB}`, "--", "x"]);
+});
+
+test("HEY-501: each copy has an equal part of the cores held: its quota, and the jobs it is told", () => {
+  const shares = [["4", 4], ["8", 2], ["5", 2], ["2", 4]] as const;
+  const given = shares.map(([held, copies]) => {
+    const { quotaPercent, told } = copyShare({ ATOMAUT_BUDGET_JOBS: held }, copies);
+    return [quotaPercent, told.ATOMAUT_BUDGET_JOBS, told.PYTHON_CPU_COUNT];
+  });
+  assert.deepEqual(given, [[100, "1", "1"], [400, "4", "4"], [250, "2", "2"], [50, "1", "1"]]);
+  assert.deepEqual(copyShare({}, 1), { quotaPercent: 100, told: { ATOMAUT_BUDGET_JOBS: "1", PYTHON_CPU_COUNT: "1" } });
+});
+
+test("HEY-501: a PYTHON_CPU_COUNT that budget run set is replaced by the copy's share, and a caller's own is left", () => {
+  assert.equal(copyShare({ ATOMAUT_BUDGET_JOBS: "8", PYTHON_CPU_COUNT: "8" }, 2).told.PYTHON_CPU_COUNT, "4");
+  assert.deepEqual(copyShare({ ATOMAUT_BUDGET_JOBS: "8", PYTHON_CPU_COUNT: "3" }, 2).told, { ATOMAUT_BUDGET_JOBS: "4" });
 });
