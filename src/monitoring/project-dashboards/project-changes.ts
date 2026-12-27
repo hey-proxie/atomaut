@@ -69,8 +69,7 @@ function takeText(plan: Plan, slot: Slot, text: string): void {
   writeMarked(plan, slot, { text, dashboard: taken });
 }
 
-/** Puts into `plan` the write of the text of `taken` into `slot` with the deploy and restart marks, unless that is what is installed.
- * Its arguments are the plan, the slot, and the `text` with the `dashboard` it is known by. */
+/** Puts into `plan` the write of `text` into `slot` with the deploy and restart marks, unless that is what is installed; its line names `dashboard`. */
 function writeMarked(plan: Plan, slot: Slot, { text, dashboard }: Taken): void {
   const marked = withMarks(text);
   if (marked !== slot.installed) plan.changes.writes.push({ path: slot.path, text: marked, line: writtenLine(slot, dashboard) });
@@ -83,7 +82,7 @@ function standing(claims: Claims, { name, installed }: Slot, text: string): Dash
   return clashOf(claims, judgement) ?? judgement;
 }
 
-/** Keeps in `plan` the installed version of `slot`, unless a file that comes before it now has its uid or title. */
+/** Keeps in `plan` the installed version of `slot`, giving it the marks it lacks, unless a file that comes before it now has its uid or title. */
 function keepInstalled(plan: Plan, slot: Slot): void {
   if (slot.installed === undefined) return;
   const kept = standing(plan.claims, slot, slot.installed);
