@@ -110,7 +110,7 @@ async function continueReviewer({ ctx, reviewer, ref, key }: Head, record: Stall
   const counted: StallRecord = { ...record, continuedAt: [...(record.continuedAt ?? []), ctx.now()] };
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the order is the point, and no name says why
   // Kept before it is sent, so a board stopped in between does not send it twice.
-  writeStall(ctx.settings.stateDir, key, { ...counted, rebase: true });
+  await writeStall(ctx.settings.stateDir, key, { ...counted, rebase: true });
   say(ref, `its reviewer is stalled (${showing(record)}), so it is interrupted and told to continue (${counted.continuedAt!.length} of ${MAX_CONTINUES})`);
   const answer = await reviewer.nudge!(ref);
   if (!("refusal" in answer)) return;
@@ -122,7 +122,7 @@ async function continueReviewer({ ctx, reviewer, ref, key }: Head, record: Stall
 async function replaceReviewer({ head, record, state }: Stalled): Promise<void> {
   const { ctx, ref, key } = head;
   const replaced: StallRecord = { ...record, replacedAt: ctx.now(), rebase: true };
-  writeStall(ctx.settings.stateDir, key, replaced);
+  await writeStall(ctx.settings.stateDir, key, replaced);
   say(ref, `its reviewer is stalled (${showing(record)}), so it is retired and another is started`);
   const restart = isRereviewing(head, state) ? restartLostRereview : restartLostReviewer;
   const restarted = await attemptAsync(() => restart(ctx, ref.pr));

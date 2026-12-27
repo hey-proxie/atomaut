@@ -1,3 +1,5 @@
+import type { FoundRead } from "./found.types.ts";
+import type { RequestsRead } from "./writer-requests.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepositoryOwner } from "../repo-holds/repository-owner.types.ts";
 import type { Finding } from "./found.types.ts";
@@ -21,3 +23,6 @@ export type NameOf<Item> = (item: Item) => string;
 
 /** Collects a finding to be sent, or holds it, once the pass has decided it is not settled. */
 export type Settle = () => void;
+
+/** A run and what its two files hold. */
+export type RunFiles = Readonly<{ run: Run; found: FoundRead; requested: RequestsRead }>;

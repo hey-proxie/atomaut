@@ -53,14 +53,17 @@ async function checkOneStack(context: PoolContext, entry: Entry): Promise<void> 
  * @param entry the finished run
  */
 async function rebaseOneStack(context: PoolContext, entry: Entry): Promise<void> {
-  const found = stackBaseOf(context, entry);
-  if (found === undefined) return;
-  if (found !== entry.stackBase) update(context, (queue) => recordStackBase(queue, entry.ticket.key, found));
+  const read = await stackBaseOf(context, entry);
+  // The queue moved on while the file was read: what is changed below is the entry as it is now.
+  const now = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
+  if (read === undefined || now === undefined) return;
+  const found = now.stackBase ?? read;
+  if (found !== now.stackBase) update(context, (queue) => recordStackBase(queue, entry.ticket.key, found));
   const clone = context.settings.clones[found.repo];
   if (clone === undefined) return;
   const worktree = worktreePath(context.settings.worktreeRoot, entry.ticket.key, found.repo);
-  if (isSettledRun(entry)) await releaseSettledStack(context, entry, { record: found, clone, worktree });
-  else if (existsSync(worktree)) await keepStackBase(context, entry, { found, clone, worktree });
+  if (isSettledRun(now)) await releaseSettledStack(context, now, { record: found, clone, worktree });
+  else if (existsSync(worktree)) await keepStackBase(context, now, { found, clone, worktree });
 }
 
 async function keepStackBase(context: PoolContext, entry: Entry, { found, clone, worktree }: KeepStackBaseInput): Promise<void> {

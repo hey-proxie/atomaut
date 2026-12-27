@@ -1,6 +1,6 @@
 // @ts-check
 /** The run directory's name starts with `run-`, so no removal here can leave the base. The user tmpfiles rule leaves it alone (`x`, HEY-478), so this module's sweep is what removes it. The name holds the run's id and nothing random, so a re-seated run gets the directory it was started with, and it stays short so Unix socket paths stay under their limit. */
-import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
+import { lstat, readdir, rename, unlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { requirePrivate } from "../../test-host/private-temporary.ts";
@@ -31,6 +31,9 @@ const BACKLOG_SAY_MS = 60 * 60_000;
 
 /** How long a directory must have gone unmodified before the sweep takes it: a run being started has made its directory and not yet recorded its workspace. */
 export const SWEEP_GRACE_MS = 10 * 60_000;
+
+/** The name an ended run's folder is renamed to before its removal starts, so a removal a stop cut short is finished by a later pass. */
+export const REMOVING_PREFIX = `${RUN_TMP_PREFIX}removing-`;
 
 /**
  * `env` with its private `TMPDIR` and its memory folder made before the run's shell exists. A directory that cannot be made leaves the run on the shared `/tmp`, said in the log, and `env` without a `TMPDIR` or a cache in it: the run is not refused for it.
@@ -84,7 +87,7 @@ export function sweepRunTemporary(context: PoolContext): Promise<void> | void {
  */
 async function sweepLegacyThenRunDirectories(context: PoolContext, base: string): Promise<void> {
   const legacy = new Budget(LEGACY_REMOVALS_PER_PASS);
-  sweepLegacyTemporary(context, legacy);
+  await sweepLegacyTemporary(context, legacy);
   const share = MAX_REMOVALS_PER_PASS - LEGACY_REMOVALS_PER_PASS + legacy.left;
   const budget = new Budget(share);
   let asked: Promise<Set<string> | null> | undefined;
@@ -119,41 +122,43 @@ function sayBehind(context: PoolContext, base: string, removed: number): void {
  * @param sweep.make how a held run's directory is made again
  */
 async function sweepRunDirectories({ context, base, budget, listSessions, make }: DirectorySweep): Promise<void> {
-  const names = listRunDirectoryNames(base);
+  const names = await listRunDirectoryNames(base);
   if (names === null) return;
   const sessions = names.some((name) => !queuedNames(context).has(name)) ? await listSessions() : null;
   const held = heldNames(context);
-  for (const name of held) keepHeld({ context, base, name, make });
-  removeUnownedRuns({ context, base, names: names.filter((each) => !held.has(each)), sessions, budget, make });
+  for (const name of held) await keepHeld({ context, base, name, make });
+  await removeUnownedRuns({ context, base, names: names.filter((each) => !held.has(each)), sessions, budget, make });
 }
 
-function listRunDirectoryNames(base: string): string[] | null {
+async function listRunDirectoryNames(base: string): Promise<string[] | null> {
   try {
-    return readdirSync(base).filter((name) => name.startsWith(RUN_TMP_PREFIX));
+    return (await readdir(base)).filter((name) => name.startsWith(RUN_TMP_PREFIX));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directories under ${base} could not be listed: ${(error as Error).message.split("\n", 1)[0]}`);
     return null;
   }
 }
 
-function removeUnownedRuns({ context, base, names, sessions, budget, make }: UnownedRunsOptions): void {
+async function removeUnownedRuns({ context, base, names, sessions, budget, make }: UnownedRunsOptions): Promise<void> {
   const queued = queuedNames(context);
   for (const name of names) {
-    if (!didSweepOne({ context, base, name, fate: fateOf(name, queued, sessions), budget, make })) return;
+    // A folder already set aside is nobody's: a run of its name has a folder of its own.
+    const fate = name.startsWith(REMOVING_PREFIX) ? "ended" : fateOf(name, queued, sessions);
+    if (!(await didSweepOne({ context, base, name, fate, budget, make }))) return;
   }
 }
 
-function didSweepOne({ context, base, name, fate, budget, make }: RunDirectoryOptions): boolean {
-  if (fate === "listed") keepHeld({ context, base, name, make });
+async function didSweepOne({ context, base, name, fate, budget, make }: RunDirectoryOptions): Promise<boolean> {
+  if (fate === "listed") await keepHeld({ context, base, name, make });
   if (fate !== "ended") return true;
   if (budget.left === 0) return false;
-  removeEndedOrNote({ context, base, name, budget });
+  await removeEndedOrNote({ context, base, name, budget });
   return true;
 }
 
-function removeEndedOrNote({ context, base, name, budget }: RunEndedOptions): void {
+async function removeEndedOrNote({ context, base, name, budget }: RunEndedOptions): Promise<void> {
   try {
-    removeEnded({ context, base, name, budget });
+    await removeEnded({ context, base, name, budget });
   } catch (error) {
     noteRemovalFailure({ error, base, name });
   }
@@ -190,16 +195,16 @@ async function liveSessionNames(context: PoolContext): Promise<Set<string> | nul
  * @param held.name the run directory's name under `base`
  * @param held.make how it is made when it is gone
  */
-function keepHeld({ context, base, name, make }: HeldDirectory): void {
+async function keepHeld({ context, base, name, make }: HeldDirectory): Promise<void> {
   const directory = join(base, name);
   const refusal = make(name);
   if (refusal !== null) return void log(`the private temp directory ${directory} of a run could not be kept: ${refusal}`);
-  touchRunDirectory(directory, new Date(context.now()));
+  await touchRunDirectory(directory, new Date(context.now()));
 }
 
-function touchRunDirectory(directory: string, at: Date): void {
+async function touchRunDirectory(directory: string, at: Date): Promise<void> {
   try {
-    utimesSync(directory, at, at);
+    await utimes(directory, at, at);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directory ${directory} of a run could not be touched: ${(error as Error).message.split("\n", 1)[0]}`);
   }
@@ -213,15 +218,29 @@ function touchRunDirectory(directory: string, at: Date): void {
  * @param request.name the run directory's name under `base`
  * @param request.budget the removals this pass may still make
  */
-function removeEnded({ context, base, name, budget }: RunEndedOptions): void {
+async function removeEnded({ context, base, name, budget }: RunEndedOptions): Promise<void> {
   const directory = join(base, name);
-  const info = lstatSync(directory);
+  const info = await lstat(directory);
   if (!info.isDirectory()) {
-    unlinkSync(requirePrivate(directory, base));
+    await unlink(requirePrivate(directory, base));
     budget.spend();
-  } else if (context.now() - info.mtimeMs >= SWEEP_GRACE_MS) {
-    isRemovedWithin(directory, (path) => requirePrivate(path, base), budget);
+    return;
   }
+  const isSetAside = name.startsWith(REMOVING_PREFIX);
+  if (!isSetAside && context.now() - info.mtimeMs < SWEEP_GRACE_MS) return;
+  const doomed = isSetAside ? directory : await setAside({ context, base, name });
+  if (doomed !== null) await isRemovedWithin(doomed, (path) => requirePrivate(path, base), budget);
+}
+
+/**
+ * Rename the folder `name` of an ended run out of the way, in one step, before it is removed: the board works on while it is emptied, and a run that starts again under that name gets a fresh folder. The queue is read just before
+ * the rename, and a folder held by then is left: null.
+ */
+async function setAside({ context, base, name }: Omit<RunEndedOptions, "budget">): Promise<string | null> {
+  if (heldNames(context).has(name)) return null;
+  const aside = join(base, `${REMOVING_PREFIX}${context.now()}-${name}`);
+  await rename(requirePrivate(join(base, name), base), requirePrivate(aside, base));
+  return aside;
 }
 
 /**

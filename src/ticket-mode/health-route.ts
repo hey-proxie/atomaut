@@ -40,12 +40,16 @@ export function startHealth(name: string, load?: Pick<BoardLoad, "endMinute" | "
   const holds = rollingCount(HOLD_WINDOW_MS);
   const ledger = createBlockingLedger({ name, onCall: ({ ms }) => { if (ms >= HOLD_MS) holds.add(); } });
   ledger.install();
-  startHoldWatcher({ name, record: loopHoldRecord });
+  const isWatching = isHoldWatcherOn(process.env);
+  if (isWatching) startHoldWatcher({ name, record: loopHoldRecord });
   let githubCalls: GithubCallsReader = noGithubCalls;
-  return { view: () => ({ ...healthView({ read: monitor.read, readHour: hour }, ledger, { sources: { holds, calls: callOutcomes, loopHolds: loopHoldRecord }, githubCalls }), ...(load === undefined ? {} : { load: load.view() }) }), counting: (reader) => { githubCalls = reader; } };
+  return { view: () => ({ ...healthView({ read: monitor.read, readHour: hour }, ledger, { sources: { holds, calls: callOutcomes, loopHolds: isWatching ? loopHoldRecord : undefined }, githubCalls }), ...(load === undefined ? {} : { load: load.view() }) }), counting: (reader) => { githubCalls = reader; } };
 }
 
 const noGithubCalls = (): null => null;
+
+/** Whether the watcher of holds runs: always, unless `ATOMAUT_LOOP_HOLDS` is `off`, which is how its own cost is measured on a host (HEY-490). PURE. */
+export const isHoldWatcherOn = (environment: Readonly<Record<string, string | undefined>>): boolean => environment.ATOMAUT_LOOP_HOLDS !== "off";
 
 /**
  * The health view of a monitor, a ledger, the figures' sources and the code host's call counts.

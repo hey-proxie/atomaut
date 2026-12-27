@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { LEGACY_REMOVALS_PER_PASS, MAX_REMOVALS_PER_PASS, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary } from "./run-isolation.ts";
+import { LEGACY_REMOVALS_PER_PASS, MAX_REMOVALS_PER_PASS, REMOVING_PREFIX, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary } from "./run-isolation.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -25,7 +25,7 @@ const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
 const createdWith = (calls: readonly string[][]) => calls.filter((commandArguments) => commandArguments.includes("workspace") && commandArguments.includes("create"))
   .map((commandArguments) => Object.fromEntries(commandArguments.flatMap((argument, at) => (commandArguments[at - 1] === "--env" ? [[argument.slice(0, argument.indexOf("=")), argument.slice(argument.indexOf("=") + 1)]] : []))));
 
-test("A11-279: a run's private TMPDIR is named by its id alone under the base, run-t- first, and an id cannot name a path outside the base", () => {
+test("A11-279: a run's private TMPDIR is named by its id alone under the base, run-t- first, and an id cannot name a path outside the base", async () => {
   assert.equal(runTemporaryName("A11-279"), "run-t-A11-279");
   assert.equal(runTemporaryDirectory("/base", "A11-279"), "/base/run-t-A11-279");
   assert.equal(runTemporaryName("../../etc"), "run-t-.._.._etc", "slashes are replaced");
@@ -33,7 +33,7 @@ test("A11-279: a run's private TMPDIR is named by its id alone under the base, r
   assert.equal(runTemporaryName("a b\0c"), "run-t-a_b_c");
 });
 
-test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for a batch's run, and none when the pool gives runs no base", () => {
+test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for a batch's run, and none when the pool gives runs no base", async () => {
   const entry = { ticket: { key: "A11-1", branch: "a11-1" } } as Pick<Entry, "batch" | "ticket">;
   assert.deepEqual(runEnvironmentOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json", TMPDIR: "/base/run-t-A11-1", NODE_COMPILE_CACHE: "/base/run-t-A11-1/node-compile-cache" });
   assert.deepEqual(runEnvironmentOf({ hostFile: undefined, runTmpBase: "/base" }, { ...entry, batch: "b-1" }), { TMPDIR: "/base/run-t-b-1", NODE_COMPILE_CACHE: "/base/run-t-b-1/node-compile-cache" });
@@ -41,7 +41,7 @@ test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for
   assert.equal("A11Y_PRIVATE_TMP_RUN" in runEnvironmentOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), false, "the pane gets no test-run marker, so step 1's guard still applies only under rstest");
 });
 
-test("A11-279: makeRunTmp makes the directory, and names why it could not", () => {
+test("A11-279: makeRunTmp makes the directory, and names why it could not", async () => {
   const base = temporaryDirectory("run-isolation-");
   assert.equal(makeRunTemporary(base, runTemporaryDirectory(base, "A11-1")), null);
   assert.ok(existsSync(runTemporaryDirectory(base, "A11-1")));
@@ -205,11 +205,10 @@ test("A11-279: the sweep removes one entry per call and at most MAX_REMOVALS_PER
   const count = (path: string): number => readdirSync(path, { withFileTypes: true }).reduce((sum, entry) => sum + (entry.isDirectory() ? 1 + count(join(path, entry.name)) : 1), 0);
   assert.equal(count(directory), files + 1);
   await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now }));
-  assert.equal(count(directory), files + 1 - MAX_REMOVALS_PER_PASS, "a pass removes its budget and no more");
-  assert.ok(existsSync(directory));
-  utimesSync(directory, old, old);
+  assert.equal(count(setAsideIn(base)), files + 1 - MAX_REMOVALS_PER_PASS, "a pass removes its budget and no more");
+  assert.equal(existsSync(directory), false, "what is left is under the name of a removal");
   await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now }));
-  assert.equal(existsSync(directory), false, "the next pass finishes it");
+  assert.deepEqual(readdirSync(base), [], "the next pass finishes it, young as removing its children made it");
 });
 
 test("A11-279: the sweep keeps the directory of a live run, of a run that holds a workspace, and of a batch's run, whatever their age", async () => {
@@ -229,7 +228,7 @@ test("A11-279: the sweep keeps the directory of a live run, of a run that holds 
 test("A11-279: a base that does not exist is nothing to sweep", async () => {
   const now = Date.now();
   const missing = join(temporaryDirectory("run-isolation-"), "missing");
-  await assert.doesNotReject(async () => sweepRunTemporary(sweepContext(missing, [], { now })));
+  await assert.doesNotReject(async () => await sweepRunTemporary(sweepContext(missing, [], { now })));
 });
 
 test("A11-279: the sweep touches the directory of a held run on every pass and makes it again if it is gone, so another instance's sweep never finds it old", async () => {
@@ -351,17 +350,17 @@ test("HEY-457: a backlog of run directories does not keep /tmp from its turn, an
   const legacyRoot = legacyWithOld(150, now);
   await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now, legacyRoot }));
   assert.equal(readdirSync(legacyRoot).length, 50, "/tmp had its 100 and no more");
-  assert.equal(readdirSync(directory).length, 150, "the run directories had the other 400 of their 550");
+  assert.equal(readdirSync(setAsideIn(base)).length, 150, "the run directories had the other 400 of their 550");
 });
 
 test("HEY-457: what /tmp does not use of its share goes to the run directories", async () => {
   const now = Date.now();
   const clean = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
   await sweepRunTemporary(sweepContext(clean.base, [ended("A11-1")], { now, legacyRoot: legacyWithOld(0, now) }));
-  assert.equal(readdirSync(clean.directory).length, 50, "a clean /tmp costs the run directories nothing");
+  assert.equal(readdirSync(setAsideIn(clean.base)).length, 50, "a clean /tmp costs the run directories nothing");
   const partly = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
   await sweepRunTemporary(sweepContext(partly.base, [ended("A11-1")], { now, legacyRoot: legacyWithOld(30, now) }));
-  assert.equal(readdirSync(partly.directory).length, 80, "/tmp used 30, the run directories the other 470");
+  assert.equal(readdirSync(setAsideIn(partly.base)).length, 80, "/tmp used 30, the run directories the other 470");
 });
 
 test("HEY-457: a pool with no private base gives /tmp the whole budget of a pass", async () => {
@@ -378,7 +377,7 @@ test("HEY-457: a backlog is said once an hour, as info, with the base and what t
   const context = { ...sweepContext(base, [ended("A11-1")], { now: start }), now: () => clock };
   const passAt = (at: number) => backlogLinesDuring(async () => {
     clock = at;
-    utimesSync(directory, new Date(start - 3 * SWEEP_GRACE_MS), new Date(start - 3 * SWEEP_GRACE_MS));
+    if (existsSync(directory)) utimesSync(directory, new Date(start - 3 * SWEEP_GRACE_MS), new Date(start - 3 * SWEEP_GRACE_MS));
     await sweepRunTemporary(context);
   });
   const first = await passAt(start);
@@ -389,7 +388,7 @@ test("HEY-457: a backlog is said once an hour, as info, with the base and what t
   const anHourLater = await passAt(start + 60 * 60_000);
   assert.equal(anHourLater.length, 1, "an hour later it is said again");
   assert.deepEqual(await passAt(start + 2 * 60 * 60_000), [], "a pass that ends with budget left says nothing");
-  assert.equal(existsSync(directory), false);
+  assert.deepEqual(readdirSync(base), []);
 });
 
 test("HEY-487: a run is started with its memory folder, a held run's is made again, and an ended or unlisted run's goes from both bases without following a link", async () => {
@@ -426,4 +425,41 @@ test("HEY-487: a run whose memory folder cannot be made is started without any o
   const environment = createdWith(made.herdr.calls)[0]!;
   assert.deepEqual(["ATOMAUT_MEMORY_FOLDER", "ATOMAUT_SESSION_TMPDIR", "NODE_OPTIONS"].filter((name) => Object.keys(environment).includes(name)), []);
   assert.ok(environment.TMPDIR);
+});
+
+/** The one folder of `base` set aside for removal. */
+function setAsideIn(base: string): string {
+  const [name, ...others] = readdirSync(base).filter((each) => each.startsWith(REMOVING_PREFIX));
+  assert.ok(name !== undefined && others.length === 0, `one folder is set aside under ${base}`);
+  return join(base, name);
+}
+
+test("HEY-490: a run that starts again while its ended folder is removed keeps the folder it is given", async () => {
+  const base = temporaryDirectory("run-isolation-");
+  const directory = runTemporaryDirectory(base, "A11-1");
+  mkdirSync(directory);
+  for (let at = 0; at < 200; at++) writeFileSync(join(directory, `f${at}`), "");
+  utimesSync(directory, new Date(0), new Date(0));
+  const sweeping = sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now: Date.now() }));
+  while (existsSync(directory)) await new Promise((resolve) => setImmediate(resolve));
+  mkdirSync(directory);
+  writeFileSync(join(directory, "live"), "");
+  await sweeping;
+  assert.deepEqual(readdirSync(directory), ["live"]);
+});
+
+test("HEY-490: a folder that is held by the time it would be set aside is left", async () => {
+  const base = temporaryDirectory("run-isolation-");
+  const directory = runTemporaryDirectory(base, "A11-1");
+  mkdirSync(directory);
+  writeFileSync(join(directory, "kept"), "");
+  utimesSync(directory, new Date(0), new Date(0));
+  const entries: Partial<Entry>[] = [ended("A11-1")];
+  const context = sweepContext(base, entries, { now: Date.now() });
+  let reads = 0;
+  const get = context.store.get;
+  // The first reads see the run ended; the read just before the rename sees it running again.
+  const rerun = () => (++reads < 3 ? get() : { ...get(), entries: [{ ticket: { key: "A11-1" }, phase: "running" } as Entry] });
+  await sweepRunTemporary({ ...context, store: { ...context.store, get: rerun } });
+  assert.deepEqual(readdirSync(base), ["run-t-A11-1"]);
 });

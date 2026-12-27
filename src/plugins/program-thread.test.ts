@@ -1,0 +1,27 @@
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { askProgramThread, startProgramThread, stopProgramThread } from "./program-thread.ts";
+import { realExecAsync } from "./real-seams.ts";
+
+after(stopProgramThread);
+
+const script = (code: string): string[] => ["-e", code];
+
+test("HEY-490: a program run on the program thread answers as one run here: its output, its status, its input, its environment", async () => {
+  startProgramThread();
+  const answer = await realExecAsync(process.execPath, script('process.stdin.pipe(process.stdout); process.stderr.write(process.env.MARK); process.exitCode = 3'), { input: "in", env: { MARK: "mine" } });
+  assert.deepEqual(answer, { status: 3, stdout: "in", stderr: "mine" });
+});
+
+test("HEY-490: a program cut at its bound, ended by its signal or missing says so as one run here does", async () => {
+  startProgramThread();
+  const cut = await realExecAsync(process.execPath, script("setInterval(() => {}, 1000)"), { timeoutMs: 100 });
+  assert.match(cut.spawnError ?? "", /ETIMEDOUT/);
+  const missing = await realExecAsync("no-such-program-490", []);
+  assert.equal(missing.status, null);
+  assert.match(missing.spawnError ?? "", /ENOENT/);
+  const controller = new AbortController();
+  const aborted = askProgramThread({ file: process.execPath, commandArguments: script("setInterval(() => {}, 1000)"), options: { encoding: "utf8" } }, controller.signal);
+  controller.abort();
+  assert.notEqual((await aborted).error, null);
+});

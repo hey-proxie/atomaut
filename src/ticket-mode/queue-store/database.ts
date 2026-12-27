@@ -8,6 +8,7 @@
  */
 import { renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { SavedQueue } from "./queue.types.ts";
@@ -167,8 +168,37 @@ export class QueueDatabase {
 export function openBoardDatabase(path: string): DatabaseSync {
   const database = new DatabaseSync(path, { timeout: BUSY_MS });
   database.exec("PRAGMA synchronous = NORMAL");
-  return ofThisVersion(database, path);
+  const opened = ofThisVersion(database, path);
+  if (checkpoints !== null) checkpointElsewhere(opened, path, checkpoints);
+  return opened;
 }
+
+/** Where a failed checkpoint thread is said, once the board has asked for one; null in a command and a test. */
+let checkpoints: ((line: string) => void) | null = null;
+
+/**
+ * Checkpoint each database opened from now on from a thread of its own (HEY-490): the checkpoint is what forces the drive, and in a commit it held the board's thread. A commit itself does not change.
+ * @param say where a thread that failed is said
+ */
+export function startBackgroundCheckpoints(say: (line: string) => void): void {
+  checkpoints = say;
+}
+
+/** SQLite's own checkpoint is off only while the thread lives: one that ends hands it back, so the log never grows without bound. */
+function checkpointElsewhere(database: DatabaseSync, path: string, say: (line: string) => void): void {
+  database.exec("PRAGMA wal_autocheckpoint = 0");
+  const thread = new Worker(new URL("./checkpoint-thread.ts", import.meta.url), { workerData: { path } });
+  thread.unref();
+  const handBack = (why: string): void => {
+    if (!database.isOpen) return;
+    database.exec(`PRAGMA wal_autocheckpoint = ${SQLITE_AUTOCHECKPOINT}`);
+    say(`the board database is checkpointed on the board's own thread again: ${why}`);
+  };
+  thread.once("error", (error: Error) => handBack(error.message));
+}
+
+/** The pages of log at which SQLite checkpoints by itself, its own default. */
+const SQLITE_AUTOCHECKPOINT = 1000;
 
 /** `database`, opened from `path`, when its tables are of this release's version. THROWS, with `database` closed, when not. */
 function ofThisVersion(database: DatabaseSync, path: string): DatabaseSync {

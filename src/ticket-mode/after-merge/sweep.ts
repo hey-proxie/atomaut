@@ -458,7 +458,9 @@ async function claimAndPostClose(context: PoolContext, path: string, id: string)
   const current = loadChecks(path);
   const claimed = claimPost(current, id);
   if (claimed === current) return;
-  saveChecks(path, claimed);
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- why the order matters
+  // Kept before it is sent, so a board stopped in between does not post it twice.
+  await saveChecks(path, claimed);
   await sendClose(context, path, claimed.checks[id]);
 }
 

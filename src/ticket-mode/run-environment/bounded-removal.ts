@@ -1,5 +1,6 @@
 // @ts-check
-import { opendirSync, rmdirSync, unlinkSync, type Dirent } from "node:fs";
+import type { Dirent } from "node:fs";
+import { opendir, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { EntryRemoval, Guard, RemovalScope } from "./bounded-removal.types.ts";
 
@@ -30,61 +31,54 @@ export class Budget {
  * @param guard checks and resolves each path before it is removed
  * @param budget the entries this pass may still remove
  */
-export function isRemovedWithin(directory: string, guard: Guard, budget: Budget): boolean {
-  if (!isEmptyWithin({ directory, guard, budget })) return false;
-  rmdirSync(guard(directory));
+export async function isRemovedWithin(directory: string, guard: Guard, budget: Budget): Promise<boolean> {
+  if (!(await isEmptyWithin({ directory, guard, budget }))) return false;
+  await rmdir(guard(directory));
   budget.spend();
   return true;
 }
 
-function isEmptyWithin({ directory, guard, budget }: RemovalScope): boolean {
+async function isEmptyWithin({ directory, guard, budget }: RemovalScope): Promise<boolean> {
   for (;;) {
-    const step = removeBatch({ directory, guard, budget });
+    const step = await removeBatch({ directory, guard, budget });
     if (step !== "removed") return step === "empty";
   }
 }
 
-function removeBatch({ directory, guard, budget }: RemovalScope): "empty" | "removed" | "stopped" {
+async function removeBatch({ directory, guard, budget }: RemovalScope): Promise<"empty" | "removed" | "stopped"> {
   if (budget.left === 0) return "stopped";
-  const batch = takeEntries(guard(directory), budget.left);
+  const batch = await takeEntries(guard(directory), budget.left);
   if (batch.length === 0) return "empty";
-  const isRemoved = batch.every((entry) => isEntrySpent({ directory, entry, guard, budget }));
-  return isRemoved ? "removed" : "stopped";
+  for (const entry of batch) {
+    if (!(await isEntrySpent({ directory, entry, guard, budget }))) return "stopped";
+  }
+  return "removed";
 }
 
-function isEntrySpent({ directory, entry, guard, budget }: EntryRemoval): boolean {
+async function isEntrySpent({ directory, entry, guard, budget }: EntryRemoval): Promise<boolean> {
   if (budget.left === 0) return false;
   const path = join(directory, entry.name);
   if (entry.isDirectory()) {
-    isRemovedWithin(path, guard, budget);
+    await isRemovedWithin(path, guard, budget);
   } else {
-    unlinkSync(guard(path));
+    await unlink(guard(path));
     budget.spend();
   }
   return true;
 }
 
 /** At most `limit` entries of `directory`, read from a directory stream that is closed again, so a directory of any size costs a batch. */
-function takeEntries(directory: string, limit: number): Dirent[] {
-  const stream = opendirSync(directory);
+async function takeEntries(directory: string, limit: number): Promise<Dirent[]> {
+  const stream = await opendir(directory);
   try {
-    return drainStream(stream, limit);
+    const taken: Dirent[] = [];
+    while (taken.length < limit) {
+      const entry = await stream.read();
+      if (entry === null) break;
+      taken.push(entry);
+    }
+    return taken;
   } finally {
-    stream.closeSync();
+    await stream.close();
   }
-}
-
-function drainStream(stream: ReturnType<typeof opendirSync>, limit: number): Dirent[] {
-  const taken: Dirent[] = [];
-  while (taken.length < limit) {
-    if (!isNextEntryPushed(stream, taken)) break;
-  }
-  return taken;
-}
-
-function isNextEntryPushed(stream: ReturnType<typeof opendirSync>, taken: Dirent[]): boolean {
-  const entry = stream.readSync();
-  if (entry === null) return false;
-  taken.push(entry);
-  return true;
 }

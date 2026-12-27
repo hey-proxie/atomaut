@@ -18,7 +18,7 @@ import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import type { TicketProcessStep } from "../queue/run-log.types.ts";
 import { lastLines } from "./output-log.ts";
-import { allRecords, isLiveStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
+import { allRecordsAsync, isLiveStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
 import { listed, portsText, printable } from "./words.ts";
 import type { AllRecords, ProcessRecord, ProcessStatus } from "./record.types.ts";
 import type { Memory, Pass } from "./pass.types.ts";
@@ -54,7 +54,7 @@ export async function keepTicketProcesses(context: PoolContext): Promise<void> {
 
 /** One `pass`: log what happened, then stop what ended tickets left and what has no record. */
 async function passOver(pass: Pass): Promise<void> {
-  const all = allRecords(pass.ctx.settings.stateDir);
+  const all = await allRecordsAsync(pass.ctx.settings.stateDir);
   for (const [key, why] of all.unreadable) sayOnce(pass.memory, `${key}: its processes were not checked and are left as they are (${why}); tried again at the next pass`);
   for (const record of all.records) await noteChanges(pass, record);
   await stopEnded(pass, all.records);

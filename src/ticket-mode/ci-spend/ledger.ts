@@ -6,10 +6,10 @@
  * EACH ATTEMPT OF A RUN COUNTS ONCE. A run's id is kept in `runs`, and its newest counted attempt in `attempts`, for {@link RUNS_KEPT_DAYS} days, and a run older than that is not added at all: the board may hold it for longer than the index does, and
  * could not tell it from one already counted. A re-run keeps its run's id, and its record also holds the jobs of the earlier attempts, so of a later attempt only the jobs that started after the last counted one are added.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { messageOf } from "../../lib/attempt.ts";
+import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { countedRun, withCompletedJobs } from "./total.ts";
@@ -145,16 +145,13 @@ export function weekOf(days: CiLedger["days"], start: number): WeekCi {
 
 /** The ledger in the file at `path`, or null when there is no file yet. A file that cannot be read THROWS: read as empty, every run the board holds would be counted again, over the days already kept. */
 export function loadLedger(path: string): CiLedger | null {
-  if (!existsSync(path)) return null;
-  return ledgerIn(path, readFileSync(path, "utf8"));
+  const text = readKept(path);
+  return text === null ? null : ledgerIn(path, text);
 }
 
 /** Replace the file at `path` with `ledger`, whole: write beside it, then rename over it. */
 export function saveLedger(path: string, ledger: CiLedger): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(ledger)}\n`);
-  renameSync(next, path);
+  void writeKept(path, `${JSON.stringify(ledger)}\n`);
 }
 
 /** The ledger the `text` of the file at `path` holds. THROWS when it is not one. PURE. */

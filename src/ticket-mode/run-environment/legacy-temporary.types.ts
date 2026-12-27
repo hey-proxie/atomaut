@@ -8,7 +8,7 @@ export type LegacyTemporary = Readonly<{ root: string; uid?: number; procRoot?: 
 export type LegacySweepState = { skip: number; doomed: string[]; backlogSaidAt?: number };
 
 /** What one pass has to hand a removal: the config, the clock and the budget, and the open entries, asked for once and only when an entry is there to take. */
-export type Pass = { config: LegacyTemporary; uid: number; dev: number; now: number; budget: Budget; isKept: KeptName; open: () => Set<string> | null; guard: (path: string) => string };
+export type Pass = { config: LegacyTemporary; uid: number; dev: number; now: number; budget: Budget; isKept: KeptName; open: OpenEntriesRead; guard: (path: string) => string };
 
 /** One directory stream of `/tmp`, as `opendirSync` gives it. */
 export type DirectoryStream = ReturnType<typeof opendirSync>;
@@ -17,7 +17,7 @@ export type DirectoryStream = ReturnType<typeof opendirSync>;
 export type LegacySweepOptions = { context: PoolContext; config: LegacyTemporary; uid: number; budget: Budget };
 
 /** The open entries of a legacy directory, asked for when a pass needs them. */
-export type OpenEntriesRead = () => Set<string> | null;
+export type OpenEntriesRead = () => Promise<Set<string> | null>;
 
 /** The open entries of a legacy directory as they were read once, kept for the rest of the pass. */
 export type OpenEntriesMemo = { open: Set<string> | null };
@@ -50,7 +50,7 @@ export type InfoOverrides = Partial<{ uid: number; dev: number; mtimeMs: number;
 export type PoolLegacyDependencies = { legacyTmp: LegacyTemporary };
 
 /** A step run while a directory has a mode that the test restores after it. */
-export type ModeStep = () => void;
+export type ModeStep = () => Promise<void>;
 /** The mode of the folder a set-aside tree holds, and the directory outside it that its symlink points at. */
 export type LockedTree = { mode: number; outside: string };
 

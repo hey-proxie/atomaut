@@ -61,8 +61,8 @@ export const requestTitle = (request: string): string => request.replaceAll(/\s+
  * @param directory the ticket's folder
  * @param key the run's ticket key
  */
-export function readWriterRequests(directory: string, key: string): RequestsRead {
-  const read = readRunFile(join(directory, WRITER_REQUEST_FILE), "requests");
+export async function readWriterRequests(directory: string, key: string): Promise<RequestsRead> {
+  const read = await readRunFile(join(directory, WRITER_REQUEST_FILE), "requests");
   if (read === null) return { requests: [], skipped: [] };
   return "skip" in read ? { requests: [], skipped: [read.skip], unread: true } : parseWriterRequests(read.text, key);
 }
