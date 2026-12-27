@@ -269,7 +269,7 @@ test("a refusal BEFORE the write is still a refusal, with nothing written", () =
 
 test("THE WIRING: the claim reads its pre-write checks through the gate's seam and reads the labels outside it", () => {
   const source = readFileSync(resolve(here, "row-claim-program.ts"), "utf8");
-  assert.match(source, /import \{[^}]*readWithFirstWaveTogether[^}]*\} from "\.\/work-gate\/reads\/read-memo-and-exit\.ts"/);
+  assert.match(source, /import \{[^}]*readWithFirstWaveTogether[^}]*\} from "\.\/work-gate\/reads\/read-memo-and-exit\/first-wave-batch\.ts"/);
   assert.match(source, /batch = defaultBatchFor\(run\)/);
   assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);
   const writer = source.slice(source.indexOf("\nfunction writeRowLabels("), source.indexOf("\nfunction completeClaim("));

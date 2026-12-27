@@ -24,7 +24,7 @@ export const PANE_PROMPT_MINUTES = ORDER_STALL_MINUTES;
 
 export const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_HOUR = 60;
-/** A span is quoted in minutes up to this many and in hours past it, `repeating-lines.ts`'s `spanOf` rule. */
+/** A span is quoted in minutes up to this many and in hours past it. */
 export const HOURS_FROM_MINUTES = 120;
 /** How many PRs or rows one prompt names before it says "and N more". */
 export const MAX_NAMED = 5;

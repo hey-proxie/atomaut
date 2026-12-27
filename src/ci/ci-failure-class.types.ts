@@ -56,5 +56,3 @@ export type Reply = { status?: number; body?: unknown; throws?: boolean };
 export type RigOptions = { triage?: unknown; on?: boolean; reply?: Reply; readKey?: (path: string) => string };
 /** One request the fake provider received, with its parsed body. */
 export type FakeCall = { body: any };
-/** A job of the fake code host: its steps, and its log. */
-export type Job = { steps: { name: string; conclusion: string }[]; log: string };

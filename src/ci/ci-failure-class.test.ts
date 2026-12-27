@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { CI_FAILURE_CLASSES, MAX_ERROR_LINES, classLine, classNote, classifyCiFailure, fallbackClass, readCiFailure, routeFor, trimErrorLines, type CiFailureClass } from "./ci-failure-class.ts";
-import type { CiFailure, FakeCall, Gh, Job, Reply, RigOptions } from "./ci-failure-class.types.ts";
+import type { CiFailure, FakeCall, Gh, Reply, RigOptions } from "./ci-failure-class.types.ts";
 import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import { MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";

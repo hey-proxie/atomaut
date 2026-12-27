@@ -17,7 +17,7 @@ const readersOf = (signal: string): string[] => {
 
 /**
  * ONE ORDER PER TRIPPED SIGNAL, to `ceo` (and to the signal's first reader where `FIRST_READERS` names one), the numbers in the prompt. THE PROMPT CARRIES THE OTHER TRIPPED SIGNALS, because a
- * session is delivered one order per tick (`repeating-lines.ts`' reason). An unknown or clear reading emits nothing here, and an incident-only reading is raised as an incident and orders no one.
+ * session is delivered one order per tick. An unknown or clear reading emits nothing here, and an incident-only reading is raised as an incident and orders no one.
  * @param readings every reading the tick made
  */
 export function orgHealthOrders(readings: Reading[]): OrgHealthOrder[] {

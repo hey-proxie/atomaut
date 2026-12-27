@@ -15,7 +15,6 @@ import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.suppo
 import { WAIT_FIELDS } from "../../holds/wait-condition.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import type { HeldPr } from "./gate-lifts-resolved-holds.types.ts";
 
 after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));
 afterEach(() => forgetActivation());

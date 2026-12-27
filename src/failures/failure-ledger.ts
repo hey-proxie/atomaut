@@ -31,20 +31,20 @@ export const MESSAGING_AUDIENCE_MISUSE_KIND = "messaging-audience-misuse";
 /**
  * The event kind for ONE REFUSED CLAIM: `<kind>\t<ts, ms>\t<ref>` with the REASON as the ref, one line of it, so that a storm is a count of lines and "the most frequent reason" is a
  * group by ref. Not seeded in `FAILURE_KINDS`, for the reason `MESSAGING_AUDIENCE_MISUSE_KIND` gives: `repeatsIn` and the daily pass read any key. Written by `row-claim.ts`'s
- * `recordClaimRefusal` (agent-org#972) and read by `org-health.ts`'s `readClaimRefusals` (agent-org#889): it lives here so both can name it without the other.
+ * `recordClaimRefusal` (agent-org#972).
  */
 export const CLAIM_REFUSED_KIND = "claim-refused";
 
 /**
  * The event kind for ONE REFUSAL THAT IS THE CLAIM GUARD WORKING (agent-org#1262, a11ign/a11ign#5282): the worktree cap, a B4 overlap, a tree or branch that already exists, and a
- * rate-limited read (one outage, not N repeats). Same line shape as `CLAIM_REFUSED_KIND`, so `readClaimRefusals` reads both and signal 26 still counts every refusal. It is no class
- * and no repeat: `class-repeat.ts` leaves it out of `groupByClass`, for the reason `UNCLASSIFIED_KIND` is left out.
+ * rate-limited read (one outage, not N repeats). Same line shape as `CLAIM_REFUSED_KIND`. It is no class
+ * and no repeat.
  */
 export const CLAIM_GUARD_HELD_KIND = "claim-guard-held";
 
 /**
  * The event kind for ONE SWEEP OVERRUN THAT THE GUARD RELEASED: a sweep past its window whose lock `holdingAt` let go (agent-org#1314). The overrun comment on the row is the
- * record; this line counts it. It is no class and no repeat: `class-repeat.ts` leaves it out of `groupByClass`, like `CLAIM_GUARD_HELD_KIND`. The `sweep-overrun` kind is
+ * record; this line counts it. It is no class and no repeat, like `CLAIM_GUARD_HELD_KIND`. The `sweep-overrun` kind is
  * kept for the refusal that follows an overrun (a claim refused on the swept Region), which is the failure.
  */
 export const SWEEP_WINDOW_RELEASED_KIND = "sweep-window-released";

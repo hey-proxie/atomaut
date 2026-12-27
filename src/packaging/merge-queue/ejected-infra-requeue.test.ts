@@ -12,7 +12,6 @@ import { forgetActivation } from "../../plugins/active.ts";
 afterEach(() => forgetActivation());
 
 const INFRA_ON = withMachineryFlag(emptyCanaryState(), { name: REENQUEUE_INFRA_FLAG, on: true });
-const row = (job: string, step: string, line: string) => `${job}\t${step}\t2026-10-16T17:02:05.2013948Z ${line}`;
 test("the flag is registered, OFF when absent, and the signal is one the tick records and the canary may watch", () => {
   assert.ok(FLAG_REGISTRY.includes(REENQUEUE_INFRA_FLAG), "`machinery:flag on queue.reenqueueInfra` is accepted, not refused as a flag no module reads");
   assert.equal(REENQUEUE_INFRA_FLAG, "queue.reenqueueInfra");

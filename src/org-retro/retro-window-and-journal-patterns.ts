@@ -41,7 +41,7 @@ export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 const MINUTES_PER_HOUR = 60;
 
 /**
- * Minutes one tick stands for. The tick runs about every 2.1 minutes (`repeating-lines.ts` measured it), so 2 UNDERSTATES
+ * Minutes one tick stands for. The tick ran about every 2.1 minutes when measured, so 2 UNDERSTATES
  * idle time slightly: the figure is a floor, and a floor is the honest direction for "how long did the org sit idle".
  */
 export const TICK_MINUTES = 2;

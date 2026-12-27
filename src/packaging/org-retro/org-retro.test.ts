@@ -146,7 +146,7 @@ test("the hand-fix line is the ledger's own: one human-authored change prints 1,
 
 const ATOMAUT_SRC = new URL("../../", import.meta.url);
 /** The scan's own subject: it reads files and is not the writer it looks for. Excluded in CODE, here, and not by an entry in a list it also matches. */
-const SELF = "org-retro.ts";
+const SELF = "journal-stats-and-verdicts.ts";
 const WRITE_CALL = /\b(writeFileSync|appendFileSync|renameSync)\(/;
 
 /**
@@ -173,8 +173,8 @@ function readButNeverWritten(names: string[], writers: SourceFile[]): string[] {
   return names.filter((name) => writers.every((w) => !(blankComments(w.text).includes(name) && WRITE_CALL.test(blankComments(w.text)))));
 }
 
-test("every file org-retro.ts reads from the state directory is written by some module in agent-org (#2954)", () => {
-  const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
+test("every file the retro reads from the state directory is written by some module in agent-org (#2954)", () => {
+  const source = readFileSync(new URL(`org-retro/${SELF}`, ATOMAUT_SRC), "utf8");
   const writers = sourceFiles();
   const read = stateFilesRead(source);
   assert.ok(read.includes("wake-ledger"), "POSITIVE CONTROL: the scan finds the wake ledger, so the population is not empty");
@@ -183,7 +183,7 @@ test("every file org-retro.ts reads from the state directory is written by some 
 });
 
 test("the scan notices the fault it exists for, and stops complaining when it is remedied", () => {
-  const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
+  const source = readFileSync(new URL(`org-retro/${SELF}`, ATOMAUT_SRC), "utf8");
   const writers = sourceFiles();
   const restored = `${source}\nconst x = readText(\`\${stateDir}/hand-fix-ledger\`);\n`;
   assert.deepEqual(readButNeverWritten(stateFilesRead(restored), writers), ["hand-fix-ledger"], "the read #2954 removed, restored, goes red");

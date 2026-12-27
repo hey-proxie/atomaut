@@ -167,11 +167,11 @@ function declaredExcusedReading({ regime, red, declared }: ExcusedInput): IdleRe
 
 /**
  * (agent-org#743) THE HOLDER'S OWN PULL REQUESTS THAT ARE RED, with the names of the failing checks, as the caller derived them into `failingChecks`. The decider is
- * `red-pr.ts`'s `brokenChecks` (the one the gate's `pr-checks-failing` order and the retrospective ask, and `org-health.test.ts` pins it as the only one): the NEWEST
+ * `red-pr.ts`'s `brokenChecks` (the one the retrospective asks): the NEWEST
  * run of each name decides, and the two jobs a `hold:` label turns red by design are left out. THIS LEAF CANNOT ASK IT: `red-pr.ts` imports `pr-hold-state.ts`, which
  * imports `IDLE_STATUSES` from this file, so an import is a module cycle (`Cannot access 'ANSWER_PREFIX' before initialization`, the review of #1151) and a
- * restated list is a second decider. `claim-stall.ts`'s `withRedChecks` fills `failingChecks`; a caller that does not (`org-health.ts`, `idle-claim-incident.ts`) reads
- * a pull request as not red, as it did before. It does not know which checks are REQUIRED (that is a `gh` read): `gate` is the one required job and `needs` every
+ * restated list is a second decider. A caller that does not fill `failingChecks` reads
+ * a pull request as not red. It does not know which checks are REQUIRED (that is a `gh` read): `gate` is the one required job and `needs` every
  * other, so a red job is a red `gate`.
  * @param prs @returns {RedPr[]}
  */

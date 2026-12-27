@@ -27,13 +27,13 @@ const MERGED_READ = 60;
 export const PERSIST_DAYS = 2;
 /** The failure-ledger class key, an event kind like `row-not-finishable`; NOT in `FAILURE_KINDS`, for the reason `CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND` (`failure-ledger.ts`) states. */
 export const APPROVED_UNQUEUED_KIND = "approved-unqueued";
-/** The row the daily reading is posted on, in the home tracker: the one `board-truth-audit.ts`'s table and the DORA block are posted on. */
+/** The row the daily reading is posted on, in the home tracker, which the DORA block is posted on too. */
 export const READING_ROW = 928;
 
 /** The day's comment is found by this key in its first line, so a re-run edits it and never duplicates it. */
 const MARKER = "<!-- approved-unqueued: ";
 const DAY_LENGTH = 10;
-/** A budget refusal INSIDE a day's text (#1674). `BUDGET_REFUSAL` (`unpark-satisfied.ts`) is anchored to a whole message; this one sits in a table cell of the comment, so it is the same words unanchored. */
+/** A budget refusal INSIDE a day's text (#1674). It sits in a table cell of the comment, so it is the same words unanchored. */
 const BUDGET_IN_TEXT = /gate-budget: refused /;
 const isBudgetRefusedIn = (text: string): boolean => BUDGET_IN_TEXT.test(text);
 

@@ -1,6 +1,5 @@
 /**
  * No repository and no process: the project is `memoryProject`, held to a real one by `verify-stamp-project.e2e.test.ts`.
- * The gate's own git and shell are run in `pr-open-requires-verify-stamp.e2e.test.ts`.
  */
 import { afterEach, test, beforeEach } from "node:test";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";

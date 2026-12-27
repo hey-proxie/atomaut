@@ -1,5 +1,5 @@
 /**
- * A11-160 (step 9, part B): THE TWO CALLS THE GATE'S CONDITIONAL AND NARROWED READS ADD, as ARGUMENTS. The gate's tests (`src/packaging/work-gate-orders/work-gate-scopes-and-due-index.test.ts`) run on the fake code host, whose argument lists
+ * A11-160 (step 9, part B): THE ARGUMENTS OF THE CONDITIONAL AND NARROWED READS. The fake code host's argument lists
  * are stand-in lines; what `gh` is actually sent is asserted here, literally, so a changed command fails.
  */
 import { test } from "node:test";

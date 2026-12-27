@@ -1,6 +1,5 @@
 /**
- * agent-org#1113, #948 (moved here by A11-160, step 6): THE CLOSED-CLAIM READ IS OVER REST, and how it reads GitHub's answers. What the gate DECIDES of the rows it returns, and what it SAYS about a refusal, are core's and
- * their tests run on the fake code host (`src/packaging/closed-row/closed-claim-rest-read.test.ts`, `src/packaging/closed-row/closed-claim-unread-cause.test.ts`); the paths asked, the paging of the comments, the `--slurp` of the timeline, the 404 that is an absent row and
+ * agent-org#1113, #948 (moved here by A11-160, step 6): THE CLOSED-CLAIM READ IS OVER REST, and how it reads GitHub's answers. The paths asked, the paging of the comments, the `--slurp` of the timeline, the 404 that is an absent row and
  * the body that is not JSON are the operation's, `closedClaimedRowsOf`, and are held here.
  */
 import { test } from "node:test";

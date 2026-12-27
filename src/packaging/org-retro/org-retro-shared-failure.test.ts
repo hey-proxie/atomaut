@@ -9,13 +9,11 @@
  * and the closed row #900 (closed an hour ago, comment "Not the same failure: ...") is one closure.
  */
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import * as journalStats from "../../org-retro/journal-stats-and-verdicts.ts";
 import * as orgRetro from "../../org-retro.ts";
 import * as windowPatterns from "../../org-retro/retro-window-and-journal-patterns.ts";
 import { underspecifiedReading } from "../../specs/spec-lint.ts";
-import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
 const NOW = Date.parse("2026-10-12T00:22:00Z");
 const MINUTE = 60_000;
@@ -25,7 +23,7 @@ const CLOSED = "- Shared-failure incidents closed as \"not the same failure\" (2
 const NOT_SAME = "Not the same failure: control#53 and control#58 failed in different steps, so one hold was wrong.";
 
 /**
- * The gate's lines, built with the same words `ci-failure-class.ts` writes; the source pin below checks those words are still the gate's.
+ * The gate's lines, in the words the gate wrote them with.
  * @param subjects the PR numbers the gate holds, as text
  */
 const holding = (...subjects: string[]) => `ci-shared-failure: holding ${subjects.length} red order(s) of a shared failure:${subjects.map((s) => ` ${s}`).join("")}`;
@@ -99,21 +97,6 @@ test("a count nobody could read is unknown, never 0", () => {
     `${WAKES}: unknown (the journal could not be read)`,
     `${CLOSED}: unknown (the closed shared-failure rows could not be read)`,
   ]);
-});
-
-test("the gate writes the lines this count reads, in the words it reads them with", () => {
-  const gate = readFileSync(new URL("../../ci/ci-failure-class.ts", import.meta.url), "utf8");
-  assert.ok(gate.includes("ci-shared-failure: holding ${out.held.length} red order(s) of a shared failure:"), "the hold line");
-  assert.ok(gate.includes("ci-shared-failure: released ${out.released.length} red order(s), their hold is over:"), "the release line");
-  assert.ok(gate.includes("${r.subject} (${r.why})"), "a released subject with its reason in brackets");
-  assert.equal(holding("42"), "ci-shared-failure: holding 1 red order(s) of a shared failure: 42");
-  assert.equal(released(["42", "closed"]), "ci-shared-failure: released 1 red order(s), their hold is over: 42 (closed)");
-});
-
-test("the retro files both counts through recordFailures in dailyRetrospective, and reads the closed rows in its own class", () => {
-  const source = moduleSource("org-retro.ts");
-  assert.match(source, /recordFailures\(\{[^}]*events: sharedFailureEvents\(report\.sharedFailures\)/);
-  assert.match(source, /name: "closed shared-failure rows"/);
 });
 
 test("a closed row whose comments run past the first page is refused, so its closing comment is never missed as 0", () => {

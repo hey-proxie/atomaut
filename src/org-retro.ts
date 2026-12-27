@@ -5,11 +5,7 @@ import { buildReport, readAll } from "./org-retro/journal-stats-and-verdicts.ts"
 import { renderReport } from "./org-retro/retro-report-text.ts";
 export { compareReadings, renderReport } from "./org-retro/retro-report-text.ts";
 
-/**
- * The report as the text `ceo` is handed and posts on #928.
- * @param {ReturnType<typeof buildReport>} report @returns {string}
- */
-
+/** Prints the report as the text `ceo` posts on #928. */
 export function main() {
   refuseUnknownFlags(["--now"], { entry: new URL("./commands/org-retro-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/org-retro-cli.ts" });
   const stateDirectory = stateEntryPath("");

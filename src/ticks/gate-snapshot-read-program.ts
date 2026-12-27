@@ -1,6 +1,6 @@
 /**
- * (agent-org#1517) A MANAGER READS THE GATE'S SNAPSHOT FOR A LIST, NOT THE API. The gate reads the open pull requests, the open rows and the board
- * once a tick and stores them on this host (`open-prs-memory.json` and `gate-conditional/kept-reads.json` in the state directory, the newest file of
+ * (agent-org#1517) A MANAGER READS THE GATE'S SNAPSHOT FOR A LIST, NOT THE API. The gate that was removed stored the open pull requests, the open rows and the board
+ * on this host once a tick; nothing refreshes the first two now (`open-prs-memory.json` and `gate-conditional/kept-reads.json` in the state directory, the newest file of
  * `runs/board-snapshots`). A manager's `pr list` or `issue list` re-reads the same lists through the API, and `plugins/github/wrapper/gh` refuses it for that reason.
  * This reader is the answer that refusal names: it prints what is stored and how old it is, and it makes NO `gh` call (control f).
  *
@@ -25,9 +25,9 @@ import type { StoredRow, SnapshotRead, PathRepositoryAndTime, CaughtError, KeptR
 
 /** The directory of the state the gate kept its reads in. */
 export const GATE_VALIDATORS_DIR = "gate-conditional";
-/** The open pull requests' store: `pr-list-memory.ts`, written whole by the gate's read (`work-gate/reads.ts`'s `OPEN_PRS_MEMORY`). */
+/** The open pull requests' store: `pr-list-memory.ts`. */
 export const OPEN_PRS_STORE = "open-prs-memory.json";
-/** The gate's kept reads: `rows` per repository, `{ signature, readAt, rows }`, written by the conditional open-rows read (`work-gate/reads.ts`). */
+/** The gate's kept reads: `rows` per repository, `{ signature, readAt, rows }`. */
 export const KEPT_READS_STORE = "kept-reads.json";
 
 const titled = (item: NumberAndTitle) => `#${String(item.number)} ${typeof item.title === "string" ? item.title : ""}`.trimEnd();

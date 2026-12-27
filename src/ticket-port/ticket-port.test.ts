@@ -176,6 +176,15 @@ const KEPT_FOR_THE_CONTRACT = [
   "corePoolProbe", "commentActivityOf", "rowTimelineOf", "rowStateAndNewestComment", "rowForPromotion", "issueEventsPage",
   "closedPullsPage", "tagExistsOn", "ensureLabel", "addLabelToRowByApi", "markPullReady", "releaseRunsOf",
   "releaseJobsOf", "changesetNamesOf", "trunkRunsOf", "annotationsOfCheckRun", "originPullOfCommit", "graphqlPoolProbeArgs",
+  "boardFiledRow", "conditionalGetArgs", "pullViewArgs", "openIncidentsOf", "outsideArmListArgs", "jobLogOf", "closedIncidentsOf",
+  "createIncident", "closeIncident", "readyPullRequest", "unlabeledEventsOf", "labeledEventTimesOf", "newestCommentsOf", "removeLabelFromRow",
+  "setRowBody", "fileLabelledRow", "mainTipOf", "pullsOfBranch", "newestMergedPulls", "pullFileNamesOf", "commitShasOf", "failingCheckNamesAt",
+  "checkRunSummariesAt", "mergeGroupRunsOf", "jobsOfMergeGroupRun", "actionsJobOf", "labelNamesWithPrefix", "closedClaimedRowsOf",
+  "recentlyClosedRowsOf", "closedRowsCarryingLabels", "labelEventsOf", "teamRepositoriesTextOf", "lastMergeTextOf", "pullsListedIn",
+  "roadmapFactsOf", "commentAuthorOf", "headedCommentIdsText", "orgCommentsSinceOf", "issuesSinceOf", "labeledEventsOfRow",
+  "rowLabelsAndStateOf", "mergedClosersOf", "closedAtOf", "jobOfCheckUrl", "jobFailedStepOf", "jobLogTextOf", "changedFilesPageOf",
+  "pullMergedAtOf", "openPullBehindBy", "updatePullBranch", "fileSharedFailureRow", "sharedFailureRowsOf", "closedClassRowsOf",
+  "closedRowsTitledOf", "publishedReleasesOf", "pathCommitsPageOf", "commitFilesOf", "commitPullsOf",
 ];
 
 test("A11-160 the delegates and the code host's `rows` cover each other: an operation nobody delegates to, or a delegate to none, fails", () => {

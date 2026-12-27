@@ -66,7 +66,7 @@ function agentOrgModules(): AgentOrgModule[] {
 test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
   const modules = agentOrgModules();
   const readers = modules.filter((m) => READS_RED.test(blankComments(m.source))).map((m) => m.file);
-  for (const control of ["org-retro.ts", "org-health.ts"]) {
+  for (const control of ["org-retro.ts", "queue/queue-table.ts"]) {
     const stem = control.replace(/\.ts$/, "");
     assert.ok(readers.some((file) => file === control || file.startsWith(`${stem}/`)), `POSITIVE CONTROL: ${control} must be in the scanned population (${readers.join(", ")})`);
   }

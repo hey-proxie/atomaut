@@ -4,7 +4,6 @@ export { scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export type { ScopeRepository, Scope } from "../ticket-mode/reviewer-gate/repository-scopes.types.ts";
 export { LAUNCH_PLACEHOLDER } from "../ticket-mode/seat-prompt/launch-placeholder.ts";
 export { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/reenqueue-state.ts";
-/** `ArmingPort` now lives in vocabulary.types.ts; this module still exports it for the tests that import it from here. */
 
 /**
  * LABELS THAT ROUTE WORK RATHER THAN STOPPING IT -- the distinction this file did not draw.

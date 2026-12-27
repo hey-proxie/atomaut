@@ -1,5 +1,5 @@
 /**
- * Keep this in its own file: `closes-mismatch-check.ts` is imported by the work gate's reads, and this file imports the merge guard, so putting both in one file made an import cycle that left `work-gate/reads.ts` asking for its own budget before it was initialised.
+ * Keep this in its own file: this file imports the merge guard, so a file that the guard's own imports reach, such as `closes-mismatch-check.ts`, cannot hold it without an import cycle.
  */
 import { acceptanceSourceOf } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { sourceLine } from "../specs/acceptance-file.ts";
