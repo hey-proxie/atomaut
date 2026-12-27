@@ -10,6 +10,7 @@ import type { RunEvent } from "../queue/run-log.types.ts";
 import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WriterFormValues, WriterRunActions, WriterRunView, WriterStartState, WorkView } from "./board-view.types.ts";
 import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
 import { personItemOf } from "../after-merge/dispatch.ts";
+import { dayOf, isParked } from "../after-merge/park.ts";
 import { describeObserve, windowEnd } from "../after-merge/observe.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
@@ -164,18 +165,25 @@ export function unlistedPulls(entries: readonly ViewEntry[], reviews: Readonly<R
 const isClosedByPerson = (check: CheckRecord): boolean => check.closedBy === "person" || check.closedBy === "session";
 
 /**
- * The After-merge checks the board lists for the person: every open check that waits on them for an item of the escalation list, and every failed one they (or, before A11-302, their session) closed whose follow-up is undecided, oldest first. A board or agent
+ * The After-merge checks the board lists for the person: every open check that waits on them for an item of the escalation list, every one they parked (with `parked`, and no `needsYou` until its day, HEY-493), and every failed one they (or, before A11-302, their session) closed whose follow-up is undecided, oldest first. A board or agent
  * check never shows here: the org verifies its own work, and those are on their ticket's Run detail ({@link ticketChecks}). The checks are records of their own (`after-merge/checks.ts`), so a row outlives its run and leaves only when
  * its runner closes it. PURE.
  * @param file the ticket board's checks file
+ * @param now the current time, in milliseconds, which says whether a parked check is back
  */
-export function afterMergeChecks(file: ChecksFile): AfterMergeCheck[] {
-  const listed = Object.values(file.checks).filter((check) => personItemOf(check) !== undefined || (check.state === "failed" && check.followUp === undefined && isClosedByPerson(check)));
+export function afterMergeChecks(file: ChecksFile, now: number): AfterMergeCheck[] {
+  const listed = Object.values(file.checks).filter((check) => personItemOf(check, now) !== undefined || isParked(check, now) || (check.state === "failed" && check.followUp === undefined && isClosedByPerson(check)));
   return listed.toSorted((a, b) => a.listedAt - b.listedAt).map((check) => ({
     id: check.id, key: check.key, url: check.url, line: check.line, runner: check.runner, listedAt: check.listedAt, state: check.state, ...(check.result === undefined ? {} : { result: check.result }),
     owner: namedOwner(check.owner) ?? runnerPhrase(check.runner), followUpText: check.state === "failed" ? followUpText(check) : null,
-    needsYou: personItemOf(check)?.label ?? null, overdue: check.overdueAt !== undefined,
+    needsYou: personItemOf(check, now)?.label ?? null, overdue: check.overdueAt !== undefined, ...parkFields(check, now),
   }));
+}
+
+/** What the row of `check` says of parking at `now`: the day and reason while it is parked, and that this board takes a park of it. PURE. */
+function parkFields(check: CheckRecord, now: number): Pick<AfterMergeCheck, "parked" | "parkable"> {
+  if (isParked(check, now)) return { parked: { until: dayOf(check.dueAt), why: check.readAgain.why }, parkable: true };
+  return personItemOf(check, now) === undefined ? {} : { parkable: true };
 }
 
 

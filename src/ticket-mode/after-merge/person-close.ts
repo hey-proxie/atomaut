@@ -1,6 +1,7 @@
 // @ts-check
 /** module: which open After-merge checks a person may close by hand (HEY-491). A verifier run, the board's sweep and the migration close theirs through `closeCheck`, which this rule is not part of. */
 import { isWaitingOnCapability } from "./verify.ts";
+import { orgCheckRefusal } from "./park.ts";
 import type { CheckRecord } from "./checks.ts";
 
 /**
@@ -10,8 +11,8 @@ import type { CheckRecord } from "./checks.ts";
  */
 export function personCloseRefusal(check: CheckRecord): string | null {
   const { id, runner } = check;
-  if (runner === "board") return `${id} is the board's check, which the board watches itself`;
-  if (runner === "ticket") return `${id} waits for the follow-up ticket that does its work`;
+  const org = orgCheckRefusal(check);
+  if (org !== null) return org;
   return runner === "agent" && !isLeftParked(check) ? `${id} is an agent's check, which a verifier run closes` : null;
 }
 
