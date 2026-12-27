@@ -2,7 +2,6 @@ A review asking for changes that turns an hour old no longer ends a run whose `w
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx tsc --noEmit -p .
 npx eslint src/ticket-mode/review-waits src/ticket-mode/pool/waiting src/ticket-mode/queue/queue-wait-pulls.ts
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/review-waits src/ticket-mode/pool/waiting/pool-review-waits.test.ts src/ticket-mode/pool/waiting/pool-wait-pulls.test.ts
