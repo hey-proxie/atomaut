@@ -78,7 +78,7 @@ test("a base with no counts yet judges none, as for the pull request that adds t
 });
 
 /** Git's rename of the counted module to `b.ts`, answered only when a `ref` is given to compare with. */
-const renamedToB = (_: string, ref: string): Map<string, string> => new Map(ref === "" ? [] : [["b.ts", "src/lib/a.ts"]]);
+const renamedToB = (_: string, ref: string): Map<string, string> => new Map(!ref ? [] : [["b.ts", "src/lib/a.ts"]]);
 
 test("a counted module that moved answers with its new path, by git's rename or by its name once the old file is gone", () => {
   const box = branchOffMain({ file: BASELINE_FILE, text: countsText({ "src/lib/a.ts": 2 }) });
