@@ -26,6 +26,7 @@ const callsIn = (log: string): string[] => (existsSync(log) ? readFileSync(log, 
 const HELD_CALL_LIMIT_MS = 5_000;
 
 async function assertCleanStartAndHeldBoardThreadAnswers(instance: Throwaway): Promise<void> {
+  await waitFor("the instance's output saying where it listens", () => instance.output().includes("ticket mode instance:"));
   assert.doesNotMatch(instance.output(), /gh wrapper/, "HEY-67: the start-up check of the gh wrapper passed, and it is awaited before the instance listens");
   await assertHeldBoardThreadAnswers(instance);
 }

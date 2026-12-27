@@ -30,3 +30,9 @@ test("HEY-67: the throwaway instance never sweeps its clones, which would check 
   const { env } = await throwawayIn(temporaryDirectory("loop-load-stand-ins-sweep-"));
   assert.equal(env.ATOMAUT_CLONE_INSTALL_MS, String(2 ** 31 - 1));
 });
+
+test("the throwaway is laid again in the same folder, as a start on other ports does", async () => {
+  const directory = temporaryDirectory("loop-load-stand-ins-again-");
+  await throwawayIn(directory);
+  await assert.doesNotReject(throwawayIn(directory));
+});
