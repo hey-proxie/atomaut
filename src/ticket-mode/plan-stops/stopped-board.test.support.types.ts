@@ -6,7 +6,7 @@ import type { createBoard } from "../server.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 
 /** What a test's worktree holds: commits beyond its default branch, `git status` entries, or git's error when it cannot be read. */
-export type Worktree = Readonly<{ commits?: number; status?: readonly string[]; broken?: string }>;
+export type Worktree = Readonly<{ commits?: number; status?: readonly string[]; broken?: string; onRead?: () => void }>;
 
 export type StoppedBoardOptions = Readonly<{ over: Readonly<Record<string, unknown>> & Partial<Entry>; worktree?: Worktree; repositories?: readonly string[] }>;
 

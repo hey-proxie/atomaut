@@ -84,12 +84,21 @@ testEach("HEY-499: retry refuses a run stopped at its plan whose worktree holds 
   { name: "an uncommitted file", worktree: { status: [" M a.ts"] }, words: "agent-org holds 1 changed file: a.ts" },
   { name: "an untracked file", worktree: { status: ["?? new.ts"] }, words: "agent-org holds 1 changed file: new.ts" },
   { name: "a commit", worktree: { commits: 1 }, words: "agent-org holds 1 commit" },
+  { name: "as many files as are named", worktree: { status: ["a", "b", "c", "d", "e"].map((each) => `?? ${each}`) }, words: "agent-org holds 5 changed files: a, b, c, d, e" },
   { name: "commits and more files than are named", worktree: { commits: 2, status: ["a", "b", "c", "d", "e", "f", "g"].map((each) => `?? ${each}`) }, words: "agent-org holds 2 commits and 7 changed files: a, b, c, d, e, and 2 more" },
   { name: "a worktree git cannot read", worktree: { broken: "fatal: not a git repository" }, words: "agent-org git cannot read it: fatal: not a git repository" },
 ] as readonly HeldCase[], async ({ worktree, words }) => {
   const made = stoppedBoard({ over: PARKED, worktree, repositories: ["agent-org"] });
   await assert.rejects(made.retry(), { message: `${KEY} still holds its workspace: close it first (${words}), so it was not retried` });
   assert.deepEqual([made.closes().length, made.entry()?.phase, made.entry()?.workspace, made.entry()?.repos], [0, "finished", "w1", ["agent-org"]]);
+});
+
+test("HEY-499: a run that ends differently while its worktrees are read is not retried, and nothing is closed", async () => {
+  const worktree = { onRead: () => {} };
+  const made = stoppedBoard({ over: PARKED, worktree, repositories: ["agent-org"] });
+  worktree.onRead = () => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, outcome: { kind: "no-outcome" as const } })) });
+  await assert.rejects(made.retry(), { message: `${KEY} ended differently while the retry was being prepared, so it was not retried` });
+  assert.equal(made.closes().length, 0);
 });
 
 test("HEY-499: retry takes a run stopped at its plan whose worktree is clean", async () => {

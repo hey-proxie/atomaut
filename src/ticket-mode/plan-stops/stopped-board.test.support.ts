@@ -60,6 +60,7 @@ function poolOf({ directory, settings, source, herdr, made }: BoardParts, worktr
 /** A git that answers for a worktree as `worktree` says it is; every other call answers nothing. */
 function gitOf(worktree: Worktree = {}) {
   return async (_cwd: string, arguments_: readonly string[]): Promise<string> => {
+    worktree.onRead?.();
     if (worktree.broken !== undefined) throw new Error(`${worktree.broken}\nsecond line`);
     if (arguments_[0] === "rev-list") return `${worktree.commits ?? 0}\n`;
     if (arguments_[0] === "status") return (worktree.status ?? []).map((line) => `${line}\0`).join("");
