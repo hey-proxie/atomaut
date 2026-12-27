@@ -6,24 +6,9 @@ import { setSignals } from "../board-signals/store.ts";
 import type { HostSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { PressureWatch } from "./watch.ts";
-import { FIRST, LOOK_MS, MB, move, pane, proc, reap, rig, SECOND } from "./watch.test.support.ts";
-import type { Undo, Grow, Successive } from "./watch.types.ts";
+import { bareShell, burnersOneAfterAnother, CPU_SOME, FIRST, heavyA, IO_FULL, MINUTE_LOOKS, LOOK_MS, MB, move, oneAfterAnother, pane, proc, reap, rig, SECOND, successive, whileFrozen, wrappedOneAfterAnother } from "./watch.test.support.ts";
 
 const THIRD = "agent-org-run-HEY_3";
-
-/**
- * The first run's reader reads 300 MB at each look, and the other run's reader is idle: what the host holds, and what to call before each look to grow it.
- *
- * @param host the made-up host the processes are put on
- */
-function heavyA(host: ReturnType<typeof rig>): Undo {
-  host.put(...pane(FIRST, 10, { command: "ugrep -rli foresay .", diskBytes: 5 * GB }), ...pane(SECOND, 20));
-  return () => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
-}
-
-const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io: stall(90, 86) } };
-const CPU_SOME: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(95), io: stall() } };
-const MINUTE_LOOKS = 12;
 
 test("HEY-159: io full at 86% with a start held for 5 minutes names the run whose reader moves the bytes, its command and its pid", async () => {
   const host = rig();
@@ -277,83 +262,6 @@ test("HEY-351: a parent's own CPU time is counted in full while its children end
   assert.deepEqual(host.sent, ["SIGTERM 12"]);
 });
 
-/**
- * A first run whose tool's shell (pid 12) has nothing below it yet, beside an idle second run.
- *
- * @param host the made-up host the runs are put on
- */
-function bareShell(host: ReturnType<typeof rig>): void {
-  host.put(...pane(FIRST, 10).slice(0, 3), ...pane(SECOND, 20));
-}
-
-/** How many looks each reader of a loop lives. */
-const READER_LOOKS = 24;
-
-/**
- * The growth of a shell whose readers follow one another, each reading 300 MB a look and then reaped into it. The first reader is pid 100.
- *
- * @param host the made-up host the shell is on
- */
-function oneAfterAnother(host: ReturnType<typeof rig>): Grow {
-  return successive({
-    start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 12, unit: FIRST, command: `sha256sum big${100 + nth}` })),
-    work: (nth) => move(host, 100 + nth, 300 * MB),
-    end: (nth) => reap(host, 100 + nth),
-  });
-}
-
-/** The pid of the `nth` wrapper that `make` starts; its reader has the next one. */
-const shellOf = (nth: number): number => 100 + 2 * nth;
-
-/**
- * The growth of `make` (pid 13) that runs one `sh` after another, each with a reader below it; both end together.
- *
- * @param host the made-up host `make` is on
- */
-function wrappedOneAfterAnother(host: ReturnType<typeof rig>): Grow {
-  const end = (nth: number): void => {
-    reap(host, shellOf(nth) + 1);
-    reap(host, shellOf(nth));
-  };
-  return successive({
-    start: (nth) => host.put(proc({ pid: shellOf(nth), ppid: 13, unit: FIRST, command: "sh" }), proc({ pid: shellOf(nth) + 1, ppid: shellOf(nth), unit: FIRST })),
-    work: (nth) => move(host, shellOf(nth) + 1, 300 * MB),
-    end,
-  });
-}
-
-/**
- * The growth of a shell whose children follow one another, each using 450 CPU ticks a look, which the kernel keeps apart from the shell's.
- *
- * @param host the made-up host the shell is on
- */
-function burnersOneAfterAnother(host: ReturnType<typeof rig>): Grow {
-  return successive({
-    start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 12, unit: FIRST })),
-    work: (nth) => host.put({ ...host.table.get(100 + nth)!, cpuTicks: host.table.get(100 + nth)!.cpuTicks + 450 }),
-    end: (nth) => void host.table.delete(100 + nth),
-  });
-}
-
-/**
- * Looks at a shell that starts one child after another, each living {@link READER_LOOKS} looks: `start` puts the child of the next number, `work` is what it does at a look, `end` takes it off.
- *
- * @param child the child's start, its work at one look and its end, each by its number from 0
- */
-function successive(child: Successive): Grow {
-  let looks = 0;
-  const next = (nth: number): void => {
-    if (nth > 0) child.end(nth - 1);
-    child.start(nth);
-  };
-  return () => {
-    const nth = Math.floor(looks / READER_LOOKS);
-    if (looks % READER_LOOKS === 0) next(nth);
-    child.work(nth);
-    looks += 1;
-  };
-}
-
 test("HEY-381: a shell whose readers follow one another is named at 5 minutes with the whole amount, and at 10 it is stopped with the reader that runs", async () => {
   const host = rig();
   bareShell(host);
@@ -491,4 +399,99 @@ test("HEY-451: a held run alone that lifts the host's cpu some on an idle host i
   const scopes = [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB, cpuSome: 99, isHeld: true })];
   await host.looks(10 * MINUTE_LOOKS + 2, grow, { ...CPU_SOME, inUse: 0.3, scopes });
   assert.deepEqual([host.signals(), host.sent, host.told], [[], [], []]);
+});
+
+test("HEY-464: a thawed run is not blamed for what it moved before the hold", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { diskBytes: 500 * GB }), ...pane(SECOND, 20));
+  const grow = (): void => move(host, 23, 100 * MB);
+  await whileFrozen(host, FIRST, () => host.looks(5, grow, IO_FULL));
+  await host.looks(5 * MINUTE_LOOKS - 4, grow, IO_FULL);
+  assert.equal(host.signals()[0]!.key, "HEY-2");
+  await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 23"]);
+});
+
+test("HEY-464: a thawed run is not blamed for the CPU time it used before the hold", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { cpuTicks: 1500 * 6_000 }), ...pane(SECOND, 20));
+  const grow = (): void => host.put({ ...host.table.get(23)!, cpuTicks: host.table.get(23)!.cpuTicks + 450 });
+  await whileFrozen(host, FIRST, () => host.looks(5, grow, CPU_SOME));
+  await host.looks(5 * MINUTE_LOOKS - 4, grow, CPU_SOME);
+  assert.equal(host.signals()[0]!.key, "HEY-2");
+  await host.looks(5 * MINUTE_LOOKS, grow, CPU_SOME);
+  assert.deepEqual(host.sent, ["SIGTERM 23"]);
+});
+
+/**
+ * A run with 500 GB from before the hold is frozen for 3 looks, and its command ends between the thaw and the next look: only the run that reads in the hold is named and stopped.
+ *
+ * @param seenFirst how many looks of the hold see the run before it is frozen
+ */
+async function assertNothingPassesAfterThaw(seenFirst: number): Promise<void> {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { diskBytes: 500 * GB }), ...pane(SECOND, 20));
+  const grow = (): void => move(host, 23, 100 * MB);
+  await host.looks(seenFirst, grow, IO_FULL);
+  await whileFrozen(host, FIRST, () => host.looks(3, grow, IO_FULL));
+  reap(host);
+  await host.looks(5 * MINUTE_LOOKS + 1 - seenFirst - 3, grow, IO_FULL);
+  assert.equal(host.signals()[0]!.key, "HEY-2", `seen for ${seenFirst} looks before the freeze`);
+  await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 23"], `seen for ${seenFirst} looks before the freeze`);
+}
+
+test("HEY-464: a command that ends between the thaw and the next look passes nothing from before the hold to its parent", async () => {
+  await assertNothingPassesAfterThaw(0);
+  await assertNothingPassesAfterThaw(3);
+});
+
+test("HEY-464: a command killed while its run is frozen passes nothing from before the hold to the parent that reaps it after the thaw", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { diskBytes: 500 * GB }), ...pane(SECOND, 20));
+  const grow = (): void => move(host, 23, 100 * MB);
+  await host.look(IO_FULL);
+  await whileFrozen(host, FIRST, () => { host.table.delete(13); return host.looks(3, grow, IO_FULL); });
+  move(host, 12, 500 * GB);
+  await host.looks(5 * MINUTE_LOOKS - 3, grow, IO_FULL);
+  assert.equal(host.signals()[0]!.key, "HEY-2");
+  await host.looks(5 * MINUTE_LOOKS, grow, IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 23"]);
+});
+
+test("HEY-464: a thawed run counts what it moves after the thaw", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { diskBytes: 500 * GB }), ...pane(SECOND, 20));
+  await whileFrozen(host, FIRST, () => host.looks(5, () => {}, IO_FULL));
+  move(host, 13, 40 * GB);
+  await host.looks(5 * MINUTE_LOOKS - 4, () => {}, IO_FULL);
+  assert.match(host.signals()[0]!.reason, /^HEY-1's command `reader` \(pid 13\) moved 40\.0 GB in 5 min /);
+});
+
+test("HEY-464: a process born during the hold counts in full", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { diskBytes: 500 * GB }), ...pane(SECOND, 20));
+  await whileFrozen(host, FIRST, () => host.looks(5, () => {}, IO_FULL));
+  host.put(proc({ pid: 100, ppid: 12, unit: FIRST, command: "born", diskBytes: 30 * GB }));
+  await host.looks(5 * MINUTE_LOOKS - 4, () => {}, IO_FULL);
+  assert.match(host.signals()[0]!.reason, /^HEY-1's command `born` \(pid 100\) moved 30\.0 GB in 5 min /);
+});
+
+test("HEY-464: a frozen run's command is never stopped", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10), ...pane(SECOND, 20));
+  await host.looks(2 * MINUTE_LOOKS, () => move(host, 13, GB), IO_FULL);
+  await whileFrozen(host, FIRST, () => host.looks(9 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL));
+  assert.equal(host.signals()[0]!.reason, "HEY-1 caused it (23.0 GB in 10 min while io full held 1 start), and no command of it runs that may be stopped");
+  assert.deepEqual(host.sent, []);
+});
+
+test("HEY-464: an unread process of a frozen run does not keep the board from stopping another run's command", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { unread: true }), ...pane(SECOND, 20));
+  const grow = (): void => move(host, 23, 100 * MB);
+  await host.look(IO_FULL);
+  host.put({ ...host.table.get(13)!, cpuTicks: 450 });
+  await whileFrozen(host, FIRST, () => host.looks(10 * MINUTE_LOOKS, grow, IO_FULL));
+  assert.deepEqual(host.sent, ["SIGTERM 23"]);
 });

@@ -47,3 +47,6 @@ export type KillTarget = { processes: readonly ProcessIdentity[]; at: number };
 
 /** One part of a look: it reads and acts, and may fail. */
 export type Part = () => Promise<void>;
+
+/** The looks a test takes while a run is frozen. */
+export type Act = () => Promise<void>;
