@@ -77,7 +77,7 @@ function sayNothing(dependencies: BreakCheckDependencies, { options, notes }: Fo
   return 0;
 }
 
-/** The most runs at once that are asked for, with `left` faults still to try, by the form `options` ask for, on the cores `dependencies` says there are. */
+/** The most runs at once that are asked for, with `left` faults still to try, by the form `options` ask for, on as many `cores` as the dependencies say there are. */
 const mostJobs = ({ cores = availableParallelism }: BreakCheckDependencies, options: Options, left: number): number =>
   (isOwnForm(options) ? Math.max(1, Math.min(left, cores())) : MOST_SELECTOR_JOBS);
 
