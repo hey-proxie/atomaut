@@ -31,7 +31,7 @@ function assertHeldAndNamed(run: string): void {
 test("HEY-501: three copies under a lease of 6 cores each have a quota of 2, are told 2, and are named after the lease's scope", async () => {
   const noted = notingSystemdRun();
   const root = bareRepository(BASE, CHANGED);
-  const dependencies = { environment: { ATOMAUT_BUDGET_JOBS: "6" }, canScope: async () => true, cgroup: () => `/runs.slice/${LEASE}.scope`, canSandbox: async () => false };
+  const dependencies = { environment: { ATOMAUT_BUDGET_JOBS: "6" }, canScope: async () => true, cgroup: () => `/runs.slice/${LEASE}.scope`, cores: () => 3, canSandbox: async () => false };
   const { code, report } = await checked(`${root}/app`, ["--base", "HEAD", "--", "node", "check.mjs"], dependencies);
   assert.equal(code, 0);
   assert.ok(report.includes("3 faults, 3 tried, 1 caught, 2 not caught"), report);

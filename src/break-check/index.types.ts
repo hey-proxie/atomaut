@@ -257,6 +257,8 @@ export type BreakCheckDependencies = Readonly<{
   canScope: CanScope;
   /** The path of this process's own cgroup, or null when it cannot be read; left out, it cannot. */
   cgroup?: () => string | null;
+  /** How many cores this process may run on; left out, what the machine says. */
+  cores?: () => number;
   control: UnitControl;
   /** Whether a sandbox can be made here for the runs of the tests. */
   canSandbox: SandboxProbe;
