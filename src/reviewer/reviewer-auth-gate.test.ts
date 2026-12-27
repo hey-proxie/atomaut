@@ -70,7 +70,7 @@ async function gateInFreshHome(): Promise<GateRun> {
   return { ran, orders, ledger, herdrAsked: herdrAsked.join("\n") };
 }
 
-/** Answers the status page's child `node`, which is started and not waited for, by writing the file it would write: every component operational. */
+/** Answers the status page's child `node`, which is started and not waited for, by writing its answer to the file it is handed: every component operational. */
 function standInStatusWorker(): void {
   const body = JSON.stringify({ components: [{ name: "Actions", status: "operational" }] });
   childProcessNow.spawn = ((_node: string, words: string[], options: SpawnOptions) => {

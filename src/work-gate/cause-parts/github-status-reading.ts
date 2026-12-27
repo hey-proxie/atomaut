@@ -46,7 +46,8 @@ fetch(url, { signal: AbortSignal.timeout(Number(timeoutMs)) })
 const sleepMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * START THE ONE STATUS CALL and return the means of collecting it. The child is killed when this process exits on its own (an early exit, a throw, the normal end). STARTING costs a process spawn and nothing else, so the tick's first read is not
+ * START THE ONE STATUS CALL and return the means of collecting it. The child is killed when this process exits on its own (an early exit, a throw, the
+ * normal end). STARTING costs a process spawn and nothing else, so the tick's first read is not
  * delayed by it; `settle()` is called once the orders are decided and finds the answer already written. IT NEVER WAITS PAST THE BOUND: with no answer by
  * `timeoutMs` plus the worker's boot it returns `unknown`, and a worker that could not be started is `unknown` at once. The call's own wall comes back as
  * `wallMs` (the worker times itself), which `main` prints so the tick's cost can be read per call.
@@ -102,8 +103,8 @@ function openOwnAnswerFile(file: string): number {
 }
 
 /**
- * The child is killed by an exit handler registered where it is started, so no way out of the gate (an early `process.exit`, a throw, a late answer) can
- * leave it running.
+ * The child is killed by an exit handler registered where it is started, so an early `process.exit`, a throw or a late answer cannot leave it running.
+ * A signal that kills the gate runs no handler: the child then ends at its own bound, and can write only to the file already open.
  *
  * @param answerFile the open file the child writes its answer to
  * @param start what the child is started with
