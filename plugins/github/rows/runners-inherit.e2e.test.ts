@@ -25,15 +25,15 @@ test("#4898 AND #4397 THROUGH THE REAL PROCESS: the child carries the variable a
 /** Runs `gh pr create` through a runner that hands the child two variables, with a stub `gh` in `root` that writes what it saw and exits 75, and asserts what the child saw and that this process saw none of it. */
 function assertChildCarriesVariable(root: string): void {
   const seen = join(root, "seen");
-  writeFileSync(join(root, "gh"), `#!/bin/sh\necho "\${A11Y_PR_OPEN:-unset} \${A11Y_GH_QUEUED_TO:-unset} $*" > "${seen}"\nexit 75\n`, { mode: 0o755 });
+  writeFileSync(join(root, "gh"), `#!/bin/sh\necho "\${A11Y_PR_OPEN:-unset} \${A11Y_GH_QUEUE:-unset} $*" > "${seen}"\nexit 75\n`, { mode: 0o755 });
   chmodSync(join(root, "gh"), 0o755);
   const logged: string[] = [];
   delete process.env.A11Y_PR_OPEN;
   process.env.PATH = `${root}:${process.env.PATH ?? ""}`;
   const run = runnerWith({ exec: realExec, execAsync: () => Promise.reject(new Error("not asked")), log: (line) => { logged.push(line); }, env: process.env },
-    { inherit: true, env: { A11Y_PR_OPEN: "1", A11Y_GH_QUEUED_TO: "/tmp/entry" } });
+    { inherit: true, env: { A11Y_PR_OPEN: "1", A11Y_GH_QUEUE: "off" } });
   assert.throws(() => run(["pr", "create", "--draft"]), (error: ExitStatusError) => error.status === 75);
-  assert.equal(readFileSync(seen, "utf8").trim(), "1 /tmp/entry pr create --draft");
+  assert.equal(readFileSync(seen, "utf8").trim(), "1 off pr create --draft");
   assert.equal(process.env.A11Y_PR_OPEN, undefined, "the variable is on the child only, so the row's Acceptance command never inherits it");
   assert.deepEqual(logged, [], "the terminal is the child's own: nothing is re-printed");
 }
