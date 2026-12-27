@@ -14,7 +14,7 @@ Columns: **Item** is the list item the path maps to, or `none`. **Fallback** is 
 4. A `session` wait (`session-asks.ts:36`), answered at `GET /api/session-asks`.
 5. A Failed run that offers Retry (`board-view/pull-status-and-notes.ts:496-512`).
 6. An After-merge check whose runner is `person` (`after-merge/dispatch.ts:15`).
-7. A `needs:chairman` label or order from the work gate (`src/work-gate/`).
+7. A `needs:chairman` label or order from the work gate (`src/work-gate/`). Removed: the gate and its orders are deleted.
 8. A refusal that stops the run until a person acts (`queue/queue-retry-refusal.ts`, `queue/queue-respond-refusal.ts`).
 9. A merged run whose pull request's declaration could not be read, or is not read 10 minutes after the merge (`declarationUnread`, `queue/queue-declaration-unread.ts`, HEY-408). It reads "Off the escalation list:", so that the cause is fixed. While the read is only pending the run is Waiting and no path reaches a person.
 
@@ -128,7 +128,7 @@ The gate sends orders to agent seats (`ceo`, `product-manager`, `orchestrator`),
 | Path | Trigger | Item | Fallback | Gap |
 |---|---|---|---|---|
 | `chairman-ask-orders.ts:162` (`raiseAsk`) | A row's `Waiting-for:` condition is true | by the row's content | removed with the whole module: only the disabled row-mode tick reached it (A11-499) | none |
-| `causes/rows-backlog.ts:203`, `causes/rows-chairman.ts:100` | Rows labelled `needs:chairman` | none | a daily reminder order to `ceo` (`rows-backlog.ts:203`); `chairmanAnsweredOrders` (`rows-chairman.ts:97`) orders the label off once the chairman has acted, and since A11-499 no longer offers re-applying it | none |
+| `causes/rows-backlog.ts:203`, `causes/rows-chairman.ts:100` (lines at the audit) | Rows labelled `needs:chairman` | none | removed: both orders went with the work gate | none |
 | `pr-orders.ts:313-334` (`fileReviewGatedHuman`) | A red check whose summary says `Cleared-by: human` | none | removed: only the disabled row-mode tick reached it (A11-499) | none |
 | `causes/org-health-reviewer-auth.ts:140` | A reviewer instance failed codex auth; the remedy is `codex login` | `access` | an order to `ceo` | on the list |
 | `causes/org-health-host-drift.ts:36` | The primary checkout is dirty or behind | `discard` | an order to `ceo` | on the list |
@@ -250,7 +250,7 @@ Every file under `plugins/` that speaks to a person was read in full (see "Cover
 | `src/messaging/listen.ts:209` (now `:199-206`, `tellingWhenUndelivered`) | The queue is unreachable and the chairman could not be told | none | the notice is sent again every minute, up to three times (A11-502): `retryUndeliveredNotices` (`listen.ts:270`), skipping refusals over a day old; the last failure is logged | none |
 | `src/work-gate/pr-orders.ts:339-346` | A pull request's review gate is `human`: `needs:chairman` goes on it | none | removed: only the disabled row-mode tick reached it (A11-499) | none |
 | `src/work-gate/chairman-ask-orders.ts:171-180` | Every `Waiting-for:` of a row is true: BRIEF and `needs:chairman`; removing the declaration failed, "by hand" | none (no item field, `:115-117`) | removed: only the disabled row-mode tick reached it (A11-499); the module and its test are deleted | none |
-| `src/work-gate/causes/rows-answers.ts:335-353`; `causes/rows-blocker-cleared.ts:376-380` (lines at the audit) | A `blocked` or hiding label nothing can check: "only a person re-reading the row" | none | the label option removed: only the disabled row-mode tick reached it (A11-499). Both orders to `product-manager` stay; they no longer offer the label, and ask for a wait the gate reads instead | none |
+| `src/work-gate/causes/rows-answers.ts:335-353`; `causes/rows-blocker-cleared.ts:376-380` (lines at the audit) | A `blocked` or hiding label nothing can check: "only a person re-reading the row" | none | the label option removed: only the disabled row-mode tick reached it (A11-499). Both orders to `product-manager` then went with the work gate | none |
 | `src/work-gate/causes/org-health-host.ts:53-54` | ENOSPC in `ceo`'s own shell labels a row `needs:chairman` | none | removed: only the disabled row-mode tick reached it (A11-499) | none |
 | `src/work-gate/causes/org-health-reviewer-auth.ts:153-155` | Reviewer Codex auth failed: only the chairman can log in | `access` | a fresh instance starts after the login | on the list |
 | `src/work-gate/causes/rows-offer.ts:675-687` | A `priority:chairman` row the gate refuses: `ceo` tells the chairman what is in the way | none | removed: only the disabled row-mode tick reached it (A11-499), with its refusal ledger | none |
