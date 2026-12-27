@@ -136,6 +136,17 @@ test("HEY-482: a search inside a container reads the container's disk", () => {
     "echo 'find / -name x' | docker exec -i box sh", "docker exec -i box bash <<EOF\nfind /\nEOF"]);
 });
 
+test("HEY-482: find's paths are read wherever they stand, as bfs takes them, and a word an option or a test takes is none", () => {
+  assertRefused([
+    "find -maxdepth 3 /srv/trees -name x", "bfs -maxdepth 3 /srv/trees", "find -name x /srv/trees", "find -L -type f /srv/trees -size +1M", "find web -name x /srv/trees", String.raw`find -exec ls {} \; /srv/trees`, "find -exec ls {} + /srv/trees",
+    "find ! -name x /srv/trees", "find -fprintf out fmt /srv/trees", "find -newer ref /srv/trees", "find -newermt yesterday /srv/trees", "cd /srv/trees; find ! -name x", "find -maxdepth 1 -maxdepth 3 /srv/trees",
+  ]);
+  assertAllowed(["find -maxdepth 2 /srv/trees -name x", "bfs -maxdepth 1 /srv/trees", "find -maxdepth 3 -maxdepth 1 /srv/trees"]);
+  const values = ["-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-samefile", "-newer", "-anewer", "-cnewer", "-neweraa", "-lname", "-printf", "-fprint", "-fprint0", "-fls", "-files0-from"];
+  assertAllowed(values.map((each) => `find web ${each} /srv/trees`));
+  assertAllowed(["find web -fprintf /srv/trees /srv/trees", "find web -exec ls + /srv/trees {} +", "find web -exec ls /srv/trees", String.raw`find web -exec ls /srv/trees {} \; -print`, "find web -ok ls /srv/trees + {} +", String.raw`find web -maxdepth 3 -exec du -maxdepth 1 /srv/trees {} \;`]);
+});
+
 test("HEY-482: a placeholder is no root, and only bfs reads -f as one", () => {
   const code = "/u/kim/code";
   assertAllowed([String.raw`find web/src -name '*.tmp' -exec rm -f {} \;`, String.raw`find web/src -exec cp -f {} /tmp/o \;`, "ls -d web | xargs -I{} du -sh {}"], code);

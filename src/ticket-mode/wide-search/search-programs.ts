@@ -3,13 +3,12 @@
  *
  * @module
  */
+import { findRead } from "./find-arguments.ts";
 import type { Adding, IsGiven, Parsed, Search, SearchReader, ValueOptions } from "./wide-search.types.ts";
 
 /** A depth this small, or smaller, is allowed. */
 const SHALLOW_DEPTH = 2;
 const HERE: readonly string[] = ["."];
-/** The start of find's expression, after its paths. */
-const EXPRESSION = /^(?:-|\(|\)|!|,)/;
 
 const words = (text: string): string[] => text.split(" ");
 
@@ -128,36 +127,14 @@ function pathsAfterPattern(read: Parsed): readonly string[] {
 
 const isRecursive = (read: Parsed): boolean => hasAny(read, "r", "R", "recursive", "dereference-recursive") || valuesOf(read, "d", "directories").includes("recurse");
 
-/** The words of find's and bfs's own options, which stand before the paths. */
-const FIND_OPTION = /^-(?:[HLPEXdxs]|O\d*)$/;
-const FIND_VALUE_OPTION = /^-[DSj]$/;
-
 const find: SearchReader = (arguments_) => {
-  const paths = findPaths(arguments_);
-  const depth = arguments_[arguments_.indexOf("-maxdepth") + 1];
-  return { roots: paths.length > 0 ? paths : HERE, shallow: arguments_.includes("-maxdepth") && Number(depth) <= SHALLOW_DEPTH };
+  const { paths, depth } = findRead(arguments_);
+  return { roots: paths.length > 0 ? paths : HERE, shallow: depth !== undefined && Number(depth) <= SHALLOW_DEPTH };
 };
-
-/** The paths of `find` among its `arguments_`: those after its options and before its expression. */
-function findPaths(arguments_: readonly string[]): string[] {
-  let at = 0;
-  while (isFindOption(arguments_[at])) at += FIND_VALUE_OPTION.test(arguments_[at]) ? 2 : 1;
-  const rest = arguments_.slice(at);
-  const end = rest.findIndex((word) => EXPRESSION.test(word) && word !== "--");
-  return rest.slice(0, end === -1 ? rest.length : end).filter((word) => word !== "--");
-}
-
-const isFindOption = (word = ""): boolean => FIND_OPTION.test(word) || FIND_VALUE_OPTION.test(word);
 
 const rgrep: SearchReader = (arguments_) => grep(["-r", ...arguments_], () => false);
 
-const bfs: SearchReader = (arguments_, isGiven) => {
-  const named = arguments_.filter((_, index) => arguments_[index - 1] === "-f");
-  const read = find(arguments_, isGiven);
-  return read === undefined || named.length === 0 ? read : { ...read, roots: [...findPaths(arguments_), ...named] };
-};
-
-const READERS: Readonly<Record<string, SearchReader>> = { rgrep, grep, egrep: grep, fgrep: grep, zgrep: grep, ugrep, ug: ugrep, rg, find, bfs, fd, fdfind: fd, du, ls };
+const READERS: Readonly<Record<string, SearchReader>> = { rgrep, grep, egrep: grep, fgrep: grep, zgrep: grep, ugrep, ug: ugrep, rg, find, bfs: find, fd, fdfind: fd, du, ls };
 
 /** The search the program `name` makes with `arguments_`, `isGiven` saying whether it is given something to read; undefined when it makes none. PURE. */
 export function searchOf(name: string, arguments_: readonly string[], isGiven: IsGiven): Omit<Search, "fed"> | undefined {
