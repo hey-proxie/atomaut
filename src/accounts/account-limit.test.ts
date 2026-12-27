@@ -166,4 +166,3 @@ test("the pause in the record on disk holds until `limitedUntil`, and is gone at
 /** Every directory the menu tests make, removed when the file is done: the run checks that nothing is left in TMPDIR. */
 const madeDirectories: string[] = [];
 after(() => { for (const directory of madeDirectories) rmSync(directory, { recursive: true, force: true }); });
-
