@@ -36,6 +36,15 @@ function judgedContent(dashboard: Readonly<Record<string, unknown>> | null): Jud
   return { uid, title };
 }
 
+/**
+ * The title `text` holds, or words that say it has none.
+ * @param text what a dashboard file holds
+ */
+export function titleOf(text: string): string {
+  const title = dashboardOf(text)?.title;
+  return typeof title === "string" ? title : "(untitled)";
+}
+
 /** `text` read as a JSON object, or null when it is not one. */
 function dashboardOf(text: string): Readonly<Record<string, unknown>> | null {
   try {

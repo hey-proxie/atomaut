@@ -3,7 +3,7 @@
  * @module
  */
 import { join } from "node:path";
-import { claimName, clashOf, judged } from "./dashboard-rules.ts";
+import { claimName, clashOf, judged, titleOf } from "./dashboard-rules.ts";
 import type { Changes, Claims, DashboardName, Holdings, Plan, RepositorySlots, Sides, Slot } from "./project-dashboards.types.ts";
 
 const GONE = "it is gone from the repository";
@@ -96,7 +96,5 @@ function writtenLine(slot: Slot, { title }: DashboardName): string {
 }
 
 function removedLine(repository: string, text: string, why: string): string {
-  const judgement = judged("installed.json", text);
-  const title = "title" in judgement ? judgement.title : "(untitled)";
-  return `removed the dashboard "${title}" of ${repository}: ${why}`;
+  return `removed the dashboard "${titleOf(text)}" of ${repository}: ${why}`;
 }
