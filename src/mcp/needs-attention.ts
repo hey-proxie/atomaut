@@ -9,6 +9,7 @@ import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-sta
 import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
 import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import { respondRefusalFor, startCallsOf } from "../ticket-mode/plan-stops/start-calls.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { SESSION_ASK_PREFIX } from "../ticket-mode/session-asks/session-ask-words.ts";
 import { NO_START_MS, noStartForMs } from "../ticket-mode/instance-health/no-start.ts";
@@ -102,13 +103,19 @@ const isHeldPastWindow = (runs: RunFigures): boolean => {
 const isPausedWithWork = (queue: QueueRead, queued: number, runs: RunFigures | undefined): boolean =>
   queue.paused === true && queued > 0 && (runs === undefined || hasStartedNothingLately(runs));
 
+/** The call that starts a round on `entry`'s pull requests, followed by `purpose`, or, when the board would refuse it, why. PURE. */
+const respondAct = (entry: ViewEntry, purpose = ""): string => {
+  const refusal = respondRefusalFor(entry);
+  return refusal === null ? `respond(key: "${entry.ticket.key}")${purpose}` : `no board action: ${refusal}`;
+};
+
 /**
  * Each finished run with an open pull request that conflicts with its base, in the card's words. PURE.
  * @param entries the view entries of the board's queue
  */
 const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
   entries.filter((entry) => conflictingPulls(entry).length > 0).map((entry) => ({ kind: "pull-conflict", key: entry.ticket.key,
-    reason: conflictNote(entry) ?? conflictingPulls(entry).map(({ url }) => `${pullLabel(url)} conflicts`).join("; "), since: entry.finishedAt ?? null, act: `respond(key: "${entry.ticket.key}")` }));
+    reason: conflictNote(entry) ?? conflictingPulls(entry).map(({ url }) => `${pullLabel(url)} conflicts`).join("; "), since: entry.finishedAt ?? null, act: respondAct(entry) }));
 
 /**
  * Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`, `filings`) at `now`, in lane order (needs you first, a kind this version does not know last of all), within a lane the most urgent kind first, and within a kind the oldest first. PURE.
@@ -173,7 +180,7 @@ function redItems(entries: readonly ViewEntry[]): AttentionItem[] {
       const checks = entry.pullHeads?.[url]?.red ?? [];
       return checks.length === 0 ? [] : `${pullLabel(url)} is red: ${checks.join(", ")}`;
     });
-    return red.length === 0 ? [] : { kind: "pull-red", key: entry.ticket.key, reason: red.join("; "), since: entry.finishedAt ?? null, act: `respond(key: "${entry.ticket.key}")` } as const;
+    return red.length === 0 ? [] : { kind: "pull-red", key: entry.ticket.key, reason: red.join("; "), since: entry.finishedAt ?? null, act: respondAct(entry) } as const;
   });
 }
 
@@ -296,7 +303,7 @@ function notMergingItems(entries: readonly ViewEntry[], now: number): AttentionI
     const key = entry.ticket.key;
     const note = entry.mergeNote ?? mergeNote(entry, now);
     const since = Math.min(...stuck.map(({ url }) => entry.pullHeads?.[url]?.unmergedSince ?? entry.finishedAt ?? now), ...outOfQueue.map((pull) => pull.since));
-    return { kind: "not-merging", key, reason: notMergingWords(entry, stuck, outOfQueue), since, act: note === null ? `respond(key: "${key}") to start a round on it` : `no board action: ${note}` };
+    return { kind: "not-merging", key, reason: notMergingWords(entry, stuck, outOfQueue), since, act: note === null ? respondAct(entry, " to start a round on it") : `no board action: ${note}` };
   });
 }
 
@@ -401,7 +408,16 @@ function needsYouAct(entry: ViewEntry): string {
   if (entry.mergeNote !== undefined) return "no board action: a person merges it, or decides why it is not merging";
   const key = entry.ticket.key;
   if (entry.handedBack !== undefined && idlePassOf(entry) !== null) return `${QUEUE_ACT(key)} starts the next pass; or close the ticket if the loop is done`;
-  return `record the person's decision in the ticket's Decisions, then retry(key: "${key}") or respond(key: "${key}"); or dismiss(key: "${key}", confirm: true) once nothing is left for the run`;
+  return decideThenAct(entry);
+}
+
+/** What acts on `entry`, a finished run that asks a person: the calls the board takes in its present state ({@link startCallsOf}), and Dismiss while it has no open pull request, which the tool refuses. PURE. */
+function decideThenAct(entry: ViewEntry): string {
+  const calls = startCallsOf(entry);
+  const dismiss = openPulls(entry).length === 0 ? `dismiss(key: "${entry.ticket.key}", confirm: true) once nothing is left for the run` : null;
+  if (calls.length === 0) return dismiss ?? "no board action: a person decides on its pull request";
+  const start = `record the person's decision in the ticket's Decisions, then ${calls.join(" or ")}`;
+  return dismiss === null ? start : `${start}; or ${dismiss}`;
 }
 
 /** How the dialog of `entry`, a run not finished, is answered: with `pane_input` or in the run's terminal while it holds a workspace (HEY-5), else in the terminal. PURE. */

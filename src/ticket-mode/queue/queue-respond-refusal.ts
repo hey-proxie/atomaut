@@ -1,9 +1,9 @@
 // @ts-check
 /** Why a person's Respond cannot act on a run. Pure: it does no I/O. */
 import { isCompletedWithPartialOpen } from "../board-view/pull-settled.ts";
-import { CONCLUDED, openPulls } from "../board-view/view-types-and-filters.ts";
+import { CONCLUDED, openPulls, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { queueToContinue } from "./queue-next-step.ts";
-import { SETTLED, type Entry, type PullRequest } from "./queue-entries-and-outcomes.ts";
+import { SETTLED, type PullRequest } from "./queue-entries-and-outcomes.ts";
 
 /**
  * Why a person's Respond cannot act on `entry`, or null when it can: the run is not on the board, is not finished, has a round queued already, its
@@ -12,7 +12,7 @@ import { SETTLED, type Entry, type PullRequest } from "./queue-entries-and-outco
  * @param entry the run's board entry, when it is on the board
  * @param found the pull requests found alongside the board's record
  */
-export function respondRefusal(key: string, entry: Entry | undefined, found: readonly PullRequest[]): string | null {
+export function respondRefusal(key: string, entry: ViewEntry | undefined, found: readonly PullRequest[]): string | null {
   if (entry === undefined) return `${key} is not on the board`;
   const queued = queuedRoundRefusal(key, entry);
   if (queued !== null) return queued;
@@ -27,7 +27,7 @@ export function respondRefusal(key: string, entry: Entry | undefined, found: rea
  * @param entry the run's board entry, when it is on the board
  * @returns the refusal, or `null`
  */
-function queuedRoundRefusal(key: string, entry: Entry): string | null {
+function queuedRoundRefusal(key: string, entry: ViewEntry): string | null {
   if (entry.phase === "queued" && entry.talk === true) return `a talk session is already queued for ${key}: a round would share its session`;
   if (entry.phase === "queued") return entry.review === undefined ? `${key} has not run yet, so there is no pull request to answer` : `a round is already queued for ${key}`;
   return null;
@@ -41,7 +41,7 @@ function queuedRoundRefusal(key: string, entry: Entry): string | null {
  * @param found the pull requests found alongside the board's record
  * @returns the refusal, or `null`
  */
-function finishedRunRefusal(key: string, entry: Entry, found: readonly PullRequest[]): string | null {
+function finishedRunRefusal(key: string, entry: ViewEntry, found: readonly PullRequest[]): string | null {
   const queued = queueToContinue(entry);
   if (SETTLED.has(entry.trackerState ?? "") && !isCompletedWithPartialOpen(entry)) return queued ?? `${key}'s ticket is ${entry.trackerState === "completed" ? "completed" : "closed"} in the tracker, so there is nothing to respond to`;
   if (openPulls(entry).length === 0 && found.length === 0) return queued ?? `${key} has no pull request open, so there is no feedback to answer`;
