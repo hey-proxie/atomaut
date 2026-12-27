@@ -65,3 +65,8 @@ test("HEY-477: a refused write is said once while it lasts, and again after it h
   }
   assert.deepEqual([said, logged[0]], [[0, 1, 1, 1, 2], `cpu limits: a scope cannot be held to its cores: ${OWN}: Access denied`]);
 });
+
+test("HEY-477: a refusal of the very first write is said", async () => {
+  const { limits, logged } = made(() => true);
+  assert.equal(await saidAfter(limits, logged), 1);
+});
