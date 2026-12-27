@@ -228,3 +228,25 @@ test("#1340 CONTROL: a hit found WITH a parser carries no fallback note, and nei
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+function assertScopeTextsAreShared(directory: string): void {
+  const memo = createClosureMemo();
+  deriveClosureRequirements(join(directory, "first.test.ts"), memo);
+  deriveClosureRequirements(join(directory, "second.test.ts"), memo);
+  const moduleReadings = memo.scopes.keys().filter((key) => key.includes(join(directory, "constants.mjs"))).toArray();
+  assert.equal(moduleReadings.length, 2, "CONTROL: the module is read once for each set of names");
+  for (const { scope, codeScope } of memo.scopes.values()) assert.ok(memo.texts.has(scope) && memo.texts.has(codeScope), "a text held outside the shared table is a copy per reading");
+}
+
+test("HEY-459: each text of a scope the memo keeps goes through its shared table", () => {
+  const directory = temporaryFixture({
+    "constants.mjs": 'export const FIRST = "first";\nexport const SECOND = 2;\n',
+    "first.test.ts": 'import { FIRST } from "./constants.mjs";\nvoid FIRST;\n',
+    "second.test.ts": 'import { SECOND } from "./constants.mjs";\nvoid SECOND;\n',
+  });
+  try {
+    assertScopeTextsAreShared(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

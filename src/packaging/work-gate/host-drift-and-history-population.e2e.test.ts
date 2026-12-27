@@ -10,10 +10,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../tool-copy/copied-tool-fixture.ts";
 import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
-import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { declaredNameOf, historyChargedTests, carriedFromLiveTree, releaseScanCaches } from "./host-drift-and-history-population.test.support.ts";
+import { declaredNameOf, historyChargedTests, carriedFromLiveTree, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
 
 /**
  * The test files charged with a `history` requirement, as a ratchet against the base the change merges into (#3232).
@@ -39,12 +38,14 @@ const DECLARED_HISTORY_POPULATION: Declaration[] = [
   { name: "host-units-event-receiver.test.ts", reason: "#980: imports `host-units.ts` for `shippedUnits` and the installer, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
   { name: "host-units.test.ts", reason: "tests `host-units.ts`, which calls `git log --all`: the edge every other entry here shares" },
   { name: "persistent-seat-running.test.ts", reason: "#3539: imports `host-units.ts` for `persistentSeatDrift` and the report, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
+  { name: "prune-tmp.test.ts", reason: "the tests of `prune-tmp/`, whose `janitor-fixture.ts` imports `host-units.ts`, the same edge `host-units.test.ts` has" },
   { name: "prune-temporary-janitor.e2e.test.ts", reason: "its fixture `prune-tmp/janitor-fixture.ts` imports `host-units.ts`, the same edge `host-units.test.ts` has; the scan reads `src/packaging` only, and this file was in `src/` before" },
   { name: "prune-temporary-janitor.test.ts", reason: "its fixture `prune-tmp/janitor-fixture.ts` imports `host-units.ts`, the same edge `host-units.test.ts` has; the scan reads `src/packaging` only, and this file was in `src/` before" },
   { name: "prune-temporary.test.ts", reason: "its folder holds the tests split from `src/packaging/prune-temporary/prune-temporary-janitor.test.ts`, which import `host-units.ts` for the shipped timer, the same edge `host-units.test.ts` has" },
   { name: "reviewer-door-install.test.ts", reason: "#3316: imports `host-units.ts` for `hostUnitDrift` and the door install, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
   { name: "seat-orders.test.ts", reason: "its folder holds `persistent-seat-running.test.ts`, which was declared under its own name (above) while it was in `src/packaging`" },
   { name: "shadow-window-arm.test.ts", reason: "#2867: imports `host-units.ts` for the rendered shadow-window unit texts and the installer, the same edge; declares `History: full`" },
+  { name: "shadow-window-units.test.ts", reason: "imports `host-units.ts` for the rendered shadow-window unit texts, the same edge `shadow-window-arm.test.ts` is declared for" },
   { name: "shadow-window.test.ts", reason: "its folder holds the unit tests split from `shadow-window-arm.test.ts`, with the edge that file is declared for" },
   { name: "work-gate-a11ign-readers.test.ts", reason: "#1602: imports `host-units.ts` for `shippedUnits` (#1941's units test), the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
   { name: "work-gate.test.ts", reason: "work-gate.test.ts: it spawns the gate and reads commit history" },
@@ -53,9 +54,7 @@ const DECLARED_HISTORY_POPULATION: Declaration[] = [
 
 test("#2174: no test file joins the history-requirement population without a declaration", () => {
   const liveDirectory = fileURLToPath(new URL("../", import.meta.url));
-  const memo = createClosureMemo();
-  const current = historyChargedTests(liveDirectory, { memo });
-  releaseScanCaches(memo);
+  const { current, memo } = scanLiveTree(liveDirectory);
   assert.ok(current.includes("host-units.test.ts"), "a test that imports host-units is in the population, and the scan dropped it");
   const { undeclared, judged } = judgePin({
     repo: TOOL_ROOT, paths: ["src"], current: asSplitFrom(current), declared: DECLARED_HISTORY_POPULATION,
