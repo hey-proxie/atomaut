@@ -1,9 +1,10 @@
 /** HEY-373: in a test run, what `launchctl` and `systemctl` may be asked. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import { BASE_ENV, RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
 import { assertServiceManagerAllowed, refuseServiceManager, SERVICE_UNITS_ENV } from "./service-manager-under-tests.ts";
@@ -101,6 +102,15 @@ test("a stand-in is found under the runs' base by a child given only PATH and HO
   const directory = programs("systemctl");
   const bare = { PATH: `/nowhere/agent-org-test-gh-AbC123:${directory}`, HOME: "/nowhere/home", [BASE_ENV]: dirname(directory) };
   assertRanEach({ "no run root and no TMPDIR": refuseServiceManager("systemctl", ["--user", "stop", "atomaut-instance.service"], bare) });
+});
+
+test("HEY-487: a stand-in under the account's memory base, where a suite's run root can be, is found by a child given only PATH and HOME", { skip: existsSync("/dev/shm") ? false : "no /dev/shm here" }, () => {
+  mkdirSync(accountMemoryBase(), { recursive: true, mode: 0o700 });
+  const directory = temporaryDirectory("run-t-stand-in-", accountMemoryBase());
+  after(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(join(directory, "systemctl"), "", { mode: 0o755 });
+  const bare = { PATH: `/nowhere/agent-org-test-gh-AbC123:${directory}`, HOME: "/nowhere/home" };
+  assertRanEach({ "in memory": refuseServiceManager("systemctl", ["--user", "stop", "atomaut-instance.service"], bare) });
 });
 
 test("a link in the temporary directory to a program outside it is no stand-in", () => {

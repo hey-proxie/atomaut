@@ -5,14 +5,16 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  BASE_ENV,
   LEAK_POLICY_ENV,
   RUN_ROOT_ENV,
+  makeSuiteRun,
   createRunRoot,
   describeEntry,
   makeFileDirectory,
@@ -262,3 +264,17 @@ test(
   assert.equal(tmpdir(), join(runRoot, own), "TMPDIR is this file's own directory");
   },
 );
+
+test("HEY-487: a suite's run root is under the base its environment names, when the session has no memory folder to ask for one", async () => {
+  const base = freshBase("suite-run");
+  const made = await makeSuiteRun({ [BASE_ENV]: base });
+  assert.deepEqual([made.base, dirname(made.runRoot), existsSync(made.runRoot)], [base, base, true]);
+});
+
+test("HEY-487: a suite's run root is where its session's preload puts it, and a session folder the preload leaves alone gets nothing", async () => {
+  const [session, base] = [freshBase("suite-session"), freshBase("suite-base")];
+  const left = await makeSuiteRun({ ATOMAUT_SESSION_TMPDIR: session, [BASE_ENV]: session });
+  assert.deepEqual([left.base, dirname(left.runRoot), readdirSync(session).length], [session, session, 1], "the folder asked for on the drive is removed, and the run root is made under the base");
+  const kept = await makeSuiteRun({ ATOMAUT_SESSION_TMPDIR: session, [BASE_ENV]: base });
+  assert.deepEqual([kept.base, readdirSync(session).length], [base, 1]);
+});

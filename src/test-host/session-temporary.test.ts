@@ -152,9 +152,9 @@ test("A11-303: a publish run is opened with a TMPDIR of its own under the pool's
 });
 
 test("A11-303: the board's instance and the on-demand review command give their sessions the private base, and the instance names /tmp for the legacy sweep", () => {
-  assert.match(moduleSource("ticket-mode/server.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\) \}\)/, "the instance's reviewers are started under the private base");
+  assert.match(moduleSource("ticket-mode/server.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\), memoryFolders \}\)/, "the instance's reviewers are started under the private base");
   assert.match(moduleSource("ticket-mode/server.ts"), /privateTmpBase: privateBase\(\), legacyTmp: \{ root: LEGACY_TMP_ROOT \}/, "and its pool makes its runs' directories there and sweeps /tmp");
-  assert.match(moduleSource("ticket-mode/review-command.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\) \}\)/, "a reviewer started by `ticket:review` is started under it too");
+  assert.match(moduleSource("ticket-mode/review-command.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\), memoryFolders \}\)/, "a reviewer started by `ticket:review` is started under it too");
 });
 
 test("HEY-294: a session bus the caller names is left as it is", () => {

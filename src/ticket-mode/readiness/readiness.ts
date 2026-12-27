@@ -312,7 +312,7 @@ function readKeptFile(path: string): KeptRecords {
 }
 
 function recordsOf(kept: unknown, path: string): KeptRecords {
-  if (!isHoldingScores(kept)) return { unreadable: `${path} does not hold { "scores": { ... } }` };
+  if (!isHoldingScores(kept)) return { unreadable: `the file does not hold { "scores": { ... } }: ${path}` };
   const fault = firstRecordFault(kept.scores, path);
   if (fault !== null) return { unreadable: fault };
   return { records: new Map(Object.entries(kept.scores as Record<string, ReadinessRecord>)) };

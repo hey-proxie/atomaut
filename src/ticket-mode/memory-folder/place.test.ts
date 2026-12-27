@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryEnvironment } from "./environment.ts";
-import { installPreload, liveMemoryPlaceSeams, memoryPlaceOf } from "./place.ts";
+import { accountMemoryBase, installPreload, liveMemoryPlaceSeams, memoryPlaceOf } from "./place.ts";
 import type { MemoryPlaceSeams } from "./place.types.ts";
 
 const TMPFS = 0x01_02_19_94;
@@ -97,4 +97,9 @@ test("HEY-487: a refusal is one line, another board's base carries 8 hex digits,
   writeFileSync(other.place!.preload, "kept");
   assert.equal(installPreload(other.stateDirectory), other.place!.preload);
   assert.equal(readFileSync(other.place!.preload, "utf8"), "kept");
+});
+
+test("HEY-487: the account's memory base is named by its user id under /dev/shm", () => {
+  assert.equal(accountMemoryBase(), `/dev/shm/atomaut-${process.getuid!()}`);
+  assert.equal(accountMemoryBase(7, "/shm"), "/shm/atomaut-7");
 });
