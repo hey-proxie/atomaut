@@ -11,8 +11,8 @@ export interface Repository { root: string; history: MemoryRepository; git: Plan
 /** What a case of the plan switches, over the record and the environment it would otherwise read. */
 export interface PlanSwitches { fresh?: boolean; env?: NodeJS.ProcessEnv; node?: string; record?: ReturnType<typeof readRecord> }
 
-/** How a stand-in for rstest behaves in one run. */
-export interface Outcome { failing?: string[]; killed?: boolean; noReport?: boolean; exit?: number; editsWhileRunning?: { path: string; text: string } }
+/** How a stand-in for rstest behaves in one run; `refusedIn` is the directory a guard marks the run for. */
+export interface Outcome { failing?: string[]; killed?: boolean; noReport?: boolean; exit?: number; refusedIn?: string; editsWhileRunning?: { path: string; text: string } }
 
 /** The files a run called, and the status the run returned. */
 export interface ExecuteResult { calls: string[][]; status: number }

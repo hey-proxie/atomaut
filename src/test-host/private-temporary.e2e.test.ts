@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { BASE_ENV, LEAK_POLICY_ENV, RUN_ROOT_ENV } from "./private-temporary.ts";
+import { isRunRefused, markPathOf, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
 import type { SharedRun, SpawnedRun } from "./private-temporary.types.ts";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
@@ -71,7 +72,7 @@ function runFixture(name: string, files: Record<string, string>, extraEnvironmen
   delete environment[RUN_ROOT_ENV];
   const result = spawnSync(RSTEST, ["run", "--config", join(directory, "rstest.config.ts")], { cwd: directory, env: environment, encoding: "utf8" });
   assert.equal(result.error, undefined, `the child rstest did not start: ${result.error?.message}`);
-  return { status: result.status, output: `${result.stdout}${result.stderr}`, base, runs: readdirSync(base) };
+  return { status: result.status, output: `${result.stdout}${result.stderr}`, directory, base, runs: readdirSync(base) };
 }
 
 test("POSITIVE CONTROL: a file that leaves a directory is named with the entry, and under `report` the run still passes and leaves no run root", () => {
@@ -103,4 +104,16 @@ test("BY DEFAULT a leaking run is red, names the leaker, and still removes the r
   assert.match(leaky.output, /leaky\.fixture\.test\.js left 1/);
   assert.deepEqual(leaky.runs, []);
   assert.equal(tidyRun().status, 0);
+});
+
+test("a run a leak fails is marked for its own directory beside the report it was asked for, and a run it passes is not (HEY-461)", () => {
+  const report = join(scratch, "summary.json");
+  const asked = { [SUMMARY_REPORT_ENV]: report };
+  const passed = runFixture("unmarked", { "tidy.fixture.test.js": TIDY }, asked);
+  const reported = runFixture("reported", { "leaky.fixture.test.js": LEAKER }, { ...asked, ...REPORT_ONLY });
+  assert.deepEqual([passed.status, reported.status], [0, 0], `${passed.output}${reported.output}`);
+  assert.equal(existsSync(markPathOf(report)), false);
+  const refused = runFixture("marked", { "leaky.fixture.test.js": LEAKER }, asked);
+  assert.notEqual(refused.status, 0, refused.output);
+  assert.equal(isRunRefused(report, refused.directory), true, refused.output);
 });
