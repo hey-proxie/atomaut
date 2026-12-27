@@ -140,7 +140,7 @@ async function recordThenEnd(dependencies: PullRouteDependencies, waiting: Waiti
   const now = unchangedHoldOf(byHand, pull.url);
   if (typeof now === "string") return stillHeldRefusal(waiting, heading, now);
   const stillHeld = stillHeldOf(waiting, now);
-  const failure = await endHandHold(dependencies.codeHost, now, { url: pull.url, head: record.head, asked: waiting.asked ?? undefined });
+  const failure = await endHandHold(dependencies.codeHost, now, { url: pull.url, head: record.head });
   if (failure !== null) return stillHeldRefusal(waiting, heading, failure);
   return [200, { url: pull.url, key, heading, head: record.head, handHoldEnded: true, waitsFor, stillHeld } satisfies HandHoldEnded];
 }
@@ -166,10 +166,10 @@ function unchangedHoldOf(seen: HandHeld, url: string): HandHeld | string {
   return { ...seen, held };
 }
 
-/** The hand hold on `url`, whose head is `head` and which `asked` says an ask holds, ended: the label lifted through `codeHost` and the record dropped, or, when something else wants the label, only `byHand` dropped. Why the host did not lift it, else null. */
-async function endHandHold(codeHost: CodeHost, byHand: HandHeld, { url, head, asked }: UrlHead): Promise<string | null> {
+/** The hand hold on `url`, whose head is `head`, ended: the label lifted through `codeHost` and the record dropped, or, when something else wants the label, only `byHand` dropped. Why the host did not lift it, else null. */
+async function endHandHold(codeHost: CodeHost, byHand: HandHeld, { url, head }: UrlHead): Promise<string | null> {
   const { stateDir } = byHand;
-  if (asked !== undefined || otherHolderOf(byHand, url, head) !== null) {
+  if (otherHolderOf(byHand, url, head) !== null) {
     amendHolds(stateDir, (holds) => (holds[url] === undefined ? holds : { ...holds, [url]: withoutKeys(holds[url], "byHand") }));
     return null;
   }

@@ -90,6 +90,7 @@ const STARTS: readonly (readonly [string, World])[] = [
   ["a failed deliberateRefusals refusing for the board's hold, and a failed gate", { rollup: FAILED }],
   ["a failed one refusing for the hold and for approval coverage", { rollup: FAILED, log: refusalLog(BOARD_REASON, APPROVAL_REASON) }],
   ["a cancelled deliberateRefusals and gate", { rollup: CANCELLED }],
+  ["a running deliberateRefusals whose log cannot be read", { log: "unreadable" }],
   ["a cancelled code run and a meta run still waiting, as #5827 was", { rollup: AS_SEEN }],
   ["a red check the branch does not require, of another workflow", { rollup: [...RUNNING, check("advisory", "FAILURE", 900)], unrequiredRed: ["advisory"] }],
 ];

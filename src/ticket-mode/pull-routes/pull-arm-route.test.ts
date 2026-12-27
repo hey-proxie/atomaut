@@ -12,13 +12,13 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
-import { readHolds, writeHolds } from "../merge-holds/store.ts";
+import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullRouteDependencies } from "./index.types.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { ErrorBody } from "./index.types.ts";
-import type { ApprovalField, ArmBoardOptions, StillHeldField, ArmCall, DisarmedBoardOptions, StackedField } from "./pull-arm-route.types.ts";
+import type { ApprovalField, ArmBoardOptions, StillHeldField, HeadingAnswer, ArmCall, DisarmedBoardOptions, StackedField } from "./pull-arm-route.types.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();
 const REPOSITORY = "a11ign/lab";
@@ -321,6 +321,13 @@ testEach("HEY-468: arm on a head not approved ends the hand hold, records it, an
   assert.ok(written.endsWith(`* **Decision:** ${decision}\n`), written);
 });
 
+test("HEY-468: the decision that ends a hand hold before approval is record-only, as an arm's is", async () => {
+  const { deps, stateDir } = disarmedBoard({ record: unapproved() });
+  const recorded: string[] = [];
+  await pullArmRoute({ ...deps, recorded: (key) => { recorded.push(key); }, stateDir, queue: EMPTY_QUEUE }, { method: "POST", path: ROUTE, body: ARM });
+  assert.deepEqual(recorded, ["A11-1"]);
+});
+
 test("HEY-468: beside a review's hold, arm on a head not approved drops only the hand hold and names what still holds it", async () => {
   const reviewHold = { head: HEAD, by: REVIEWER_LOGIN };
   const { host, arm, holds } = disarmedBoard({ hold: { ...DISARMED, review: reviewHold }, record: unapproved() });
@@ -409,7 +416,8 @@ test("HEY-468: a red check of another workflow that is not required does not ref
 testEach("HEY-468: an approved head with red checks the hold does not explain is refused", [
   { name: "another required check red too", checks: [...HOLD_RED, redOf("lint")], said: "required checks red: deliberateRefusals, gate, lint" },
   { name: "a check gate needs failed in its run", checks: [inRun("deliberateRefusals", 1), inRun("gate", 1), inRun("suite", 1, { required: false })], said: "required checks red: deliberateRefusals, gate" },
-  { name: "a check gate needs still running, and no required check yet", checks: [inRun("deliberateRefusals", 1, { required: false }), inRun("suite", 1, { required: false, status: "IN_PROGRESS", conclusion: null })], said: "the host reports no required check at its head" },
+  { name: "no required check reported yet", checks: [inRun("deliberateRefusals", 1, { required: false, status: "IN_PROGRESS", conclusion: null })], said: "the host reports no required check at its head" },
+  { name: "another required check still running", checks: [...HOLD_RED, check({ name: "e2e", status: "QUEUED", conclusion: null })], said: "required checks red: deliberateRefusals, gate; required checks pending: e2e" },
   { name: "a red gate with no deliberateRefusals", checks: [redOf("gate")], said: "required checks red: gate" },
 ], async ({ checks, said }) => {
   const { host, arm, holds } = disarmedBoard({ record: ready({ labels: HELD_LABELS, checks }) });
@@ -420,4 +428,33 @@ testEach("HEY-468: an approved head with red checks the hold does not explain is
 test("HEY-468: with no hand hold, a red deliberateRefusals and gate still refuse", async () => {
   const { arm } = board({ record: ready({ checks: HOLD_RED }) });
   assert.deepEqual(await arm(), [409, { error: `refused: a11ign/lab#7 is not armed, because required checks red: deliberateRefusals, gate: ${NOTHING}` }]);
+});
+
+test("HEY-468: the decision of an arm under the hold names a required check still pending, and does not call it green", async () => {
+  const pending = check({ status: "QUEUED", conclusion: null });
+  const { held, arm } = disarmedBoard({ record: ready({ labels: HELD_LABELS, checks: [redOf("deliberateRefusals"), pending] }) });
+  await arm();
+  assert.match(await held(), /required checks not green under the hold disarm placed \(deliberateRefusals, gate\)/);
+});
+
+test("HEY-468: the decision that ends a hand hold before approval is headed by who asked", async () => {
+  const { deps, stateDir } = disarmedBoard({ record: unapproved() });
+  const [, answer] = (await pullArmRoute({ ...deps, stateDir, queue: EMPTY_QUEUE }, { method: "POST", path: ROUTE, body: { ...ARM, who: "Dan" } }))!;
+  assert.match((answer as HeadingAnswer).heading, /^## Decisions \(Dan, /);
+});
+
+test("HEY-468: a ticket whose Decisions another write holds keeps the hand hold on an unapproved head", async () => {
+  const { host, arm, holds } = disarmedBoard({ record: unapproved() });
+  assert.ok(holdDecisions("A11-1"));
+  const [status] = await releasedAfter(arm);
+  assert.deepEqual([status, host.queues.holds, holds()], [409, [], { [URL]: DISARMED }]);
+});
+
+test("HEY-468: a record of holds that cannot be read once the decision is written is a 502, and nothing is lifted", async () => {
+  const { host, deps, stateDir } = disarmedBoard({ record: unapproved() });
+  const write = deps.source.updateTicketText!.bind(deps.source);
+  const source = { ...deps.source, read: deps.source.read.bind(deps.source), updateTicketText: async (...arguments_: Parameters<typeof write>) => { writeFileSync(mergeHoldsPath(stateDir), "not json"); return write(...arguments_); } };
+  const answer = await pullArmRoute({ ...deps, source, stateDir, queue: EMPTY_QUEUE }, { method: "POST", path: ROUTE, body: ARM });
+  assert.deepEqual(answer, [502, { error: `the decision was recorded in A11-1's Decisions under "${HEADING}", but a11ign/lab#7 is still held: the record of held pull requests cannot be read` }]);
+  assert.deepEqual(host.queues.holds, []);
 });

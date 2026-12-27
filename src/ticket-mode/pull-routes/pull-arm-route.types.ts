@@ -56,8 +56,8 @@ export type NamedPull = Readonly<{ key: string; pull: PullRef }>;
 /** The pull request found already done, with what its arm had: the ticket's key, the pull request, why it is done, its hand hold, and its head. */
 export type AlreadyFound = Readonly<{ key: string; pull: PullRef; already: AlreadyArmed["already"]; byHand: HandHeld | null; head: string }>;
 
-/** The address of a pull request, the head it was read at, and why an ask holds it, when one not on the record yet must keep the label. */
-export type UrlHead = Readonly<{ url: string; head: string; asked?: string }>;
+/** The address of a pull request and the head it was read at. */
+export type UrlHead = Readonly<{ url: string; head: string }>;
 
 /** The newest review of an author that is not a comment: its state, and the commit it is at. */
 export type ReviewVerdict = Readonly<{ state: string; commit: string | null }>;
@@ -67,6 +67,9 @@ export type DecisionOptions = Readonly<{ approval: Approval; endsHandHold: boole
 
 /** The `stillHeld` field of an arm that ended a hand hold, as a test reads it. */
 export type StillHeldField = { stillHeld: string };
+
+/** The `heading` field of an arm's answer, as a test reads it. */
+export type HeadingAnswer = { heading: string };
 
 /** What an arm test's board is built from: the pull request's record ("unreadable" for one that cannot be read), and the fields laid over its seed. */
 export type ArmBoardOptions = Readonly<{ record?: Partial<PullRecord> | "unreadable"; pull?: Partial<FakePull> }>;
