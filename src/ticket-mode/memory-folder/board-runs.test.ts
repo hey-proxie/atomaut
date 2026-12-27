@@ -1,8 +1,11 @@
 /** HEY-487: the board the instance makes gives its runs their memory folder and holds those folders to their limits. The host's shared memory is a directory, and its sizes are stated. */
+import { activateForReview } from "../review-command.ts";
+import { activeWithReviewing } from "../server/instance.ts";
+import type { ActivationSeams } from "../server/instance.types.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { closedAfter, socketStateDirectory, until } from "../jobserver/desk.test.support.ts";
@@ -11,7 +14,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { startAgent } from "../pool-start/agent-pane-start.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { boardDependenciesOf } from "../server/instance.ts";
-import type { InstanceParts } from "./board-runs.test.types.ts";
+import type { Activation, ActivationStandIn, InstanceParts, ReviewersPlace } from "./board-runs.test.types.ts";
 
 const TMPFS = 0x01_02_19_94;
 const GIB = 1024 ** 3;
@@ -57,3 +60,47 @@ test("HEY-487: a look of the instance's pressure guard removes what an over-size
   await until(() => !existsSync(entry));
   assert.equal(existsSync(entry), false);
 });
+
+/**
+ * The memory folders' place that the reviewers of an activation are given.
+ * @param activation activates the plugins, with a stand-in for their activation
+ */
+async function reviewersPlace(activation: Activation) {
+  const root = temporaryDirectory("instance-memory-");
+  const stateDirectory = socketStateDirectory();
+  const given: ReviewersPlace[] = [];
+  const seams = {
+    activate: (async (_providers, _catalog, { deps }) => {
+      given.push(deps.reviewing.board().memoryFolders);
+      return { codeHost: () => null, reviewer: () => null };
+    }) satisfies ActivationStandIn,
+    memoryHost: { place: { root, uid: process.getuid!(), filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp" } },
+  } as unknown as ActivationSeams;
+  await activation({ stateDir: stateDirectory, clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, seams);
+  return { place: given[0], base: join(root, `atomaut-${process.getuid!()}`), stateDirectory };
+}
+
+test("HEY-487: a host whose memory cannot be used is said by the board once, not also as its reviewers are set up", async () => {
+  const said: string[] = [];
+  const write = process.stderr.write.bind(process.stderr);
+  after(() => { process.stderr.write = write; });
+  process.stderr.write = (line: string | Uint8Array) => { said.push(String(line)); return true; };
+  const stateDirectory = socketStateDirectory();
+  const seams = { activate: async () => ({ codeHost: () => null, reviewer: () => null }), memoryHost: { place: { root: temporaryDirectory("instance-memory-"), filesystemType: () => 0 } } } as unknown as ActivationSeams;
+  await activeWithReviewing({ stateDir: stateDirectory, clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, { heads: new Map(), seen: new Map() }, seams);
+  process.stderr.write = write;
+  assert.deepEqual(said.filter((line) => line.includes("no memory folders")), []);
+});
+
+const ACTIVATIONS: readonly (readonly [string, Activation])[] = [
+  ["the board's", (settings, seams) => activeWithReviewing(settings, { heads: new Map(), seen: new Map() }, seams)],
+  ["ticket:review's", (settings, seams) => activateForReview(settings, { heads: new Map(), seen: new Map() } as never, seams)],
+];
+
+for (const [name, activation] of ACTIVATIONS) {
+  test(`HEY-487: ${name} reviewers are given the memory folders' place`, async () => {
+    const { place, base, stateDirectory } = await reviewersPlace(activation);
+    assert.equal(place?.base, base);
+    assert.ok(place?.preload.startsWith(join(stateDirectory, "preloads", "memory-folder-")), place?.preload);
+  });
+}

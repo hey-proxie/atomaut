@@ -460,3 +460,13 @@ test("the assistant brief quotes the start prompt's write rule word for word, so
   assert.ok(brief.includes(`\n${ASSISTANT_WRITES_ASK_FIRST}\n`), "the rule is the constant's, on a line of its own, not a copy that drifts");
   assert.doesNotMatch(brief, /next message says yes to it|Do not read it back and wait/, "no second rule beside it asks for a yes the request already gave");
 });
+
+test("HEY-487: the liaison's pane gets its memory folder and the preload", async () => {
+  const board = boardSeat();
+  const base = temporaryDirectory("liaison-memory-");
+  Object.assign(board.ctx, { runTmpBase: temporaryDirectory("liaison-tmp-"), memory: { base, preload: "/state/preloads/memory-folder-1.cjs" } });
+  await logged(board.sweep);
+  const environment = environmentOf(createOf(board.calls()));
+  assert.equal(environment.ATOMAUT_MEMORY_FOLDER, join(base, `run-t-${LIAISON_SEAT}`));
+  assert.match(environment.NODE_OPTIONS ?? "", /--require=\/state\/preloads\/memory-folder-1\.cjs/);
+});

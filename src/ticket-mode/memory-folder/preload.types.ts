@@ -1,3 +1,6 @@
+/** What a child that ran the suite's setup says: its run root, the base it published, and the base left after the teardown. */
+export type SuiteRunRead = [string, string, string | null];
+
 /** What the installed preload exports, for its tests. */
 export type Preload = Readonly<{
   install: (target: unknown, options: { environment: Environment; reads?: RoomReads; say: (line: string) => void }) => void;

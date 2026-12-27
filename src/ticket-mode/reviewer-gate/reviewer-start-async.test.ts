@@ -1,6 +1,7 @@
 /**
  * Each form runs in a world of its own (a fresh recording runner, a fresh directory), since a step changes the world it runs in.
  */
+import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,6 +26,17 @@ const HEAD_SHA = "abc12345abc12345";
 
 const cleanups: Cleanup[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
+
+/** The herdr calls of an async start of `order` on a host with memory folders: the pane's environment and the agent's arguments. */
+async function startWithMemory(order: Partial<Parameters<typeof spawnReviewerAsync>[0]>) {
+  const herdr = herdrRecording(herdrFor("{}"));
+  const place = { base: temporaryDirectory("reviewer-memory-"), preload: "/state/preloads/memory-folder-1.cjs" };
+  const answer = await spawnReviewerAsync({ ...ORDER, ...order }, [], { run: herdr.later, cwd: temporaryDirectory("reviewer-memory-tree-"), tmpBase: temporaryDirectory("reviewer-memory-tmp-"), memoryFolders: place });
+  assert.ok("label" in answer, JSON.stringify(answer));
+  const create = herdr.calls.find((arguments_) => arguments_.includes("create"))!;
+  const start = herdr.calls.find((arguments_) => arguments_.includes("start"))!;
+  return { create, start, folder: join(place.base, runTemporaryName(ORDER.session)), place };
+}
 
 /**
  * The same recording runner under `herdr`'s one-argument shape.
@@ -382,4 +394,27 @@ test("runDoorAsync rejects with the reason as the message and no stderr for a do
 test("the mint script the reviewer's token steps run by default is the GitHub plugin's, at a path that exists", () => {
   assert.match(APP_TOKEN_SCRIPT, /\/plugins\/github\/app-token\.ts$/);
   assert.equal(existsSync(APP_TOKEN_SCRIPT), true);
+});
+
+test("HEY-487: an inside reviewer's pane gets its memory folder and the preload, and its Codex sandbox is let write the folder", async () => {
+  const { create, start, folder, place } = await startWithMemory({});
+  assert.ok(create.includes(`ATOMAUT_MEMORY_FOLDER=${folder}`), create.join(" "));
+  assert.ok(create.some((argument) => argument.startsWith("NODE_OPTIONS=") && argument.includes(`--require=${place.preload}`)), create.join(" "));
+  assert.equal(start[start.indexOf("--add-dir") + 1], folder, start.join(" "));
+  assert.ok(existsSync(folder));
+});
+
+test("HEY-487: an outside reviewer gets no memory folder, since its sandbox writes nothing", async () => {
+  const { create, start, folder } = await startWithMemory({ trust: OUTSIDE });
+  assert.ok(create.every((argument) => !argument.startsWith("ATOMAUT_MEMORY_FOLDER=")), create.join(" "));
+  assert.ok(!start.includes("--add-dir"), start.join(" "));
+  assert.equal(existsSync(folder), false);
+});
+
+test("HEY-487: a reviewer whose memory folder could not be made is started without naming it to Codex", async () => {
+  const herdr = herdrRecording(herdrFor("{}"));
+  const notADirectory = join(temporaryDirectory("reviewer-memory-refused-"), "file");
+  writeFileSync(notADirectory, "");
+  await spawnReviewerAsync(ORDER, [], { run: herdr.later, cwd: temporaryDirectory("reviewer-memory-tree-"), tmpBase: temporaryDirectory("reviewer-memory-tmp-"), memoryFolders: { base: notADirectory, preload: "/p.cjs" } });
+  assert.ok(!herdr.calls.find((arguments_) => arguments_.includes("start"))!.includes("--add-dir"));
 });

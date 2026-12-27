@@ -30,6 +30,9 @@ export type FinishRunOptions = { runRoot: string; base?: string; env?: NodeJS.Pr
 /** What a leak report is read from: the run root, the base it lives under and the line writer. */
 export type LeakReportRequest = { runRoot: string; base: string; write: (line: string) => void };
 
+/** A suite's run root and the base it is in. */
+export type SuiteRun = { base: string; runRoot: string };
+
 /** What a run root is made from: the base it lives under, the time it starts at and the process it belongs to. */
 export type RunRootOptions = { base?: string; now?: Date; pid?: number };
 

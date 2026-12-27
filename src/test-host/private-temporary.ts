@@ -2,12 +2,13 @@
  * Every removal goes through `requirePrivate`, since with `TMPDIR` unset a cleanup would otherwise resolve to the shared `/tmp`.
  */
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, readdir, rmdir, unlink } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, rmdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions } from "./private-temporary.types.ts";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions, SuiteRun } from "./private-temporary.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { markRunRefused } from "./run-refusal.ts";
+import { SESSION_TMPDIR_ENV } from "../ticket-mode/memory-folder/environment.ts";
 
 /** The env var the globalSetup publishes the run root in, and the workers read it from. */
 export const RUN_ROOT_ENV = "A11Y_PRIVATE_TMP_RUN";
@@ -72,13 +73,53 @@ export function requirePrivate(path: string | undefined, base: string): string {
  * rstest's globalSetup entry. Runs before the first test file and returns the teardown, which rstest also calls when a test failed.
  */
 export default async function setup(): Promise<FinishRun> {
-  const base = privateBase();
-  const runRoot = await createRunRoot({ base });
+  const given = process.env[BASE_ENV];
+  const { base, runRoot } = await makeSuiteRun();
+  process.env[BASE_ENV] = base;
   process.env[RUN_ROOT_ENV] = runRoot;
   return async () => {
     delete process.env[RUN_ROOT_ENV];
+    if (given === undefined) delete process.env[BASE_ENV];
+    else process.env[BASE_ENV] = given;
     await finishRun({ runRoot, base });
   };
+}
+
+/**
+ * The run root of a suite and the base it is in: in the session's memory folder where its preload puts a test's folders (HEY-487), else under {@link privateBase}. A run that was given a base of its own keeps it.
+ * @param environment the variables of the runner's process
+ */
+export async function makeSuiteRun(environment: NodeJS.ProcessEnv = process.env): Promise<SuiteRun> {
+  const inMemory = await memoryRunRoot(environment);
+  if (inMemory !== null) return { base: dirname(inMemory), runRoot: inMemory };
+  const base = privateBase(environment);
+  return { base, runRoot: await createRunRoot({ base }) };
+}
+
+/**
+ * A run root asked for in the session's `TMPDIR`, which the session's preload makes in its memory folder when there is room. Null where it did not: no session, no preload, the drive, or a `TMPDIR` that takes no folder.
+ * @param environment the variables of the runner's process
+ */
+async function memoryRunRoot(environment: NodeJS.ProcessEnv): Promise<string | null> {
+  const session = environment[SESSION_TMPDIR_ENV];
+  if (!session || (environment[BASE_ENV] ?? session) !== session) return null;
+  const made = await folderIn(session);
+  if (made === null) return null;
+  if (dirname(made) !== resolve(session)) return made;
+  await rmdir(made);
+  return null;
+}
+
+/**
+ * A folder for a run root made directly in `session`, or null where none can be: a process can outlive its run, whose sweep removed the folder.
+ * @param session the session's `TMPDIR`
+ */
+async function folderIn(session: string): Promise<string | null> {
+  try {
+    return await mkdtemp(join(session, `${runName()}-`));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -245,8 +286,16 @@ function isLeakFatal(environment: NodeJS.ProcessEnv): boolean {
  * @param given.pid the process id that names the run
  */
 export async function createRunRoot({ base = privateBase(), now = new Date(), pid = process.pid }: RunRootOptions = {}): Promise<string> {
-  const stamp = now.toISOString().replaceAll(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const root = join(resolve(base), `${RUN_PREFIX}${stamp}-${pid}-${randomBytes(3).toString("hex")}`);
+  const root = join(resolve(base), `${runName(now, pid)}-${randomBytes(3).toString("hex")}`);
   await mkdir(root, { recursive: true });
   return root;
+}
+
+/**
+ * What a run root's name starts with.
+ * @param now the moment that names the run
+ * @param pid the process that owns it
+ */
+function runName(now: Date = new Date(), pid: number = process.pid): string {
+  return `${RUN_PREFIX}${now.toISOString().replaceAll(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${pid}`;
 }

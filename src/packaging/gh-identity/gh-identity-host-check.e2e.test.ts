@@ -78,7 +78,7 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     run();
     assert.equal(existsSync(skillDirectory), false, "and neither `--json` nor a plain `host:check` placed it");
     const install = run("--install");
-    assert.match(install.stdout, /installed .*\/\.local\/bin\/gh/);
+    assert.match(install.stdout, /installed .*\/\.local\/bin\/gh/, install.stderr);
     for (const name of ROW_REVIEW_SKILL_FILES) {
       assert.equal(readFileSync(join(skillDirectory, name), "utf8"), readFileSync(join(ROW_REVIEW_SKILL_SOURCE, name), "utf8"), `\`host:install\` placed ${name} of the skill, byte for byte`);
     }

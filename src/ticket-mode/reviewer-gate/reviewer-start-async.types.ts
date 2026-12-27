@@ -1,3 +1,5 @@
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
+import type { StartOrder } from "./reviewer-invocation.types.ts";
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { ReviewerSearchHook, SearchHookFor } from "./search-hook.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
@@ -74,7 +76,7 @@ export type ClaudeReadyCheck = (tree: string) => Promise<string | null>;
 
 /** The options a reviewer's spawn takes: its herdr runner, environment, folder, registry and readers. */
 export type SpawnReviewerOptions = {
-  run?: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string;
+  run?: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined;
   registry?: Record<string, ReviewerEntry>; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; claudeReady?: ClaudeReadyCheck; searchHook?: SearchHookFor;
 };
 
@@ -85,10 +87,10 @@ export type SpawnOrder = { session: string; cause?: string; causeKey?: string; r
 export type SpawnAnswer = { label: string; workspace: string; profile: InvocationProfile; } | ReviewRefusal;
 
 /** What opening a reviewer's pane needs: the order, the session, the herdr runner and the folder, and the readers the start takes. */
-export type PaneSpawn = { order: SpawnOrder; session: string; run: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; searchHook?: SearchHookFor; };
+export type PaneSpawn = { order: SpawnOrder; session: string; run: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; searchHook?: SearchHookFor; };
 
 /** What starting a reviewer's agent in its opened pane needs. */
-export type PaneAgent = { order: SpawnOrder; session: string; run: AsyncHerdrRun; codexConfig?: CodexConfigRead; pane: string; workspace: string; };
+export type PaneAgent = { order: StartOrder; session: string; run: AsyncHerdrRun; codexConfig?: CodexConfigRead; pane: string; workspace: string; };
 
 /** What running a reviewer's start invocation needs. */
 export type InvocationRun = { run: AsyncHerdrRun; args: string[]; session: string; codexConfig?: CodexConfigRead; workspace: string; };

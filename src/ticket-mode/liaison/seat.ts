@@ -232,7 +232,7 @@ class SeatKeeper {
     const launch = this.#launch();
     if (typeof launch === "string") return this.#say(`liaison: not started: ${launch}`);
     if (!(await this.#closeAll(stale, "it has no agent"))) return;
-    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, { env: liaisonPaneEnvironment(this.#hostFile), cwd: this.#folder, session: this.#session, tmpBase: this.#ctx.runTmpBase });
+    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, { env: liaisonPaneEnvironment(this.#hostFile), cwd: this.#folder, session: this.#session, tmpBase: this.#ctx.runTmpBase, ...(this.#ctx.memory === undefined ? {} : { memory: this.#ctx.memory }) });
     if ("refusal" in opened) return this.#say(`liaison: not started: ${opened.refusal}`);
     await this.#launchIn(opened, launch, stale);
   }

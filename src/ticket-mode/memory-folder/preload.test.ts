@@ -24,10 +24,23 @@ test("HEY-487: each browser's profile made in the session's TMPDIR is moved", ()
   }
 });
 
-test("HEY-487: large files stay on the drive: scratchpad, caches, traces, test folders, another folder's profile", () => {
+test("HEY-487: each test runner's folders are moved, and without one they stay on the drive", () => {
+  const fixture = "/tmp/run-t-HEY-1/git-fixture-";
+  for (const mark of ["VITEST", "RSTEST", "JEST_WORKER_ID", "NODE_TEST_CONTEXT", "TEST_WORKER_INDEX"]) {
+    assert.equal(movedPrefix(fixture, { ...ENVIRONMENT, [mark]: "1" }), "/shm/run-t-HEY-1/git-fixture-", mark);
+  }
+  assert.equal(movedPrefix(fixture, ENVIRONMENT), null);
+});
+
+test("HEY-487: under a test runner, traces and what is made outside the session's TMPDIR stay on the drive", () => {
   const environment = { ...ENVIRONMENT, VITEST: "true" };
+  for (const prefix of ["/tmp/run-t-HEY-1/playwright-artifacts-", "/tmp/run-t-HEY-1/kept/git-fixture-", "/tmp/git-fixture-"]) assert.equal(movedPrefix(prefix, environment), null, prefix);
+});
+
+test("HEY-487: large files stay on the drive: scratchpad, caches, traces, another folder's profile", () => {
+  const environment = ENVIRONMENT;
   for (const prefix of [
-    "/tmp/run-t-HEY-1/claude-1000", "/tmp/run-t-HEY-1/node-compile-cache", "/tmp/run-t-HEY-1/playwright-artifacts-", "/tmp/run-t-HEY-1/git-fixture-",
+    "/tmp/run-t-HEY-1/claude-1000", "/tmp/run-t-HEY-1/node-compile-cache", "/tmp/run-t-HEY-1/playwright-artifacts-", "/tmp/run-t-HEY-1/git-fixture-", "/tmp/run-t-HEY-1/review-eval-",
     "/tmp/run-t-HEY-1/kept/playwright_chromiumdev_profile-", "/tmp/playwright_chromiumdev_profile-", "playwright_chromiumdev_profile-", Buffer.from(PROFILE),
   ]) assert.equal(movedPrefix(prefix, environment), null, String(prefix));
   assert.equal(movedPrefix(PROFILE, { ATOMAUT_SESSION_TMPDIR: ENVIRONMENT.ATOMAUT_SESSION_TMPDIR }), null, "no memory folder");
