@@ -252,26 +252,35 @@ function ago(ms: number): string {
 }
 
 /**
- * Removes a run root one entry at a time. Refuses anything `requirePrivate` refuses.
+ * Removes a run root one entry at a time, past anything inside it that goes by itself meanwhile. Refuses anything `requirePrivate` refuses.
  * @param runRoot the run root to remove
  * @param base the directory the runs live in
+ * @param unlinkFile how one file is removed
  */
-export async function removeRunRoot(runRoot: string, base: string = privateBase()): Promise<void> {
-  await removeTree(requirePrivate(runRoot, base));
+export async function removeRunRoot(runRoot: string, base: string = privateBase(), unlinkFile: typeof unlink = unlink): Promise<void> {
+  await removeTree(requirePrivate(runRoot, base), unlinkFile);
 }
 
 /**
  * Removes one entry per call, never one recursive `rm` of a tree: a directory with that many children locked the kernel when a single `rmdir` removed it.
  * @param directory the directory to remove, with everything in it
+ * @param unlinkFile how one file is removed
  */
-async function removeTree(directory: string): Promise<void> {
+async function removeTree(directory: string, unlinkFile: typeof unlink): Promise<void> {
   const listing = await readdir(directory, { withFileTypes: true });
   for (const entry of listing) {
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) await removeTree(path);
-    else await unlink(path);
+    await unlessGone(entry.isDirectory() ? removeTree(path, unlinkFile) : unlinkFile(path));
   }
   await rmdir(directory);
+}
+
+async function unlessGone(removal: Promise<void>): Promise<void> {
+  try {
+    await removal;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 
 function isLeakFatal(environment: NodeJS.ProcessEnv): boolean {
