@@ -271,7 +271,7 @@ async function standingBlock(given: StandingBlockGiven): Promise<string | null> 
 async function unheldReason({ context, entry, troubles, fed }: StandingBlockGiven, url: string, trouble: PullTrouble): Promise<string | null> {
   const record = fed[url];
   if (!isStandingSince(trouble, record, context.now())) return null;
-  const added = await unexcused(context, entry, { url, reads: troubles.reads });
+  const added = await standingAddition(context, entry, { url, reads: troubles.reads });
   return added === null ? null : `${standingReason(url, record)}${added}`;
 }
 
@@ -284,11 +284,11 @@ async function unheldReason({ context, entry, troubles, fed }: StandingBlockGive
  * @param standing.reads what was read of the run's pull requests
  * @returns null while the wait holds it off, else what the standing reason adds: nothing, or that the run has used its moves
  */
-async function unexcused(context: PoolContext, started: Entry, { url, reads }: StandingPull): Promise<string | null> {
+async function standingAddition(context: PoolContext, started: Entry, { url, reads }: StandingPull): Promise<string | null> {
   const entry = context.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   const wait = entry?.working === undefined ? null : declaredWait(entry.working, blockedPulls(reads), context.now());
   if (entry === undefined || wait === null) return "";
-  return countedMove(context, entry, { url, head: reads.get(url)?.head ?? "", wait });
+  return countMove(context, entry, { url, head: reads.get(url)?.head ?? "", wait });
 }
 
 /**
@@ -307,7 +307,7 @@ const blockedPulls = (reads: Troubles["reads"]): string[] => [...reads].filter((
  * @param move.wait the declared wait
  * @returns null while the wait holds the review off, or the replies could not be read; else that the run has used its moves
  */
-async function countedMove(context: PoolContext, entry: Entry, { url, head, wait }: DeclaredMove): Promise<string | null> {
+async function countMove(context: PoolContext, entry: Entry, { url, head, wait }: DeclaredMove): Promise<string | null> {
   const at = context.now();
   const declared = { head, until: wait.until };
   const { allowed, record } = countWait(entry.reviewWaits?.[url], declared, at);
@@ -341,7 +341,7 @@ async function hasReplied(context: PoolContext, url: string, since: number): Pro
  * @param counted.wait the count
  */
 function keepReviewWait(context: PoolContext, entry: Entry, { url, wait }: KeptReviewWait): void {
-  if (JSON.stringify(entry.reviewWaits?.[url]) === JSON.stringify(wait)) return;
+  if (!isSameRun(context, entry) || JSON.stringify(entry.reviewWaits?.[url]) === JSON.stringify(wait)) return;
   updateEach(context, runMembers(context, entry), (queue, key) => recordReviewWait(queue, key, { url, wait }));
 }
 

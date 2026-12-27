@@ -4,6 +4,7 @@ import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { flush, MIN, NAME, CHANGES, reasonOf, T0, TOOLCHAIN, waitingRun } from "./pool-wait-pulls.test.support.ts";
+import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import type { ToldRunOptions } from "./pool-wait-pulls.types.ts";
 
 /**
@@ -21,11 +22,11 @@ const SPENT = /; it has moved the end of its wait on 3 times for this review wit
  */
 async function fourthMoveHeld() {
   const run = await movedThreeTimes();
-  const replies = Promise.withResolvers<[]>();
+  const replies = Promise.withResolvers<Reply[]>();
   run.host.readReplies = () => replies.promise;
   await run.declare(230);
-  const answer = async () => {
-    replies.resolve([]);
+  const answer = async (read: Reply[] = []) => {
+    replies.resolve(read);
     await flush();
     await flush();
   };
@@ -162,4 +163,11 @@ test("HEY-495: a worker seen at work while the replies are read is not ended", a
   await run.pass();
   await answer();
   assert.deepEqual([run.run().phase, run.run().outcome], ["running", undefined]);
+});
+
+test("HEY-495: a run started again while the replies are read keeps the count it had", async () => {
+  const { run, answer } = await fourthMoveHeld();
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, workspace: "w9", startedAt: (entry.startedAt ?? 0) + 1 })) });
+  await answer([{ author: "any", at: T0 + 65 * MIN, url: `${run.url}#comment-1`, text: "answered" }]);
+  assert.equal(run.run().reviewWaits?.[run.url]?.moves, 3);
 });
