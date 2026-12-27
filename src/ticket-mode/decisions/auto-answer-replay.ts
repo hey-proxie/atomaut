@@ -129,7 +129,7 @@ export async function replayCase(each: ReplayCase, dependencies: ReplayDependenc
 }
 
 /**
- * The gates of a run's own question, as a live run has them before the model is asked. A past question whose item was not stored is parked too: it cannot be told from one on the escalation list, which always reaches a person. PURE.
+ * The gates of a run's own question, as a live run has them before the model is asked. A past question whose item was not stored is not put to the model either: it cannot be told from one on the escalation list, which always reaches a person. PURE.
  * @param each the past question
  * @param each.question the question as the run wrote it
  * @param each.escalation the item it named
