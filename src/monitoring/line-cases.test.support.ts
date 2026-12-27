@@ -243,6 +243,7 @@ export const STILL_ERRORS: readonly [string, string][] = [
   ["a.service", "a.service: Control process exited, code=exited, status=200/CHDIR, result=1/EXCEPTION"],
   ["a.service", "[ERROR/MainProcess] boom"],
   ["a.service", "Tests: 3 failed/10 run"],
+  ["a.service", "the read/write failed"],
   ["a.service", "result: passed/failed = 1/2"],
 ];
 
