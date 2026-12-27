@@ -8,7 +8,6 @@ export type IsLoaded = (unit: string) => Promise<boolean>;
 export type ScopeSeams = Readonly<{
   /** `busctl` with `commandArguments`; rejects with what it said. */
   busctl: (commandArguments: readonly string[]) => Promise<void>;
-  /** Whether the user manager still has `unit` loaded; rejects when it cannot be asked. */
   isLoaded: IsLoaded;
   /** A file's text; throws when it cannot be read. */
   read: (path: string) => string;
