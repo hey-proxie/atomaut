@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { DATA_FOLDERS } from "../wide-search/data-folders.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { IgnoreJob, IgnoreLog, IgnoreSeams } from "./search-ignore.types.ts";
 
@@ -19,8 +20,8 @@ export const BLOCK_END = "# atomaut: end";
 export const IGNORE_FILES: readonly string[] = [".ignore", ".rgignore"];
 
 /** The patterns under the worktree root (`<root>/<ticket>/<repository>/results/`) and under a clones' parent (`<parent>/<clone>/results/`). A `*.har` is a capture wherever it is. */
-const WORKTREE_PATTERNS: readonly string[] = ["/*/*/results/", "/*/*/captures/", "*.har"];
-const CLONE_PATTERNS: readonly string[] = ["/*/results/", "/*/captures/", "*.har"];
+const WORKTREE_PATTERNS: readonly string[] = [...DATA_FOLDERS.map((folder) => `/*/*/${folder}/`), "*.har"];
+const CLONE_PATTERNS: readonly string[] = [...DATA_FOLDERS.map((folder) => `/*/${folder}/`), "*.har"];
 
 /**
  * Write the board's block into `.ignore` and `.rgignore` of each folder of {@link ignoreFolders}. A file whose block is already right is not written again, and one that cannot be written is one line in the log: it never throws,

@@ -40,6 +40,8 @@ export const DENY_FILE = "deny.json";
 export const CONNECTORS_FILE = "connectors.json";
 /** The host's own programs a worker may not write (A11-84), copied beside the outcome file, where the PreToolUse hook reads it. */
 export const PROTECTED_FILE = "protected-paths.json";
+/** The folders no search may start at (HEY-482), copied beside the outcome file, where the PreToolUse hook reads it. */
+export const SEARCH_ROOTS_FILE = "search-roots.json";
 
 /**
  * Present beside the outcome file while the run is a REVIEW RUN, one a person started by approving its pull requests. It lets the PreToolUse

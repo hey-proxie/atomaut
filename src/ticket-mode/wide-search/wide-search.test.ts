@@ -1,0 +1,103 @@
+/**
+ * The wide-search rule (HEY-482) over a made-up host: each program and guarded folder refused, however the command reaches it, and every narrow form allowed.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { judgeSearch, wideSearchRefusal } from "./wide-search.ts";
+import { defaultSearchRoots, searchRootsOf } from "./search-roots.ts";
+import type { SearchHost } from "./wide-search.types.ts";
+
+const HOME = "/u/kim";
+const settings = { clones: { web: "/u/kim/code/web", api: "/u/kim/code/api" }, worktreeRoot: "/srv/trees", stateDir: "/u/kim/state/board" };
+const host: SearchHost = { roots: searchRootsOf(settings, HOME), real: (path) => path };
+const WORKTREE = "/srv/trees/T-1/web";
+
+const bash = (command: string, cwd = WORKTREE): string | undefined => wideSearchRefusal({ tool: "Bash", input: { command }, cwd }, host);
+
+function assertRefused(commands: readonly string[]): void {
+  for (const command of commands) assert.ok(bash(command) !== undefined, `refused: ${command}`);
+}
+
+function assertAllowed(commands: readonly string[], cwd?: string): void {
+  for (const command of commands) assert.equal(bash(command, cwd), undefined, `allowed: ${command}`);
+}
+
+test("HEY-482: each search program is refused at the folder of all worktrees", () => {
+  assertRefused([
+    "grep -r held /srv/trees", "grep -R held /srv/trees", "grep --recursive held /srv/trees", "grep -rn -e held -e other /srv/trees", "grep -d recurse held /srv/trees", "egrep -r held /srv/trees", "fgrep -r held /srv/trees", "zgrep -r held /srv/trees",
+    "ugrep -r held /srv/trees", "ug -rli held /srv/trees", "rg held /srv/trees", "rg --files /srv/trees", "rg -e held /srv/trees", "find /srv/trees -name x", "bfs /u/kim/code/web /srv/trees -name x", "bfs -name x -f /srv/trees",
+    "fd held /srv/trees", "fdfind held /srv/trees", "fd --search-path /srv/trees held", "fd --base-directory /srv held trees", "fd held /srv/trees -x echo {} ;", "du -sh /srv/trees", "du -d1 /srv/trees", "du --max-depth=1 /srv/trees", "ls -R /srv/trees", "ls -laR /srv/trees", "ls --recursive /srv/trees",
+  ]);
+});
+
+test("HEY-482: each guarded folder is refused, and so is any folder above one", () => {
+  assertRefused(["/", "/u", "/u/kim", "/u/kim/code", "/srv", "/srv/trees", "/u/kim/state", "/u/kim/state/board", "/u/kim/state/board/tickets", "/u/kim/state/board/tickets/writer", "/srv/trees/writer", "/u/kim/.cache", "/u/kim/.local", "/u/kim/.local/share",
+    "/u/kim/code/web/results", "/u/kim/code/api/captures", "/srv/trees/T-2/web/results", "/srv/trees/T-2/web/captures/"].map((folder) => `find ${folder} -name x`));
+});
+
+test("HEY-482: the command is read behind cd, a pipe, a subshell, bash -c, ~, $HOME, a relative path, a variable, a loop and a budget run", () => {
+  assertRefused([
+    "cd /srv/trees && rg held", "cd /srv/trees; ls | grep -r held", "cat x | find /srv/trees", "(cd /srv && grep -r held trees)", 'bash -c "rg held /srv/trees"', "sh -c 'cd /srv/trees && du -sh .'",
+    "rg held ~", "rg held ~/code", 'rg held "$HOME"', "rg held ${HOME}/code", "grep -r held ../..", "R=/srv; rg held $R/trees", 'export R=/srv/trees && rg held "$R"', "for d in a /srv/trees; do grep -r held $d; done",
+    "atomaut budget run --name=s -- rg held /srv/trees", "node /t/src/bin.ts budget run --name=s -- du -sh /srv/trees", "atomaut process start --name=s -- find /srv/trees", "timeout 60 nice -n 10 find /srv/trees", "env A=1 find /", "cd && rg held",
+    "echo start; X=$(find /srv/trees -name x)", "for d in /u/kim/code/*; do cd $d; rg held; done", "cd /srv/trees && grep -r held $PWD", "rg held /u/kim/{code,notes}", "ls /x | xargs -I{} grep -r {} /srv/trees", "echo 'rg held /srv/trees' | bash",
+  ]);
+});
+
+test("HEY-482: a sibling set, and every child of a guarded folder, are refused as a glob", () => {
+  assertRefused(["grep -r held /u/kim/code/web-*", "du -sh /srv/trees/T-4*", "find /u/kim/state/board/tickets/T-* -name x", "du -sh /u/kim/code/*", "grep -r held /srv/trees/*/web", "ls -R /u/kim/*", "find /u/kim/code/*/results", "find /u/kim/code/web/results/*"]);
+});
+
+test("HEY-482: one worktree, one ticket's folder, one result folder, a clone, git grep and file globs are allowed", () => {
+  assertAllowed([
+    "rg held", "grep -r held .", `find ${WORKTREE} -name x`, "du -sh /srv/trees/T-1", "find /u/kim/state/board/tickets/T-1", "grep -r held /u/kim/code/web/results/run-1", "find /srv/trees/T-1/web/captures/a", "rg held /u/kim/code/web",
+    "du -sh /u/kim/.cache/board", "find /u/kim/.local/share/thing", "git grep held", "cd /u/kim/code/web && git grep held -- /srv/trees", "git ls-files", "grep held /u/kim/state/board/tickets/*/brief.md", "grep -rh held /u/kim/state/board/tickets/*/brief.md",
+    "grep held /u/kim/code/*/*.md", "find /u/kim/monitoring*", "find /u/kim/code/web/src/x-*", "rg held /u/kim/code/{web,api}/src", "grep held /srv/trees", "ls /srv/trees", "ls -r /srv/trees", "grep -r /srv/trees .", "grep -r -e /srv/trees src", "rg /srv/trees docs",
+  ]);
+});
+
+test("HEY-482: a depth of two or less is allowed, and three is not; du has no such exception", () => {
+  assertAllowed(["find /srv/trees -maxdepth 1", "find /srv/trees -maxdepth 2 -name x", "bfs /srv -maxdepth 2", "rg --max-depth 2 held /srv/trees", "rg -d1 held /srv/trees", "rg --maxdepth=2 held /srv/trees", "fd -d 2 held /srv/trees", "fd --exact-depth 1 held /srv/trees", "ugrep -r -2 held /srv/trees", "ugrep -r --depth=1,2 held /srv/trees"]);
+  assertRefused(["find /srv/trees -maxdepth 3", "rg -d 3 held /srv/trees", "fd --max-depth=3 held /srv/trees", "ugrep -r -3 held /srv/trees", "du -d1 /srv/trees", "du -s /srv/trees"]);
+});
+
+test("HEY-482: text that only mentions a search, another machine's disk, piped input and what cannot be read are allowed", () => {
+  assertAllowed(["echo 'find / -name x'", "cat <<EOF\nrg held /srv/trees\nEOF", "git commit -m 'no more grep -r / here'", "ssh box find / -name x", "ssh box 'rg held /srv/trees'", "rg --version /", "grep --help", "du --files0-from=list"], "/srv/trees");
+  assertAllowed(["ls | rg held", "rg held < file", "rg held <<< 'text'", "rg held <<EOF\nx\nEOF"], "/srv/trees");
+  assertAllowed(["rg held $WHERE", "rg held $(pwd)/..", 'grep -r held "${A:-/}"', "cd $X && rg held", "cd - && rg held", "read d; grep -r held $d", "cat list | xargs grep -r held", "cat list | xargs du -sh"]);
+  assert.equal(judgeSearch({ tool: "Bash", input: { command: "rg held $WHERE; du $(ls)" }, cwd: WORKTREE }, host).unread, 2, "each unread root is counted");
+  assert.equal(wideSearchRefusal({ tool: "Bash", input: { command: "rg held" } }, host), undefined, "with no directory, a relative root is unread");
+});
+
+test("HEY-482: a moved folder is compared as written and as the disk resolves it, on both sides", () => {
+  const linked: SearchHost = { roots: host.roots, real: (path) => path.replace(/^\/old\/trees/, "/srv/trees").replace(/^\/u\/kim\/code/, "/disk/code") };
+  const judged = (command: string) => wideSearchRefusal({ tool: "Bash", input: { command }, cwd: WORKTREE }, linked);
+  assert.ok(judged("find /old/trees") !== undefined, "the root resolves to a guarded folder");
+  assert.ok(judged("find /disk/code") !== undefined, "the guarded folder resolves to the root");
+  assert.ok(judged("find /disk/code/web/results") !== undefined, "and so does a clone");
+});
+
+test("HEY-482: the Grep and Glob tools are judged by their path, and a Glob by its pattern's fixed start and depth", () => {
+  const tool = (name: string, input: Record<string, unknown>, cwd = WORKTREE) => wideSearchRefusal({ tool: name, input, cwd }, host);
+  assert.ok(tool("Grep", { pattern: "x", path: "/srv/trees" }) !== undefined);
+  assert.ok(tool("Grep", { pattern: "x", path: "~" }) !== undefined);
+  assert.ok(tool("Grep", { pattern: "x" }, "/u/kim/code") !== undefined, "no path is the current directory");
+  assert.equal(tool("Grep", { pattern: "/srv/trees", path: WORKTREE }), undefined);
+  assert.equal(tool("Grep", { pattern: "x" }), undefined);
+  assert.ok(tool("Glob", { pattern: "**/*.ts", path: "/u/kim" }) !== undefined);
+  assert.ok(tool("Glob", { pattern: "/srv/trees/**/x" }) !== undefined);
+  assert.ok(tool("Glob", { pattern: "code/*/src/*.ts", path: "/u/kim" }) !== undefined, "three parts is past a small depth");
+  assert.ok(tool("Glob", { pattern: "**/x" }, "/srv/trees") !== undefined);
+  assert.ok(tool("Glob", { pattern: "web-*/**", path: "/u/kim/code" }) !== undefined);
+  assert.equal(tool("Glob", { pattern: "*/*.md", path: "/srv/trees" }), undefined, "a small depth");
+  assert.equal(tool("Glob", { pattern: "**/*.ts" }), undefined, "inside one worktree");
+  assert.equal(tool("Glob", { pattern: "web/src/**/*.ts", path: "/u/kim/code" }), undefined, "its fixed start is one repository");
+  assert.equal(tool("Read", { file_path: "/srv/trees" }), undefined);
+});
+
+test("HEY-482: the refusal names the program, the folder and what to do instead", () => {
+  assert.equal(bash("cd /srv && bfs trees -name x"), "refused, because `bfs` would read everything under `/srv/trees`, which holds every worktree, repository or cache of this host, and stalls its disk for every run. "
+    + "Name one worktree, one ticket's folder or one result folder; use `git grep` in one repository; or read the path from the ticket's own record (`/u/kim/state/board/tickets/<KEY>/brief.md` and `outcome.json`). `find -maxdepth 2` is allowed.");
+  const fallback = wideSearchRefusal({ tool: "Bash", input: { command: "rg x ~" }, cwd: WORKTREE }, { roots: defaultSearchRoots(HOME) });
+  assert.match(String(fallback), /\(`brief\.md` and `outcome\.json` in its ticket folder\)/);
+});

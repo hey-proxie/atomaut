@@ -35,6 +35,7 @@ test("HEY-159: every brief's section tells a worker to search inside its own wor
   assert.match(SEARCHES_LINE, /^\*\*Searches\*\*: search inside your own worktree, never the folder that holds the clones, the worktree root or your home\./);
   assert.ok(SEARCHES_LINE.includes("`results/`, `captures/`, `*.har`"));
   assert.ok(SEARCHES_LINE.includes("`atomaut budget run`"));
+  assert.ok(SEARCHES_LINE.endsWith("The hook refuses a recursive search of those folders, the home folder's caches or a data folder at its top before it starts."));
   assert.ok(STALLING_COMMANDS.endsWith(`\n\n${SEARCHES_LINE}`));
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(SEARCHES_LINE), "the worker brief says it");

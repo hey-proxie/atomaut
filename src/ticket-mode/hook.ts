@@ -23,6 +23,8 @@ import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
 import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./hook/created-tickets.ts";
 import { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
 import { PAPERWORK_COMMAND, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
+import { searchRootsIn } from "./wide-search/search-roots.ts";
+import { wideSearchRefusal } from "./wide-search/wide-search.ts";
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { ALLOW, errorLine, firstLine, refuse, refuses } from "./hook/refusal.ts";
@@ -160,7 +162,8 @@ function readFolderSettings(ticketDirectory: string): FolderSettings {
   const guarded = protectedFiles(ticketDirectory);
   const record = readOpenedRecord(ticketDirectory);
   const unreadable = record.problem === null ? undefined : `ticket:hook: ${record.problem}, so only the pull requests it did read may be marked ready by URL.`;
-  return { refusals: machine.refusals, connectors: allowed.connectors, hostPrograms: guarded.paths, opened: record.pulls.map(({ url }) => url), notes: [machine.note, allowed.note, guarded.note, unreadable] };
+  const search = searchRootsIn(ticketDirectory);
+  return { refusals: machine.refusals, connectors: allowed.connectors, hostPrograms: guarded.paths, searchRoots: search.roots, opened: record.pulls.map(({ url }) => url), notes: [machine.note, allowed.note, guarded.note, unreadable, search.note] };
 }
 
 function resolvedInput(input: Record<string, unknown>): Record<string, unknown> {
@@ -170,7 +173,7 @@ function resolvedInput(input: Record<string, unknown>): Record<string, unknown> 
 function toolOptions(ticketDirectory: string, payload: ToolPayload, folder: FolderSettings): ToolVerdictOptions {
   return {
     machine: folder.refusals, connectors: folder.connectors, approved: approvedPulls(ticketDirectory), publish: publishConnectors(ticketDirectory) ?? undefined,
-    ready: existsSync(join(ticketDirectory, READY_FILE)), opened: folder.opened, hostPrograms: folder.hostPrograms, writer: existsSync(join(ticketDirectory, WRITER_FILE)),
+    searchRoots: folder.searchRoots, ready: existsSync(join(ticketDirectory, READY_FILE)), opened: folder.opened, hostPrograms: folder.hostPrograms, writer: existsSync(join(ticketDirectory, WRITER_FILE)),
     grants: writerGrants(ticketDirectory), ...createdRecord(ticketDirectory), ticketDir: ticketDirectory, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined,
     defaultBranch: () => defaultBranchOf((commandArguments) => gitIn(payload.cwd, commandArguments)),
   };
@@ -302,11 +305,18 @@ function checkVerdict(input: Record<string, unknown>, cwd: unknown): HookResult 
 export function toolVerdict(toolName: string, input: Record<string, unknown>, options: ToolVerdictOptions = {}): HookResult {
   if (toolName.startsWith("mcp__")) return mcpToolVerdict(toolName, input, options);
   if (toolName === "Skill") return skillVerdict(input, options);
+  const wide = wideSearchVerdict(toolName, input, options);
+  if (wide !== undefined) return wide;
   const keyed = KEY_READERS[toolName];
   if (keyed !== undefined && isKeyFile(String(input[keyed] ?? ""))) return refuse(BOARD_KEY_REFUSAL.why);
   if (FILE_TOOLS.has(toolName)) return fileVerdict(input, options);
   if (toolName !== "Bash") return ALLOW;
   return bashVerdict(input, options);
+}
+/** The refusal of a search by `toolName`, called with `input`, over too much of the host; undefined when there is none, or the options give no `searchRoots` to judge it and its `cwd` by. */
+function wideSearchVerdict(toolName: string, input: Record<string, unknown>, { searchRoots, cwd }: ToolVerdictOptions): HookResult | undefined {
+  const why = searchRoots === undefined ? undefined : wideSearchRefusal({ tool: toolName, input, cwd }, { roots: searchRoots });
+  return why === undefined ? undefined : refuse(why);
 }
 /**
  * The verdict on the `mcp__` tool `toolName`, called with `input`: a board MCP tool is refused, a filing tool is the new-ticket run's to file with when `options` granted it, and the rest only the connectors `options` allows may call.

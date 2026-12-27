@@ -20,7 +20,7 @@ import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
+import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, SEARCH_ROOTS_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
 import type { BatchTicket, ParentTicket } from "../worker-files/worker-files.ts";
 import { join } from "node:path";
 import { LOCAL_REVIEW_FILE } from "../pull-opening/local-review-record.ts";
@@ -55,6 +55,7 @@ import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
+import { searchRootsOf } from "../wide-search/search-roots.ts";
 
 const SETTINGS_FILE = ".claude/settings.local.json";
 
@@ -375,6 +376,7 @@ function writeRefusalFiles(context: PoolContext, entry: Entry, directory: string
   writeFileSync(join(directory, DENY_FILE), `${JSON.stringify(isPlanning(context, entry) || isStandoffPlanner(entry) || isCapPlanner(entry) ? [...settings.deny, ...PLANNING_DENY] : settings.deny)}\n`);
   writeFileSync(join(directory, CONNECTORS_FILE), `${JSON.stringify(settings.connectors)}\n`);
   writeFileSync(join(directory, PROTECTED_FILE), `${JSON.stringify(protectedPaths(settings.binDir))}\n`);
+  writeFileSync(join(directory, SEARCH_ROOTS_FILE), `${JSON.stringify(searchRootsOf(settings))}\n`);
 }
 
 /**
@@ -467,6 +469,7 @@ export function writeBoardRunFiles(context: PoolContext, place: RunPlace, { deny
   writeFileSync(join(place.dir, DENY_FILE), `${JSON.stringify(deny)}\n`);
   writeFileSync(join(place.dir, CONNECTORS_FILE), `${JSON.stringify(settings.connectors)}\n`);
   writeFileSync(join(place.dir, PROTECTED_FILE), `${JSON.stringify(protectedPaths(settings.binDir))}\n`);
+  writeFileSync(join(place.dir, SEARCH_ROOTS_FILE), `${JSON.stringify(searchRootsOf(settings))}\n`);
   mkdirSync(join(place.folder, ".claude"), { recursive: true });
   writeFileSync(join(place.folder, SETTINGS_FILE),
     `${JSON.stringify(workerSettings({ model, ticketDir: place.dir, readDirs, hook, plugins: settings.plugins, writer }), null, 2)}\n`);

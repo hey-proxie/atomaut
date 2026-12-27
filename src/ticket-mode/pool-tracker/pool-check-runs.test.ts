@@ -12,6 +12,7 @@ import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { WorldOptions } from "./pool-check-runs.types.ts";
+import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import assert from "node:assert/strict";
 
 const HOUR = 60 * 60_000;
@@ -80,6 +81,10 @@ test("A11-302: an agent check whose change is installed is given to a verifier r
   assert.equal(board.herdr.envs.get(started.pane ?? "")?.ATOMAUT_TICKET, undefined, "and the run is still no ticket's");
   assert.ok(brief.includes(`> ${LINE}`), "the line is quoted");
   assert.ok(brief.includes(EVIDENCE), "and the plan's evidence spec");
+  assert.match(brief, /## Where the evidence lies\n[\s\S]*Its worktrees:\*\* none is left on this host\./, "and where the evidence lies (HEY-482)");
+  const rootsFile = join(board.directoryOf(started.id), "search-roots.json");
+  const guarded = JSON.parse(readFileSync(rootsFile, "utf8")) as SearchRoots;
+  assert.ok(guarded.guarded.includes(board.settings.worktreeRoot), "a verifier run is given the folders it may not search (HEY-482)");
   assert.match(brief, /A11-310 \(https:\/\/linear\.app\/a11ign\/issue\/A11-310\)/);
   const startedRun = join(board.directoryOf(started.id), "writer-run");
   assert.deepEqual(JSON.parse(readFileSync(startedRun, "utf8")), { mode: "verify", tools: [] }, "it may file no ticket");

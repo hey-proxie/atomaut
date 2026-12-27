@@ -64,6 +64,7 @@ test("each run's brief carries the machine's notes, and its ticket dir a copy of
   assert.deepEqual(JSON.parse(readFileSync(connectorsPath, "utf8")), [], "a machine that names no connectors allows none");
   const protectedPathsPath = join(directory, "protected-paths.json");
   assert.deepEqual(JSON.parse(readFileSync(protectedPathsPath, "utf8")), [join(settings.binDir, "gh"), join(settings.binDir, "atomaut")]);
+  assert.ok(readFileSync(join(directory, "search-roots.json"), "utf8").includes(JSON.stringify(settings.worktreeRoot)), "a worker is given the folders it may not search (HEY-482)");
 });
 
 test("a run's brief names the connectors the machine allows, and its ticket dir holds the copy the hook reads", async () => {

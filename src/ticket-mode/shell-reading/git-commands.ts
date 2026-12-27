@@ -146,7 +146,7 @@ function closeScope(scopes: Scope[]): void {
 function callsOfCommand(command: ShellCommand, outer: Scope, { reader, upstream }: Place): Call[] {
   const scope = command.words.some((word) => SUPPLIES_ARGUMENTS.test(word)) ? { ...outer, fed: true } : outer;
   const substituted = command.substituted.flatMap((script) => callsIn(script, scope));
-  scope.follower.command(command, upstream);
+  scope.follower.command(command, upstream, { moves: [...scope.moves], remote: scope.remote });
   const handed = handedScripts(command.words);
   const own = handed.length > 0 ? callsGiven(handed, scope) : ownCalls(command.words, scope);
   return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), scope)];
@@ -214,7 +214,7 @@ function cdTarget(words: readonly string[]): string[] {
   const from = words.findIndex((word, at) => !OPENERS.has(word) && !(word === "-p" && words[at - 1] === "time"));
   if (words[from] !== "cd" && words[from] !== "pushd") return [];
   const target = words.slice(from + 1).find((word) => word !== "--");
-  return target === undefined ? [] : [target];
+  return [target ?? "~"];
 }
 
 /** The call `git` makes of `words`, those after it, under the `scope` before it. */

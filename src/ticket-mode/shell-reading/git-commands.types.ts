@@ -9,8 +9,11 @@ export type ReadyCall = Readonly<{ operands: readonly string[]; options: readonl
 /** Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. */
 export type Scope = { moves: string[]; remote: boolean; fed: boolean; mayRead: () => boolean; follower: Follower };
 
+/** Where one command runs: the `cd`s before it, and whether that is another machine. */
+export type CommandPlace = Readonly<{ moves: readonly string[]; remote: boolean }>;
+
 /** What is told as the reader goes: each command it comes to, with those before it in its pipe, each text it reads as a script, and that it gave up on one. */
-export type Follower = Readonly<{ command: (command: ShellCommand, upstream: () => readonly ShellCommand[]) => void; script: (text: string) => void; gaveUp: () => void }>;
+export type Follower = Readonly<{ command: (command: ShellCommand, upstream: () => readonly ShellCommand[], place: CommandPlace) => void; script: (text: string) => void; gaveUp: () => void }>;
 
 /** One push a command makes: the directory it runs in, undefined when that cannot be told, and whether the command commits before it. */
 export type Push = Readonly<{ directory: string | undefined; afterCommit: boolean }>;

@@ -1,5 +1,6 @@
 // @ts-check
 import { isToBeAdopted } from "../after-merge/adopted.ts";
+import { evidencePlaces } from "../after-merge/evidence-places.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated } from "../after-merge/checks.ts";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
@@ -21,7 +22,7 @@ import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "../queue/writer-modes.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
-import type { CapabilityRequest, CloseResult, InstalledTest, ReadyRun, OpenVerdict, BoardRequest } from "./pool-check-runs.types.ts";
+import type { CapabilityRequest, CloseResult, InstalledTest, ReadyRun, OpenVerdict, BoardRequest, VerifyBrief } from "./pool-check-runs.types.ts";
 
 /** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's. */
 const BOARD_ASKS = "board";
@@ -35,16 +36,16 @@ const BOARD_ASKS = "board";
 export function checkRunBrief(context: PoolContext, run: WriterRun, directory: string): string {
   const file = loadChecks(afterMergeChecksPath(context.settings.stateDir));
   const ids = run.checks ?? [];
-  if (run.mode === "verify") return verifyRunBrief(file, ids[0], directory);
+  if (run.mode === "verify") return verifyRunBrief(file, ids[0], { directory, settings: context.settings });
   const waiting = ids.flatMap((id) => (file.checks[id] !== undefined && isUnmigrated(file.checks[id]) ? [file.checks[id]] : []));
   if (waiting.length === 0) throw new Error("none of this pass's After-merge checks waits for the migration any more");
   return migrationBriefSections(waiting, directory, context.now());
 }
 
-function verifyRunBrief(file: ChecksFile, id: string, directory: string): string {
+function verifyRunBrief(file: ChecksFile, id: string, { directory, settings }: VerifyBrief): string {
   const check = file.checks[id];
   if (check === undefined || check.state !== "open") throw new Error(`the After-merge check ${id} is no longer open`);
-  return verifierBriefSections(check, directory, openWorkTitles(file));
+  return `${verifierBriefSections(check, directory, openWorkTitles(file))}\n\n${evidencePlaces(settings, check)}`;
 }
 
 /**

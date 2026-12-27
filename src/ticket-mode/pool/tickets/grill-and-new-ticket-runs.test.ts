@@ -211,6 +211,7 @@ test("a new-ticket run starts on a free slot, with the writer's model, its brief
     "the mark names the run's mode, and the three tools the board grants it, which lets a grill run end its turn");
   const deny = JSON.parse(readFileSync(join(directory, "deny.json"), "utf8")) as DenyRule[];
   assert.ok(deny.some(({ pattern }) => pattern.includes("ticket:worktree")), "a writer changes no repository: the planning refusals apply to it");
+  assert.ok(readFileSync(join(directory, "search-roots.json"), "utf8").includes(JSON.stringify(settings.worktreeRoot)), "a writer is given the folders it may not search (HEY-482)");
   const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(name))!;
   assert.ok(start.includes("opus") && start.includes("high"), "the writer's default model and effort");
   assert.equal(settings.writer?.model, "opus");
