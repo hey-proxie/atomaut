@@ -7,13 +7,19 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { removeRunRoot, requirePrivate } from "../../test-host/private-temporary.ts";
 import { RUN_TMP_PREFIX } from "../../test-host/session-temporary.ts";
-import type { EntrySize, LimitSeams } from "./limits.types.ts";
+import type { EntrySize, LimitSeams, Say } from "./limits.types.ts";
 
 export const RUN_SHARE_BYTES = 1024 ** 3;
 export const RUN_CEILING_BYTES = 2 * RUN_SHARE_BYTES;
 
 /** The file that tells the preload its folder takes nothing new. */
 export const FULL_MARKER = ".full";
+
+/**
+ * This machine's sizes and log.
+ * @param say where a line of the limits goes
+ */
+export const liveLimitSeams = (say: Say): LimitSeams => ({ bytesUnder, say });
 
 /**
  * The bytes `path` holds in memory, itself and all below it; a symlink is measured as itself and never followed. What goes while it is read counts as nothing.
@@ -25,12 +31,10 @@ export async function bytesUnder(path: string): Promise<number> {
   let bytes = info.value.blocks * 512;
   if (!info.value.isDirectory()) return bytes;
   const listed = await attemptAsync(() => readdir(path));
-  for (const name of listed.ok ? listed.value : []) bytes += await bytesUnder(join(path, name));
+  const names = listed.ok ? listed.value : [];
+  for (const name of names) bytes += await bytesUnder(join(path, name));
   return bytes;
 }
-
-/** This machine's sizes and log. */
-export const liveLimitSeams = (say: (line: string) => void): LimitSeams => ({ bytesUnder, say });
 
 export class MemoryLimits {
   readonly #base: string;
@@ -53,9 +57,9 @@ export class MemoryLimits {
     if (this.#isLooking) return;
     this.#isLooking = true;
     const listed = await attemptAsync(() => readdir(this.#base, { withFileTypes: true }));
-    for (const entry of listed.ok ? listed.value : []) {
-      if (entry.isDirectory() && entry.name.startsWith(RUN_TMP_PREFIX)) await this.#hold(join(this.#base, entry.name));
-    }
+    const entries = listed.ok ? listed.value : [];
+    const runs = entries.filter((entry) => entry.isDirectory() && entry.name.startsWith(RUN_TMP_PREFIX));
+    for (const run of runs) await this.#hold(join(this.#base, run.name));
     this.#isLooking = false;
   }
 
@@ -64,7 +68,7 @@ export class MemoryLimits {
       const entries = await this.#entriesOf(folder);
       let total = entries.reduce((sum, { bytes }) => sum + bytes, 0);
       if (total > RUN_CEILING_BYTES) total = await this.#removeLargest(folder, entries, total);
-      await setFull(folder, total > RUN_SHARE_BYTES);
+      await (total > RUN_SHARE_BYTES ? markFull(folder) : unmarkFull(folder));
     });
     if (!held.ok) this.#seams.say(`the memory folder ${folder} could not be held to its limits: ${messageOf(held.error)}`);
   }
@@ -77,17 +81,30 @@ export class MemoryLimits {
     return entries;
   }
 
-  /** Remove the largest of `entries` until `total` is within the share, and answer what is left. An entry that will not go is said and counts still. */
+  /**
+   * Remove the largest of the `entries` of `folder` until `total` is within the share, and answer what is left.
+   *
+   * @param folder the run's folder
+   * @param entries what it holds
+   * @param total the bytes they hold together
+   */
   async #removeLargest(folder: string, entries: readonly EntrySize[], total: number): Promise<number> {
     this.#seams.say(`the memory folder ${folder} holds ${gigabytes(total)}, over its ceiling of ${gigabytes(RUN_CEILING_BYTES)}: its largest entries are removed`);
+    const largestFirst = entries.toSorted((a, b) => b.bytes - a.bytes);
     let left = total;
-    for (const { name, bytes } of entries.toSorted((a, b) => b.bytes - a.bytes)) {
+    for (const entry of largestFirst) {
       if (left <= RUN_SHARE_BYTES) break;
-      const removed = await attemptAsync(() => this.#remove(join(folder, name)));
-      if (removed.ok) left -= bytes;
-      this.#seams.say(removed.ok ? `removed ${join(folder, name)} (${gigabytes(bytes)})` : `${join(folder, name)} could not be removed: ${messageOf(removed.error)}`);
+      left -= await this.#freedBy(folder, entry);
     }
     return left;
+  }
+
+  /** Remove the entry `name` of `folder`, which holds `bytes`, and answer the bytes that freed: none for one that will not go, which is said. */
+  async #freedBy(folder: string, { name, bytes }: EntrySize): Promise<number> {
+    const path = join(folder, name);
+    const removed = await attemptAsync(() => this.#remove(path));
+    this.#seams.say(removed.ok ? `removed ${path} (${gigabytes(bytes)})` : `${path} could not be removed: ${messageOf(removed.error)}`);
+    return removed.ok ? bytes : 0;
   }
 
   async #remove(path: string): Promise<void> {
@@ -97,15 +114,15 @@ export class MemoryLimits {
   }
 }
 
-async function setFull(folder: string, isFull: boolean): Promise<void> {
-  const marker = join(folder, FULL_MARKER);
-  if (isFull) await writeFile(marker, "");
-  else {
-    const removed = await attemptAsync(() => unlink(marker));
-    if (!removed.ok && (removed.error as NodeJS.ErrnoException).code !== "ENOENT") throw removed.error;
-  }
+async function markFull(folder: string): Promise<void> {
+  await writeFile(join(folder, FULL_MARKER), "");
+}
+
+async function unmarkFull(folder: string): Promise<void> {
+  const removed = await attemptAsync(() => unlink(join(folder, FULL_MARKER)));
+  if (!removed.ok && (removed.error as NodeJS.ErrnoException).code !== "ENOENT") throw removed.error;
 }
 
 const gigabytes = (bytes: number): string => `${(bytes / RUN_SHARE_BYTES).toFixed(1)} GB`;
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message.split("\n", 1)[0]! : String(error));
+const messageOf = (error: unknown): string => (Error.isError(error) ? error.message.split("\n", 1)[0]! : String(error));

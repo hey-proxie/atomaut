@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { COMPILE_CACHE_ENV, runTemporaryDirectory, runTemporaryName, sessionTemporaryEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
-import { MEMORY_FOLDER_ENV, memoryEnvironment, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
+import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
+import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
-import type { PaneEnvironment, ProcessEnvironRead, RunEnvironmentOptions, TemporaryEnvironmentGiven } from "./run-environment.types.ts";
+import type { PaneEnvironment, ProcessEnvironRead, RunEnvironmentOptions } from "./run-environment.types.ts";
 export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 
 
@@ -26,15 +26,8 @@ export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = p
   return {
     ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),
     ...(hostFile ? { [TICKET_ENV.host]: hostFile } : {}),
-    ...(runTmpBase === undefined ? {} : temporaryEnvironmentOf({ runTmpBase, runId, memory, nodeOptions })),
+    ...(runTmpBase === undefined ? {} : sessionEnvironment(runTemporaryDirectory(runTmpBase, runId), runId, memory === undefined ? undefined : { place: memory, nodeOptions })),
   };
-}
-
-/** The variables of the run `runId`'s private `TMPDIR` under `runTmpBase`, with those of its memory folder when `memory` says where. PURE. */
-function temporaryEnvironmentOf({ runTmpBase, runId, memory, nodeOptions }: TemporaryEnvironmentGiven): Record<string, string> {
-  const directory = runTemporaryDirectory(runTmpBase, runId);
-  const environment = sessionTemporaryEnvironment(directory);
-  return memory === undefined ? environment : { ...environment, ...memoryEnvironment({ place: memory, name: runTemporaryName(runId), temporaryDirectory: directory, nodeOptions }) };
 }
 /**
  * The machine's own read of a pane's environment: herdr names the pane's foreground `claude` process (`pane process-info`), and `/proc/<pid>/environ` (the same user's) holds the variables it started with.

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import type { Preload, RoomReads } from "./preload.types.ts";
+import type { Make, MadeCallback, Preload, RoomReads, StandInGiven } from "./preload.types.ts";
 
 const { install, movedPrefix, roomRefusal } = createRequire(import.meta.url)("./preload.cjs") as Preload;
 
@@ -28,8 +28,9 @@ test("HEY-487: large files stay on the drive: scratchpad, caches, traces, test f
   assert.equal(movedPrefix(PROFILE, { ATOMAUT_MEMORY_FOLDER: ENVIRONMENT.ATOMAUT_MEMORY_FOLDER }), null, "no session TMPDIR");
 });
 
+const refusal = (over: Partial<RoomReads>) => roomRefusal("/shm/run-t-HEY-1", { ...ROOMY, ...over });
+
 test("HEY-487: a memory folder that is missing, full or short of room is refused with its sentence", () => {
-  const refusal = (over: Partial<RoomReads>) => roomRefusal("/shm/run-t-HEY-1", { ...ROOMY, ...over });
   assert.equal(refusal({}), null);
   assert.equal(refusal({ isFolder: () => false }), "the memory folder is missing");
   assert.equal(refusal({ isFolder: () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); } }), "the memory folder is missing");
@@ -40,8 +41,22 @@ test("HEY-487: a memory folder that is missing, full or short of room is refused
   assert.equal(refusal({ availableBytes: () => 4 * GIB }), null);
 });
 
-/** A stand-in `fs` whose mkdtemp functions answer the prefix they were given, and fail for one under `failing`. */
-function installed({ failing = "", reads = ROOMY }: { failing?: string; reads?: RoomReads } = {}) {
+/** Every form falls back to the drive for a stand-in set up as `given`, and says so once. */
+async function assertKeptOnDrive(given: StandInGiven): Promise<void> {
+  const { target, said } = installed(given);
+  assert.deepEqual(await everyForm(target, PROFILE), Array.from({ length: 5 }, () => `${PROFILE}x`));
+  assert.equal(said.length, 1);
+  assert.match(said[0]!, /^atomaut: \/tmp\/run-t-HEY-1\/playwright_chromiumdev_profile- is on the drive, not in memory: (ENOSPC|the memory filesystem|EACCES)/);
+}
+
+/** What each form of mkdtemp of `target` makes for `prefix`. */
+async function everyForm(target: ReturnType<typeof installed>["target"], prefix: string): Promise<(string | undefined)[]> {
+  const called = await new Promise<string | undefined>((resolve) => { target.mkdtemp(prefix, (_error, path) => resolve(path)); });
+  return [target.mkdtempSync(prefix), target.mkdtempDisposableSync(prefix), called, await target.promises.mkdtemp(prefix), await target.promises.mkdtempDisposable(prefix)];
+}
+
+/** A stand-in `fs` whose mkdtemp functions answer the prefix they were given, and fail for one under `failing`; `reads` is what the preload sees of the host. */
+function installed({ failing = "", reads = ROOMY }: StandInGiven = {}) {
   const made = (prefix: string): string => {
     if (failing !== "" && prefix.startsWith(failing)) throw new Error("ENOSPC: no space left");
     return `${prefix}x`;
@@ -49,22 +64,21 @@ function installed({ failing = "", reads = ROOMY }: { failing?: string; reads?: 
   const target = {
     mkdtempSync: made,
     mkdtempDisposableSync: made,
-    mkdtemp: (prefix: string, callback: (error: Error | null, path?: string) => void) => {
-      let path: string;
-      try { path = made(prefix); } catch (error) { return callback(error as Error); }
-      callback(null, path);
-    },
+    mkdtemp: (prefix: string, callback: MadeCallback) => { answer(() => made(prefix), callback); },
     promises: { mkdtemp: async (prefix: string) => made(prefix), mkdtempDisposable: async (prefix: string) => made(prefix) },
   };
   const said: string[] = [];
-  install(target, { environment: ENVIRONMENT, reads, say: (line) => said.push(line) });
+  install(target, { environment: ENVIRONMENT, reads, say: (line) => { said.push(line); } });
   return { target, said };
 }
 
-/** What each form of mkdtemp makes for `prefix`. */
-async function everyForm(target: ReturnType<typeof installed>["target"], prefix: string): Promise<(string | undefined)[]> {
-  const called = await new Promise<string | undefined>((resolve) => { target.mkdtemp(prefix, (_error, path) => resolve(path)); });
-  return [target.mkdtempSync(prefix), target.mkdtempDisposableSync(prefix), called, await target.promises.mkdtemp(prefix), await target.promises.mkdtempDisposable(prefix)];
+/** Calls `callback` with what `make` answers, or with what it throws. */
+function answer(make: Make, callback: MadeCallback): void {
+  try {
+    callback(null, make());
+  } catch (error) {
+    callback(error as Error);
+  }
 }
 
 test("HEY-487: every form of mkdtemp makes a profile in memory and another folder where it was asked", async () => {
@@ -75,10 +89,13 @@ test("HEY-487: every form of mkdtemp makes a profile in memory and another folde
 });
 
 test("HEY-487: a memory folder that fails or has no room means the drive, said once in a process", async () => {
-  for (const given of [{ failing: "/shm" }, { reads: { ...ROOMY, freeShare: () => 0 } }, { reads: { ...ROOMY, isFolder: () => { throw new Error("EACCES"); } } }]) {
-    const { target, said } = installed(given);
-    assert.deepEqual(await everyForm(target, PROFILE), Array.from({ length: 5 }, () => `${PROFILE}x`));
-    assert.equal(said.length, 1);
-    assert.match(said[0]!, /^atomaut: \/tmp\/run-t-HEY-1\/playwright_chromiumdev_profile- is on the drive, not in memory: (ENOSPC|the memory filesystem|EACCES)/);
-  }
+  await assertKeptOnDrive({ failing: "/shm" });
+  await assertKeptOnDrive({ reads: { ...ROOMY, freeShare: () => 0 } });
+  await assertKeptOnDrive({ reads: { ...ROOMY, isFolder: () => { throw new Error("EACCES"); } } });
+});
+
+test("HEY-487: an old Node with no fs.promises still has its other forms moved", () => {
+  const target = { mkdtempSync: (prefix: string) => `${prefix}x` };
+  install(target, { environment: ENVIRONMENT, reads: ROOMY, say: () => {} });
+  assert.equal(target.mkdtempSync(PROFILE), `${MOVED}x`);
 });

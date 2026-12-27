@@ -15,8 +15,8 @@ function placeOn(over: Partial<MemoryPlaceSeams> = {}) {
   const root = temporaryDirectory("memory-root-");
   const stateDirectory = temporaryDirectory("memory-state-");
   const said: string[] = [];
-  const seams: MemoryPlaceSeams = { root, uid: process.getuid!(), filesystemType: () => TMPFS, access: () => {}, ...over };
-  return { place: memoryPlaceOf({ stateDir: stateDirectory, say: (line) => said.push(line), seams }), said, root: seams.root, stateDirectory };
+  const seams: MemoryPlaceSeams = { root, uid: process.getuid!(), filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp", ...over };
+  return { place: memoryPlaceOf({ stateDir: stateDirectory, say: (line) => { said.push(line); }, seams }), said, root: seams.root, stateDirectory };
 }
 
 test("HEY-487: a writable tmpfs gets a base of mode 700 for this user, and the preload under the state directory", () => {
@@ -59,11 +59,20 @@ test("HEY-487: an update installs beside the preload a live run names, and leave
   assert.equal(readFileSync(first, "utf8"), "// one\n");
 });
 
+const options = (preload: string, nodeOptions: string | undefined) => memoryEnvironment({ place: { base: "/shm", preload }, name: "run-t-x", temporaryDirectory: "/t", nodeOptions }).NODE_OPTIONS;
+
 test("HEY-487: the preload is appended to the session's NODE_OPTIONS once, quoted when its path needs it", () => {
-  const options = (preload: string, nodeOptions: string | undefined) => memoryEnvironment({ place: { base: "/shm", preload }, name: "run-t-x", temporaryDirectory: "/t", nodeOptions }).NODE_OPTIONS;
   assert.equal(options("/s/p.cjs", undefined), "--require=/s/p.cjs");
   assert.equal(options("/s/p.cjs", ""), "--require=/s/p.cjs");
   assert.equal(options("/s/p.cjs", "--inspect"), "--inspect --require=/s/p.cjs");
   assert.equal(options("/s/p.cjs", "--inspect --require=/s/p.cjs"), "--inspect --require=/s/p.cjs");
   assert.equal(options('/a b/"p".cjs', undefined), String.raw`--require="/a b/\"p\".cjs"`);
+});
+
+test("HEY-487: a board with temporary folders of its own has a base of its own, so its sweep cannot reach the account's", () => {
+  const root = temporaryDirectory("memory-root-");
+  const own = placeOn({ root }).place!.base;
+  const other = placeOn({ root, temporaryBase: "/elsewhere/tmp" }).place!.base;
+  assert.equal(own, join(root, `atomaut-${process.getuid!()}`));
+  assert.ok(other.startsWith(`${own}-`), other);
 });

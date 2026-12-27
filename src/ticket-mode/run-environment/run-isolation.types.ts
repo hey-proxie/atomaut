@@ -10,10 +10,10 @@ export type HeldDirectory = Readonly<{ context: PoolContext; base: string; name:
 export type DirectorySweep = Readonly<{ context: PoolContext; base: string; budget: Budget; listSessions: () => Promise<Set<string> | null>; make: (name: string) => string | null }>;
 
 /** The sweep of the run directories under a base: the pool, the base, the names left to look at, the sessions herdr lists (null when it could not be asked), and the removals left. */
-export type UnownedRunsOptions = { context: PoolContext; base: string; names: string[]; sessions: Set<string> | null; budget: Budget; };
+export type UnownedRunsOptions = { context: PoolContext; base: string; names: string[]; sessions: Set<string> | null; budget: Budget; make: DirectorySweep["make"]; };
 
 /** One run directory the sweep looks at, with what the names say of it (its fate) and the removals left. */
-export type RunDirectoryOptions = { context: PoolContext; base: string; name: string; fate: Fate; budget: Budget; };
+export type RunDirectoryOptions = { context: PoolContext; base: string; name: string; fate: Fate; budget: Budget; make: DirectorySweep["make"]; };
 
 /** One run directory that may be removed when its run has ended, and the removals left. */
 export type RunEndedOptions = { context: PoolContext; base: string; name: string; budget: Budget; };

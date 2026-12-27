@@ -66,8 +66,8 @@ test("HEY-487: a Chromium opened through playwright-core keeps its profile in th
     import { readdirSync, readFileSync } from "node:fs";
     const { chromium } = createRequire(${JSON.stringify(join(ROOT, "package.json"))})("playwright-core");
     const browser = await chromium.launch();
-    const lines = readdirSync("/proc").filter((pid) => /^\\d+$/.test(pid)).map((pid) => { try { return readFileSync("/proc/" + pid + "/cmdline", "utf8"); } catch { return ""; } });
-    console.log(lines.map((line) => /--user-data-dir=([^\\0]*)/.exec(line)?.[1]).filter((path) => path?.startsWith(process.env.ATOMAUT_MEMORY_FOLDER))[0]);
+    const lines = readdirSync("/proc").filter((pid) => /^[0-9]+$/.test(pid)).map((pid) => { try { return readFileSync("/proc/" + pid + "/cmdline", "utf8"); } catch { return ""; } });
+    console.log(lines.map((line) => line.split(String.fromCharCode(0)).find((part) => part.startsWith("--user-data-dir="))?.slice("--user-data-dir=".length)).find((path) => path?.startsWith(process.env.ATOMAUT_MEMORY_FOLDER)));
     await browser.close();
   `);
   assert.equal(ran.status, 0, ran.stderr);

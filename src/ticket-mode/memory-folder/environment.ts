@@ -19,6 +19,10 @@ const NEEDS_QUOTES = /[\s"\\]/;
 /**
  * The environment of a session's memory folder `name` in `place`, with the preload appended to the `NODE_OPTIONS` the session already had. PURE.
  * @param session the place, the folder's name, the session's `TMPDIR` and its `NODE_OPTIONS`
+ * @param session.place the memory folders' place
+ * @param session.name the folder's name
+ * @param session.temporaryDirectory the session's `TMPDIR`
+ * @param session.nodeOptions the `NODE_OPTIONS` the session had
  */
 export function memoryEnvironment({ place, name, temporaryDirectory, nodeOptions }: MemorySessionGiven): Record<string, string> {
   return {

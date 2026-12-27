@@ -75,10 +75,12 @@ test("HEY-487: a look is handed to the memory folders' limits, and the guard mak
   const load = { look: async () => [], noteSetAside: () => {} } as unknown as PressureGuardGiven["load"];
   const board = (() => ({ pool: {} })) as unknown as BoardRead;
   const given = { keys: () => ({ queue: emptyQueue(1), clones: [], plans: false }), fleetCommand: () => [], load };
-  for (const [memoryBase, expected] of [[undefined, 0], [temporaryDirectory("memory-base-"), 1]] as const) {
+  const lookedWith = async (memoryBase: string | undefined): Promise<number> => {
     const guard = pressureGuardOf(socketStateDirectory(), board, { ...given, memoryBase });
     closedAfter(() => guard.jobserver.close());
     await guard.jobserver.tick();
-    assert.equal(looks, expected);
-  }
+    return looks;
+  };
+  assert.equal(await lookedWith(undefined), 0);
+  assert.equal(await lookedWith(temporaryDirectory("memory-base-")), 1);
 });

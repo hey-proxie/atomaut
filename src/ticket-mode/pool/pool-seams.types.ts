@@ -1,8 +1,8 @@
-import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 /**
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import type { HeadlessAsk } from "../readiness/headless-claude.types.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";

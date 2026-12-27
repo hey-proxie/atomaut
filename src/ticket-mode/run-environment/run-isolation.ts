@@ -111,7 +111,12 @@ function sayBehind(context: PoolContext, base: string, removed: number): void {
 
 /**
  * The run directories under the base nobody holds any more, removed within `budget`. herdr is asked once a pass, and only when a directory is there that no queue entry owns. The queue is read again after the answer: it moved while herdr listed.
- * @param sweep the pool, the base, the removals left, the pass's one listing of herdr's sessions, and how a held run's directory is made again
+ * @param sweep one base's sweep
+ * @param sweep.context the pool's context
+ * @param sweep.base the directory the run directories are under
+ * @param sweep.budget the removals this pass may still make
+ * @param sweep.listSessions the pass's one listing of herdr's sessions
+ * @param sweep.make how a held run's directory is made again
  */
 async function sweepRunDirectories({ context, base, budget, listSessions, make }: DirectorySweep): Promise<void> {
   const names = listRunDirectoryNames(base);
@@ -119,7 +124,7 @@ async function sweepRunDirectories({ context, base, budget, listSessions, make }
   const sessions = names.some((name) => !queuedNames(context).has(name)) ? await listSessions() : null;
   const held = heldNames(context);
   for (const name of held) keepHeld({ context, base, name, make });
-  removeUnownedRuns({ context, base, names: names.filter((each) => !held.has(each)), sessions, budget });
+  removeUnownedRuns({ context, base, names: names.filter((each) => !held.has(each)), sessions, budget, make });
 }
 
 function listRunDirectoryNames(base: string): string[] | null {
@@ -131,15 +136,15 @@ function listRunDirectoryNames(base: string): string[] | null {
   }
 }
 
-function removeUnownedRuns({ context, base, names, sessions, budget }: UnownedRunsOptions): void {
+function removeUnownedRuns({ context, base, names, sessions, budget, make }: UnownedRunsOptions): void {
   const queued = queuedNames(context);
   for (const name of names) {
-    if (!didSweepOne({ context, base, name, fate: fateOf(name, queued, sessions), budget })) return;
+    if (!didSweepOne({ context, base, name, fate: fateOf(name, queued, sessions), budget, make })) return;
   }
 }
 
-function didSweepOne({ context, base, name, fate, budget }: RunDirectoryOptions): boolean {
-  if (fate === "listed") keepHeld({ context, base, name, make: () => makeRunTemporary(base, join(base, name)) });
+function didSweepOne({ context, base, name, fate, budget, make }: RunDirectoryOptions): boolean {
+  if (fate === "listed") keepHeld({ context, base, name, make });
   if (fate !== "ended") return true;
   if (budget.left === 0) return false;
   removeEndedOrNote({ context, base, name, budget });
@@ -179,7 +184,11 @@ async function liveSessionNames(context: PoolContext): Promise<Set<string> | nul
 /**
  * Make sure a held run's directory exists and is fresh. Another instance's sweep on the same base knows nothing of the queue and reads the
  * directory's age: it skips only a directory modified within {@link SWEEP_GRACE_MS}. A parked run answered the next morning, or a worker on a long CI wait, would otherwise lose the `TMPDIR` its agent holds. A directory that is gone is made again (a run started before this change has none, and gets an unused one that the sweep removes with the run's end).
- * @param held the pool, for its clock, the base, the directory's name under it and how it is made
+ * @param held the run's directory
+ * @param held.context the pool's context, for its clock
+ * @param held.base the directory the run directories are under
+ * @param held.name the run directory's name under `base`
+ * @param held.make how it is made when it is gone
  */
 function keepHeld({ context, base, name, make }: HeldDirectory): void {
   const directory = join(base, name);

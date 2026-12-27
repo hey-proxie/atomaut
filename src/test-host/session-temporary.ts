@@ -55,7 +55,18 @@ export function privateTemporaryEnvironment(base: string | undefined, label: str
   if (memory === undefined) return { env: environment };
   const memoryRefusal = makeMemoryFolder(memory.place.base, runTemporaryName(label));
   if (memoryRefusal !== null) return { env: environment, memoryRefusal };
-  return { env: { ...environment, ...memoryEnvironment({ place: memory.place, name: runTemporaryName(label), temporaryDirectory: directory, nodeOptions: memory.nodeOptions }) } };
+  return { env: sessionEnvironment(directory, label, memory) };
+}
+
+/**
+ * The variables of the session `label` whose private `TMPDIR` is `directory`, with those of its memory folder when `memory` says where. PURE.
+ * @param directory the session's directory
+ * @param label the session's label, which names its memory folder
+ * @param memory the memory folders' place and the `NODE_OPTIONS` the session already has
+ */
+export function sessionEnvironment(directory: string, label: string, memory?: SessionMemory): Record<string, string> {
+  const environment = sessionTemporaryEnvironment(directory);
+  return memory === undefined ? environment : { ...environment, ...memoryEnvironment({ place: memory.place, name: runTemporaryName(label), temporaryDirectory: directory, nodeOptions: memory.nodeOptions }) };
 }
 
 /**
@@ -64,12 +75,16 @@ export function privateTemporaryEnvironment(base: string | undefined, label: str
  * @param name the folder's name
  */
 export function makeMemoryFolder(base: string, name: string): string | null {
+  return memoryBaseRefusal(base) ?? makeRunTemporary(base, join(base, name));
+}
+
+function memoryBaseRefusal(base: string): string | null {
   try {
     ensureMemoryBase(base);
+    return null;
   } catch (error) {
     return Error.isError(error) ? error.message.split("\n", 1)[0]! : String(error);
   }
-  return makeRunTemporary(base, join(base, name));
 }
 
 /** Make a session's directory, or say why it could not be made. A session whose directory cannot be made is started without a `TMPDIR` and not refused: the shared `/tmp` is the old behaviour, and a stopped session is worse.

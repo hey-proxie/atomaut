@@ -1,55 +1,254 @@
-"use strict";
-/*
- * HEY-487: the preload every Node process of a session loads through NODE_OPTIONS (ADR 0037). It makes browser profiles in the session's memory folder under /dev/shm
- * instead of the drive, and leaves everything else where it was asked for. Each failure of the memory path means the drive: it never throws in place of mkdtemp and never makes the memory folder.
+/**
+ * HEY-487: the preload every Node process of a session loads through NODE_OPTIONS (ADR 0037). It makes browser profiles in the session's memory folder under /dev/shm instead of the drive, and leaves
+ * everything else where it was asked for. Each failure of the memory path means the drive: it never throws in place of mkdtemp and never makes the memory folder.
  *
- * COMMONJS, NO IMPORT OUTSIDE NODE AND NO NEWER SYNTAX: it is copied out of the tool and loaded by whatever Node a repository runs.
+ * COMMONJS, NO IMPORT OUTSIDE NODE AND NO NEW SYNTAX OR METHOD: it is copied out of the tool and loaded by whatever Node a repository runs. A Node with no `fs.statfsSync` (before 18.15) keeps to the drive.
+ *
+ * @module
  */
+"use strict";
+
 const fs = require("fs");
 const path = require("path");
 const moduleApi = require("module");
 
+/** The names Playwright gives a browser's profile. */
 const BROWSER_PROFILES = ["playwright_chromiumdev_profile-", "playwright_firefoxdev_profile-", "playwright_webkitdev_profile-"];
-/* The file the board writes in a memory folder that is over its share. */
+
+/** The file the board writes in a memory folder that is over its share. */
 const FULL_MARKER = ".full";
+
 const FREE_SHARE_NEEDED = 0.25;
 const AVAILABLE_NEEDED = 4 * 1024 * 1024 * 1024;
 
-function isBrowserProfile(name) {
-  return BROWSER_PROFILES.some(function (prefix) {
-    return name.indexOf(prefix) === 0;
-  });
+/** What is read of the memory folder and the host before a folder is made. */
+const liveReads = {
+  isFolder: (folder) => fs.statSync(folder).isDirectory(),
+  freeShare: (folder) => {
+    const stats = fs.statfsSync(folder);
+    return stats.bavail / stats.blocks;
+  },
+  availableBytes: () => Number(/^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync("/proc/meminfo", "utf8"))[1]) * 1024,
+  isFull: (folder) => fs.existsSync(path.join(folder, FULL_MARKER)),
+};
+
+/** Wraps this process's fs. ES modules see the wrappers only after the sync. */
+function loadIntoSession() {
+  try {
+    install(fs, { environment: process.env, say: (line) => process.stderr.write(`${line}\n`) });
+    if (moduleApi.syncBuiltinESMExports) moduleApi.syncBuiltinESMExports();
+  } catch (error) {
+    process.stderr.write(`atomaut: folders stay on the drive: ${error.message}\n`);
+  }
 }
 
-/* The memory prefix that `prefix` is moved to, or null for one that stays where it is. */
+/**
+ * Wraps the mkdtemp functions of `target` (node:fs, or a stand-in for it). `options` holds the session's `environment`, the `reads` of the host, and `say`, which is given the one sentence a process says when
+ * a folder it would have moved stays on the drive.
+ * @param target the fs whose functions are wrapped
+ * @param options the environment, the reads and where the sentence goes
+ * @param options.environment the session's variables
+ * @param options.reads what is read of the host
+ * @param options.say where the sentence goes
+ */
+function install(target, { environment, reads = liveReads, say }) {
+  const place = { environment, reads, fellBack: onceOnly((prefix, reason) => say(`atomaut: ${prefix} is on the drive, not in memory: ${reason}`)) };
+  wrapForms(target, ["mkdtemp"], { wrapper: wrapCallback, place });
+  wrapForms(target, ["mkdtempSync", "mkdtempDisposableSync"], { wrapper: wrapSync, place });
+  if (target.promises) wrapForms(target.promises, ["mkdtemp", "mkdtempDisposable"], { wrapper: wrapPromise, place });
+}
+
+/** `say`, the first time it is called only. */
+function onceOnly(say) {
+  let isSaid = false;
+  return (prefix, reason) => {
+    if (!isSaid) say(prefix, reason);
+    isSaid = true;
+  };
+}
+
+/**
+ * Puts each of the functions of `owner` named in `names`, where it has it, behind a wrapper.
+ * @param owner fs or fs.promises
+ * @param names the functions' names
+ * @param how how they are wrapped
+ * @param how.wrapper makes the function that takes its place
+ * @param how.place what the wrapper is given
+ */
+function wrapForms(owner, names, { wrapper, place }) {
+  const present = names.filter((name) => typeof owner[name] === "function");
+  for (const name of present) Reflect.set(owner, name, wrapper(owner[name], place));
+}
+
+/**
+ * The callback form.
+ * @param original the function wrapped
+ * @param place the session's variables, the host's reads and where a fall back is said
+ */
+function wrapCallback(original, place) {
+  return (prefix, ...rest) => {
+    const [callback] = rest.slice(-1);
+    const moved = typeof callback === "function" ? movedFor(place, prefix) : null;
+    if (moved === null) return original(prefix, ...rest);
+    return original(moved, ...rest.slice(0, -1), driveOnError({ original, place, prefix, rest }));
+  };
+}
+
+/**
+ * The callback of a folder asked for in memory: it asks again on the drive when memory failed.
+ * @param call the function wrapped, where a fall back is said, and what was asked for
+ * @param call.original the function wrapped
+ * @param call.place the session's variables, the host's reads and where a fall back is said
+ * @param call.prefix what the caller asked for
+ * @param call.rest the caller's other arguments
+ */
+function driveOnError({ original, place, prefix, rest }) {
+  const [callback] = rest.slice(-1);
+  return (error, made) => {
+    if (!error) return callback(null, made);
+    place.fellBack(prefix, error.message);
+    return original(prefix, ...rest);
+  };
+}
+
+/**
+ * A form that returns or throws at once: mkdtempSync and mkdtempDisposableSync.
+ * @param original the function wrapped
+ * @param place the session's variables, the host's reads and where a fall back is said
+ */
+function wrapSync(original, place) {
+  return (prefix, ...rest) => {
+    const moved = movedFor(place, prefix);
+    return moved === null ? original(prefix, ...rest) : makeNow({ original, place, prefix, moved, rest });
+  };
+}
+
+/**
+ * Makes the folder in memory at once, else on the drive.
+ * @param call the function wrapped, where a fall back is said, and what was asked for
+ * @param call.original the function wrapped
+ * @param call.place the session's variables, the host's reads and where a fall back is said
+ * @param call.prefix what the caller asked for
+ * @param call.moved the same in memory
+ * @param call.rest the caller's other arguments
+ */
+function makeNow({ original, place, prefix, moved, rest }) {
+  try {
+    return original(moved, ...rest);
+  } catch (error) {
+    place.fellBack(prefix, error.message);
+    return original(prefix, ...rest);
+  }
+}
+
+/**
+ * A form that returns a promise: promises.mkdtemp and promises.mkdtempDisposable.
+ * @param original the function wrapped
+ * @param place the session's variables, the host's reads and where a fall back is said
+ */
+function wrapPromise(original, place) {
+  return async (prefix, ...rest) => {
+    const moved = movedFor(place, prefix);
+    return moved === null ? original(prefix, ...rest) : makeLater({ original, place, prefix, moved, rest });
+  };
+}
+
+/**
+ * {@link makeNow} for a form that returns a promise.
+ * @param call the function wrapped, where a fall back is said, and what was asked for
+ * @param call.original the function wrapped
+ * @param call.place the session's variables, the host's reads and where a fall back is said
+ * @param call.prefix what the caller asked for
+ * @param call.moved the same in memory
+ * @param call.rest the caller's other arguments
+ */
+async function makeLater({ original, place, prefix, moved, rest }) {
+  try {
+    return await original(moved, ...rest);
+  } catch (error) {
+    place.fellBack(prefix, error.message);
+    return original(prefix, ...rest);
+  }
+}
+
+/**
+ * The memory prefix to make `prefix` under, or null for the drive, saying why when it is one that would have been moved.
+ * @param place the session's variables, the host's reads and where a fall back is said
+ * @param prefix what the caller asked for
+ */
+function movedFor(place, prefix) {
+  const planned = planFor(prefix, place);
+  if (planned.reason !== null) place.fellBack(prefix, planned.reason);
+  return planned.moved;
+}
+
+/**
+ * What to do with one call: the prefix to make in memory (`moved`), or why it stays on the drive (`reason`), or neither for a folder that is none of ours.
+ * @param prefix what the caller asked for
+ * @param place the session's variables and the host's reads
+ */
+function planFor(prefix, place) {
+  try {
+    return plannedIn(prefix, place);
+  } catch (error) {
+    return { moved: null, reason: String((error && error.message) || error) };
+  }
+}
+
+/**
+ * {@link planFor}, which catches what this throws.
+ * @param prefix what the caller asked for
+ * @param place the session's variables and the host's reads
+ * @param place.environment the session's variables
+ * @param place.reads what is read of the host
+ */
+function plannedIn(prefix, { environment, reads }) {
+  const moved = movedPrefix(prefix, environment);
+  if (moved === null) return { moved, reason: null };
+  const reason = roomRefusal(environment.ATOMAUT_MEMORY_FOLDER, reads);
+  return { moved: reason === null ? moved : null, reason };
+}
+
+/**
+ * The memory prefix that `prefix` is moved to, or null for one that stays where it is.
+ * @param prefix what the caller asked for
+ * @param environment the session's variables
+ */
 function movedPrefix(prefix, environment) {
   const folder = environment.ATOMAUT_MEMORY_FOLDER;
   const temporary = environment.ATOMAUT_SESSION_TMPDIR;
   if (!folder || !temporary || typeof prefix !== "string") return null;
   const cut = prefix.lastIndexOf(path.sep);
-  if (cut === -1) return null;
+  const isInTemporary = cut !== -1 && path.resolve(prefix.slice(0, cut) || path.sep) === path.resolve(temporary);
   const name = prefix.slice(cut + 1);
-  if (path.resolve(prefix.slice(0, cut) || path.sep) !== path.resolve(temporary) || !isBrowserProfile(name)) return null;
-  return folder + path.sep + name;
+  return isInTemporary && isBrowserProfile(name) ? folder + path.sep + name : null;
 }
 
-const liveReads = {
-  isFolder: function (folder) {
-    return fs.statSync(folder).isDirectory();
-  },
-  freeShare: function (folder) {
-    const stats = fs.statfsSync(folder);
-    return stats.bavail / stats.blocks;
-  },
-  availableBytes: function () {
-    const line = /^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync("/proc/meminfo", "utf8"));
-    return Number(line[1]) * 1024;
-  },
-  isFull: function (folder) {
-    return fs.existsSync(path.join(folder, FULL_MARKER));
-  },
-};
+/**
+ * Is a folder of this name a browser's profile?
+ * @param name the folder's name
+ */
+function isBrowserProfile(name) {
+  return BROWSER_PROFILES.some((start) => name.startsWith(start));
+}
 
+/**
+ * Why the memory folder takes no new folder now, or null when it does.
+ * @param folder the session's memory folder
+ * @param reads what is read of the host
+ */
+function roomRefusal(folder, reads) {
+  if (!isThere(folder, reads)) return "the memory folder is missing";
+  if (reads.isFull(folder)) return "this run's memory folder is over its share of 1 GB";
+  if (reads.freeShare(folder) < FREE_SHARE_NEEDED) return "the memory filesystem has less than 25% free";
+  return reads.availableBytes() < AVAILABLE_NEEDED ? "the host has less than 4 GB of memory available" : null;
+}
+
+/**
+ * Is the memory folder there? Throws what a read throws for any other reason.
+ * @param folder the session's memory folder
+ * @param reads what is read of the host
+ */
 function isThere(folder, reads) {
   try {
     return reads.isFolder(folder);
@@ -59,117 +258,6 @@ function isThere(folder, reads) {
   }
 }
 
-/* Why the memory folder takes no new folder now, or null when it does. */
-function roomRefusal(folder, reads) {
-  if (!isThere(folder, reads)) return "the memory folder is missing";
-  if (reads.isFull(folder)) return "this run's memory folder is over its share of 1 GB";
-  if (reads.freeShare(folder) < FREE_SHARE_NEEDED) return "the memory filesystem has less than 25% free";
-  if (reads.availableBytes() < AVAILABLE_NEEDED) return "the host has less than 4 GB of memory available";
-  return null;
-}
+module.exports = { install, movedPrefix, roomRefusal };
 
-/* What to do with one call: the prefix to make in memory (`moved`), or why it stays on the drive (`reason`), or neither for a folder that is none of ours. */
-function planFor(prefix, environment, reads) {
-  try {
-    const moved = movedPrefix(prefix, environment);
-    if (moved === null) return { moved: null, reason: null };
-    const reason = roomRefusal(environment.ATOMAUT_MEMORY_FOLDER, reads);
-    return reason === null ? { moved: moved, reason: null } : { moved: null, reason: reason };
-  } catch (error) {
-    return { moved: null, reason: String((error && error.message) || error) };
-  }
-}
-
-/*
- * Wraps the mkdtemp functions of `target` (node:fs, or a stand-in). `say` gets the one sentence a process says when a folder it would have moved stays on the drive.
- */
-function install(target, options) {
-  const environment = options.environment;
-  const reads = options.reads || liveReads;
-  let isSaid = false;
-
-  function fellBack(prefix, reason) {
-    if (isSaid) return;
-    isSaid = true;
-    options.say("atomaut: " + prefix + " is on the drive, not in memory: " + reason);
-  }
-
-  function plan(prefix) {
-    const planned = planFor(prefix, environment, reads);
-    if (planned.reason !== null) fellBack(prefix, planned.reason);
-    return planned.moved;
-  }
-
-  /* A form that returns or throws at once: mkdtempSync and mkdtempDisposableSync. */
-  function wrapSync(original) {
-    return function (prefix) {
-      const rest = Array.prototype.slice.call(arguments, 1);
-      const moved = plan(prefix);
-      if (moved === null) return original.apply(this, [prefix].concat(rest));
-      try {
-        return original.apply(this, [moved].concat(rest));
-      } catch (error) {
-        fellBack(prefix, error.message);
-        return original.apply(this, [prefix].concat(rest));
-      }
-    };
-  }
-
-  /* A form that returns a promise: promises.mkdtemp and promises.mkdtempDisposable. */
-  function wrapPromise(original) {
-    return function (prefix) {
-      const self = this;
-      const rest = Array.prototype.slice.call(arguments, 1);
-      const moved = plan(prefix);
-      if (moved === null) return original.apply(self, [prefix].concat(rest));
-      return original.apply(self, [moved].concat(rest)).catch(function (error) {
-        fellBack(prefix, error.message);
-        return original.apply(self, [prefix].concat(rest));
-      });
-    };
-  }
-
-  /* The callback form. */
-  function wrapCallback(original) {
-    return function (prefix) {
-      const self = this;
-      const rest = Array.prototype.slice.call(arguments, 1);
-      const callback = rest[rest.length - 1];
-      const moved = typeof callback === "function" ? plan(prefix) : null;
-      if (moved === null) return original.apply(self, [prefix].concat(rest));
-      const before = rest.slice(0, -1);
-      return original.apply(self, [moved].concat(before, function (error, made) {
-        if (!error) return callback(null, made);
-        fellBack(prefix, error.message);
-        return original.apply(self, [prefix].concat(rest));
-      }));
-    };
-  }
-
-  function wrap(owner, name, wrapper) {
-    if (typeof owner[name] === "function") owner[name] = wrapper(owner[name]);
-  }
-
-  wrap(target, "mkdtemp", wrapCallback);
-  wrap(target, "mkdtempSync", wrapSync);
-  wrap(target, "mkdtempDisposableSync", wrapSync);
-  wrap(target.promises, "mkdtemp", wrapPromise);
-  wrap(target.promises, "mkdtempDisposable", wrapPromise);
-}
-
-module.exports = { install: install, movedPrefix: movedPrefix, roomRefusal: roomRefusal };
-
-/* Loaded by NODE_OPTIONS in a session that has a memory folder. ES modules see the wrappers only after the sync. */
-if (process.env.ATOMAUT_MEMORY_FOLDER && process.env.ATOMAUT_SESSION_TMPDIR) {
-  try {
-    install(fs, {
-      environment: process.env,
-      say: function (line) {
-        process.stderr.write(line + "\n");
-      },
-    });
-    if (moduleApi.syncBuiltinESMExports) moduleApi.syncBuiltinESMExports();
-  } catch (error) {
-    process.stderr.write("atomaut: folders stay on the drive: " + error.message + "\n");
-  }
-}
+if (process.env.ATOMAUT_MEMORY_FOLDER && process.env.ATOMAUT_SESSION_TMPDIR) loadIntoSession();

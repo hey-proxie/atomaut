@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bytesUnder, FULL_MARKER, MemoryLimits, RUN_CEILING_BYTES, RUN_SHARE_BYTES } from "./limits.ts";
 
@@ -15,7 +16,7 @@ function held(sizes: Record<string, number>) {
   mkdirSync(folder);
   for (const name of Object.keys(sizes)) mkdirSync(join(folder, name, "inner"), { recursive: true });
   const said: string[] = [];
-  const limits = new MemoryLimits(base, { bytesUnder: async (path) => sizes[basename(path)] ?? 0, say: (line) => said.push(line) });
+  const limits = new MemoryLimits(base, { bytesUnder: async (path) => sizes[basename(path)] ?? 0, say: (line) => { said.push(line); } });
   return { base, folder, limits, said, isFull: () => existsSync(join(folder, FULL_MARKER)) };
 }
 
@@ -28,7 +29,7 @@ test("HEY-487: over 1 GB a run's folder is marked full, and back under it the ma
   sizes.a = GIB + 1;
   await run.limits.onSample();
   assert.equal(run.isFull(), true);
-  assert.deepEqual(readdirSync(run.folder).toSorted(), [FULL_MARKER, "a"]);
+  assert.deepEqual(readdirSync(run.folder).toSorted(compareCodeUnits), [FULL_MARKER, "a"]);
   sizes.a = 1;
   await run.limits.onSample();
   assert.deepEqual([run.isFull(), run.said], [false, []]);
@@ -48,7 +49,7 @@ test("HEY-487: within 2 GB nothing is removed, and what is not a run's folder is
   const run = held({ a: 2 * GIB });
   writeFileSync(join(run.base, "stray"), "");
   await run.limits.onSample();
-  assert.deepEqual(readdirSync(run.folder).toSorted(), [FULL_MARKER, "a"]);
+  assert.deepEqual(readdirSync(run.folder).toSorted(compareCodeUnits), [FULL_MARKER, "a"]);
 });
 
 test("HEY-487: a symlink is measured as itself and never followed", async () => {
