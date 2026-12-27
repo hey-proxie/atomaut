@@ -2,7 +2,7 @@
  * Test support: how many synchronous disk, program and SQLite calls a module's own text makes. A reference counts where a call would, so a function handed on as a default is one. Comments and types are no part of the syntax read.
  */
 import ts from "typescript";
-import type { CallCounts, CountJudgement, ModuleBindings, NodeVisit } from "./synchronous-calls.types.ts";
+import type { CallCounts, CountJudgement, ModuleBindings, NodeVisit, ReadModule } from "./synchronous-calls.types.ts";
 
 const MODULES: ReadonlySet<string> = new Set(["node:fs", "fs", "node:child_process", "child_process", "node:sqlite"]);
 /** The methods that run SQL on the thread: a statement's preparation, by its own name or the trace index's cached one. */
@@ -15,7 +15,7 @@ const DATABASE = /(?:^|\.)#?(?:db|database)$/;
  * @param files the modules, as paths from the root
  * @param read a module's text
  */
-export function callCounts(files: Iterable<string>, read: (file: string) => string | null): Record<string, number> {
+export function callCounts(files: Iterable<string>, read: ReadModule): Record<string, number> {
   const counted = [...files].map((file) => [file, synchronousCalls(file, read(file) ?? "")] as const);
   return Object.fromEntries(counted.filter(([, count]) => count > 0));
 }
@@ -53,7 +53,12 @@ function bindImport(clause: ts.ImportClause | undefined, { functions, objects }:
   const named = clause.namedBindings;
   if (named === undefined) return;
   if (ts.isNamespaceImport(named)) objects.add(named.name.text);
-  else for (const each of named.elements) if (!each.isTypeOnly && isSynchronousName((each.propertyName ?? each.name).text)) functions.add(each.name.text);
+  else for (const local of importedLocals(named)) functions.add(local);
+}
+
+/** The local names `named` gives the synchronous functions it imports, type-only ones left out. */
+function importedLocals(named: ts.NamedImports): string[] {
+  return named.elements.filter((each) => !each.isTypeOnly && isSynchronousName((each.propertyName ?? each.name).text)).map((each) => each.name.text);
 }
 
 /** Note in `bindings` what `name` takes of a loaded module: the whole of it, as `const x = require(...)`, or some of its names, as `const { readFileSync } = await import(...)`. */
@@ -84,13 +89,19 @@ function isOnlyAName(node: ts.Identifier): boolean {
   return isNamed && parent.name === node;
 }
 
-/** The synchronous calls an `export { ... } from` passes on. */
+/** The synchronous calls `declaration`, an export, passes on from another module. */
 function reExported(declaration: ts.ExportDeclaration): number {
   const passed = passedOn(declaration);
   return passed.filter((each) => !each.isTypeOnly && isSynchronousName((each.propertyName ?? each.name).text)).length;
 }
 
-/** What `declaration` passes on by name from a watched module: nothing for a type-only one, or one that is not from such a module. */
+/**
+ * What an export passes on by name from a watched module: nothing for a type-only one, or one that is not from such a module.
+ * @param declaration the export
+ * @param declaration.moduleSpecifier where it passes on from, if anywhere
+ * @param declaration.exportClause the names it passes on
+ * @param declaration.isTypeOnly whether it passes on types alone
+ */
 function passedOn({ moduleSpecifier, exportClause, isTypeOnly }: ts.ExportDeclaration): readonly ts.ExportSpecifier[] {
   if (isTypeOnly || moduleSpecifier === undefined || exportClause === undefined) return [];
   return isWatched(moduleSpecifier) && ts.isNamedExports(exportClause) ? exportClause.elements : [];
@@ -107,11 +118,10 @@ const isModule = (node: ts.Expression, { objects }: ModuleBindings): boolean => 
 
 /** Whether `node` loads a watched module as it runs: `require(...)`, `import(...)` or `await import(...)`. */
 function isModuleLoad(node: ts.Expression | undefined): boolean {
-  if (node === undefined) return false;
-  if (ts.isAwaitExpression(node)) return isModuleLoad(node.expression);
-  if (!ts.isCallExpression(node) || node.arguments.length === 0) return false;
-  const loads = node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === "require";
-  return loads && isWatched(node.arguments[0]);
+  const load = node !== undefined && ts.isAwaitExpression(node) ? node.expression : node;
+  if (load === undefined || !ts.isCallExpression(load) || load.arguments.length === 0) return false;
+  const isLoader = load.expression.kind === ts.SyntaxKind.ImportKeyword || load.expression.getText() === "require";
+  return isLoader && isWatched(load.arguments[0]);
 }
 
 const isWatched = (specifier: ts.Expression): boolean => ts.isStringLiteralLike(specifier) && MODULES.has(specifier.text);

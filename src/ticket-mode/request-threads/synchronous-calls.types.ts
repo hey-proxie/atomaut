@@ -11,3 +11,6 @@ export type ModuleBindings = { functions: Set<string>; objects: Set<string> };
 
 /** What is done with one node of a module's syntax. */
 export type NodeVisit = (node: Node) => void;
+
+/** A module's text by its path from the root, null when there is none. */
+export type ReadModule = (file: string) => string | null;
