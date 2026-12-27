@@ -149,7 +149,7 @@ function commandReader(judging: Judging): CommandReader {
   };
 }
 
-/** The judgment of the search `shell` makes, its words filled in by `filling` and judged on `host`, as a list of one, or of none; `upstream` is what is piped to it. */
+/** The judgment of the search `shell` makes, its words filled in by `filling` and judged on `host`, as a list of one, or of none; `upstream` is what is piped to it, not asked of a later part of a pipe: walking back from each grows with the square of its length. */
 function judgedSearch(shell: ShellCommand, upstream: Upstream, { filling, host }: Judged): SearchJudgment[] {
   const isGiven = (): boolean => shell.piped === true || upstream().length > 0 || shell.reads.length + shell.heredocs.length + shell.hereStrings.length > 0;
   const search = searchIn(shell.words, isGiven);

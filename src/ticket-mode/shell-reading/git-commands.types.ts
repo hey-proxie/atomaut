@@ -7,7 +7,10 @@ export type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: str
 /** One `gh pr ready` call: the pull requests its words name, every option it is given, and whether `xargs` or `parallel` may give it more words. */
 export type ReadyCall = Readonly<{ operands: readonly string[]; options: readonly string[]; fed: boolean }>;
 
-/** Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. */
+/**
+ * Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. The shells of a line share `moves`, cut back to `base` on leaving one, and
+ * `seen`, never cut back, where this shell's start at `seenBase`. A `bracketed` one is closed by a `)`.
+ */
 export type Scope = { moves: string[]; base: number; seen: string[]; seenBase: number; bracketed: boolean; remote: boolean; contained?: boolean; fed: boolean; mayRead: () => boolean; follower: Follower; functions: ScopedMap<string, readonly string[]>; unsettled: string[] };
 
 /** Where one command runs: whether that is another machine or a container. */

@@ -134,6 +134,9 @@ test("HEY-482: a cd in a branch or a loop that may not run leaves the directory 
 test("HEY-482: a cd goes where its variables say when it runs, not where they say later", () => {
   assertAllowed(["D=src; cd $D; D=/srv/trees; rg x"]);
   assertRefused(["D=/srv/trees; cd $D; D=src; rg x"]);
+});
+
+test("HEY-482: after a call of a function whose subshell holds a cd the directory is unread", () => {
   assertAllowed(["cd /srv/trees; f() { (cd /tmp); }; f; rg x"]);
 });
 
