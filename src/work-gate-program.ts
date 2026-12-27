@@ -260,7 +260,7 @@ function performTickOrders(lanes: GateLanes & ReturnType<typeof decideTick> & { 
  * `decide`, with the readings it drops reported on the log.
  * @param decideArguments the arguments `decide` is given
  */
-function decideAndReport(decideArguments: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
+export function decideAndReport(decideArguments: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
   const orders = decide(decideArguments);
   reportClearingDrops(decideArguments);
   return orders;

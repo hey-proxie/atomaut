@@ -5,13 +5,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../../host/host-config.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import type { RefusalExpectation, ReadStatePaths, RootBody } from "./shadow-state-dir.e2e.types.ts";
+import type { CopyRun, RefusalExpectation, ReadStatePaths, RootBody } from "./shadow-state-dir.e2e.types.ts";
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
@@ -27,6 +27,13 @@ const READER = `
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
   const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
+
+/** One decision of the gate over an empty board, in the state directory the variable names. */
+const DECIDER = `
+  const gate = await import(${JSON.stringify(`${SRC}work-gate-program.ts`)});
+  process.stdout.write(JSON.stringify(gate.decideAndReport({ readyRows: [], promotableRows: [], prs: [], openRows: [] })));`;
+/** The file whose presence once made the gate record each decision under `shadow-reads/`. */
+const FORMER_RECORDING_MARKER = "shadow-window-open";
 
 function withRoot(body: RootBody) {
   const directory = mkdtempSync(join(tmpdir(), "a11y-shadow-state-dir-"));
@@ -73,6 +80,18 @@ function assertImportRefused(root: string, value: string, { what, message }: Ref
  * @param hostStateDirectory the `stateDir` the host declares, when the case declares one
  */
 function readFour(root: string, shadowDirectory: string | undefined, hostStateDirectory?: string) {
+  return runWithCopy(READER, { root, shadowDirectory, hostStateDirectory });
+}
+
+/**
+ * Run `script` in a child node, on a fixture host whose state directory the variable names.
+ * @param script the module the child runs
+ * @param given the host's root directory, the value of the variable, and the `stateDir` the host declares
+ * @param given.root the directory `host.json` is written in
+ * @param given.shadowDirectory the value of the variable, or undefined to leave it unset
+ * @param given.hostStateDirectory the `stateDir` the host declares, when the case declares one
+ */
+function runWithCopy(script: string, { root, shadowDirectory, hostStateDirectory }: CopyRun) {
   const environment: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDirectory };
   const file = join(root, "host.json");
   writeFileSync(file, JSON.stringify({
@@ -81,7 +100,7 @@ function readFour(root: string, shadowDirectory: string | undefined, hostStateDi
     gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
   }));
   environment.ATOMAUT_HOST = file;
-  return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: environment as NodeJS.ProcessEnv, encoding: "utf8" });
+  return spawnSync(process.execPath, ["--input-type=module", "-e", script], { env: environment as NodeJS.ProcessEnv, encoding: "utf8" });
 }
 
 test("set and unusable REFUSES naming the path, and prints no path: not a directory the runner made, relative, or empty", () => {
@@ -103,3 +122,14 @@ test("set and unusable REFUSES naming the path, and prints no path: not a direct
   });
 });
 
+test("the gate's decision writes nothing into its state directory, even where the file that once opened the shadow window is left", () => {
+  withRoot((root) => {
+    const copy = runnerCopy(root);
+    writeFileSync(join(copy, FORMER_RECORDING_MARKER), "");
+    const before = new Set(readdirSync(copy));
+    const run = runWithCopy(DECIDER, { root, shadowDirectory: copy });
+    assert.equal(run.status, 0, run.stderr.slice(0, STDERR_EXCERPT));
+    assert.ok(Array.isArray(JSON.parse(run.stdout)), "POSITIVE CONTROL: the gate did decide, and answered its orders");
+    assert.deepEqual(new Set(readdirSync(copy)), before);
+  });
+});
