@@ -3,9 +3,10 @@
  *
  * IT IS A FILE OF ITS OWN, NOT PART OF `queue.json`: the queue drops finished entries and is rewritten every pass, while this has to last a week and more, over restarts and updates.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { readKept, writeKept, forgetIfLost } from "../../lib/state-files/kept-writes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -34,6 +35,7 @@ export function noteWaitDay(context: PoolContext, queue: Queue, at: number): voi
   const why = kept.ok ? null : messageOf(kept.error).split("\n", 1)[0];
   if (why !== null && why !== held.said) log(`the record of queued waits cannot be kept, so this pass is not in it: ${why}`);
   HELD.set(context, { record: kept.ok ? kept.value : held.record, said: why });
+  forgetIfLost(path, () => { HELD.delete(context); });
 }
 
 /**
@@ -56,7 +58,7 @@ function keep(before: WaitDays | null, path: string, pass: Pass): WaitDays {
  * @param path the file the record is kept in
  * @param readText reads the file
  */
-export function loadWaitDays(path: string, readText: ReadText = (file) => readFileSync(file, "utf8")): WaitDays | null {
+export function loadWaitDays(path: string, readText: ReadText = keptOrMissing): WaitDays | null {
   const read = attempt(() => readText(path));
   if (!read.ok) {
     if ((read.error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
@@ -73,10 +75,13 @@ export function loadWaitDays(path: string, readText: ReadText = (file) => readFi
  * @param record the record to keep
  */
 export function saveWaitDays(path: string, record: WaitDays): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(record)}\n`);
-  renameSync(next, path);
+  void writeKept(path, `${JSON.stringify(record)}\n`);
+}
+
+function keptOrMissing(path: string): string {
+  const text = readKept(path);
+  if (text === null) throw Object.assign(new Error(`ENOENT: no such file, ${path}`), { code: "ENOENT" });
+  return text;
 }
 
 /** Whether `value` is an object that is no list and not null. PURE. */

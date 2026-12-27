@@ -25,7 +25,8 @@
  * THE WATCH KEEPS NO FILE: a restarted instance starts the clocks again, so at worst it waits 10 min more. A stopped command leaves nothing to undo, unlike a freeze.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { setSignals } from "../board-signals/store.ts";
+import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
+import { forgetIfLost } from "../../lib/state-files/kept-writes.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
@@ -184,8 +185,14 @@ export class PressureWatch {
     const text = JSON.stringify(signals);
     if (this.#unchanged(text)) return;
     const written = attempt(() => setSignals(this.#seams.stateDir, "pressure-watch", signals));
-    if (written.ok) this.#signalled = text;
+    if (written.ok) this.#noteSignalled(text);
     else this.#sayOnce(`the pressure cause cannot be written: ${messageOf(written.error).split("\n", 1)[0]}`);
+  }
+
+  /** Hold `text` as written until its write proves lost, so that the next look writes it again. */
+  #noteSignalled(text: string): void {
+    this.#signalled = text;
+    forgetIfLost(boardSignalsPath(this.#seams.stateDir), () => { this.#signalled = null; });
   }
 
   /** Whether writing the signals that are `text` would change nothing: they are what was last written. The first look writes none, so a list an instance that died left is emptied. */

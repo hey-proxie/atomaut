@@ -1,6 +1,6 @@
 // @ts-check
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { UNROUTED_WAIT_SIGNAL, WAIT_KINDS, WAIT_LIMIT_MS, type WaitKind } from "./detect.ts";
 import type { WaitsState, WaitsStateParts, UnroutedWaitsView } from "./state.types.ts";
 
@@ -26,11 +26,8 @@ const hasParts = (value: unknown): value is WaitsStateParts =>
  * @param path the file to replace
  * @param state the whole state to write
  */
-export function saveWaitsState(path: string, state: WaitsState): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(state, null, 2)}\n`);
-  renameSync(next, path);
+export function saveWaitsState(path: string, state: WaitsState): Promise<void> {
+  return writeKept(path, `${JSON.stringify(state, null, 2)}\n`);
 }
 
 /**
@@ -56,8 +53,9 @@ export function unroutedWaitsRoute(queuePath: string, method: string, path: stri
  * @param path the file to read
  */
 export function loadWaitsState(path: string): WaitsState {
-  if (!existsSync(path)) return emptyWaitsState();
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const text = readKept(path);
+  if (text === null) return emptyWaitsState();
+  const parsed: unknown = JSON.parse(text);
   if (!isWaitsState(parsed)) throw new Error(`${path} is not a record of the unrouted waits`);
   return parsed;
 }

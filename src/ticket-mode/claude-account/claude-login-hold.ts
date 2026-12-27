@@ -9,9 +9,9 @@
  * THE READS ARE MADE BESIDE THE PASS, NOT IN IT, as the host's alerts are: the tick does not wait for a command. `fill()` waits for one, within `context.readMs`, only when a start is due and the last read is old. A read that cannot
  * be made or parsed changes nothing and is said once: a flaky command is not proof the login is gone.
  */
-import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { withinTime } from "../../install/time-limit.ts";
+import { readKept, forgetIfLost } from "../../lib/state-files/kept-writes.ts";
 import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, isLoginHoldChanging, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
@@ -163,18 +163,24 @@ const sessionOf = (context: PoolContext, entry: Entry): string | undefined => (e
 
 /** Write the `claude-login` list of the board's signals for `context` when it is not what was last written: one item while the hold stands, and none once it is dropped, which is how the item clears itself. Nothing is written for a board that never held and has no signal file. */
 function settleSignal(context: PoolContext): void {
-  const state = context.claudeLogin;
   const signals = signalsOf(context);
   const text = JSON.stringify(signals);
   if (!areSignalsDue(context, text, signals)) return;
-  if (writeSignals(context, signals)) state.signalled = text;
+  if (writeSignals(context, signals)) noteSignalled(context, text);
+}
+
+/** Hold `text` as what the pool `context` last wrote, until its write proves lost. */
+function noteSignalled(context: PoolContext, text: string): void {
+  const state = context.claudeLogin;
+  state.signalled = text;
+  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { state.signalled = null; });
 }
 
 /** Whether the list `signals`, as the `text` of it, is to be written for the pool `context`: it is not what was last written, and an empty first list is written only where there is a file it may clear an earlier item from. */
 function areSignalsDue(context: PoolContext, text: string, signals: readonly BoardSignal[]): boolean {
   const { signalled } = context.claudeLogin;
   if (signalled === text) return false;
-  return signalled !== null || signals.length > 0 || existsSync(boardSignalsPath(context.settings.stateDir));
+  return signalled !== null || signals.length > 0 || readKept(boardSignalsPath(context.settings.stateDir)) !== null;
 }
 
 /** The one signal a hold raises in the pool `context`, or none: the host's login is one needs-you item however many runs it holds. PURE. */

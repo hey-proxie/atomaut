@@ -8,9 +8,10 @@
  * A RUN IS ITS OWN SCOPES TOGETHER: a heavy command's scope sits beside its run's, not inside it, and is learnt under `cmd:<name>` and reserved by its lease, so the run's peak leaves it out (HEY-172): it is the
  * most its own scopes held together at one look, never a sum over looks. A command is its own scope. A scope seen but once has a memory peak and no CPU figure.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
+import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import type { ScopeSample } from "./sample.types.ts";
@@ -114,7 +115,7 @@ function median(figures: readonly number[]): number {
 
 /** The peaks on file at `stateDirectory`; none when there is no file or it cannot be read, since they are only learnt figures. */
 export function loadPeaks(stateDirectory: string): Peaks {
-  const read = attempt(() => JSON.parse(readFileSync(join(stateDirectory, PEAKS_FILE), "utf8")) as unknown);
+  const read = attempt(() => JSON.parse(readKept(join(stateDirectory, PEAKS_FILE)) ?? "{}") as unknown);
   return read.ok && isRecord(read.value) ? peaksIn(read.value) : {};
 }
 
@@ -128,12 +129,9 @@ function peaksIn(file: Record<string, unknown>): Peaks {
 const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs));
 
 /** Write `peaks` to the file at `stateDirectory`, over a neighbour renamed onto it, and remove the {@link CHARGED_PEAKS_FILE}. THROWS when it cannot be written. */
-export function savePeaks(stateDirectory: string, peaks: Peaks): void {
-  const path = join(stateDirectory, PEAKS_FILE);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.next`, `${JSON.stringify(peaks)}\n`);
-  renameSync(`${path}.next`, path);
-  rmSync(join(stateDirectory, CHARGED_PEAKS_FILE), { force: true });
+export function savePeaks(stateDirectory: string, peaks: Peaks): Promise<void> {
+  const landed = writeKept(join(stateDirectory, PEAKS_FILE), `${JSON.stringify(peaks)}\n`);
+  return removedAfter(landed, join(stateDirectory, CHARGED_PEAKS_FILE));
 }
 
 
@@ -205,3 +203,8 @@ const isCommandScope = ({ scope, unit }: ScopeSample): boolean => scope.startsWi
 /** The heavy commands of the `scopes` of one look, each by its scope. PURE. */
 const commandsOf = (scopes: readonly ScopeSample[]): Map<string, Seen> =>
   new Map(scopes.filter(isCommandScope).map((scope) => [scope.scope, { scopes: [scope], memoryBytes: heldTogether([scope]) }]));
+
+async function removedAfter(landed: Promise<void>, path: string): Promise<void> {
+  await landed;
+  await rm(path, { force: true });
+}

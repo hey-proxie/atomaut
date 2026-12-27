@@ -4,8 +4,8 @@
  * whose runs never start (A11-534) are each found by a read on the board's side, not in the queue. Each source writes its own list here (`setSignals`), `GET /api/board-signals` serves them all, and `needs_attention` lists
  * each as an item. A new source adds its kind and its source name, and edits nothing else.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import type { BoardSignal, BoardSignalsFile } from "./store.types.ts";
 
 export type { BoardSignal } from "./store.types.ts";
@@ -48,18 +48,16 @@ export const loadSignals = (stateDirectory: string): BoardSignal[] => {
  */
 export function setSignals(stateDirectory: string, source: BoardSignalSource, signals: readonly BoardSignal[]): void {
   const path = boardSignalsPath(stateDirectory);
-  const next = `${path}.${source}.next`;
-  mkdirSync(dirname(path), { recursive: true });
   const kept = Object.fromEntries(Object.entries(loadFile(stateDirectory)).filter(([each]) => !RETIRED_SOURCES.has(each)));
-  writeFileSync(next, `${JSON.stringify({ ...kept, [source]: signals }, null, 2)}\n`);
-  renameSync(next, path);
+  void writeKept(path, `${JSON.stringify({ ...kept, [source]: signals }, null, 2)}\n`);
 }
 
 /** The file in `stateDirectory` as written, or none when there is no file. One that cannot be read THROWS: read as empty it would say nothing needs attention. */
 function loadFile(stateDirectory: string): BoardSignalsFile {
   const path = boardSignalsPath(stateDirectory);
-  if (!existsSync(path)) return {};
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const text = readKept(path);
+  if (text === null) return {};
+  const parsed: unknown = JSON.parse(text);
   if (!isSignalsFile(parsed)) throw new Error(`${path} is not a record of the board's signals`);
   return parsed;
 }

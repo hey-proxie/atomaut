@@ -12,7 +12,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
-import { setSignals } from "../board-signals/store.ts";
+import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
+import { forgetIfLost } from "../../lib/state-files/kept-writes.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
@@ -219,8 +220,14 @@ export class Relief {
     const text = JSON.stringify(signals);
     if (text === this.#signalled) return;
     const written = attempt(() => setSignals(this.#seams.stateDir, "run-frozen", signals));
-    if (written.ok) this.#signalled = text;
+    if (written.ok) this.#noteSignalled(text);
     else this.#sayOnce(`the card of a frozen run cannot be written: ${messageOf(written.error).split("\n", 1)[0]}`);
+  }
+
+  /** Hold `text` as written until its write proves lost, so that the next look writes it again. */
+  #noteSignalled(text: string): void {
+    this.#signalled = text;
+    forgetIfLost(boardSignalsPath(this.#seams.stateDir), () => { this.#signalled = null; });
   }
 
   /** Log `line`, once. */

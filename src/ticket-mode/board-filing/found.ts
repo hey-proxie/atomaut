@@ -14,7 +14,7 @@
  * THE FILE IS A RUN'S, SO IT IS READ STRICTLY. A file that cannot be read as an array is skipped whole and said; a finding that breaks a limit is dropped and said; the rest are read. Nothing in it is run or fetched.
  */
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { escalationItem } from "../decisions/escalation.ts";
 import { TEXT_CHARS, TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
@@ -45,8 +45,8 @@ const REPOSITORY = /^[\w.-]+(\/[\w.-]+)?$/;
  * @param directory the ticket's folder
  * @param key the run's ticket key
  */
-export function readFindings(directory: string, key: string): FoundRead {
-  const read = readRunFile(join(directory, FOUND_FILE), "findings");
+export async function readFindings(directory: string, key: string): Promise<FoundRead> {
+  const read = await readRunFile(join(directory, FOUND_FILE), "findings");
   if (read === null) return { findings: [], skipped: [] };
   return "skip" in read ? { findings: [], skipped: [read.skip], unread: true } : parseFindings(read.text, key);
 }
@@ -56,12 +56,12 @@ export function readFindings(directory: string, key: string): FoundRead {
  * @param path the file's path
  * @param what what the file holds, as the skip names it
  */
-export function readRunFile(path: string, what: string): RunFileRead | null {
-  const size = regularFileSize(path);
+export async function readRunFile(path: string, what: string): Promise<RunFileRead | null> {
+  const size = await regularFileSize(path);
   if (size === null) return null;
   if (typeof size === "object") return { skip: `${path} could not be read (${size.unreadable}): its ${what} are not filed` };
   if (size === "not-regular" || size > FILE_BYTES) return { skip: `${path} is not a regular file of at most ${FILE_BYTES} bytes` };
-  const text = textOf(path);
+  const text = await textOf(path);
   return typeof text === "string" ? { text } : { skip: `${path} could not be read (${text.unreadable}): its ${what} are not filed` };
 }
 
@@ -88,9 +88,10 @@ export const findingHash = (title: string): string => createHash("sha256").updat
  * When the file at `path` was last written (ms), or null when that cannot be read.
  * @param path the file's path
  */
-export function writtenAt(path: string): number | null {
+export async function writtenAt(path: string): Promise<number | null> {
   try {
-    return lstatSync(path).mtimeMs;
+    const stat = await lstat(path);
+    return stat.mtimeMs;
   } catch {
     return null;
   }
@@ -100,9 +101,9 @@ export function writtenAt(path: string): number | null {
  * The size of the file at `path` when it is a regular file, "not-regular" when it is another kind of file, null when there is none (the folder or the file is missing), or why it cannot be looked at.
  * @param path the file's path
  */
-function regularFileSize(path: string): number | "not-regular" | Unreadable | null {
+async function regularFileSize(path: string): Promise<number | "not-regular" | Unreadable | null> {
   try {
-    const stat = lstatSync(path);
+    const stat = await lstat(path);
     return stat.isFile() ? stat.size : "not-regular";
   } catch (error) {
     return unreadableOrMissing(error);
@@ -113,9 +114,9 @@ function regularFileSize(path: string): number | "not-regular" | Unreadable | nu
  * The text of the file at `path`, or why it cannot be read.
  * @param path the file's path
  */
-function textOf(path: string): string | Unreadable {
+async function textOf(path: string): Promise<string | Unreadable> {
   try {
-    return readFileSync(path, "utf8");
+    return await readFile(path, "utf8");
   } catch (error) {
     return { unreadable: unreadableOrMissing(error)?.unreadable ?? "ENOENT" };
   }

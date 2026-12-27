@@ -5,8 +5,8 @@
  *
  * It is its own file, not a part of the filing ledger: a filing pass saves its own copy of that ledger at its end and would drop an entry written beside it.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -55,8 +55,9 @@ export const handOffId = (url: string, head: string): string => `${url}@${head}`
  */
 export function loadHandOffs(stateDirectory: string): HandOffLedger {
   const path = join(stateDirectory, HAND_OFF_FILE);
-  if (!existsSync(path)) return {};
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const text = readKept(path);
+  if (text === null) return {};
+  const parsed: unknown = JSON.parse(text);
   if (!isPlainObject(parsed) || !Object.values(parsed).every(isEntry)) throw new Error(`${path} is not the board's hand-off ledger`);
   return parsed as HandOffLedger;
 }
@@ -72,12 +73,9 @@ const isEntry = (value: unknown): value is HandOff => isPlainObject(value) && (v
  * @param stateDirectory the board's state directory
  * @param ledger the ledger as the sweep holds it
  */
-export function saveHandOffs(stateDirectory: string, ledger: HandOffLedger): void {
+export function saveHandOffs(stateDirectory: string, ledger: HandOffLedger): Promise<void> {
   const path = join(stateDirectory, HAND_OFF_FILE);
-  const next = `${path}.next`;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(next, `${JSON.stringify(ledger, null, 2)}\n`);
-  renameSync(next, path);
+  return writeKept(path, `${JSON.stringify(ledger, null, 2)}\n`);
 }
 
 /** `ledger` with the case of `id` seen as `sighting` says: the time of the first sighting is kept. PURE. */

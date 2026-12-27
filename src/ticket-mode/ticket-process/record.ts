@@ -9,11 +9,12 @@
  * a live process as one nobody owns, or leave it without a word.
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { attempt, messageOf } from "../../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { AllRecords, BoardNote, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading } from "./record.types.ts";
+import type { AllRecords, BoardNote, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading, AsyncReading } from "./record.types.ts";
 
 /** A ticket's processes are on the disk and cannot be read. The message names the path and says why. */
 export class UnreadableRecord extends Error {
@@ -86,6 +87,49 @@ export function allRecords(stateDirectory: string): AllRecords {
   };
 }
 
+/** {@link allRecords} of `stateDirectory` with every read off the calling thread, for the board's pass (HEY-490): it lists and reads the same, in the same order. */
+export async function allRecordsAsync(stateDirectory: string): Promise<AllRecords> {
+  const keys = await foldersInAsync(ticketsDirectory(stateDirectory));
+  const records: ProcessRecord[] = [];
+  const unreadable = new Map<string, string>();
+  for (const key of keys) {
+    const read = await attemptAsync(() => recordsOfAsync(ticketFilesDirectory(stateDirectory, key), key));
+    if (read.ok) records.push(...read.value);
+    else unreadable.set(key, messageOf(read.error));
+  }
+  return { records, unreadable };
+}
+
+async function recordsOfAsync(ticketDirectory: string, key: string): Promise<ProcessRecord[]> {
+  const found: ProcessRecord[] = [];
+  const names = await foldersInAsync(join(ticketDirectory, "processes"));
+  for (const name of names.toSorted(compareCodeUnits)) found.push(...(await recordIn(processDirectory(ticketDirectory, name), key)));
+  return found;
+}
+
+async function recordIn(directory: string, key: string): Promise<ProcessRecord[]> {
+  const spec = checkedSpec(directory, await readJsonAsync<ProcessSpec>(directory, SPEC));
+  const state = checkedState(directory, await readJsonAsync<ProcessState>(directory, STATE));
+  return spec === null || state === null ? [] : [{ key, dir: directory, spec, state, note: await readJsonAsync<BoardNote>(directory, NOTE) }];
+}
+
+async function foldersInAsync(path: string): Promise<string[]> {
+  const entries = await unlessAbsentAsync(path, () => readdir(path, { withFileTypes: true }));
+  return (entries ?? []).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+}
+
+async function readJsonAsync<T>(directory: string, name: string): Promise<T | null> {
+  const path = join(directory, name);
+  const text = await unlessAbsentAsync(path, () => readFile(path, "utf8"));
+  return text === null ? null : objectIn<T>(path, text);
+}
+
+async function unlessAbsentAsync<T>(path: string, read: AsyncReading<T>): Promise<T | null> {
+  const done = await attemptAsync(read);
+  if (done.ok) return done.value;
+  return absentOrThrow(path, done.error);
+}
+
 /** The process `name` of the ticket `key` whose files are in `ticketDirectory`, or null when there is none. THROWS {@link UnreadableRecord}. */
 export function readRecord(ticketDirectory: string, key: string, name: string): ProcessRecord | null {
   const directory = processDirectory(ticketDirectory, name);
@@ -95,8 +139,9 @@ export function readRecord(ticketDirectory: string, key: string, name: string): 
 }
 
 /** The spec in the folder `directory`, or null when it holds none. THROWS {@link UnreadableRecord}. */
-export function readSpec(directory: string): ProcessSpec | null {
-  const spec = readJson<ProcessSpec>(directory, SPEC);
+export const readSpec = (directory: string): ProcessSpec | null => checkedSpec(directory, readJson<ProcessSpec>(directory, SPEC));
+
+function checkedSpec(directory: string, spec: ProcessSpec | null): ProcessSpec | null {
   if (spec === null) return null;
   const isWhole = PROCESS_NAME.test(spec.name) && [spec.command, spec.ports, spec.env].every(Array.isArray) && Number.isFinite(spec.deadline);
   if (!isWhole) throw new UnreadableRecord(join(directory, SPEC), "it is not the spec of a process");
@@ -104,8 +149,9 @@ export function readSpec(directory: string): ProcessSpec | null {
 }
 
 /** The state in the folder `directory`, or null when it holds none. THROWS {@link UnreadableRecord}. */
-export function readState(directory: string): ProcessState | null {
-  const state = readJson<ProcessState>(directory, STATE);
+export const readState = (directory: string): ProcessState | null => checkedState(directory, readJson<ProcessState>(directory, STATE));
+
+function checkedState(directory: string, state: ProcessState | null): ProcessState | null {
   if (state !== null && !(typeof state.status === "string" && Number.isFinite(state.begun))) throw new UnreadableRecord(join(directory, STATE), "it is not the state of a process");
   return state;
 }
@@ -114,7 +160,10 @@ export function readState(directory: string): ProcessState | null {
 function readJson<T>(directory: string, name: string): T | null {
   const path = join(directory, name);
   const text = readUnlessAbsent(path, () => readFileSync(path, "utf8"));
-  if (text === null) return null;
+  return text === null ? null : objectIn<T>(path, text);
+}
+
+function objectIn<T>(path: string, text: string): T {
   const parsed = attempt(() => JSON.parse(text) as T | null);
   if (parsed.ok && parsed.value !== null && typeof parsed.value === "object") return parsed.value;
   throw new UnreadableRecord(path, "it does not hold a JSON object");
@@ -135,6 +184,10 @@ const foldersIn = (path: string): string[] => readUnlessAbsent(path, () => readd
 function readUnlessAbsent<T>(path: string, read: Reading<T>): T | null {
   const done = attempt(read);
   if (done.ok) return done.value;
-  if ((done.error as NodeJS.ErrnoException).code === "ENOENT") return null;
-  throw new UnreadableRecord(path, messageOf(done.error));
+  return absentOrThrow(path, done.error);
+}
+
+function absentOrThrow(path: string, error: unknown): null {
+  if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+  throw new UnreadableRecord(path, messageOf(error));
 }

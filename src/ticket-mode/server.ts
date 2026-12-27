@@ -1,4 +1,6 @@
 // @ts-check
+import type { IdleFillDependencies } from "./idle-fill/sweep.types.ts";
+import { keptLanding } from "../lib/state-files/kept-writes.ts";
 import { availableParallelism, constants, loadavg } from "node:os";
 import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -15,7 +17,7 @@ import { boardDependencySweep } from "./dependency-updates/board.ts";
 import { idleBlockerSweep } from "./ticket-picking/idle-blockers.ts";
 import { idleFillSweep } from "./idle-fill/sweep.ts";
 import { fileLedger } from "./idle-fill/ledger.ts";
-import { setSignals } from "./board-signals/store.ts";
+import { boardSignalsPath, setSignals } from "./board-signals/store.ts";
 import { askClaude, retroSweep } from "./retro/retro-job.ts";
 import { operatorOf } from "./operator/sweep.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
@@ -72,8 +74,7 @@ export async function serve(): Promise<void> {
   const health = startHealth("ticket:serve", load);
   const settings = await settingsAtStart();
   const instance = await makeInstance(settings, { load, health });
-  await instance.jobserver.start();
-  stopOnSignals(instance);
+  await startStoppable(instance);
   await openSession(instance.board.pool);
   await startServing(instance);
 }
@@ -85,6 +86,16 @@ async function settingsAtStart(): Promise<TicketSettings> {
   if (doesStartReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
   await checkGhWrapperAtStart();
   return settings;
+}
+
+/**
+ * Starts the jobserver with the stop signals already held: a signal that ends the process unhandled would drop the saves still waiting to be written (HEY-490).
+ *
+ * @param instance the instance to start
+ */
+export async function startStoppable(instance: Instance): Promise<void> {
+  stopOnSignals(instance);
+  await instance.jobserver.start();
 }
 
 /**
@@ -295,9 +306,15 @@ export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" |
     source, parked: () => parkedKeys(settings.stateDir), store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
     takenStates: settings.takenStates, claimant: () => claimantOf(settings), host, held: () => (board.pool.held?.() ?? null) !== null || board.pool.holdsForPressure?.() === true, now: dependencies.now ?? Date.now, ledger: fileLedger(settings.stateDir),
     runChoice: () => { const { model, effort } = readChoice(dependencies.choicePath); return { model, effort }; },
-    signals: (signals) => setSignals(settings.stateDir, "idle-fill", signals), log,
+    signals: idleFillSignals(settings.stateDir), log,
   });
 }
+
+/** Writes the idle fill's signals into `stateDirectory`, and gives back the landing of that write. */
+const idleFillSignals = (stateDirectory: string): IdleFillDependencies["signals"] => (signals) => {
+  setSignals(stateDirectory, "idle-fill", signals);
+  return keptLanding(boardSignalsPath(stateDirectory));
+};
 
 /**
  * The label the tracker block names the instance's tickets by (`tickets.providers.tracker.ticketLabel`), or null when it names none.

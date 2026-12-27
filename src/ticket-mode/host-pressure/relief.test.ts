@@ -1,10 +1,12 @@
 /** HEY-143: under memory pressure the largest run that is not the board's own is frozen, one at a time, and thawed once the host is calm */
+import { keptIdle, keptLanded, startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
+import { endBackgroundWrites } from "../../lib/state-files/kept-writes.test.support.ts";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { loadSignals } from "../board-signals/store.ts";
+import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { FROZEN_FILE, frozenMatcher, Relief } from "./relief.ts";
 import type { ReliefSeams } from "./relief.types.ts";
 import type { HostSample, ScopeSample } from "./sample.types.ts";
@@ -27,6 +29,8 @@ const SCOPES = [scope(OWN, 12), scope("agent-org-run-publish", 11), scope(BIG, 9
 const PRESSED: Partial<HostSample> = { psi: { memory: stall(30), cpu: stall(), io: stall() } };
 
 const units = (relief: Relief): string[] => relief.frozen().map(({ unit }) => unit);
+
+afterEach(endBackgroundWrites);
 
 test("HEY-143: the largest run that is not the board's own is frozen after two looks of pressure, and written down first", async () => {
   const host = reliefOver();
@@ -268,4 +272,18 @@ test("HEY-246: the run to freeze is the one holding most in memory and swap toge
   await host.looks(relief, 2, { ...PRESSED, scopes: swapped });
   assert.deepEqual(units(relief), [SMALL]);
   assert.equal(relief.frozen()[0]!.bytes, 10 * GB);
+});
+
+test("HEY-490: a run-frozen card whose write is lost is written again at the next look", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  const only = { ...PRESSED, scopes: [scope(BIG, 9)] };
+  startBackgroundWrites(() => undefined);
+  mkdirSync(`${boardSignalsPath(host.stateDir)}.next`, { recursive: true });
+  await host.looks(relief, 122, only);
+  await assert.rejects(keptLanded(0));
+  rmdirSync(`${boardSignalsPath(host.stateDir)}.next`);
+  await host.look(relief, only);
+  await keptIdle();
+  assert.equal(loadSignals(host.stateDir).length, 1);
 });

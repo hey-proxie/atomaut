@@ -38,7 +38,7 @@ const names = (root: string): string[] => readdirSync(root).toSorted(compareCode
 const budgetOf = (left = MAX_REMOVALS_PER_PASS): Budget => new Budget(left);
 const DAY = LEGACY_MIN_AGE_MS;
 
-test("A11-303: an entry the agent owns is taken once it is a day old and not before", () => {
+test("A11-303: an entry the agent owns is taken once it is a day old and not before", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-old"), "");
   writeFileSync(join(root, "ae-edge"), "");
@@ -49,49 +49,49 @@ test("A11-303: an entry the agent owns is taken once it is a day old and not bef
   age(join(root, "ae-edge"), DAY);
   age(join(root, "ae-young"), DAY - 1000);
   ageTree(join(root, "tmp.OldDir"), 3 * DAY);
-  sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf());
+  await sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf());
   assert.deepEqual(names(root), ["ae-young"], "a file of a day and a bit, a file of exactly a day, and a directory with what it holds are gone; the young one stays");
 });
 
-test("A11-303: an entry another user owns is left, however old", () => {
+test("A11-303: an entry another user owns is left, however old", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-theirs"), "");
   writeFileSync(join(root, "ae-ours"), "");
   age(join(root, "ae-theirs"), 5 * DAY);
   age(join(root, "ae-ours"), 5 * DAY);
-  sweepLegacyTemporary(contextOver({ root, uid: OWN + 1, procRoot: fakeProc() }), budgetOf());
+  await sweepLegacyTemporary(contextOver({ root, uid: OWN + 1, procRoot: fakeProc() }), budgetOf());
   assert.deepEqual(names(root), ["ae-ours", "ae-theirs"], "taken as another user, none is the agent's");
-  sweepLegacyTemporary(contextOver({ root, uid: OWN, procRoot: fakeProc() }), budgetOf());
+  await sweepLegacyTemporary(contextOver({ root, uid: OWN, procRoot: fakeProc() }), budgetOf());
   assert.deepEqual(names(root), [], "CONTROL: as the user who owns them, both go");
 });
 
-test("A11-303: an entry a process has open or stands in is left, whatever it is called; one it cannot see is not guessed at", () => {
+test("A11-303: an entry a process has open or stands in is left, whatever it is called; one it cannot see is not guessed at", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   for (const name of ["held-file", "held-cwd", "held-nested", "free"]) makeAgedTree(root, name, 4 * DAY);
   mkdirSync(join(root, "held-nested", "deep"));
   const proc = fakeProc([[101, "3", join(root, "held-file", "inner")], [102, "cwd", join(root, "held-cwd")], [103, "7", join(root, "held-nested", "deep", "x.log (deleted)")]]);
-  assert.deepEqual([...openEntriesOf(root, proc)!].toSorted(compareCodeUnits), ["held-cwd", "held-file", "held-nested"], "the first path segment under the directory, from an fd, a cwd and a deleted file");
-  sweepLegacyTemporary(contextOver({ root, procRoot: proc }), budgetOf());
+  assert.deepEqual([...(await openEntriesOf(root, proc))!].toSorted(compareCodeUnits), ["held-cwd", "held-file", "held-nested"], "the first path segment under the directory, from an fd, a cwd and a deleted file");
+  await sweepLegacyTemporary(contextOver({ root, procRoot: proc }), budgetOf());
   assert.deepEqual(names(root), ["held-cwd", "held-file", "held-nested"], "only the one nothing holds is taken");
   const blind = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(blind, "ae-old"), "");
   age(join(blind, "ae-old"), 4 * DAY);
-  sweepLegacyTemporary(contextOver({ root: blind, procRoot: join(blind, "no-proc-here") }), budgetOf());
+  await sweepLegacyTemporary(contextOver({ root: blind, procRoot: join(blind, "no-proc-here") }), budgetOf());
   assert.deepEqual(names(blind), ["ae-old"], "a /proc that cannot be listed says nothing about what is open, so nothing is taken");
 });
 
-test("A11-303: a pass takes at most the budget, and the next pass takes more", () => {
+test("A11-303: a pass takes at most the budget, and the next pass takes more", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   const total = MAX_REMOVALS_PER_PASS + 120;
   for (let at = 0; at < total; at++) { writeFileSync(join(root, `ae-${at}`), ""); age(join(root, `ae-${at}`), 2 * DAY); }
   const context = contextOver({ root, procRoot: fakeProc() });
-  sweepLegacyTemporary(context, budgetOf());
+  await sweepLegacyTemporary(context, budgetOf());
   assert.equal(readdirSync(root).length, total - MAX_REMOVALS_PER_PASS, "one pass removes its budget and no more");
-  sweepLegacyTemporary(context, budgetOf());
+  await sweepLegacyTemporary(context, budgetOf());
   assert.equal(readdirSync(root).length, 0, "the next pass finishes it");
 });
 
-test("A11-303: a pass looks at no more than LEGACY_EXAMINED_PER_PASS names, and the cursor moves on so the old entries behind the young are reached", () => {
+test("A11-303: a pass looks at no more than LEGACY_EXAMINED_PER_PASS names, and the cursor moves on so the old entries behind the young are reached", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   const total = LEGACY_EXAMINED_PER_PASS * 2 + 300;
   const old = new Set<string>();
@@ -103,39 +103,39 @@ test("A11-303: a pass looks at no more than LEGACY_EXAMINED_PER_PASS names, and 
     old.add(entry);
   }
   const context = contextOver({ root, procRoot: fakeProc() });
-  sweepLegacyTemporary(context, budgetOf(Infinity));
+  await sweepLegacyTemporary(context, budgetOf(Infinity));
   const left = new Set(readdirSync(root));
   const removed = [...old.difference(left)];
   assert.ok(removed.length > 0 && removed.length < old.size, `the first pass reaches some of the old entries (${removed.length} of ${old.size}), not all: it examined ${LEGACY_EXAMINED_PER_PASS} of ${total} names`);
-  for (let pass = 0; pass < 4; pass++) sweepLegacyTemporary(context, budgetOf(Infinity));
+  for (let pass = 0; pass < 4; pass++) await sweepLegacyTemporary(context, budgetOf(Infinity));
   assert.deepEqual(readdirSync(root).filter((name) => old.has(name)), [], "a few passes later every old entry is gone");
   assert.equal(readdirSync(root).length, total - old.size, "and every young one is left");
 });
 
-test("A11-303: a directory the budget stopped in is finished by the next pass, though removing its children made it young", () => {
+test("A11-303: a directory the budget stopped in is finished by the next pass, though removing its children made it young", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   mkdirSync(join(root, "tmp.Big"));
   for (let at = 0; at < 30; at++) writeFileSync(join(root, "tmp.Big", `f${at}`), "");
   ageTree(join(root, "tmp.Big"), 2 * DAY);
   const context = contextOver({ root, procRoot: fakeProc() });
-  sweepLegacyTemporary(context, budgetOf(10));
+  await sweepLegacyTemporary(context, budgetOf(10));
   assert.deepEqual(names(root), [`${DOOMED_PREFIX}tmp.Big`], "it was renamed whole and 10 of its entries removed, so the name it had no longer stands");
   assert.equal(readdirSync(join(root, `${DOOMED_PREFIX}tmp.Big`)).length, 20);
-  for (let pass = 0; pass < 3; pass++) sweepLegacyTemporary(context, budgetOf(10));
+  for (let pass = 0; pass < 3; pass++) await sweepLegacyTemporary(context, budgetOf(10));
   assert.deepEqual(names(root), [], "three more passes of 10 take the rest, and then the directory itself (30 files and the directory are 31 removals)");
   mkdirSync(join(root, `${DOOMED_PREFIX}tmp.Half`));
   writeFileSync(join(root, `${DOOMED_PREFIX}tmp.Half`, "f"), "");
-  sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }, NOW), budgetOf());
+  await sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }, NOW), budgetOf());
   assert.deepEqual(names(root), []);
 });
 
-test("A11-303: a link is removed as itself, its target left; a name a session keeps alive is left; only a file, a directory or a link is ever taken", () => {
+test("A11-303: a link is removed as itself, its target left; a name a session keeps alive is left; only a file, a directory or a link is ever taken", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   const target = temporaryDirectory("legacy-tmp-target-");
   writeFileSync(join(target, "keep.txt"), "not the sweep's");
   symlinkSync(target, join(root, "link"));
   for (const kept of [".X11-unix", "claude-1000", "tmux-1000", "ssh-AbCd", "systemd-private-1234-x", "snap-private-tmp"]) { mkdirSync(join(root, kept)); age(join(root, kept), 9 * DAY); }
-  sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }, Date.now() + 3 * DAY), budgetOf());
+  await sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }, Date.now() + 3 * DAY), budgetOf());
   assert.deepEqual(names(root).filter((name) => name === "link"), [], "the link, made just now, is three days old on the clock the pool is given, and is removed");
   assert.deepEqual(readdirSync(target), ["keep.txt"], "and its target is left");
   assert.deepEqual(names(root), [".X11-unix", "claude-1000", "snap-private-tmp", "ssh-AbCd", "systemd-private-1234-x", "tmux-1000"]);
@@ -151,9 +151,9 @@ test("A11-303: the board's own sweep clears /tmp as well as the run directories,
   const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-old"), "");
   age(join(root, "ae-old"), 2 * DAY);
-  sweepRunTemporary(contextOver(undefined));
+  await sweepRunTemporary(contextOver(undefined));
   assert.deepEqual(names(root), ["ae-old"], "no directory named: untouched");
-  sweepRunTemporary(contextOver({ root, procRoot: fakeProc() }));
+  await sweepRunTemporary(contextOver({ root, procRoot: fakeProc() }));
   assert.deepEqual(names(root), [], "named: the sweep that removes the run directories removes it too");
   writeFileSync(join(root, "ae-older"), "");
   age(join(root, "ae-older"), 2 * DAY);
@@ -162,32 +162,32 @@ test("A11-303: the board's own sweep clears /tmp as well as the run directories,
   assert.deepEqual(names(root), []);
 });
 
-test("A11-303: a directory that is not there is nothing to sweep, and a sweep that fails says so and does not throw", () => {
+test("A11-303: a directory that is not there is nothing to sweep, and a sweep that fails says so and does not throw", async () => {
   const missing = contextOver({ root: join(temporaryDirectory("legacy-tmp-"), "missing"), procRoot: fakeProc() });
-  assert.doesNotThrow(() => sweepLegacyTemporary(missing, budgetOf()));
+  await assert.doesNotReject(() => sweepLegacyTemporary(missing, budgetOf()));
   const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-old"), "");
   age(join(root, "ae-old"), 2 * DAY);
-  assert.doesNotThrow(() => sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf(0)));
+  await assert.doesNotReject(() => sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf(0)));
   assert.ok(existsSync(join(root, "ae-old")), "a spent budget removes nothing");
 });
 
-test("A11-303: a half-removed tree that a process holds is left, and is still the next pass's to finish once the process lets go", () => {
+test("A11-303: a half-removed tree that a process holds is left, and is still the next pass's to finish once the process lets go", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   const doomed = `${DOOMED_PREFIX}tmp.Held`;
   mkdirSync(join(root, doomed));
   writeFileSync(join(root, doomed, "f"), "");
   const context = contextOver({ root, procRoot: fakeProc([[201, "cwd", join(root, doomed)]]) });
   context.legacySweep.doomed.push(doomed);
-  sweepLegacyTemporary(context, budgetOf());
+  await sweepLegacyTemporary(context, budgetOf());
   assert.deepEqual(names(root), [doomed], "held: left");
   assert.deepEqual(context.legacySweep.doomed, [doomed], "and remembered, not forgotten until the cursor comes round");
   (context.deps as PoolLegacyDependencies).legacyTmp = { root, procRoot: fakeProc() };
-  sweepLegacyTemporary(context, budgetOf());
+  await sweepLegacyTemporary(context, budgetOf());
   assert.deepEqual(names(root), [], "let go: finished");
 });
 
-test("A11-303: a directory is not idle because its own mtime is old: a child modified inside the day, a pipe or socket in it, or a unix socket a process listens on keeps it", () => {
+test("A11-303: a directory is not idle because its own mtime is old: a child modified inside the day, a pipe or socket in it, or a unix socket a process listens on keeps it", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   for (const name of ["rewritten", "has-pipe", "listening", "idle"]) { mkdirSync(join(root, name)); writeFileSync(join(root, name, "state"), ""); }
   execFileSync("mkfifo", [join(root, "has-pipe", "ipc")]);
@@ -198,11 +198,11 @@ test("A11-303: a directory is not idle because its own mtime is old: a child mod
   const proc = fakeProc();
   mkdirSync(join(proc, "net"));
   writeFileSync(join(proc, "net", "unix"), `Num RefCount Protocol Flags Type St Inode Path\n0000: 00000002 00000000 00010000 0001 01 1234 ${join(root, "listening", "s.sock")}\n0001: 00000002 00000000 00000000 0001 03 99\n`);
-  sweepLegacyTemporary(contextOver({ root, procRoot: proc }), budgetOf());
+  await sweepLegacyTemporary(contextOver({ root, procRoot: proc }), budgetOf());
   assert.deepEqual(names(root), ["has-pipe", "listening", "rewritten"], "only the directory whose every child is old, with no pipe and no listener, goes");
 });
 
-test("A11-303: the entry that holds the pool's private base is left, whatever its age", () => {
+test("A11-303: the entry that holds the pool's private base is left, whatever its age", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   mkdirSync(join(root, "boards", "run-t-NBF-1"), { recursive: true });
   mkdirSync(join(root, "other"));
@@ -210,7 +210,7 @@ test("A11-303: the entry that holds the pool's private base is left, whatever it
   age(join(root, "boards"), 4 * DAY);
   age(join(root, "other"), 4 * DAY);
   const context = { ...contextOver({ root, procRoot: fakeProc() }), runTmpBase: join(root, "boards") } as unknown as PoolContext;
-  sweepLegacyTemporary(context, budgetOf());
+  await sweepLegacyTemporary(context, budgetOf());
   assert.deepEqual(names(root), ["boards"], "the base is the run sweep's to clear, not this one's");
 });
 
@@ -218,9 +218,9 @@ const SKIP_AS_ROOT = { skip: process.getuid!() === 0 ? "root reads any directory
 const modeOf = (path: string): number => lstatSync(path).mode & 0o777;
 
 /** Runs `step`, then gives `path` back the mode that lets the temporary directory be removed. */
-function runThenOpen(path: string, step: ModeStep): void {
+async function runThenOpen(path: string, step: ModeStep): Promise<void> {
   try {
-    step();
+    await step();
   } finally {
     chmodSync(path, 0o700);
   }
@@ -237,29 +237,29 @@ function makeLockedTree(root: string, name: string, { mode, outside }: LockedTre
   age(join(root, name), 2 * DAY);
 }
 
-test("HEY-429: an entry with an unlistable or read-only folder is set aside and gone after one pass, and a symlink in it leaves its target alone", SKIP_AS_ROOT, () => {
+test("HEY-429: an entry with an unlistable or read-only folder is set aside and gone after one pass, and a symlink in it leaves its target alone", SKIP_AS_ROOT, async () => {
   const root = temporaryDirectory("legacy-tmp-");
   const outside = temporaryDirectory("legacy-outside-");
   writeFileSync(join(outside, "keep"), "");
   chmodSync(outside, 0o500);
-  runThenOpen(outside, () => {
+  await runThenOpen(outside, async () => {
     makeLockedTree(root, "ccl-review-a", { mode: 0o100, outside });
     makeLockedTree(root, "ccl-review-b", { mode: 0o500, outside });
-    sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }, Date.now() + 2 * DAY), budgetOf());
+    await sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }, Date.now() + 2 * DAY), budgetOf());
     assert.deepEqual(names(root), []);
     assert.equal(modeOf(outside), 0o500);
     assert.ok(existsSync(join(outside, "keep")));
   });
 });
 
-test("HEY-429: an old entry that itself cannot be listed, and was not set aside, is left with its mode", SKIP_AS_ROOT, () => {
+test("HEY-429: an old entry that itself cannot be listed, and was not set aside, is left with its mode", SKIP_AS_ROOT, async () => {
   const root = temporaryDirectory("legacy-tmp-");
   const entry = join(root, "tmp.Locked");
   mkdirSync(entry);
   age(entry, 2 * DAY);
   chmodSync(entry, 0o100);
-  runThenOpen(entry, () => {
-    sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf());
+  await runThenOpen(entry, async () => {
+    await sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf());
     assert.equal(modeOf(entry), 0o100);
   });
 });
@@ -311,23 +311,23 @@ test("HEY-457: a private base that is a link in /tmp leading out of it keeps the
   const root = temporaryDirectory("legacy-tmp-");
   symlinkSync(temporaryDirectory("legacy-tmp-base-"), join(root, "base"));
   const context = { ...contextOver({ root, procRoot: fakeProc() }, Date.now() + 3 * DAY), runTmpBase: join(root, "base") };
-  sweepLegacyTemporary(context as unknown as PoolContext, budgetOf());
+  await sweepLegacyTemporary(context as unknown as PoolContext, budgetOf());
   assert.deepEqual(names(root), ["base"]);
 });
 
-test("HEY-457: a pass that runs out of its budget leaves the cursor before the names it did not try", () => {
+test("HEY-457: a pass that runs out of its budget leaves the cursor before the names it did not try", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   for (let at = 0; at < LEGACY_EXAMINED_PER_PASS + 200; at++) { writeFileSync(join(root, `ae-${at}`), ""); age(join(root, `ae-${at}`), 2 * DAY); }
   const context = contextOver({ root, procRoot: fakeProc() });
-  sweepLegacyTemporary(context, budgetOf(100));
+  await sweepLegacyTemporary(context, budgetOf(100));
   assert.equal(context.legacySweep.skip, 0);
 });
 
-test("HEY-457: with the private base elsewhere, an old entry of /tmp named like a run's directory is taken", () => {
+test("HEY-457: with the private base elsewhere, an old entry of /tmp named like a run's directory is taken", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   makeAgedTree(root, "run-t-left", 2 * DAY);
   const context = { ...contextOver({ root, procRoot: fakeProc() }), runTmpBase: temporaryDirectory("legacy-tmp-base-") };
-  sweepLegacyTemporary(context as unknown as PoolContext, budgetOf());
+  await sweepLegacyTemporary(context as unknown as PoolContext, budgetOf());
   assert.deepEqual(names(root), []);
 });
 
@@ -340,19 +340,19 @@ function namesInStreamOrder(root: string): string[] {
   return read;
 }
 
-test("HEY-457: the cursor stops before the first untried name when the budget runs out, and starts again once a round has tried them all", () => {
+test("HEY-457: the cursor stops before the first untried name when the budget runs out, and starts again once a round has tried them all", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   for (let at = 0; at < 10; at++) writeFileSync(join(root, `ae-${at}`), "");
   for (const name of namesInStreamOrder(root).slice(5)) age(join(root, name), 2 * DAY);
   const context = contextOver({ root, procRoot: fakeProc() });
-  sweepLegacyTemporary(context, budgetOf(2));
+  await sweepLegacyTemporary(context, budgetOf(2));
   assert.equal(context.legacySweep.skip, 5, "the five young names are passed, the three old ones left are not");
-  sweepLegacyTemporary(context, budgetOf());
+  await sweepLegacyTemporary(context, budgetOf());
   assert.equal(context.legacySweep.skip, 0);
   assert.equal(readdirSync(root).length, 5);
 });
 
-test("HEY-457: a spent pass leaves its cursor past the names it tried and could not remove", () => {
+test("HEY-457: a spent pass leaves its cursor past the names it tried and could not remove", async () => {
   const root = temporaryDirectory("legacy-tmp-");
   for (let at = 0; at < 10; at++) writeFileSync(join(root, `${"n".repeat(248)}-${at}`), "");
   for (const name of namesInStreamOrder(root).slice(0, 3)) {
@@ -361,7 +361,7 @@ test("HEY-457: a spent pass leaves its cursor past the names it tried and could 
   }
   for (const name of readdirSync(root)) age(join(root, name), 2 * DAY);
   const context = contextOver({ root, procRoot: fakeProc() });
-  sweepLegacyTemporary(context, budgetOf(2));
+  await sweepLegacyTemporary(context, budgetOf(2));
   assert.equal(readdirSync(root).length, 8, "two files are taken; the three directories cannot be set aside, their names being too long to lengthen");
   assert.equal(context.legacySweep.skip, 3);
 });

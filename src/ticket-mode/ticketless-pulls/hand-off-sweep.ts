@@ -159,7 +159,7 @@ export class HandOffs {
 
   /** Record the ticket `key` for `act` on disk at once, before the queue is asked, then queue it. */
   private async keep(act: Act, key: string): Promise<HandOffAnswer> {
-    this.record(withKey(this.ledger, act.id, { key, at: this.ctx.now() }));
+    await this.record(withKey(this.ledger, act.id, { key, at: this.ctx.now() }));
     return this.queueIt(act, key);
   }
 
@@ -191,9 +191,9 @@ export class HandOffs {
   }
 
   /** Hold `ledger` as the sweep's, and write it at once. */
-  private record(ledger: HandOffLedger): void {
+  private record(ledger: HandOffLedger): Promise<void> {
     this.ledger = ledger;
-    saveHandOffs(this.ctx.settings.stateDir, ledger);
+    return saveHandOffs(this.ctx.settings.stateDir, ledger);
   }
 }
 

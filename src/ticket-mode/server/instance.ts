@@ -22,6 +22,9 @@ import { defaultHerdr } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { flushAtExit } from "../queue-store/store.ts";
+import { startBackgroundCheckpoints } from "../queue-store/database.ts";
+import { startBackgroundWrites } from "../../lib/state-files/kept-writes.ts";
+import { startProgramThread } from "../../plugins/program-thread.ts";
 import { readChoice } from "../read-routes.ts";
 import { servedFigures } from "../reliability/served.ts";
 import { gateReviewJudge, realOriginRun } from "../reviewer-port/reviewer-port.ts";
@@ -53,11 +56,19 @@ export async function makeInstance(settings: TicketSettings, { load, health }: I
   const plugins = await activateForBoard(settings);
   const live: Live = { thread: null, stopHints: () => undefined, isStopping: false };
   const served = servedFigures();
+  startOffTheThread();
   const { boardDeps, jobserver } = boardDependenciesOf(settings, plugins, { load, served, live, board: () => board });
   const board: Board = createBoard(boardDeps);
   flushAtExit(board.store, log);
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
   return { settings, health, board, boardDeps, jobserver, live };
+}
+
+/** What waits on the drive leaves the board's thread from here on (HEY-490): state-file writes, program starts and the database's checkpoint. Before the board is made, since making it opens the database. */
+function startOffTheThread(): void {
+  startBackgroundWrites(log);
+  startProgramThread();
+  startBackgroundCheckpoints(log);
 }
 
 /**

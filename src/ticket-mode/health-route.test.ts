@@ -16,7 +16,7 @@ import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import { figuresOf, snapshotOf } from "./board-thread.ts";
 import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
-import { HEALTH_SITES, healthView, memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
+import { HEALTH_SITES, healthView, memoOver, requestHealthView, startRequestHealth, isHoldWatcherOn } from "./health-route.ts";
 import type { HealthSource, HealthView } from "./health-route.types.ts";
 import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import { createBoard, intervalMs } from "./server.ts";
@@ -168,3 +168,8 @@ test("HEY-490: the board thread's holds go from the view to the figures, and are
 function figuresFrom(view: HealthView) {
   return figuresOf({ pool: { figures: () => ({ runs: {}, fill: {} }) } } as never, view, { at: 2_000, startedAt: 1_000 });
 }
+
+test("HEY-490: the hold watcher runs unless ATOMAUT_LOOP_HOLDS says off", () => {
+  assert.equal(isHoldWatcherOn({}), true);
+  assert.equal(isHoldWatcherOn({ ATOMAUT_LOOP_HOLDS: "off" }), false);
+});

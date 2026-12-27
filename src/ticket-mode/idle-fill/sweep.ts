@@ -11,7 +11,8 @@ import { find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { chooseFill, IDLE_AFTER_MS, idleSlots, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 import { queuedToday, withQueued } from "./ledger.ts";
-import type { CappedRound, IdleFillDependencies, IdleFillSweep, Memory, Queuing, ReadRound, ReadyRead, Round } from "./sweep.types.ts";
+import type { CappedRound, IdleFillDependencies, IdleFillSweep, Memory, Queuing, ReadRound, ReadyRead, Round, SignalsKept } from "./sweep.types.ts";
+import type { Forget } from "../../lib/state-files/kept-writes.types.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { isLeftToAPerson } from "../queue/run-log.ts";
 
@@ -175,8 +176,17 @@ function clearSignal(dependencies: IdleFillDependencies, memory: Memory): void {
 function write(dependencies: IdleFillDependencies, memory: Memory, signals: readonly BoardSignal[]): void {
   const json = JSON.stringify(signals);
   if (memory.written === json) return;
-  dependencies.signals(signals);
+  const kept = dependencies.signals(signals);
   remember(memory, { written: json });
+  void rememberIfLost(kept, () => remember(memory, { written: undefined }));
+}
+
+async function rememberIfLost(kept: SignalsKept, forget: Forget): Promise<void> {
+  try {
+    await kept;
+  } catch {
+    forget();
+  }
 }
 
 /**

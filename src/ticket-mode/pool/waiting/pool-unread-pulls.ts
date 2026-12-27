@@ -6,7 +6,8 @@
  * pull requests it could not read (`noteUnreadPulls`). A run whose pull request stays unread for {@link UNREAD_WATCHES} watches running is written as an `unread-pull` signal (`board-signals/store.ts`, source `unread-pulls`), which `needs_attention`
  * lists. The counts are in memory: a read that works, a run that leaves `finished` and a restart each clear them.
  */
-import { setSignals } from "../../board-signals/store.ts";
+import { forgetIfLost } from "../../../lib/state-files/kept-writes.ts";
+import { boardSignalsPath, setSignals } from "../../board-signals/store.ts";
 import type { BoardSignal } from "../../board-signals/store.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
@@ -53,7 +54,9 @@ export function syncUnreadPulls(context: PoolContext): void {
   const watched = new Set(context.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0).map(({ ticket }) => ticket.key));
   for (const key of tracked.runs.keys()) if (!watched.has(key)) tracked.runs.delete(key);
   const signals = [...tracked.runs].flatMap(([key, urls]) => signalOf(key, urls));
-  if (JSON.stringify(signals) !== tracked.written) tracked.written = writeSignals(context, signals);
+  if (JSON.stringify(signals) === tracked.written) return;
+  tracked.written = writeSignals(context, signals);
+  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { tracked.written = undefined; });
 }
 
 /** Write `signals` as the `unread-pulls` source's list in `context`'s state directory, and answer what was written, or undefined for a failed write, which is logged: nothing is then kept as written, so the next call tries again. */

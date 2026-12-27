@@ -29,8 +29,8 @@ export type IdleFillDependencies = Readonly<{
   held: () => boolean;
   now: () => number;
   ledger: LedgerStore;
-  /** Replace the idle fill's board signals. */
-  signals: (signals: readonly BoardSignal[]) => void;
+  /** Replace the idle fill's board signals; a promise given back rejects when the write is lost. */
+  signals: (signals: readonly BoardSignal[]) => SignalsKept;
   log: (line: string) => void;
 }>;
 
@@ -60,3 +60,6 @@ export type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled
 
 /** A tracker whose labelled listing a test may take away. */
 export type TrackerListing = { labelled?: unknown };
+
+/** What a write of the signals gives back. */
+export type SignalsKept = Promise<void> | void;

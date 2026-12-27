@@ -1,5 +1,6 @@
 // @ts-check
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { leftAlone } from "../board-view/pull-status-and-notes.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
@@ -97,14 +98,9 @@ export function writeStackBase(path: string, base: StackBaseFile): void {
  * Read a ticket's `stack-base.json`, or null when there is none or it is not the record `writeStackBase` writes.
  * @param path the file to read
  */
-export function readStackBase(path: string): StackBaseFile | null {
-  if (!existsSync(path)) return null;
-  return parsedStackBase(path);
-}
-
-function parsedStackBase(path: string): StackBaseFile | null {
+export async function readStackBase(path: string): Promise<StackBaseFile | null> {
   try {
-    const { repo, branch, sha } = (JSON.parse(readFileSync(path, "utf8")) ?? {}) as Record<string, unknown>;
+    const { repo, branch, sha } = (JSON.parse(await readFile(path, "utf8")) ?? {}) as Record<string, unknown>;
     return typeof repo === "string" && typeof branch === "string" && typeof sha === "string" ? { repo, branch, sha } : null;
   } catch {
     return null;

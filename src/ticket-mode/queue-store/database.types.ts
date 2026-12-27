@@ -29,3 +29,14 @@ export type TransactionWork = () => void;
 
 /** Tells whether an entry is kept in a table. */
 export type EntryFilter = (entry: Entry) => boolean;
+
+/** What the checkpoint thread is started with. */
+export type CheckpointData = Readonly<{ path: string }>;
+
+/** Where the board says a failed checkpoint thread, and `null` while none was asked for. */
+export interface Checkpoints {
+  say: ((line: string) => void) | null;
+}
+
+/** Who checkpoints a database. */
+export type Checkpointing = "here" | "elsewhere";

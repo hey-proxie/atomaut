@@ -1,6 +1,7 @@
 // @ts-check
 /** The sweep never lists or removes a huge directory in one go: it reads the directory as a stream and takes a bounded number of entries a pass. */
-import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, unlinkSync } from "node:fs";
+import { realpathSync } from "node:fs";
+import { lstat, opendir, readdir, readFile, readlink, rename, unlink } from "node:fs/promises";
 import type { Dirent, Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import type { Budget } from "./bounded-removal.ts";
@@ -46,37 +47,39 @@ const underRoot = (root: string) => (path: string): string => {
  * @param context the pool's context, which holds the config and the cursor
  * @param budget how many removals this pass may spend
  */
-export function sweepLegacyTemporary(context: PoolContext, budget: Budget): void {
+export async function sweepLegacyTemporary(context: PoolContext, budget: Budget): Promise<void> {
   const config = context.deps.legacyTmp;
   const uid = config?.uid ?? process.getuid?.();
   if (config === undefined || uid === undefined || budget.left === 0) return;
-  sweepOrLog({ context: context, config, uid, budget });
+  await sweepOrLog({ context: context, config, uid, budget });
 }
 
-function sweepOrLog({ context, config, uid, budget }: LegacySweepOptions): void {
+async function sweepOrLog({ context, config, uid, budget }: LegacySweepOptions): Promise<void> {
   try {
-    sweepPass({ context, config, uid, budget });
+    await sweepPass({ context, config, uid, budget });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") log(`${config.root} could not be swept: ${(error as Error).message.split("\n", 1)[0]}`);
   }
 }
 
-function sweepPass({ context, config, uid, budget }: LegacySweepOptions): void {
+async function sweepPass({ context, config, uid, budget }: LegacySweepOptions): Promise<void> {
   const state = context.legacySweep;
-  const pass: Pass = { config, uid, dev: lstatSync(config.root).dev, now: context.now(), budget, isKept: keptFor(config.root, context.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
-  finishDoomed(pass, state);
+  const pass: Pass = { config, uid, dev: await deviceOf(config.root), now: context.now(), budget, isKept: keptFor(config.root, context.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
+  await finishDoomed(pass, state);
   if (budget.left === 0) return;
-  const { names, ended } = namesFrom(config.root, state.skip, LEGACY_EXAMINED_PER_PASS);
-  const { gone, reached } = takeLegacy(pass, names, state);
+  const { names, ended } = await namesFrom(config.root, state.skip, LEGACY_EXAMINED_PER_PASS);
+  const { gone, reached } = await takeLegacy(pass, names, state);
   const next = state.skip + reached - gone;
   const isRoundDone = ended && reached === names.length;
   state.skip = isRoundDone || next > LEGACY_CURSOR_LIMIT ? 0 : next;
 }
 
-function finishDoomed(pass: Pass, state: LegacySweepState): void {
+async function finishDoomed(pass: Pass, state: LegacySweepState): Promise<void> {
   const pending = state.doomed.splice(0);
-  takeLegacy(pass, pending, state);
-  state.doomed.push(...pending.filter((name) => !state.doomed.includes(name) && existsSync(join(pass.config.root, name))));
+  await takeLegacy(pass, pending, state);
+  for (const name of pending) {
+    if (!state.doomed.includes(name) && (await isThere(join(pass.config.root, name)))) state.doomed.push(name);
+  }
 }
 
 /**
@@ -85,9 +88,9 @@ function finishDoomed(pass: Pass, state: LegacySweepState): void {
  */
 function openOnce(config: LegacyTemporary): OpenEntriesRead {
   let read: OpenEntriesMemo | undefined;
-  return () => {
+  return async () => {
     if (read === undefined) {
-      read = { open: openEntriesOf(config.root, config.procRoot) };
+      read = { open: await openEntriesOf(config.root, config.procRoot) };
       if (read.open === null) log(`${config.procRoot ?? "/proc"} could not be listed, so no legacy entry of ${config.root} was taken: "no process holds it" was not read.`);
     }
     return read.open;
@@ -95,36 +98,37 @@ function openOnce(config: LegacyTemporary): OpenEntriesRead {
 }
 
 /** The names the processes of `procRoot` hold open, stand in, or listen on under `root`, as the entries' own names, or null when `/proc` cannot be listed ("nobody holds it" and "could not look" are not the same answer). */
-export function openEntriesOf(root: string, procRoot = "/proc"): Set<string> | null {
-  const pids = pidsOf(procRoot);
+export async function openEntriesOf(root: string, procRoot = "/proc"): Promise<Set<string> | null> {
+  const pids = await pidsOf(procRoot);
   if (pids === null) return null;
   const prefix = `${resolve(root)}${sep}`;
   const held = new Set<string>();
   const note: OpenEntryNote = (target: string): void => { if (target.startsWith(prefix)) held.add(target.slice(prefix.length).split(sep)[0]!); };
   for (const pid of pids) {
-    openNamesOfDirectory(join(procRoot, pid), note);
+    await openNamesOfDirectory(join(procRoot, pid), note);
   }
-  boundSocketEntries(root, procRoot, note);
+  await boundSocketEntries(root, procRoot, note);
   return held;
 }
 
-function pidsOf(procRoot: string): string[] | null {
+async function pidsOf(procRoot: string): Promise<string[] | null> {
   try {
-    return readdirSync(procRoot).filter((name) => /^\d+$/.test(name));
+    const names = await readdir(procRoot);
+    return names.filter((name) => /^\d+$/.test(name));
   } catch {
     return null;
   }
 }
 
-function openNamesOfDirectory(directory: string, note: OpenEntryNote): void {
+async function openNamesOfDirectory(directory: string, note: OpenEntryNote): Promise<void> {
   for (const link of ["cwd", "exe"]) {
-    try { note(readlinkSync(join(directory, link))); } catch {
+    try { note(await readlink(join(directory, link))); } catch {
       // gone, or not ours to read
     }
   }
-  const fds = fdNamesOf(directory);
+  const fds = await fdNamesOf(directory);
   for (const fd of fds) {
-    try { note(readlinkSync(join(directory, "fd", fd))); } catch {
+    try { note(await readlink(join(directory, "fd", fd))); } catch {
       // closed between the two calls
     }
   }
@@ -134,8 +138,8 @@ function openNamesOfDirectory(directory: string, note: OpenEntryNote): void {
  * The names of a process's open files, or none when the process is gone or not ours to read.
  * @param directory the process's directory in `/proc`
  */
-function fdNamesOf(directory: string): string[] {
-  try { return readdirSync(join(directory, "fd")); } catch { return []; }
+async function fdNamesOf(directory: string): Promise<string[]> {
+  try { return await readdir(join(directory, "fd")); } catch { return []; }
 }
 
 /**
@@ -144,8 +148,8 @@ function fdNamesOf(directory: string): string[] {
  * @param procRoot the `/proc` the unix sockets are read from
  * @param note the function each name under `root` is given to
  */
-function boundSocketEntries(root: string, procRoot: string, note: OpenEntryNote): void {
-  const table = unixSocketTableOf(procRoot);
+async function boundSocketEntries(root: string, procRoot: string, note: OpenEntryNote): Promise<void> {
+  const table = await unixSocketTableOf(procRoot);
   if (table === null) return;
   for (const line of table.split("\n")) {
     const path = line.trim().split(/\s+/).at(-1);
@@ -153,9 +157,9 @@ function boundSocketEntries(root: string, procRoot: string, note: OpenEntryNote)
   }
 }
 
-function unixSocketTableOf(procRoot: string): string | null {
+async function unixSocketTableOf(procRoot: string): Promise<string | null> {
   try {
-    return readFileSync(join(procRoot, "net", "unix"), "utf8");
+    return await readFile(join(procRoot, "net", "unix"), "utf8");
   } catch {
     return null;
   }
@@ -189,37 +193,45 @@ function realPathOf(path: string): string {
  * @param names the entries to consider, by name in the directory
  * @param state the sweep's state, which keeps the half-removed trees
  */
-function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepState): Taken {
+async function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepState): Promise<Taken> {
   const { budget } = pass;
-  const legacy = names.filter((name) => isTakeable(name, pass));
-  const open = legacy.length === 0 ? null : pass.open();
+  const legacy = await takeableOf(names, pass);
+  const open = legacy.length === 0 ? null : await pass.open();
   let gone = 0;
   const orphans = legacy.filter((each) => open?.has(each) === false);
   for (const name of orphans) {
     if (budget.left === 0) return { gone, reached: names.indexOf(name) };
-    if (didTakeOne({ pass, name, state })) gone += 1;
+    if (await didTakeOne({ pass, name, state })) gone += 1;
   }
   return { gone, reached: names.length };
 }
 
-function isTakeable(name: string, pass: Pass): boolean {
+
+async function takeableOf(names: readonly string[], pass: Pass): Promise<string[]> {
+  const takeable: string[] = [];
+  for (const name of names) {
+    if (await isTakeable(name, pass)) takeable.push(name);
+  }
+  return takeable;
+}
+async function isTakeable(name: string, pass: Pass): Promise<boolean> {
   try {
-    return isTakeableEntry(name, lstatSync(join(pass.config.root, name)), pass);
+    return await isTakeableEntry(name, await lstat(join(pass.config.root, name)), pass);
   } catch {
     return false;
   }
 }
 
-function isTakeableEntry(name: string, info: Stats, pass: Pass): boolean {
+async function isTakeableEntry(name: string, info: Stats, pass: Pass): Promise<boolean> {
   const { config: { root }, uid, dev, now, isKept } = pass;
   const isOld = !isKept(name) && isLegacy(name, info, { uid, dev, now });
-  return isOld && !(info.isDirectory() && !name.startsWith(DOOMED_PREFIX) && isStillInUse(join(root, name), now));
+  return isOld && !(info.isDirectory() && !name.startsWith(DOOMED_PREFIX) && await isStillInUse(join(root, name), now));
 }
 
-function didTakeOne({ pass, name, state }: TakeOneOptions): boolean {
+async function didTakeOne({ pass, name, state }: TakeOneOptions): Promise<boolean> {
   const { config: { root } } = pass;
   try {
-    take(pass, name, state);
+    await take(pass, name, state);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") log(`the legacy entry ${join(root, name)} could not be removed: ${(error as Error).message.split("\n", 1)[0]}`);
@@ -249,30 +261,26 @@ export function isLegacy(name: string, info: Pick<Stats, "uid" | "dev" | "mtimeM
  * @param path the directory to ask
  * @param now the time the pass runs at, in epoch milliseconds
  */
-function isStillInUse(path: string, now: number): boolean {
+async function isStillInUse(path: string, now: number): Promise<boolean> {
   try {
-    const stream = opendirSync(path);
-    try {
-      return isIdleBelow({ stream, path, now });
-    } finally {
-      stream.closeSync();
-    }
+    await using stream = await opendir(path);
+    return await isIdleBelow({ stream, path, now });
   } catch {
     return true;
   }
 }
 
-function isIdleBelow({ stream, path, now }: IdleCheck): boolean {
+async function isIdleBelow({ stream, path, now }: IdleCheck): Promise<boolean> {
   for (let read = 0; read < CHILDREN_READ; read++) {
-    const verdict = childVerdict(stream.readSync(), path, now);
+    const verdict = await childVerdict(await stream.read(), path, now);
     if (verdict !== "idle") return verdict === "active";
   }
   return false;
 }
 
-function childVerdict(child: Dirent | null, path: string, now: number): "end" | "active" | "idle" {
+async function childVerdict(child: Dirent | null, path: string, now: number): Promise<"end" | "active" | "idle"> {
   if (child === null) return "end";
-  const info = lstatSync(join(path, child.name));
+  const info = await lstat(join(path, child.name));
   return info.isSocket() || info.isFIFO() || now - info.mtimeMs < LEGACY_MIN_AGE_MS ? "active" : "idle";
 }
 
@@ -283,16 +291,16 @@ function childVerdict(child: Dirent | null, path: string, now: number): "end" | 
  * @param name the entry to take
  * @param state the sweep's state, which keeps the half-removed trees
  */
-function take(pass: Pass, name: string, state: LegacySweepState): void {
+async function take(pass: Pass, name: string, state: LegacySweepState): Promise<void> {
   const { config: { root }, uid, budget, guard } = pass;
   const path = join(root, name);
-  if (!lstatSync(path).isDirectory()) {
-    unlinkEntry(pass, path);
+  if (!(await isFolder(path))) {
+    await unlinkEntry(pass, path);
     return;
   }
   const doomed = name.startsWith(DOOMED_PREFIX) ? name : `${DOOMED_PREFIX}${name}`;
-  if (doomed !== name) renameSync(guard(path), guard(join(root, doomed)));
-  if (!isRemovedWithin(join(root, doomed), openingGuard(guard, uid), budget)) state.doomed.push(doomed);
+  if (doomed !== name) await rename(guard(path), guard(join(root, doomed)));
+  if (!(await isRemovedWithin(join(root, doomed), openingGuard(guard, uid), budget))) state.doomed.push(doomed);
 }
 
 /** `guard` for the removal of a set-aside entry: a directory it passes is also given its owner's permissions, so that it can be listed and emptied, when `uid` owns it. */
@@ -302,8 +310,8 @@ const openingGuard = (guard: Guard, uid: number) => (path: string): string => {
   return allowed;
 };
 
-function unlinkEntry(pass: Pass, path: string): void {
-  unlinkSync(pass.guard(path));
+async function unlinkEntry(pass: Pass, path: string): Promise<void> {
+  await unlink(pass.guard(path));
   pass.budget.spend();
 }
 
@@ -314,26 +322,41 @@ function unlinkEntry(pass: Pass, path: string): void {
  * @param skip how many names the cursor has passed
  * @param take how many names to read
  */
-function namesFrom(root: string, skip: number, take: number): NamesRead {
-  const stream = opendirSync(root);
-  try {
-    return readNames({ stream, skip, take });
-  } finally {
-    stream.closeSync();
-  }
+async function namesFrom(root: string, skip: number, take: number): Promise<NamesRead> {
+  await using stream = await opendir(root);
+  return await readNames({ stream, skip, take });
 }
 
-function readNames({ stream, skip, take }: NamesReadOptions): NamesRead {
+async function readNames({ stream, skip, take }: NamesReadOptions): Promise<NamesRead> {
   const names: string[] = [];
   for (let seen = 0; seen < skip + take; seen++) {
-    if (didReadNameInto({ stream, names, keep: seen >= skip })) return { names, ended: true };
+    if (await didReadNameInto({ stream, names, keep: seen >= skip })) return { names, ended: true };
   }
   return { names, ended: false };
 }
 
-function didReadNameInto({ stream, names, keep }: NameReadOptions): boolean {
-  const entry = stream.readSync();
+async function didReadNameInto({ stream, names, keep }: NameReadOptions): Promise<boolean> {
+  const entry = await stream.read();
   if (entry === null) return true;
   if (keep) names.push(entry.name);
   return false;
 }
+
+async function isThere(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const deviceOf = async (path: string): Promise<number> => {
+  const info = await lstat(path);
+  return info.dev;
+};
+
+const isFolder = async (path: string): Promise<boolean> => {
+  const info = await lstat(path);
+  return info.isDirectory();
+};

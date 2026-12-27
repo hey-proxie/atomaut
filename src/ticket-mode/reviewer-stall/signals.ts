@@ -1,8 +1,7 @@
 // @ts-check
 /** What the board says of a stalled reviewer (HEY-260): a `reviewer-stalled` signal for `needs_attention`, and its board-log lines, with what the pane showed redacted. */
-import { existsSync } from "node:fs";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
-import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -37,7 +36,7 @@ export function clearSignals(stateDirectory: string): void {
 }
 
 /** Whether the signals file in `stateDirectory` still lists a stalled reviewer. */
-const hasSignalsToClear = (stateDirectory: string): boolean => existsSync(boardSignalsPath(stateDirectory)) && loadSignals(stateDirectory).some(({ kind }) => kind === "reviewer-stalled");
+const hasSignalsToClear = (stateDirectory: string): boolean => loadSignals(stateDirectory).some(({ kind }) => kind === "reviewer-stalled");
 
 function signalOf(context: PoolContext, key: string, record: StallRecord): BoardSignal {
   const { url, head } = splitHeadKey(key);

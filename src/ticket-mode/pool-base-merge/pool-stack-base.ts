@@ -15,9 +15,9 @@ import type { ReleaseStackInput, ClearHandMergedInput } from "./pool-stack-base.
  * The branch the run `entry` was branched from, as the pool `context` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),
  * to that step's branch, which is named by {@link stepBaseKey}, since it is no ticket on the board.
  */
-export function stackBaseOf(context: PoolContext, entry: Entry): StackBaseRecord | undefined {
+export async function stackBaseOf(context: PoolContext, entry: Entry): Promise<StackBaseRecord | undefined> {
   if (entry.stackBase !== undefined) return entry.stackBase;
-  const file = readStackBase(stackBaseFile(context.settings, entry.ticket.key));
+  const file = await readStackBase(stackBaseFile(context.settings, entry.ticket.key));
   if (file === null) return undefined;
   const key = baseKeyOf(entry, file.branch);
   return key === undefined ? undefined : { key, repo: file.repo, branch: file.branch, sha: file.sha };

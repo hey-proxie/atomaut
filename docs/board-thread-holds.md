@@ -1,0 +1,49 @@
+# What holds the board thread, and what was done about it (HEY-490)
+
+The board works on one thread. While the drive is busy, a synchronous call on it waits for the drive, and pages, tools and starts wait with it. The journal line `the board thread was held …` names each such call (`ticket-mode/loop-holds/`).
+
+## The trial
+
+`node scripts/hold-trial/hold-trial.ts [--tree <checkout>] [--seconds 60]` starts a throwaway board inside `bwrap`, on generated state of the size of the `agents` board, and adds 5 ms to every synchronous file and SQLite call on the board thread. It refuses to start without the sandbox. Run it through `atomaut budget run`.
+
+The 5 ms is a model, not a measurement of a drive. It counts calls as if each waited, so it overstates the statements of one SQLite transaction, which wait for the drive together at the commit.
+
+| | Before (`main` at f02a18913) | After |
+| --- | --- | --- |
+| Longest hold | 12,201 ms | 4,386 ms |
+| Holds over 1 s | 8 | 1 |
+
+## Each call that held the thread over 200 ms in the trial
+
+| Call | Worst turn before, ms | After | What became of it |
+| --- | --- | --- | --- |
+| `existsSync`, `stacked-pulls/stack-rebase.ts` | 3,062 | gone | The stack base is read with `node:fs/promises`, and the queue's entry is read again before anything is changed. |
+| `unlinkSync`, `run-environment/bounded-removal.ts` | 2,517 | gone | Ended runs' folders and `/tmp` are cleaned with `node:fs/promises`. A run's folder is renamed aside first, so a run that starts again under its name gets a fresh one. |
+| `prepare`, `queue-store/database.ts` | 2,036 | 2,036 | **Left.** About 400 statements of one transaction. |
+| `run`, `queue-store/database.ts` | 2,034 | 2,034 | **Left**, with the line above. The queue store commits synchronously so that a change is saved when `set` returns (ADR 0024). Its checkpoint, which forces the drive, moved to a thread of its own. |
+| `existsSync`, `after-merge/store.ts` | 321 | under 200 | Unchanged: it was over 200 ms only in a turn that no longer happens in the trial. |
+| `existsSync` and `readFileSync`, `board-signals/store.ts` | about 220 each (an earlier run) | `existsSync` gone | Written by the shared writer. The read stays synchronous, without asking first whether the file is there. |
+
+## What the live lines named, 14:02Z to 16:20Z on 2026-12-27
+
+| Named on `agents` | Longest, ms | What became of it |
+| --- | --- | --- |
+| `legacy-temporary.ts` reads | 7,651 | asynchronous |
+| `run-isolation.ts` `utimesSync` | 5,700 | asynchronous |
+| `board-signals/store.ts`, `reviewer-stall/record.ts`, `wait-days/file.ts`, `host-pressure/peaks.ts`, `ci-spend/ledger.ts`, `unrouted-waits/state.ts`, `ticketless-pulls/hand-off-ledger.ts` | 5,728 | written by the shared writer (`lib/state-files/kept-writes.ts`): one after another, in the order asked among these writes |
+| `outside-client.ts` `execFile` (the `gh` calls) | 3,025 | programs run through `realExecAsync` start on a thread of their own (`plugins/program-thread.ts`) |
+| `ticket-process/record.ts` reads | 2,604 | the board's pass reads with `node:fs/promises` |
+| `bounded-removal.ts` `unlinkSync` | 2,333 | asynchronous |
+| `queue-store/database.ts` `exec` | 1,629 | the checkpoint runs on a thread of its own; the commit is unchanged |
+| `pool-prepare.ts` `writeFileSync` | 1,397 | **Left**: a run's settings file. Writing it asynchronously moved the start of a run into later turns, and ten tests of the pool's order failed. |
+| `plugins/linear/call-log.ts` `writeFileSync` | 1,302 | **Left**: a plugin may import only types from the core, so it cannot use the shared writer. |
+| `queue-store/files.ts` `renameSync` | 1,142 | **Left**: the queue's `queue.json` export, part of the queue store's synchronous save, which compares the file's identity right after writing it. |
+
+## Also left
+
+- `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.
+- Small state files are still read synchronously, as before.
+- A program the board starts other than through `realExecAsync` still starts on the board thread. None was named by a live line.
+- A board asked to stop or to restart for an update writes all that waits before it exits, within the 90 s systemd gives it by default: it waits at most 20 s for runs that are starting or closing, then writes (`server/pending-saves.e2e.test.ts`).
+- A process killed outright (not asked to stop) loses the state writes still waiting; each file keeps what it held. A write that is acted on (a post, a filed ticket, a reviewer's restart, an answered request) is awaited first, with one exception: the list of cases an unrouted-wait ticket request names is recorded as the request is built, so a killed board may name a case in a later comment again.
+- The order holds among the shared writer's writes. A synchronous write (a database commit, a filing ledger) can land before a state write asked earlier.

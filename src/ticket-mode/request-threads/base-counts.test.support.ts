@@ -13,13 +13,6 @@ import { callCounts } from "./synchronous-calls.test.support.ts";
 import type { BaseCounts, BaseOptions, CallCounts, ReadModule, TreeRequest } from "./synchronous-calls.types.ts";
 
 /**
- * The calls of each module reached from `seeds` that makes any.
- * @param seeds the modules the walk starts from
- * @param read a module's text
- */
-export const boardCounts = (seeds: readonly string[], read: ReadModule): CallCounts => callCounts(walkImports(seeds, { read }).reached, read);
-
-/**
  * What the base of `repository` makes and lists, walked from `seeds` in its own tree, so a module the change only now imports counts none there. A module the change renamed answers under its new path. Null when the base cannot be read.
  * @param repository the checkout whose change is judged
  * @param options where the base is read from
@@ -57,3 +50,19 @@ function countsExtracted(root: string, { repository, ref, seeds, git }: TreeRequ
   const read = (file: string): string | null => (existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : null);
   return { found: boardCounts(seeds, read), listed: baselineIn(root).fileCalls ?? {} };
 }
+
+/**
+ * The calls of each module reached from `seeds` that makes any.
+ * @param seeds the modules the walk starts from
+ * @param read a module's text
+ */
+export function boardCounts(seeds: readonly string[], read: ReadModule): CallCounts {
+  const counts = Object.entries(callCounts(walkImports(seeds, { read }).reached, read));
+  return Object.fromEntries(counts.filter(([file]) => file !== SHARED_WRITER));
+}
+
+/**
+ * The one module not held to a count (HEY-490): the shared writer of the state files. Its synchronous writes are for a command, a test and the board's exit; the board itself writes through it off its thread, which its own test holds.
+ * What it reads synchronously, its callers read before they moved to it.
+ */
+export const SHARED_WRITER = "src/lib/state-files/kept-writes.ts";
