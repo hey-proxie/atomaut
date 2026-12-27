@@ -144,12 +144,13 @@ test("#2000: which shipped timers run their service at `host:install`, and which
     "a11ign-confidence-post.timer",
     "a11ign-kernel-reboot.timer",
     "a11ign-manager-spend-post.timer",
+    "a11ign-tmp-ageout.timer",
     "a11ign-trace-weekly.timer",
   ], "THE CONTROL, and a measured one rather than a fixture: at the 2026-09-22 21:03Z `host:install` the "
     + "four above each started their service in that second and board-report did not, though the same run "
     + "reinstalled it. It activates its service by name alone, ON PURPOSE: it dispatches a board edition, "
     + "and a firing at every `host:install` would publish one at an operator's keystroke rather than on the clock. "
-    + "The weekly report's timer is the second member: its service comments on the record issue. The kernel reboot's is the third: its service reboots the host. The confidence reading's is the fourth: its service posts the day's reading");
+    + "The weekly report's timer is the second member: its service comments on the record issue. The kernel reboot's is the third: its service reboots the host. The confidence reading's is the fourth: its service posts the day's reading. The compile cache janitor's and the temporary folder's age-out have no Requires= either");
   const calls: string[][] = [];
   hostUnitsInstall({
     installedDir: temporaryDirectory("host-units-prune-timers-"),

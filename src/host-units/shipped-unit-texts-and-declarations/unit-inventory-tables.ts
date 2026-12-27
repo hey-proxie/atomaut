@@ -23,6 +23,7 @@ export const TOOL_ENTRIES = Object.freeze([
   "trace-publish-serve.service.in",
   "trace-ingest.service.in", "trace-ingest.timer.in",
   "tmp-prune.service.in", "tmp-prune.timer.in", "a11ign-tmp.tmpfiles.conf.in",
+  "tmp-ageout.service.in", "tmp-ageout.timer.in",
   "compile-cache-prune.service.in", "compile-cache-prune.timer.in",
   "otel-receiver.service.in",
   "event-receiver.service.in", "event-receiver.socket.in",

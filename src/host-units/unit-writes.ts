@@ -13,7 +13,7 @@ import type { KeepDependencies } from "./keep-previous.types.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 import type { KeepDependencyInput, LineWriter, PlaceUnitDependencies, PlacedUnit, TmpfilesDependencies, UnclassifiedDependencies, UnitWritesDependencies, WriteAllOptions, WriteAllResult } from "./unit-writes.types.ts";
 
-/** Where `systemd-tmpfiles --user` reads its rules from, which is what `systemd-tmpfiles-clean.timer` (a USER unit on this host) runs over. */
+/** Where `systemd-tmpfiles --user` reads its rules from, and where the `tmp-ageout` pair names the one shipped rule it runs (HEY-478). */
 export const USER_TMPFILES_DIR = `${process.env.HOME ?? ""}/.config/user-tmpfiles.d`;
 
 /** The shipped `*.tmpfiles.conf.in` files: the name without that suffix is the name the rule is installed under, as `<name>.conf`. */

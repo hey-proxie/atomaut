@@ -1,9 +1,13 @@
 # THE PRIVATE TMP ROOT'S AGE-OUT -- #3849 (#3854 and #3855 create `~/.cache/atomaut/tmp/run-<id>` per run and remove it at the end of the run; this is what
-# removes one a killed run left). `systemd-tmpfiles-clean.timer` ships as a USER unit on this host, so this is `systemd --user` and needs no sudo.
+# removes one a killed run left). The `tmp-ageout` timer runs this one file with `systemd-tmpfiles --user` (HEY-478), so it needs no sudo.
 #
 # `e` ADJUSTS AND AGES THE DIRECTORY'S CONTENTS WITHOUT CREATING IT (a missing root is not an error), and applied to the ROOT -- not to a `run-*` glob
 # -- so that the `run-*` directories THEMSELVES age out: measured, an `e` on the glob cleans only what is inside each match and leaves the matched
 # directory standing. Everything under the root is a run's, so there is nothing else for the rule to reach.
+#
+# `x` KEEPS A SESSION'S FOLDER (`run-t-*`) AND EVERYTHING IN IT, whatever its age (HEY-478): a run can last a week, `e` ages files inside a folder whose top is fresh, and only the board's sweep
+# knows which sessions are live. A test run's folder is left to `e`, since a suite is ended after 60 minutes: the folder stays, though a
+# file in it whose mtime a test or an unpack set more than a day back can go while the suite runs.
 #
 # `mM:1d` AGES BY MODIFICATION TIME ALONE, files (`m`) AND directories (`M`). The default also reads ctime, which a `chmod` or a rename sets to now,
 # so a run directory would read young for a day after anything touched it, and a test cannot back-date a ctime. For a DIRECTORY the default reads
@@ -13,3 +17,4 @@
 #
 # Type Path                          Mode UID GID Age
 e %h/.cache/atomaut/tmp - - - mM:1d
+x %h/.cache/atomaut/tmp/run-t-*
