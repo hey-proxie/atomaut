@@ -49,9 +49,8 @@ export const WRITER = `const { writeFileSync } = await import("node:fs");
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({ declaration }));`;
 
 /** A leak past the clone: it writes the named checkout's own declaration, by a path handed to it. */
-// eslint-disable-next-line unicorn/prefer-string-raw -- the escapes are the JavaScript source of a script the test writes out; String.raw would write two backslashes
-export const LEAK = `const { writeFileSync } = await import("node:fs");
-  writeFileSync(process.env.HEY76_NAMED_DECLARATION, "{\\"written\\":\\"by a test\\"}");`;
+export const LEAK = String.raw`const { writeFileSync } = await import("node:fs");
+  writeFileSync(process.env.HEY76_NAMED_DECLARATION, "{\"written\":\"by a test\"}");`;
 
 export type Shell = ReturnType<typeof shellNaming>;
 

@@ -66,8 +66,7 @@ const CONVERTED_FILES: readonly string[] = [
  */
 const UNCONVERTED_CONTROL = {
   basename: "unconverted-control",
-  // eslint-disable-next-line unicorn/prefer-string-raw -- String.raw would keep the doubled backslashes, so the written test would match a literal backslash and never find the workflow line
-  source: `import { test } from "node:test";
+  source: String.raw`import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,7 +74,7 @@ import { HOME_CHECKOUT } from "../../project/project-config.ts";
 
 test("the trunk workflow runs the close-rows sweep from the monorepo path", () => {
   const text = readFileSync(join(HOME_CHECKOUT, ".github/workflows/trunk.yml"), "utf8");
-  assert.match(text, /node packages\\/agent-org\\/src\\/close-rows-sweep\\.mjs/);
+  assert.match(text, /node packages\/agent-org\/src\/close-rows-sweep\.mjs/);
 });
 `,
 } as const;

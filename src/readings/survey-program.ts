@@ -31,8 +31,7 @@ function tasksFromArgv(): Task[] {
   const text = readFileSync(file === undefined ? 0 : file, "utf8");
   const parsed = JSON.parse(text);
   if (!Array.isArray(parsed)) {
-    // eslint-disable-next-line unicorn/prefer-type-error -- an uncaught error prints its class, and this message has always been shown as an Error, so it stays one
-    throw new Error("survey: the task list must be a JSON array of { kind: \"grep\" | \"read\" | \"gh\", ... } "
+    throw new TypeError("survey: the task list must be a JSON array of { kind: \"grep\" | \"read\" | \"gh\", ... } "
       + "(--tasks=<file>, or piped on stdin when --tasks is absent)");
   }
   return (parsed as Task[]);

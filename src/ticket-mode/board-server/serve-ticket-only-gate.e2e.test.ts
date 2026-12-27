@@ -43,8 +43,7 @@ function restoreTicketKey(before: string | undefined): void {
 test("loading the gate on a ticket-only host keeps its refusal: reviewerRefusal names the project declaration it cannot read, and nothing throws", async () => {
   const root = temporaryDirectory("serve-import-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the code is JavaScript source, whose "\n" escape must reach node as an escape, not as a backslash
-  const outcome = await inATicketRunsShell(() => runModule({ code: `const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host }));
+  const outcome = await inATicketRunsShell(() => runModule({ code: String.raw`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\n");`, root, host }));
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.match(outcome.stdout, /^refusal: .*project\.json/m);
   assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);

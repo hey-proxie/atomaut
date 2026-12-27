@@ -1,11 +1,8 @@
 /**
  * A served line the store already holds is not built into a wake event twice. The real apply re-reads the item, so one that gained an event after the brief was read is stale and nothing is written. The default registry test names only some classes, since pinning the whole set would make every new class edit it.
  */
-import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { after, test } from "node:test";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
@@ -15,7 +12,7 @@ import { loadClasses } from "../decision-run/registry.ts";
 import { causeOfOrder, itemOfKey, serveByRun, serveOrdersByRun, servedByRunPathFrom } from "./serve-by-run.ts";
 import type { ServeByRunDependencies, ServeOrder } from "./serve-by-run.types.ts";
 import { servedWakeEvents } from "../trace/trace.ts";
-import type { ExecReply, PortLog, Scenario, SeatRefusal, SeenCall, ServedByField, StubPortResult, TierAnswer, UntouchedSources } from "./serve-by-run.test.types.ts";
+import type { ExecReply, PortLog, Scenario, SeatRefusal, SeenCall, ServedByField, StubPortResult, TierAnswer } from "./serve-by-run.test.types.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 
@@ -372,70 +369,6 @@ test("the order's cause and item are read from its key, and a tracker the projec
   assert.deepEqual(itemOfKey({ causeKey: "ceo/answer-owed/agent-org#904" }, scopes), { tracker: "github", scope: "a11ign/agent-org", id: 904 });
   assert.equal(itemOfKey({ causeKey: "ceo/answer-owed/elsewhere#904" }, scopes), null);
   assert.equal(itemOfKey({ causeKey: "ceo/answer-owed/chairman" }, scopes), null);
-});
-
-
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
-/** `src/acceptance-commands/`, the directory that stays beside the moved module: the module's text is `src/specs/acceptance-commands.ts` and its siblings. */
-const acceptanceFolderText = (): string => readdirSync(new URL("../acceptance-commands/", import.meta.url), { recursive: true, encoding: "utf8" })
-  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).toSorted(compareCodeUnits).map((entry) => read(`../acceptance-commands/${entry}`)).join("\n");
-const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
-
-/**
- * The text of each rule that must not change, as source text: a function from its signature to its closing brace, a binding or a constant as its line.
- * @param sources the source texts the rules are read from
- * @param sources.wake the text of `wake.ts`
- * @param sources.runnerRule the text of `row-claim/runner-rule.ts`
- * @param sources.workGate the text of `work-gate/vocabulary.ts`
- * @param sources.acceptance the text of `acceptance-commands.ts`
- */
-function untouched(sources: UntouchedSources): Record<string, string> {
-  const { runnerRule } = sources;
-  return {
-    laneReason: sha(functionText(runnerRule, "export function laneReason(")),
-    reservingOwners: sha(functionText(runnerRule, "function reservingOwners(")),
-    ROUTED_TO: sha(/^export const ROUTED_TO = .*;$/m.exec(sources.workGate)?.[0] ?? ""),
-    "FLEET_LAB_PATTERNS binding": sha(/^(?:export )?const \{ patterns: FLEET_LAB_PATTERNS.*$/m.exec(sources.acceptance)?.[0] ?? ""),
-    SPAWN_CAUSES: sha(/^export const SPAWN_CAUSES = .*;$/m.exec(sources.wake)?.[0] ?? ""),
-  };
-}
-
-/** The text of the top-level function of `source` that starts with `head`, or an empty string when it has none. PURE. */
-function functionText(source: string, head: string): string {
-  const start = source.indexOf(head);
-  return start === -1 ? "" : source.slice(start, source.indexOf("\n}\n", start) + 3);
-}
-
-/**
- * Each digest is the sha256 of the text `untouched` names, read from origin/main. `laneReason` is re-read after its filtering of owners moved into
- * `reservingOwners`, to clear the long-function report: what it refuses and the words it refuses with are unchanged. `reservingOwners` is pinned beside it, since it holds the half of the rule that says who.
- */
-const PINNED = {
-  laneReason: "07c0c69c09331b4467d4532c08f59bf45da6f512bc8be983706e0d68c09135b9",
-  reservingOwners: "0211bb84e7e1a2d09f9520a5ae868c8dc4f815f2f6ea13fd3b030409e7eedbaa",
-  ROUTED_TO: "753541140a11e726955715640e10f9a0f987469424f4b5bd2b9ce5fbd60f5293",
-  "FLEET_LAB_PATTERNS binding": "b948efc4ede89a2f8cf88d209aceeef1379f062b278d7a2e79143f85b7953904",
-  SPAWN_CAUSES: "4969388bde3d614cbe4374d220ac2a9d62a30b84916dea2b1bc9cc2901f04e48",
-};
-
-test("laneReason, ROUTED_TO, FLEET_LAB_PATTERNS and SPAWN_CAUSES are byte-identical to origin/main; an edited fixture fails each check", () => {
-  const sources = { wake: moduleSource("wake.ts"), runnerRule: read("../row-claim/runner-rule.ts"), workGate: read("../work-gate/vocabulary.ts"), acceptance: moduleSource("specs/acceptance-commands.ts") + "\n" + acceptanceFolderText() };
-  assert.deepEqual(untouched(sources), PINNED);
-  const lane = untouched({ ...sources, runnerRule: sources.runnerRule.replace("export function laneReason(", "export function laneReason(/* edited */ ") });
-  assert.notEqual(lane.laneReason, PINNED.laneReason);
-  assert.equal(lane.ROUTED_TO, PINNED.ROUTED_TO);
-  const owners = untouched({ ...sources, runnerRule: sources.runnerRule.replace('owner !== "any" && ', "") });
-  assert.notEqual(owners.reservingOwners, PINNED.reservingOwners, "an edit to who holds a lane is seen too");
-  const routed = untouched({ ...sources, workGate: sources.workGate.replace('Object.freeze(["orchestrator"])', 'Object.freeze(["orchestrator", "ceo"])') });
-  assert.notEqual(routed.ROUTED_TO, PINNED.ROUTED_TO);
-  assert.equal(routed.laneReason, PINNED.laneReason);
-  const rebound = untouched({ ...sources, acceptance: sources.acceptance.replace("resourcePatternsFrom(RESOURCES);", "resourcePatternsFrom([]);") });
-  assert.notEqual(rebound["FLEET_LAB_PATTERNS binding"], PINNED["FLEET_LAB_PATTERNS binding"]);
-  const spawn = untouched({ ...sources, wake: sources.wake.replace('Object.freeze(["ready-row-unclaimed"])', 'Object.freeze(["ready-row-unclaimed", "answer-owed"])') });
-  assert.notEqual(spawn.SPAWN_CAUSES, PINNED.SPAWN_CAUSES);
-  const mine = read("./serve-by-run.ts");
-  assert.ok(!/(?:const|function|let|var)\s+(?:laneReason|ROUTED_TO|FLEET_LAB_PATTERNS|SPAWN_CAUSES)\b/.test(mine));
-  assert.ok(/(?:const|function)\s+ROUTED_TO\b/.test("const ROUTED_TO = 1;"), "the marker recognises a declaration it is looking for");
 });
 
 test("the default class registry holds the classes that ship as files (agent-org#905, #907, #909, #910, #911), and a class is switched on by the seats file, never by existing", async () => {

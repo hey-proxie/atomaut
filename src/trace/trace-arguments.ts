@@ -72,8 +72,7 @@ export function parseArguments(argv: string[]) {
   const rest = given.filter((word) => word !== HTML_FLAG);
   const flags = flagsOf(rest);
   const since = flags.since ? Date.parse(flags.since) : Date.now() - DEFAULT_SINCE_DAYS * MS_PER_DAY;
-  // eslint-disable-next-line unicorn/prefer-type-error -- the CLI prints the error's class name, so an invalid flag value stays a plain Error as its message has always been shown
-  if (Number.isNaN(since)) throw new Error(`--since must be an ISO time (got ${flags.since})`);
+  if (Number.isNaN(since)) throw new TypeError(`--since must be an ISO time (got ${flags.since})`);
   const html = given.includes(HTML_FLAG);
   if (html && !flags.out) throw new Error(`--html needs --out <path>: the page is written to a file, never to the terminal. ${USAGE}`);
   return { number, since, store: flags.store ?? defaultStore(), json: flags.json === "1", html, out: flags.out };
@@ -141,8 +140,7 @@ export function parseAggregateArguments(argv: string[]) {
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== AGGREGATE_FLAG);
   const flags = flagsOf(rest);
   const requested = flags.since ? Date.parse(flags.since) : weekStart(Date.now()) - DEFAULT_AGGREGATE_WEEKS * WEEK_DAYS * MS_PER_DAY;
-  // eslint-disable-next-line unicorn/prefer-type-error -- the CLI prints the error's class name, so an invalid flag value stays a plain Error as its message has always been shown
-  if (Number.isNaN(requested)) throw new Error(`--since must be an ISO time (got ${flags.since})`);
+  if (Number.isNaN(requested)) throw new TypeError(`--since must be an ISO time (got ${flags.since})`);
   const budget = flags.calls === undefined ? DEFAULT_GITHUB_CALLS : Number(flags.calls);
   if (!Number.isSafeInteger(budget) || budget < 0) throw new Error(`--calls must be a whole number of gh api calls (got ${flags.calls})`);
   return { since: weekStart(requested), store: flags.store ?? defaultStore(), json: flags.json === "1", budget };
@@ -160,8 +158,7 @@ export function parseMapArguments(argv: string[], now: number = Date.now()) {
   if (!flags.out) throw new Error("usage: trace -- --map --out <path> [--repo <r>] [--week <n>] [--cause <c>] [--since <ISO>] [--calls <n>] [--store <path>]");
   const week = flags.week === undefined ? undefined : parseWeek(flags.week, now);
   const requested = flags.since ? Date.parse(flags.since) : (week ?? weekStart(now) - DEFAULT_AGGREGATE_WEEKS * WEEK_DAYS * MS_PER_DAY);
-  // eslint-disable-next-line unicorn/prefer-type-error -- the CLI prints the error's class name, so an invalid flag value stays a plain Error as its message has always been shown
-  if (Number.isNaN(requested)) throw new Error(`--since must be an ISO time (got ${flags.since})`);
+  if (Number.isNaN(requested)) throw new TypeError(`--since must be an ISO time (got ${flags.since})`);
   const budget = flags.calls === undefined ? DEFAULT_GITHUB_CALLS : Number(flags.calls);
   if (!Number.isSafeInteger(budget) || budget < 0) throw new Error(`--calls must be a whole number of gh api calls (got ${flags.calls})`);
   return { since: requested, store: flags.store ?? defaultStore(), out: flags.out, budget, filter: { repo: flags.repo, week, cause: flags.cause } };
@@ -176,8 +173,7 @@ export function parseWeek(text: string, now: number) {
   const iso = /^(?:(\d{4})-W)?(\d{1,2})$/i.exec(text);
   if (iso) return mondayOfNumberedWeek(iso, text, now);
   const day = Date.parse(text);
-  // eslint-disable-next-line unicorn/prefer-type-error -- the CLI prints the error's class name, so an invalid flag value stays a plain Error as its message has always been shown
-  if (Number.isNaN(day)) throw new Error(`--week must be an ISO week (2026-W40 or 40) or a date in the week (got ${text})`);
+  if (Number.isNaN(day)) throw new TypeError(`--week must be an ISO week (2026-W40 or 40) or a date in the week (got ${text})`);
   return weekStart(day);
 }
 
@@ -198,8 +194,7 @@ export function parseIngestArguments(argv: string[], now: number = Date.now()) {
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== INGEST_FLAG && word !== FRESHNESS_FLAG);
   const flags = flagsOf(rest);
   const since = flags.since ? Date.parse(flags.since) : now - DEFAULT_SINCE_DAYS * MS_PER_DAY;
-  // eslint-disable-next-line unicorn/prefer-type-error -- the CLI prints the error's class name, so an invalid flag value stays a plain Error as its message has always been shown
-  if (Number.isNaN(since)) throw new Error(`--since must be an ISO time (got ${flags.since})`);
+  if (Number.isNaN(since)) throw new TypeError(`--since must be an ISO time (got ${flags.since})`);
   return { since, store: flags.store ?? defaultStore() };
 }
 
@@ -224,10 +219,8 @@ export function parseWakeCacheArguments(argv: string[], now: number = Date.now()
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== WAKE_CACHE_FLAG);
   const flags = flagsOf(rest);
   const since = flags.since ? Date.parse(flags.since) : now - DEFAULT_WAKE_CACHE_DAYS * MS_PER_DAY;
-  // eslint-disable-next-line unicorn/prefer-type-error -- the CLI prints the error's class name, so an invalid flag value stays a plain Error as its message has always been shown
-  if (Number.isNaN(since)) throw new Error(`--since must be an ISO time (got ${flags.since})`);
+  if (Number.isNaN(since)) throw new TypeError(`--since must be an ISO time (got ${flags.since})`);
   const until = flags.until ? Date.parse(flags.until) : now;
-  // eslint-disable-next-line unicorn/prefer-type-error -- the CLI prints the error's class name, so an invalid flag value stays a plain Error as its message has always been shown
-  if (Number.isNaN(until)) throw new Error(`--until must be an ISO time (got ${flags.until})`);
+  if (Number.isNaN(until)) throw new TypeError(`--until must be an ISO time (got ${flags.until})`);
   return { since, until, store: flags.store ?? defaultStore(), json: flags.json === "1" };
 }

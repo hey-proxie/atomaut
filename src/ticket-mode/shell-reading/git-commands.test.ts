@@ -65,8 +65,7 @@ test("HEY-299: a push the shell runs through quoting, a pipe or another program 
   const pushes = [
     'echo "`git push`"', 'echo "$(git push "$(cat f)")"', 'echo "$(git push $(cat f))"', "echo 'git push' | bash", "printf 'git push' | sh", "dash -c 'git push'", "ksh -c 'git push'", "ssh host 'git push'",
     "ssh host <<EOF\ngit push\nEOF", "su -c 'git push'", "watch 'git push'", "script -c 'git push'", "env -S 'git push'", "trap 'git push' EXIT", "timeout 5 eval 'git push'", "bash -c $'git push'",
-    // eslint-disable-next-line unicorn/prefer-string-raw -- these strings hold a backslash before a quote and a line break on purpose, as a shell reads them
-    'bash -c "\\"git\\" push"', "\\git push", "git \\\npush", "sudo -u bob ssh host 'git push'",
+    String.raw`bash -c "\"git\" push"`, String.raw`\git push`, "git \\\npush", "sudo -u bob ssh host 'git push'",
   ];
   for (const command of pushes) assert.ok(commandsRun(command).includes("git push"), command);
 });

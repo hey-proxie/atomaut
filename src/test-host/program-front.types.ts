@@ -7,8 +7,8 @@ export type Answering = Readonly<Record<string, unknown>>;
 /** Puts back the replacements that were answering before. */
 export type Restore = () => void;
 
-/** Gives the replacements answering now; read at each call, so a start made later is answered by what answers then. */
-export type AnsweringNow = () => object;
+/** Gives what a call for `program` goes to now; read at each call, so a start made later is answered by what answers then. */
+export type AnsweringNow = (program: unknown) => Start;
 
-/** What the stand keeps on `globalThis`: the replacements answering now, and whether the stand is in front. */
-export type State = { answering?: Answering; standing?: boolean };
+/** What the stand keeps on `globalThis`: the replacements answering now, the programs started all the same, and whether the stand is in front. */
+export type State = { answering?: Answering; started?: readonly string[]; standing?: boolean };
