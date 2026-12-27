@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { WalkResult } from "./request-thread-guard.types.ts";
+import { walkImports } from "./import-walk.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -34,49 +34,12 @@ const PAGE_SERVICE_SPAWNS: Readonly<Record<string, string>> = {
   "execFileSync(\"open\", [url])": "once, as the page service starts listening, on darwin only: it opens the board in the person's browser",
 };
 
-const IMPORT = /^\s*(?:import|export)\s+(?!type\b)([^'"]*?)from\s+["'](\.[^"']+\.ts)["']/gms;
-const SIDE_EFFECT = /^\s*import\s+["'](\.[^"']+\.ts)["']/gm;
-const DYNAMIC = /import\(\s*["'](\.[^"']+\.ts)["']\s*\)/g;
-
+const read = (file: string): string | null => (existsSync(join(CHECKOUT, file)) ? readFileSync(join(CHECKOUT, file), "utf8") : null);
 /**
- * Every module reached from `seeds`, and the edges cut on the way. The walk sees only static imports, so the request thread's runtime ledger (`/api/health`'s `requestThreadSyncCalls`, which `request-thread-load.test.ts` holds to 0) counts the synchronous calls it misses.
- * @param seeds the modules the walk starts from
+ * The modules reached from `from`. The walk sees only static imports, so the request thread's runtime ledger (`/api/health`'s `requestThreadSyncCalls`, which `request-thread-load.test.ts` holds to 0) counts the synchronous calls it misses.
+ * @param from the modules the walk starts from
  */
-function walk(seeds: readonly string[]): WalkResult {
-  const reached = new Set<string>();
-  const cut = new Set<string>();
-  const waiting = [...seeds];
-  while (waiting.length > 0) visitNextModule(waiting, reached, cut);
-  return { reached, cut };
-}
-
-function visitNextModule(waiting: string[], reached: Set<string>, cut: Set<string>): void {
-  const file = waiting.pop()!;
-  if (reached.has(file) || !existsSync(join(CHECKOUT, file))) return;
-  reached.add(file);
-  for (const next of importsOf(file)) {
-    const edge = `${file} -> ${next}`;
-    if (Object.hasOwn(EDGE_EXCEPTIONS, edge)) cut.add(edge);
-    else waiting.push(next);
-  }
-}
-
-/** The modules `file` loads at run time, as paths from the checkout's root. */
-function importsOf(file: string): string[] {
-  const text = readFileSync(join(CHECKOUT, file), "utf8");
-  const specifiers = [...text.matchAll(IMPORT).filter((match) => !isTypeOnlyClause(match[1])).map((match) => match[2]),
-    ...text.matchAll(SIDE_EFFECT).map((match) => match[1]), ...text.matchAll(DYNAMIC).map((match) => match[1])];
-  return [...new Set(specifiers.map((specifier) => relative(CHECKOUT, resolve(CHECKOUT, dirname(file), specifier))))];
-}
-
-/**
- * Whether an import clause names only types: `{ type A, type B }`.
- * @param clause the import's names as written, between its braces
- */
-function isTypeOnlyClause(clause: string): boolean {
-  const names = /^\{([^}]*)\}\s*$/.exec(clause.trim());
-  return names !== null && names[1].split(",").map((name) => name.trim()).filter(Boolean).every((name) => name.startsWith("type "));
-}
+const walk = (from: readonly string[]) => walkImports(from, { read, cuts: EDGE_EXCEPTIONS });
 
 const doesSpawnSynchronously = (file: string): boolean => SYNC_SPAWN.test(readFileSync(join(CHECKOUT, file), "utf8"));
 

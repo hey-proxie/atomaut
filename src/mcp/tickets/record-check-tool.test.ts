@@ -12,25 +12,29 @@ import { CHANGES } from "../action-tools.ts";
 import { CONFIRM_SCHEMA } from "../tool-arguments.ts";
 import { checkNowTools } from "./check-now-tool.ts";
 import { recordCheckTools } from "./record-check-tool.ts";
-import type { Act, InputSchemaWithId, Restore } from "./record-check-tool.test.types.ts";
+import { attentionItems } from "../needs-attention.ts";
+import { MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
+import type { Act, Clock, InputSchemaWithId, Restore } from "./record-check-tool.test.types.ts";
 
 const NOW = 9_000;
 const ID = "HEY-467#1";
 const PATH = ["", "api", "after-merge", "HEY-467", "1"].join("/");
 const PERSON: Partial<CheckRecord> = { runner: "person", escalation: "legal" };
+/** A clock at the tests' own time. */
+const fixedClock = (): Clock => ({ now: NOW });
 /** `HEY-467#1` as the ticket names it: an agent's check, parked because no runner has what it needs. */
 const PARKED: Partial<CheckRecord> = { runner: "agent", needs: { capability: "agents-host", why: "needs the host" } };
 
-/** The real route over a state directory holding the one check `over` makes, and the tool that posts to it. */
-function board(over: Partial<CheckRecord> = PERSON) {
+/** The real route over a state directory holding the one check `over` makes, and the tool that posts to it; `clock` is the time the board reads, which a test moves. */
+function board(over: Partial<CheckRecord> = PERSON, clock: Clock = fixedClock()) {
   const stateDirectory = temporaryDirectory("record-check-");
   const file = afterMergeChecksPath(stateDirectory);
   saveChecks(file, { checks: { [ID]: { id: ID, key: "HEY-467", url: null, line: "The owner picks the licence.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over } } });
-  const route = { stateDir: stateDirectory, now: () => NOW };
+  const route = { stateDir: stateDirectory, now: () => clock.now };
   const client = fakeBoard({ [`POST ${PATH}`]: (body) => afterMergeRoute(route, { method: "POST", path: PATH, body })! });
   const call = (arguments_: Record<string, unknown>) => recordCheckTools({ board: client })[0].call(arguments_);
   const page = (body: Record<string, unknown>) => afterMergeRoute(route, { method: "POST", path: PATH, body });
-  return { call, page, calls: client.calls, stored: () => loadChecks(file).checks[ID], view: () => afterMergeQueueView(stateDirectory, NOW).afterMergeChecks };
+  return { call, page, calls: client.calls, stored: () => loadChecks(file).checks[ID], view: () => afterMergeQueueView(stateDirectory, clock.now).afterMergeChecks };
 }
 
 const asked = { id: ID, result: "passed", evidence: "the licence is chosen", confirm: true };
@@ -104,8 +108,8 @@ testEach("HEY-491: record_check sends nothing", [
   { name: "with confirm false", args: { confirm: false }, words: /needs confirm: true/ },
   { name: "without evidence", args: { evidence: undefined }, words: /evidence must be a non-empty string/ },
   { name: "with blank evidence", args: { evidence: "  " }, words: /evidence must be a non-empty string/ },
-  { name: "for superseded", args: { result: "superseded" }, words: /result must be passed or failed/ },
-  { name: "without a result", args: { result: undefined }, words: /result must be passed or failed/ },
+  { name: "for superseded", args: { result: "superseded" }, words: /result must be passed, failed or later/ },
+  { name: "without a result", args: { result: undefined }, words: /result must be passed, failed or later/ },
   { name: "for a ticket's key", args: { id: "HEY-467" }, words: /id must be a check's id/ },
 ], async ({ args, words }) => {
   const made = board();
@@ -159,10 +163,83 @@ test("HEY-491: record_check's title, hints and arguments", () => {
   assert.deepEqual([tool.title, tool.annotations], ["Record an After-merge check's result", CHANGES]);
   assert.deepEqual(tool.inputSchema, { type: "object", additionalProperties: false, required: ["id", "result", "evidence", "confirm"], properties: {
     id: { type: "string", description: "the check's id, such as A11-1012#1" },
-    result: { type: "string", enum: ["passed", "failed"], description: "what the check showed" },
-    evidence: { type: "string", description: `one line, at most ${EVIDENCE_CHARS} characters, saying what was seen` },
-    who: { type: "string", description: "who ran the check, recorded on it and in the board's log" },
+    result: { type: "string", enum: ["passed", "failed", "later"], description: "what the check showed, or later to park a person's check until a date" },
+    evidence: { type: "string", description: `one line, at most ${EVIDENCE_CHARS} characters, saying what was seen, or, with later, why the check waits` },
+    until: { type: "string", description: `with later only: the day the check comes back, as YYYY-MM-DD (UTC), at most ${MAX_PARK_DAYS} days on` },
+    who: { type: "string", description: "who ran or parked the check, recorded on it and in the board's log" },
     confirm: CONFIRM_SCHEMA,
   } });
   assert.deepEqual((checkNowTool.inputSchema as InputSchemaWithId).properties.id, { type: "string", description: "the check's id, such as A11-1012#1" });
+});
+
+const parked = { id: ID, result: "later", until: "1970-01-05", evidence: "the release is held", confirm: true };
+const BACK = Date.parse("1970-01-05");
+
+test("HEY-493: a parked check is listed under Watching with its reason and date, and back under Needs you on that day", async () => {
+  const clock = { now: NOW };
+  const made = board(PERSON, clock);
+  const answer = await made.call(parked);
+  assert.equal(answer.text, `${ID} is parked until 1970-01-05: the release is held. It is listed under Watching, and comes back to Needs you on that day.`);
+  assert.deepEqual(made.calls, [{ method: "POST", path: PATH, body: { result: "later", evidence: parked.evidence, until: parked.until, by: "person" } }]);
+  const listed = () => attentionItems({ asks: [], queue: { entries: [], max: 1, afterMergeChecks: made.view() }, health: null }, clock.now).map(({ kind, lane, reason }) => [kind, lane, reason]);
+  const watching = [["person-check-parked", "watching", `${ID} waits until 1970-01-05 by the person's choice: the release is held (The owner picks the licence.)`]];
+  assert.deepEqual(listed(), watching);
+  assert.deepEqual([made.view()![0].needsYou, made.view()![0].parkable], [null, true]);
+  clock.now = BACK - 1;
+  assert.deepEqual(listed(), watching);
+  clock.now = BACK;
+  assert.deepEqual(listed().map(([kind, lane]) => [kind, lane]), [["person-check", "needs-you"]]);
+  assert.deepEqual([made.view()![0].parked, made.view()![0].parkable], [undefined, true]);
+});
+
+test("HEY-493: a parked check can still be answered", async () => {
+  const made = board();
+  await made.call(parked);
+  await made.call(asked);
+  assert.equal(made.stored().state, "passed");
+  assert.deepEqual(made.view(), []);
+});
+
+testEach("HEY-493: record_check answers a park's refusal with the board's words and changes nothing", [
+  { name: "a past day", over: PERSON, args: { until: "1969-12-31" }, words: "until must be a day after today (1970-01-01, UTC)" },
+  { name: "over 90 days on", over: PERSON, args: { until: "1970-04-02" }, words: "until must be at most 90 days on, by 1970-04-01" },
+  { name: "no day", over: PERSON, args: { until: undefined }, words: "until must be a date, such as 2027-01-15" },
+  { name: "an agent's check", over: PARKED, args: {}, words: `${ID} is an agent's check, which only a verifier run postpones` },
+  { name: "a day with another result", over: PERSON, args: { result: "passed" }, words: "until goes with the result later only" },
+] as const, async ({ over, args, words }) => {
+  const made = board(over as Partial<CheckRecord>);
+  const before = made.stored();
+  const answer = await made.call({ ...parked, ...args });
+  assert.deepEqual([answer.isError, answer.text], [true, words]);
+  assert.deepEqual(made.stored(), before);
+});
+
+test("HEY-493: a park with no reason is refused by the tool and by the route", async () => {
+  const made = board();
+  const answer = await made.call({ ...parked, evidence: " " });
+  assert.equal(answer.text, "evidence must be a non-empty string");
+  const words = "evidence must say, in one line, why the check waits";
+  assert.deepEqual(made.page({ result: "later", until: parked.until, by: "person" }), [400, { error: words }]);
+  assert.deepEqual(made.page({ result: "later", until: parked.until, by: "person", evidence: " " }), [400, { error: words }]);
+});
+
+test("HEY-493: the route refuses a park by nobody or by a who of two lines", () => {
+  const made = board();
+  const body = { result: "later", until: parked.until, evidence: "x" };
+  assert.throws(() => made.page({ ...body, by: "session" }), /by must be agent or person/);
+  assert.throws(() => made.page({ ...body, by: "person", who: "a\nb" }), /who is one line/);
+});
+
+test("HEY-493: the log has one line for a park that names who, and none otherwise", async () => {
+  assert.deepEqual(await loggedDuring(() => board().call(parked)), []);
+  assert.deepEqual(await loggedDuring(() => board({ runner: "board" }).call({ ...parked, who: "Dana" })), []);
+  const made = board();
+  assert.deepEqual(await loggedDuring(() => made.call({ ...parked, who: "Dana" })), [`ticket:serve: the After-merge check ${ID} is parked until 1970-01-05, by Dana\n`]);
+  assert.deepEqual(made.stored().readAgain, { times: 1, why: parked.evidence, who: "Dana" });
+});
+
+test("HEY-493: the tool's description says later, until and the longest park", () => {
+  const [tool] = recordCheckTools({ board: fakeBoard({}) });
+  assert.ok(tool.description.includes(`The result later parks a person's own check until the date \`until\`, at most ${MAX_PARK_DAYS} days on`));
+  assert.ok(tool.description.includes("Only a person's check can be parked."));
 });

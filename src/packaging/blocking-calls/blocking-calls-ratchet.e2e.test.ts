@@ -13,7 +13,7 @@ import { MemoryRepository } from "../../lib/git/memory-repository.test.support.t
 import { memoryPinGit } from "../../lib/git/pin-git-memory.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
+import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, countsGrowthAgainstBase, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "../ratchets/shrinking-list-fixture.ts";
 import type { EslintFailure } from "./blocking-calls-ratchet.e2e.types.ts";
 import assert from "node:assert/strict";
@@ -88,6 +88,14 @@ test("ACCEPTANCE: the baseline only shrinks: it lists no file its base or the fi
   const strangers = baselineIn(ROOT).files.filter((file) => FIRST_BASELINE.every((first) => basename(first) !== basename(file)));
   assert.deepEqual(strangers, [], "a file the first baseline did not list, wherever it has moved, is refused where no base can be read too");
   if (process.env.GITHUB_ACTIONS === "true") assert.equal(judged, "against the base");
+});
+
+test("ACCEPTANCE: no board module's count of synchronous calls rose against the base, and the counts are sorted", (context) => {
+  const { grown, judged } = countsGrowthAgainstBase(ROOT);
+  context.diagnostic(`${BASELINE_FILE} counts ${judged}`);
+  assert.deepEqual(grown, [], `${BASELINE_FILE} \`fileCalls\` grew: make the call asynchronous instead of raising the count`);
+  const counted = Object.keys(baselineIn(ROOT).fileCalls ?? {});
+  assert.deepEqual(counted, counted.toSorted(compareCodeUnits));
 });
 
 test("contract: git and the repository in memory read the same base, a file it holds and one it does not", () => {
