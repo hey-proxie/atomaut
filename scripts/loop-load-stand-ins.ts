@@ -1,19 +1,30 @@
 /**
  * The stand-ins and the throwaway host's files that `loop-load.ts` starts its instance on: nothing a stand-in runs reaches GitHub, herdr or the tailnet, and the host file names the throwaway's ports and key.
+ * The host also names a project and has its `gh` wrapper installed, so the instance's start-up check of the wrapper passes and says nothing (HEY-67).
  */
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import { MEMINFO_ENV } from "../src/host/spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../src/ticket-mode/host-memory/reading.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
+import { parseHostConfig } from "../src/host/host-config.ts";
+import { wrapperInputsOf } from "../src/plugins/host-place.ts";
+import { loadActive, realPluginDependencies } from "../src/plugins/active.ts";
+import { defaultCatalog } from "../src/plugins/registry.ts";
+import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
+import { providersOfText } from "../src/ticket-mode/providers/providers.ts";
 import type { BoardHold, EnvironmentInput, GhHold, HostFilesInput, StandInsInput, ThrowawayRun, ThrowawaySeams } from "./loop-load-stand-ins.types.ts";
 
 export const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The suite's offline `fetch` but for how it refuses (`loop-load-fetch.ts`), preloaded into the instance: the tracker's reads are refused at once, and never reach Linear with the placeholder key. */
 const OFFLINE = new URL("./loop-load-fetch.ts", import.meta.url).href;
 export const BOARD_KEY = "0123456789abcdef".repeat(3);
+/** The project the throwaway host declares as its primary one: a copy of the suite's fixture project. */
+const PROJECT_ID = "fixture";
+const PROJECT_TREE = join(CHECKOUT, "src", "packaging", "fixtures", "project-tree");
+const projectIn = (directory: string): string => join(directory, "project");
 /** How long the stand-in `gh` takes per call, in seconds: the ticket's 2 s. */
 export const GH_SECONDS = 2;
 /** How long the stand-in `herdr` takes per call, in seconds: past the 100 ms a synchronous call is counted as a hold at (`HOLD_MS`), and about what a loaded host takes. */
@@ -24,6 +35,8 @@ export const SWEEP_MS = 1_000;
 const QUIET_TICK_MS = 5_000;
 /** How often a quiet board refreshes the tracker and sweeps for feedback: longer than any test runs, so it does each only as it starts. */
 const QUIET_SWEEP_MS = 10 * 60_000;
+/** The clone sweep's interval: the longest a timer takes, so it never runs. It would check out and install this checkout, the host's one clone, since the project the host declares lets it read that nothing else moves the clone. */
+const NO_CLONE_SWEEP_MS = 2 ** 31 - 1;
 
 /** The file in the throwaway folder where the held call of the board thread (`loop-load-hold.ts`) says it began. */
 export const HOLD_LOG = "board-thread-hold.log";
@@ -57,21 +70,55 @@ export const boardHoldIn = (directory: string): BoardHold => ({ env: { LOOP_LOAD
  * @param seams.boardHold the variables that hold the board thread, or null when it is not held
  * @param seams.quiet whether the board makes no background checks and sees a calm host
  */
-export function throwaway({ dir, port, uiPort, hold, boardHold, quiet }: ThrowawaySeams): ThrowawayRun {
+export async function throwaway({ dir, port, uiPort, hold, boardHold, quiet }: ThrowawaySeams): Promise<ThrowawayRun> {
   const stateDirectory = join(dir, "state");
   const stub = join(dir, "stub");
   mkdirSync(stub, { recursive: true });
-  writeHostFiles({ dir, stateDirectory, port, uiPort });
+  await writeHostFiles({ dir, stateDirectory, port, uiPort });
   writeStandIns({ dir, stub, hold });
   return { env: environmentOf({ dir, stub, boardHold, quiet }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
 }
 
-function writeHostFiles({ dir, stateDirectory, port, uiPort }: HostFilesInput): void {
+async function writeHostFiles({ dir, stateDirectory, port, uiPort }: HostFilesInput): Promise<void> {
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
-  const host = captureHost({ checkout: CHECKOUT, stateDir: stateDirectory, binDir: join(dir, "bin"), port, uiPort, keyPath: join(dir, "linear-key") });
-  writeFileSync(join(dir, "host.json"), JSON.stringify(host), { mode: 0o600 });
+  const host = JSON.stringify(hostFileOf({ dir, stateDirectory, port, uiPort }));
+  writeFileSync(join(dir, "host.json"), host, { mode: 0o600 });
+  cpSync(PROJECT_TREE, projectIn(dir), { recursive: true });
+  await installGhWrapper(host);
   writeFileSync(join(dir, "linear-key"), "placeholder\n", { mode: 0o600 });
   writeFileSync(join(stateDirectory, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
+}
+
+/**
+ * `captureHost`'s ticket-only host, completed with what the start-up check of the `gh` wrapper reads.
+ * @param files what the host files are written from
+ * @param files.dir the throwaway folder, which the home, the project and the `gh` folders are under
+ * @param files.stateDirectory the instance's state folder
+ * @param files.port the instance's port
+ * @param files.uiPort the port of the board's page
+ */
+function hostFileOf({ dir, stateDirectory, port, uiPort }: HostFilesInput): Record<string, unknown> {
+  return {
+    ...captureHost({ checkout: CHECKOUT, stateDir: stateDirectory, binDir: join(dir, "bin"), port, uiPort, keyPath: join(dir, "linear-key") }),
+    home: join(dir, "home"),
+    primary: PROJECT_ID,
+    projects: [{ id: PROJECT_ID, checkout: projectIn(dir) }],
+    gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] },
+  };
+}
+
+/**
+ * Writes the `gh` wrapper that `hostFile` declares into its bin folder, which is not on the instance's PATH: its `gh` calls still reach the stand-in. The wrapper is the code host plugin's,
+ * which core reaches through the plugin loader, and it is rendered in this process.
+ * @param hostFile the text of the throwaway host file
+ */
+async function installGhWrapper(hostFile: string): Promise<void> {
+  const host = parseHostConfig(hostFile, "the throwaway host.json");
+  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: "", pick: "assigned" });
+  const active = await loadActive(providersOfText(hostFile), defaultCatalog(), { deps: dependencies, blocks: ["codeHost"] });
+  const { target, mode, expected } = active.codeHost().wrapper!.file(wrapperInputsOf(host));
+  mkdirSync(host.binDir, { recursive: true });
+  writeFileSync(target, expected!, { mode });
 }
 
 function writeStandIns({ dir, stub, hold }: StandInsInput): void {
@@ -86,7 +133,7 @@ function environmentOf({ dir, stub, boardHold, quiet }: EnvironmentInput): NodeJ
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(quiet ? [`--import=${QUIET_PRELOAD}`] : [])].filter(Boolean).join(" "),
-    ...boardHold?.env, ATOMAUT_TICK_MS: String(quiet ? QUIET_TICK_MS : SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? quietHostIn(dir) : {}) };
+    ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ATOMAUT_TICK_MS: String(quiet ? QUIET_TICK_MS : SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? quietHostIn(dir) : {}) };
 }
 
 /** The variables that make the tracker refresh and the feedback sweeps come every `ms`. */

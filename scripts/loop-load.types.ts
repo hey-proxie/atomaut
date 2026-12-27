@@ -18,6 +18,8 @@ export type Result = Readonly<{ routes: readonly RouteTimes[]; health: Health | 
 export type Throwaway = Readonly<{ port: number; key: string; dir: string; env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string; ghDoneLog: string; releaseGh: () => void;
   /** Begins the held call of the board thread (`holdsBoardThread` only): it ends when `releaseGh()` opens the gate, or after a few seconds. */
   holdBoardThread: () => void;
+  /** What the instance has written to stdout and stderr so far: the last of it (`OutputTail`). */
+  output: () => string;
   /**
    * Stops the instance and resolves once it, and every process of its process group, has EXITED, so nothing it writes lands after the caller's cleanup (a test's private TMPDIR check): SIGTERM,
    * SIGKILL after STOP_GRACE_MS, then SIGKILL to what is left of the group (A11-449), which is said on stderr when it is still there. A plugin's checks run in groups of their own

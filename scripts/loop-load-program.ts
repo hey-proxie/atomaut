@@ -256,13 +256,13 @@ async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gat
   const gate = join(directory, "gh.gate");
   const ghDoneLog = join(directory, "gh.done.log");
   forgetLastStart([gate, ghDoneLog]);
-  const { env, ghLog, herdrLog } = throwaway({ dir: directory, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(directory) : null, quiet });
+  const { env, ghLog, herdrLog } = await throwaway({ dir: directory, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(directory) : null, quiet });
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
   const holdBoardThread = () => { writeFileSync(join(directory, "board-thread.start"), ""); };
   const { instance, output, unfollow } = spawnInstance(env);
   const stop = stopperOf({ instance, releaseGh, unfollow });
   await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
-  return { port, key: BOARD_KEY, dir: directory, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, stop };
+  return { port, key: BOARD_KEY, dir: directory, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, output: () => output.text(), stop };
 }
 
 /**
