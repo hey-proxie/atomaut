@@ -2,8 +2,9 @@
  * A failed check's follow-up, as the checks file and the board's answers write it and as the code holds it. Both write "decided: none" as `followUp: null`, which every release reads; in memory it is `hasNoFollowUp`,
  * so that `followUp` left out says one thing alone: that nothing is decided. PURE.
  */
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CheckRecord } from "./check-record.types.ts";
-import type { HeldFollowUp, HeldNone, Written } from "./follow-up.types.ts";
+import type { HeldFollowUp, HeldNone, Written, WrittenNone } from "./follow-up.types.ts";
 
 /**
  * Whether a follow-up is decided: filed as `followUp`, or none (`hasNoFollowUp`).
@@ -22,9 +23,7 @@ export const followUpOf = (writer: string | null): Pick<CheckRecord, "followUp" 
  */
 export function followUpRead<T extends HeldFollowUp>(check: Written<T>): T | HeldNone<T> {
   if (check.followUp !== null) return check;
-  const read = { ...check, hasNoFollowUp: true as const };
-  Reflect.deleteProperty(read, "followUp");
-  return read;
+  return { ...withoutKeys(check as WrittenNone<T>, "followUp"), hasNoFollowUp: true };
 }
 
 /**
