@@ -13,12 +13,9 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { escalateStuck, ESCALATION_LABEL } from "../../wake/merge-queue-wait.ts";
-import { deliver } from "../../wake/fyi-queue.ts";
-import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { answerOrders, rowsOwingAnswers } from "../../work-gate/causes/rows-answers.ts";
-import { trunkRedOrders } from "../../trunk/trunk-red.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -87,19 +84,6 @@ test("#2462 is kept: an escalated key stays off, and an outage is not escalated"
 
   const control = escalate([`${key}: delivered 6 times`], { escalated: new Set(["some/other/row-1"]) });
   assert.deepEqual(control.calls, [[1234, "answer:ceo"]], "CONTROL: another key's mark changes nothing");
-});
-
-test("a red main nobody fixes escalates its merged pull request to ceo, through the real breaker path", () => {
-  const [order] = trunkRedOrders({
-    runId: 1, url: "https://example.invalid/run/1", sha: "0123456789abcdef", failedJobs: ["trunkBuildTest / run"],
-    failingTests: ["a test"], parentFailingTests: [], recheck: "pass",
-    originPr: { number: 2372, title: "a merged change", session: "worker-9" },
-  } as Parameters<typeof trunkRedOrders>[0]);
-  const counts = new Map([[order.causeKey, MAX_DELIVERIES]]);
-  const { stuck } = deliver([order], { agents: [], roster: [] }, { counts, run: () => { throw new Error("nothing may be sent"); } });
-  assert.equal(stuck.length, 1, "POSITIVE CONTROL: at the cap the trunk-red order is stuck");
-  const { calls } = escalate(stuck);
-  assert.deepEqual(calls, [[2372, "answer:ceo"]]);
 });
 
 test("an escalation label on an open PR, or an open row, reaches ceo as an answer-owed order", () => {

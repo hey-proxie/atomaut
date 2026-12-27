@@ -6,6 +6,7 @@ import type { CallFigures, CallLedger } from "./outside-calls/call-outcomes.type
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import type { MeasuredFigures } from "./instance-health/health-figures.types.ts";
 import type { RollingCount } from "./outside-calls/rolling-count.types.ts";
+import type { HoldRecord } from "./loop-holds/loop-holds.types.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
 import type { BoardSnapshot } from "./thread-messages.types.ts";
 import type { WatchdogView } from "./instance-health/watchdog-record.types.ts";
@@ -16,8 +17,8 @@ import type { WatchdogView } from "./instance-health/watchdog-record.types.ts";
  */
 export type HealthView = Readonly<{ loop: Readonly<{ board: LoopReading }>; blocking: readonly BlockingSite[]; measured: MeasuredFigures; githubCalls: GithubCallCounts | null; load?: BoardLoadView }>;
 
-/** What the rolling figures are counted from besides the loop and the ledger: the synchronous holds, and the calls. */
-export type FigureSources = Readonly<{ holds: Pick<RollingCount, "total">; calls: Pick<CallLedger, "figures"> }>;
+/** What the rolling figures are counted from besides the loop and the ledger: the synchronous holds, the calls, and the holds of the thread itself (HEY-490). */
+export type FigureSources = Readonly<{ holds: Pick<RollingCount, "total">; calls: Pick<CallLedger, "figures">; loopHolds?: Pick<HoldRecord, "figures"> }>;
 
 /** Reads the code host's count of its calls to GitHub, or null for a host that counts none. */
 export type GithubCallsReader = () => GithubCallCounts | null;

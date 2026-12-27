@@ -80,3 +80,10 @@ test("HEY-220: a check the board closed failed after its reads again is not open
   const file = fileOf(spent);
   assert.equal(reopenClosedTooSoon(file), file);
 });
+
+test("HEY-491: a check opened again drops the name its close gave", () => {
+  const early = check("A11-352#2", { line: "Over 7 days after release, nothing fails.", state: "failed", closedBy: "agent", closedWho: "Dana", closedAt: 2_000, listedAt: 1_000, result: "window has not elapsed" });
+  const reopened = reopenClosedTooSoon(fileOf(early)).checks["A11-352#2"];
+  assert.equal(reopened.state, "open");
+  assert.ok(!("closedWho" in reopened));
+});

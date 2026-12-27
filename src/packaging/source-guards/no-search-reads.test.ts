@@ -8,15 +8,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import type { AskedRead, BatchCall, GateRead, HeldRow, MergedRecorder, NumberedItem } from "./no-search-reads.types.ts";
+import type { AskedRead, GateRead, HeldRow, MergedRecorder, NumberedItem } from "./no-search-reads.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
-import { readChairmanBlocked } from "../../work-gate/causes/rows-chairman.ts";
 import { readClaimedRowComments, readPromotableRows, readReadyRows } from "../../work-gate/reads.ts";
 import { readClosedAnswerRows } from "../../work-gate/causes/rows-answers.ts";
 import { readClosedClaimLabelRows } from "../../work-gate/causes/rows-claims-closed.ts";
 import { readRecentlyClosed } from "../../work-gate/causes/rows-blocker-cleared.ts";
-import { readTrackerLanes } from "../../work-gate/tick.ts";
 import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
 import { ghReadyReader } from "../../untiered-ready-rows.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -26,8 +24,6 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
 import { readMergedSince } from "../../org-retro/retro-window-and-journal-patterns.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
-import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -84,12 +80,11 @@ test("NEGATIVE CONTROL: a read that fails is `null`, never `[]` -- and a tracker
 const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A", "--assignee", "-a"]);
 
 /**
- * The other two gate files list nothing with a flag, and stay walked so the first one added is seen.
- * `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not listed here.
+ * A file that lists nothing with a flag stays walked, so the first flag added is seen.
  */
 const COVERED = [
   "row-claim.ts", "readings/sweep-window.ts", "ci/ci-failure-class.ts",
-  "work-gate.ts", "queue/queue-table.ts",
+  "queue/queue-table.ts",
   "wake.ts", "row-file.ts",
   "queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts", "readings/dora.ts",
   "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts",
@@ -103,7 +98,7 @@ const COVERED = [
 test("NEGATIVE CONTROL (source): no file the claim or the gate reads through builds a list argv carrying `--label` or `--search`", () => {
   assert.ok(COVERED.includes("row-claim/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
     "the walk sees the files this row converted: an empty walk would pass for the wrong reason");
-  assert.ok(["work-gate.ts", "queue/queue-table.ts", "work-gate/org-health.ts"].every((file) => COVERED.includes(file)), "and the gate's own files (#5050)");
+  assert.ok(["queue/queue-table.ts", "work-gate/vocabulary.ts"].every((file) => COVERED.includes(file)), "and the files of `work-gate/` (#5050)");
   for (const file of COVERED) assert.deepEqual(searchBackedLists(sourceOf(file)), [], `${file} lists rows through a SEARCH`);
 });
 
@@ -131,11 +126,8 @@ test("POSITIVE CONTROL (source, #5074): `wake.ts` and `row-file.ts` are walked, 
   }
 });
 
-test("POSITIVE CONTROL (source, #5050): the gate's list reads are SEEN by the walk -- `work-gate.ts` still names `issue list`, so the walk is reading a file that lists", () => {
-  const gate = workGateSource();
+test("POSITIVE CONTROL (source, #5050): the plugin's open-list read is SEEN -- it still names `issue list`, so the walk is reading a file that lists", () => {
   assert.match(readFileSync(join(PLUGIN_ROWS, "pulls/gate-pull-reads.ts"), "utf8"), /\["issue", "list", "--state", "open", "--limit"/, "the whole open list is still an `issue list` (it is no search), so the guard is looking at real list calls");
-  assert.match(gate, /rows\(\)\.openRowsOf\(/, "and the gate asks the code host for it by name");
-  assert.doesNotMatch(gate, /"--label", (?:CHAIRMAN|BACKLOG|READY|CLAIM)_LABEL/, "and the four label lists it used to build are gone");
 });
 
 test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--label` or `--search`, and passes one that does not", () => {
@@ -159,7 +151,6 @@ const noGh = (commandArguments: string[]): string => { throw new Error(`no gh is
 
 /** The gate's readers, each with the one call it makes, so a test can drive them all through one code host. */
 const GATE_READS: GateRead[] = [
-  { name: "readChairmanBlocked", read: () => readChairmanBlocked(noGh) },
   { name: "readPromotableRows", read: () => readPromotableRows(noGh) },
   { name: "readReadyRows", read: () => readReadyRows(noGh) },
   { name: "readClaimedRowComments", read: () => readClaimedRowComments(noGh, TRACKER) },
@@ -200,52 +191,6 @@ function trackerOfTheGate() {
   substituteCodeHost(host);
   return world;
 }
-
-/**
- * A backlog row as the open list gives it (`gh issue list --json`).
- *
- * @param number the row's number
- */
-const backlogRow = (number: number) => ({ number, title: `row ${number}`, createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-02T00:00:00Z", body: "", milestone: null,
-  labels: [{ name: "backlog" }], blockedBy: { nodes: [] }, subIssuesSummary: { total: 0, completed: 0 } });
-
-/**
- * A GitHub that answers the whole open list and the by-label connection (paged, 100 a page), and counts the by-label reads it was SENT.
- * The fold is reached only by feeding it GitHub's wire format, since the fake code host's reads carry no argument list to fold.
- *
- * @param count how many backlog rows the tracker holds
- */
-function trackerWithBacklog(count: number) {
-  const open = Array.from({ length: count }, (_, at) => backlogRow(count - at));
-  const sent: string[][] = [];
-  const answer = (commandArguments: string[]): string => {
-    if (commandArguments[0] === "issue" && commandArguments[1] === "list") return JSON.stringify(open);
-    const asked = readsRowsByLabel(commandArguments);
-    if (asked === null) throw new Error(`unexpected call: ${commandArguments.join(" ")}`);
-    sent.push(commandArguments);
-    if (asked.label !== "backlog") return connectionOf([]);
-    const after = commandArguments.find((argument) => argument.startsWith("after="));
-    const page = after === undefined ? open.slice(0, 100) : open.slice(100);
-    return connectionOf(page, { hasNextPage: after === undefined && open.length > 100 });
-  };
-  const run = (commandArguments: string[]): string => answer(commandArguments);
-  const batch = (calls: BatchCall[]) => calls.map(({ args }) => ({ stdout: answer(args) }));
-  return { run, batch, sent };
-}
-
-test("the fold answers a label from the open list when it fits ONE page of the connection: the by-label read is not sent (POSITIVE CONTROL)", () => {
-  const { run, batch, sent } = trackerWithBacklog(40);
-  const lanes = readTrackerLanes(run, batch as never);
-  assert.equal(lanes.promotableRows?.length, 40, "all forty backlog rows came back");
-  assert.deepEqual(sent.filter((commandArguments) => readsRowsByLabel(commandArguments)?.label === "backlog"), [], "and the connection was never asked: they were made from the open list");
-});
-
-test("a label with MORE rows than one page of the connection is NOT answered from the open list: it is asked, and no row past the first page is lost", () => {
-  const { run, batch, sent } = trackerWithBacklog(150);
-  const lanes = readTrackerLanes(run, batch as never);
-  assert.equal(lanes.promotableRows?.length, 150, "the hundred and fifty rows: a first page folded and called whole would have returned 100");
-  assert.ok(sent.some((commandArguments) => readsRowsByLabel(commandArguments)?.label === "backlog"), "the connection WAS asked, because the open list cannot say there is no second page");
-});
 
 /**
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.

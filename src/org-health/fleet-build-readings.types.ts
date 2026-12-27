@@ -1,21 +1,3 @@
-import type { NodeStripFact } from "../host/node-strips-types.types.ts";
-import type { boardTruthTable } from "../board/board-truth-audit.ts";
-import type { TickRecordState } from "../work-tick-health/tick-record-state.types.ts";
-import type { TickHealth } from "../work-tick-health/tick-reading.types.ts";
-import type { ClassRepeatFact } from "../failures/class-repeat-program.ts";
-import type { IdleRows } from "../idle-with-open-rows.types.ts";
-import type { ToolAgreement, RedPr, ReviewGatedPr } from "./index.types.ts";
-import type { staleWaitReading, waitWithoutReasonReading } from "./overdue-readings.ts";
-import type { AutoOffFact, FleetCaptures, FleetWaiting, OverdueCandidate } from "./overdue-readings.types.ts";
-import type { stateLabelReading } from "./board-truth-and-access-readings.ts";
-import type { BoardTruthOffer, CopyPair, ShelvedCircle, TeamAccessFact } from "./board-truth-and-access-readings.types.ts";
-import type { ClaimRefusal, PoolReading, RerunOn5xx, RerunSeen } from "./claim-and-tick-readings.types.ts";
-import type { ApprovedDirtyFacts, ApprovedRequiredFacts, SessionPrOutsideFact } from "./hold-and-rerun-readings.types.ts";
-import type { ReleaseFailureRead, ReleaseRuns } from "./release-run-readings.types.ts";
-import type { SweepFact } from "./sweep-readings.types.ts";
-import type { BoardTruthPairIo } from "./board-truth-pairs.types.ts";
-import type { FlagLedger } from "../flags/flag-switch-ledger.types.ts";
-import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { RepositoryFact } from "../trunk/release-behind-main.types.ts";
 
 /** An open build incident, as `readFleetBuildIncidents` keeps it: its body was read for the line and is not kept. `createdAt` is ISO, as the API gives it. */
@@ -28,56 +10,6 @@ export type ClockRow = { number: number, createdAt: number | null, claimed: bool
  * `primaries` are the milestones marked `Primary: yes` that the open rows name, `rows` the open rows of the one primary (empty unless there is exactly one), `prsClose` the row numbers open pull requests declare they close (`null`: the pull requests were not read), and `endedAt` when the last claim or pull request ended (`null`: not read).
  */
 export type MilestoneClockFact = { primaries: { number: number, title: string }[], rows: ClockRow[], prsClose: number[] | null, endedAt: number | null };
-
-/** What {@link orgHealthTick} reads and writes through. */
-export type TickIo = { log: (line: string) => void; readCopies: () => CopyPair[] | null; readAutoOff: () => AutoOffFact; readRefusals: () => ClaimRefusal[] | null; boardTruthIo: BoardTruthPairIo; onBoardTruthOffers?: (count: number | null) => void; };
-
-/** The waits a tick read: the stale ones, the ones without a reason and how many are manual. */
-export type WaitFactsRead = { stale: Parameters<typeof staleWaitReading>[0]["stale"]; bare: Parameters<typeof waitWithoutReasonReading>[0]["bare"]; manual: number; };
-
-/** The inputs the org-health tick takes, each read by the caller or omitted, as {@link orgHealthReadings} documents them. */
-export type OrgHealthFacts = {
-  now: number;
-  lastMergedAt: number | null;
-  lastMergedIn?: string;
-  work: { greenPrs: number; claimableRows: number; } | null;
-  redPrs: RedPr[] | null;
-  reviewGated?: ReviewGatedPr[] | Unreadable;
-  refusals: Record<string, { reason: string; ticks: number; }> | null;
-  drift: { behind: number; ahead: number; dirty: string[]; } | null;
-  primarySince: number | null;
-  fleet?: FleetCaptures | Unreadable;
-  waiting?: FleetWaiting;
-  copies?: CopyPair[] | Unreadable;
-  overdue?: { items: OverdueCandidate[] | null; unread?: string[]; };
-  waits?: WaitFactsRead | Unreadable;
-  sweeps?: SweepFact;
-  pools?: PoolReading[] | Unreadable;
-  toolAgreement?: { result: ToolAgreement; } | Unreadable;
-  nodeStrips?: NodeStripFact;
-  teamAccess?: TeamAccessFact;
-  autoOff?: AutoOffFact;
-  stateRows?: Parameters<typeof stateLabelReading>[0]["rows"];
-  idle?: IdleRows;
-  shelvedCircle?: ShelvedCircle[] | Unreadable;
-  releaseRuns?: ReleaseRuns | Unreadable;
-  releaseFailures?: ReleaseFailureRead[] | Unreadable;
-  fleetBuildIncident?: FleetBuildIncident[] | Unreadable;
-  releaseBehind?: RepositoryFact[] | Unreadable;
-  boardTruth?: Parameters<typeof boardTruthTable>[0] | Unreadable;
-  boardTruthOffers?: BoardTruthOffer[];
-  classRepeat?: ClassRepeatFact;
-  milestoneClock?: Omit<MilestoneClockFact, "endedAt"> | Unreadable;
-  claimRefusals?: ClaimRefusal[] | Unreadable;
-  rerunsOn5xx?: RerunOn5xx[];
-  rerunsSeen?: RerunSeen[];
-  flagSwitches?: FlagLedger;
-  tickRecord?: TickRecordState;
-  tickHealth?: TickHealth | Unreadable;
-  approvedDirty?: ApprovedDirtyFacts;
-  approvedRequired?: ApprovedRequiredFacts;
-  sessionPrOutside?: SessionPrOutsideFact;
-};
 
 /** The command runner `readFleetBuildIncidents` makes its `gh` call through: arguments in, the output out. */
 export type FleetIncidentRunner = (commandArguments: string[]) => string;

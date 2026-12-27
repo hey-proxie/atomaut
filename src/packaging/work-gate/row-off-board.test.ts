@@ -3,11 +3,8 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { rowsOffBoardOrSay } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { readRowsOffBoard, rowsOffBoard, rowOffBoardOrders, ROW_OFF_BOARD_GRACE_MS } from "../../work-gate/causes/rows-off-board.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { decide } from "./gate-builders-fixture.ts";
-import type { OrderedCause } from "./index.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -140,17 +137,4 @@ test("#2075: rowsOffBoardOrSay says on stderr when it could not ask, and is sile
   const answered = rowsOffBoardOrSay((line: string) => { answeredLines.push(line); }, [], oneRowPage.run);
   assert.ok(Array.isArray(answered), "the control: a healthy page is read");
   assert.deepEqual(answeredLines, [], "a read that answered says nothing");
-});
-
-test("#2075: row-off-board is a JUDGMENT cause and FINISH, and `decide` emits it from `offBoard` and from nothing else", () => {
-  assert.ok(CAUSES.includes("row-off-board"));
-  assert.ok(JUDGMENT_CAUSES.includes("row-off-board"), "its answer is durable: an unchanged set is not re-asked on the action expiry");
-  assert.ok(!START_CAUSES.includes("row-off-board"), "boarding takes on no work");
-  const base = { prs: [], readyRows: [] };
-  const causes = (state: object) => (decide({ ...base, ...state }) as OrderedCause[]).map((o) => o.cause);
-  const old = { ...boardFacts(2068, false), createdMs: Date.now() - 60 * MINUTE_MS };
-  assert.deepEqual(causes({ offBoard: [old] }), ["row-off-board"]);
-  assert.deepEqual(causes({}), [], "a caller that did not ask emits nothing");
-  assert.deepEqual(causes({ offBoard: null }), [], "a caller whose read was refused emits nothing");
-  assert.deepEqual(causes({ offBoard: [old], drain: true }), ["row-off-board"], "a drain does not withhold it");
 });

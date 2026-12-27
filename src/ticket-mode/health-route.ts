@@ -8,6 +8,8 @@ import { createBlockingLedger } from "./instance-health/blocking-ledger.ts";
 import { addCallFigures, callOutcomes, totalOf } from "./outside-calls/call-outcomes.ts";
 import { HOLD_MS, HOLD_WINDOW_MS } from "./instance-health/health-figures.ts";
 import { rollingCount } from "./outside-calls/rolling-count.ts";
+import { loopHoldRecord } from "./loop-holds/record.ts";
+import { startHoldWatcher } from "./loop-holds/watcher.ts";
 import type { GithubCallsReader, HealthReader, HealthView, HealthViewOptions, KeptReading, LatestSnapshot, LineSink, MillisClock, RequestHealthDependencies, RequestHealthHandle, RequestHealthOptions, RequestHealthView, RequestSpawnCount, ValueReader } from "./health-route.types.ts";
 import type { LoopMonitor, LoopReading } from "./instance-health/loop-delay.types.ts";
 import type { BlockingLedger } from "./instance-health/blocking-ledger.types.ts";
@@ -28,6 +30,7 @@ export const HEALTH_SITES = 10;
  * Starts measuring the board thread: the loop monitor, and the ledger installed on its `node:child_process`, so every synchronous spawn from here on is timed. Answers the
  * health view's reader, which the board thread's snapshot carries. Made once, at the start of `ticket:serve`. The board's `load`, when it measures one, is told each minute as it ends, and is in the view.
  * A call that held the loop HOLD_MS or longer is a hold, counted for the last hour, which the health view serves and the watchdog's record keeps beside its restarts.
+ * A hold of the thread itself over a second, whatever held it, is named and counted by the watcher of `loop-holds/` (HEY-490).
  * @param name the name the ledger reports the board thread's calls under
  * @param load the board's own load, which is told each minute as it ends
  */
@@ -37,8 +40,9 @@ export function startHealth(name: string, load?: Pick<BoardLoad, "endMinute" | "
   const holds = rollingCount(HOLD_WINDOW_MS);
   const ledger = createBlockingLedger({ name, onCall: ({ ms }) => { if (ms >= HOLD_MS) holds.add(); } });
   ledger.install();
+  startHoldWatcher({ name, record: loopHoldRecord });
   let githubCalls: GithubCallsReader = noGithubCalls;
-  return { view: () => ({ ...healthView({ read: monitor.read, readHour: hour }, ledger, { sources: { holds, calls: callOutcomes }, githubCalls }), ...(load === undefined ? {} : { load: load.view() }) }), counting: (reader) => { githubCalls = reader; } };
+  return { view: () => ({ ...healthView({ read: monitor.read, readHour: hour }, ledger, { sources: { holds, calls: callOutcomes, loopHolds: loopHoldRecord }, githubCalls }), ...(load === undefined ? {} : { load: load.view() }) }), counting: (reader) => { githubCalls = reader; } };
 }
 
 const noGithubCalls = (): null => null;
@@ -54,7 +58,9 @@ const noGithubCalls = (): null => null;
 export function healthView(monitor: Pick<LoopMonitor, "read" | "readHour">, ledger: Pick<BlockingLedger, "worst">, options: HealthViewOptions): HealthView {
   const { sources, githubCalls = () => null } = options;
   const loop = monitor.read();
-  return { loop: { board: loop }, blocking: ledger.worst(HEALTH_SITES), measured: { loop, hour: monitor.readHour(), holds: sources.holds.total(), calls: sources.calls.figures() }, githubCalls: githubCalls() };
+  const loopHolds = sources.loopHolds?.figures();
+  const measured = { loop, hour: monitor.readHour(), holds: sources.holds.total(), calls: sources.calls.figures(), ...(loopHolds === undefined ? {} : { loopHolds }) };
+  return { loop: { board: loop }, blocking: ledger.worst(HEALTH_SITES), measured, githubCalls: githubCalls() };
 }
 
 /**

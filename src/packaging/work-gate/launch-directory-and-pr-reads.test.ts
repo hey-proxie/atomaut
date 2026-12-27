@@ -4,13 +4,9 @@ import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { comparablePrFiles } from "../../work-gate/vocabulary.ts";
 import { readPrs, OPEN_PRS_FIRST_PAGE, OPEN_PRS_LIMIT, GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { blockersFromRows } from "../../work-gate/causes/rows-claims.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { primaryLaunchRefusal, launchCheckoutOf } from "../../board/board-snapshot-scope.ts";
-import { addressed } from "../../wake/fyi-queue.ts";
-import { decide } from "./gate-builders-fixture.ts";
-import type { OrderedCause, OrderPrompt } from "./index.types.ts";
-import type { CausedOrderPrompt, PrWithCloses } from "./launch-directory-and-pr-reads.types.ts";
+import { primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
+import type { PrWithCloses } from "./launch-directory-and-pr-reads.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -33,52 +29,10 @@ const HOST_FS = {
   read: () => "",
 };
 
-const claimOrderPrompt = () => {
-  const orders = decide({ prs: [], readyRows: [{ number: 9001, title: "t", labels: [] }] }) as
-    CausedOrderPrompt[];
-  return (orders.find((o) => o.cause === "ready-row-unclaimed") as OrderPrompt).prompt;
-};
-
-/**
- * THE ORDER AS THE ENGINEER READS IT (#2405): the gate leaves the launch directory to `wake.ts`, which knows who
- * took the order, so the sentence #2237 pins is asserted on what `addressed` delivers to a standing session whose
- * `role-<you>` worktree exists. `work-gate-engineer-order-paths.test.ts` pins the branch where it does not.
- */
-const deliveredClaimOrder = () => addressed({ session: "engineers", prompt: claimOrderPrompt() }, "worker-tooling",
-  { exists: () => true });
-
-/**
- * THE LAUNCH DIRECTORY THE ORDER NAMES: the first absolute path in it, the order as `addressed` delivers it. "First" is a convention this test imposes -- an order that names the
- * primary at all, even to forbid it, must name its own directory BEFORE it -- and it is what lets a reworded
- * order that instructs the primary go red here without this file pinning a spelling of the wrong sentence.
- * @param prompt the order as the engineer reads it
- */
-const namedLaunchDirectory = (prompt: string) =>
-  /\/home\/agent\/repos\/[^\s`),;]+/.exec(prompt)?.[0] ?? null;
-
-test("#2237 DONE-WHEN 1: the ready-row order does not instruct the launch `launchGate` refuses", () => {
-  assert.doesNotMatch(deliveredClaimOrder(), /from the primary checkout/i,
-    "row-claim, pr-open and row-file all refuse a launch from the primary checkout (#1352)");
-});
-
-test("#2237 DONE-WHEN 2+3: it names a launch directory, and `launchGate` accepts the one it names", () => {
-  const directory = namedLaunchDirectory(deliveredClaimOrder());
-  assert.ok(directory !== null, "the order must say where to run the command, or the engineer stops and asks");
-  assert.ok(launchCheckoutOf(directory, HOST_FS) !== null, `${directory} must be a checkout, else the refusal below is vacuous`);
-  assert.equal(primaryLaunchRefusal("row-claim", { cwd: directory, fs: HOST_FS }), null,
-    `the order sends the engineer to ${directory}, and launchGate refuses it`);
-});
-
 test("#2237: POSITIVE CONTROL -- the same decider DOES refuse the primary, so the acceptance above can go red", () => {
   const refusal = primaryLaunchRefusal("row-claim", { cwd: HOST_PRIMARY, fs: HOST_FS });
   assert.match(refusal ?? "", /^row-claim: REFUSED -- launched from \/home\/agent\/repos\/a11y-witness, which is not a linked worktree/);
   assert.equal(primaryLaunchRefusal("row-claim", { cwd: `${HOST_REPOS}/role-worker-tooling`, fs: HOST_FS }), null);
-});
-
-test("#2237 DONE-WHEN 4: both flags stay named -- row-claim refuses when given only one", () => {
-  const prompt = claimOrderPrompt();
-  assert.match(prompt, /--branch=agent\/<slug>-9001/);
-  assert.match(prompt, /--worktree=\.\.\/wt-9001/);
 });
 
 test("comparablePrFiles reads gh's own shape: a file list is objects carrying a path", () => {
@@ -155,9 +109,6 @@ test("#2101 `body` rides on readPrs's existing field list -- another field, neve
   assert.match(calls[0].join(" "), /changedFiles,body/);
 });
 
-const edgeRow = (n: number, ...blockers: number[]) =>
-  ({ number: n, labels: [{ name: "in-progress" }], blockedBy: { nodes: blockers.map((number) => ({ number, state: "OPEN" })) } });
-
 const raw = (labels: string[]) => [{ number: 2376, changedFiles: 1, files: [{ path: "a.ts" }],
   body: "Closes #2359", labels: labels.map((name) => ({ name })) }];
 
@@ -173,14 +124,6 @@ test("#2493 `held` comes off the `labels` readPrs already returns, and only a `h
   assert.match(calls[0].join(" "), /,labels,/, "the field is already on the call");
 });
 
-test("#2493 blockersFromRows answers from the open rows already read, and `null` for a row it never read", () => {
-  const blockersOf = blockersFromRows([edgeRow(2359, 2399, 7), edgeRow(2360)]);
-  assert.deepEqual(blockersOf(2359), [2399, 7]);
-  assert.deepEqual(blockersOf(2360), [], "read, and nothing blocks it");
-  assert.equal(blockersOf(9999), null, "not read: unknown, which the rule reads as not excluded");
-  assert.equal(blockersFromRows(null)(2359), null);
-});
-
 test("#2084 `reviewDecision` rides on readPrs's existing field list -- another field, never another call", () => {
   const calls: string[][] = [];
   readPrs({ run: (commandArguments: string[]) => {
@@ -190,16 +133,4 @@ test("#2084 `reviewDecision` rides on readPrs's existing field list -- another f
   assert.equal(calls.length, 1, "one call, or the field stopped being free");
   assert.match(calls[0].join(" "), /reviewDecision/,
     "`pr-review-blocked` goes silently empty without it, and an empty cause looks exactly like a healthy queue");
-});
-
-test("a row shelved on a declared blockedBy wait is named by ITS OWN reason, not a PR-overlap claim", () => {
-  const waiting = { number: 1852, labels: [{ name: "ready" }],
-    blockedBy: { nodes: [{ number: 1883, state: "OPEN" }, { number: 1878, state: "OPEN" }] } };
-  const orders = decide({ prs: [], readyRows: [waiting],
-    promotableRows: [{ number: 800, labels: [{ name: "backlog" }] }], prFiles: [] });
-  const shelf = orders.find((o: OrderedCause) => o.cause === "ready-queue-empty");
-  assert.ok(shelf, "the shelf is named by its own order");
-  assert.match(shelf.prompt, /1 unlaned row\(s\) blocked \(#1852: blocked by #1883, #1878 -- declared on the row/);
-  assert.doesNotMatch(shelf.prompt, /B4-blocked behind an open pull request/,
-    "prFiles is empty -- there is no PR to overlap with, so nothing may claim one blocked it");
 });

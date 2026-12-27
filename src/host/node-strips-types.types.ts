@@ -25,17 +25,5 @@ export type BinariesToAskOptions = { pathNode: string | null, units: Unit[], hom
 /** The inputs of `nodeOnPath`: the environment whose PATH is searched, and whether a path can be run. */
 export type NodePathOptions = { env?: NodeJS.ProcessEnv; isExecutable?: (path: string) => boolean };
 
-/** A reading that can trip: its signal and its status. */
-export type TrippableReading = { signal: string; status: string };
-
-/** The stand-in for `readNodeStrips` a test passes in, which answers anything. */
-export type NodeStripsSeam = () => unknown;
-
-/** An order with the prompt it is shown with, as a test reads it back. */
-export type OrderWithPrompt = { subject: string; prompt: string };
-
-/** An order known by its subject alone. */
-export type OrderSubject = { subject: string };
-
 /** What a stand-in `node` of the unit test prints, and the status it exits with. */
 export type Answer = { printed: string; status: number };

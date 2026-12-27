@@ -1,5 +1,5 @@
 /**
- * HEY-104, STEP 2: THE BOARD KEEPS THE LIAISON SEAT OF A TICKET-ONLY HOST.
+ * HEY-104, STEP 2: THE BOARD KEEPS THE LIAISON SEAT OF ITS HOST, WITH OR WITHOUT A PROJECT.
  *
  * Each case drives the seat's sweep over `fake-herdr.ts`, which records every call, with a host file on disk that a test changes between sweeps: the seat is read from the host file each time, never cached.
  * `host` is the host file's `tickets.messaging`; `session` is `tickets.herdrSession`.
@@ -14,7 +14,7 @@ import { SPOKEN_PERSONA } from "../../messaging/answers/spoken.ts";
 import { startRefusal } from "../../mcp/server.ts";
 import { MCP_SERVER_NAME, MCP_TOOL_NAMES } from "../../mcp/tool-names.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { boardSeat, createOf, logged, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
+import { boardSeat, createOf, logged, projectBoard, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
 import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnvironment, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
 
@@ -47,6 +47,16 @@ async function writesWhenListed(status: string): Promise<string[]> {
  */
 async function writesWhenHostIs(shape: HostShape): Promise<string[]> {
   const board = boardSeat({ shape });
+  await board.sweep();
+  return writesOf(board.calls());
+}
+
+/**
+ * Sweep a board whose project sets `messaging` and say what it wrote.
+ * @param messaging the project's messaging key
+ */
+async function writesWhenProjectSets(messaging: unknown): Promise<string[]> {
+  const board = projectBoard({ messaging });
   await board.sweep();
   return writesOf(board.calls());
 }
@@ -274,15 +284,33 @@ test("scenario 4: a messaging key its reader refuses is off, said once", async (
   assert.match(said[0], /^liaison: messaging is off, because its setting is refused: .*tickets\.messaging/);
 });
 
-test("scenario 4: on a host with a project the sweep makes no herdr call at all, and a host file that cannot be read is left alone", async () => {
-  const project = boardSeat({ shape: { messaging: VOICE, project: true } });
-  await project.sweep();
-  assert.deepEqual(project.herdr.calls, []);
+test("scenario 4: a host file that cannot be read leaves the seat alone", async () => {
   const unreadable = boardSeat();
   writeFileSync(unreadable.hostFile, "{ not json");
   unreadable.status.set(LIAISON_SEAT, "idle");
   await unreadable.sweep();
   assert.deepEqual(unreadable.herdr.calls, []);
+});
+
+test("a host with a project has a liaison when its project.json has chat on, and none when it is absent or switched off", async () => {
+  assert.deepEqual(await writesWhenProjectSets(VOICE), ["workspace create", "agent start"]);
+  assert.deepEqual(await writesWhenProjectSets(undefined), []);
+  assert.deepEqual(await writesWhenProjectSets({ ...VOICE, enabled: false }), []);
+});
+
+test("switching chat off in a project closes its liaison, and a project file that cannot be read leaves it running", async () => {
+  const board = projectBoard({ messaging: VOICE });
+  await board.sweep();
+  board.status.set(LIAISON_SEAT, "idle");
+  const started = board.calls().length;
+  writeFileSync(board.projectFile, "{ half writ");
+  board.advance(LIAISON_EVERY_MS);
+  await board.sweep();
+  assert.equal(board.calls().length, started, "a file being written is not chat switched off");
+  board.setProject({ messaging: { ...VOICE, enabled: false } });
+  board.advance(LIAISON_EVERY_MS);
+  await board.sweep();
+  assert.deepEqual(writesOf(board.calls()).slice(-1), ["workspace close"]);
 });
 
 test("scenario 5: the seat is started with the board's tools: an `atomaut` server for this host, passed with --mcp-config, and --disallowedTools last", async () => {

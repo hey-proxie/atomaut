@@ -7,9 +7,6 @@ export type AskedRead = { by: string; call: RegExp; in: string };
 /** A gate read with the one call it makes, so a test can drive every read through one code host. */
 export type GateRead = { name: string; read: () => unknown };
 
-/** One call of a batch of commands: the arguments it was given. */
-export type BatchCall = { args: string[] };
-
 /** Records a merged pull request of the fake code host, given its number and its merge and update times. */
 export type MergedRecorder = (number: number, mergedAt: string, updatedAt: string) => unknown;
 

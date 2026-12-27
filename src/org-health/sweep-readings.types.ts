@@ -1,8 +1,5 @@
-import type { ReadText, RunCommand, LogLine } from "./index.types.ts";
+import type { ReadText, RunCommand } from "./index.types.ts";
 import type { SweepRead, TeamRepository } from "./board-truth-and-access-readings.types.ts";
-import type { openIncidentsOf } from "../ticket-port/open-incidents.ts";
-import type { FirstError } from "../lib/text/first-error-line.types.ts";
-import type { ReleaseFailureRead, ReleaseRuns } from "./release-run-readings.types.ts";
 
 /** agent-org#1418: `sweepMinutes` is `GRAPHQL_SWEEP_MINUTES`, the longest a repository may go unread on a webhook tick. */
 export type SweepFact = { sweepMinutes: number, repos: SweepRead[] };
@@ -51,42 +48,3 @@ export type LastMerge = { at: number | null; };
 
 /** The newest merge across the repositories: when it landed, and which repository it was in. */
 export type LatestMerge = { at: number; repo: string; };
-
-/** The input of the release-failed reading: the release runs of `release.yml` on `main`, or `null` when they were refused. */
-export type ReleaseFailedInput = { releaseRuns: ReleaseRuns | null; };
-
-/** The input of the release-failure readings: each repository's release read, or `null` when the repositories could not be listed. */
-export type ReleaseFailuresInput = { failures: ReleaseFailureRead[] | null; };
-
-/** One repository's release read with its runs known: the runs are not `null`, and the failed job's first error line when it was read. */
-export type ReleaseRunsRead = { repo: string; runs: ReleaseRuns; firstError?: FirstError; };
-
-/** What filing incidents reads and writes through: the `gh` runner, the tracker, the tick's log, and what was done. */
-export type IncidentFilingInput = { run: RunCommand; tracker: string; say?: LogLine; };
-
-/** What filing incidents did: the titles filed and the numbers closed. `out` collects it, so a failure part-way keeps it. */
-export type IncidentOutcome = { filed: string[]; closed: number[]; };
-
-/** What filing incidents reads and writes through; `out` collects what was done, so a failure part-way keeps it. */
-export type IncidentFiling = { run: RunCommand; tracker: string; say: LogLine; out: IncidentOutcome; };
-
-/** The open incidents of the tracker, as `openIncidentsOf` gives them. */
-export type OpenIncidents = NonNullable<ReturnType<typeof openIncidentsOf>>;
-
-/** One failed release, as an incident item: the repository, the streak's first failed run, and the item's title and body. */
-export type FailedRelease = { repo: string; episode: number; title: string; body: string };
-
-/** The inputs of closing the incidents of repositories that released again: the open incidents, and the repositories that released. */
-export type ReleasedIncidentsInput = { open: OpenIncidents; released: Set<string>; };
-
-/** The incident to close: its number, and the repository whose release succeeded again. */
-export type ClosedIncidentInput = { number: number; repo: string; };
-
-/** The inputs of filing the incidents not yet open: the open incidents, and the failed releases. */
-export type UnopenedIncidentsInput = { open: OpenIncidents; failed: FailedRelease[]; };
-
-/** One failed release's incident item, as built from its runs: the streak's first run, the title and the body. */
-export type ReleaseIncidentItem = { title: string; body: string; episode: number; };
-
-/** The `Release-failure:` line of an incident item: the repository, and the first failed run of its streak. */
-export type ReleaseFailureLine = { repo: string; episode: number; };

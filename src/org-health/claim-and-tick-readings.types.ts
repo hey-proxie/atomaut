@@ -1,5 +1,4 @@
 import type { ReadText } from "./index.types.ts";
-import type { TickRecordState } from "../work-tick-health/tick-record-state.types.ts";
 import type { TickHealth } from "../work-tick-health/tick-reading.types.ts";
 import type { FlagLedger } from "../flags/flag-switch-ledger.types.ts";
 
@@ -23,9 +22,6 @@ export type FlagLine = { key: string; name: string; file: string; mergedAt: stri
 
 /** The flags the detail lists: those that are unset, those absent from the canary state, and how many flags the code ships. */
 export type FlagSwitchDetailInput = { unset: FlagLine[]; shipped: number; absent: FlagLine[]; };
-
-/** The input of the tick-record reading: the time, and the tick's own record state. */
-export type TickRecordReadingInput = { now: number; state: TickRecordState; };
 
 /** The input of the tick-wall reading: the day it is keyed on, and the tick health read from the cost file, `null` when not read. */
 export type TickWallReadingInput = { day: string; health: TickHealth | null; };

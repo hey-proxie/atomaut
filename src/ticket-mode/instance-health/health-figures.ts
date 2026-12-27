@@ -29,7 +29,7 @@ export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, opti
   const { loop, hour } = measured;
   return { at: now, uptimeMs: Math.max(0, now - startedAt), loop: { lastMinute: { p50Ms: loop.p50Ms, p99Ms: loop.p99Ms }, lastHour: { p50Ms: hour.p50Ms, p99Ms: hour.p99Ms } },
     syncHolds: { lastHour: measured.holds, holdMs: HOLD_MS }, calls: measured.calls, outsideCalls: totalOf(measured.calls), runs: pool.runs, fill: pool.fill,
-    ...(pool.reviewers === undefined ? {} : { reviewers: pool.reviewers }) };
+    ...(pool.reviewers === undefined ? {} : { reviewers: pool.reviewers }), ...(measured.loopHolds === undefined ? {} : { loopHolds: measured.loopHolds }) };
 }
 
 export const sinceOrNull = (at: number | null, now: number): number | null => (at === null ? null : Math.max(0, now - at));

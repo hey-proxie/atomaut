@@ -14,28 +14,24 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { outsideSessionPrFlagOn } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { SESSION_PR_OUTSIDE_FLAG, classedOutsideSessionPrs, onlyNoAcceptanceRun, sessionPrOutsideNow, sessionPrVerdictWakes } from "../../work-gate/outside-session-pr.ts";
-import { FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
+import { classedOutsideSessionPrs, onlyNoAcceptanceRun, sessionPrOutsideNow } from "../../work-gate/outside-session-pr.ts";
 import { MACHINERY_SIGNALS, SESSION_PR_OUTSIDE_MINUTES, sessionPrOutsideReading, sessionPrOutsideReadings } from "../../org-health/hold-and-rerun-readings.ts";
-import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
-import { machineryValues, withMachineryFlag } from "../../org-health.ts";
+import { STANDARD_MACHINERY_SIGNALS } from "../../org-health/fleet-build-readings.ts";
+import { machineryValues } from "../../org-health.ts";
 import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "../../review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "../../work-gate/vocabulary.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
-import type { OutsideSessionPrSwitch, Order, PullRequestFixture } from "./outside-session-pr.types.ts";
+import type { PullRequestFixture } from "./outside-session-pr.types.ts";
 import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 const NOW = Date.parse("2026-10-17T09:00:00Z");
 const HEAD = "ab698778cafe0000";
-const REQUIRED = ["gate"];
 /** The identities the org declares, passed in so the test does not read the host. `worker-account-1667` is NOT among them. */
 const IDENTITIES: DeclaredIdentities = { exact: [...CHAIRMAN_LOGINS, "a11ign-ai-workers"], pattern: [] };
 const SESSION = "worker-agent-org-1667";
 
-const SETTLED = (name: string, conclusion = "SUCCESS") => ({
-  name, status: "COMPLETED", conclusion, startedAt: "2026-10-17T07:00:00Z", completedAt: "2026-10-17T07:05:00Z",
+const SETTLED = (name: string) => ({
+  name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-17T07:00:00Z", completedAt: "2026-10-17T07:05:00Z",
 });
 const GREEN = [SETTLED("lint"), SETTLED("typecheck"), SETTLED("test"), SETTLED("gate")];
 
@@ -52,34 +48,6 @@ const prOf = (number: number, over: PullRequestFixture = {}): PullRequestFixture
   number, repo: "a11ign/agent-org", repoKey: "agent-org", headRefOid: HEAD, headRefName: `contrib-branch-${number}`, isDraft: false,
   statusCheckRollup: GREEN, updatedAt: "2026-10-17T08:30:00Z", mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED",
   labels: [SESSION_LABEL], closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "REVIEW_REQUIRED", ...UNDECLARED_AUTHOR, ...over,
-});
-
-/**
- * A not-convinced verdict at HEAD whose only finding is that no CI Acceptance run is available.
- * @param number the pull request the verdict is on
- */
-const NO_RUN_VERDICT = (number: number) => ({
-  id: 9001, author: { login: "reviewer-bot" }, createdAt: "2026-10-17T08:40:00Z",
-  body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, "Not convinced: the acceptance is not met.", "", "- no CI Acceptance run is available for this head."].join("\n"),
-});
-/**
- * A not-convinced verdict with a second finding beside the missing run: NOT woken on.
- * @param number the pull request the verdict is on
- * @param id the comment's id, which lets `verdictBodyOf` find the body
- */
-const MIXED_VERDICT = (number: number, id = 9002) => ({
-  id, author: { login: "reviewer-bot" }, createdAt: "2026-10-17T08:40:00Z",
-  body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, "Not convinced: the acceptance is not met.", "", "- no CI Acceptance run is available for this head.", "- the test does not reach the gate."].join("\n"),
-});
-
-const decided = (prs: PullRequestFixture[], { outsideSessionPr }: OutsideSessionPrSwitch) => decide({ prs, readyRows: [], nowMs: NOW, required: REQUIRED, identities: IDENTITIES, prOwnerRouting: true, ownerlessAsk: false, outsideSessionPr }) as Order[];
-const onSubject = (orders: Order[], number: number) => orders.filter((o) => o.subject === `pr-agent-org#${number}`);
-
-test("the flag is a machinery flag in the registry, and absent or off is OFF", () => {
-  assert.equal(SESSION_PR_OUTSIDE_FLAG, "reviews.outsideSessionPr");
-  assert.ok(FLAG_REGISTRY.includes(SESSION_PR_OUTSIDE_FLAG), "reviews.outsideSessionPr is in FLAG_REGISTRY, so machinery:flag can name it");
-  assert.equal(outsideSessionPrFlagOn({ asked: undefined }, () => emptyCanaryState()), false, "absent is OFF");
-  assert.equal(outsideSessionPrFlagOn({ asked: true }, () => emptyCanaryState()), true, "a reading the caller passes is used as given");
 });
 
 test("the signal is a standard machinery signal, named as the row names it", () => {
@@ -104,40 +72,6 @@ test("CLASSING: a same-repository labelled pull request by an undeclared author 
   assert.equal(reviewTrustOf(declared as never, IDENTITIES), INSIDE, "CONTROL: a declared login is INSIDE");
   const classed = classedOutsideSessionPrs([declared, fork, unlabelled, own], IDENTITIES).map((pr) => pr.number);
   assert.deepEqual(classed, [4], "only the labelled, same-repository, undeclared pull request is classed; the three controls are not");
-});
-
-test("WAKE, POSITIVE: flag on, a same-repository labelled pull request's not-convinced no-run verdict reaches its session; flag off, nothing does (positive control)", () => {
-  const prs = [prOf(1640, { comments: [NO_RUN_VERDICT(1640)] })];
-  assert.ok(sessionPrVerdictWakes(prs, IDENTITIES).has("pr-agent-org#1640"), "the wake set names the pull request");
-  const withFlag = onSubject(decided(prs, { outsideSessionPr: true }), 1640);
-  const on = withFlag.find((o) => o.cause === "verdict-not-convinced");
-  assert.ok(on, `flag on keeps the verdict order; got ${JSON.stringify(withFlag)}`);
-  assert.equal(on.session, SESSION, "the order is addressed to the reader, the session on the label");
-  assert.equal(onSubject(decided(prs, { outsideSessionPr: false }), 1640).length, 0, "POSITIVE CONTROL: flag off withholds the same verdict, as before");
-});
-
-test("WAKE, NEGATIVE: a mixed-findings verdict, a fork, a declared author and an unlabelled outsider earn no wake", () => {
-  const mixed = prOf(1641, { comments: [MIXED_VERDICT(1641)] });
-  const fork = prOf(1642, { ...FORK_AUTHOR, comments: [NO_RUN_VERDICT(1642)] });
-  const declared = prOf(1643, { ...DECLARED_AUTHOR, comments: [NO_RUN_VERDICT(1643)] });
-  const unlabelled = prOf(1644, { labels: [], comments: [NO_RUN_VERDICT(1644)] });
-  assert.equal(sessionPrVerdictWakes([mixed], IDENTITIES).size, 0, "a second finding is not woken on");
-  assert.equal(sessionPrVerdictWakes([fork], IDENTITIES).size, 0, "a fork is not woken on");
-  assert.equal(sessionPrVerdictWakes([declared], IDENTITIES).size, 0, "a declared-login pull request is not woken on");
-  assert.equal(sessionPrVerdictWakes([unlabelled], IDENTITIES).size, 0, "an unlabelled outsider is not woken on");
-  assert.equal(onSubject(decided([unlabelled], { outsideSessionPr: true }), 1644).length, 0, "and the unlabelled outsider gets no order at all, flag on");
-});
-
-test("GENUINE OUTSIDER: a fork's not-convinced verdict is withheld with the flag on, as before", () => {
-  const prs = [prOf(1645, { ...FORK_AUTHOR, labels: [], comments: [NO_RUN_VERDICT(1645)] })];
-  assert.equal(onSubject(decided(prs, { outsideSessionPr: true }), 1645).length, 0, "a genuine outsider is ordered nothing");
-  assert.equal(onSubject(decided(prs, { outsideSessionPr: false }), 1645).length, 0, "and with the flag off it is still nothing");
-});
-
-test("FLAG OFF: the orders of an ordinary tick are unchanged by the flag, a red build of a declared pull request included", () => {
-  const prs = [prOf(1646, { ...DECLARED_AUTHOR, statusCheckRollup: [SETTLED("gate", "FAILURE")], comments: [NO_RUN_VERDICT(1646)] })];
-  assert.ok(onSubject(decided(prs, { outsideSessionPr: false }), 1646).length > 0, "POSITIVE CONTROL: the declared pull request earns its orders with the flag off");
-  assert.deepEqual(decided(prs, { outsideSessionPr: true }), decided(prs, { outsideSessionPr: false }), "a declared pull request is not touched by the flag");
 });
 
 test("SIGNAL: the reader names a classed pull request only with the flag on, and null when the pull requests are unread", () => {
@@ -200,10 +134,4 @@ test("CLOCK: a pull request classed OUTSIDE by a declared-login or a fork is nev
   const seen = machineryValues({ facts: { ...QUIET_CANARY_FACTS, sessionPrOutside: [] }, since: T0 - 60_000, now: T0, memo: {} });
   const later = machineryValues({ facts: { ...QUIET_CANARY_FACTS, sessionPrOutside: [] }, since: T0, now: T0 + 60 * 60_000, memo: seen.memo });
   assert.equal(later.values[MACHINERY_SIGNALS.SESSION_PR_CLASSED_OUTSIDE], 0, "an empty list counts nothing, however long");
-});
-
-test("the flag's switch: the reading comes from machinery, and the flag is OFF when absent", () => {
-  const on = withMachineryFlag(emptyCanaryState(), { name: SESSION_PR_OUTSIDE_FLAG, on: true, signals: STANDARD_MACHINERY_SIGNALS });
-  assert.equal(outsideSessionPrFlagOn({ asked: undefined }, () => on), true, "ON when machinery says so");
-  assert.equal(outsideSessionPrFlagOn({ asked: undefined }, () => emptyCanaryState()), false, "OFF when machinery is silent");
 });

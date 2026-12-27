@@ -1,7 +1,7 @@
 /**
  * agent-org#1311: A PULL REQUEST FROM OUTSIDE THE ORG IS READ, NEVER RUN.
  *
- * WHAT IS PINNED, through the paths the order really takes: `perPullRequestOrders` decides the trust, `deliver` prepares the checkout and
+ * WHAT IS PINNED, through the paths the order really takes: `reviewTrustOf` decides the trust, `deliver` prepares the checkout and
  * starts the reviewer, and the recorders say what reached herdr, git and the door. A fork pull request and a same-repository pull request by
  * an account the host did not name are each read-only: no dependency link, no `gh` identity in the pane, the codex sandbox set to read-only,
  * and a prompt that forbids running anything. A pull request by a declared author in the org's own repository is started EXACTLY as before.
@@ -17,7 +17,6 @@ import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostConfig } from "../host/host-config.types.ts";
-import { perPullRequestOrders } from "../work-gate/pr-orders.ts";
 import { deliver } from "../wake/fyi-queue.ts";
 import { spawnInvocation, reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";
 import { postOutsideVerdictsOf } from "../wake/fyi-delivery-and-limits.ts";
@@ -29,7 +28,7 @@ import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, decla
 import type { ReviewTrust } from "./review-trust.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type { DeclaredIdentities, DoorCallRecord, DoorRun, Events, ForkAndLogin, MadeOrder, PathArgument, SeenDoorCall, TrustCarrier, TrustedPullRequest } from "./review-trust.types.ts";
+import type { DeclaredIdentities, DoorCallRecord, DoorRun, Events, ForkAndLogin, PathArgument, SeenDoorCall, TrustCarrier, TrustedPullRequest } from "./review-trust.types.ts";
 import type { Order } from "./review-trust.test.types.ts";
 import assert from "node:assert/strict";
 
@@ -37,7 +36,6 @@ const HEAD = "7311face".repeat(5);
 const HEAD_SHORT = HEAD.slice(0, 8);
 const OTHER_HEAD = "9311beef".repeat(5);
 const OTHER_HEAD_SHORT = OTHER_HEAD.slice(0, 8);
-const NOW = Date.parse("2026-10-13T10:20:00Z");
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-13T10:00:00Z" }];
 const ROLE_FILE = ".agent-org/roles/reviewer.md";
 const ROSTER: string[] = [];
@@ -56,12 +54,16 @@ const pullRequest = (number: number, { crossRepository, login }: ForkAndLogin) =
   author: { login }, reviewDecision: null, labels: [], reviews: [], isCrossRepository: crossRepository,
 });
 
-/** The draft order `perPullRequestOrders` makes for `pr`, with the host's identities passed in. */
+/**
+ * The order that asks `pr`'s reviewer for a verdict, with the trust `reviewTrustOf` reads from the host's identities.
+ * @param pr The pull request to be reviewed.
+ */
 function reviewOrderFor(pr: ReturnType<typeof pullRequest>): Order {
-  const made = perPullRequestOrders([pr] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }) as unknown as MadeOrder[];
-  const asked = made.find((o) => o.cause === "draft-awaiting-verdict");
-  assert.ok(asked, `no reviewer order for #${pr.number}`);
-  return asked as unknown as Order;
+  const session = `reviewer-${pr.number}`;
+  const trust = reviewTrustOf(pr, DECLARED);
+  const prompt = trust === OUTSIDE ? outsidePrompt(pr, HEAD_SHORT, ROLE_FILE) : `Draft #${pr.number} at \`${HEAD_SHORT}\` awaits your verdict.`;
+  return { session, cause: "draft-awaiting-verdict", subject: `pr-${pr.number}`, discriminator: HEAD_SHORT, prompt,
+    causeKey: `${session}/draft-awaiting-verdict/pr-${pr.number}/${HEAD_SHORT}`, trust } as Order;
 }
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));

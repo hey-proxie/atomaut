@@ -1,4 +1,4 @@
-import type { adopterRowKind } from "../work-gate/org-health.ts";
+import type { adopterRowKind } from "../work-gate/org-health/milestone-clock-rows.ts";
 import type { defaultRun } from "./issue-body-and-region-checks.ts";
 import type { Tracker } from "./issue-body-and-region-checks.types.ts";
 import type { RoadmapField } from "./roadmap-value-reading.types.ts";

@@ -4,8 +4,6 @@ import { afterEach, test } from "node:test";
 import { CLAIM_FRESH_MS, DUPLICATE_SIMILARITY, QUESTIONS, boardTruthAudit, boardTruthTable, closesOf, readBoardFacts, similarity, wordsOf } from "./board-truth-audit.ts";
 import { declaredRowsFromBody } from "../close-rows-for-merged-pr.ts";
 import { boardTruthReading } from "../org-health/board-truth-and-access-readings.ts";
-import { orgHealthOrders, orgHealthReadings } from "../org-health/fleet-build-readings.ts";
-import { SIGNALS } from "../org-health/thresholds.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
@@ -370,18 +368,6 @@ test("org-health: a disagreeing board trips, keyed on its rows; an agreeing one 
   const noClosedRows = boardTruthAudit(facts({ closedRows: null }));
   assert.equal(boardTruthReading({ audit: noClosedRows }).status, "unknown");
   assert.equal(boardTruthReading({ audit: null }).status, "unknown");
-});
-
-test("org-health: the reading is in the tick only when asked for, and its order goes to product-manager and ceo", () => {
-  const base = { now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: [], drift: null, since: null };
-  const without = orgHealthReadings((base as any));
-  assert.ok(without.every((r) => r.signal !== SIGNALS.BOARD_TRUTH));
-  const thirteenAudit = boardTruthAudit(facts({ openRows: [row(13, [])] }));
-  const asked = orgHealthReadings(({ ...base, boardTruth: thirteenAudit } as any));
-  assert.equal(asked.find((r) => r.signal === SIGNALS.BOARD_TRUTH)?.status, "tripped");
-  const orders = orgHealthOrders(asked).filter((o) => o.subject === SIGNALS.BOARD_TRUTH);
-  assert.deepEqual(orders.map((o) => o.session).toSorted(compareCodeUnits), ["ceo", "product-manager"]);
-  assert.match(orders[0].prompt, /#13/);
 });
 
 test("the reader: a failed closed-row or merged-PR read is UNREAD (null), a partial herdr listing is UNREAD, and the open rows are read with the repo named", () => {

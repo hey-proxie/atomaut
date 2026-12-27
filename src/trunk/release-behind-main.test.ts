@@ -8,10 +8,9 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { CommitsOptions, ReleaseReader, SubjectOrder, World } from "./release-behind-main.test.types.ts";
+import type { CommitsOptions, World } from "./release-behind-main.test.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "release-behind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -23,10 +22,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { SIGNALS } = await import("../org-health/thresholds.ts");
-const { releaseBehindReadings, orgHealthReadings, orgHealthOrders, orgHealthTick } = await import("../org-health/fleet-build-readings.ts");
+const { releaseBehindReadings } = await import("../org-health/fleet-build-readings.ts");
 const { BEHIND_AFTER_MS, CACHE_FILE, READ_INTERVAL_MS, cachedReleaseBehind, isShipped, noReleaseReason, readReleaseBehind, readRepositoryFact: readRepositoryFact } = await import("./release-behind-main.ts");
-const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
 const SIGNAL = "release-behind-main";
 const WORKER = "a11ign/screenreader-worker";
@@ -34,7 +31,6 @@ const PACKAGE = "@a11ign/screenreader-worker";
 const WORKER_PATHS = ["src/", "packages/nvda-speech/"];
 const sha = (prefix: string) => prefix.padEnd(40, "0");
 const at = (iso: string) => Date.parse(iso);
-
 
 const REPLAY_COMMITS = [
   { sha: sha("6a943efd3"), at: "2026-10-08T09:45:15Z", pr: 25, files: [{ filename: "src/worker.ts" }], body: "no changeset" },
@@ -94,8 +90,6 @@ const never = (kind: "npm" | "tag"): [World, any] => kind === "npm"
 const commits = ({ shippedFirst }: CommitsOptions) => Array.from({ length: 25 }, (_, i) => ({ sha: sha(`a${String(i).padStart(2, "0")}`), at: `2026-10-08T${String(i % 24).padStart(2, "0")}:00:00Z`,
   pr: 100 + i, body: "", files: [{ filename: shippedFirst && i === 0 ? "src/real.ts" : `src/t${i}.test.ts` }] }))
   .map((c, i) => ({ ...c, at: new Date(at("2026-10-07T00:00:00Z") + i * 60_000).toISOString() }));
-const ofSignal = (orders: SubjectOrder[]) => orders.filter((o) => o.subject === SIGNAL);
-
 test("the worker replay: a release older than the oldest unreleased commit by over 24 hours trips, naming 0.3.0 and 6a943efd3", () => {
   const [reading, ...rest] = readingsAt("2026-10-09T10:00:00Z", replayWorld());
   assert.equal(rest.length, 0);
@@ -297,50 +291,4 @@ test("the calls one read spends: a release, one listing per releasable path, and
   assert.equal(named("commitFilesOf"), 3, "one file read per unreleased commit");
   assert.equal(named("commitPullsOf"), 3, "and one pull request read per commit that counts");
   assert.equal(io.calls.length, 2 + 3 + 3);
-});
-
-const QUIET = { now: at("2026-10-09T10:00:00Z"), lastMergedAt: at("2026-10-09T09:00:00Z"), work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, claimRefusals: [],
-  drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
-
-test("the signal is in the readings only when the fact is given, and its order names what to do", () => {
-  assert.equal(SIGNALS.RELEASE_BEHIND_MAIN, SIGNAL);
-  assert.equal(orgHealthReadings({ ...QUIET, autoOff: { refusal: null, readAt: QUIET.now } } as never).some((r) => r.signal === SIGNAL), false, "an omitted fact is silent");
-  const readings = orgHealthReadings({ ...QUIET, releaseBehind: [factOf(replayWorld())] } as never);
-  const orders = orgHealthOrders(readings);
-  assert.equal(orders.length, 1);
-  assert.equal(orders[0].subject, SIGNAL);
-  assert.equal(orders[0].session, "ceo");
-  assert.match(orders[0].prompt, /ORG HEALTH: `release-behind-main` HAS TRIPPED\. a11ign\/screenreader-worker is BEHIND ITS OWN main/);
-  assert.match(orders[0].prompt, /It first tripped at 2026-10-09T09:45:15Z/);
-  assert.match(orders[0].prompt, /ADD THE CHANGESET/);
-  assert.match(orders[0].prompt, /no-release: <reason>/);
-  assert.equal(orders[0].causeKey, `ceo/org-health/${SIGNAL}@${WORKER}@${sha("6a943efd3")}`);
-});
-
-test("the tick says an unread repository on stderr and offers nothing; a level one is silent", () => {
-  const said: string[] = [];
-  const io = { log: (line: string) => { said.push(line); }, readAutoOff: () => undefined as never };
-  assert.deepEqual(orgHealthTick({ ...QUIET, releaseBehind: { unreadable: "refused" } } as never, io), []);
-  assert.match(said.join(""), /org-health: release-behind-main UNKNOWN -- the dora repositories could not be listed/);
-  const silent: string[] = [];
-  const silentTick = orgHealthTick({ ...QUIET, now: at("2026-10-08T11:00:00Z"), releaseBehind: [factOf(replayWorld())] } as never, { ...io, log: (line: string) => { silent.push(line); } });
-  assert.deepEqual(silentTick, []);
-  assert.deepEqual(silent, []);
-});
-
-test("the gate's own path carries it: orgHealthNow with the fact orders it, and without the reader asks nothing", () => {
-  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-  const tick = (readReleaseBehind?: ReleaseReader) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
-    { now: QUIET.now, lastMergedAt: () => QUIET.now, readCaptures: () => undefined, readRefusals: () => [], readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readReleaseBehind && { readReleaseBehind }) } as never) as SubjectOrder[];
-  assert.equal(ofSignal(tick(() => [factOf(replayWorld())])).length, 1, "a repository behind its releases is offered by the tick");
-  assert.deepEqual(ofSignal(tick()), [], "a caller that does not ask is silent");
-  assert.deepEqual(ofSignal(tick(() => [factOf(replayWorld({ time: { ...NPM_TIMES, "0.4.0": "2026-10-08T11:52:00Z" } }))])), [], "a level repository is silent");
-});
-
-test("the gate's call site passes the real, cached reader through the identity the tick reads as (#2980's lesson)", () => {
-  const gate = workGateSource();
-  assert.match(gate, /readReleaseBehind: releaseBehindNow/);
-  assert.match(gate, /cachedReleaseBehind\(\{ stateDir: stateDirectory, now: Date\.now\(\), read: \(\) => readReleaseBehind\(\{ gh: defaultRun, registry: npmRegistryRead, repositories \}\) \}\)/);
-  assert.ok(!/releaseBehind[^\n]*GH_CONFIG_DIR/.test(gate), "it never picks another account's config (.claude/rules/gh-api-budget.md)");
 });

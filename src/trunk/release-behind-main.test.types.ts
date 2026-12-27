@@ -6,9 +6,3 @@ export type World = { commits: { sha: string; at: string; files: File[]; body?: 
 
 /** Whether the first commit of a long tail is a shipped change. */
 export type CommitsOptions = { shippedFirst: boolean };
-
-/** The reader of the release facts a tick is handed, or none. */
-export type ReleaseReader = () => unknown;
-
-/** An order the org-health tick offers, named by its subject. */
-export type SubjectOrder = { subject: string };

@@ -66,8 +66,7 @@ export function refusalScope({ number, poolRefused, pool }: RefusalScopeReading)
   return `arm-pr: SCOPE -- THIS IS NOT A FACT ABOUT #${number}. The arming credential's API pool refused `
     + "the read, so this is a REPOSITORY-WIDE outage that happens to be charged to whichever pull "
     + `request's event fired. Nothing can arm any pull request ${returnPhrase(pool)}, and no report names `
-    + "a green, unheld, UNARMED pull request -- `queue-stalled.ts` names only ARMED ones. See #1969; "
-    + "`work-gate.ts`'s `pr-green-unarmed` is the report that does name them.";
+    + "a green, unheld, UNARMED pull request -- `queue-stalled.ts` names only ARMED ones. See #1969.";
 }
 
 /**

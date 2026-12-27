@@ -6,11 +6,7 @@ import { NOW } from "./wrapper-host-fixture.ts";
 import { test } from "node:test";
 import { parseLedger } from "./parse-ledger.ts";
 import assert from "node:assert/strict";
-import { poolAlarms, POOL_POINTS, ALARM_FRACTION, alarmLine, recordPoolAlarms } from "./pool-alarms.ts";
-import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { join } from "node:path";
-import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
-import { ghQueueTick } from "./queue-tick.ts";
+import { poolAlarms, POOL_POINTS, ALARM_FRACTION, alarmLine } from "./pool-alarms.ts";
 import type { LedgerLineOverrides } from "./pool-alarms.types.ts";
 
 /**
@@ -55,37 +51,3 @@ test("#4898: the alarm is per identity and per pool, counts only the last hour, 
   const alarms = poolAlarms(entries, { nowMs: NOW });
   assert.deepEqual(alarms.map((a) => `${a.account}/${a.resource}/${a.used}`), ["a11ign-ai-workers/graphql/3600", "app:workers/core/3600"]);
 });
-
-test("#4898: the incident is written once an hour per pool, to the ledger itself, and again when the hour has passed", () => {
-  const directory = temporaryDirectoryForFile("gh-alarm-");
-  const ledger = join(directory, "gh-calls.tsv");
-  writeFileSync(ledger, `${spent(3600)}\n`);
-  assert.equal(recordPoolAlarms(ledger, NOW).length, 1);
-  assert.equal(recordPoolAlarms(ledger, NOW + 5 * 60_000).length, 0, "not again within the hour: one alarm per pool, not one per tick");
-  const lines = readFileSync(ledger, "utf8").trim().split("\n");
-  assert.equal(lines.length, 2);
-  assert.match(lines[1], /\tincident\t/);
-  assert.equal(recordPoolAlarms(join(directory, "none.tsv"), NOW).length, 0, "no ledger is nothing to alarm on");
-
-  appendLine(ledger, spent(3600, {}, 1), NOW + 61 * 60_000);
-  assert.equal(recordPoolAlarms(ledger, NOW + 61 * 60_000).length, 1, "a pool still past the line an hour later alarms again");
-
-  const home = join(directory, "home");
-  mkdirSync(join(home, "workers", "gh"), { recursive: true });
-  writeFileSync(join(home, "workers", "gh", "gh-calls.tsv"), `${spent(3600)}\n`);
-  const said = ghQueueTick({ home, nowMs: NOW });
-  assert.equal(said.length, 1);
-  assert.match(said[0], /pool alarm in .*workers\/gh: 3600\/5000 graphql points \(72%\)/);
-});
-
-/**
- * Appends a spend line at an offset from NOW rather than from the fixture's clock (the line's own time, not its age).
- * @param path the ledger file the line is appended to
- * @param _line not read: the line written is always the same 3600-point spend
- * @param at the moment the line is counted from, one minute after its own stamp
- */
-function appendLine(path: string, _line: string, at: number) {
-  const time = new Date(at - 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const existing = readFileSync(path, "utf8");
-  writeFileSync(path, `${existing}${[time, "a11ign-ai-workers", "graphql", 3600, 0, "pr list", "w1", "node /x/src/work-gate.ts", "-"].join("\t")}\n`);
-}

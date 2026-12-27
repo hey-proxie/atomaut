@@ -1,6 +1,6 @@
 /**
- * #5032, change 4: the chairman is told, once, each time the gate honours `priority:emergency`, with the row, the incident and `ceo`'s reason.
- * THE DETECTOR is the real path from the gate's ledger line (`recordEmergencyPriority`) through this source and `createMessenger` to a provider's `sent`. Each "told nothing" test has a
+ * #5032, change 4: the chairman is told, once, each time `priority:emergency` is honoured, with the row, the incident and `ceo`'s reason.
+ * THE DETECTOR is the real path from the failure ledger's own writer (`recordFailures`) through this source and `createMessenger` to a provider's `sent`. Each "told nothing" test has a
  * sibling that is told in the same world but for the one thing that makes it speak.
  */
 import assert from "node:assert/strict";
@@ -13,8 +13,7 @@ import { createMessenger } from "../core.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { EMERGENCY_PRIORITY } from "../watch-program.ts";
-import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, FAILURE_LEDGER_FILE } from "../../failures/failure-ledger.ts";
-import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
+import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, recordFailures } from "../../failures/failure-ledger.ts";
 import { observeEmergencyUses, usesIn } from "./emergency-priority.ts";
 import type { ApiRead, DirectoryBody, LedgerRecording } from "./emergency-priority.types.ts";
 
@@ -30,15 +29,20 @@ async function withDirectory(body: DirectoryBody): Promise<void> {
 }
 
 /**
- * The gate's own recorder writes the line, and the text comes back from the file it wrote.
- * @param directory the state directory the gate writes its ledger into
+ * The failure ledger's own writer writes the lines, and the text comes back from the file it wrote.
+ * @param directory the state directory that holds the ledger
  * @param options the uses and misuses to record, all optional
- * @param options.honoured the uses the gate honoured, each with its number and incident
- * @param options.ignored the misuses the gate turned away, each with its actor and reason
+ * @param options.honoured the honoured uses, each with its number and incident
+ * @param options.ignored the misuses turned away, each with its actor and reason
  */
 function ledgerAfter(directory: string, { honoured = [{ number: 300, incident: INCIDENT }], ignored = [] }: LedgerRecording = {}): string {
-  recordEmergencyPriority({ ignored, honoured, repo: REPO, stateDir: directory, now: T0 });
-  return readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8");
+  const logPath = join(directory, FAILURE_LEDGER_FILE);
+  const events = [
+    ...ignored.map(({ number, actor, why }) => ({ classKey: EMERGENCY_PRIORITY_NOT_HONOURED_KIND, ref: `${REPO}#${number}:${actor}:${why}` })),
+    ...honoured.map(({ number, incident }) => ({ classKey: EMERGENCY_PRIORITY_USED_KIND, ref: `${REPO}#${number}:${incident}` })),
+  ];
+  recordFailures({ logPath, events, now: T0 });
+  return readFileSync(logPath, "utf8");
 }
 
 test("an honoured use is told as ONE announcement naming the row, the incident and ceo's reason, and a second tick sends nothing more", async () => withDirectory(async (directory) => {
@@ -93,7 +97,7 @@ test("a row with no `Emergency-reason:` line is still told, and says so", async 
   assert.match(String(events[0].text), /none given on the row/);
 }));
 
-test("`usesIn` reads the gate's own ref and skips one it does not recognise", () => {
+test("`usesIn` reads the ledger's own ref and skips one it does not recognise", () => {
   const text = [`emergency-priority-used\t${T0}\t${REPO}#300:${INCIDENT}`, `emergency-priority-used\t${T0}\tnot-a-ref`, `main-red\t${T0}\tabc`].join("\n");
   assert.deepEqual(usesIn(text), [{ repo: REPO, number: 300, incident: INCIDENT, at: T0 }]);
 });

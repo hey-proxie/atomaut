@@ -16,15 +16,10 @@ import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support
 import { scriptSays } from "../../lib/stand-ins/script-answered.test.support.ts";
 import { main as prHold } from "../../pulls/pr-hold.ts";
 import { WAIT_FIELDS, WAIT_MARKER, waitItemOf, staleWaits, liftableHolds } from "../../holds/wait-condition.ts";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { withPrOwners } from "../../work-gate/pr-owners.ts";
-import { staleWaitOrders, waitTickFacts, orgHealthNow } from "../../work-gate/org-health.ts";
-import { liftResolvedHolds } from "../../work-gate/org-health.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { liftResolvedHolds } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import type { Fact, HeldPr, HoldRelease, LiftOptions, NegativeCase, ReleaseState, TickOrder } from "./gate-lifts-resolved-holds.types.ts";
+import type { Fact, HeldPr, LiftOptions, NegativeCase, ReleaseState } from "./gate-lifts-resolved-holds.types.ts";
 
 after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));
 afterEach(() => forgetActivation());
@@ -206,51 +201,7 @@ function relabelled(labels: string[], commandArguments: string[]): string[] {
   return added === undefined ? kept : [...kept, added];
 }
 
-
 test("THROUGH THE HOLD MODULE'S RELEASE: a pull request that carried `rearm-on-release` is re-armed in the same act, and one that did not is left unarmed", () => {
   const state: ReleaseState = { calls: [], prs: { 3155: { labels: ["hold:ceo", "rearm-on-release"], armed: false }, 3156: { labels: ["hold:ceo"], armed: false } } };
   answeringProgramsSync(holdPrograms(state), () => assertRearmOnlyWhereMarked(state));
-});
-
-/**
- * The tick over a code host whose world holds the one item the hold waits for: row #3220, closed an hour ago (`state` of the wait's referent is the world's, not a GitHub answer). Every other
- * referent is one the world does not hold, so its read is refused, as the old `run` refused any path but #3220's.
- * A project that declares `teamAccess` would otherwise make a live `gh api` read, and this file's `gh` is a fake.
- * @param prRaw the pull request as the code host reads it, with its hold marker
- * @param release the release that lifts a hold, answering whether it did
- */
-function tick(prRaw: Record<string, unknown>, release: HoldRelease) {
-  const host = createFakeCodeHost();
-  host.rowsWorld.repo = REPO;
-  host.rowsWorld.rows.set(3220, { number: 3220, title: "the blocker", body: "", state: "CLOSED", labels: [], createdAt: ISO(NOW - 2 * HOUR_MS), closedAt: ISO(NOW - HOUR_MS), comments: [], blockedBy: [], onBoard: false, boardStatus: null });
-  substituteCodeHost(host);
-  const rows = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
-  const prs = withPrOwners([prRaw] as never, rows as never, { stampOf: () => null });
-  const decideArguments = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-  const decided = decide({ prs, readyRows: [], openRows: rows } as never);
-  const orders = orgHealthNow({ prsRead: [prRaw], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided } as never,
-    { now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: () => {}, readCaptures: (() => undefined) as never,
-      readWaits: waitTickFacts as never, release: release as never,
-      teamAccess: () => undefined });
-  return orders as TickOrder[];
-}
-
-test("a gate-lifted hold is no longer ordered to its setter: not this tick, and not the next, when the label is gone", () => {
-  const asked: [number, string][] = [];
-  const release = (n: number, s: string) => { asked.push([n, s]); return true; };
-  const held = heldPr(["hold:ceo"], ["closed #3220"]);
-  const first = tick(held, release);
-  assert.deepEqual(asked, [[3155, "ceo"]], "the gate lifted it");
-  assert.deepEqual(first.filter((o) => o.subject.startsWith("stale-wait")), [], "and no order wakes the setter to do it again");
-  const second = tick({ ...held, labels: [] }, release);
-  assert.equal(asked.length, 1, "the next tick finds no hold to lift");
-  assert.deepEqual(second.filter((o) => o.subject.startsWith("stale-wait")), []);
-  assert.deepEqual(staleOf({ ...held, labels: [] }, { "#3220": resolved("closed") }), [], "the stale-wait detector itself reads the lifted hold as nothing");
-});
-
-test("CONTROL for the tick above: when the release fails, the same tick still orders the setter, so the empty order set is the lift's doing", () => {
-  const orders = tick(heldPr(["hold:ceo"], ["closed #3220"]), () => false);
-  assert.deepEqual(orders.filter((o) => o.subject === "stale-wait-3155").map((o) => o.session), ["ceo"]);
-  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
-  assert.equal(staleWaitOrders(stale).length, 1);
 });

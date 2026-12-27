@@ -1,25 +1,7 @@
-import type { decide } from "../tick/tick-decisions-and-flags.ts";
-import type { claimReading } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import type { performRelease } from "../../wake/ci-class-and-spares.ts";
-
-/** The options of the `row` fixture: its labels, and the fields it adds. */
-export type FixtureRowOptions = { labels?: string[]; extra?: object; };
 
 /** A claim comment as the code host holds it: its body, when it was posted, and who posted it. */
 export type Comment = { body: string; createdAt: string; author: { login: string } };
-
-/** A release the tick orders: the row, its holder, why, and what the holder had open. */
-export type Release = { row: number; session: string; why: string; idleMinutes: number | null; edges?: number[]; answer?: string; mergedPr?: number;
-  openPrs?: number[] };
-
-/** An order the tick makes for a claimed row. */
-export type Order = { session: string; cause: string; causeKey: string; prompt: string; release?: Release; resume?: boolean };
-
-/** The facts `claimReading` is read from. */
-export type Facts = Parameters<typeof claimReading>[0];
-
-/** The claim stalls `decide` is given. */
-export type Stalls = NonNullable<Parameters<typeof decide>[0]["claimStalls"]>;
 
 /** What the fake git and filesystem answer, set per test. */
 export interface World {
@@ -43,9 +25,6 @@ export interface SaidOptions {
   body?: string;
   ref?: number;
 }
-
-/** Writes a claim comment, given how many minutes before now it was posted. */
-export type CommentWriter = (minutesAgo: number) => Comment;
 
 /** What the fake git answers: its exit status and its output. */
 export type GitAnswer = { status: number; out: string };

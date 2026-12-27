@@ -4,10 +4,9 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readClosedAnswerRows, withoutEndedAnswerSessions } from "../../work-gate/causes/rows-answers.ts";
-import { readOpenRowFollowUps } from "../../work-gate-program.ts";
+import { readClosedAnswerRows } from "../../work-gate/causes/rows-answers.ts";
 import { KEPT_ANSWERS_MAX_AGE_MS, type ConditionalReads } from "../../work-gate/reads/read-memo-and-exit.ts";
-import type { AskedRead, ClosedRow, LabelEntry, NumberedRow, RowWithNamedLabels } from "./closed-answer-ended-labels.types.ts";
+import type { AskedRead, ClosedRow, NumberedRow } from "./closed-answer-ended-labels.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -71,15 +70,6 @@ test("#1636: when every label is an ended session's nothing is read, and the ans
   assert.deepEqual(asked, []);
 });
 
-test("#1636: a row carrying a live label and an ended one still comes back, and the later pass takes only the ended label off it", () => {
-  const row = { number: 7, title: "t", state: "CLOSED", labels: ["answer:ceo", "answer:worker-8"] };
-  const { run } = fakeRun([row]);
-  const rows = readClosedAnswerRows(run, ended) as RowWithNamedLabels[];
-  assert.deepEqual(rows.map((r) => r.number), [7]);
-  const kept = withoutEndedAnswerSessions(rows, { agents: () => ["ceo"], ended: () => new Map([["worker-8", 1]]), say: () => {} });
-  assert.deepEqual(kept[0].labels.map((label: LabelEntry) => (typeof label === "string" ? label : label.name)), ["answer:ceo"]);
-});
-
 /**
  * The conditional a live gate has, over a scratch directory and a clock the test moves.
  * @param directory the scratch directory the kept answers live in
@@ -119,18 +109,4 @@ test("#1636: a refused closed answer read is not kept, and no conditional (a tes
   readClosedAnswerRows(run, ended, null);
   readClosedAnswerRows(run, ended, null);
   assert.ok(all.length >= askedSoFar + 2 * 3, "with no conditional every call asks");
-});
-
-test("#1636: the follow-ups ask for the closed answers by the herdr listing they already hold, never a second read of herdr", () => {
-  const { run, asked } = fakeRun([]);
-  let listings = 0;
-  const listing = () => { listings++; return [{ label: "ceo", status: "idle" }, { label: "worker-8", status: "idle" }, { label: "reviewer-1", status: "idle" }]; };
-  readOpenRowFollowUps([], { run, listWorkspaces: listing, ended: () => new Map([["worker-8", 1], ["worker-9", 1]]) });
-  assert.equal(listings, 1);
-  const labels = new Set(asked.flatMap((read) => read.names));
-  assert.ok(labels.has("answer:worker-8"), "a listed session is live whatever the ledger says");
-  assert.ok(!labels.has("answer:worker-9"), "an unlisted ended session is not asked for");
-  const none = fakeRun([]);
-  readOpenRowFollowUps([], { run: none.run, listWorkspaces: () => null, ended: () => new Map([["worker-9", 1]]) });
-  assert.ok(new Set(none.asked.flatMap((read) => read.names)).has("answer:worker-9"));
 });

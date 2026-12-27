@@ -1,7 +1,9 @@
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { PROJECT_FILE } from "../../messaging/config.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -9,7 +11,7 @@ import { keepLiaisonSeat, LIAISON_CONTEXT, liaisonSeatSettled, LIAISON_FOLDER } 
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { LastTurn } from "./index.types.ts";
 import type { SeatFixture } from "./seat.test.support.types.ts";
-import type { AsyncBody, BoardSeatOptions, Cleanup, HerdrRun, HostShape, LastTurnHolder, ListingFailures, SeatOpening, SeatParts, TestAgentListing, TestWorkspaceListing } from "./seat.types.ts";
+import type { AsyncBody, BoardSeatOptions, Cleanup, HerdrRun, HostShape, LastTurnHolder, ListingFailures, ProjectShape, SeatOpening, SeatParts, TestAgentListing, TestWorkspaceListing } from "./seat.types.ts";
 
 export const SESSION = "board-x";
 export const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
@@ -30,7 +32,20 @@ export const source = { assigned: tracker.assigned, read: tracker.read, download
  * The text of the host file for a host of the given shape.
  * @param shape what the host file holds
  */
-export const hostText = (shape: HostShape): string => JSON.stringify({ clones: {}, ...(shape.project === true ? { primary: "app" } : {}), tickets: { port: 4899, herdrSession: SESSION, ...(shape.messaging === undefined ? {} : { messaging: shape.messaging }) } });
+export const hostText = (shape: HostShape): string => JSON.stringify({ clones: {}, ...(shape.project === undefined ? {} : { primary: "app", projects: [{ id: "app", checkout: shape.project }] }), tickets: { port: 4899, herdrSession: SESSION, ...(shape.messaging === undefined ? {} : { messaging: shape.messaging }) } });
+
+/**
+ * {@link boardSeat} on a host with a project, whose `project.json` is `project` until a test rewrites it with `setProject`.
+ * @param project what the project file holds
+ */
+export function projectBoard(project: ProjectShape) {
+  const checkout = temporaryDirectory("liaison-project-");
+  const projectFile = join(checkout, PROJECT_FILE);
+  mkdirSync(dirname(projectFile), { recursive: true });
+  const setProject = (next: ProjectShape): void => writeFileSync(projectFile, JSON.stringify(next));
+  setProject(project);
+  return { ...boardSeat({ shape: { project: checkout } }), projectFile, setProject };
+}
 
 /**
  * A board's pool context over a recording herdr whose workspaces are `status`, labelled as a test sets them, and a host file the test rewrites with `setHost`. `agentless` are the labels `agent list` leaves out, as herdr does

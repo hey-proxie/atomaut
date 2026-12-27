@@ -1,6 +1,5 @@
 import type { HostConfig } from "../host/host-config.types.ts";
-import type { DirtyPr, PoolReading } from "./claim-and-tick-readings.types.ts";
-import type { ReadText } from "./index.types.ts";
+import type { DirtyPr } from "./claim-and-tick-readings.types.ts";
 
 /** A clock reading, in milliseconds, which the readings are made at. */
 export type ClockInput = { now: number; };
@@ -55,21 +54,6 @@ export type SessionPrOutsideInput = SessionPrOutsideFact & ClockInput;
 
 /** The inputs of the named session-PR-outside reading: the clock, and the pull requests classed OUTSIDE (`null` for a refused read). */
 export type SessionPrOutsideReadingInput = ClockInput & { prs: SessionPrOutsideItem[] | null; };
-
-/** Names an account's spender, given the points it used, or `null` when the ledger cannot say. */
-export type SpenderLookup = (account: string, used?: number) => string | null;
-
-/** The inputs of the pool-low reading: the pools read this tick (`null` when none was read), and the spender lookup. */
-export type PoolLowInput = { pools: PoolReading[] | null; spenderOf?: SpenderLookup; };
-
-/** Gives the host declaration, which is read when the spender is asked for. */
-export type HostLookup = () => HostConfig;
-
-/** The inputs of the spender sentence built when the host declaration could not be read: the account, its own ledger folder, and the amount it used. */
-export type SpenderWithoutHostInput = { account: string; ownDirectory: string; used?: number; };
-
-/** The inputs of the spender sentence for one pool's login: the account, its host, and the folders its ledgers are read from, with the seams a test uses. */
-export type SpenderOfAccountInput = { account: string; host: HostConfig; ownDir: string; now?: number; read?: ReadText; used?: number; };
 
 /** The inputs of the ledger path list: the host, and this process's own config directory. */
 export type LedgerPathsInput = { host: HostConfig; ownDir: string; };
