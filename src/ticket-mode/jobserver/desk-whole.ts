@@ -12,7 +12,14 @@ export const loneBytes = (perJob: number, { memoryBytes }: Budget): number => Ma
 export function wholeCommand(ask: Ask, sizing: Sizing): Wanted | null {
   if (ask.single === true) return { jobs: 1, ...singleBooking(ask, sizing) };
   if (!isTakingLearntTotal(sizing.peaks, ask)) return null;
-  return { jobs: Math.max(1, sizing.budget.jobs), ...learntBooking(learntTotal(sizing.peaks, ask)!, sizing) };
+  const total = learntTotal(sizing.peaks, ask)!;
+  return { jobs: jobsBeside(total, sizing), ...learntBooking(total, sizing) };
+}
+
+/** The free cores of `sizing` for a command that takes `total` bytes: all of them when its `room` holds that, else as large a share of them as of it, so a command never sizes a full pool in part of its memory; `budget` has the free cores, and `look` the host. PURE. */
+function jobsBeside(total: number, { budget, room, look }: Sizing): number {
+  const share = Math.min(1, room / heldToHost(total, look.sample));
+  return Math.max(1, Math.floor(budget.jobs * share));
 }
 
 /** The memory of a `single` process of `ask`: what it names, else what its command was measured to take in all, else a small figure that fits the room of `sizing`. PURE. */

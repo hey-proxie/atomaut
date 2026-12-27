@@ -460,3 +460,11 @@ test("HEY-467: a stop records the cap under the name and the command, says so on
   assert.deepEqual(world.stopped, [[UNIT_A, { kind: "command-stopped", command: "sw", pid: 1, resource: "memory", heldMs: 38_000, figure: "3.0 GB" }]]);
   assert.deepEqual(desk.stopped({ pid: 1, scope: "other.scope", peakBytes: GB, capBytes: GB }), { ok: false, reason: "no lease of process 1" });
 });
+
+test("HEY-467: a learnt total past the free memory cuts the cores by the same share, so a full pool is not started in part of it", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 8 * GB + FLOOR });
+  world.peaks = { [`command:${LEARNT}`]: [{ memoryBytes: 10 * GB, cores: 1, at: 0 }] };
+  const lease = granted(asked(desk, { pid: 1, command: LEARNT }));
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [6, 6 * GB]);
+});
