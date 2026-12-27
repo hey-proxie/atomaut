@@ -1,4 +1,4 @@
-The work gate and its command are gone, and what shared its files still works: the reviewer's reading of checks, the wake orders, the release of a claim, the unpark pass, the ledger reports and the trace's clock.
+The work gate and its command are gone, and what shared its files still works: the reviewer's reading of checks, the wake orders, the release of a claim and the plugin's rows.
 
 Acceptance:
 
