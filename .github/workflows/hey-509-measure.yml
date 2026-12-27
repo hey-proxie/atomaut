@@ -18,6 +18,7 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/measure.mjs" <<'EOF'
           import { execFileSync, spawn } from "node:child_process";
+          import { dirname } from "node:path";
           import { closeSync, mkdirSync, opendirSync, openSync, readFileSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
 
           const [order, cache, dir] = process.argv.slice(2);
@@ -44,10 +45,10 @@ jobs:
             for (let entry = stream.readSync(); entry !== null; entry = stream.readSync()) unlink(entry.name);
             stream.closeSync();
           } else if (order === "rm") {
-            const free = () => statfsSync(`${dir}/..`).ffree;
+            const free = () => statfsSync(dirname(dir)).ffree;
             const atStart = free();
             let drops = 0;
-            const child = spawn("rm", ["-rf", "--", dir], { stdio: "inherit" });
+            const child = spawn("sh", ["-c", 'exec "$(command -v gnurm || command -v rm)" -rf -- "$1"', "sh", dir], { stdio: "inherit" });
             const watch = setInterval(() => { const due = Math.floor((free() - atStart) / 5000); if (repeated && due > drops) { drops = due; drop(); } }, 20);
             await new Promise((done) => child.on("exit", done));
             clearInterval(watch);
@@ -56,7 +57,7 @@ jobs:
           } else {
             const batch = order.split("-")[1];
             for (;;) {
-              const out = execFileSync("sh", ["-c", 'ls -1Uip --zero -- "$1" | head -z -n "$2"', "sh", dir, batch], { encoding: "utf8", maxBuffer: 1 << 28 });
+              const out = execFileSync("sh", ["-c", '"$(command -v gnuls || command -v ls)" -1UAip --zero -- "$1" | head -z -n "$2"', "sh", dir, batch], { encoding: "utf8", maxBuffer: 1 << 28 });
               const names = out.split("\0").filter(Boolean).map((record) => { const [, ino, name] = /^\s*(\d+) (.*)$/s.exec(record); return { ino: Number(ino), name }; });
               if (names.length === 0) break;
               names.sort((a, b) => a.ino - b.ino);
@@ -76,5 +77,7 @@ jobs:
           command -v strace >/dev/null || sudo apt-get install -y strace
           mkdir "$RUNNER_TEMP/few"
           for i in $(seq 1 2000); do : > "$RUNNER_TEMP/few/$i"; done
-          ls --version | head -1
-          strace -c -f ls -1Uip --zero -- "$RUNNER_TEMP/few" > /dev/null
+          for ls in ls "$(command -v gnuls || command -v ls)"; do
+            "$ls" --version | head -1
+            strace -c -f "$ls" -1UAip --zero -- "$RUNNER_TEMP/few" > /dev/null
+          done

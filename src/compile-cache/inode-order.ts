@@ -16,8 +16,15 @@ import type { Whole } from "./whole-folder.types.ts";
 /** How many entries are listed, sorted and unlinked at a time. GNU `rm` takes 100,000, which is too few for a folder of millions. */
 export const BATCH_ENTRIES = 500_000;
 
-/** The folder and the number are arguments, never shell text. `-U` streams; `-i` and `-p` come from the directory entry, so no file is read. */
-const LIST_SCRIPT = 'ls -1UAip --zero -- "$1" | head -z -n "$2"';
+/**
+ * The folder and the number are arguments, never shell text. Only GNU `ls` will do: with `-U` it streams, and `-i` and `-p` come from the directory entry, so no file is read. uutils' `ls`, which is
+ * `ls` on Ubuntu 26.04, takes the same flags and reads every file, so it is refused; GNU's is `gnuls` there.
+ */
+const LIST_SCRIPT = [
+  'ls="$(command -v gnuls || command -v ls)"',
+  '"$ls" --version | grep -q "GNU coreutils" || { echo "$ls is not GNU ls, and another reads every file it lists" >&2; exit 1; }',
+  '"$ls" -1UAip --zero -- "$1" | head -z -n "$2"',
+].join("\n");
 const LIST_OUTPUT_BYTES = 1 << 28;
 const RECORD = /^ *(\d+) ([^/]+)(\/?)$/;
 

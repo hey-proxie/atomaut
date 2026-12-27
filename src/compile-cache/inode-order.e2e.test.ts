@@ -34,3 +34,15 @@ test("with no lister given, the program empties a set-aside folder through the r
   assert.equal(existsSync(directory), false);
   assert.ok(lines.every((line) => !line.includes("not in inode order")), lines.join("\n"));
 });
+
+test("an ls that is not GNU's, which would read every file, is not used, and gnuls is taken before ls", () => {
+  const bin = temporaryDirectory("inode-order-bin-");
+  writeFileSync(join(bin, "gnuls"), "#!/bin/sh\necho 'ls (uutils coreutils) 0.10.0'\n", { mode: 0o755 });
+  const before = process.env.PATH;
+  process.env.PATH = `${bin}:${before}`;
+  try {
+    assert.throws(() => listBatch(bin, 10), /gnuls is not GNU ls/);
+  } finally {
+    process.env.PATH = before;
+  }
+});
