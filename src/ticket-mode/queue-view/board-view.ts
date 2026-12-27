@@ -7,7 +7,7 @@ import { openPulls, pullsOf, type ViewEntry } from "../board-view/view-types-and
 import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WriterFormValues, WriterRunActions, WriterRunView, WriterStartState } from "./board-view.types.ts";
+import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WriterFormValues, WriterRunActions, WriterRunView, WriterStartState, WorkView } from "./board-view.types.ts";
 import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
 import { personItemOf } from "../after-merge/dispatch.ts";
 import { describeObserve, windowEnd } from "../after-merge/observe.ts";
@@ -193,12 +193,12 @@ export function ticketChecks(file: ChecksFile, key: string): TicketCheck[] {
  * @param check the check record
  */
 function checkOf(check: CheckRecord): TicketCheck {
-  const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, dueAt, waitingFor, needs } = check;
+  const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, dueAt, waitingFor, needs, work } = check;
   const spec = check.observe?.spec;
   const end = check.observe === undefined ? Infinity : windowEnd(check.observe);
   return { id, line, runner, state, listedAt, ...(result === undefined ? {} : { result }), ...(closedBy === undefined ? {} : { closedBy }), ...(closedAt === undefined ? {} : { closedAt }),
     ...(handedOff === undefined ? {} : { handedOff }), ...(followUp === undefined ? {} : { followUp }), ...(dueAt === undefined ? {} : { dueAt }), ...(waitingFor === undefined ? {} : { waitingFor }),
-    ...(needs === undefined ? {} : { needs: needsViewOf(needs) }),
+    ...(needs === undefined ? {} : { needs: needsViewOf(needs) }), ...(work === undefined ? {} : { work: workViewOf(work) }),
     watching: spec === undefined ? null : describeObserve(spec), windowEnds: windowEndsOf(check, end) };
 }
 
@@ -209,6 +209,17 @@ function checkOf(check: CheckRecord): TicketCheck {
 function needsViewOf(needs: NonNullable<CheckRecord["needs"]>): NeedsView {
   return { capability: needs.capability, ...(needs.request === undefined ? {} : { request: needs.request }), ...(needs.routedTo === undefined ? {} : { routedTo: needs.routedTo }) };
 }
+
+/**
+ * The check's `work` as the Run detail holds it: its title, and the request, tickets and completed ticket when the check holds them.
+ * @param work the check's work, already known to be held
+ * @param work.title the work in one line
+ * @param work.request the writer request asked
+ * @param work.tickets the tickets it filed
+ * @param work.doneBy the ticket that did the work
+ */
+const workViewOf = ({ title, request, tickets, doneBy }: NonNullable<CheckRecord["work"]>): WorkView =>
+  ({ title, ...(request === undefined ? {} : { request }), ...(tickets === undefined ? {} : { tickets }), ...(doneBy === undefined ? {} : { doneBy }) });
 
 /**
  * When the check's watch window ends, as the Run detail shows it: the end when the watch began, else `null`.

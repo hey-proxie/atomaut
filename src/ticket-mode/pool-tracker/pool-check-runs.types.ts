@@ -1,5 +1,7 @@
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import type { VerifyOutcome } from "../after-merge/verify.types.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 
 /** Says whether a check's change is installed on this host. */
 export type InstalledTest = (check: CheckRecord) => boolean;
@@ -18,3 +20,9 @@ export type RequestOf = () => string;
 
 /** The options of the fake world the check-run tests build: whether the host names a ticket writer, and the run-log events of each pull request by check key. */
 export type WorldOptions = { writer?: boolean; merged?: Record<string, readonly RunEvent[]> };
+
+/** A verdict that leaves its check open, and the time it is recorded at. */
+export type OpenVerdict = Readonly<{ id: string; verdict: Extract<VerifyOutcome, { kind: "cannot-run-here" | "read-again" | "needs-work" }>; now: number }>;
+
+/** A new-ticket request the board queues for itself. */
+export type BoardRequest = Readonly<{ id: string; requestOf: RequestOf; queueAfter?: QueueAfter }>;

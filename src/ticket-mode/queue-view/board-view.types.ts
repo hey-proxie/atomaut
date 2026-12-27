@@ -20,6 +20,9 @@ export type UnlistedPull = { url: string; label: string; text: string };
 /** A check's need: the capability it needs, the request made for it, and where it was routed, when they are known. */
 export type NeedsView = Readonly<{ capability: string; request?: string; routedTo?: string }>;
 
+/** The work a check waits on, and where its ticket stands. */
+export type WorkView = Readonly<{ title: string; request?: string; tickets?: readonly string[]; doneBy?: string }>;
+
 /** An instance the header's switcher offers: its connection's name, and how it is reached. */
 export type ViewConnection = Readonly<{ name: string; kind: "local" | "ssh" | "https" }>;
 
@@ -48,4 +51,4 @@ export type AfterMergeCheck = Pick<CheckRecord, "id" | "key" | "url" | "line" | 
  * One of a ticket's After-merge checks as its Run detail shows it: the line, who runs it (the board, a verifier run or a person), where it stands, the evidence or reason it closed with and who closed it, what the board
  * watches for and until when, why no run holds it, why the board handed it to an agent, and how a failure was followed up (the writer request, or null for none; absent while undecided).
  */
-export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" | "result" | "closedBy" | "closedAt" | "listedAt" | "handedOff" | "followUp" | "dueAt" | "waitingFor"> & Readonly<{ watching: string | null; windowEnds: number | null; needs?: Readonly<{ capability: string; request?: string; routedTo?: string }> }>;
+export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" | "result" | "closedBy" | "closedAt" | "listedAt" | "handedOff" | "followUp" | "dueAt" | "waitingFor"> & Readonly<{ watching: string | null; windowEnds: number | null; needs?: Readonly<{ capability: string; request?: string; routedTo?: string }>; work?: WorkView }>;
