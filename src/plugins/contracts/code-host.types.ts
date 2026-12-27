@@ -11,6 +11,7 @@ import type { PullRecord } from "./code-host-pull-record.types.ts";
 import type { RepositoryPathRead } from "./code-host-repository-path.types.ts";
 import type { CodeHostWrapper } from "./code-host-wrapper.types.ts";
 import type { PullFeedback } from "./code-host-pull-feedback.types.ts";
+import type { CodeHostReleases } from "./code-host-releases.types.ts";
 import type { CiRun, RunArtifact, BranchCiRun, WorkflowRunBrief } from "./code-host-ci-runs.types.ts";
 
 /** An open pull request the dependency bot opened (contract 1.19). `body` is OUTSIDE INPUT: the bot copies a package's release notes into it. */
@@ -211,7 +212,7 @@ export type PullListener = Readonly<{ attached(): void; changed(what: "state" | 
 /**
  * A code host plugin. Every read answers `null` for "could not ask", never for "there is none": a caller that acts on `null` acts on a guess.
  */
-export interface CodeHost extends CodeHostPort {
+export interface CodeHost extends CodeHostPort, CodeHostReleases {
   /** The arguments that ask the host whether the account it acts as can read `repository` (contract 1.7: onboard and the conventions install run them as the person's own login). Not row mode's: every code host has them. */
   repoViewArgs(repository: string): string[];
   /** The arguments that clone `remote` to `path` (contract 1.7; see {@link CodeHost.repoViewArgs}). */

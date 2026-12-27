@@ -19,8 +19,9 @@ import { claimPost, closeComment, listedIds, markUnpostable, pruneChecks, releas
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { hostDoctorLines } from "./host-doctor.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.ts";
-import { heldBySweep, isInstalled, mergesIn } from "./installed.ts";
-import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchWindows, withFiledBaselines, isSweepWatched } from "./observe.ts";
+import { heldBySweep, isInstalled, mergesIn, ownRepositoryOf } from "./installed.ts";
+import { emptyReleaseMemory, releaseReading } from "./release-reading.ts";
+import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchWindows, withFiledBaselines, isSweepWatched, isWindowed } from "./observe.ts";
 import type { ObserveFacts, Sighting } from "./observe.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 import { stackSettlesSaid } from "./stack-settles-read.ts";
@@ -30,6 +31,7 @@ import { errorLine } from "../failure-alerts/error-line.ts";
 import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { InstalledReads } from "./installed.types.ts";
+import type { Released } from "./release-reading.types.ts";
 import type { CiWatch, DoctorRead, Installed, ReadRun, RememberCiRunRequest, SweepMemory } from "./sweep.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
@@ -83,16 +85,32 @@ const followUpsSaid = new Set<string>();
 const capabilitiesSaid = new Set<string>();
 
 /**
- * Whether a check's change is in a release installed on this host, as one sweep reads it from the run log, the tool folder this instance runs from and the running version's history, for the open checks of `file`.
+ * Whether a check's change is in a release installed on this host, as one sweep reads it from the run log, the tool folder this instance runs from, the running version's history and the releases of the other repositories the open checks of `file` wait on.
+ * An `agent` check with a `dueAt` reads as installed: one is set only after its change did, so a read that fails later never sends it back to wait.
  *
- * @param context the pool's context, whose run log and tool folder are read
+ * @param context the pool's context, whose run log, tool folder and code host are read
  * @param file the checks file, whose open checks the sweep asks about
  */
 async function installedReader(context: PoolContext, file: ChecksFile): Promise<Installed> {
   const sources = { toolRoot: toolPinOf(context).toolRoot, merges: (key: string) => mergesIn(context.store.get().runLog?.[key]) };
   const open = Object.values(file.checks).filter(({ state }) => state === "open");
-  const reads: InstalledReads = { ...sources, now: context.now, held: await heldBySweep(sources, open.map(({ key }) => key)) };
-  return (check) => isInstalled(reads, check.key);
+  const released = await releasedBySweep(context, sources, open.filter(isAwaitingInstall));
+  const reads: InstalledReads = { ...sources, now: context.now, held: await heldBySweep(sources, open.map(({ key }) => key)), released };
+  return (check) => (check.runner === "agent" && check.dueAt !== undefined) || isInstalled(reads, check.key);
+}
+
+/** Whether an open check waits for its change to be installed: an `agent` check (`runner`) no run holds (`verifier`) or has scheduled (`dueAt`) and no capability parks (`needs`), or a windowed `board` watch (`observe`) that has not begun. An event the board watches for waits for no install. PURE. */
+function isAwaitingInstall({ runner, dueAt, verifier, needs, observe }: CheckRecord): boolean {
+  if (runner === "board") return observe !== undefined && isWindowed(observe.spec) && observe.began === undefined;
+  const isParked = needs !== undefined && needs.routedTo === undefined;
+  return runner === "agent" && dueAt === undefined && (verifier?.run ?? null) === null && !isParked;
+}
+
+/** What the releases of the other repositories say of the merges of the `waiting` checks, read through the code host of `context`; `toolRoot` names the tool's own repository, and `merges` the merges of a ticket. */
+function releasedBySweep(context: PoolContext, { toolRoot, merges }: Pick<InstalledReads, "toolRoot" | "merges">, waiting: readonly CheckRecord[]): Promise<Released> {
+  const { codeHost, now } = context;
+  const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
+  return releaseReading({ codeHost, memory: memoryOf(context).releases, now, reads: readsOf(context), own }, waiting.flatMap(({ key }) => merges(key)));
 }
 
 /**
@@ -139,7 +157,7 @@ const CI_RUNS_READ = 20;
 
 const memory = new WeakMap<PoolContext, SweepMemory>();
 const memoryOf = (context: PoolContext): SweepMemory => {
-  const held = memory.get(context) ?? { doctor: null, runs: new Map(), branches: new Map(), stacks: new Map() };
+  const held = memory.get(context) ?? { doctor: null, runs: new Map(), branches: new Map(), stacks: new Map(), releases: emptyReleaseMemory() };
   memory.set(context, held);
   return held;
 };
@@ -165,7 +183,7 @@ const ciKey = (repository: string, workflow: string, branch: string | undefined)
 
 /**
  * What the board reads to pass or fail a watched check: the dependency sweep's file, read only while a check watches it (null when none does, or it cannot be read), the queue, a pull request's review through the code host, and, for the
- * windowed specs and only while one watches them, the code host's failed runs and the stacked pull requests it says were settled, this host's doctor, the CI ledger, the instance's minutes and draw reports and whether a ticket's change is installed. The releases of a repository have no reader on this host: a `release-assets` window the
+ * windowed specs and only while one watches them, the code host's failed runs and the stacked pull requests it says were settled, this host's doctor, the CI ledger, the instance's minutes and draw reports and whether a ticket's change is installed. The board reads no release's assets: a `release-assets` window the
  * board cannot read is handed to an agent when it closes. The code host answers a promise, and the readers of the facts are pure, so what the open checks name is read here, once, before they look. Watches share what was read of a run, so a run is read once.
  *
  * @param context the pool's context: its code host, settings, runs and clock

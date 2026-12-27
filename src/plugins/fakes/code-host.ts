@@ -20,6 +20,8 @@ import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./ch
 import type { FakeStackSettles } from "./pulls/code-host-stack-settles.types.ts";
 import type { FakeRepositoryPaths } from "./repository/code-host-repository-path.types.ts";
 import { repositoryPathsOf } from "./repository/code-host-repository-path.ts";
+import { releasesOf } from "./repository/code-host-releases.ts";
+import type { FakeReleases } from "./repository/code-host-releases.types.ts";
 import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./repository/code-host-fake-state.types.ts";
 import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";
 import type { NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
@@ -144,9 +146,10 @@ function ciWorldOf() {
   const workflowRuns: FakeWorkflowRuns = { runs: new Map(), asked: [] };
   const workflowStandings: FakeWorkflowStandings = { standings: new Map() };
   const stackSettles: FakeStackSettles = { settles: new Map(), asked: [], refusal: null };
+  const releases: FakeReleases = { releases: new Map() };
   const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
   const repositoryPaths: FakeRepositoryPaths = { answers: new Map(), asked: [] };
-  return { ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };
+  return { ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, releases, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };
 }
 
 function hostOf(world: FakeWorld): CodeHost {
@@ -181,10 +184,11 @@ function writeHostOf(world: FakeWorld) {
 }
 
 function ciHostOf(world: FakeWorld) {
+  const hasRepository = (repository: string): boolean => world.repositories.has(repository) || world.pulls.values().some((pull) => pull.repository === repository);
   return {
     ...ciRunsOf(world.ciRuns, world.calls), ...runArtifactsOf(world.ciRuns, world.calls), ...branchCiOf(world.branchCi, world.calls),
     ...workflowRunsOf(world.workflowRuns, world.calls),
-    ...workflowStandingsOf(world.workflowStandings, (repository) => world.repositories.has(repository) || world.pulls.values().some((pull) => pull.repository === repository), world.calls),
+    ...workflowStandingsOf(world.workflowStandings, hasRepository, world.calls), ...releasesOf(world.releases, hasRepository, world.calls),
     ...stackSettlesOf(world.stackSettles, world.calls), ...repositoryPathsOf(world.repoPaths, world.calls),
   };
 }
@@ -205,7 +209,7 @@ function exposedStateOf(world: FakeWorld) {
 
 function exposedCiOf(world: FakeWorld) {
   return {
-    branchCi: world.branchCi, workflowRuns: world.workflowRuns, workflowStandings: world.workflowStandings, stackSettles: world.stackSettles,
+    branchCi: world.branchCi, workflowRuns: world.workflowRuns, workflowStandings: world.workflowStandings, stackSettles: world.stackSettles, releases: world.releases,
     queues: world.queues, repoPaths: world.repoPaths, repositoriesWorld: world.repositoriesWorld, wrapperState: world.wrapperState,
   };
 }
