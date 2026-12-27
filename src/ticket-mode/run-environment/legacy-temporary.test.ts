@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, opendirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, opendirSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -350,4 +350,18 @@ test("HEY-457: the cursor stops before the first untried name when the budget ru
   sweepLegacyTemporary(context, budgetOf());
   assert.equal(context.legacySweep.skip, 0);
   assert.equal(readdirSync(root).length, 5);
+});
+
+test("HEY-457: a spent pass leaves its cursor past the names it tried and could not remove", () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  for (let at = 0; at < 10; at++) writeFileSync(join(root, `${"n".repeat(248)}-${at}`), "");
+  for (const name of namesInStreamOrder(root).slice(0, 3)) {
+    unlinkSync(join(root, name));
+    mkdirSync(join(root, name));
+  }
+  for (const name of readdirSync(root)) age(join(root, name), 2 * DAY);
+  const context = contextOver({ root, procRoot: fakeProc() });
+  sweepLegacyTemporary(context, budgetOf(2));
+  assert.equal(readdirSync(root).length, 8, "two files are taken; the three directories cannot be set aside, their names being too long to lengthen");
+  assert.equal(context.legacySweep.skip, 3);
 });
