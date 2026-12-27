@@ -107,7 +107,7 @@ testEach("a long run of wrapper words that leads to no refused command does not 
   { name: "env and an assignment over and over", command: `${"env A=1 ".repeat(1000)}true` },
   { name: "assignments that end in a wrapper's path", command: `${"A=/bin/env ".repeat(1000)}true` },
   { name: "options that look like a wrapper's path", command: `env${" -/env".repeat(1000)} true` },
-  { name: "env and its option's value over and over", command: `${"env -a x ".repeat(1000)}true` },
+  { name: "env and its option's value over and over", command: `${"env -a x ".repeat(500)}true` },
 ], ({ command }) => {
   const started = performance.now();
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });

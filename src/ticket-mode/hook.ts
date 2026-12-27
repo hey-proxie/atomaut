@@ -67,11 +67,11 @@ const ENV_WRAPPER = `${BY_PATH}env${optionsTaking("uCPa", "unset|chdir|argv0")}`
 /** The duration never starts with `-`, so an option's value is not taken for the program. */
 const TIMEOUT_WRAPPER = String.raw`${BY_PATH}timeout${optionsTaking("ks", "kill-after|signal")}\s+(?!-)\S+`;
 /** An assignment after `env` is the last branch's: were it `env`'s too, a chain of them would split in exponentially many ways. */
-const WRAPPER = [
+const ONE_WRAPPER = [
   ENV_WRAPPER, TIMEOUT_WRAPPER, `${BY_PATH}time${optionsTaking("fo", "format|output")}`, `${BY_PATH}npx${optionsTaking("p", "package")}`, `${BY_PATH}nohup`,
   `exec${optionsTaking("a")}`, String.raw`command(?:\s+-p)*`, String.raw`pnpm\s+exec`, String.raw`\w+=\S*`,
 ].join("|");
-const WRAPPERS = String.raw`(?:(?:${WRAPPER})\s+)*`;
+const WRAPPERS = String.raw`(?:(?:${ONE_WRAPPER})\s+)*`;
 /**
  * The pattern for a run STARTING one command of the tool, where a command begins, behind a wrapper (`env`, a bare `NAME=value`, `timeout`, `ssh <host>` ...). PURE.
  * @param name The command's name as the launcher takes it, as a pattern source (`mcp`, `ticket:pair`).

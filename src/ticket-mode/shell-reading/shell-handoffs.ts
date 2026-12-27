@@ -116,16 +116,18 @@ function isWrapperArgument(words: readonly string[], at: number, wrapper: number
   return words[at].startsWith("-") || isValue(words[at - 1]) || /^[\d.]+[smhd]?$/.test(words[at]) || (name === "flock" && isOptions(words.slice(wrapper + 1, at)));
 }
 
-/** For each place in `words`, where the nearest wrapper before it stands, or -1: a word an earlier wrapper's option takes as its value, as in `sudo -u time`, is none. Read in one pass, so a long chain does not stall the hook. */
+/** For each place in `words`, where the nearest wrapper before it stands, or -1. Read in one pass, so a long chain does not stall the hook. */
 function wrappersBefore(words: readonly string[]): number[] {
-  const before: number[] = [];
-  let nearest = -1;
-  for (const [at, word] of words.entries()) {
-    before.push(nearest);
-    const isValue = nearest !== -1 && doesTakeValue(baseName(words[nearest]), words[at - 1]);
-    if (WRAPPERS.has(baseName(word)) && !isValue) nearest = at;
-  }
+  const before = [-1];
+  for (let at = 1; at < words.length; at += 1) before.push(nearestWrapper(words, at - 1, before[at - 1]));
   return before;
+}
+
+/** Where the nearest wrapper stands once the word at `at` is read, `previous` being the one before it: a word `previous`'s option takes as its value, as in `sudo -u time`, is none. */
+function nearestWrapper(words: readonly string[], at: number, previous: number): number {
+  if (!WRAPPERS.has(baseName(words[at]))) return previous;
+  const isValue = previous !== -1 && doesTakeValue(baseName(words[previous]), words[at - 1]);
+  return isValue ? previous : at;
 }
 
 /** Whether `option` of the wrapper `name` takes the next word as its value. */
