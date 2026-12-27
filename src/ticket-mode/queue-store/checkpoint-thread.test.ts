@@ -7,7 +7,7 @@ import type { Worker } from "node:worker_threads";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { QueueDatabase, startBackgroundCheckpoints } from "./database.ts";
 
-test("HEY-490: a database the board holds is checkpointed by a thread of its own, which ends when the database is closed", async () => {
+test("HEY-490: a database the board holds is checkpointed by a thread of its own, which ends when the database is closed", { timeout: 10_000 }, async () => {
   const path = join(temporaryDirectory("checkpoint-thread-"), "board.db");
   QueueDatabase.make(path, { max: 1, paused: false, entries: [] }, () => undefined).close();
   const before = statSync(path).size;
