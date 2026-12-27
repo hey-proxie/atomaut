@@ -2,5 +2,5 @@
 
 Acceptance:
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/mcp/tickets/record-check-tool.test.ts src/ticket-mode/after-merge/person-close.test.ts src/ticket-mode/after-merge/route.test.ts src/mcp/attention/person-checks.test.ts src/mcp/check-in/person-checks.test.ts src/mcp/server.test.ts src/ticket-mode/after-merge/verify.test.ts src/ticket-mode/after-merge/capability.test.ts src/ticket-mode/decisions/escalation.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/mcp/tickets/record-check-tool.test.ts src/ticket-mode/after-merge/person-close.test.ts src/ticket-mode/after-merge/route.test.ts src/mcp/attention/person-checks.test.ts src/mcp/check-in/person-checks.test.ts src/mcp/server.test.ts src/ticket-mode/after-merge/verify.test.ts src/ticket-mode/after-merge/capability.test.ts src/ticket-mode/decisions/escalation.test.ts
 ```
