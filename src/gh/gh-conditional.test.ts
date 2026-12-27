@@ -205,14 +205,13 @@ const via = (world: { ask: ReturnType<typeof github>["ask"]; }, directory: strin
 /**
  * GitHub as the gate sees it: REST by validator, `gh` by arguments.
  * @param prs the pull requests the fake holds
- * @param issues the issues, each as `[number, updated, isPullRequest]`
  */
-function github(prs: FakePull[], issues: [number, string, boolean?][] = []) {
+function github(prs: FakePull[]) {
   const asked: AskedGet[] = [];
   const calls: string[][] = [];
   const bodyOf = (path: string) => (path.includes("/pulls?")
     ? prs.map((pr) => ({ number: pr.number, head: { sha: pr.sha }, updated_at: pr.updated }))
-    : issues.map(([number, updated_at, isPr]) => ({ number, updated_at, ...(isPr ? { pull_request: {} } : {}) })));
+    : []);
   const ask = (path: string, etag: string | null) => {
     asked.push({ path, etag });
     const body = bodyOf(path);
@@ -226,10 +225,10 @@ function github(prs: FakePull[], issues: [number, string, boolean?][] = []) {
       return JSON.stringify(prs.slice(0, limit).map(detailOf));
     }
     if (arguments_[0] === "pr" && arguments_[1] === "view") return JSON.stringify(detailOf(prs.find((pr) => pr.number === Number(arguments_[2])) as FakePull));
-    if (arguments_[0] === "issue" && arguments_[1] === "list") return JSON.stringify(issues.filter((issue) => !issue[2]).map(([number, updatedAt]) => ({ number, updatedAt, labels: [] })));
+    if (arguments_[0] === "issue" && arguments_[1] === "list") return "[]";
     throw new Error(`unexpected gh ${arguments_.join(" ")}`);
   };
-  return { prs, issues, ask, run, asked, calls };
+  return { prs, ask, run, asked, calls };
 }
 const viewed = (calls: string[][]) => calls.filter((call) => call[1] === "view").map((call) => Number(call[2]));
 

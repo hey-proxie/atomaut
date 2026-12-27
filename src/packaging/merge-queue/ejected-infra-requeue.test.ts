@@ -7,7 +7,7 @@ import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
 import { FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
 import { REENQUEUE_INFRA_FLAG, ownershipOfFailure, requeueEjected, type EjectionEvidence } from "../../work-gate/causes/pr-ejected.ts";
 import { type ArmingPort } from "../../work-gate/vocabulary.ts";
-import type { PostedComment, RequeueWorld } from "./ejected-infra-requeue.types.ts";
+import type { PostedComment } from "./ejected-infra-requeue.types.ts";
 import yaml from "yaml";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -53,8 +53,8 @@ const facts = (ejectedNetwork: number[] | null) => ({ ...QUIET_CANARY_FACTS, eje
 
 const RED_AFTER = [{ head_branch: "gh-readonly-queue/main/pr-1700-ddd", conclusion: "failure", created_at: "2026-10-16T17:06:00Z" }];
 
-const prOf = (changed: string[] = ["src/unrelated.ts"]) => ({
-  number: NUMBER, isDraft: false, labels: [], reviewDecision: "APPROVED", headRefOid: "deadbeef", body: "Closes: none -- test", files: changed.map((path) => ({ path })), changedFiles: changed.length, comments: [],
+const prOf = () => ({
+  number: NUMBER, isDraft: false, labels: [], reviewDecision: "APPROVED", headRefOid: "deadbeef", body: "Closes: none -- test", files: [{ path: "src/unrelated.ts" }], changedFiles: 1, comments: [],
   statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
 });
 
@@ -68,19 +68,18 @@ function fakePort() {
 }
 
 /**
- * The world: the pull request in the fake code host (its arm takes unless `armRefused`), the merge-group runs and the failed run's log it holds, and a `run` for the two reads core still parses itself, whose arguments the code host builds: the pull request's queue timeline and the open pull requests as the armed rule reads them. `armed` lists the arms the code host was asked for.
+ * The world: the pull request in the fake code host (its arm takes), the merge-group runs and the failed run's log it holds, and a `run` for the two reads core still parses itself, whose arguments the code host builds: the pull request's queue timeline and the open pull requests as the armed rule reads them. `armed` lists the arms the code host was asked for.
  * The queue's newest group is red by default: a green one would answer whether main is fixed, and a dropped connection broke nothing on main.
- * @param world the test's settings for the world, as `tick` takes them
  */
-function seeded(world: RequeueWorld = {}) {
+function seeded() {
   const host = createFakeCodeHost();
   const held = host.rowsWorld;
-  held.pulls.set(NUMBER, { number: NUMBER, body: "Closes: none -- test", headRefName: "agent/some-slug", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [], armTakes: world.armRefused !== true });
-  held.gate.mergeGroupRuns = [{ id: 38936509518, head_branch: `gh-readonly-queue/main/pr-${NUMBER}-ccc`, conclusion: "failure", created_at: "2026-10-16T17:02:00Z" }, ...(world.groups ?? RED_AFTER)] as typeof held.gate.mergeGroupRuns;
-  held.ci.logs.set("38936509518", world.log ?? NETWORK_LOG);
+  held.pulls.set(NUMBER, { number: NUMBER, body: "Closes: none -- test", headRefName: "agent/some-slug", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [], armTakes: true });
+  held.gate.mergeGroupRuns = [{ id: 38936509518, head_branch: `gh-readonly-queue/main/pr-${NUMBER}-ccc`, conclusion: "failure", created_at: "2026-10-16T17:02:00Z" }, ...RED_AFTER] as typeof held.gate.mergeGroupRuns;
+  held.ci.logs.set("38936509518", NETWORK_LOG);
   substituteCodeHost(host);
   const run = (commandArguments: string[]): string => {
-    if (commandArguments[0] === "fake-ejection-query") return JSON.stringify({ mergeQueueEntry: null, timelineItems: { nodes: [{ __typename: "PullRequestCommit" }, ...QUEUE_EVENTS(world.entries ?? 1)] } });
+    if (commandArguments[0] === "fake-ejection-query") return JSON.stringify({ mergeQueueEntry: null, timelineItems: { nodes: [{ __typename: "PullRequestCommit" }, ...QUEUE_EVENTS(1)] } });
     if (commandArguments[0] === "fake-open-pull-nodes") return JSON.stringify(host.rows!.readOpenPullNodes({ repo: commandArguments[1] }));
     throw new Error(`no gh: ${commandArguments.join(" ").slice(0, 120)}`);
   };

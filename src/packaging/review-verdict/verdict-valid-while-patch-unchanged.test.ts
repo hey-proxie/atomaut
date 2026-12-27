@@ -21,21 +21,6 @@ const diffOf = (added: string, hunk = "-3,3 +3,3", context = "unchanged line") =
 const PATCH_A = (hunk?: string, context?: string) => diffOf("the PR's own line", hunk, context);
 const PATCH_B = diffOf("the PR's own line, edited while resolving a conflict");
 
-/** The compares the fake holds: abbreviations resolve, as GitHub's do, and a head it holds none of is refused like a 404. */
-class ResolvingDiffs extends Map<string, string | Error> {
-  private readonly diffs: Record<string, string>;
-
-  constructor(diffs: Record<string, string>) {
-    super();
-    this.diffs = diffs;
-  }
-  override get(key: string) {
-    const wanted = key.split("...", 2)[1];
-    const found = Object.keys(this.diffs).find((h) => h.startsWith(wanted) || wanted.startsWith(h));
-    return found === undefined ? new Error(`HTTP 404: no ${wanted}`) : this.diffs[found];
-  }
-}
-
 test("#3045 the patch read is declared in GH_READS", () => {
   assert.match(GH_READS.conditionalOnUnreviewedGreenPr, /compare\/\{base\}\.\.\.\{head\}/);
 });

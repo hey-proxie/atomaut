@@ -41,7 +41,7 @@ const startsWithOneOf = (prefixes: readonly string[]) => (path: string): boolean
 const isRowMode = startsWithOneOf(ROW_MODE);
 
 /** One edge of each side that stays, as `[imported, importer]`. */
-const CONTROL_EDGES = [["src/work-gate/tick/tick-decisions-and-flags.ts", "src/work-gate-program.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
+const CONTROL_EDGES = [["src/work-gate/vocabulary.ts", "src/work-gate/reads.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
 
 /** THE CONTROL: a graph with no edges has no cycle and no seam, so `importers` and `forward` must each hold {@link CONTROL_EDGES}. */
 function assertTheGraphHoldsEdges({ importers, forward }: Graphs): void {
@@ -97,5 +97,5 @@ test("a change to a program row mode spawns still selects the launch-guard pin, 
 test("a change to ticket mode's settings does not reach the row-mode modules that read worktrees", () => {
   const reached = filesReaching(importers, sources, { changed: ["src/ticket-mode/settings/settings.ts"] });
   assert.ok(reached.has("src/prune-worktrees-program.ts"), "the control: the prune does load them");
-  assert.deepEqual(["src/row-claim-program.ts", "src/wake/ci-class-and-spares.ts", "src/work-gate-program.ts"].filter((path) => reached.has(path)), []);
+  assert.deepEqual(["src/row-claim-program.ts", "src/wake/ci-class-and-spares.ts"].filter((path) => reached.has(path)), []);
 });

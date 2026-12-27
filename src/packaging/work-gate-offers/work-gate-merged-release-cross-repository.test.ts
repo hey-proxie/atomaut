@@ -24,26 +24,6 @@ const HOLDER_TREE: Tree = { path: PR_TREE, branch: PR_HEAD };
 /** The clone's own checkout and ANOTHER row's worktree: neither is the holder's, and neither may hold a release. */
 const BYSTANDERS: Tree[] = [{ path: CLONE, branch: null }, { path: "/home/agent/repos/agent-org-wt-3399", branch: "agent/other-row-3399", dirty: 4, unpushed: 2 }];
 
-/** A fake host for two repositories: a home tree that is clean and a clone whose worktrees `world` describes. */
-function host(world: World = {}) {
-  const trees = world.trees ?? [...BYSTANDERS, HOLDER_TREE];
-  const known = new Map<string, Tree>([[HOME_TREE, { path: HOME_TREE, branch: CLAIMED_BRANCH }], ...trees.map((t): [string, Tree] => [t.path, t])]);
-  const calls: string[] = [];
-  const git = (directory: string, arguments_: string[]) => {
-    calls.push(`${directory}: ${arguments_.join(" ")}`);
-    if (arguments_[0] === "worktree") return world.listFails === undefined ? { status: 0, out: porcelain(trees) } : { status: world.listFails, out: "" };
-    if (arguments_[0] === "rev-parse") return { status: 1, out: "" };
-    if (arguments_[0] === "log") return { status: 0, out: "" };
-    const tree = known.get(directory);
-    if (tree === undefined) throw new Error(`unexpected git in ${directory}: ${arguments_.join(" ")}`);
-    if (arguments_[0] === "status") return { status: 0, out: Array.from({ length: tree.dirty ?? 0 }, (_, i) => ` M file-${i}.mjs\n`).join("") };
-    if (arguments_[0] === "rev-list") return { status: 0, out: `${tree.unpushed ?? 0}\n` };
-    throw new Error(`unexpected git ${arguments_.join(" ")}`);
-  };
-  const cloneOf = (key: string) => (world.declared === false ? { refusal: `host.json declares no absolute \`clones.${key}\` path` } : { clone: CLONE });
-  return { calls, io: { git, exists: (p: string) => known.has(p), mtime: () => null, cloneOf } };
-}
-
 /**
  * Everything a release reaches, in ONE trace, so the ORDER the close, the decline and the comment happen in is assertable.
  * @param world the holder's worktrees, as the fake host reports them
@@ -72,6 +52,26 @@ function releaseHost(world: World, { spare = true } = {}) {
     host: { worktreesDir: "/home/agent/repos", primary: REPO, exists: () => true }, env: {}, warn: () => {}, gh,
     cycle: () => {}, dropInstance: () => ({ spawnedAt: 1, rows: [3390] }), remember: () => {} } as unknown as Parameters<typeof performRelease>[1];
   return { dependencies, trace, decline: () => execs[0], fakeHost };
+}
+
+/** A fake host for two repositories: a home tree that is clean and a clone whose worktrees `world` describes. */
+function host(world: World = {}) {
+  const trees = world.trees ?? [...BYSTANDERS, HOLDER_TREE];
+  const known = new Map<string, Tree>([[HOME_TREE, { path: HOME_TREE, branch: CLAIMED_BRANCH }], ...trees.map((t): [string, Tree] => [t.path, t])]);
+  const calls: string[] = [];
+  const git = (directory: string, arguments_: string[]) => {
+    calls.push(`${directory}: ${arguments_.join(" ")}`);
+    if (arguments_[0] === "worktree") return world.listFails === undefined ? { status: 0, out: porcelain(trees) } : { status: world.listFails, out: "" };
+    if (arguments_[0] === "rev-parse") return { status: 1, out: "" };
+    if (arguments_[0] === "log") return { status: 0, out: "" };
+    const tree = known.get(directory);
+    if (tree === undefined) throw new Error(`unexpected git in ${directory}: ${arguments_.join(" ")}`);
+    if (arguments_[0] === "status") return { status: 0, out: Array.from({ length: tree.dirty ?? 0 }, (_, i) => ` M file-${i}.mjs\n`).join("") };
+    if (arguments_[0] === "rev-list") return { status: 0, out: `${tree.unpushed ?? 0}\n` };
+    throw new Error(`unexpected git ${arguments_.join(" ")}`);
+  };
+  const cloneOf = (key: string) => (world.declared === false ? { refusal: `host.json declares no absolute \`clones.${key}\` path` } : { clone: CLONE });
+  return { calls, io: { git, exists: (p: string) => known.has(p), mtime: () => null, cloneOf } };
 }
 
 function declineOutcome({ trace, execs, arguments_, cwd }: DeclineInput) {

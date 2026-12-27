@@ -238,8 +238,8 @@ function assertJudgmentCause(cause: string): void {
 }
 
 const NOW = Date.parse("2026-10-01T12:00:00Z");
-const backlogRow = (number: number, ageHours: number, extra: object = {}) =>
-  ({ number, title: `row ${number}`, createdAt: new Date(NOW - ageHours * HOUR_MS).toISOString(), labels: [{ name: "backlog" }, { name: "lane:any" }], ...extra });
+const backlogRow = (number: number, ageHours: number) =>
+  ({ number, title: `row ${number}`, createdAt: new Date(NOW - ageHours * HOUR_MS).toISOString(), labels: [{ name: "backlog" }, { name: "lane:any" }] });
 
 test("#2848: a promotable backlog row older than 24 h is offered to `product-manager`; one at 23 h is not", () => {
   assert.equal(AGED_BACKLOG_MS, 24 * HOUR_MS);

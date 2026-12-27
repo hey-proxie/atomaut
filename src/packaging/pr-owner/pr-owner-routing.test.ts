@@ -9,8 +9,8 @@ const HEAD = "ab698778cafe0000";
 /** The identities the org declares, passed in so the test does not read the host: the chairman and the shared worker account are inside. */
 const IDENTITIES: DeclaredIdentities = { exact: [...CHAIRMAN_LOGINS, "a11ign-ai-workers"], pattern: [] };
 
-const SETTLED = (name: string, conclusion = "SUCCESS") => ({
-  name, status: "COMPLETED", conclusion, startedAt: "2026-10-13T07:00:00Z", completedAt: "2026-10-13T07:05:00Z",
+const SETTLED = (name: string) => ({
+  name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-13T07:00:00Z", completedAt: "2026-10-13T07:05:00Z",
 });
 const GREEN = [SETTLED("lint"), SETTLED("typecheck"), SETTLED("test"), SETTLED("gate")];
 /** A pull request from an outside fork: `isCrossRepository` true, which is what `reviewTrustOf` reads. */

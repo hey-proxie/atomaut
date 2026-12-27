@@ -15,11 +15,11 @@ afterEach(() => forgetActivation());
 
 beforeEach(() => forgetRefusedReads());
 
-const closedOwedRow = (n: number, session: string) => ({ number: n, state: "CLOSED",
-  labels: [{ name: `${ANSWER_PREFIX}${session}` }] });
+const closedOwedRow = () => ({ number: 1936, state: "CLOSED",
+  labels: [{ name: `${ANSWER_PREFIX}orchestrator` }] });
 
 test("#2202 DONE-WHEN 3: a CLOSED row still wearing answer:<session> wakes that session, and says the row is closed", () => {
-  const [order] = answerOrders([closedOwedRow(1936, "orchestrator")]) as AnswerOrder[];
+  const [order] = answerOrders([closedOwedRow()]) as AnswerOrder[];
   assert.deepEqual([order.session, order.cause], ["orchestrator", "answer-owed"]);
   assert.match(order.prompt, /THE ROW IS CLOSED/);
   assert.match(order.prompt, /remove its `answer:orchestrator` label/);
@@ -84,7 +84,7 @@ test("#2492 DONE-WHEN 3: the prompt says pull request for a PR and row for an is
 });
 
 test("#2492: rowsOwingAnswers carries a labelled PR beside the open and closed rows, and a PR without the label adds nothing", () => {
-  const reads = { openRows: [owedRow(2377, "ceo")], closedRows: [closedOwedRow(1936, "orchestrator")] };
+  const reads = { openRows: [owedRow(2377, "ceo")], closedRows: [closedOwedRow()] };
   const numbers = (openPrs: unknown[]) => (rowsOwingAnswers({ ...reads, openPrs }) as NumberedRow[]).map((r) => r.number);
   assert.deepEqual(numbers([prWithLabels(`${ANSWER_PREFIX}worker-tooling`)]), [2377, 2376, 1936]);
   assert.deepEqual(numbers([prWithLabels("in-progress")]), [2377, 1936], "the negative control: the label decides, not the PR");

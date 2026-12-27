@@ -22,24 +22,6 @@ const REPO = "a11ign/a11ign";
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH = (): string => { throw new Error("the fake code host runs nothing"); };
 
-/**
- * The fake code host in place with `issues` as the rows of its world, newest-updated first as the tracker lists them. `calls()` is every listing of closed rows it was asked for, by the class label it narrowed to.
- * The fake honours the label, the closed state and the page it is asked for, because a fake that answers every query accepts one that asks for the wrong thing.
- * It does not model GitHub's REST listing shapes (an open row or a pull request handed back anyway, a body that is not a list); the plugin's tests cover those.
- * @param issues the rows of the tracker's world
- * @param how how the tracker misbehaves
- * @param how.notAListing makes the listing something that is not a list of rows
- * @param how.fail the message every listing throws
- */
-function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }: TrackerHow = {}) {
-  const host = createFakeCodeHost();
-  substituteCodeHost(host);
-  const { rowsWorld: world } = host;
-  for (const issue of issues) world.rows.set(issue.number!, fakeRow(world, issue.number!, issue));
-  if (fail) world.failures.set("closedClassRowsOf", new Error(fail));
-  if (notAListing) world.tail.classes.notAListing = ["class-rows", "titled-rows"];
-  return { run: NO_GH, world, calls: () => world.calls.filter((call) => call.startsWith("closedClassRowsOf")) };
-}
 test("the index parser takes the shape of the real file and refuses anything else", () => {
   assert.deepEqual(parseFailureClasses(INDEX)?.map((c) => [c.id, c.guard === null]), [["x", false], ["y", true], ["z", false]]);
   for (const bad of ["", "[]", "{}", "{\"classes\":[{\"name\":\"no id\"}]}", "{\"classes\":[{\"id\":\"\"}]}"]) assert.equal(parseFailureClasses(bad), null, bad);
@@ -64,6 +46,25 @@ const at = (iso: string) => Date.parse(iso);
 const refLine = (key: string, iso: string, ref: string) => `${key}\t${at(iso)}\t${ref}`;
 const countedRepeats = (ledger: string[], index = COUNTED_INDEX) =>
   readClassRepeat(tracker([]).run, REPO, { root: "/project", read: () => index, now: NOW, ledgerPath: "/state/failure-ledger", readLedger: () => ledger.join("\n") });
+
+/**
+ * The fake code host in place with `issues` as the rows of its world, newest-updated first as the tracker lists them. `calls()` is every listing of closed rows it was asked for, by the class label it narrowed to.
+ * The fake honours the label, the closed state and the page it is asked for, because a fake that answers every query accepts one that asks for the wrong thing.
+ * It does not model GitHub's REST listing shapes (an open row or a pull request handed back anyway, a body that is not a list); the plugin's tests cover those.
+ * @param issues the rows of the tracker's world
+ * @param how how the tracker misbehaves
+ * @param how.notAListing makes the listing something that is not a list of rows
+ * @param how.fail the message every listing throws
+ */
+function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }: TrackerHow = {}) {
+  const host = createFakeCodeHost();
+  substituteCodeHost(host);
+  const { rowsWorld: world } = host;
+  for (const issue of issues) world.rows.set(issue.number!, fakeRow(world, issue.number!, issue));
+  if (fail) world.failures.set("closedClassRowsOf", new Error(fail));
+  if (notAListing) world.tail.classes.notAListing = ["class-rows", "titled-rows"];
+  return { run: NO_GH, world, calls: () => world.calls.filter((call) => call.startsWith("closedClassRowsOf")) };
+}
 
 test("parseFailureClasses reads countedSince as the time it names, and refuses a value that is not a time", () => {
   assert.equal(parseFailureClasses(COUNTED_INDEX)?.[0].countedSince, at(COUNTED_SINCE));

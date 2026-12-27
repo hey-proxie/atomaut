@@ -72,14 +72,14 @@ const manyClosed = (count: number): [string, number, "CLOSED"][] => Array.from({
 const ROW = 3505;
 const BRANCH = "agent/the-split-move-3-3505";
 const SHA = "992fadf81a27b0c3d1e2f3a4b5c6d7e8f9a0b1c2";
-const row = (n = ROW, labels: string[] = ["ready"]) =>
-  ({ number: n, title: "The split move 3", body: "## Region\n\n- `docs/messaging.md`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n", labels: labels.map((name) => ({ name })) });
+const row = (labels: string[] = ["ready"]) =>
+  ({ number: ROW, title: "The split move 3", body: "## Region\n\n- `docs/messaging.md`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n", labels: labels.map((name) => ({ name })) });
 const onOrigin = (...branches: string[]) => branches.map((branch) => ({ branch, head: SHA, row: ROW }));
-const pr = (number: number, state: string) => ({ branch: BRANCH, number, state });
+const pr = (number: number) => ({ branch: BRANCH, number, state: "CLOSED" });
 
 test("readBranchPrs reads every pull request of each branch in any state, and a refused read is `null`, not `[]`", () => {
   const { host, asked } = codeHostWith([BRANCH, 3834, "CLOSED"]);
-  assert.deepEqual(readBranchPrs([{ branch: BRANCH }]), [pr(3834, "CLOSED")]);
+  assert.deepEqual(readBranchPrs([{ branch: BRANCH }]), [pr(3834)]);
   assert.deepEqual(asked.map((read) => read.branch), [BRANCH], "one read per branch");
   host.rowsWorld.failures.set("pullsOfBranch", new Error("rate limited"));
   assert.equal(readBranchPrs([{ branch: BRANCH }]), null);
@@ -99,12 +99,12 @@ test("a full page leaves the row SHELVED through the tick's reader, not offered"
   codeHostWith(...manyClosed(1000));
   assert.equal(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), null);
   codeHostWith([BRANCH, 3834, "CLOSED"]);
-  assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), [pr(3834, "CLOSED")]);
+  assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), [pr(3834)]);
 });
 
 test("readBranchPrsOfUnclaimed asks only about branches of UNCLAIMED ready rows, and nothing when there are none", () => {
   const { asked } = codeHostWith();
-  assert.equal(readBranchPrsOfUnclaimed([row(ROW, ["ready", "in-progress"])], onOrigin(BRANCH)), null);
+  assert.equal(readBranchPrsOfUnclaimed([row(["ready", "in-progress"])], onOrigin(BRANCH)), null);
   assert.equal(asked.length, 0, "a claimed row's branch is its holder's");
   assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), []);
   assert.equal(asked.length, 1, "the same fixture, unclaimed, DOES ask");
@@ -112,7 +112,7 @@ test("readBranchPrsOfUnclaimed asks only about branches of UNCLAIMED ready rows,
 });
 
 test("branchesToReplace names the closed PRs per branch", () => {
-  assert.deepEqual(branchesToReplace(onOrigin(BRANCH), [pr(3834, "CLOSED"), pr(3700, "CLOSED")]).get(ROW),
+  assert.deepEqual(branchesToReplace(onOrigin(BRANCH), [pr(3834), pr(3700)]).get(ROW),
     [{ branch: BRANCH, head: SHA, prs: [3834, 3700] }]);
 });
 

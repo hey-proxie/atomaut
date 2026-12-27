@@ -17,7 +17,7 @@ import type { ClosedRow, HoldingOptions, StripRequest } from "./closed-row-debri
 
 afterEach(() => forgetActivation());
 
-const stale = (number: number, ...names: string[]) => ({ number, labels: names.map((name) => ({ name })) });
+const stale = (...names: string[]) => ({ number: 1, labels: names.map((name) => ({ name })) });
 /** The home tracker's repository, and a second declared tracker's. */
 const HOME = "a11ign/a11ign";
 /**
@@ -54,12 +54,12 @@ function holdingClosedRows(rows: ClosedRow[], { refuse, trackers = [], aim = fal
 }
 
 test("#3883 (6) the read: asked once, labels only, closed + in-progress, and ONLY with a COMPLETE listing (a partial listing reads every live holder as absent)", () => {
-  const held = holdingClosedRows([stale(1, "in-progress")]);
+  const held = holdingClosedRows([stale("in-progress")]);
   assert.equal(closedClaimLabelsWhenListed(null, noGh), null);
   assert.equal(closedClaimLabelsWhenListed([{ label: "worker-9", status: "idle" }], noGh), null, "neither standing pane listed");
   assert.equal(held.requests("readRowsByLabel").length, 0, "no call made for either");
   const asked = closedClaimLabelsWhenListed(org(), noGh, [undefined])!;
-  assert.deepEqual(asked.rows?.map(({ number, labels }) => ({ number, labels })), [stale(1, "in-progress")], "the connection's `labels { nodes }` is back as the array the strip reads");
+  assert.deepEqual(asked.rows?.map(({ number, labels }) => ({ number, labels })), [stale("in-progress")], "the connection's `labels { nodes }` is back as the array the strip reads");
   assert.equal(held.requests("readRowsByLabel").length, 1);
   const [ask] = held.requests("readRowsByLabel");
   assert.deepEqual([ask.label, ask.state], ["in-progress", "CLOSED"]);

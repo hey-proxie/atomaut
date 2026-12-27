@@ -23,9 +23,30 @@ const HEAD = "a".repeat(40);
  */
 const reportedPr = (head = HEAD) => ({ number: VERSION_PR, headRefOid: head, changedFiles: REPORTED,
   files: Array.from({ length: LISTED }, (_, i) => ({ path: `packages/p${i}/CHANGELOG.md` })), body: "", labels: [] });
-const allFiles = (last: string) => [...Array.from({ length: REPORTED - 1 }, (_, i) => `packages/p${i}/CHANGELOG.md`), last];
+const allFiles = () => [...Array.from({ length: REPORTED - 1 }, (_, i) => `packages/p${i}/CHANGELOG.md`), REGION_FILE];
 
 afterEach(() => forgetActivation());
+
+function useShadowStateDirectory(directory: string) {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, ".shadow-copy"), "");
+  const previous = process.env.A11IGN_SHADOW_STATE_DIR;
+  process.env.A11IGN_SHADOW_STATE_DIR = directory;
+  return previous;
+}
+
+function assertWholeListReadWithoutPaging(directory: string) {
+  const cachePath = join(directory, "cache.json");
+  writeFileSync(cachePath, "not json");
+  const whole = { number: 7, headRefOid: HEAD, changedFiles: 2, files: [{ path: "a" }, { path: "b" }] };
+  const gh = fakeGh([whole], new Error("must not be called"));
+  const said: string[] = [];
+  const read = withPagedFiles(JSON.parse(gh.run(["fake-open-pull-list"])), { run: gh.run, cachePath, log: (line) => { said.push(line); } });
+  assert.deepEqual(gh.paged(), []);
+  assert.deepEqual(said, [], "the unreadable cache was never opened, so it was never complained of");
+  const numbers = comparablePrFiles(read).map((p: NumberedPr) => p.number);
+  assert.deepEqual(numbers, [7]);
+}
 
 /**
  * The list `gh pr list` gave (`run` answers it, and nothing else: the executor's own read), and the pages of files the CODE HOST reads past it, from its world: `pages` is the files one per line, or an Error to refuse the read with.
@@ -55,30 +76,9 @@ function fakeGh(prs: unknown[], pages: string | Error) {
   return { run, calls, paged: () => asked };
 }
 
-function useShadowStateDirectory(directory: string) {
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(join(directory, ".shadow-copy"), "");
-  const previous = process.env.A11IGN_SHADOW_STATE_DIR;
-  process.env.A11IGN_SHADOW_STATE_DIR = directory;
-  return previous;
-}
-
-function assertWholeListReadWithoutPaging(directory: string) {
-  const cachePath = join(directory, "cache.json");
-  writeFileSync(cachePath, "not json");
-  const whole = { number: 7, headRefOid: HEAD, changedFiles: 2, files: [{ path: "a" }, { path: "b" }] };
-  const gh = fakeGh([whole], new Error("must not be called"));
-  const said: string[] = [];
-  const read = withPagedFiles(JSON.parse(gh.run(["fake-open-pull-list"])), { run: gh.run, cachePath, log: (line) => { said.push(line); } });
-  assert.deepEqual(gh.paged(), []);
-  assert.deepEqual(said, [], "the unreadable cache was never opened, so it was never complained of");
-  const numbers = comparablePrFiles(read).map((p: NumberedPr) => p.number);
-  assert.deepEqual(numbers, [7]);
-}
-
 function assertPagedListCachedByHead(directory: string) {
   const cachePath = join(directory, "state", "cache.json");
-  const pages = allFiles(REGION_FILE).join("\n");
+  const pages = allFiles().join("\n");
   assert.equal(tickReadingPagedFiles(HEAD, cachePath, pages), 1, "first sight of the head pages once");
   assert.equal(tickReadingPagedFiles(HEAD, cachePath, pages), 0, "the next tick (a new process) reads the cache");
   assert.equal(tickReadingPagedFiles("b".repeat(40), cachePath, pages), 1, "a push moves the head and the list is read again");
@@ -94,7 +94,7 @@ function tickReadingPagedFiles(head: string, cachePath: string, pages: string) {
 
 function assertCacheKeepsNewest(directory: string) {
   const cachePath = join(directory, "cache.json");
-  const pages = allFiles(REGION_FILE).join("\n");
+  const pages = allFiles().join("\n");
   const heads = Array.from({ length: 25 }, (_, i) => String(i).padStart(40, "0"));
   for (const head of heads) {
     tickReadingPagedFiles(head, cachePath, pages);
@@ -118,7 +118,7 @@ function assertUnusableCachesAreSaidAloud(directory: string) {
 }
 
 function assertPullStillCompared(cachePath: string, said: string[]) {
-  const gh = fakeGh([reportedPr()], allFiles(REGION_FILE).join("\n"));
+  const gh = fakeGh([reportedPr()], allFiles().join("\n"));
   const read = withPagedFiles(JSON.parse(gh.run(["fake-open-pull-list"])), { run: gh.run, cachePath, log: (line) => { said.push(line); } });
   assert.deepEqual(comparablePrFiles(read).map((p: NumberedPr) => p.number), [VERSION_PR], "the pull request is still compared");
 }
@@ -168,7 +168,7 @@ test("`readPrs` is the reader that pages, so every lane and every sibling reposi
   const directory = mkdtempSync(join(tmpdir(), "paged-files-"));
   const previous = useShadowStateDirectory(directory);
   try {
-    const gh = fakeGh([reportedPr()], allFiles(REGION_FILE).join("\n"));
+    const gh = fakeGh([reportedPr()], allFiles().join("\n"));
     assertPagedListCachedIn(readPrs({ run: gh.run }) ?? [], directory);
   } finally {
     if (previous === undefined) delete process.env.A11IGN_SHADOW_STATE_DIR; else process.env.A11IGN_SHADOW_STATE_DIR = previous;

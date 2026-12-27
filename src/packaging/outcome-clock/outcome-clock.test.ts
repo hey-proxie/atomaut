@@ -52,16 +52,14 @@ const NOTHING_DONE = (claimedAt: number): ClaimMoves => ({ claimedAt, comment: n
  * @param number the row's issue number
  * @param age how long ago the row was claimed, in milliseconds
  * @param options the row's body, holder, herdr status, moves and other herdr instances
- * @param options.status the holder's status in herdr
  * @param options.body the row's body text
  * @param options.moves the claim-stall tick's moves to set over the untouched ones
- * @param options.holder the session that holds the row
- * @param options.others herdr instances that are not the holder
  */
-function heldRow(number: number, age: number, { status = "idle", body = "", moves = {}, holder = `worker-${number}`, others = [] }: HeldRowOptions = {}) {
+function heldRow(number: number, age: number, { body = "", moves = {} }: HeldRowOptions = {}) {
+  const holder = `worker-${number}`;
   const claimedAt = NOW - age;
   return { rows: [{ number, body, labels: label("in-progress", `session:${holder}`) }], comments: [{ number, comments: [claimComment(holder, claimedAt)] }],
-    holders: { moves: new Map([[number, { ...NOTHING_DONE(claimedAt), ...moves }]]), agents: [...listing(holder, status).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i), ...others] } };
+    holders: { moves: new Map([[number, { ...NOTHING_DONE(claimedAt), ...moves }]]), agents: listing(holder, "idle").filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i) } };
 }
 const PAST_NOT_BEFORE = "## When\nNot-before: 2026-10-04T10:00:00Z\n";
 /**

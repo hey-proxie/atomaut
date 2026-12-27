@@ -51,12 +51,10 @@ const failingRepository = (repository: string) => (call: Call) => call.repo === 
 /**
  * The `run` the gate hands its readers: one call at a time, noted, and refusing the calls `isRefused` names the way `execFileSync` throws.
  * @param seen the calls made so far, in order; each call is appended here
- * @param isRefused whether a call is refused
  */
-function sequentialRun(seen: Call[], isRefused: RefusalOf = () => false): RunFunction {
+function sequentialRun(seen: Call[]): RunFunction {
   return (arguments_: string[], repository?: string) => {
     seen.push({ args: arguments_, repo: repository });
-    if (isRefused({ args: arguments_, repo: repository })) throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "refused", stdout: "" });
     return answerOf({ args: arguments_, repo: repository });
   };
 }

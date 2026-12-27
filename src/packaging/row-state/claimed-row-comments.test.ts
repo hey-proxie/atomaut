@@ -23,7 +23,6 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import type { ClaimedHostOptions } from "./claimed-row-comments.types.ts";
 
 const ROW = 3566;
 const SESSION = "worker-3566";
@@ -45,19 +44,16 @@ const noGh = (): string => { throw new Error("the fake code host acts on its own
 /**
  * The fake code host holding `rows` as CLAIMED rows (`in-progress`, open), each with the comments given in the page's shape (id, body, createdAt, author{login}); its by-label read answers the FIRST 100
  * comments of a row, oldest first, as a connection that selects `comments(first:100)` does (the cap is the fake's: `withSelectedCommentsPage`), and its end-of-row read answers the LAST 100. `asked(op)`
- * are the requests the code host was given, in order. `end` makes the end-of-row read fail the way GitHub fails it.
+ * are the requests the code host was given, in order.
  */
-function claimedHost(rows: Record<number, object[]>, { end = "answer" }: ClaimedHostOptions = {}) {
+function claimedHost(rows: Record<number, object[]>) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   for (const [number, comments] of Object.entries(rows)) {
     world.rows.set(Number(number), fakeRow(world, Number(number), { labels: [CLAIM_LABEL],
       comments: (comments as ReturnType<typeof chatter>[]).map((c, index) => ({ id: index + 1, body: c.body, createdAt: c.createdAt, author: c.author.login })) }));
   }
-  if (end === "throws") world.failures.set("newestCommentsOf", new Error("HTTP 502"));
   const watched = watchedRows(host);
-  if (end === "null") watched.host.rows!.newestCommentsOf = () => null;
-  else if (end === "carries no row") watched.host.rows!.newestCommentsOf = () => new Map();
   substituteCodeHost(watched.host);
   return { world, asked: (op: string) => watched.calls.filter((call) => call.op === op).map((call) => call.request) };
 }

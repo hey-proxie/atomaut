@@ -19,7 +19,7 @@ const INODES_OK = 900;
 const HEALTHY = stat(BYTES_OK, INODES_OK);
 const ONE_FS = () => 1;
 
-const headroom = (s: ReturnType<typeof stat>, mounts = ["/"]) => diskHeadroom({ mounts, statfs: () => s, deviceOf: ONE_FS });
+const headroom = (s: ReturnType<typeof stat>) => diskHeadroom({ mounts: ["/"], statfs: () => s, deviceOf: ONE_FS });
 
 test("#2163 (a): NO FREE INODES WITH 70% OF THE BYTES FREE fires -- the outage itself", () => {
   const { low } = headroom(stat(BYTES_OK, 0));

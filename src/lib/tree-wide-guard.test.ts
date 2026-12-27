@@ -11,8 +11,8 @@ import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 const MARKED = `import { test } from "node:test";\nimport { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";\ndeclareTreeWideGuard();\ntest("x", () => {});\n`;
 const HEAD = "1111111111111111111111111111111111111111";
 const BASE = "a11ign/a11ign";
-const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefName: "agent/some-row-1503", headRefOid: HEAD, isCrossRepository: false, body: "x",
-  headRepository: { nameWithOwner: BASE }, author: { login: "a11ign-worker[bot]" }, ...over });
+const agentPr = () => ({ number: 7, headRefName: "agent/some-row-1503", headRefOid: HEAD, isCrossRepository: false, body: "x",
+  headRepository: { nameWithOwner: BASE }, author: { login: "a11ign-worker[bot]" } });
 test("(1503 a) a file declares itself a tree-wide guard by IMPORTING the marker AND CALLING it, from either declared specifier, and by nothing else", () => {
   assert.equal(doesDeclareTreeWideGuard(MARKED), true, "POSITIVE CONTROL: the marked fixture is seen");
   assert.equal(doesDeclareTreeWideGuard(MARKED.replace("@hey-proxie/toolchain/lib/tree-wide-guard", "agent-org/tree-wide-guard")), true, "the tool's own declared export is the second specifier");

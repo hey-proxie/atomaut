@@ -9,7 +9,7 @@ export type ClockShape = { name: string; boundMs: number; reason: string; kind: 
   at: (ageMs: number) => { prs?: Record<string, unknown>[]; rows?: Record<string, unknown>[]; comments?: Record<string, unknown>[]; holders?: HoldersIn } };
 
 /** The options of a held row: its body, its holder, herdr's status for the holder, its moves and the other herdr instances. */
-export type HeldRowOptions = { status?: string; body?: string; moves?: Partial<ClaimMoves>; holder?: string; others?: Agent[] };
+export type HeldRowOptions = { body?: string; moves?: Partial<ClaimMoves> };
 
 /** A label as a pull request or a row carries it, with its name. */
 export type NamedLabel = { name?: string };

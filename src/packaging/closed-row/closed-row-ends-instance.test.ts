@@ -82,28 +82,24 @@ test("#3535 an interrupt herdr refuses is NOT a release: nothing is changed and 
 });
 
 /**
- * One listed worker's row as the code host holds it: `state` and `labels` decide which come back as a closed claim; `pulls` are its cross-referencing pull requests.
- * @param given the row and the pull requests that cross-reference it
+ * One listed worker's closed row as the code host holds it: its labels decide whether it comes back as a closed claim.
+ * @param given the row
  * @param given.number the row's number
- * @param given.state the row's state, as the code host gives it
  * @param given.labels the names of the row's labels
- * @param given.pulls the pull requests that cross-reference the row
  */
-const issue = ({ number, state, labels, pulls = [] }: IssueFixture) => ({ number, state, labels,
-  comments: [record(`worker-${number}`)], pulls });
+const issue = ({ number, labels }: IssueFixture) => ({ number, labels, comments: [record(`worker-${number}`)] });
 afterEach(() => forgetActivation());
 
 /**
- * The fake code host in place, holding `rows` as a listed worker's rows would be found (the code host's `closedClaimedRowsOf`); a row's pulls are the pull requests that cross-reference it. `asked(op)` are the requests it was given.
- * @param rows the rows the fake holds, each with its number, state, labels, comments and pulls
+ * The fake code host in place, holding `rows` as a listed worker's rows would be found (the code host's `closedClaimedRowsOf`). `asked(op)` are the requests it was given.
+ * @param rows the rows the fake holds, each with its number, labels and comments
  */
 function codeHostHolding(...rows: ReturnType<typeof issue>[]) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const row of rows) {
-    world.rows.set(row.number, fakeRow(world, row.number, { state: row.state === "CLOSED" ? "CLOSED" : "OPEN", labels: row.labels, closedAt: row.state === "CLOSED" ? "2026-10-04T19:31:00Z" : null,
+    world.rows.set(row.number, fakeRow(world, row.number, { state: "CLOSED", labels: row.labels, closedAt: "2026-10-04T19:31:00Z",
       comments: row.comments.map((c, at) => ({ id: at + 1, body: c.body, createdAt: c.createdAt, author: c.author.login })) }));
-    world.gate.crossReferences.set(row.number, row.pulls.map((p) => ({ number: p.number, headRefName: p.head, title: "t" })));
   }
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
@@ -112,7 +108,7 @@ function codeHostHolding(...rows: ReturnType<typeof issue>[]) {
 
 test("#3535 (5) a listed worker's row that is closed WITHOUT the claim label, or does not exist, is not a closed claim", () => {
   const agents = [{ label: "worker-3535", status: "working" }, { label: "worker-3600", status: "working" }];
-  codeHostHolding(issue({ number: 3535, state: "CLOSED", labels: ["started"] }), issue({ number: 3600, state: "CLOSED", labels: ["in-progress", "session:worker-3600"] }));
+  codeHostHolding(issue({ number: 3535, labels: ["started"] }), issue({ number: 3600, labels: ["in-progress", "session:worker-3600"] }));
   assert.deepEqual(closedClaimsWhenWorkerListed(agents)?.rows?.map((r) => r.number), [3600]);
   codeHostHolding();
   assert.deepEqual(closedClaimsWhenWorkerListed(agents)?.rows, [], "an absent row is no claim");

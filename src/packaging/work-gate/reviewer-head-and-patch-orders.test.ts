@@ -36,10 +36,10 @@ function diffsAsked(world: ReturnType<typeof seedWorld>) {
 
 test("#3045 withPatchIds reads patches ONLY where the review question is genuinely open", () => {
   const asked = diffsAsked(seedWorld());
-  const open = readyPr(1, MERGE_UI);
-  const settled = readyPr(2, MERGE_UI, { comments: [verdictAt(2, AUTHORED, "convinced")] });
-  const red = readyPr(3, MERGE_UI, { statusCheckRollup: RED });
-  const labelled = readyPr(5, MERGE_UI, { labels: [{ name: "awaiting-evidence" }] });
+  const open = readyPr(1);
+  const settled = readyPr(2, { comments: [verdictAt(2, AUTHORED, "convinced")] });
+  const red = readyPr(3, { statusCheckRollup: RED });
+  const labelled = readyPr(5, { labels: [{ name: "awaiting-evidence" }] });
   const out = withPatchIds([open, settled, red, labelled], noGh) as PatchedPullRequest[];
   assert.deepEqual(asked, [`main...${MERGE_UI}`, `main...${MERGE_UI}`, `main...${AUTHORED.slice(0, 8)}`],
     "the open one at its head; the answered one at its head AND the head its verdict names; red and labelled: no call");
@@ -52,7 +52,7 @@ test("#3045 a REFUSED read leaves the pull request as it was -- never an empty p
   const world = seedWorld();
   world.failures.set("compareDiffOf", new Error("HTTP 406 diff too large"));
   world.failures.set("commitShasOf", new Error("HTTP 406 diff too large"));
-  const [pr] = withPatchIds([readyPr(1, MERGE_UI)], noGh) as PatchIdsField[];
+  const [pr] = withPatchIds([readyPr(1)], noGh) as PatchIdsField[];
   assert.equal(pr.patchIds, undefined);
   assert.equal(readPatchId(MERGE_UI, "main", noGh), null);
   assert.deepEqual(readCommitShas(1, noGh), null);
@@ -71,8 +71,8 @@ test("#3045 the patch read is counted in GH_READS", () => {
   assert.match(GH_READS.conditionalOnUnreviewedGreenPr, /pulls\/\{n\}\/commits/);
 });
 
-function readyPr(prNumber: number, head: string, extra: Record<string, unknown> = {}) {
-  return { number: prNumber, isDraft: false, headRefOid: head, statusCheckRollup: GREEN, isCrossRepository: false,
+function readyPr(prNumber: number, extra: Record<string, unknown> = {}) {
+  return { number: prNumber, isDraft: false, headRefOid: MERGE_UI, statusCheckRollup: GREEN, isCrossRepository: false,
     author: { login: "a11ign-ai-workers" }, comments: [], labels: [{ name: "session:worker-judge" }], ...extra };
 }
 

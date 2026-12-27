@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { freshDirectory, projectDirectory } from "./ticket-only-host-readers.test.support.ts";
-import type { PathChoice } from "./ticket-only-host-readers.types.ts";
 
 const OUTSIDE_TRUNK = fileURLToPath(new URL("../../commands/outside/outside-trunk-cli.ts", import.meta.url));
 const UPDATE_PRIMARY = fileURLToPath(new URL("../../update-primary.ts", import.meta.url));
@@ -19,9 +18,9 @@ const hostFile = (): string => {
   return path;
 };
 
-function runOnTicketOnlyHost(arguments_: string[], { path = process.env.PATH }: PathChoice = {}) {
+function runOnTicketOnlyHost(arguments_: string[]) {
   const home = freshDirectory("home");
-  const environment = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: home, PATH: path };
+  const environment = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: home };
   const result = spawnSync(process.execPath, arguments_, { encoding: "utf8", env: environment, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, inHome: readdirSync(home, { recursive: true }) };
 }

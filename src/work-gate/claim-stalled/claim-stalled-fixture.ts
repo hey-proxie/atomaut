@@ -49,49 +49,6 @@ export const claimNothing = (minutesAgo: number, { session = "worker-7", author 
   body: claimRecordComment({ session, nothing: "the claim named no branch and no worktree" }), createdAt: iso(ago(minutesAgo)), author: { login: author },
 });
 export const released = (minutesAgo: number): Comment => ({ body: claimRecordComment({ session: "worker-7", released: true }), createdAt: iso(ago(minutesAgo)), author: { login: "x" } });
-/**
- * A fake host: a tiny `git` and a filesystem, both answering from one `World`.
- * A merged release in another repository lists that clone's worktrees, and this world's clone holds none of the holder's, so the worktree list is empty.
- * @param world what the git and the filesystem answer, nothing by default
- * @param ref the clock the ages are measured from, NOW by default
- */
-export function host(world: World = {}, ref = NOW) {
-  const dirty = world.dirty ?? [];
-  const ago = (minutes: number) => ref - minutes * MIN;
-  const calls: string[] = [];
-  const git = (directory: string, arguments_: string[]) => {
-    calls.push(`${directory}: ${arguments_.join(" ")}`);
-    return gitAnswer(world, arguments_, ref);
-  };
-  const mtimes = new Map(dirty.map((d) => [`${WT}/${d.file}`, ago(d.ago)]));
-  return { calls, io: { git, exists: (p: string) => p === WT && world.worktreeExists !== false, mtime: (p: string) => mtimes.get(p) ?? null,
-    cloneOf: (key: string) => ({ clone: `/home/agent/repos/${key}` }) } };
-}
-
-function gitAnswer(world: World, arguments_: string[], ref: number): GitAnswer {
-  if (world.broken !== undefined) return { status: world.broken, out: "" };
-  if (arguments_[0] === "rev-parse") return revParseAnswer(world, arguments_);
-  if (arguments_[0] === "log") return logAnswer(world, arguments_, ref);
-  if (arguments_[0] === "status") return statusAnswer(world, arguments_);
-  if (arguments_[0] === "rev-list") return { status: 0, out: `${world.unpushed ?? 0}\n` };
-  if (arguments_[0] === "worktree") return { status: 0, out: "" };
-  throw new Error(`unexpected git ${arguments_.join(" ")}`);
-}
-
-function revParseAnswer(world: World, arguments_: string[]) {
-  const isRemote = String(arguments_.at(-1)).startsWith("refs/remotes/");
-  return { status: (isRemote ? world.originRef === true : world.refExists !== false) ? 0 : 1, out: "" };
-}
-
-function logAnswer(world: World, arguments_: string[], ref: number) {
-  const minutes = arguments_.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
-  return { status: 0, out: minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
-}
-
-function statusAnswer(world: World, arguments_: string[]) {
-  const dirty = world.dirty ?? [];
-  return { status: 0, out: arguments_.includes("-z") ? dirty.map((d) => ` M ${d.file}\0`).join("") : dirty.map((d) => ` M ${d.file}\n`).join("") };
-}
 
 /**
  * A board for `declineRow`: the fake code host holding the row with these labels (the decline's `gh` is the code host's), and a `run` that is the decline's `git` only, which keeps the calls it was handed.
@@ -161,6 +118,50 @@ export function releaseHost(options: ReleaseHostOptions = {}) {
   const comments = () => seen.gh.filter((a) => a[1] === "comment");
   const comment = () => comments()[0]?.join(" ") ?? "";
   return { deps: dependencies, ...seen, fakeHost, comments, comment, decline };
+}
+
+/**
+ * A fake host: a tiny `git` and a filesystem, both answering from one `World`.
+ * A merged release in another repository lists that clone's worktrees, and this world's clone holds none of the holder's, so the worktree list is empty.
+ * @param world what the git and the filesystem answer, nothing by default
+ * @param ref the clock the ages are measured from, NOW by default
+ */
+export function host(world: World = {}, ref = NOW) {
+  const dirty = world.dirty ?? [];
+  const ago = (minutes: number) => ref - minutes * MIN;
+  const calls: string[] = [];
+  const git = (directory: string, arguments_: string[]) => {
+    calls.push(`${directory}: ${arguments_.join(" ")}`);
+    return gitAnswer(world, arguments_, ref);
+  };
+  const mtimes = new Map(dirty.map((d) => [`${WT}/${d.file}`, ago(d.ago)]));
+  return { calls, io: { git, exists: (p: string) => p === WT && world.worktreeExists !== false, mtime: (p: string) => mtimes.get(p) ?? null,
+    cloneOf: (key: string) => ({ clone: `/home/agent/repos/${key}` }) } };
+}
+
+function gitAnswer(world: World, arguments_: string[], ref: number): GitAnswer {
+  if (world.broken !== undefined) return { status: world.broken, out: "" };
+  if (arguments_[0] === "rev-parse") return revParseAnswer(world, arguments_);
+  if (arguments_[0] === "log") return logAnswer(world, arguments_, ref);
+  if (arguments_[0] === "status") return statusAnswer(world, arguments_);
+  if (arguments_[0] === "rev-list") return { status: 0, out: `${world.unpushed ?? 0}\n` };
+  if (arguments_[0] === "worktree") return { status: 0, out: "" };
+  throw new Error(`unexpected git ${arguments_.join(" ")}`);
+}
+
+function revParseAnswer(world: World, arguments_: string[]) {
+  const isRemote = String(arguments_.at(-1)).startsWith("refs/remotes/");
+  return { status: (isRemote ? world.originRef === true : world.refExists !== false) ? 0 : 1, out: "" };
+}
+
+function logAnswer(world: World, arguments_: string[], ref: number) {
+  const minutes = arguments_.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
+  return { status: 0, out: minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
+}
+
+function statusAnswer(world: World, arguments_: string[]) {
+  const dirty = world.dirty ?? [];
+  return { status: 0, out: arguments_.includes("-z") ? dirty.map((d) => ` M ${d.file}\0`).join("") : dirty.map((d) => ` M ${d.file}\n`).join("") };
 }
 
 function releaseDependenciesOf(parts: { run: ReturnType<typeof herdrRunner>; exec: ReturnType<typeof declineExec>; fakeHost: ReturnType<typeof host>; agents: Agent[]; options: ReleaseHostOptions; seen: ReleaseSeen }): ReleaseDependencies {

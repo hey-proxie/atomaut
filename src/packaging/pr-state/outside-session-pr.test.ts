@@ -30,8 +30,8 @@ const HEAD = "ab698778cafe0000";
 const IDENTITIES: DeclaredIdentities = { exact: [...CHAIRMAN_LOGINS, "a11ign-ai-workers"], pattern: [] };
 const SESSION = "worker-agent-org-1667";
 
-const SETTLED = (name: string, conclusion = "SUCCESS") => ({
-  name, status: "COMPLETED", conclusion, startedAt: "2026-10-17T07:00:00Z", completedAt: "2026-10-17T07:05:00Z",
+const SETTLED = (name: string) => ({
+  name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-17T07:00:00Z", completedAt: "2026-10-17T07:05:00Z",
 });
 const GREEN = [SETTLED("lint"), SETTLED("typecheck"), SETTLED("test"), SETTLED("gate")];
 

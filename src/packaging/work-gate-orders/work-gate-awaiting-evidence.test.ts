@@ -30,13 +30,12 @@ const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
 /**
  * A draft; `labelled` puts the label on it.
  * @param prNumber the pull request number
- * @param rollup the status checks the pull request carries
  * @param options the label and the comments to put on it
  * @param options.labelled puts the label on it
  * @param options.comments the comments it carries
  */
-function draft(prNumber: number, rollup: unknown[], options: DraftOptions = {}) {
-  return { number: prNumber, isDraft: true, headRefOid: HEAD, statusCheckRollup: rollup, isCrossRepository: false,
+function draft(prNumber: number, options: DraftOptions = {}) {
+  return { number: prNumber, isDraft: true, headRefOid: HEAD, statusCheckRollup: GREEN, isCrossRepository: false,
     author: { login: "worker-judge" }, comments: options.comments ?? [],
     labels: options.labelled ? [{ name: AWAITING_EVIDENCE_LABEL }] : [] };
 }
@@ -48,9 +47,9 @@ test("#2416: a labelled pull request costs no patch read; an unlabelled one stil
   host.rowsWorld.gate.diffs.set(`main...${HEAD}`, "");
   substituteCodeHost(host);
   const compares = () => host.rowsWorld.calls.filter((call) => call.startsWith("compareDiffOf "));
-  withPatchIds([draft(1, GREEN, { labelled: true })]);
+  withPatchIds([draft(1, { labelled: true })]);
   assert.equal(compares().length, 0, "the patch is read to key a verdict order that will never be made");
-  withPatchIds([draft(2, GREEN)]);
+  withPatchIds([draft(2)]);
   assert.deepEqual(compares(), [`compareDiffOf main...${HEAD}`], "the control: the same draft unlabelled pays its one call, the compare of the head against main");
 });
 
@@ -92,11 +91,11 @@ test("#2416: the label's age is read from the LAST `labeled` event, and only whe
   assert.equal(readEvidenceLabelledAt(56), null, "and narrowed to the label's own events: another label's is not a wait");
 
   world.calls.length = 0;
-  const unlabelled = [draft(1, GREEN), draft(2, GREEN)];
+  const unlabelled = [draft(1), draft(2)];
   assert.deepEqual(withEvidenceLabelAges(unlabelled), unlabelled);
   assert.equal(asked().length, 0, "a queue where nothing carries the label pays NO call");
 
-  const withOne = withEvidenceLabelAges([...unlabelled, draft(3, GREEN, { labelled: true })]);
+  const withOne = withEvidenceLabelAges([...unlabelled, draft(3, { labelled: true })]);
   assert.equal(asked().length, 1, "the control: one labelled pull request pays exactly one call");
   assert.equal((withOne[2] as AwaitingSinceRead).awaitingSince, ago(50));
   assert.equal((withOne[0] as AwaitingSinceRead).awaitingSince, undefined);
