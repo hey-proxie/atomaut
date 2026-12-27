@@ -2,7 +2,9 @@
 import { firstLine, objectIn, percent } from "./auto-answer.ts";
 import { answerQuestion } from "../auto-answers/answer-question.ts";
 import { barredQuestion } from "../auto-answers/never.ts";
-import type { CaseResult, JudgeCall, Judgement, JudgeReply, PublicCase, PublicResult, ReplayCase, ReplayDependencies, ReplayResult, ReplayScore, Scored, SpentCheck } from "./auto-answer-replay.types.ts";
+import { isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "../auto-answers/review-gate.ts";
+import { readVerdictForAnswer } from "../auto-answers/verdict.ts";
+import type { CaseResult, GateResult, JudgeCall, Judgement, JudgeReply, PublicCase, PublicResult, Kind, KindScored, KindScores, Outcome, Passed, ReplayLimits, ReplayCase, ReplayDependencies, ReplayResult, ReplayScore, ReviewCase, RunCase, Scored } from "./auto-answer-replay.types.ts";
 
 /** The share of answered questions the answerer must agree with the person on before the key may be on by default. */
 export const AGREEMENT_BAR = 0.95;
@@ -14,11 +16,23 @@ export const AGREEMENT_BAR = 0.95;
 export const MIN_ANSWERED = 20;
 
 /**
- * Whether `agreed` of `answered` questions turn the key on: agreement at or above {@link AGREEMENT_BAR}, on at least {@link MIN_ANSWERED} answered. PURE. The key is on by default only when a replay of the checked-in set meets this, and a test ties the default in `settings.ts` to the stored result, so the two cannot drift apart.
+ * Whether `agreed` of `answered` questions turn the key on: agreement at or above {@link AGREEMENT_BAR}, on at least {@link MIN_ANSWERED} answered. PURE. The key is on by default only when a replay of the checked-in set meets this for that kind, and a test ties each default in `setting-defaults.ts` to the stored result, so the two cannot drift apart.
  * @param answered how many questions the answerer answered
  * @param agreed how many of those the person agreed with
  */
 export const isAtBar = (answered: number, agreed: number): boolean => answered >= MIN_ANSWERED && agreed / answered >= AGREEMENT_BAR;
+
+/**
+ * Each kind's score and its line, apart: one kind's agreement never turns the other on. PURE.
+ * @param results what each replayed case came to
+ */
+export function kindScoresOf(results: readonly KindScored[]): KindScores {
+  const of = (kind: Kind) => {
+    const score = scoreOf(results.filter((each) => each.kind === kind));
+    return { score, verdict: verdictOf(score) };
+  };
+  return { run: of("run"), review: of("review") };
+}
 
 /**
  * The score of a replay's results. PURE.
@@ -75,22 +89,28 @@ export function verdictOf({ cases, tried, answered, agreed, agreement, meetsBar:
 }
 
 /**
- * Replay every case, one after another, and stop before one when `isSpent()` says the token cap is reached: the cases not replayed are left out, and the caller says so.
+ * Replay every case, `jobs` at a time, and start none once `isSpent()` says the token cap is reached: the cases not replayed are left out, and the caller says so. The results keep the cases' order.
  * @param cases the past questions to replay
  * @param dependencies what the replay asks with
- * @param isSpent says whether the token cap is reached
+ * @param limits what holds the replay back
+ * @param limits.isSpent says whether the token cap is reached
+ * @param limits.jobs how many cases are replayed at once
  */
-export async function replay(cases: readonly ReplayCase[], dependencies: ReplayDependencies, isSpent: SpentCheck = () => false): Promise<readonly CaseResult[]> {
+export async function replay(cases: readonly ReplayCase[], dependencies: ReplayDependencies, { isSpent = () => false, jobs = 1 }: ReplayLimits = {}): Promise<readonly CaseResult[]> {
   const results: CaseResult[] = [];
-  for (const each of cases) {
-    if (isSpent()) break;
-    results.push(await replayCase(each, dependencies));
-  }
-  return results;
+  const waiting = cases.entries();
+  const work = async (): Promise<void> => {
+    for (let next = waiting.next(); !next.done && !isSpent(); next = waiting.next()) {
+      const [at, each] = next.value;
+      results[at] = await replayCase(each, dependencies);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, jobs) }, work));
+  return results.filter((each) => each !== undefined);
 }
 
 /**
- * Replay one case: the live gate, the live prompt and the live decision, then the judge on an answer. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass.
+ * Replay one case: the live gates, the live prompt and the live decision, then the judge on what would have been recorded: a run's answer, or a reviewer's Reading 2 once the model accepts it. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass.
  * @param each the past question to replay
  * @param dependencies what the replay asks with
  * @param dependencies.ask the answerer
@@ -98,16 +118,55 @@ export async function replay(cases: readonly ReplayCase[], dependencies: ReplayD
  * @param dependencies.judge the judge of the answer
  * @param dependencies.threshold the confidence the answerer must reach to answer
  */
-export async function replayCase(each: ReplayCase, { ask, model, judge, threshold }: ReplayDependencies): Promise<CaseResult> {
-  const { ticket, askedAt, question, escalation, personAnswer, sources } = each;
-  const asked = { question, escalation, sources, ticket: each.description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
+export async function replayCase(each: ReplayCase, dependencies: ReplayDependencies): Promise<CaseResult> {
+  const { ticket, askedAt, kind } = each;
+  const of = { ticket, askedAt, kind };
+  const gate = kind === "review" ? reviewGate(each) : runGate(each);
+  if ("barred" in gate) return { ...of, result: "not-tried", why: gate.barred };
+  return { ...of, ...(await askAndJudge(gate, each.personAnswer, dependencies)) };
+}
+
+/**
+ * The gates of a run's own question, as a live run has them before the model is asked. PURE.
+ * @param each the past question
+ * @param each.question the question as the run wrote it
+ * @param each.escalation the item it named
+ * @param each.description the ticket as it stood
+ * @param each.sources what the answerer reads
+ * @param each.ticket the ticket's key
+ */
+function runGate({ question, escalation, description, sources, ticket }: RunCase): GateResult {
+  const asked = { question, escalation, sources, ticket: description ?? sources.find(({ label }) => label === `the ticket ${ticket}`)?.text ?? "" };
   const barred = barredQuestion(asked);
-  if (barred !== null) return { ticket, askedAt, result: "not-tried", why: barred };
+  return barred === null ? { asked } : { barred };
+}
+
+/**
+ * The gates of a reviewer's ask, as a live run has them: a recommendation of Reading 2 with no condition, about a line of the plan's decisions and of no line of the ticket's, and past the never list. The gates on the run's state (finished, no stand-off) are not replayed: the past does not hold them. PURE.
+ * @param each the past ask
+ * @param each.verdict the reviewer's verdict as posted
+ * @param each.planDecisions the plan's decisions
+ * @param each.description the ticket as it stood
+ * @param each.sources what the answerer reads
+ */
+function reviewGate({ verdict, planDecisions, description, sources }: ReviewCase): GateResult {
+  const read = readVerdictForAnswer(verdict);
+  if ("parked" in read) return { barred: read.parked };
+  const decision = planDecisions === null ? null : planDecisionIn(planDecisions, read);
+  if (decision === null) return { barred: "it quotes no line of the plan's decisions" };
+  if (isTicketDecision(description, decision)) return { barred: "it quotes a line of the ticket's own Decisions" };
+  const asked = { question: reviewQuestion(decision, read.reading2), ticket: description, sources };
+  const barred = barredQuestion(asked);
+  return barred === null ? { asked, recorded: read.reading2 } : { barred };
+}
+
+async function askAndJudge({ asked, recorded }: Passed, personAnswer: string, { ask, model, judge, threshold }: ReplayDependencies): Promise<Outcome> {
   const decided = await answerQuestion({ ...asked, ask, model, threshold });
-  if ("parked" in decided) return { ticket, askedAt, result: "parked", why: decided.parked };
+  if ("parked" in decided) return { result: "parked", why: decided.parked };
   const { answer, confidence } = decided.answered;
-  const { agrees, why } = await judgeOrDisagree({ question, personAnswer, answer, judge });
-  return { ticket, askedAt, result: "answered", answer, confidence, agrees, why };
+  if (recorded !== undefined && !isAccepting(answer)) return { result: "parked", why: "the answerer did not accept the departure" };
+  const { agrees, why } = await judgeOrDisagree({ question: asked.question, personAnswer, answer: recorded ?? answer, judge });
+  return { result: "answered", answer: recorded ?? answer, confidence, agrees, why };
 }
 
 async function judgeOrDisagree({ question, personAnswer, answer, judge }: JudgeCall): Promise<Judgement> {
@@ -154,8 +213,8 @@ export function judgementOf(text: string): Judgement | null {
  */
 export function publicResultOf(result: ReplayResult): PublicResult {
   const results = result.results.map((each): PublicCase => {
-    const { ticket, askedAt } = each;
-    return each.result === "answered" ? { ticket, askedAt, result: each.result, confidence: each.confidence, agrees: each.agrees } : { ticket, askedAt, result: each.result };
+    const { ticket, askedAt, kind } = each;
+    return each.result === "answered" ? { ticket, askedAt, kind, result: each.result, confidence: each.confidence, agrees: each.agrees } : { ticket, askedAt, kind, result: each.result };
   });
   return { ...result, results };
 }

@@ -119,7 +119,7 @@ function ticketPlaceOf({ key, branch, host, tree, region }: TicketPlaceInputs) {
  * The tracker the host file names: the enabled tracker plugin's source, built with the key its block names. It alone is built: a command that reads one ticket needs no publisher or reviewer, whose plugin a broken package must not refuse it for. The ticket is read through ticket mode's tracker, not the port of ADR 0046, which belongs to the gate and is synchronous.
  * @param host the host settings the run reads
  */
-const trackerOf = async (host: TicketSettings): Promise<TicketSource> => {
+export const trackerOf = async (host: TicketSettings): Promise<TicketSource> => {
   const active = await activatePlugins(host.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), blocks: ["tracker"] });
   return active.tracker();
 };

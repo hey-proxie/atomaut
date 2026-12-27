@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AGREEMENT_BAR, judgementOf, judgePrompt, isAtBar, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf } from "./auto-answer-replay.ts";
-import type { CaseResult, Judge, PublicResult, ReplayCase } from "./auto-answer-replay.types.ts";
+import { AGREEMENT_BAR, judgementOf, kindScoresOf, judgePrompt, isAtBar, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf } from "./auto-answer-replay.ts";
+import type { CaseResult, Judge, PublicResult, ReviewCase, RunCase } from "./auto-answer-replay.types.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
-import { IS_AUTO_ANSWER_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
+import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
 
 const sources = [{ label: "the parent ticket A11-429", url: "https://linear.app/x/A11-429", text: "**Repository:** agent-org" }];
-const asked = (over: Partial<ReplayCase> = {}): ReplayCase => ({ ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", personAnswer: "agent-org", sources, ...over });
+const asked = (over: Partial<RunCase> = {}): RunCase => ({ kind: "run", ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", personAnswer: "agent-org", sources, ...over });
 const sure = (answer: string, confidence = 0.95) => async () => JSON.stringify({ answer, confidence, sources: ["the parent ticket A11-429"], never: null });
 const agreeing: Judge = async (_q, person, auto) => ({ agrees: person === auto, why: "compared" });
 const dependencies = (answer: string, confidence?: number) => ({ ask: sure(answer, confidence), model: "haiku", judge: agreeing, threshold: 0.9 });
@@ -16,7 +16,7 @@ const dependencies = (answer: string, confidence?: number) => ({ ask: sure(answe
 const failing = async (): Promise<string> => { throw new Error("claude exited 1\nmore"); };
 
 /** `answered` answered results, `agreed` of them agreeing. */
-const answeredResults = (answered: number, agreed: number): CaseResult[] => Array.from({ length: answered }, (_, at) => ({ ticket: `A11-${at}`, askedAt: "", result: "answered", answer: "a", confidence: 0.95, agrees: at < agreed, why: "" }));
+const answeredResults = (answered: number, agreed: number): CaseResult[] => Array.from({ length: answered }, (_, at) => ({ ticket: `A11-${at}`, askedAt: "", kind: "run", result: "answered", answer: "a", confidence: 0.95, agrees: at < agreed, why: "" }));
 
 /**
  * The verdict of a replay of `answered` answered results, `agreed` of them agreeing.
@@ -26,7 +26,7 @@ const answeredResults = (answered: number, agreed: number): CaseResult[] => Arra
 const verdictFor = (answered: number, agreed: number): string => verdictOf(scoreOf(answeredResults(answered, agreed)));
 
 test("A11-438: a replayed question goes through the live gate, prompt and threshold, and an answer is judged against the person's", async () => {
-  assert.deepEqual(await replayCase(asked(), dependencies("agent-org")), { ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", result: "answered", answer: "agent-org", confidence: 0.95, agrees: true, why: "compared" });
+  assert.deepEqual(await replayCase(asked(), dependencies("agent-org")), { ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", kind: "run", result: "answered", answer: "agent-org", confidence: 0.95, agrees: true, why: "compared" });
   const other = await replayCase(asked(), dependencies("control"));
   assert.equal(other.result === "answered" && other.agrees, false, "a different answer does not agree");
   const low = await replayCase(asked(), dependencies("agent-org", 0.5));
@@ -47,7 +47,7 @@ test("A11-438: a replayed question goes through the live gate, prompt and thresh
 });
 
 test("A11-438: an answerer that fails parks the question, and a judge that fails counts the answer as not agreeing", async () => {
-  assert.deepEqual(await replayCase(asked(), { ...dependencies("x"), ask: failing }), { ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", result: "parked", why: "the answerer could not be asked (claude exited 1)" });
+  assert.deepEqual(await replayCase(asked(), { ...dependencies("x"), ask: failing }), { ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", kind: "run", result: "parked", why: "the answerer could not be asked (claude exited 1)" });
   const judged = await replayCase(asked(), { ...dependencies("agent-org"), judge: async () => { throw new Error("no reply"); } });
   assert.equal(judged.result === "answered" && judged.agrees, false);
 });
@@ -55,7 +55,7 @@ test("A11-438: an answerer that fails parks the question, and a judge that fails
 test("A11-438: the replay stops before a question once the token cap is spent", async () => {
   let asks = 0;
   const counting = async () => { asks += 1; return JSON.stringify({ answer: "agent-org", confidence: 0.95, sources: ["the parent ticket A11-429"], never: null }); };
-  const results = await replay([asked(), asked(), asked()], { ...dependencies("x"), ask: counting }, () => asks >= 2);
+  const results = await replay([asked(), asked(), asked()], { ...dependencies("x"), ask: counting }, { isSpent: () => asks >= 2 });
   assert.equal(results.length, 2);
 });
 
@@ -71,7 +71,8 @@ test("A11-438: the score counts the cases, the tried, the answered and the agree
   const met = scoreOf(answeredResults(20, 19));
   assert.deepEqual(met, { cases: 20, tried: 20, answered: 20, agreed: 19, agreement: 0.95, meetsBar: true });
   assert.equal(verdictOf(met), "Agreement 95% (19 of 20), 20 answered of 20 tried, from 20 past questions. It meets the 95% bar on at least 20 answered, so the key is on by default.");
-  const under = scoreOf([...answeredResults(20, 18), { ticket: "A11-9", askedAt: "", result: "parked", why: "" }, { ticket: "A11-8", askedAt: "", result: "not-tried", why: "" }]);
+  const unanswered: CaseResult[] = [{ ticket: "A11-9", askedAt: "", kind: "run", result: "parked", why: "" }, { ticket: "A11-8", askedAt: "", kind: "run", result: "not-tried", why: "" }];
+  const under = scoreOf([...answeredResults(20, 18), ...unanswered]);
   assert.deepEqual(under, { cases: 22, tried: 21, answered: 20, agreed: 18, agreement: 0.9, meetsBar: false });
   assert.equal(verdictOf(under), "Agreement 90% (18 of 20), 20 answered of 21 tried, from 22 past questions. The key stays off: 5 points under the 95% bar.");
   assert.equal(verdictFor(4, 3), "Agreement 75% (3 of 4), 4 answered of 4 tried, from 4 past questions. The key stays off: 20 points under the 95% bar, 16 answered short of the 20 the bar is read on.");
@@ -89,18 +90,70 @@ test("A11-438: the judge's prompt carries the question and both answers, and its
 });
 
 test("A11-438: the checked-in result carries no question, answer or reason, only keys, what came of each, how sure and whether it agreed", () => {
-  const results: CaseResult[] = [...answeredResults(1, 1), { ticket: "A11-9", askedAt: "t", result: "parked", why: "the answerer was 40% sure" }];
-  const full = { ranAt: "r", sha: "s", model: "haiku", judgeModel: "sonnet", threshold: 0.9, capped: false, score: scoreOf(results), verdict: "v", results };
-  assert.deepEqual(publicResultOf(full).results, [{ ticket: "A11-0", askedAt: "", result: "answered", confidence: 0.95, agrees: true }, { ticket: "A11-9", askedAt: "t", result: "parked" }]);
-  assert.deepEqual(scoreOf(publicResultOf(full).results), full.score, "the score reads the same from it");
+  const results: CaseResult[] = [...answeredResults(1, 1), { ticket: "A11-9", askedAt: "t", kind: "review", result: "parked", why: "the answerer was 40% sure" }];
+  const full = { ranAt: "r", sha: "s", model: "haiku", judgeModel: "sonnet", threshold: 0.9, capped: false, kinds: kindScoresOf(results), results };
+  assert.deepEqual(publicResultOf(full).results, [{ ticket: "A11-0", askedAt: "", kind: "run", result: "answered", confidence: 0.95, agrees: true }, { ticket: "A11-9", askedAt: "t", kind: "review", result: "parked" }]);
+  assert.deepEqual(kindScoresOf(publicResultOf(full).results), full.kinds, "each score reads the same from it");
 });
 
 const stored = JSON.parse(readFileSync(new URL("../../../evals/auto-answer/result.json", import.meta.url), "utf8")) as PublicResult;
 
-test("A11-438: the key is on by default exactly when the stored replay meets the bar, and the stored score and verdict are the ones its results give", () => {
-  assert.deepEqual(stored.score, scoreOf(stored.results), "the stored score is its results' score");
-  assert.ok(stored.verdict.startsWith(verdictOf(stored.score)), "the stored verdict is its score's");
-  assert.equal(IS_AUTO_ANSWER_ON_BY_DEFAULT, stored.score.meetsBar, "the default follows the replay");
-  assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).autoAnswer?.on, stored.score.meetsBar, "a host file with no tickets.autoAnswer reads the default");
-  assert.equal(SCHEMA.find(({ key }) => key === "tickets.autoAnswer")?.default, String(stored.score.meetsBar), "the Settings page shows the same default");
+test("HEY-52: each switch is on by default exactly when its own kind's replay meets the bar, and the stored scores are the ones the results give", () => {
+  const scores = kindScoresOf(stored.results);
+  for (const kind of ["run", "review"] as const) {
+    assert.deepEqual(stored.kinds[kind].score, scores[kind].score, `the stored ${kind} score is its results' score`);
+    assert.ok(stored.kinds[kind].verdict.startsWith(scores[kind].verdict), `the stored ${kind} verdict is its score's`);
+  }
+  const { run, review } = stored.kinds;
+  assert.equal(IS_AUTO_ANSWER_ON_BY_DEFAULT, run.score.meetsBar);
+  assert.equal(IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, review.score.meetsBar);
+  const parsed = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).autoAnswer;
+  assert.deepEqual([parsed?.on, parsed?.reviews], [run.score.meetsBar, review.score.meetsBar], "a host file with neither key reads the defaults");
+  const shown = ["tickets.autoAnswer", "tickets.autoAnswerReviews"].map((name) => SCHEMA.find(({ key }) => key === name)?.default);
+  assert.deepEqual(shown, [String(run.score.meetsBar), String(review.score.meetsBar)], "the Settings page shows the same defaults");
+});
+
+const planDecision = "The parser reads only the first line of a file";
+const reviewed = (over: Partial<ReviewCase> = {}): ReviewCase => ({
+  kind: "review", ticket: "HEY-1", askedAt: "2026-12-01T00:00:00Z", url: "https://github.com/o/r/pull/1", personAnswer: "Accept the departure.", sources, description: "Do it.",
+  planDecisions: `- ${planDecision}`,
+  verdict: `needs a decision\n> "${planDecision}"\nReading 1 (hold the plan): read one line.\nReading 2 (accept the departure): read every line.\nI recommend Reading 2.`,
+  ...over,
+});
+
+test("HEY-52: a reviewer's past ask goes through the live gates, and its Reading 2 is what is judged once the model accepts", async () => {
+  const judged: string[] = [];
+  const judge: Judge = async (_question, _person, auto) => { judged.push(auto); return { agrees: true, why: "same" }; };
+  const accepted = await replayCase(reviewed(), { ...dependencies("Yes."), judge });
+  assert.deepEqual([accepted.kind, accepted.result, judged], ["review", "answered", ["read every line."]]);
+  const refused = await replayCase(reviewed(), dependencies("No."));
+  assert.equal(refused.result === "parked" && refused.why, "the answerer did not accept the departure");
+  const barred: readonly [Partial<ReviewCase>, string][] = [
+    [{ verdict: "no readings" }, "the verdict does not give both readings"],
+    [{ planDecisions: null }, "it quotes no line of the plan's decisions"],
+    [{ planDecisions: "- another decision entirely, about the writer" }, "it quotes no line of the plan's decisions"],
+    [{ description: `## Decisions (Ann, 2026-11-01)\n\n* **Decision:** ${planDecision}` }, "it quotes a line of the ticket's own Decisions"],
+    [{ verdict: reviewed().verdict.replace("read every line.", "publish every line.") }, "the question is about publishing, releasing or announcing, which a person answers"],
+  ];
+  for (const [over, why] of barred) {
+    const result = await replayCase(reviewed(over), dependencies("Yes."));
+    assert.equal(result.result === "not-tried" && result.why, why);
+  }
+});
+
+test("HEY-52: a replay of several at once keeps the cases' order and scores each kind apart", async () => {
+  let running = 0;
+  let most = 0;
+  const ask = async () => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((resolve) => setImmediate(resolve));
+    running -= 1;
+    return JSON.stringify({ answer: "yes, agent-org", confidence: 0.95, sources: ["the parent ticket A11-429"], never: null });
+  };
+  const results = await replay([asked(), reviewed(), asked({ ticket: "A11-3" })], { ...dependencies("x"), ask }, { jobs: 2 });
+  assert.equal(most, 2);
+  assert.deepEqual(results.map((each) => each.ticket), ["A11-2", "HEY-1", "A11-3"]);
+  const kinds = kindScoresOf(results);
+  assert.deepEqual([kinds.run.score.cases, kinds.review.score.cases], [2, 1]);
 });
