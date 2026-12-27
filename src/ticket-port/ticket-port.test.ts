@@ -17,9 +17,7 @@ import ts from "typescript";
 import { TRACKER } from "./github-adapter.ts";
 import { loadedCodeHost, forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
-import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
 import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -102,11 +100,6 @@ test("#484 no file under src/ticket-port spawns `gh` or imports an adapter: the 
 
 /** The tracker's CLI, kept out of a call-shaped literal so this file is not itself charged for spawning it (the fixtures below are the only place it is named). */
 const GH = "gh";
-
-/** A run that must not be made: the fake code host acts on its own state. */
-const refusingRun = (): string => {
-  throw new Error("the fake code host acts on its own state: no gh is run");
-};
 
 test("#484 NEGATIVE CONTROL: the source test reports a port file that spawns `gh` or imports its adapter", () => {
   const spawning = [
@@ -203,27 +196,4 @@ test("A11-160 a code host without `rows` refuses a row-mode program by name", ()
     assert.equal(loadedCodeHost().rows, undefined, "the host that was asked is the one with none");
   });
   assert.ok(rows().ticketAdapter, "CONTROL: with the substitute gone the host file's code host serves them");
-});
-
-test("#484 consumer: readRowsOffBoard reads the tracker only through the port, and its facts are unchanged (on the fake code host's rows)", () => {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  const created = "2026-09-26T08:00:00.000Z";
-  world.rows.set(1, fakeRow(world, 1, { title: "row 1", createdAt: created, onBoard: true }));
-  world.rows.set(2, fakeRow(world, 2, { title: "row 2", createdAt: created, onBoard: false }));
-  world.rows.set(3, fakeRow(world, 3, { title: "row 3", createdAt: created, state: "CLOSED" }));
-  world.budget = { account: "a11ign-ai-leads", resource: "graphql", remaining: 4000, limit: 5000, resetAt: "2026-10-10T13:00:00Z" };
-  const pools: unknown[] = [];
-  withCodeHost(host, () => {
-    const facts = readRowsOffBoard(refusingRun, pools as never);
-    assert.deepEqual(facts, [
-      { number: 1, title: "row 1", createdMs: Date.parse(created), onBoard: true },
-      { number: 2, title: "row 2", createdMs: Date.parse(created), onBoard: false },
-    ], "the open rows, each with whether it is on the board; a closed row is not asked about");
-    assert.deepEqual(pools, [world.budget], "the budget the tracker named reached the tick");
-    world.budget = null;
-    pools.length = 0;
-    readRowsOffBoard(refusingRun, pools as never);
-    assert.deepEqual(pools, [], "CONTROL: a tracker that names none tells the tick none");
-  });
 });

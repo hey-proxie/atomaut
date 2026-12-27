@@ -38,9 +38,6 @@ export type PostResult =
 /** A pull request named by its repository and number. */
 export type PullRef = { repo: string; number: number };
 
-/** The tick's arguments for the day's reading: the open list, the repositories, the home repository, the state directory, the clock, the run seam, and whether to refresh. */
-export type ApprovedUnqueuedInput = { prs: any[] | null; repos: string[]; repo: string; stateDir: string; now?: number; run: Run; refresh?: boolean };
-
 /** The arguments of the day's post: the open list, the repositories, the home repository, the clock, the run seam, the ledger file, and whether to refresh. */
 export type PostApprovedUnqueuedInput = { prs: OpenPr[] | null; repos: string[]; repo: string; now: number; run: Run; logPath: string; refresh?: boolean };
 
@@ -85,7 +82,6 @@ export type ParsedKey = { day: string; count: number | null };
 
 /** The day, its counts and the repository that an incident is cited from. */
 export type IncidentInput = { day: string; counts: ReadonlyMap<string, number | null>; repo: string };
-
 
 /** The options a listing takes: whether the pull request is armed already. */
 export type ListOptions = { armed?: boolean };

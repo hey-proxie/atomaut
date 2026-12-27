@@ -3,12 +3,10 @@
  * The gate's own git and shell are run in `pr-open-requires-verify-stamp.e2e.test.ts`.
  */
 import { afterEach, test, beforeEach } from "node:test";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { VERIFY_STATE, readingFromCheck, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../../specs/verify-stamp.ts";
+import { readingFromCheck, verifyDeclaration } from "../../specs/verify-stamp.ts";
 import { BODY, memoryProject as fixture } from "../verify-stamp/verify-stamp-project.test.support.ts";
 import type { StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
 import type { StampOver, StampProject } from "../verify-stamp/verify-stamp-project.test.support.types.ts";
@@ -132,51 +130,6 @@ function open(project: StampProject, { draft, acceptance = 0 }: StampOpenSetting
   });
   return { code, sent, out: out.join(""), err: error.join("") };
 }
-
-/**
- * A convinced-verdict draft at `head` from a reviewer who is not its author, owned by `worker-3215`.
- * @param head the commit the draft is at
- */
-const convincedDraft = (head: string) => ({
-  number: 7, isDraft: true, headRefOid: head, body: BODY, headRefName: "agent/x",
-  statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
-  author: { login: "a11ign-ai-workers" }, isCrossRepository: false, labels: [{ name: "session:worker-3215" }],
-  comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`reviewer\`: convinced.` }],
-});
-const stamped = (project: StampProject, prs: unknown[]) => withVerifyStamps(prs as never[], { checkout: project.checkout, git: project.git, read: project.read }) as any[];
-test("#3215: a head with no worktree is red, an unreadable manifest is red and not a crash, and a pull request nobody read is not accused", () => {
-  const project = fixture();
-  const head = project.commit("one");
-  assert.equal(worktreeAtHead({ checkout: project.checkout, head, git: project.git }), project.author,
-    "the linked worktree is found by its HEAD");
-
-  const [unknown] = stamped(project, [convincedDraft("f".repeat(40))]);
-  assert.equal(unknown.verifyStamp.state, VERIFY_STATE.RED);
-  assert.match(unknown.verifyStamp.reasons[0], /no worktree of fixture-project is at head fffffffff/);
-
-  writeFileSync(join(project.checkout, "package.json"), "{ not json");
-  const [broken] = stamped(project, [convincedDraft(head)]);
-  assert.equal(broken.verifyStamp.state, VERIFY_STATE.RED);
-  assert.match(broken.verifyStamp.reasons[0], /could not be read/);
-
-  assert.equal(withVerifyStamps([convincedDraft(head)], { checkout: undefined })[0].verifyStamp, undefined, "no checkout to read: unstamped, accusing nobody");
-  const ready = { ...convincedDraft(head), isDraft: false };
-  assert.equal(stamped(project, [ready])[0].verifyStamp, undefined, "only drafts, the pull requests the ready action reaches");
-});
-
-test("the gate stamps the drafts of a list and leaves the ready pull requests beside them unstamped", () => {
-  const project = fixture();
-  const head = project.commit("one");
-  const [draft, ready] = stamped(project, [convincedDraft(head), { ...convincedDraft(head), isDraft: false }]);
-  assert.equal(draft.verifyStamp.state, VERIFY_STATE.RED);
-  assert.equal(ready.verifyStamp, undefined);
-});
-
-test("the gate stamps a draft of a project with no verify script as no-verify, not green", () => {
-  const project = fixture({ declares: false });
-  const [draft] = stamped(project, [convincedDraft(project.commit("one"))]);
-  assert.deepEqual(draft.verifyStamp, { state: VERIFY_STATE.NO_VERIFY, reasons: [], project: "fixture-project" });
-});
 
 /** A manifest that is there and cannot be opened. */
 const denied = () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); };

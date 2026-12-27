@@ -1,16 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
-import { ROW_NOT_FINISHABLE } from "../claims/idle-claim-incident.ts";
-import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenEvents, mergedRowOpenIncidents, mergedRowOpenSummary } from "./merged-row-open-incident.ts";
+import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenIncidents, mergedRowOpenSummary } from "./merged-row-open-incident.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { CodeHostOptions, CodeHostWorld, CodePull, NamingPr, OpenRow, TrackerRow } from "./merged-row-open-incident.types.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { readMergedRowOpen } from "../org-retro/retro-window-and-journal-patterns.ts";
-import { renderReport, retrospectiveTick } from "../org-retro.ts";
+import { renderReport } from "../org-retro.ts";
 import { afterEach } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -38,9 +33,6 @@ const row = (over: Partial<OpenRow> = {}): OpenRow => ({ repo: TRACKER, number: 
  */
 const merged = (over: Partial<NamingPr> = {}, minutes = 31): NamingPr => ({ repo: CODE, number: 7, body: `Closes ${TRACKER}#4001`, headRefName: "agent/x-4001", mergedAt: ago(minutes), ...over });
 const incidents = (rows: OpenRow[], mergedPrs: NamingPr[], openPrs: NamingPr[] = []) => mergedRowOpenIncidents({ rows, mergedPrs, openPrs, now: NOW });
-const incidentsAt = (mergedPrs: NamingPr[], now: number) => mergedRowOpenIncidents({ rows: [row()], mergedPrs, now });
-const DAY_MS = 24 * 60 * MIN;
-
 test("the named constant is 30", () => {
   assert.equal(MERGED_ROW_OPEN_MINUTES, 30);
 });
@@ -171,24 +163,6 @@ test("one row two merges is ONE incident per reading; two rows are two", () => {
   assert.deepEqual(two.map((i) => i.row.number), [4001, 4002]);
 });
 
-test("events are keyed row-not-finishable with the ref: one line per episode, a later merge on the row is another", () => {
-  const directory = mkdtempSync(join(tmpdir(), "merged-row-open-"));
-  try {
-    assertOneLinePerEpisode(directory);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
-});
-
-function assertOneLinePerEpisode(directory: string): void {
-  const logPath = join(directory, FAILURE_LEDGER_FILE);
-  const record = (prs: NamingPr[], now: number) => recordFailures({ logPath, events: mergedRowOpenEvents(incidentsAt(prs, now)), now });
-  assert.equal(record([merged()], NOW).appended, 1);
-  assert.equal(record([merged()], NOW + DAY_MS).appended, 0, "the same merge seen on the next daily pass is one standing event");
-  const later = merged({ number: 12, mergedAt: ago(-100) });
-  assert.equal(record([merged(), later], NOW + DAY_MS + 200 * MIN).appended, 1, "a later merge naming the row is a second episode");
-  const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
-  assert.deepEqual(entries.map((entry) => [entry.classKey, entry.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"], [ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#12"]]);
-}
-
 test("the summary is the count and the first three refs; an unread population is null, never 0", () => {
   const many = incidents([1, 2, 3, 4, 5].map((n) => row({ number: 4000 + n })), [merged({ body: [1, 2, 3, 4, 5].map((n) => `Closes ${TRACKER}#${4000 + n}`).join("\n") })]);
   assert.equal(many.length, 5);
@@ -294,25 +268,3 @@ test("the report prints the count and the first three refs, and unknown when the
   assert.match(renderReport(buildReport({ ...emptyReads, mergedRowOpen: null }, NOW)), /deliverable merged: unknown /);
   assert.match(renderReport(buildReport(emptyReads, NOW)), /deliverable merged: unknown /);
 });
-
-test("the daily tick records the incidents once per episode in the failure ledger, and a pass with none records nothing", () => {
-  const directory = mkdtempSync(join(tmpdir(), "merged-row-open-tick-"));
-  try {
-    assertTickRecordsOncePerEpisode(directory);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
-});
-
-function assertTickRecordsOncePerEpisode(directory: string): void {
-  const inputs = { ...emptyReads, mergedRowOpen: incidents([row()], [merged()]) };
-  const tick = (reads: typeof inputs, now: number) => retrospectiveTick({ now, stateDir: directory, log: () => {}, read: () => reads, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
-  assert.equal(tick({ ...inputs, mergedRowOpen: [] }, NOW).length, 1);
-  assert.equal(readFileSyncOrEmpty(join(directory, FAILURE_LEDGER_FILE)), "", "nothing found, nothing recorded");
-  tick(inputs, NOW);
-  tick(inputs, NOW + 5 * MIN);
-  const entries = parseFailureLedger(readFileSyncOrEmpty(join(directory, FAILURE_LEDGER_FILE)));
-  assert.deepEqual(entries.map((entry) => [entry.classKey, entry.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"]]);
-}
-
-function readFileSyncOrEmpty(path: string): string {
-  try { return readFileSync(path, "utf8"); } catch (error: any) { if (error?.code === "ENOENT") return ""; throw error; }
-}

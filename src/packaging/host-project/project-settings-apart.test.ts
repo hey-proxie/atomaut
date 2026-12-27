@@ -8,7 +8,6 @@ import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } fro
 import { isSettingsPath, settingsRootOf } from "../../lib/state-files/settings-root.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
-import { readTeamAccess } from "../../org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { homeRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
 import type { HostRead } from "./project-settings-apart.types.ts";
@@ -157,15 +156,4 @@ test("HEY-2: the project's cause plugin is its CODE and is read in the checkout'
   write(join(together, ".agent-org/project.json"), JSON.stringify({ causes: { module: "plugins/causes.cjs" } }));
   write(join(together, ".agent-org/plugins/causes.cjs"), "module.exports = { causeDeclarations: [{ from: 'one folder' }] };\n");
   assert.deepEqual(projectCauseDeclarations(together), [{ from: "one folder" }], "CONTROL: one folder reads both there, as before");
-});
-
-test("HEY-2: the team-access reading takes `teamAccess` from the settings folder's declaration and the file it names from the checkout", () => {
-  const fixture = apart({ teamAccess: { declaration: "docs/repository-access.json" } });
-  write(join(fixture.checkout, "docs/repository-access.json"), JSON.stringify({ teams: { bots: { layer: "write" } }, repositories: { "acme/widgets": {} } }));
-  const run = (arguments_: string[]) => (arguments_.some((argument) => argument.includes("teams/bots/repos")) ? JSON.stringify([{ full_name: "acme/widgets", role_name: "write" }]) : "[]");
-  const fact = readTeamAccess(run, { root: fixture.checkout, settings: fixture.settings });
-  assert.ok(fact !== undefined && "teams" in fact, `the declaration was read: ${JSON.stringify(fact)}`);
-  assert.equal(fact.teams[0].team, "bots");
-  const control = readTeamAccess(run, { root: fixture.checkout, settings: fixture.checkout });
-  assert.ok(control !== undefined && "unreadable" in control, "CONTROL: the checkout holds no declaration, so reading it there is a stated unknown");
 });

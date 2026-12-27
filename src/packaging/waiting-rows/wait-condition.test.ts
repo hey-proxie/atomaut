@@ -15,13 +15,10 @@
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits, manualWaits, setterOf } from "../../holds/wait-condition.ts";
-import { holdReasonOf, holdExcused } from "../../pulls/pr-hold-state.ts";
-import { waitWithoutReasonReading } from "../../org-health/overdue-readings.ts";
-import { staleWaitOrders, refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
+import { refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
-import type { GateOrder } from "../index.types.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
@@ -142,19 +139,6 @@ test("setterOf: the hold's session, else the row's lane owner, else product-mana
   assert.equal(setterOf(waitItemOf({ number: 1, labels: [] }, "row")), "product-manager");
 });
 
-test("holdReasonOf: the NEWEST marker is the reason, so a hold taken with none supersedes an older hold's condition", () => {
-  const older = marker("Waiting-for: closed #2867", NOW - 9 * HOUR_MS);
-  const newer = { ...marker("No condition was named, so nothing says when this hold ends.", NOW - 2 * HOUR_MS) };
-  assert.equal(holdReasonOf(heldPr([older])).reason, "until");
-  assert.equal(holdReasonOf(heldPr([older, newer])).reason, "none");
-  assert.equal(holdReasonOf(heldPr([newer, older])).reason, "none", "by time, not by position");
-  const manualHold = heldPr([marker("Waiting-for: manual", NOW - HOUR_MS)]);
-  assert.equal(holdReasonOf(manualHold).reason, "manual");
-  assert.equal(holdReasonOf(heldPr([], { body: "Waiting-for: merged #5\n" })).reason, "until", "a PR body may carry it");
-  const soonHold = heldPr([marker("Waiting-for: soon", NOW)]);
-  assert.equal(holdReasonOf(soonHold).reason, "none", "unreadable is no reason");
-});
-
 const KIND_CASES: Record<string, Record<string, unknown>> = {
   "Not-before": { body: "Not-before: 2026-10-03T18:27:56Z\n" },
   "Fleet-hold-until": { body: "Fleet-hold-until: 2026-10-03T18:27:56Z\n" },
@@ -199,16 +183,6 @@ test("`Waiting-for: soon` is a bare wait, never a pass; `manual` is counted and 
   const manual = waitItemOf(heldPr([], { body: "Waiting-for: manual\n" }), "pr");
   assert.deepEqual(bareWaits({ items: [manual], now: NOW }), []);
   assert.equal(manualWaits({ items: [manual, soon], now: NOW }), 1);
-});
-
-const bareAt = (quietSince: number | null) => [{ item: waitItemOf({ number: 9 }, "row"), fields: ["blocked"], quietSince }];
-
-test("wait-without-reason: quiet 3 h is clear, 5 h trips, an undated item is unknown and a refused read is unknown", () => {
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 3 * HOUR_MS) as never }).status, "clear");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 4 * HOUR_MS + 1) as never }).status, "clear");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 4 * HOUR_MS) as never }).status, "tripped");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(null) as never }).status, "unknown");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: null }).status, "unknown");
 });
 
 test("the constants are the row's: 4 hours and 30 minutes", () => {

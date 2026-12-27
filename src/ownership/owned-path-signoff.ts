@@ -12,91 +12,10 @@ import { resolve } from "node:path";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
-import { isBrokenRed } from "../pulls/red-pr.ts";
-import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, OwnedPathsArguments, RollupCheck, ShadowArguments, ShadowOwnedPaths, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";
-import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
+import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;
-
-/**
- * The flag in the project's `.agent-org/decisions.json` that turns the outside shadow on; setting it `false` reverts. The caller reads the switches with `readSwitches`
- * (absent means off) and hands them in.
- */
-export const OUTSIDE_OWNED_PATHS_FLAG = "outside.ownedPaths";
-export const isOutsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>>): boolean => switches?.[OUTSIDE_OWNED_PATHS_FLAG] === true;
-
-/**
- * The project's `ownedPaths` job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed`
- *  says the check is red, and `null` for everything else (absent, running, skipped for a prose-only body edit, cancelled), which the comparison reads as not-compared, never as agreement.
- * `fail` is `isBrokenRed`'s to decide, asked of this one check alone.
- *
- * @param rollup the pull request's check rollup
- */
-export function ownedPathsJobOf(rollup: RollupCheck[]): "pass" | "fail" | null {
-  const run = rollup.find((check) => /(^|[\s/])ownedPaths$/.test(String(check?.name ?? "")));
-  if (run === undefined) return null;
-  if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
-  return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
-}
-
-/**
- * The org-side verdict of ONE pull request's owned-path sign-off: {@link signoffVerdict} over the payload's `files` and `body`. `eligible` is INJECTED (`orgSideAcceptanceEligibility`
- * bound), so an outside pull request is `not-run` BEFORE `facts` is called: it meets no sign-off request. A file list shorter than `changedFiles`, a body that is not text, and facts that
- * cannot be read are `not-run` (the check could not ask), never `pass`. Its diff is the payload's `files`, so the diff itself needs no checkout.
- *
- * @param pr the pull request payload
- * @param given the eligibility rule and the facts to sign off against
- * @param given.eligible says whether the pull request is asked of the org side at all
- * @param given.facts the owned paths and facts, read from the home checkout by default
- */
-export function ownedPathsVerdict(pr: any, { eligible, facts = () => loadFacts() }: OwnedPathsArguments): OrgSideVerdict {
-  const refused = eligible(pr);
-  if (!refused.eligible) return { kind: "not-run", head: null, lines: [], why: `owned-path sign-off not asked on the org side: ${refused.reason}` };
-  const head = headOf(pr);
-  if (head === null) return notRunVerdict(head, "the pull request's head was not read");
-  const unread = unreadPayloadWhy(pr);
-  if (unread !== null) return notRunVerdict(head, unread);
-  return orgSideVerdictOf(signoffVerdict({ changed: pr.files.map((file: any) => String(file.path)), body: pr.body, facts: facts() }), head);
-}
-
-const notRunVerdict = (head: string | null, why: string): OrgSideVerdict => ({ kind: "not-run", head, lines: [], why: `owned-path sign-off not run: ${why}` });
-
-/**
- * The pull request's head OID when the payload names a non-empty one, else `null`.
- * @param pr the pull request payload
- */
-function headOf(pr: any): string | null {
-  return typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
-}
-
-/**
- * The reason the payload cannot be read, when it cannot: the body that is not text, the file list that is not a list of paths,
- * and the list the payload says is cut short. `null` when every field the sign-off reads is there.
- * @param pr the pull request payload
- */
-function unreadPayloadWhy(pr: any): string | null {
-  if (typeof pr?.body !== "string") return "the pull request's body was not read";
-  const files = pr?.files;
-  if (!Array.isArray(files) || files.some((file: any) => typeof file?.path !== "string")) return "the pull request's file list was not read";
-  if (!Number.isSafeInteger(pr?.changedFiles) || pr.changedFiles > files.length) return `the file list is cut short (${files.length} of ${String(pr?.changedFiles)})`;
-  return null;
-}
-
-/**
- * The org-side verdict of the sign-off's pure verdict: CANNOT_ASK is `not-run`, SIGNED is `pass`, anything else is `fail`.
- * @param verdict the pure sign-off verdict, with its reasons
- * @param verdict.code `code` -- the pure verdict's exit code
- * @param verdict.reasons `reasons` -- the pure verdict's reasons, quoted by the org-side verdict
- * @param head the pull request's head OID, named by every verdict
- */
-function orgSideVerdictOf(verdict: SignoffVerdict, head: string): OrgSideVerdict {
-  const short = head.slice(0, 8);
-  if (verdict.code === EXIT.CANNOT_ASK) return { kind: "not-run", head, lines: verdict.reasons, why: `owned-path sign-off could not be asked at ${short}` };
-  return verdict.code === EXIT.SIGNED
-    ? { kind: "pass", head, lines: [], why: `owned-path sign-off satisfied at ${short}` }
-    : { kind: "fail", head, lines: verdict.reasons, why: `owned-path sign-off REFUSED at ${short}` };
-}
 
 /**
  * THE PURE VERDICT, so every state is exercisable without a PR.
@@ -263,23 +182,6 @@ const parseJsonOrUndefined = (text: string) => {
     return undefined;
   }
 };
-
-/**
- * A shadow verdict arms nothing and holds nothing: `blocks` is the literal `false`, and the job stays in `gate`'s `needs`. The job reads the facts file from the pull request's
- * merge ref and this reads the home checkout's, so the two can differ for a pull request that edits that file.
- *
- * @param pr the pull request being shadowed
- * @param given the switches, the job's verdict and the verdict this check makes
- * @param given.switches the project's switches, from which the flag is read
- * @param given.job the job's own verdict on the head, or null when it is not read
- * @param given.verdictOf the org-side verdict of the pull request
- */
-export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job, verdictOf }: ShadowArguments<PR>): ShadowOwnedPaths {
-  if (!isOutsideOwnedPathsOn(switches)) return { on: false };
-  const verdict = verdictOf(pr);
-  const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
-  return { on: true, blocks: false, verdict, job, agreement };
-}
 
 /**
  * @param path the file to read, or undefined for none

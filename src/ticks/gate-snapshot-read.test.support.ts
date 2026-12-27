@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
+import { GATE_VALIDATORS_DIR } from "./gate-snapshot-read-program.ts";
 
 export const REPO = "a11ign/agent-org";
 export const NOW = Date.parse("2026-10-15T20:10:00Z");

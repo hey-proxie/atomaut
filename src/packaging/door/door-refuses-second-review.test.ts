@@ -15,7 +15,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { refusalLifted } from "../../review/review-verdict.ts";
 import { DOOR, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED } from "../door-second-review/second-review-fixture.ts";
 
 test("A11-482: the door names no `product-manager` anywhere, a seat ticket mode does not have", () => {
@@ -26,9 +25,4 @@ test("1: the code is not `0` and not the `2` of a malformed call", () => {
   assert.notEqual(EXIT_SECOND_REVIEW, 0);
   assert.notEqual(EXIT_SECOND_REVIEW, EXIT_MALFORMED);
   assert.notEqual(EXIT_UNDETERMINED, EXIT_SECOND_REVIEW, "and could-not-tell is its own answer");
-});
-
-test("3199 the decider lifts nothing on a read it did not get", () => {
-  assert.equal(refusalLifted({ refused: true, failingThen: null, failingNow: [] }), false, "an unread refused commit is not a green one");
-  assert.equal(refusalLifted({ refused: true, failingThen: ["x"], failingNow: null }), false, "an unread head is not a green one");
 });

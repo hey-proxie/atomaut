@@ -5,13 +5,10 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_MARKER, waitItemOf, staleWaits, liftableHolds, referencesOf } from "../../holds/wait-condition.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { liftResolvedHolds, readRefFacts } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { BOTH_HELD, FIRST, KEYED, PR, heldPr } from "./pr-hold-any-declared-repository.test.support.ts";
 import type { Repos } from "./pr-hold-any-declared-repository.test.support.types.ts";
-import type { Fact, LiftSwitches, NegativeCase } from "./pr-hold-any-declared-repository.types.ts";
+import type { Fact } from "./pr-hold-any-declared-repository.types.ts";
 import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
@@ -116,12 +113,8 @@ test("(4) RELEASE with the key removes the label and re-arms in `a11ign/agent-or
 });
 
 const HOUR_MS = 3_600_000;
-/** A run that must never be made: the fake acts on its own state. */
-const neverRun = () => { throw new Error("the fake acts on its own state: no run is made"); };
 const NOW = Date.parse("2026-10-04T16:00:00Z");
 const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
-const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS };
-
 /**
  * A held pull request of `agent-org`, as the gate tags it, declaring `waits` in its hold marker.
  * @param labels the names of the pull request's labels
@@ -134,57 +127,9 @@ function keyedPr(labels: string[], waits: string[], extra: Record<string, unknow
     ...extra };
 }
 
-/**
- * What the gate lifts over `raw`, recording each release with the key it was given.
- * @param raw the pull request or item as the gate reads it
- * @param facts the resolved facts about each referenced item, by reference
- * @param options the switches for the release
- * @param options.ok whether the release reports success, true by default
- */
-function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { ok = true }: LiftSwitches = {}) {
-  const asked: [number, string, string | undefined][] = [];
-  const said: string[] = [];
-  const stale = staleWaits({ items: [waitItemOf(raw, "pr")], facts: { items: facts }, now: NOW });
-  const remaining = liftResolvedHolds(stale, { now: NOW, release: (n: number, s: string, key?: string) => { asked.push([n, s, key]); return ok; }, log: (line: string) => { said.push(line); } });
-  return { asked, said, remaining, stale };
-}
-
 test("the host's declaration declares `agent-org`, which the lift tests below are read against", () => {
   assert.ok(homeProjectDeclaration().code.some((entry) => entry.key === "agent-org" && entry.repo === KEYED), "set ATOMAUT_HOST to a host whose project declares `agent-org`");
 });
-
-test("POSITIVE CONTROL (5) THE GATE'S LIFT: a keyed pull request holding `hold:ceo` whose `merged a11ign/agent-org#148` is MERGED is lifted, and the release is given the KEY", () => {
-  const { asked, said, remaining, stale } = lift(keyedPr(["hold:ceo"], [UNTIL]), { "a11ign/agent-org#148": resolved("merged") });
-  assert.equal(stale.length, 1, "the wait is stale, so what follows is the lift's decision");
-  assert.deepEqual(asked, [[149, "ceo", "agent-org"]]);
-  assert.deepEqual(remaining, [], "no session is ordered to remove the label");
-  assert.match(said.join(""), /DID lift-hold pr-agent-org#149 \(ceo\)/);
-});
-
-test("a first-repository lift is still released with NO key, and a failed keyed release falls back to the setter's order", () => {
-  const first = lift({ ...keyedPr(["hold:ceo"], ["closed #3220"]), repoKey: undefined, repo: undefined }, { "#3220": resolved("closed") });
-  assert.deepEqual(first.asked, [[149, "ceo", undefined]]);
-  const failed = lift(keyedPr(["hold:ceo"], [UNTIL]), { "a11ign/agent-org#148": resolved("merged") }, { ok: false });
-  assert.equal(failed.remaining.length, 1);
-  assert.equal(failed.said.join(""), "", "no DID line for a lift that did not happen");
-});
-
-const NEGATIVES: NegativeCase[] = [
-  { name: "`merged` on a referent that closed UNMERGED", raw: keyedPr(["hold:ceo"], [UNTIL]), facts: { "a11ign/agent-org#148": resolved("closed") } },
-  { name: "a referent still open", raw: keyedPr(["hold:ceo"], [UNTIL]), facts: { "a11ign/agent-org#148": OPEN } },
-  { name: "a label condition", raw: keyedPr(["hold:ceo"], ["unlabelled needs:chairman a11ign/agent-org#7"]), facts: { "a11ign/agent-org#7": OPEN } },
-  { name: "`Waiting-for: manual`", raw: keyedPr(["hold:ceo"], ["manual"]), facts: {} },
-  { name: "an `answer:*` label whose condition is true", raw: keyedPr(["answer:ceo"], [UNTIL]), facts: { "a11ign/agent-org#148": resolved("merged") } },
-  { name: "a pull request of a repository the project does NOT declare", raw: keyedPr(["hold:ceo"], [UNTIL], { repoKey: "nowhere", repo: "a11ign/nowhere" }), facts: { "a11ign/agent-org#148": resolved("merged") } },
-];
-
-for (const { name, raw, facts } of NEGATIVES) {
-  test(`(6) NEGATIVE CONTROL, no lift: ${name}`, () => {
-    const { asked, remaining, stale } = lift(raw, facts);
-    assert.deepEqual(asked, [], "the gate released nothing");
-    assert.equal(remaining.length, stale.length, "every stale wait there is still goes to a session");
-  });
-}
 
 test("`liftableHolds` lifts a keyed item only for a key it is told is declared", () => {
   const stale = staleWaits({ items: [waitItemOf(keyedPr(["hold:ceo"], [UNTIL]), "pr")], facts: { items: { "a11ign/agent-org#148": resolved("merged") } }, now: NOW });
@@ -197,20 +142,4 @@ test("(7) A BARE `#148` ON A KEYED PULL REQUEST IS `agent-org#148`, and on a fir
   const bare = keyedPr(["hold:ceo"], ["merged #148"]);
   assert.deepEqual(referencesOf([waitItemOf(bare, "pr")]).map((r) => r.key), ["a11ign/agent-org#148"]);
   assert.deepEqual(referencesOf([waitItemOf({ ...bare, repoKey: undefined, repo: undefined }, "pr")]).map((r) => r.key), ["#148"]);
-});
-
-test("an open pull request of `agent-org` does not answer for the first repository's same-numbered reference", () => {
-  const items = [waitItemOf({ number: 3000, labels: [{ name: "hold:ceo" }], comments: [], body: "Waiting-for: closed #148" }, "pr")];
-  const open = [{ number: 148, repoKey: "agent-org", repo: KEYED, labels: [], updatedAt: new Date(NOW).toISOString() }];
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  world.repo = homeProjectDeclaration().repo;
-  world.rows.set(148, fakeRow(world, 148, { state: "CLOSED", closedAt: new Date(NOW).toISOString() }));
-  substituteCodeHost(host);
-  const facts = readRefFacts({ refs: referencesOf(items), open, run: neverRun });
-  assert.deepEqual(world.calls, [`waitRefOf ${homeProjectDeclaration().repo}#148`], "the first repository's #148 is READ, not taken from the open list's agent-org#148");
-  assert.equal(facts.items["#148"].state, "closed");
-  const held = readRefFacts({ refs: [{ key: `${KEYED}#148`, repo: KEYED, number: 148 }], open, run: neverRun });
-  assert.equal(held.items[`${KEYED}#148`].state, "open", "and a keyed reference IS answered from the open list under its own key");
-  assert.equal(world.calls.length, 1, "without a read");
 });

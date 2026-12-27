@@ -4,9 +4,6 @@ export type HeldRow = { number: number; file: string; labels?: string[] };
 /** The one call a list reader makes on the connection: the name it is answered by, the call it must match, and the file it is made in. */
 export type AskedRead = { by: string; call: RegExp; in: string };
 
-/** A gate read with the one call it makes, so a test can drive every read through one code host. */
-export type GateRead = { name: string; read: () => unknown };
-
 /** Records a merged pull request of the fake code host, given its number and its merge and update times. */
 export type MergedRecorder = (number: number, mergedAt: string, updatedAt: string) => unknown;
 

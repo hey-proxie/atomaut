@@ -5,14 +5,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ledgerLine } from "../wake/session-endings.ts";
 import { wakeIdOf } from "../wake/fyi-queue.ts";
-import type { recordFailures } from "../failures/failure-ledger.ts";
-import { deliveriesIn, ORDERS_VERIFIABLE_USE, repeatedOrdersIn, repeatedOrdersNow, verifyOrder } from "./order-verify-program.ts";
+import { deliveriesIn, verifyOrder } from "./order-verify-program.ts";
 
 const AT = 1_791_000_000_000;
 const LATER = AT + 60_000;
 const SESSION = "worker-5147";
 const KEY = `${SESSION}/pr-merge-conflict/pr-1/abcd1234`;
-const MOVED_KEY = `${SESSION}/pr-merge-conflict/pr-1/ef567890`;
 const VOIDED_LINE = `${LATER}\tVOIDED\t${KEY}\t${AT}\n`;
 
 test("an id the gate issued verifies, and names the session and the causeKey it was delivered under", () => {
@@ -38,79 +36,4 @@ test("a delivery that a restart VOIDED does not verify, and a marker line is nev
   assert.equal(verifyOrder(raw, wakeIdOf(SESSION, AT)).verified, false);
   assert.deepEqual(deliveriesIn(raw), []);
   assert.equal(deliveriesIn(ledgerLine(AT, KEY, { recipient: SESSION })).length, 1, "the control: the same line without the VOIDED one counts");
-});
-
-test("two deliveries of one order to a holder whose head did not move file ONE repeat, and a third adds none", () => {
-  const twice = ledgerLine(AT, KEY, { recipient: SESSION }) + ledgerLine(LATER, KEY, { recipient: SESSION });
-  assert.deepEqual(repeatedOrdersIn(twice), [{ session: SESSION, causeKey: KEY, deliveredAt: [AT, LATER] }]);
-  const thrice = twice + ledgerLine(LATER + 60_000, KEY, { recipient: SESSION });
-  assert.equal(repeatedOrdersIn(thrice).length, 1, "one record per (session, causeKey), however many times it repeats");
-});
-
-test("the control: a head that moved between deliveries takes a new key and files nothing", () => {
-  const moved = ledgerLine(AT, KEY, { recipient: SESSION }) + ledgerLine(LATER, MOVED_KEY, { recipient: SESSION });
-  assert.deepEqual(repeatedOrdersIn(moved), []);
-});
-
-test("the control: one order to two different holders is two deliveries, not a repeat by one holder", () => {
-  const twoHolders = ledgerLine(AT, KEY, { recipient: SESSION }) + ledgerLine(LATER, KEY, { recipient: "worker-tooling" });
-  assert.deepEqual(repeatedOrdersIn(twoHolders), []);
-});
-
-test("a delivery voided by a restart does not count toward a repeat", () => {
-  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + VOIDED_LINE + ledgerLine(LATER + 60_000, KEY, { recipient: SESSION });
-  assert.deepEqual(repeatedOrdersIn(raw), []);
-});
-
-/**
- * A failure ledger in memory: a pair already filed is skipped, as `recordFailures` skips it on disk.
- * @param filed the refs already filed, appended to as new ones are
- */
-function memoryRecord(filed: string[]): typeof recordFailures {
-  return ({ events }) => {
-    let appended = 0;
-    let skipped = 0;
-    for (const { ref } of events) {
-      if (filed.includes(ref)) skipped += 1;
-      else { filed.push(ref); appended += 1; }
-    }
-    return { appended, skipped, refused: null };
-  };
-}
-
-/** A failure ledger that cannot be written: nothing is filed, and `recordFailures` reports the refusal instead of throwing. */
-const refusingRecord: typeof recordFailures = () => ({ appended: 0, skipped: 0, refused: "EACCES: permission denied" });
-
-test("the detector is off unless its switch is on: a repeat files nothing and wakes nobody", () => {
-  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + ledgerLine(LATER, KEY, { recipient: SESSION });
-  const filed: string[] = [];
-  const off = repeatedOrdersNow({ ledgerPath: "/state/wake-ledger", switches: {}, now: LATER, read: () => raw, record: memoryRecord(filed) });
-  assert.deepEqual(off, []);
-  assert.deepEqual(filed, []);
-  const on = repeatedOrdersNow({ ledgerPath: "/state/wake-ledger", switches: { [ORDERS_VERIFIABLE_USE]: true }, now: LATER, read: () => raw, record: memoryRecord(filed) });
-  assert.equal(on.length, 1, "the control: the same ledger with the switch on wakes one holder");
-});
-
-test("switch on: a repeat files ONE failure entry and wakes orchestrator once, however many ticks find it", () => {
-  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + ledgerLine(LATER, KEY, { recipient: SESSION });
-  const filed: string[] = [];
-  const tick = () => repeatedOrdersNow({ ledgerPath: "/state/wake-ledger", switches: { [ORDERS_VERIFIABLE_USE]: true }, now: LATER, read: () => raw, record: memoryRecord(filed) });
-  const first = tick();
-  assert.equal(first.length, 1);
-  assert.equal(first[0].session, "orchestrator");
-  assert.equal(first[0].subject, SESSION, "the prompt names the holder that ignored the order");
-  assert.equal(first[0].causeKey, `orchestrator/order-repeated/${SESSION}/${KEY}`);
-  assert.deepEqual(filed, [`${SESSION}/${KEY}`]);
-  assert.deepEqual(tick(), [], "the next tick finds the pair already filed, so orchestrator is not woken again");
-  assert.deepEqual(filed, [`${SESSION}/${KEY}`], "still one failure entry");
-});
-
-test("a repeat whose failure entry was REFUSED wakes nobody, so the order is not sent for a filing that never happened", () => {
-  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + ledgerLine(LATER, KEY, { recipient: SESSION });
-  const switches = { [ORDERS_VERIFIABLE_USE]: true };
-  const refused = repeatedOrdersNow({ ledgerPath: "/state/wake-ledger", switches, now: LATER, read: () => raw, record: refusingRecord });
-  assert.deepEqual(refused, [], "a refused write files nothing, so orchestrator is not woken");
-  const filed: string[] = [];
-  const retried = repeatedOrdersNow({ ledgerPath: "/state/wake-ledger", switches, now: LATER, read: () => raw, record: memoryRecord(filed) });
-  assert.equal(retried.length, 1, "the control: the next tick, with a writable ledger, files it and wakes orchestrator once");
 });

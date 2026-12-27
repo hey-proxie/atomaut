@@ -102,7 +102,7 @@ export async function loadSeamModules() {
   const { stateEntryPath } = await import("../host/host-config.ts");
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { ownsPr } = await import("../pulls/pr-ownership.ts");
-  const { closedRefsOf } = await import("../board/board-truth-audit.ts");
+  const { closedRefsOf } = await import("../board-truth-audit/row-readings.ts");
   const { declaredRegionFiles, splitRegionEntry } = await import("../specs/region-paths.ts");
   const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
   return { stateEntryPath, homeProjectDeclaration, ownsPr, closedRefsOf, declaredRegionFiles, splitRegionEntry, ANSWER_PREFIX, SESSION_PREFIX };

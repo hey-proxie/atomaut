@@ -1,6 +1,5 @@
 import { join } from "node:path";
 import { brokenChecks, redChecks as redChecksOf, isBrokenRed, isHeldRed, holdsOn } from "../pulls/red-pr.ts";
-import { attempt } from "../lib/attempt.ts";
 import { gatherChanges, readLedger as readHandFixLedger } from "../failures/hand-fix-ledger.ts";
 import { FAILURE_LEDGER_FILE } from "../failures/failure-ledger.ts";
 import { incidentSummary } from "../claims/idle-claim-incident.ts";
@@ -24,7 +23,7 @@ import type { TimeWindow } from "./index.types.ts";
 import type { BrokenRed, FailedCheck, NumberRow, OpenPull, RedPrStats, ReportReads, RetroClassesWhere, TokenStats, TokenTurn } from "./journal-stats-and-verdicts.types.ts";
 import type { SharedFailures } from "./shared-failure-reading.types.ts";
 export { PAUSED_SHARE, READINGS_FILE, parseReadings, previousReading, readReadings, verdictFor } from "./readings-file.ts";
-export { SHARED_FAILURE_HELD_KIND, SHARED_FAILURE_NOT_SAME_KIND, notSameFailureClosures, sharedFailureEvents, sharedFailureWakes } from "./shared-failure-reading.ts";
+export { notSameFailureClosures, sharedFailureWakes } from "./shared-failure-reading.ts";
 export { specLintRefusedLines } from "./failure-ledger-counts.ts";
 export { RELEASE_REASON_KINDS, idleStats, journalLines, ledgerEntries, ledgerStats, releaseStats } from "./journal-and-ledger-readings.ts";
 
@@ -405,4 +404,3 @@ export function tokenStats(turns: TokenTurn[] | null, { since, until }: TimeWind
   const inWindow = turns.filter((t) => t.at >= since && t.at <= until);
   return { turns: inWindow.length, total: inWindow.reduce((sum, t) => sum + t.fresh + t.cacheRead + t.cacheWrite + t.output + t.thinking, 0) };
 }
-

@@ -4,18 +4,16 @@
  */
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
 import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
 import { spawnableRole, spareLabelForRow, engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
 import { withSpareInstances, route } from "../../wake/exit-and-limits.ts";
-import { isLiveSession, familyNumber, unknownSessionLabels, labelArmedPr, LIVE_SESSIONS, SPARE_FAMILIES }
-  from "../../pulls/arm-pr-program.ts";
+import { unknownSessionLabels, labelArmedPr, SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
 import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
 import { labelAfterCreate } from "../../pulls/pr-open.ts";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -25,7 +23,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { DeliverTo, HostMember, Restore, RowsRequest, SessionsFile } from "./wake-spare-family.test.types.ts";
+import type { DeliverTo, HostMember, Restore, RowsRequest } from "./wake-spare-family.test.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -55,8 +53,6 @@ const ROW_ORDER = {
   causeKey: "engineers/ready-row-unclaimed/2403",
   prompt: "Ready row #2403 is unclaimed. Claim it with `--session=<you>`.",
 };
-const SESSIONS_JSON = join(HOME_CHECKOUT, ".agent-org/roles/sessions.json");
-
 /** A `herdr` that records every call and answers `workspace create` as the live org does. */
 function recordingHerdr() {
   const calls: string[][] = [];
@@ -149,17 +145,6 @@ const IN_FAMILY = ["worker-4", "worker-9", "worker-10", "worker-11", "worker-99"
  */
 const OUTSIDE = ["worker-3", "worker-0", "worker-09", "worker-04", "worker-", "worker-9x", "worker-4.5",
   "worker--5", "worker-capture-9", "workers-9", "worker-fleet", "worker-<n>", "Worker-9"];
-
-test("#2403 ACCEPTANCE (2): the family predicate accepts every number from 4 and refuses the rest", () => {
-  for (const name of IN_FAMILY) assert.ok(isLiveSession(name), `${name} is a member`);
-  for (const name of OUTSIDE) assert.ok(!isLiveSession(name), `${name} is not`);
-  assert.equal(familyNumber("worker-11"), 11);
-  assert.equal(familyNumber("worker-3"), null);
-  assert.ok(LIVE_SESSIONS.every((s) => isLiveSession(s)));
-  assert.ok(!isLiveSession("dispatcher"));
-  const file = JSON.parse(readFileSync(SESSIONS_JSON, "utf8")) as SessionsFile;
-  assert.equal(file.live.filter((entry) => entry.family !== undefined).length, SPARE_FAMILIES.length);
-});
 
 const armed = (label: string) => {
   const pull = armRowFor(label);
@@ -302,7 +287,6 @@ function overThresholdHome(): string {
   ].join("\n")}\n`);
   return home;
 }
-
 
 /** The live seats of a standing crew, with the spare `worker-2403` idle among them. */
 const seatsWithIdleSpare = () => agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" });

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { FAILURE_KINDS, FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { readSafetyCheckDenials } from "../org-retro/retro-window-and-journal-patterns.ts";
-import { renderReport, retrospectiveTick } from "../org-retro.ts";
-import { DENIAL_SENTENCE, SAFETY_CHECK_DENIED, denialShape, safetyCheckDenialEvents, safetyCheckDenialSummary, safetyCheckDenials } from "./safety-check-denial-incident.ts";
+import { renderReport } from "../org-retro.ts";
+import { DENIAL_SENTENCE, denialShape, safetyCheckDenialSummary, safetyCheckDenials } from "./safety-check-denial-incident.ts";
 import type { DeniedFixture, TemporaryDirectoryCheck, TranscriptFile, TranscriptWindow } from "./safety-check-denial-incident.types.ts";
 
 const NOW = Date.parse("2026-10-11T12:00:00Z");
@@ -153,20 +152,6 @@ test("null is not zero: a line that is not JSON in a transcript that holds the s
   assert.deepEqual(found(""), []);
 });
 
-test("events are keyed `safety-check-denied`, which is an event kind and not one of FAILURE_KINDS; a standing session-day is one ledger line", () => {
-  assert.equal(SAFETY_CHECK_DENIED, "safety-check-denied");
-  assert.ok(!FAILURE_KINDS.includes(SAFETY_CHECK_DENIED));
-  withTemporaryDirectory("safety-denial-ledger-", (directory) => {
-    const logPath = join(directory, "failure-ledger");
-    const denial = transcript(use("a", NESTED), result("a", DENIAL));
-    const events = safetyCheckDenialEvents(found(denial) ?? []);
-    assert.equal(recordFailures({ logPath, events, now: NOW }).appended, 1);
-    assert.equal(recordFailures({ logPath, events, now: NOW + 60_000 }).appended, 0);
-    const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
-    assert.deepEqual(entries.map((entry) => [entry.classKey, entry.ref]), [[SAFETY_CHECK_DENIED, "wt-3964/230c6775@2026-10-11 nested-shell-c"]]);
-  });
-});
-
 test("the summary: denials, session-days, the first three refs and the unreadable count; an unread population is null, never 0", () => {
   const incidents = found(transcript(...["a", "b", "c", "d"].flatMap((id) => [use(id, NESTED), result(id, DENIAL, { sessionId: id })]))) ?? [];
   const summary = safetyCheckDenialSummary({ incidents, unreadable: 2 });
@@ -216,16 +201,4 @@ test("the report prints the denials, the session-days and the first refs; unknow
   assert.match(renderReport(buildReport({ ...emptyReads, safetyDenials: { incidents: [], unreadable: 3 } }, NOW)), /: 0 in 0 session-days; 3 transcripts could not be read \(unknown, not counted\)\n/);
   assert.match(renderReport(buildReport({ ...emptyReads, safetyDenials: null }, NOW)), /session transcripts: unknown /);
   assert.match(renderReport(buildReport(emptyReads, NOW)), /session transcripts: unknown /);
-});
-
-test("the daily tick records each denied session-day once in the failure ledger", () => {
-  withTemporaryDirectory("safety-denial-tick-", (directory) => {
-    const incidents = found(transcript(use("a", NESTED), result("a", DENIAL))) ?? [];
-    const inputs = { ...emptyReads, safetyDenials: { incidents, unreadable: 0 } };
-    const tick = (now: number) => retrospectiveTick({ now, stateDir: directory, log: () => {}, read: () => inputs, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
-    assert.equal(tick(NOW).length, 1);
-    tick(NOW + 5 * 60_000);
-    const entries = parseFailureLedger(readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8"));
-    assert.deepEqual(entries.map((entry) => [entry.classKey, entry.ref]), [[SAFETY_CHECK_DENIED, "wt-3964/230c6775@2026-10-11 nested-shell-c"]]);
-  });
 });

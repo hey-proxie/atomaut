@@ -2,7 +2,7 @@
  * Whether the claim would refuse a row before a process is started for it, and the line or chairman-row comment that says why.
  */
 import { createHash } from "node:crypto";
-import { readWithFirstWaveTogether, runBatch } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { readWithFirstWaveTogether, runBatch } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { lookupBlockedByEdge, blockedByEdgeReason } from "../../row-claim/blocked-by-edge-rule.ts";

@@ -18,17 +18,13 @@ const EXEMPT: Record<string, string> = {
   "pulls/merge-queue.ts": "decides whether ONE queued PR may merge from its required checks; counts and ages nothing",
   "ticket-mode/hook/ci-wait.ts": "names `statusCheckRollup` among the `gh pr view --json` fields that make a command a read of CI, so the Bash hook can refuse a pause before it (HEY-46); it judges a command's text, reads no rollup and counts no red PR",
   "queue/queue-stalled-program.ts": "reads the gate verdict of an ARMED PR to tell a stalled queue from a slow one",
-  "work-gate/pr-state.ts": "the gate's own settled-green / still-running reading of a rollup (`checksSettledGreen`, `blockingChecks`): it asks whether checks have SETTLED, and counts and ages no red PR (a11ign#5152: it was one file with `redPrFacts`, which imports the decider)",
-  "work-gate/reads/read-memo-and-exit.ts": "names `statusCheckRollup` in the `gh pr list --json` field list and marks `checksPending` from it; reads no verdict (a11ign#5152)",
-  "work-gate/causes/pr-reviews.ts": "narrows a rollup to the newest run per name to tell a PR that is still RUNNING from one that is settled, for the review-blocked order; counts no red (a11ign#5152)",
-  "work-gate/causes/org-health-github-incident.ts": "reads a FAILED job's own conclusion to tell a runner that never started from a red check; it names one job's failure, not how many PRs are red (a11ign#5152)",
   "work-gate/pr-orders/pr-gate-readings.ts": "the order logic (`redOnlyFromAHold` asks `isHeldRed`, #2993; the rest is who is asked, not how many are red), `HOLD_RED_JOBS` pinned equal to red-pr.ts's in org-retro.test.ts",
-  "ticket-mode/reviewer-gate/verdict-orders.ts": "the settled-green and blocking-checks readings the reviewer's gate takes, moved out of `work-gate/pr-state.ts` and `work-gate/pr-orders.ts` (HEY-91): they ask whether checks have SETTLED and word a reviewer's order, and count and age no red PR",
+  "ticket-mode/reviewer-gate/verdict-orders.ts": "the settled-green and blocking-checks readings the reviewer's gate takes, moved out of the work gate (HEY-91): they ask whether checks have SETTLED and word a reviewer's order, and count and age no red PR",
   "org-retro/retro-window-and-journal-patterns.ts": "`checksPendingOf` asks whether a PR's checks are still RUNNING from its newest run per name; it counts no red PR",
   "plugins/fakes/messages/code-host-messaging.ts": "the fake code host hands the messaging reads of the open pull requests the rollup a test seeded (`statusCheckRollup: pull.rollup`); it reads no verdict and counts no red PR (A11-160, step 8)",
   "plugins/fakes/pulls/code-host-merge.ts": "the fake code host hands the dispatcher the rollup a test seeded on a pull request (`QueuePull.statusCheckRollup`); it reads no verdict and counts no red PR (A11-160)",
 };
-const EXEMPT_CEILING = 12;
+const EXEMPT_CEILING = 8;
 
 /** What makes a module a reader of red: the rollup itself, a red conclusion spelt out, or the decider's own vocabulary. */
 const READS_RED = /\bstatusCheckRollup\b|["'](?:FAILURE|TIMED_OUT|STARTUP_FAILURE)["']|\b(?:redChecks|brokenChecks|isBrokenRed)\b/;

@@ -19,11 +19,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { snapshotDirectoryFor } from "../board/board-snapshot-scope.ts";
-import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { readPrList } from "../pulls/pr-list-memory.ts";
 import type { StoredRow, SnapshotRead, PathRepositoryAndTime, CaughtError, KeptReadsFile, PathAndRepository, DirectoryOption, OkReadShape, OpenStoreOptions, ReadStoreOptions, PrintReadOptions, MainOptions, StoredRowFields, NumberAndTitle } from "./gate-snapshot-read.types.ts";
 
+/** The directory of the state the gate kept its reads in. */
+export const GATE_VALIDATORS_DIR = "gate-conditional";
 /** The open pull requests' store: `pr-list-memory.ts`, written whole by the gate's read (`work-gate/reads.ts`'s `OPEN_PRS_MEMORY`). */
 export const OPEN_PRS_STORE = "open-prs-memory.json";
 /** The gate's kept reads: `rows` per repository, `{ signature, readAt, rows }`, written by the conditional open-rows read (`work-gate/reads.ts`). */

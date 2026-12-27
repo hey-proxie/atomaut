@@ -94,12 +94,6 @@ export function judgmentCausesOf(declarations: readonly CauseDeclaration[]): Rea
     .map((d) => d.cause));
 }
 
-/** @param declarations @returns {Readonly<string[]>} */
-export function startCausesOf(declarations: readonly CauseDeclaration[]): Readonly<string[]> {
-  return Object.freeze(declarations.filter((d) => d.group === GROUPS.ACTION_START || d.group === GROUPS.JUDGMENT_START)
-    .map((d) => d.cause));
-}
-
 /** @param declarations @returns {Readonly<Record<string, CauseProfile>>} */
 export function profilesOf(declarations: readonly CauseDeclaration[]): Readonly<Record<string, CauseProfile>> {
   return Object.freeze(Object.fromEntries(declarations.map((d) => [d.cause, d.profile])));

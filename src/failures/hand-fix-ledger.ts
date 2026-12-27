@@ -1,7 +1,5 @@
 // @ts-check
 import { execFileSync } from "node:child_process";
-import { lastRun, markRun, recordFailures } from "./failure-ledger.ts";
-import type { FailureEvent } from "./failure-ledger.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
@@ -14,7 +12,7 @@ import { rows } from "../plugins/rows.ts";
 import { assertBaseIsLive, hostRun } from "../hand-fix-ledger/base-freshness.ts";
 import type { Run } from "../hand-fix-ledger/base-freshness.types.ts";
 import { declarationsIn, NOT_A_HAND_FIX } from "../hand-fix-ledger/declaration-reading.ts";
-import type { ChangeLists, ChangeReader, ChangeVerdict, ChangesOrWhyInput, Change, CountedVerdict, CountedVerdictInput, DateRange, ExcludedChange, ExcludedVerdict, ExclusionReason, FirstParentCommit, GatherChangesInput, HandFixMainOptions, LedgerEntry, MergedPullRead, ParentedCommit, ReadingInput, ReadLedgerInput, RecordCommitInput, RecordHandReroutesInput, RefusedReadingInput, RerouteRecording, UnreadChange, UnreadVerdict, WindowInput } from "./hand-fix-ledger.types.ts";
+import type { ChangeLists, ChangeReader, ChangeVerdict, ChangesOrWhyInput, Change, CountedVerdict, CountedVerdictInput, DateRange, ExcludedChange, ExcludedVerdict, ExclusionReason, FirstParentCommit, GatherChangesInput, HandFixMainOptions, LedgerEntry, MergedPullRead, ParentedCommit, ReadingInput, ReadLedgerInput, RecordCommitInput, RefusedReadingInput, UnreadChange, UnreadVerdict, WindowInput } from "./hand-fix-ledger.types.ts";
 export { declarationRefusal, declarationsIn, HAND_FIX_FORMAT, NOT_A_HAND_FIX, NOT_A_HAND_FIX_FORMAT } from "../hand-fix-ledger/declaration-reading.ts";
 
 const DAY_MS = 86_400_000;
@@ -69,37 +67,6 @@ const MERGED_WINDOW_PAGES = 50;
 
 const MERGE_SUBJECT = /^Merge pull request #(\d+)\b/;
 const SQUASH_SUBJECT = /\(#(\d+)\)\s*$/;
-
-/** The hand-fix read is a git walk and a page of `gh` calls, so the tick makes it at most this often. */
-export const HAND_REROUTE_READ_EVERY_MS = DAY_MS;
-
-/**
- * Record the hand fixes of the window into the failure ledger, at most once per `HAND_REROUTE_READ_EVERY_MS` (`markerPath` holds when it last ran, and is written even when the read was refused, so a refusal is not retried on every tick).
- * NEVER THROWS INTO THE TICK: a refused read or write is reported through `report`.
- * @param options what the recorder reads and writes
- * @param options.logPath the failure ledger's file
- * @param options.markerPath the file that holds when the read last ran
- * @param options.now the time of this tick, epoch ms
- * @param options.read reads the changes of a time range
- * @param options.report receives each refusal
- * @returns how many events were appended
- */
-export function recordHandReroutes({ logPath, markerPath, now, read = gatherChanges(), report = (line) => process.stderr.write(`${line}\n`) }: RecordHandReroutesInput): number {
-  try {
-    return recordReroutesOnce({ logPath, markerPath, now, read, report });
-  } catch (error) {
-    report(`failure-ledger: hand-reroute recorder failed: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}`);
-    return 0;
-  }
-}
-
-function recordReroutesOnce({ logPath, markerPath, now, read, report }: RerouteRecording): number {
-  if (now - lastRun(markerPath) < HAND_REROUTE_READ_EVERY_MS) return 0;
-  markRun(markerPath, now);
-  const reading = readLedger({ read, now: new Date(now) });
-  if (reading.status !== "read") report(`failure-ledger: hand fixes not read (${reading.why})`);
-  return recordFailures({ logPath, events: handRerouteEvents(reading), now, report }).appended;
-}
 
 /**
  * THE READING: this window's count and the window before it, or `unknown` with the reason when the read was refused.
@@ -252,14 +219,6 @@ function unreadRefusal(ledger: ReturnType<typeof buildLedger>, which: string): s
   const share = (100 * ledger.unread.length / ledger.examined).toFixed(1);
   return `${ledger.unread.length} of ${ledger.examined} changes (${share}%) in the ${which} window are UNREAD (an author resolves `
     + `to no account), above the ${100 * UNREAD_SHARE_BOUND}% bound, so no count is printed`;
-}
-
-/**
- * `hand-reroute` events (#4450): one per counted hand fix, REFED BY THE CHANGE and DATED BY IT, so a change read on two days is one event.
- * @param reading `unknown` gives none: an unread window is not a quiet one
- */
-export function handRerouteEvents(reading: ReturnType<typeof readLedger>): FailureEvent[] {
-  return (reading.current?.entries ?? []).map((entry) => ({ classKey: "hand-reroute", ref: entry.key, at: Date.parse(entry.at) })).filter((event) => !Number.isNaN(event.at));
 }
 
 /**

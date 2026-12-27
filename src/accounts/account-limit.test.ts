@@ -8,7 +8,6 @@ import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLo
 import type { AccountLimit } from "./account-limit-record.types.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { DeliverRequest, FakeHerdrBody, FakeHerdrResult, OrderCause, SeatHerdrOptions, StateDirectoryBody } from "./account-limit.types.ts";
-import { claimStalledOrders } from "../claims/claim-stall.ts";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
 import { freeLimitMenuSeats, limitMenuTick } from "../wake/exit-and-limits.ts";
 import { isLimitMenu } from "../agents/worker-state.ts";
@@ -230,14 +229,6 @@ test("after `limitedUntil` the same tick claims and starts again, from the recor
     assert.equal(after.sent.length, 1, "at the reset the pause is gone, so the engineer is started: " + after.refused.join(" | "));
     assert.equal(herdr.started().length, 1);
   });
-});
-
-test("a claimed row is not released by claim-stall while the account is limited, and is released when it is not", () => {
-  const facts = { row: 2407, session: "worker-7", branch: "agent/x", worktree: "/wt/x", claimedAt: NOW - 3_600_000, openPrs: 0, ownPrs: [] };
-  const reading = { kind: "release", why: "stalled", lastMoveAt: NOW - 3_600_000, idleMs: 3_600_000, nudgedAt: NOW - 1_800_000 };
-  const readings = [{ facts: facts as never, reading: reading as never }];
-  assert.equal(claimStalledOrders(readings, NOW, { accountPaused: true }).length, 0, "limited: the claim is kept");
-  assert.equal(claimStalledOrders(readings, NOW, { accountPaused: false }).length, 1, "not limited: the stalled claim is released as it always was");
 });
 
 /**

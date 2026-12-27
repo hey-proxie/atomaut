@@ -14,9 +14,6 @@ export type UntieredReady =
   | { status: "read", count: number, rows: UntieredRow[], apart: UntieredRow[] }
   | { status: "unknown", reads: string[] };
 
-/** The previous gate tick's reading: its count, or `null` when that tick's read was `unknown` (or this is the first tick). */
-export type UntieredMemory = { count: number | null };
-
 /** The body of one entry of a row's comments, or a bare string. */
 export type EntryBody = { body?: string };
 
@@ -31,12 +28,6 @@ export type ListedReadyRowsInput = { tracker: TrackerReader; where: string; refu
 
 /** One row as it is noted into the count or the list apart. */
 export type ReadyRowNote = { row: ReadyRow; tracker: TrackerReader; refused: string[]; rows: UntieredRow[]; apart: UntieredRow[]; };
-
-/** What a stored memory file holds, before it is checked to be a count. */
-export type StoredUntieredMemory = { count?: unknown };
-
-/** Whether a sweep is owed this tick: the rows to name, or `null` when none is offered, and the memory to keep. */
-export type UntieredOffer = { rows: UntieredRow[] | null; memory: UntieredMemory; };
 
 /** A declared tracker's key and repository, as the reader of its ready rows takes them. */
 export type TrackerKey = Pick<Tracker, "key" | "repo">;

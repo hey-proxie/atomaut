@@ -1,8 +1,6 @@
 import type { RecentRunRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { LogReadFlags } from "./ci-log-lines.types.ts";
 import type { CiFailureClass } from "./ci-failure-class.ts";
-import type { HeldOrder, ReleasedOrder, RedPr, Run } from "../ci-failure-class/shared-failure-groups.types.ts";
-import type { IncidentRow, LogWriter, StandingInput } from "../ci-failure-class/shared-failure-rows.types.ts";
 
 /** The route a failure class sends its red check down. */
 export type CiFailureRoute = "owner" | "rerun-once" | "cross-repo-incident" | "rerun-after-reset" | "push-or-update-branch";
@@ -52,20 +50,6 @@ export type RouteFacts = { rerunAlready: boolean };
 export type RunFacts = { redOnMain: boolean; redOnOtherPrs: boolean };
 /** The workflow, the branch and the clock of the other-branch read. */
 export type OtherPrsScope = { workflow: string; branch: string; now: number };
-/** The tick's dependencies: the red pull requests, the gh reader, and optionally the line writer and the clock. */
-export type TickDependencies = { prs: readonly RedPr[]; run: Run; log?: LogWriter; nowMs?: number };
-/** The tick's dependencies once the line writer and the clock are settled. */
-export type ResolvedTickDependencies = TickDependencies & { log: LogWriter; nowMs: number };
-/** The outcome of one tick: the orders that go out, the held and released ones, and the pull requests refreshed. */
-export type TickResult<Order> = { orders: Order[]; held: HeldOrder[]; released: ReleasedOrder[]; refreshed: string[] };
-/** The held and released orders of a tick, which are noted in the log. */
-export type HoldOutcome = { held: HeldOrder[]; released: ReleasedOrder[] };
-/** The scope the held orders are noted in: the open rows, the clock and the log. */
-export type HoldNoteScope = { open: readonly IncidentRow[]; nowMs: number; log: LogWriter };
-/** The inputs of the note on a held row that waits unclaimed: its key, and the scope it is read in. */
-export type UnclaimedHeldRowInput = HoldNoteScope & { key: string };
-/** The incident rows of a tick, with the clock, as the standing of a group reads them. */
-export type TickIncidents = StandingInput;
 /** A canned reply of the fake provider: its status, its body, or a thrown fetch. */
 export type Reply = { status?: number; body?: unknown; throws?: boolean };
 /** The options of the rig that builds the classifier's dependencies. */
@@ -74,9 +58,3 @@ export type RigOptions = { triage?: unknown; on?: boolean; reply?: Reply; readKe
 export type FakeCall = { body: any };
 /** A job of the fake code host: its steps, and its log. */
 export type Job = { steps: { name: string; conclusion: string }[]; log: string };
-/** The options of the test helper that opens pull requests behind their base. */
-export type OpenBehindOptions = { behind?: number; refuse?: Record<string, string> };
-/** The closed incident row a test seeds: its number, body and when its closing pull request merged, if it did. */
-export type ClosedIncident = { number: number; body: string; mergedAt: string | null };
-/** An order as far as a test reads its prompt. */
-export type OrderPrompt = { prompt?: string };

@@ -3,8 +3,6 @@
  */
 import { CLIENT_CACHE_READ_RATE, DEFINITIONS, type Duplicates, type OutcomeRow, outcomeSplit } from "../store.ts";
 import type { CostRows, CostReading, CostTable, OutcomeSplitExtra } from "./trace-tables.types.ts";
-import { join } from "node:path";
-import { readFileSync } from "node:fs";
 import { MAX_DUPLICATES_SHOWN } from "../trace-arguments.ts";
 import { COST_DECIMALS } from "./trace-row-report.ts";
 

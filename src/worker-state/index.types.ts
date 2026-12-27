@@ -26,16 +26,6 @@ export type DoneWhenReading = { item: number; comment: string };
 /** A refusal is NAMED, so the worker (and the test) can tell "no pull request" from "no reason" from "no such state". */
 export type Refusal = { refused: "no-state" | "unknown-state" | "missing-pr" | "bad-pr" | "missing-row" | "bad-row" | "missing-reason" | "unexpected-argument" | "no-session" | "owed-to-self" | "unknown-tracker" | "no-such-row" | "ambiguous-row" | "row-closed" | "unreadable-row" | "bad-on" | "on-closed" | "on-self" | "missing-met" | "bad-met" | "unknown-comment" | "no-claim" | "unmet-done-when"; why: string };
 
-/** The facts about one pull request the excuse rules read; `IdlePr` carries them, and `checksPending` is the gate's. */
-export type PrFact = { number?: number; repoKey?: string; reviewDecision: string | null; checksPending?: boolean };
-
-/**
- * What the gate knows about the claim a declaration is read against. `ownPrs` are the claim's OPEN pull requests; `mergedPr` is one merged since
- * the claim; `answersOwed` are the sessions an `answer:` label on the row names OTHER than the holder (`answer:<holder>` is the row waiting on the
- * holder, never the holder's wait); `turnStartedAt` is {@link lastDeliveredTo} or `null`.
- */
-export type ClaimContext = { row: number; claimedAt: number; turnStartedAt: number | null; ownPrs: PrFact[]; mergedPr: { number: number } | null; answersOwed: string[]; rowClosed?: boolean; repo?: string; /** The claim is `Claimed-nothing:` (no pull request): a `done` closes on a reading. */ nothing?: boolean; /** The row's Done-when item texts, in order: item N is `doneWhen[N - 1]`. */ doneWhen?: string[] };
-
 /**
  * `none`: nothing declared. `stale`: declared, but before this turn began, so it describes an earlier turn. `excused`: fresh, and what it names
  * still holds. `lapsed`: fresh, and what it names no longer holds (the pull request merged or closed, the checks finished, the label came off):

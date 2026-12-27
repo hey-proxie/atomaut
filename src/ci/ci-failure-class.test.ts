@@ -4,19 +4,15 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import {
-  CI_FAILURE_CLASSES, MAX_ERROR_LINES, classLine, classNote, classifyCiFailure, fallbackClass, readCiFailure, routeFor, trimErrorLines,
-  SHARED_FAILURE_LABEL, holdSharedFailures, notedAs, readSignature, refreshFixed, sharedFailureGroups, sharedFailureTick, type CiFailureClass,
-} from "./ci-failure-class.ts";
-import type { FailureSignature, RedCheck, RedPr, Run } from "../ci-failure-class/shared-failure-groups.types.ts";
-import type { CiFailure, ClosedIncident, FakeCall, Job, OpenBehindOptions, OrderPrompt, Reply, RigOptions } from "./ci-failure-class.types.ts";
+import { CI_FAILURE_CLASSES, MAX_ERROR_LINES, classLine, classNote, classifyCiFailure, fallbackClass, readCiFailure, routeFor, trimErrorLines, type CiFailureClass } from "./ci-failure-class.ts";
+import type { CiFailure, FakeCall, Gh, Job, Reply, RigOptions } from "./ci-failure-class.types.ts";
 import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import { MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import { type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 const ESC = "\u{1B}";
@@ -180,10 +176,10 @@ const NOW = Date.parse("2026-10-10T12:00:00Z");
 const PR = { repo: "o/r", number: 77, head8: "abcdef12" };
 
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it, so it throws if it ever is. */
-const NO_GH: Run = () => { throw new Error("the fake code host runs nothing"); };
+const NO_GH: Gh = () => { throw new Error("the fake code host runs nothing"); };
 
 /** The fake code host in place with the red check of pull request #77 of o/r at `SHA`: a workflow run of `attempt` attempts, and a job whose log is `log`. What `readCiFailure` reads of GitHub is this. */
-function redLog(log: string): Run {
+function redLog(log: string): Gh {
   codeHost().tail.classes.failingChecksOf.set("o/r#77", { headSha: SHA, read: { branch: "agent/x-77", workflow: "CI", runAttempt: 1, log } });
   return NO_GH;
 }
@@ -248,217 +244,6 @@ test("a head that moved, or a red check that is not a workflow job, is no failur
   assert.equal(readCiFailure(PR, NO_GH, { now: NOW }), null, "nothing red at the head the order names");
   world.tail.classes.failingChecksOf.set("o/r#77", new Error("HTTP 502"));
   assert.throws(() => readCiFailure(PR, NO_GH, { now: NOW }), /HTTP 502/);
-});
-
-const INSTALL_ERROR = "2026-10-11T09:42:11.123Z ##[error]npm ERR! 404 Not Found - GET https://registry/agent-org-0.155.4.tgz";
-const jobUrl = (job: number) => `https://github.com/a11ign/a11ign/actions/runs/${job + 1000}/job/${job}`;
-const redPr = (number: number, job: number): RedPr => ({ ref: `pr-${number}`, repo: "a11ign/a11ign", number, checks: [{ name: "checks", detailsUrl: jobUrl(job), completedAt: "2026-10-11T09:50:00Z" }] });
-const redOrder = (number: number) => ({ cause: "pr-checks-failing", subject: `pr-${number}`, session: `worker-${number}`, discriminator: "red" });
-const namedPr = (n: number, name: string): RedPr => ({ ref: `pr-${n}`, repo: "a11ign/a11ign", number: n, checks: [{ name, detailsUrl: jobUrl(n) }] });
-
-/**
- * The step a job failed at, which is what the code host reads of a job's steps.
- * @param job the job, with its steps and its log
- */
-const failedStepOf = (job: Job): string | null => job.steps.find((step) => step.conclusion === "failure")?.name ?? null;
-const seedJobs = (world: FakeRowsWorld, jobs: Record<number, Job>): void => {
-  for (const [id, job] of Object.entries(jobs)) world.tail.classes.jobs.set(id, { failedStep: failedStepOf(job), log: job.log });
-};
-const incidentsOf = (world: FakeRowsWorld) => world.rows.values().filter((row) => row.labels.includes(SHARED_FAILURE_LABEL)).toArray();
-/**
- * An open pull request of the project that is `behind` commits behind its base.
- * @param world the fake code host's world
- * @param refs the pull requests, as `repo#number`
- * @param options the commits behind, and the refusals
- * @param options.behind how many commits behind their base the pull requests are
- * @param options.refuse the refusal message of each pull request that refuses an update, by ref
- */
-function openBehind(world: FakeRowsWorld, refs: string[], { behind = 3, refuse = {} }: OpenBehindOptions = {}): void {
-  for (const ref of refs) world.tail.classes.refreshPulls.set(ref, { open: true, mergedAt: null, behindBy: behind, updateRefusal: refuse[ref] ?? null });
-}
-/**
- * A CLOSED incident row whose closing pull request `fix` (in `a11ign/agent-org`) merged at `mergedAt` (null: it did not).
- * @param world the fake code host's world
- * @param incident the closed row and the pull request that closed it
- * @param incident.number the row's number
- * @param incident.body the row's body
- * @param incident.mergedAt when that pull request merged, or null if it did not
- */
-function closedIncident(world: FakeRowsWorld, { number, body, mergedAt }: ClosedIncident): void {
-  const closedAt = new Date(world.now()).toISOString();
-  world.rows.set(number, fakeRow(world, number, { state: "CLOSED", body, labels: [SHARED_FAILURE_LABEL], closedAt }));
-  world.tail.classes.closedBy.set(number, [{ number: 5004, repo: "a11ign/agent-org" }]);
-  world.tail.classes.refreshPulls.set("a11ign/agent-org#5004", { open: false, mergedAt, behindBy: 0, updateRefusal: null });
-}
-const installJob = (): Job => ({ steps: [{ name: "Set up job", conclusion: "success" }, { name: "Install agent-org", conclusion: "failure" }], log: `${INSTALL_ERROR}\n` });
-const log = () => {};
-
-test("shared failure -- POSITIVE CONTROL: two open PRs fail the same setup step, so the gate files ONE incident and wakes ZERO workers", () => {
-  const world = ciWorld({ 11: installJob(), 12: { ...installJob(), log: INSTALL_ERROR.replace("09:42:11", "09:43:50") + "\n" } });
-  const out = sharedFailureTick([redOrder(4969), redOrder(4977)], { prs: [redPr(4969, 11), redPr(4977, 12)], run: NO_GH, log });
-  assert.deepEqual(out.orders, [], "no worker is woken");
-  assert.equal(out.held.length, 2);
-  assert.equal(incidentsOf(world).length, 1, "one incident row");
-  const [row] = incidentsOf(world);
-  assert.match(row.body, /Shared-failure-prs: a11ign\/a11ign#4969, a11ign\/a11ign#4977/);
-  assert.equal(row.onBoard, true, "and it is on the board (#5405)");
-  seedJobs(world, { 13: installJob() });
-  const again = sharedFailureTick([redOrder(4969), redOrder(4977), redOrder(5001)], { prs: [redPr(4969, 11), redPr(4977, 12), redPr(5001, 13)], run: NO_GH, log });
-  assert.deepEqual(again.orders, []);
-  assert.equal(incidentsOf(world).length, 1);
-  assert.match(incidentsOf(world)[0].body, /#5001/);
-});
-
-test("shared failure -- NEGATIVE CONTROL: a PR whose own diff fails is still woken as today, and writes nothing", () => {
-  const own: Job = { steps: [{ name: "Run tests", conclusion: "failure" }], log: "AssertionError [ERR_ASSERTION]: expected 3, got 4\n" };
-  ciWorld({ 11: installJob(), 12: installJob(), 21: own });
-  const out = sharedFailureTick([redOrder(4969), redOrder(4977), redOrder(5100)], { prs: [redPr(4969, 11), redPr(4977, 12), redPr(5100, 21)], run: NO_GH, log });
-  assert.deepEqual(out.orders.map((o) => o.subject), ["pr-5100"]);
-  const alone = ciWorld({ 21: own });
-  const lone = sharedFailureTick([redOrder(5100)], { prs: [redPr(5100, 21)], run: NO_GH, log });
-  assert.deepEqual(lone.orders, [redOrder(5100)]);
-  assert.deepEqual([alone.rows.size, alone.labelsCreated], [0, []]);
-  ciWorld({ 21: own, 22: { ...own, log: "AssertionError: a different test failed\n" } });
-  assert.equal(holdSharedFailures([redOrder(1), redOrder(2)], { prs: [redPr(1, 21), redPr(2, 22)], run: NO_GH }).held.length, 0);
-});
-
-test("shared failure: a log that cannot be read, a hung check and a PR with a second red check are never held", () => {
-  ciWorld({ 11: installJob() });
-  assert.equal(holdSharedFailures([redOrder(1), redOrder(2)], { prs: [redPr(1, 11), redPr(2, 12)], run: NO_GH }).held.length, 0);
-  ciWorld({ 11: installJob(), 12: installJob() });
-  const hung = { ...redOrder(1), discriminator: "hung-check" };
-  assert.deepEqual(holdSharedFailures([hung, redOrder(2)], { prs: [redPr(1, 11), redPr(2, 12)], run: NO_GH }).orders, [hung, redOrder(2)]);
-  const second = { ...redPr(2, 12), checks: [...redPr(2, 12).checks, { name: "unit", detailsUrl: jobUrl(30) }] };
-  const out = holdSharedFailures([redOrder(1), redOrder(2)], { prs: [redPr(1, 11), second], run: NO_GH });
-  assert.deepEqual(out.orders.map((o) => o.subject), ["pr-2"]);
-});
-
-/** Four red PRs, each with its own install job, and the orders that hold them: the shared-failure tick reads these. */
-function fourRedHolds() {
-  const numbers = [4969, 4977, 5001, 5008];
-  const world = ciWorld(Object.fromEntries(numbers.map((n, i) => [11 + i, installJob()])));
-  const prs = numbers.map((n, i) => redPr(n, 11 + i));
-  const orders = numbers.map(redOrder);
-  return { world, prs, orders };
-}
-/** The fake code host in place with `jobs` by job id: what the code host reads of the red checks' jobs. */
-function ciWorld(jobs: Record<number, Job> = {}): FakeRowsWorld {
-  const world = codeHost();
-  seedJobs(world, jobs);
-  return world;
-}
-
-test("#1557 POSITIVE: an open, UNCLAIMED incident row 16 minutes old (the shape of #5228) holds its four red PRs, wakes none, and is named in the log", () => {
-  const { world, prs, orders } = fourRedHolds();
-  sharedFailureTick(orders, { prs, run: NO_GH, log });
-  const logs: string[] = [];
-  const later = sharedFailureTick(orders, { prs, run: NO_GH, log: (line) => { logs.push(line); }, nowMs: Date.now() + 16 * 60_000 });
-  assert.equal(incidentsOf(world).length, 1, "one row, not joined to a second");
-  assert.deepEqual(later.orders, [], "no worker is woken for the row's failure at 16 minutes");
-  assert.deepEqual(later.released, []);
-  assert.equal(later.held.length, 4);
-  assert.match(logs.join(""), new RegExp(`incident #${incidentsOf(world)[0].number} has been open 15 minutes with no claim`));
-});
-
-test("#1557 NEGATIVE: an incident row CLOSED by its fix releases its four held PRs at once, naming the row", () => {
-  const { world, prs, orders } = fourRedHolds();
-  sharedFailureTick(orders, { prs, run: NO_GH, log });
-  const [row] = incidentsOf(world);
-  row.state = "CLOSED";
-  row.closedAt = new Date().toISOString();
-  const after = sharedFailureTick(orders, { prs, run: NO_GH, log, nowMs: Date.now() + 60_000 });
-  assert.equal(after.orders.length, 4, "the closed row's holds are over: each worker is told the failure is its own to read");
-  assert.equal(after.released.length, 4);
-  assert.ok(after.orders.every((o) => String((o as OrderPrompt).prompt).includes(`SHARED-FAILURE HOLD RELEASED (#${row.number}: its incident row was closed)`)));
-});
-
-test("the fix refreshes its victims: merging the incident's PR updates both branches, once, with no worker turn", () => {
-  const body = ["Check: checks", "First error line: npm ERR! # Not Found - GET https://registry/agent-org-#.#.#.tgz", "Shared-failure-prs: a11ign/a11ign#4969, a11ign/a11ign#4977"].join("\n");
-  const world = ciWorld();
-  closedIncident(world, { number: 4988, body, mergedAt: "2026-10-11T10:32:00Z" });
-  openBehind(world, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
-  const out = refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:33:00Z") });
-  assert.deepEqual(out.refreshed, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
-  assert.deepEqual(world.tail.classes.branchUpdates, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
-  assert.match(String(world.rows.get(4988)!.body), /^Refreshed-at: /m);
-  openBehind(world, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
-  assert.deepEqual(refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:50:00Z") }).refreshed, []);
-  assert.equal(world.tail.classes.branchUpdates.length, 2, "and no branch was updated a second time");
-});
-
-test("the fix is not merged, or a PR is not behind, or the refresh is refused: nothing is updated, and a conflict is the worker's again", () => {
-  const body = "Check: checks\nFirst error line: x\nShared-failure-prs: a11ign/a11ign#1, a11ign/a11ign#2";
-  const unmerged = ciWorld();
-  closedIncident(unmerged, { number: 7, body, mergedAt: null });
-  openBehind(unmerged, ["a11ign/a11ign#1", "a11ign/a11ign#2"]);
-  assert.deepEqual(refreshFixed({ run: NO_GH, log }).refreshed, []);
-  assert.deepEqual([unmerged.tail.classes.branchUpdates, unmerged.rows.get(7)!.body], [[], body], "nothing was updated and the row was not stamped");
-  const upToDate = ciWorld();
-  closedIncident(upToDate, { number: 7, body, mergedAt: "2026-10-11T10:32:00Z" });
-  openBehind(upToDate, ["a11ign/a11ign#1", "a11ign/a11ign#2"], { behind: 0 });
-  assert.deepEqual(refreshFixed({ run: NO_GH, log }).refreshed, []);
-  const conflict = ciWorld();
-  closedIncident(conflict, { number: 7, body, mergedAt: "2026-10-11T10:32:00Z" });
-  openBehind(conflict, ["a11ign/a11ign#1", "a11ign/a11ign#2"], { refuse: { "a11ign/a11ign#2": "422 merge conflict" } });
-  const out = refreshFixed({ run: NO_GH, log });
-  assert.deepEqual([out.refreshed, out.refused], [["a11ign/a11ign#1"], ["a11ign/a11ign#2"]]);
-  seedJobs(conflict, { 11: installJob(), 12: installJob() });
-  const tick = sharedFailureTick([redOrder(1), redOrder(2)], { prs: [redPr(1, 11), redPr(2, 12)], run: NO_GH, log });
-  assert.deepEqual(tick.orders.map((o) => o.subject), ["pr-2"]);
-});
-
-test("the detector: a PR red before the fix merged, unnoted, is refreshed only 10 minutes after the merge", () => {
-  const body = "Check: checks\nFirst error line: npm ERR! # Not Found - GET https://registry/agent-org-#.#.#.tgz\nShared-failure-prs: a11ign/a11ign#4969";
-  const mk = () => {
-    const world = ciWorld({ 12: installJob() });
-    closedIncident(world, { number: 4988, body, mergedAt: "2026-10-11T10:32:00Z" });
-    openBehind(world, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
-    return world;
-  };
-  mk();
-  const early = refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:35:00Z"), open: [redPr(4977, 12)] });
-  assert.deepEqual(early.refreshed, ["a11ign/a11ign#4969"]);
-  mk();
-  const late = refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:43:00Z"), open: [redPr(4977, 12)] });
-  assert.deepEqual(late.refreshed, ["a11ign/a11ign#4969", notedAs(redPr(4977, 12))]);
-});
-
-/** The fake code host in place with job 77: it failed at `failedStep` and its log is `log`. */
-const jobRun = (failedStep: string, ...log: string[]): Run => {
-  ciWorld({ 77: { steps: [{ name: failedStep, conclusion: "failure" }], log: log.join("\n") } });
-  return NO_GH;
-};
-const checkOf = (name: string): RedCheck => ({ name, detailsUrl: jobUrl(77) });
-
-test("#5098 a package manager's WARN line, a command echoed by the runner and the exit code are not the failure; a test runner's FAIL line is", () => {
-  const warn = "2026-10-11T13:10:30Z  WARN  Failed to create bin at /home/runner/work/control/control/core/node_modules/.bin/a11ign. ENOENT";
-  const echo = "2026-10-11T13:10:31Z ##[group]Run pnpm run fail-fast";
-  const exit = "2026-10-11T13:13:31Z ##[error]Process completed with exit code 1.";
-  const assertion = "2026-10-11T13:13:30Z AssertionError: the racing tick found the day reserved";
-  assert.match(readSignature(checkOf("checks"), jobRun("Run tests", warn, echo, assertion, exit))!.line, /^AssertionError: the racing tick found the day reserved/);
-  const fail = "2026-10-11T13:13:30Z  FAIL  packages/control/src/fleet-watch.test.ts > postUseOnce: a tick that lands";
-  const out = readSignature(checkOf("checks"), jobRun("Run tests", warn, assertion, fail, exit))!;
-  assert.match(out.line, /^FAIL\s+packages\/control\/src\/fleet-watch\.test\.ts > postUseOnce/);
-  assert.equal(out.file, "packages/control/src/fleet-watch.test.ts");
-});
-
-test("#5098 the roll-up is no cause: by its name, by the step it fails, and by the line its script prints", () => {
-  const install: FailureSignature = { check: "gate", step: "Install agent-org", line: "npm ERR!", file: null };
-  assert.deepEqual(sharedFailureGroups([namedPr(1, "gate"), namedPr(2, "gate")], () => install), []);
-  assert.equal(sharedFailureGroups([namedPr(1, "checks"), namedPr(2, "checks")], () => ({ ...install, check: "checks" })).length, 1, "positive control: the same pair on a real job IS grouped");
-  assert.equal(readSignature(checkOf("ci-ok"), jobRun("Every job ran, and ran clean", "##[error]boom")), null);
-  assert.equal(readSignature(checkOf("ci-ok"), jobRun("Every job that ran, ran clean", "##[error]boom")), null, "the other spelling of the roll-up step, as the row names it");
-  assert.equal(readSignature(checkOf("ci-ok"), jobRun("Check results", "##[error]a job reported 'failure', not success")), null);
-  assert.deepEqual(readSignature(checkOf("ci-ok"), jobRun("Check results", "##[error]boom"))?.line, "boom", "positive control: the same step and a real error is read");
-});
-
-test("a check whose address names no workflow job, or whose job has no failed step, or whose read is refused, has no signature", () => {
-  const run = jobRun("Run tests", "##[error]boom");
-  assert.equal(readSignature({ name: "checks", detailsUrl: "https://example.com/status/1" }, run), null, "no job to read");
-  ciWorld({ 77: { steps: [{ name: "Run tests", conclusion: "success" }], log: "##[error]boom" } });
-  assert.equal(readSignature(checkOf("checks"), NO_GH), null, "a job that failed at no step");
-  ciWorld();
-  assert.equal(readSignature(checkOf("checks"), NO_GH), null, "a refused read is unclassified, never 'shared'");
 });
 
 const STALE_LOG = [

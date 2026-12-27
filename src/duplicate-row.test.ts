@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { DUPLICATE_SIMILARITY } from "./board/board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
 import { parseHostConfig } from "./host/host-config.ts";
 import { freshState } from "./routes/triage-provider.ts";
 import type { FakeRequest, FetchInit, Open, Says, SaysOf } from "./duplicate-row.types.ts";
@@ -26,7 +26,6 @@ const KEY_PATH = "/fake/key";
 const HOST = JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] } });
 const host = (triage?: unknown) => parseHostConfig(triage === undefined ? HOST : JSON.stringify({ ...JSON.parse(HOST), triage }));
 const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
-
 
 async function assertRefusalLogged(refused: ReturnType<typeof rig>): Promise<void> {
   const check = await duplicateRowCheck(refused.input);

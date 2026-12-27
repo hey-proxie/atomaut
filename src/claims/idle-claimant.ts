@@ -3,12 +3,8 @@
  * A leaf that imports only `herdr-agents.ts` and the vocabulary, and stays pure: `work-gate.ts` runs before any `pnpm install`.
  */
 import { listingIsComplete } from "../agents/herdr-agents.ts";
-import { CLAIM_LABEL } from "./claim-labels.ts";
-import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
-import { reviewerSeat, subjectMention } from "../review/review-attribution.ts";
-import { DEFAULT_ANSWERER, decidedBy } from "../decisions/decided-by.ts";
-import type { DeclarationReading } from "../agents/worker-state.ts";
-import type { Agent, ClockAt, DeclareNudgeGiven, ExcusedInput, IdleClaimantClock, IdleClaimantFacts, IdleClockInput, IdleLimitFacts, IdlePr, IdleReading, NudgeGiven, RedCheckNudgeGiven, RedPr, StoppedHolder, UnreadyInput, VerifiedCloseFacts, VerifiedCloseOrder, WaitField, WaitingInput } from "./idle-claimant.types.ts";
+import { reviewerSeat } from "../review/review-attribution.ts";
+import type { Agent, ExcusedInput, IdleClaimantClock, IdleClaimantFacts, IdleClockInput, IdleLimitFacts, IdlePr, IdleReading, RedPr, StoppedHolder, UnreadyInput, WaitingInput } from "./idle-claimant.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -67,45 +63,11 @@ export const EVIDENCE_LABEL = "awaiting-evidence";
  */
 export const HOLD_LABEL_PREFIX = "hold:";
 
-/**
- * EVERY KIND OF WAIT THAT CLEARS A HOLDER, and what the holder writes to declare it. `on: "row"` kinds are decided by the gate through
- * `waiting-condition.ts` (the one reader of a row's wait) and arrive as `waitKinds`; `on: "pr"` kinds are decided here from the holder's own
- * open pull request. A new kind cannot be added without a case: `idle-claimant.test.ts` derives its table from this object's keys.
- *
- * `blocked` (the label) IS NOT HERE, deliberately: `waiting-condition.ts` records it as a claim with no referent that nothing can ever check.
- * A kind is in this list only when something the gate already reads can prove it: the row kinds are `waiting-condition.ts`'s own, read through `declaredWait`,
- * and the pull-request kinds are facts on the `pr list` payload and the herdr listing. A hold that names no reason is raised by `wait-without-reason` after
- * MANUAL_WAIT_HOURS, so counting the label cannot hide one for long. A background run has no kind, because nothing the gate reads can see one.
- * @type {Readonly<Record<string, { on: "row" | "pr", spelling: string }>>}
- */
-export const WAIT_FIELDS: Readonly<Record<string, WaitField>> = Object.freeze({
-  "blocked-by": { on: "row", spelling: "gh issue edit <n> --add-blocked-by <m>" },
-  "not-before": { on: "row", spelling: "Not-before: YYYY-MM-DDTHH:MM:SSZ" },
-  "answer": { on: "row", spelling: `${ANSWER_PREFIX}<session>` },
-  "chairman": { on: "row", spelling: NEEDS_CHAIRMAN_LABEL },
-  "fleet-hold": { on: "row", spelling: "Fleet-hold-until: YYYY-MM-DDTHH:MM:SSZ" },
-  "review-requested": { on: "pr", spelling: "a reviewer-<pr> session (the gate starts it for a pull request that needs one)" },
-  "checks-pending": { on: "pr", spelling: "a check run still in progress on the pull request" },
-  "review-approved": { on: "pr", spelling: "an APPROVED pull request, which the merge queue owns" },
-  "awaiting-evidence": { on: "pr", spelling: `the \`${EVIDENCE_LABEL}\` label on the pull request` },
-  "pr-held": { on: "pr", spelling: `\`pnpm run pr:hold <n> --until "merged #<m>"\` (the \`${HOLD_LABEL_PREFIX}<session>\` label and its \`Waiting-for:\`, which the gate lifts)` },
-});
-
-/**
- * (agent-org#743, a11ign#4437) HOW MANY NUDGES A HOLDER WITH A PULL REQUEST OPEN MAY LEAVE UNANSWERED BEFORE ITS CLAIM IS RELEASED. A nudge is unanswered when its
- * holder was idle for a full idle period after it was delivered and the branch gained no commit, no pull request opened and no head moved (`claim-stall.ts`'s
- * `unansweredNudges`). THE THIRD UNANSWERED NUDGE RELEASES; the second is followed by a third. It is the count `MAX_CONTINUATIONS` is not: that one caps gate ORDERS,
- * which reroute to `orchestrator`, and a holder with an open pull request was never released at all.
- */
-export const MAX_UNANSWERED_NUDGES = 3;
-
-
 /** @param pr @returns {string[]} */
 const labelNames = (pr: IdlePr): string[] => (pr.labels ?? []).map((label) => String(typeof label === "string" ? label : label?.name));
 
 /** @param pr @returns {boolean} */
 const hasEvidenceLabel = (pr: IdlePr): boolean => labelNames(pr).includes(EVIDENCE_LABEL);
-
 
 /**
  * THE PULL-REQUEST KINDS THAT ARE INFERENCES, which a declared state replaces (#460, class `worker-state-ambiguous`). A pending check, a reviewer pane and
@@ -265,172 +227,4 @@ function prWaitKinds(pr: IdlePr, agents: Agent[]): string[] {
   if (hasEvidenceLabel(pr)) kinds.push("awaiting-evidence");
   if (labelNames(pr).some((name) => name.startsWith(HOLD_LABEL_PREFIX))) kinds.push("pr-held");
   return kinds;
-}
-
-/** @returns every wait a row can carry, spelled as the holder writes it */
-const rowSpellings = (): string => Object.values(WAIT_FIELDS).filter((f) => f.on === "row").map((f) => `\`${f.spelling}\``).join(" | ");
-
-/**
- * THE NUDGE, to an idle holder. It says the one thing the holder must do, and SPELLS THE FIELDS: "name your wait" must never again mean
- * "write it in the terminal" (the twelve sessions each did, and nothing read it). `idle-claimant.test.ts` pins every spelling in the text.
- *
- * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
- * @param given the holder's row, branch and timing, and whether its claim can be released
- * @param given.row the row the holder works
- * @param given.branch the holder's branch, or null
- * @param given.idleMinutes how long the holder has been idle, in minutes
- * @param given.releaseMinutes how long after the nudge the claim is released, in minutes
- * @param given.canRelease whether the claim can be released
- */
-export function idleNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: NudgeGiven): string {
-  const spellings = rowSpellings();
-  return `#${row} IS YOURS AND IDLE FOR ${idleMinutes} MINUTES WITH NO WAIT THE ORG CAN READ (the terminal is not one).\n`
-    + `NAME WHAT YOU WAIT FOR AS A FIELD, OR CONTINUE. Each clears itself: ${spellings} | an open PR awaiting review, checks or the queue | `
-    + `\`${EVIDENCE_LABEL}\` | \`pnpm run pr:hold <n> --until "merged #<m>"\` (outside event). To continue: commit, push \`${branch ?? "your branch"}\` or comment.\n`
-    + (canRelease
-      ? `${releaseMinutes} MINUTES AFTER THIS REACHES YOU with neither, the claim is RELEASED; worktree and unpushed work are KEPT.`
-      : "You hold an open pull request, so nothing is released unless the claim changes hands or you go quiet again.");
-}
-
-/**
- * THE ORDER TO A HOLDER THAT STOPPED (#458): "continue", with what happened to the four of #4437 said first -- a turn ended on "Next I'll ...", and
- * background tasks a restart took with them, which never send the notice the holder waits for. A holder that is genuinely waiting on something is told
- * to name it as a field, the one thing the gate can read. `idle-claimant-stopped.test.ts` pins the spellings and the release sentence.
- * @param given the holder's row, branch and timing, and whether its claim can be released
- * @param given.row the row the holder works
- * @param given.branch the holder's branch, or null
- * @param given.idleMinutes how long the holder has been idle, in minutes
- * @param given.releaseMinutes how long after the nudge the claim is released, in minutes
- * @param given.canRelease whether the claim can be released
- */
-export function stoppedNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: NudgeGiven): string {
-  return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES with no open pull request, no check pending and no wait the org can read: `
-    + "YOU STOPPED MID-TASK.\n"
-    + `CONTINUE NOW. Re-read the row, \`${branch ?? "your branch"}\` and what you last ran, and do the next step you were about to take. A background task you `
-    + "started may be LOST (a restarted session loses them and no completion notice will ever come): look, and re-run what is gone.\n"
-    + `IF YOU ARE WAITING ON SOMETHING, NAME IT AS A FIELD (the terminal is not one): ${rowSpellings()} | \`pnpm run pr:hold <n> --until "merged #<m>"\` (outside event).\n`
-    + (canRelease
-      ? `${releaseMinutes} MINUTES AFTER THIS REACHES YOU with nothing moved, the claim is RELEASED; worktree and unpushed work are KEPT.`
-      : "You hold an open pull request, so nothing is released unless the claim changes hands or you go quiet again.");
-}
-
-/**
- * THE ORDER TO A HOLDER THAT ENDED A TURN WITH NO STATE THE GATE CAN READ (#460). `declared` says which of the three it is -- nothing declared, a
- * declaration from an earlier turn, or one that was true and no longer is -- because "declare your state" means something different to each, and the
- * last is the only one where the worker's own statement is what went out of date. The command is spelled in full: it is the one thing the gate reads.
- * `worker-state.test.ts` pins the command's spelling and the three openings.
- * @param given the holder's row, branch and timing, its claim's release, and what it declared
- * @param given.row the row the holder works
- * @param given.branch the holder's branch, or null
- * @param given.idleMinutes how long the holder has been idle, in minutes
- * @param given.releaseMinutes how long after the nudge the claim is released, in minutes
- * @param given.canRelease whether the claim can be released
- * @param given.declared the holder's declared state, if it declared one
- */
-export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease, declared }: DeclareNudgeGiven): string {
-  const said = declarationOpening(declared);
-  return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES. EVERY TURN ENDS WITH A DECLARED STATE, AND ${said}\n`
-    + `IF YOU STOPPED MID-TASK, CONTINUE NOW: re-read the row, \`${branch ?? "your branch"}\` and what you last ran, and do the next step. A background task you `
-    + "started may be LOST (a restarted session loses them and no completion notice will ever come): look, and re-run what is gone.\n"
-    + "IF YOU ARE WAITING, DECLARE WHAT FOR, ONCE, AS YOUR LAST ACT OF THE TURN: `atomaut worker:state waiting-ci <pr>` (checks running) | "
-    + "`atomaut worker:state waiting-review <pr>` (review asked) | `atomaut worker:state done` (merged or row closed) | "
-    + "`atomaut worker:state blocked <row> <reason>` (it puts the row's answer label on itself). Each excuses you only while it stays true.\n"
-    + (canRelease
-      ? `${releaseMinutes} MINUTES AFTER THIS REACHES YOU with nothing moved and nothing declared, the claim is RELEASED; worktree and unpushed work are KEPT.`
-      : "You hold an open pull request, so nothing is released unless the claim changes hands or you go quiet again.");
-}
-
-function declarationOpening(declared: DeclarationReading | undefined): string {
-  return declared?.kind === "stale"
-    ? `YOU DECLARED \`${declared.state}\` BEFORE YOUR LAST TURN BEGAN, so it describes an earlier turn and the gate does not read it.`
-    : (declared?.kind === "lapsed"
-      ? `YOU DECLARED \`${declared.state}\` AND IT IS NO LONGER TRUE: ${declared.why}.`
-      : "YOU DECLARED NOTHING.");
-}
-
-/**
- * THE ORDER TO A HOLDER IDLE ON A RED PULL REQUEST OF ITS OWN (agent-org#743, a11ign#4437): it names the failing checks and says to fix and push. It is sent
- * whatever the holder declared with `worker:state`: `waiting-ci` and `waiting-review` excuse a holder only while its pull request's checks are not red, and
- * `idle-claimant.test.ts` pins both halves. Nothing here is a wait to NAME: the one thing that clears it is a push that moves the head.
- * @param given the holder's row, branch and timing, its red checks and the nudge count
- * @param given.row the row the holder works
- * @param given.branch the holder's branch, or null
- * @param given.idleMinutes how long the holder has been idle, in minutes
- * @param given.red the holder's red pull requests, with their failing checks
- * @param given.nudge which nudge this is, from 1
- */
-export function redCheckNudgePrompt({ row, branch, idleMinutes, red, nudge }: RedCheckNudgeGiven): string {
-  return `#${row} IS YOURS, YOU HAVE BEEN IDLE FOR ${idleMinutes} MINUTES AND ITS PULL REQUEST IS RED: ${redSummary(red)}.\n`
-    + `FIX THE RED CHECK NOW. Read the failing run, fix the cause, commit and push \`${branch ?? "your branch"}\`. Run what CI runs before you push. `
-    + "`waiting-ci` and `waiting-review` do NOT excuse you while a check is red: a failed check is yours to fix and nothing you wait for will fix it.\n"
-    + unansweredNudgeNote(nudge);
-}
-
-/**
- * (agent-org#743) THE NOTE EVERY NUDGE TO A HOLDER WITH A PULL REQUEST OPEN CARRIES: how many it has had and what releases it. The three prompts above are
- * pinned by tests outside this change and say "nothing is released" for such a holder, which was true when nothing counted nudges; this is said beside them.
- * What answers a nudge is a MOVE OF THE BRANCH (a commit, a new pull request, a moved head): a comment or a changed file does not. A wait NAMED AS A FIELD still
- * ends the stall, because the holder is then not idle with no wait the org can read.
- * @param nudge which nudge this is, from 1 @returns {string}
- */
-export function unansweredNudgeNote(nudge: number): string {
-  return `THIS IS NUDGE ${nudge} OF ${MAX_UNANSWERED_NUDGES}: if ${MAX_UNANSWERED_NUDGES} reach you and the branch gains no commit, no pull request opens and no head moves after any of them, `
-    + "the claim is RELEASED and the row offered again. Your pull request is left open as it is; worktree and unpushed work are KEPT. A comment or a changed file is not a move.";
-}
-
-/** @param red @returns {string} `#41 (gate, ts)`, one per pull request, the repository's key in front of a number from another tracked repository */
-function redSummary(red: RedPr[]): string {
-  return red.map((pr) => `${subjectMention({ repoKey: pr.repoKey, number: Number(pr.number) })} (${pr.checks.map((name) => `\`${name}\``).join(", ")})`).join("; ");
-}
-
-
-/** How long a VERIFIED note from an idle claimant stands before the gate orders its row closed. */
-export const VERIFIED_CLOSE_MINUTES = 15;
-
-/** Who closes a row the claimant read as done: the same reader a worker's `blocked` is routed to (`DEFAULT_ANSWERER`, from the leaf `decided-by.ts`). */
-export const VERIFIED_CLOSER = DEFAULT_ANSWERER;
-
-/** A note that says the work is verified: the word VERIFIED, or a Done-when line that says it is met. */
-const VERIFIED_NOTE = /\bVERIFIED\b|Done-when[^\n]*\bmet\b/i;
-
-/** A note that refuses the close, whatever else it says: `NOT closing`, or an item `not met`. Matched anywhere in the body, so the refusal wins on a doubt. */
-const REFUSAL_NOTE = /\bNOT closing\b|\bnot met\b/i;
-
-/**
- * PURE. IS THIS ROW ONE THE GATE ORDERS CLOSED. Every condition must hold: the row is `in-progress`; its claimant is idle (`idleSince` is the start of
- * the idle run, `null` when the claimant is not idle); and a comment by the claimant's account, made since the claim, is the claimant's VERIFIED note
- * ({@link isVerifiedNoteOf}) and has stood for at least {@link VERIFIED_CLOSE_MINUTES}. The newest such comment is the one the order names.
- * The claimant's account is the claim's author (`claimRecordOf`), the same attribution the claim itself uses: sessions share an account.
- * A claimant that read its row as done and stopped before closing it leaves nobody else to close it, so the gate orders the close, to {@link VERIFIED_CLOSER}.
- * @param facts the row, its labels, claimant, claim, comments and the start of the claimant's idle run
- * @param facts.row the row number
- * @param facts.labels the row's labels
- * @param facts.claimant the session that holds the row
- * @param facts.claim the claim and its author, or null
- * @param facts.comments the row's comments
- * @param facts.idleSince the start of the idle run, or null when the claimant is not idle
- * @param context the clock
- * @param context.now the time, in ms
- */
-export function verifiedCloseOrder(facts: VerifiedCloseFacts, context: ClockAt): VerifiedCloseOrder | null {
-  const { claim, idleSince } = facts;
-  const isIncompleteClaim = !facts.labels.includes(CLAIM_LABEL) || claim === null || claim.author === null || idleSince === null;
-  if (isIncompleteClaim) return null;
-  const notes = facts.comments.filter((c) => c.author?.login === claim.author && Date.parse(c.createdAt) >= claim.at && isVerifiedNoteOf(c.body, facts.claimant));
-  const newest = notes.at(-1);
-  if (newest === undefined) return null;
-  const verifiedAt = Date.parse(newest.createdAt);
-  if (context.now - verifiedAt < VERIFIED_CLOSE_MINUTES * MINUTE_MS) return null;
-  return { kind: "close", row: facts.row, claimant: facts.claimant, to: VERIFIED_CLOSER, note: newest.url ?? newest.id ?? "", verifiedAt, idleMs: context.now - idleSince };
-}
-
-/**
- * The claimant's own VERIFIED note: its `decided-by` marker is absent or names the claimant (sessions share one account, so the account alone does not
- * say whose note it is), it says VERIFIED or that a Done-when item is met, and it refuses nothing.
- * @param body the comment's text
- * @param claimant the session that holds the row
- */
-function isVerifiedNoteOf(body: string, claimant: string): boolean {
-  const seat = decidedBy(body);
-  return (seat === null || seat === claimant) && VERIFIED_NOTE.test(body) && !REFUSAL_NOTE.test(body);
 }

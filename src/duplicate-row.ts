@@ -1,7 +1,8 @@
 import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome } from "./decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
-import { DUPLICATE_SIMILARITY, similarity, wordsOf, doesNameDifferRepos } from "./board/board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
+import { similarity, wordsOf, doesNameDifferRepos } from "./board-truth-audit/duplicate-questions.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";

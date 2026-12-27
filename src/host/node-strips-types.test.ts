@@ -8,10 +8,9 @@
  * reading (the `false` and unreadable tests go red), reject `transform` (the transform test goes red), read an unreadable binary as clear (the missing and non-zero tests go red), and leave the
  * signal out of `orgHealthReadings` (the wiring tests go red, and only they).
  */
-import type { Answer } from "./node-strips-types.types.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,125 +24,9 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { readNodeStrips, unitNodeBinaries, nodeOnPath, SESSION_PATH_CALLER } = await import("./node-strips-types.ts");
-const { SIGNALS } = await import("../org-health/thresholds.ts");
-const { nodeCannotStripReading } = await import("../org-health/board-truth-and-access-readings.ts");
-/**
- * A `node` that prints `printed` for any argument and exits with `status`, in its own directory so it can also be the only entry of a PATH.
- * @param name the directory's name under the scratch directory
- * @param printed the text the stand-in prints
- * @param status the exit status, zero by default
- */
-/** Reads the node-strips fact of a stand-in node that prints `printed`. */
-const readPrinted = (printed: string) => readAsked({ units: [], env: pathOf(standIn(`upstream-${printed}`, printed)) });
-
-function standIn(name: string, printed: string, status = 0): string {
-  const directory = join(SCRATCH, name);
-  mkdirSync(directory, { recursive: true });
-  const path = join(directory, "node");
-  writeFileSync(path, `#!/bin/sh\necho ${printed}\nexit ${status}\n`);
-  chmodSync(path, 0o755);
-  answers.set(path, { printed, status });
-  return path;
-}
-
-/** What each stand-in node answers, by path, so that asking one starts nothing; a binary that is no stand-in is not there. */
-const answers = new Map<string, Answer>();
-
-/** `readNodeStrips` asking the stand-ins, unless `options` name their own way to ask. */
-const readAsked = (options: Parameters<typeof readNodeStrips>[0]) => readNodeStrips({ run: ask, ...options });
-
-function ask(binary: string): string {
-  const said = answers.get(binary);
-  if (said === undefined) throw new Error(`spawnSync ${binary} ENOENT`);
-  if (said.status !== 0) throw new Error(`Command failed: ${binary}`);
-  return `${said.printed}\n`;
-}
-
-const pathOf = (binary: string) => ({ PATH: binary.slice(0, binary.lastIndexOf("/")) });
-const unit = (name: string, binary: string) => ({ name, text: `[Service]\nExecStart=${binary} --import tsx src/work-tick.ts\n` });
-test("a stand-in node printing `false`, the distro build's reading, raises node-cannot-strip naming its path", () => {
-  const distro = standIn("distro", "false");
-  const reading = nodeCannotStripReading({ fact: readAsked({ units: [], env: pathOf(distro) }) });
-  assert.equal(reading.status, "tripped");
-  assert.equal(reading.signal, SIGNALS.NODE_CANNOT_STRIP);
-  assert.match(reading.detail, new RegExp(RegExp.escape(distro)));
-  assert.match(reading.detail, /prints `false`/);
-  assert.match(reading.detail, new RegExp(SESSION_PATH_CALLER));
-});
-
-test("one printing `strip` raises nothing, and neither does one printing `transform`", () => {
-  for (const printed of ["strip", "transform"]) assert.equal(nodeCannotStripReading({ fact: readPrinted(printed) }).status, "clear", printed);
-});
-
-test("`true` is not a reading Node prints for this property, so it is not trusted as one (#4388: the property is a string)", () => {
-  const odd = standIn("odd", "true");
-  const fact = readAsked({ units: [], env: pathOf(odd) });
-  assert.equal(nodeCannotStripReading({ fact }).status, "tripped");
-});
-
-test("a binary that does not exist, or exits non-zero, raises it too: absence is not a pass", () => {
-  const missing = join(SCRATCH, "nowhere", "node");
-  const failing = standIn("failing", "strip", 3);
-  const upstream = standIn("upstream-for-missing", "strip");
-  const fact = readAsked({ units: [unit("a.service", missing), unit("b.service", failing)], env: pathOf(upstream) });
-  const reading = nodeCannotStripReading({ fact });
-  assert.equal(reading.status, "tripped");
-  assert.match(reading.detail, /2 of 3/);
-  assert.ok(reading.detail.includes(missing) && reading.detail.includes(failing));
-  assert.match(reading.detail, /could not be run/);
-});
-
-test("a PATH with no node at all is a finding, not a pass", () => {
-  const empty = join(SCRATCH, "empty-path");
-  mkdirSync(empty, { recursive: true });
-  assert.equal(nodeOnPath({ env: { PATH: empty } }), null);
-  const reading = nodeCannotStripReading({ fact: readAsked({ units: [], env: { PATH: empty } }) });
-  assert.equal(reading.status, "tripped");
-  assert.match(reading.detail, /could not be run/);
-});
-
-test("a binary several callers share is asked once and names every caller", () => {
-  const good = standIn("shared-path", "strip");
-  const shared = standIn("shared", "false");
-  let asked = 0;
-  const fact = readAsked({ units: [unit("b.service", shared), unit("a.service", shared)], env: pathOf(good), run: (binary) => { if (binary === shared) asked += 1; return binary === shared ? "false" : "strip"; } });
-  assert.equal(asked, 1);
-  assert.deepEqual(fact.readings.find((r) => r.binary === shared)?.callers, ["a.service", "b.service"]);
-});
-
-/**
- * Prints `false` for the distro node and `strip` for any other binary.
- * @param binary the program the unit runs
- */
-const runDistroFalse = (binary: string) => (binary === "/usr/bin/node" ? "false" : "strip");
-
-test("the ExecStart binaries come from the rendered units: a unit naming /usr/bin/node on a host where that prints `false` is the fixture", () => {
-  const good = standIn("path-good", "strip");
-  const fact = readAsked({ units: [unit("a11ign-work-tick.service", "/usr/bin/node")], env: pathOf(good), run: runDistroFalse });
-  const reading = nodeCannotStripReading({ fact });
-  assert.equal(reading.status, "tripped");
-  assert.match(reading.detail, /\/usr\/bin\/node \(a11ign-work-tick\.service\) prints `false`/);
-  const control = readAsked({ units: [unit("a11ign-work-tick.service", "/usr/bin/node")], env: pathOf(good), run: () => "strip" });
-  assert.equal(nodeCannotStripReading({ fact: control }).status, "clear", "CONTROL: the same unit on a host that strips");
-});
-
+const { unitNodeBinaries } = await import("./node-strips-types.ts");
 test("unitNodeBinaries reads node from any Exec line, expands %h, and leaves bash and pnpm to the PATH node", () => {
   const found = unitNodeBinaries([{ name: "x.service", text: [
     "[Service]", "ExecStartPre=-%h/.local/bin/node src/update.ts", "ExecStart=/usr/bin/bash host/run.sh", "ExecStart=%h/.local/bin/pnpm run messaging:listen", "ExecStart=/usr/bin/node --import tsx src/x.ts"].join("\n") }], "/home/agent");
   assert.deepEqual(found.map((f) => f.binary).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["/home/agent/.local/bin/node", "/usr/bin/node"]);
-});
-
-test("an unread fact is unknown and never clear", () => {
-  assert.equal(nodeCannotStripReading({ fact: null }).status, "unknown");
-});
-
-test("units that cannot be listed leave a clear PATH node UNKNOWN, never clear, and a bad one still trips", () => {
-  const good = standIn("unlisted-good", "strip");
-  const fact = { ...readAsked({ units: [], env: pathOf(good) }), unlisted: "the project declares no `units`" };
-  const reading = nodeCannotStripReading({ fact });
-  assert.equal(reading.status, "unknown");
-  assert.match(reading.detail, /declares no `units`/);
-  const bad = { ...readAsked({ units: [], env: pathOf(standIn("unlisted-bad", "false")) }), unlisted: "x" };
-  assert.equal(nodeCannotStripReading({ fact: bad }).status, "tripped");
 });

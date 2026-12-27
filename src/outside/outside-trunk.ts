@@ -48,18 +48,6 @@ const here = (script: string): string => fileURLToPath(new URL(`../${script}`, i
 const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
 /**
- * The host gate's call: paced, never throws (a tick that failed here would hold every other order), and silent when the flag is off.
- * @param switches the decision switches, by key
- */
-export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | undefined>>): void {
-  try {
-    if (isOutsideTrunkOn(switches)) outsideTrunk(liveDependencies({ switches }));
-  } catch (error) {
-    printDiagnostic(`atomaut: outside-trunk: not run (${firstLine(String(error))})`);
-  }
-}
-
-/**
  * The live reads: the project's checkout, its repository from the home declaration, and the state file beside the wake ledger.
  * The checks run as children in the project's checkout, because the revert guard reads its git and the board liveness reads its workflow files; they are children because the scripts end in `process.exit`.
  * @param over the values that replace the live reads, for a test or an operator

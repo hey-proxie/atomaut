@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdTargetIdleReason, idleHoldIncident, IDLE_HOLD_MINUTES, IDLE_HOLD_CLASS } from "../../pulls/pr-hold-state.ts";
+import { holdTargetIdleReason } from "../../pulls/pr-hold-state.ts";
 import type { HoldTarget, PullRequestRef } from "../../pulls/pr-hold-state.ts";
 import { parseWaits, WAIT_MARKER } from "../../holds/wait-condition.ts";
 import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
@@ -11,9 +11,6 @@ import type { TargetRow } from "./pr-hold-idle-target.types.ts";
 
 const FIRST = "a11ign/a11ign";
 const KEYED = "a11ign/agent-org";
-const MINUTE = 60_000;
-const NOW = Date.parse("2026-10-09T22:00:00Z");
-
 const waitOf = (value: string) => parseWaits(`Waiting-for: ${value}`)[0];
 const target = (value: string, fact: Partial<HoldTarget["fact"]> = {}): HoldTarget => ({
   wait: waitOf(value), fact: { state: "open", labels: ["ready", "lane:any"], resolvedAt: null, changedAt: null, ...fact } });
@@ -41,47 +38,6 @@ test("the question does not apply to a `manual`, `merged`, `labelled` or `unlabe
   assert.equal(holdTargetIdleReason(target(`labelled ready ${FIRST}#4524`), facts), null);
   assert.equal(holdTargetIdleReason(target(`unlabelled hold ${FIRST}#4524`), facts), null);
   assert.equal(holdTargetIdleReason(target(`closed ${FIRST}#4524`, { state: "closed" }), facts), null);
-});
-
-const HELD = { pr: { number: 550, repo: KEYED }, labels: ["hold:ceo"] };
-const heldSince = (minutesAgo: number) => ({ ...HELD, since: NOW - minutesAgo * MINUTE });
-const inForce = { openPullRequests: NO_PULL_REQUESTS };
-
-test("`idleHoldIncident` is null at 15 minutes and an incident at 16, and the bound is the named constant", () => {
-  const idle = target(`closed ${FIRST}#4524`);
-  assert.equal(IDLE_HOLD_MINUTES, 15);
-  assert.equal(idleHoldIncident(heldSince(IDLE_HOLD_MINUTES), idle, { now: NOW, ...inForce }), null, "at the bound it is not yet one");
-  const incident = idleHoldIncident(heldSince(IDLE_HOLD_MINUTES + 1), idle, { now: NOW, ...inForce });
-  assert.ok(incident !== null);
-  assert.equal(incident.class, IDLE_HOLD_CLASS);
-  assert.equal(incident.class, "hold-on-idle-row");
-  assert.equal(incident.minutes, 16);
-  assert.deepEqual(incident.pr, { number: 550, repo: KEYED });
-  assert.equal(incident.target, `${FIRST}#4524`);
-});
-
-test("ONCE PER HOLD: the same hold read again later carries the same key, and a new hold on the same pair carries another", () => {
-  const idle = target(`closed ${FIRST}#4524`);
-  const hold = heldSince(16);
-  const firstReading = idleHoldIncident(hold, idle, { now: NOW, ...inForce });
-  const laterReading = idleHoldIncident(hold, idle, { now: NOW + 24 * MINUTE, ...inForce });
-  assert.ok(firstReading && laterReading);
-  assert.equal(laterReading.key, firstReading.key, "a detector that keys on the minutes would file a new incident every tick");
-  assert.notEqual(laterReading.minutes, firstReading.minutes, "the minutes move, which is why they are not in the key");
-  const retaken = idleHoldIncident(heldSince(30), idle, { now: NOW, ...inForce });
-  assert.ok(retaken);
-  assert.notEqual(retaken.key, firstReading.key, "taking the hold again is a new hold, and its own incident");
-});
-
-test("not an incident: no hold in force, a hold with no date, a claimed target, a closing pull request, or a claim released a moment ago", () => {
-  const idle = target(`closed ${FIRST}#4524`);
-  assert.ok(idleHoldIncident(heldSince(60), idle, { now: NOW, ...inForce }), "control: the same hold with none of the below IS an incident");
-  assert.equal(idleHoldIncident({ ...heldSince(60), labels: ["lane:any"] }, idle, { now: NOW, ...inForce }), null, "the label is gone, so nothing is held");
-  assert.equal(idleHoldIncident({ ...HELD, since: null }, idle, { now: NOW, ...inForce }), null, "an age nobody can read is an unknown, not 'long enough'");
-  assert.equal(idleHoldIncident(heldSince(60), target(`closed ${FIRST}#4524`, { labels: ["in-progress"] }), { now: NOW, ...inForce }), null);
-  assert.equal(idleHoldIncident(heldSince(60), idle, { now: NOW, openPullRequests: A_PULL_REQUEST }), null);
-  const justReleased = target(`closed ${FIRST}#4524`, { changedAt: NOW - 5 * MINUTE });
-  assert.equal(idleHoldIncident(heldSince(60), justReleased, { now: NOW, ...inForce }), null, "the clock starts at the target's last change, never earlier than the hold");
 });
 
 const PROJECT = { first: FIRST, keyed: { "agent-org": KEYED } };

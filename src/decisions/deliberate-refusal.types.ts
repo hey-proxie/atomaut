@@ -1,6 +1,4 @@
-import type { readFileSync } from "node:fs";
 import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
-import type { processState } from "../routes/triage-provider.ts";
 
 /** The verdict on a pull request: `clear` to arm it, `refused` with the reasons, or `cannot-ask` when a read failed. */
 export type DeliberateRefusal = { kind: "clear" } | { kind: "refused" | "cannot-ask"; why: string };
@@ -16,13 +14,6 @@ export type PullFacts = { number: number; repo: string; headSha: string; headRef
 
 /** A `gh` call: its arguments in, its output text out. */
 export type RunCommand = (arguments_: string[]) => string;
-
-/** The seams the switches are read through, each defaulted. */
-export type RefusalSwitchesOptions = {
-  read?: typeof readFileSync;
-  diagnostic?: (line: string) => void;
-  state?: typeof processState;
-};
 
 /** The pull request a verdict is asked about: its number, repository, the caller's `gh`, and the reads and author the caller already holds. */
 export type VerdictCall = {

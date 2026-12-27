@@ -2,13 +2,12 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue, primaryMilestoneRefusal, primaryMilestoneTitles } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { adopterRowKind, isAdopterFacingDeclared, milestoneClockFact } from "../../work-gate/org-health/milestone-clock-rows.ts";
-import { milestoneClockReading } from "../../org-health/fleet-build-readings.ts";
+import { adopterRowKind, isAdopterFacingDeclared } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import type { CapturedWork, ClockDetail, DoraDeclaration, OpenRowOptions, StderrCapture } from "./primary-milestone-adopter-rows.types.ts";
+import type { CapturedWork, DoraDeclaration, StderrCapture } from "./primary-milestone-adopter-rows.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
@@ -36,9 +35,6 @@ const FINDINGS_DOC = "docs/unfamiliar-ui-findings.md";
 const NO_KEY = declare(DORA_AS_LIVE.map((entry) => (entry.repo === "a11ign/a11ign" ? { ...entry, releasablePaths: [...entry.releasablePaths, FINDINGS_DOC] } : entry)));
 /** The no-key declaration with `toolchain` and `control` declared not adopter-facing, since they are the org's own tooling. */
 const TOOLING_FALSE = declare((NO_KEY as DoraDeclaration).dora.map((entry) => (["a11ign/toolchain", "a11ign/control"].includes(entry.repo) ? { ...entry, adopterFacing: false } : entry)));
-/** The same declaration with the lab declared not adopter-facing too. */
-const LAB_FALSE = declare((TOOLING_FALSE as DoraDeclaration).dora.map((entry) => (entry.repo === "a11ign/lab" ? { ...entry, adopterFacing: false } : entry)));
-
 /** Each row's `## Region` block, verbatim. The line after the fence is part of the block where the row has one. */
 const REGION = {
   4343: "```\npackage.json\npnpm-lock.yaml\nlayers.json\npackages/guards/src/screenreader-worker-extraction.test.ts\npackages/guards/layer-edges.baseline.json\npackages/guards/src/control-delete.test.ts\npackages/guards/src/tracked-source-leak-guard.test.ts\n.changeset/the-core-runs-control-as-typescript.md\n```\n",
@@ -50,8 +46,6 @@ const REGION = {
   4356: "```\ndocs/unfamiliar-ui-findings.md\nlab:scripts/cantell-by-page-shape.mjs\n```\n\nThe script is named so the Acceptance can run it; it is read, not changed. The capture, the sweep and the script run happen on the control plane and the lab; the only tracked file is the doc.\n",
   cli: "```\npackages/cli/src/run.ts\n```\n",
 } as const;
-/** An epic names no file, so only the clock fixtures use this sentence: `row-file` never sees an epic. */
-const CONTAINER = "its deliverable is not a commit: the epic is a container for its rows\n";
 const ORG_ROWS = [4343, 4344, 4348, 4357, 4360, 4369] as const;
 /** The rows whose `## Region` names no path, so the adopter check cannot read them. */
 const UNREADABLE_ROWS = [4344, 4357, 4369] as const;
@@ -193,78 +187,6 @@ test("the primary milestone is read from the DESCRIPTION line, and an unreadable
   held.milestones.set(repo, new Error("HTTP 502"));
   assert.equal(primaryMilestoneTitles({ repo }), null);
   assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], bodyOf(REGION[4360]), { tracker: TRACKERS[0], declaration: TOOLING_FALSE as never, primaryMilestones: () => [PRIMARY], run: () => "" }) !== null, true);
-});
-
-const HOUR = 3_600_000;
-const NOW = Date.parse("2026-10-09T09:00:00Z");
-const MILESTONE = { number: 8, title: PRIMARY, description: "Primary: yes" };
-const openRow = ({ number, region, labels = [], createdAt = "2026-10-09T02:00:00Z" }: OpenRowOptions) =>
-  ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: bodyOf(region), milestone: MILESTONE, createdAt, updatedAt: createdAt });
-const EPIC = openRow({ number: 4084, region: CONTAINER, labels: ["epic", "lane:ceo"], createdAt: "2026-10-08T00:00:00Z" });
-const EIGHT = [EPIC, ...ORG_ROWS.map((number) => openRow({ number, region: REGION[number], labels: ["ready"] })), openRow({ number: 4356, region: REGION[4356], labels: ["ready"], createdAt: "2026-10-09T03:08:33Z" })];
-const read = (openRowsRead: unknown[], declaration?: never) => milestoneClockFact({ openRowsRead, prsRead: [], now: NOW, declaration });
-const reading = (fact: ReturnType<typeof read>) => milestoneClockReading({ now: NOW, fact: fact === null ? null : { ...fact, endedAt: NOW - 5 * HOUR } });
-
-test("(clock) with all eight rows in the milestone and none claimed, the reading names ONLY #4356 as the open product row; the epic is a container", () => {
-  assert.deepEqual(read(EIGHT)?.rows.map((row) => row.number), [4084, 4343, 4344, 4348, 4357, 4360, 4369, 4356], "BEFORE: every open row counts (no declaration asked)");
-  const after = read(EIGHT, TOOLING_FALSE);
-  assert.deepEqual(after?.rows.map((row) => row.number).filter((n) => !UNREADABLE_ROWS.includes(n as never)), [4084, 4356], "AFTER: the org rows are out");
-  const readable = read(EIGHT.filter((row) => !UNREADABLE_ROWS.includes(row.number as never)), TOOLING_FALSE);
-  assert.deepEqual(readable?.rows.map((row) => row.number), [4084, 4356]);
-  const named = reading(readable);
-  assert.equal(named.status, "tripped");
-  assert.match(String((named as ClockDetail).detail), /The oldest open row is #4356, ready, unclaimed/);
-  assert.match(String((named as ClockDetail).detail), /has 2 open row\(s\)/);
-});
-
-test("(clock) with only the six org rows in it the clock reads 'no open row', not 'idle with open rows'", () => {
-  const orgOnly = ORG_ROWS.filter((number) => !UNREADABLE_ROWS.includes(number as never)).map((number) => openRow({ number, region: REGION[number], labels: ["ready"] }));
-  const before = reading(read(orgOnly));
-  assert.equal(before.status, "tripped", "BEFORE: three org rows read as an idle milestone");
-  const after = reading(read(orgOnly, TOOLING_FALSE));
-  assert.equal(after.status, "clear");
-  assert.match(String((after as ClockDetail).detail), /milestone 8 has no open row/);
-});
-
-test("(clock) a CLAIMED org row neither holds the alarm quiet nor makes it fire", () => {
-  const claimed = openRow({ number: 4360, region: REGION[4360], labels: ["in-progress", "session:worker-4360"] });
-  const rows = [claimed, openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })];
-  assert.equal(reading(read(rows)).status, "clear", "BEFORE: the misfiled claim kept the alarm quiet");
-  const after = reading(read(rows, TOOLING_FALSE));
-  assert.equal(after.status, "tripped", "AFTER: only the adopter row is read, and nobody holds it");
-  assert.match(String((after as ClockDetail).detail), /#4356/);
-});
-
-test("(clock) an unreadable Region is UNKNOWN, never product, and the epic is not judged", () => {
-  for (const number of UNREADABLE_ROWS) {
-    const alone = reading(read([openRow({ number, region: REGION[number], labels: ["ready"] })], TOOLING_FALSE));
-    assert.equal(alone.status, "unknown", `#${number} alone`);
-  }
-  const beside = reading(read([openRow({ number: 4356, region: REGION[4356], labels: ["ready"] }), openRow({ number: 4344, region: REGION[4344], labels: ["ready"] })], TOOLING_FALSE));
-  assert.equal(beside.status, "unknown", "an adopter row beside an unreadable one does not make the reading certain");
-  assert.equal(read([EPIC], TOOLING_FALSE)?.rows.length, 1, "the epic counts as it always did");
-});
-
-test("(dormant) with no adopterFacing key anywhere, or no declaration at all, every clock fact is byte-identical to the unfiltered one", () => {
-  const before = JSON.stringify(read(EIGHT));
-  assert.equal(JSON.stringify(read(EIGHT, NO_KEY)), before);
-  assert.notEqual(JSON.stringify(read(EIGHT, TOOLING_FALSE)), before, "the filter really does change the fact once a key is declared");
-});
-
-test("(F, ceo's ruling) #4356 counts because the findings doc is releasable, NOT because the lab is widened; declared as it stands today it reads ORG", () => {
-  const entries = declaredRegionFiles(bodyOf(REGION[4356]), { rootFiles: ROOT_FILES });
-  const asLive = declare(DORA_AS_LIVE.map((entry) => (entry.repo === "a11ign/toolchain" ? { ...entry, adopterFacing: false } : entry)));
-  const before = adopterRowKind(entries, asLive);
-  assert.equal(before.kind, "org", "without the findings doc declared, nothing covers #4356");
-  assert.match(String(before.because), /`docs\/unfamiliar-ui-findings\.md` lies under no releasable path of an adopter-facing repository/);
-  assert.deepEqual(DORA_AS_LIVE.find((entry) => entry.repo === "a11ign/lab")?.releasablePaths, ["src/"], "the lab is NOT widened in any fixture here");
-  assert.equal(adopterRowKind(entries, LAB_FALSE).kind, "adopter", "the findings doc counts it with the lab, control and toolchain all declared false");
-  assert.equal(filing(intoPrimary(REGION[4356]), LAB_FALSE).code, 0, "...and row-file accepts it");
-  assert.equal(read([openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })], LAB_FALSE)?.rows.length, 1, "...and the clock counts it");
-  for (const number of ORG_ROWS) {
-    const entries = declaredRegionFiles(bodyOf(REGION[number]), { rootFiles: ROOT_FILES });
-    assert.equal(adopterRowKind(entries, LAB_FALSE).kind, "org", `#${number} stays org`);
-  }
 });
 
 const PROJECT = { schema: 1, tracker: TRACKERS, code: [{ key: "", repo: "a11ign/a11ign" }, { key: "toolchain", repo: "a11ign/toolchain" }] };

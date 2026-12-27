@@ -10,7 +10,7 @@ export {UNQUEUED_MINUTES} from "../org-health.ts";
 import { isBrokenRed } from "./red-pr.ts";
 import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "../ticket-port/approved-unqueued-reads.ts";
 export type { MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
-import type { Run, OpenPr, ReviewRead, Unqueued, Unread, RepositoryP90, Reading, MergedPr, PostResult, PullRef, ApprovedUnqueuedInput, PostApprovedUnqueuedInput, CountsOfRowInput, RecordIncidentsInput, PostReadingInput, WriteRowCommentInput, EndBudgetRefusedDayInput, ReadingInput, ReadOnePr, ArmedReadInput, ApprovedSinceOptions, MergedNodesInput, ListingInput, ParsedKey, IncidentInput } from "./approved-unqueued.types.ts";
+import type { Run, OpenPr, ReviewRead, Unqueued, Unread, RepositoryP90, Reading, MergedPr, PostResult, PullRef, PostApprovedUnqueuedInput, CountsOfRowInput, RecordIncidentsInput, PostReadingInput, WriteRowCommentInput, EndBudgetRefusedDayInput, ReadingInput, ReadOnePr, ArmedReadInput, ApprovedSinceOptions, MergedNodesInput, ListingInput, ParsedKey, IncidentInput } from "./approved-unqueued.types.ts";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -62,28 +62,6 @@ const cell = (text: string): string => text.replaceAll("|", String.raw`\|`).repl
 const link = (row: PullRef): string => `${row.repo}#${row.number}`;
 
 const dayBefore = (day: string, days: number): string => utcDay(Date.parse(`${day}T00:00:00Z`) - days * DAY_MS);
-
-/**
- * THE TICK'S ONE LINE: `approvedUnqueuedNow({ prs, repos, repo, stateDir })`. NEVER THROWS and returns nothing, so it cannot stop a tick or add an order: a failure is said on
- * stderr and the next tick asks again, since the row is the state. `prs` are as the gate read them; one without a `repo` is the home repository's.
- * @param input the tick's arguments
- * @param input.prs the open pull requests as the gate read them, `null` for a refused read
- * @param input.repos the repositories whose pull requests are read
- * @param input.repo the home repository, for a pull request without a repo
- * @param input.stateDir the directory that holds the failure ledger
- * @param input.now the current time in milliseconds
- * @param input.run the seam that runs one gh command
- * @param input.refresh whether to re-read and edit a day already posted
- */
-export function approvedUnqueuedNow({ prs, repos, repo, stateDir, now = Date.now(), run, refresh = false }: ApprovedUnqueuedInput): PostResult | null {
-  try {
-    const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
-    return postApprovedUnqueued({ prs: prs === null ? null : prs.map((pr) => ({ ...pr, repo: pr.repo ?? repo })), repos, repo, now, run, logPath, refresh });
-  } catch (error) {
-    process.stderr.write(`approved-unqueued: the day's reading was not posted (${String((error as Error)?.message ?? error).split("\n", 1)[0]}); the next tick asks again\n`);
-    return null;
-  }
-}
 
 /**
  * THE DAY'S POST. `prs` is the tick's own list across the declared repositories (`null` is a refused read: nothing is posted, never a 0). With the day's comment already on the row
@@ -421,7 +399,7 @@ async function main(): Promise<void> {
 async function loadRunDependencies() {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { stateEntryPath } = await import("../host/host-config.ts");
-  const { defaultRun } = await import("../work-gate/reads/read-memo-and-exit.ts");
+  const { defaultRun } = await import("../work-gate/reads/read-memo-and-exit/gh-runs.ts");
   return { homeProjectDeclaration, stateEntryPath, defaultRun };
 }
 

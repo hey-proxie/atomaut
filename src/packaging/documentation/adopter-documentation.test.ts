@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
-import { adopterRowKind, milestoneClockFact } from "../../work-gate/org-health/milestone-clock-rows.ts";
+import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { measureRepository } from "../../readings/dora.ts";
@@ -91,20 +91,7 @@ test("primaryMilestoneRefusal refuses the docs-only Region without the key and r
   assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, { tracker: TRACKERS[0] as Untyped, declaration: WITH, ...dependencies }), null, "a file the list does not name is still refused with the key declared");
 });
 
-const MILESTONE = { number: 8, title: PRIMARY, description: "Primary: yes" };
-const openRow = (number: number, entries: string[]) => ({
-  number, title: `row ${number}`, labels: [{ name: "ready" }], milestone: MILESTONE, createdAt: "2026-10-09T02:00:00Z", updatedAt: "2026-10-09T02:00:00Z",
-  body: `## Region\n\n\`\`\`\n${entries.join("\n")}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx rstest run\n\`\`\`\n`,
-});
 const NOW = Date.parse("2026-10-09T09:00:00Z");
-const counted = (declaration: Untyped, rows: unknown[]) => milestoneClockFact({ openRowsRead: rows, prsRead: [], now: NOW, declaration })?.rows.map((row) => row.number);
-
-test("milestoneClockFact counts the docs-only row with adopterDocs and not without; a code row counts either way", () => {
-  const rows = [openRow(4529, ["a11ign:README.md"]), openRow(4530, ["a11ign:packages/cli/src/run.ts"]), openRow(4531, ["toolchain:README.md"])];
-  assert.deepEqual(counted(WITHOUT, rows), [4530], "CONTROL: without the key only the code row counts");
-  assert.deepEqual(counted(WITH, rows), [4529, 4530], "with it the docs row counts too, and the tooling row still does not");
-});
-
 const repository = (adopterDocumentation?: string[]) => ({ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...(adopterDocumentation === undefined ? {} : { adopterDocs: adopterDocumentation }) }) as Untyped;
 const countedFor: ReleaseCounter = (repositoryConfig, paths) => {
   const readers = {

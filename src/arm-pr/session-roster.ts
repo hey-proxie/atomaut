@@ -44,24 +44,6 @@ export const LIVE_SESSIONS = SESSIONS.live.filter((s) => s.family === undefined)
 export const SPARE_FAMILIES: SpareFamily[] = SESSIONS.live.flatMap((s) => (s.family === undefined ? [] : [s.family]));
 
 /**
- * Pure: which number does this address carry in a family, or `null` when it is not a member?
- *
- * CANONICAL DIGITS ONLY, and the reason is that a label is compared as a string everywhere else: `worker-09`
- * would be a second spelling of `worker-9`, a second address `row-claim`'s B2 would count separately, so it is
- * not a member. A number below `from` is not one either -- `worker-3` names no roster entry and stays refused.
- *
- * THE FIRST TRACKER'S ROW NUMBER ONLY (#4685): `worker-agent-org-481` is a member ({@link familyMember}) and answers `null` HERE, because
- * 481 alone would name the first tracker's row 481 -- the wrong row, as `reviewerInstanceNumber` refuses for the same reason. A caller that
- * asks "is this an instance" asks {@link familyMember}; one that acts on the number asks this.
- * @param name the address to read
- * @param families the spare families the address may belong to
- */
-export function familyNumber(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES): number | null {
-  const member = familyMember(name, families);
-  return member !== null && member.key === "" ? member.number : null;
-}
-
-/**
  * Pure: the repository key and ROW number a spare-family address carries, or `null` when it is not a member (#4685). A name is
  * `<prefix><n>` for the first tracker (key `""`, byte for byte what the family has always named) and `<prefix><key>-<n>` for another
  * tracker's row (`worker-agent-org-481`, decision 2's grammar, the one `row-claim`'s `claimNames` writes), so `worker-481` and
@@ -100,22 +82,6 @@ function memberOfFamily(name: string, { prefix, from }: SpareFamily, keys: Decla
  */
 function declaredTrackerKeys(): readonly string[] {
   return homeProjectDeclaration().tracker.map((tracker) => tracker.key).filter((key) => key !== "");
-}
-
-/**
- * Pure: the tracker key a KEYED-LOOKING address names when the project declares no such tracker, or `null` (agent-org#757). `worker-capture-2407` is shaped as a member of the
- * family and is none ({@link familyMember} refuses a key declared nowhere), so a reader that asks "which row does this pane hold" cannot answer, and this is how it SAYS so
- * rather than reading the pane as no one's. A bare-number address, a name outside the family and a declared key answer `null`.
- * @param name the address to read
- * @param families the spare families the address may belong to
- * @param keys the keys of the trackers the project declares
- */
-export function undeclaredFamilyKey(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: DeclaredKeysReader = declaredTrackerKeys): string | null {
-  for (const { prefix } of families) {
-    const found = name.startsWith(prefix) ? /^([a-z0-9-]+)-([1-9]\d*)$/.exec(name.slice(prefix.length)) : null;
-    if (found !== null && !/-\d+$/.test(found[1]) && !keys().includes(found[1])) return found[1];
-  }
-  return null;
 }
 
 /** Retired 2026-09-10 by the Org Reset (#913), kept as labels because merged PRs carry them. Read from the same file. */

@@ -7,8 +7,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG } from "../../accounts/account-limit.ts";
-import { restartNotices } from "../../claims/claim-stall.ts";
-import { type ClaimFacts, type Reading } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { herdrAgentName, HERDR_AGENT_NAME } from "../../agents/herdr-agents.ts";
 import { promptWithContext } from "../../sessions/prompt-session-program.ts";
 import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
@@ -113,17 +111,6 @@ test("A11-241: `agent get`, `agent read` and `agent send-keys` of a seat on the 
   const freed = freeLimitMenuSeats([{ label: LONG, status: "blocked" }], { run: herdr.run, home, now: PAST, say: () => {}, state: withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true }) });
   assert.deepEqual(freed, [LONG], "the seat is freed, and still reported by its label");
   for (const verb of ["get", "read", "send-keys"]) assert.deepEqual([...new Set(herdr.named(verb))], [SHORT], verb);
-});
-
-const MOVING: Reading = { kind: "moving", lastMoveAt: 0 } as Reading;
-
-test("A11-241: a restart notice finds the session herdr lists under the short name (restartNotices)", () => {
-  const facts = { row: 4001, session: LONG, branch: "agent/x-4001", title: "row 4001" } as ClaimFacts;
-  const listed = new Map([[SHORT, "bbb"]]);
-  const noticed = restartNotices({ readings: [{ facts, reading: MOVING }], sessions: listed, acked: { [`${LONG}/4001`]: "aaa" }, delivered: () => false });
-  assert.equal(noticed.orders.length, 1, "the new session id is found, so the restarted seat is told");
-  const unlisted = restartNotices({ readings: [{ facts, reading: MOVING }], sessions: new Map([[LONG, "bbb"]]), acked: { [`${LONG}/4001`]: "aaa" }, delivered: () => false });
-  assert.deepEqual(unlisted.orders, [], "a session listed under the full label is not the agent herdr named");
 });
 
 function madeDirectory(prefix: string): string {

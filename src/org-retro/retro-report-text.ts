@@ -15,9 +15,8 @@ import { INERT_OPTION_MINUTES, inertOptionSummary } from "../failures/inert-opti
 import { safetyCheckDenialSummary } from "../failures/safety-check-denial-incident.ts";
 import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, previousReading, redPrStats, specLintRefusedLines, verdictFor } from "./journal-stats-and-verdicts.ts";
 import type { SharedFailures } from "./shared-failure-reading.types.ts";
-import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration } from "./retro-window-and-journal-patterns.ts";
+import { MERGED_READ_LIMIT, TICK_MINUTES, UNKNOWN, duration } from "./retro-window-and-journal-patterns.ts";
 import type { IdleClaimedHours, PauseReading } from "./retro-window-and-journal-patterns.types.ts";
-import type { ReadClass, RetroReads } from "./retro-read-seams.types.ts";
 import type { CompareOptions } from "./retro-report-text.types.ts";
 
 /** @param n @returns {string} */
@@ -263,13 +262,6 @@ function safetyDenialLines(summary: ReturnType<typeof safetyCheckDenialSummary>)
 const minuteAt = (ms: number) => `${new Date(ms).toISOString().slice(0, 16)}Z`;
 
 /**
- * One part of the retro reads line: a class of read, its label, and its count and seconds.
- * @param kind the class of read
- * @param label the part's label
- */
-const partAt = (kind: ReadClass, label: string) => `${label} ${RETRO_TALLY[kind].n} in ${(RETRO_TALLY[kind].ms / MS_PER_SECOND).toFixed(1)} s`;
-
-/**
  * THE SHARED-FAILURE COUNTS (agent-org#997): red PRs the gate held for a shared-failure incident and then released, and incident rows closed as "not the same failure",
  * each with its first refs. `null` in either is a read nobody made or that was refused, and says `unknown`, never 0.
  * @param shared @returns {string[]}
@@ -305,17 +297,4 @@ function pauseLine(pause: PauseReading | null): string {
   const minutes = pause.intervals.reduce((sum, { from, to }) => sum + (to - from), 0) / 60000;
   const last = pause.intervals.at(-1);
   return `Claude work paused ${duration(minutes)} of 24h (${minuteAt(pause.intervals[0].from)} to ${minuteAt(last?.to ?? 0)})`;
-}
-
-/**
- * THE RETRO READS LINE (agent-org#1081): the reads a due tick made, by class, with the seconds each class took, and the notes the memory earns: a repository read in
- * full, and a memory that was missing or unreadable. The journal keeps one per due tick, so the cost before and after the memory is in the record.
- * @param memory the reads the due tick made
- */
-export function retroReadsLine(memory: RetroReads): string {
-  const notes = [
-    memory.unreadable ? "the state entry is missing or unreadable, so the merged lists and acceptance contents are read in full" : null,
-    memory.fullReads.length > 0 ? `read in full, the mark missing or unreadable: ${[...new Set(memory.fullReads)].join(", ")}` : null,
-  ].filter((note): note is string => note !== null);
-  return `RETRO READS: ${partAt("pages", "pages")}, ${partAt("lists", "lists")}, ${partAt("contents", "acceptance contents")}${notes.map((note) => `; ${note}`).join("")}`;
 }

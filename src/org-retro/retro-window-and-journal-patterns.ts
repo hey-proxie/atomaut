@@ -33,13 +33,8 @@ import type { UnderspecifiedReading } from "../spec-lint/underspecified-stops.ty
 export { WINDOW_MS, RETRO_TALLY, ghJson, attemptDora, freshRetroReads } from "./retro-read-seams.ts";
 export { MERGED_READ_LIMIT, MERGED_LIMIT_HIT, readMerged, mergedPopulation, readMergedSince, MERGED_ROW_OPEN_LOOKBACK_MS, readMergedRowOpen, readInertOptions } from "./merged-and-open-row-reads.ts";
 
-/** The cause this file feeds (`cause-declaration.ts` declares it), addressed to `ceo`. */
-export const RETRO_CAUSE = "org-retrospective";
-
 /** What an unreadable source prints. Never `0`: "could not read" and "none" are different states and never share a value. */
 export const UNKNOWN = "unknown";
-
-
 
 export const MS_PER_SECOND = 1000;
 export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
@@ -96,8 +91,6 @@ export function median(numbers: number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-
-
 /**
  * The refs of one kind a ledger text already holds; a ledger that is absent or does not parse holds none (`recordFailures` still skips a pair it can read).
  * @param ledger the failure ledger's text, `null` when it is absent
@@ -143,7 +136,6 @@ export function readableClosedSharedRows(raw: Record<string, unknown>[]): any[] 
   return isWhole ? raw.map(asListJson) : null;
 }
 
-
 /** @param since @returns {any[] | null} `null` only when NO transcript root could be listed at all */
 export function readTurns(since: number): any[] | null {
   const home = process.env.HOME ?? "";
@@ -177,7 +169,6 @@ function codexTurnsSince(root: string, since: number) {
   return turns;
 }
 
-
 /**
  * Transcripts untouched since before the window cannot hold a turn inside it, so their (large) text is never parsed.
  * @param root the directory the transcripts are under
@@ -208,7 +199,6 @@ export function readSafetyCheckDenials({ since, root = join(process.env.HOME ?? 
   return reading;
 }
 
-
 /** @param unit @returns {string | null} */
 export function readJournal(unit: string): string | null {
   try {
@@ -218,7 +208,6 @@ export function readJournal(unit: string): string | null {
     return null;
   }
 }
-
 
 const PR_RUNNING_STATUSES = new Set(["IN_PROGRESS", "QUEUED", "PENDING"]);
 
@@ -262,7 +251,6 @@ function idleSinceOf(entry: StallEntry): number | null {
 function hasChecksPending(pr: Pick<QueuePull, "statusCheckRollup">): boolean {
   return newestPerName((pr.statusCheckRollup ?? []) as any).some((c: any) => PR_RUNNING_STATUSES.has(String(c?.status ?? "").toUpperCase()));
 }
-
 
 /**
  * THE LIVE READ OF WORKER-HOURS IDLE ON A CLAIMED ROW (#4957): every declared tracker's open claimed rows (the `session:` label names the holder, the claim record dates the
@@ -309,7 +297,6 @@ function sessionsOf(labels: any[] = []): string[] {
   return labels.map((label) => (typeof label === "string" ? label : label?.name))
     .filter((n) => typeof n === "string" && n.startsWith(SESSION_PREFIX)).map((n: string) => n.slice(SESSION_PREFIX.length));
 }
-
 
 /** @param path @returns {string | null} */
 export function readText(path: string): string | null {

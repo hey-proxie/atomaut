@@ -2,7 +2,7 @@
  * The audit is read as text, since importing it resolves the host's checkout at load, which this file must not need.
  */
 import { after, test } from "node:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadClasses, whyNotClass } from "../registry.ts";

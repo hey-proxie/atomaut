@@ -14,12 +14,11 @@ import type { ArmDecision, ArmSeams, ArmTarget, ArmOutcome, AuthorshipRefusal, F
 export { EXIT } from "../arm-pr/exit-codes.ts";
 export { OUTSIDE_ARM_FLAG, outsideArmOn } from "../arm-pr/outside-arm.ts";
 export { closedRowNumbers } from "../arm-pr/closed-rows.ts";
-export { openBlockersOf } from "../arm-pr/code-host-reads.ts";
 export { deliberateMarker, announceBlocked } from "../arm-pr/announce.ts";
-export { LIVE_SESSIONS, SPARE_FAMILIES, familyNumber, familyMember, undeclaredFamilyKey, RETIRED_SESSIONS, isLiveSession } from "../arm-pr/session-roster.ts";
+export { LIVE_SESSIONS, SPARE_FAMILIES, familyMember, RETIRED_SESSIONS, isLiveSession } from "../arm-pr/session-roster.ts";
 export type { SpareFamily } from "../arm-pr/session-roster.types.ts";
 export { unknownSessionLabels, labelArmedPr, labelsWanted, sessionLabelsForArm, sessionLabelsOf } from "../arm-pr/session-labels.ts";
-export { settledReason, prState, armedAlready } from "../arm-pr/pr-reads.ts";
+export { settledReason, prState } from "../arm-pr/pr-reads.ts";
 export { TRUNK_FIX_POLICY, redStreak, redStreakReading, extractTrunkFixDeclaration, jumpDecision } from "../arm-pr/trunk-fix-policy.ts";
 export type { JumpResult } from "../arm-pr/trunk-fix-policy.types.ts";
 export { enqueueAtFront, isAtFrontOfQueue } from "../arm-pr/trunk-fix-jump.ts";

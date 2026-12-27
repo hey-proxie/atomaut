@@ -14,10 +14,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refusalLifted } from "../../review/review-verdict.ts";
 import { NEEDS_JQ, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, FIRST, AFTER_MERGE_OF_MAIN, NEW_WORK, NEW_WORK_EQUAL, reviewAt, posted, runDoor } from "../door-second-review/second-review-fixture.ts";
 import type { Scenario } from "../door-second-review/index.types.ts";
-import type { RefusalLiftCase } from "./door-refuses-second-review.e2e.types.ts";
 
 test("2(a) the #3033 shape: reviews at f3879426 and c7764afb, whose commits differ only by a merge of main, refuse the next review", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({
@@ -195,21 +193,4 @@ test("3199 (4) cost: the common path adds no call, and the equal-patch path read
   const twice = READ_CHECKS(runDoor({ head: AFTER_MERGE_OF_MAIN, failedChecks: RED_AT_FIRST,
     reviews: [...REFUSED_AT_FIRST, reviewAt({ commit: FIRST, state: "CHANGES_REQUESTED", when: "2026-10-03T10:10:00Z" })] }).calls);
   assert.equal(twice.length, 2, "two refusals at ONE commit are one commit compared");
-});
-
-test("3199 the door and the gate share ONE decider: every case of the table gets the same answer from `refusalLifted` and from the door", { skip: NEEDS_JQ }, () => {
-  const table: RefusalLiftCase[] = [
-    { name: "#3154", state: "CHANGES_REQUESTED", failingThen: ["ts / run", "gate"], failingNow: [] },
-    { name: "#3033, all green", state: "CHANGES_REQUESTED", failingThen: [], failingNow: [] },
-    { name: "head still failing", state: "CHANGES_REQUESTED", failingThen: ["ts / run"], failingNow: ["ts / run"] },
-    { name: "an approval", state: "APPROVED", failingThen: ["ts / run"], failingNow: [] },
-  ];
-  const outcomes = table.map(({ name, state, failingThen, failingNow }) => {
-    const { status } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt({ commit: FIRST, state, when: "2026-10-03T10:02:16Z" })],
-      failedChecks: { ...(failingThen.length > 0 ? { [FIRST]: failingThen } : {}), ...(failingNow.length > 0 ? { [AFTER_MERGE_OF_MAIN]: failingNow } : {}) } });
-    const lifted = refusalLifted({ refused: state === "CHANGES_REQUESTED", failingThen, failingNow });
-    assert.equal(status === 0, lifted, `${name}: the door ${status === 0 ? "posts" : "refuses"} and the decider says lifted=${lifted}`);
-    return lifted;
-  });
-  assert.deepEqual(outcomes, [true, false, false, false], "the positive control occurs in its own population, and each negative is its own fact");
 });
