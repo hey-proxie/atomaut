@@ -56,3 +56,7 @@ The ticket was reopened four times by one figure: `syncHolds.lastHour` on `/api/
 ## The serve check runs in a child (HEY-38)
 
 The check of the exposure's serves (`pool-exposure.ts`) ran `systemctl` and `tailscale` with `spawnSync` every 25 s or so. On a busy host each call held the board thread for 100 ms to 2.6 s: 172 holds in four days on one host (2026-12-26). It now runs in a child of this Node (`pool/serve-check-child/`), as the After-merge doctor does, because the exposure contract is synchronous by design.
+
+## The waits on the drive (HEY-490)
+
+Which synchronous file, program and database calls still held the board thread while the drive was busy, what was done about each, and the trial that measures it: [board-thread-holds.md](../board-thread-holds.md).
