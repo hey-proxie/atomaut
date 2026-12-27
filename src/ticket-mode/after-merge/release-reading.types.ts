@@ -26,3 +26,6 @@ export type Released = (merge: Merge) => boolean | undefined;
 
 /** One read a sweep asks again: the key and words the rule of repeated reads counts it under, and the call. */
 export type AskedAgain<T> = Readonly<{ key: string; words: string; read: () => Promise<T | null> }>;
+
+/** The merges a sweep reads for: those checks wait to see installed (`merges`), and those a check waits to see released (`awaited`). */
+export type DueMerges = Readonly<{ merges: readonly Merge[]; awaited: readonly Merge[] }>;

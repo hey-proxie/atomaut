@@ -34,6 +34,7 @@ import type { BoardToolOptions } from "./server.types.ts";
 import { MCP_SERVER_NAME } from "./tool-names.ts";
 import { trackerTools } from "./tickets/tracker-tools.ts";
 import { writerTools } from "./filing/writer-tool.ts";
+import { checkNowTools } from "./tickets/check-now-tool.ts";
 
 /** A page client for a caller that names none: every call is refused, saying so, and nothing is sent. */
 const refuseNoPage = async (): Promise<never> => { throw new Error("this server was given no client of the board's page"); };
@@ -48,7 +49,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  */
 export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: BoardToolOptions = {}): Tool[] =>
   [...checkInTools({ board, now }), ...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...retroTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
-    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...maxTools({ board }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
+    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...maxTools({ board }), ...trackerTools({ board }), ...writerTools({ board }), ...checkNowTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
 
 /**
  * `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start.

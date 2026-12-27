@@ -1,7 +1,7 @@
 // @ts-check
 
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { WHO_CHARS, withAnswer, UNNAMED } from "../decisions/answer-decision.ts";
+import { WHO_CHARS, withAnswer, UNNAMED, isBadName } from "../decisions/answer-decision.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { SETTLED, find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -19,6 +19,8 @@ import type { Answer, Answered, AnsweredEntry, AutomaticEntry, AskedAnswer, Over
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { AUTOMATIC_WHO } from "../auto-answers/entry.ts";
 
+export { isBadName } from "../decisions/answer-decision.ts";
+
 /** The most characters of an answer the route takes: a decision, not a document. */
 export const ANSWER_CHARS = 4_000;
 
@@ -26,12 +28,6 @@ export const ANSWER_CHARS = 4_000;
 
 /** The answer is in the ticket, and herdr would not take the message to the run: a repeat of the same answer only sends. */
 export class AnswerNotDelivered extends Error {}
-
-/**
- * Whether a name is not one non-empty line of at most {@link WHO_CHARS} characters. PURE.
- * @param who the name the person gave
- */
-export const isBadName = (who: string): boolean => who.trim() === "" || /[\r\n]/.test(who) || who.trim().length > WHO_CHARS;
 
 /**
  * Whether an automatic answer is there and still open: no person has overruled it, or answered a later question of the run. PURE.

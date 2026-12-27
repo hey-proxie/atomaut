@@ -3,6 +3,7 @@ import type { Json } from "../board-routes/local-http.types.ts";
 import type { AfterMergeCheck, TicketCheck } from "../queue-view/board-view.types.ts";
 import type { CheckRecord, CheckResult, ChecksFile, Runner } from "./checks.ts";
 import type { Transition } from "./checks.types.ts";
+import type { WaitsFor } from "./wait-event.types.ts";
 
 /** What the routes need of the board: where its state is, and its clock. */
 export type CheckRouteBoard = Readonly<{ stateDir: string; now: () => number }>;
@@ -20,8 +21,16 @@ export type CheckTransition = (file: ChecksFile) => Transition;
 export type CloseRequest = { result: CheckResult; evidence: string; by: Exclude<Runner, "ticket"> };
 
 /** What `GET /api/queue` carries of the After-merge checks: the person's list (`afterMergeChecks`), the org's count for the pool bar (`afterMergeOrg`), or, when the file cannot be read, `afterMergeUnreadable` and neither: the sweep logs why and writes nothing over it. */
-export type AfterMergeQueueView = Readonly<{ afterMergeChecks?: AfterMergeCheck[]; afterMergeOrg?: Readonly<{ open: number; stale: number }>; afterMergeUnreadable?: string }>;
+export type AfterMergeQueueView = Readonly<{ afterMergeChecks?: AfterMergeCheck[]; afterMergeOrg?: Readonly<{ open: number; stale: number }>; afterMergeUnreadable?: string; afterMergePostponed?: PostponedCheck[] }>;
 
 /** What a ticket's Run detail carries of its After-merge checks (A11-302): every check of any runner, or `afterMergeUnreadable` when the file cannot be read. */
 export type AfterMergeTicketView = Readonly<{ afterMergeChecks?: TicketCheck[]; afterMergeUnreadable?: string }>;
 
+/** What a request that acts on one check asks, and when. */
+export type ActRequest = Readonly<{ body: Json; now: number }>;
+
+/** An open check a `read-again` postponed (HEY-469): when it is read at the latest, how often it has been read again and why, and the event it waits for when the run named one. */
+export type PostponedCheck = Readonly<{ id: string; dueAt: number; times: number; why: string; waitsFor?: WaitsFor }>;
+
+/** A check a `read-again` holds: it has its count of reads and its time. */
+export type PostponedRecord = CheckRecord & Readonly<{ dueAt: number; readAgain: NonNullable<CheckRecord["readAgain"]> }>;

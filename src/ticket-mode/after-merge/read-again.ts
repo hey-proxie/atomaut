@@ -1,5 +1,6 @@
-import { closeCheck, EVIDENCE_CHARS, type ChecksFile } from "./checks.ts";
-import type { ReadAgain } from "./read-again.types.ts";
+import { closeCheck, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
+import type { Postponement, ReadAgain } from "./read-again.types.ts";
+import { waitKey } from "./wait-event.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /** The soonest and the latest a check is read again after a `read-again`: an hour stops a run at every refresh, 7 days is the longest a single wait should hide a check. */
@@ -11,9 +12,9 @@ export const MAX_READS_AGAIN = 3;
 
 /**
  * The file `file` with open check `id` left open and due again at `readAgainAt`, held between an hour and 7 days after `now`; the read is counted and the verifier's tries reset (a `read-again` is a result). Once `MAX_READS_AGAIN` are spent
- * the board closes the check failed, which files the usual follow-up. A check that is missing or not open is left as it was. The `evidence` is kept as why. PURE.
+ * the board closes the check failed, which files the usual follow-up. A check that is missing or not open is left as it was. The `evidence` is kept as why, and `waitsFor` replaces the wait before it (HEY-469), unless that event already made the check due once. PURE.
  */
-export function readAgain(file: ChecksFile, { id, readAgainAt, evidence }: ReadAgain, now: number): ChecksFile {
+export function readAgain(file: ChecksFile, { id, readAgainAt, evidence, waitsFor }: ReadAgain, now: number): ChecksFile {
   const check = file.checks[id];
   if (check === undefined || check.state !== "open") return file;
   const times = check.readAgain?.times ?? 0;
@@ -22,5 +23,13 @@ export function readAgain(file: ChecksFile, { id, readAgainAt, evidence }: ReadA
     return closed.ok ? closed.file : file;
   }
   const dueAt = Math.min(Math.max(readAgainAt, now + READ_AGAIN_MIN_MS), now + READ_AGAIN_MAX_MS);
-  return { checks: { ...file.checks, [id]: { ...withoutKeys(check, "waitingFor"), dueAt, readAgain: { times: times + 1, why: evidence }, verifier: { run: null, tries: 0 } } } };
+  return { checks: { ...file.checks, [id]: postponed(check, { dueAt, why: evidence, waitsFor }) } };
+}
+
+/** `check` held until `dueAt` for `why`: the read counted, the verifier's tries reset, and `waitsFor` in place of the wait before it, unless that event already made the check due once. PURE. */
+function postponed(check: CheckRecord, { dueAt, why, waitsFor }: Postponement): CheckRecord {
+  const { times = 0, woke } = check.readAgain ?? {};
+  const isNewWait = waitsFor !== undefined && woke?.includes(waitKey(waitsFor)) !== true;
+  const readAgain = { times: times + 1, why, ...(woke === undefined ? {} : { woke }) };
+  return { ...withoutKeys(check, "waitingFor", "waitsFor"), dueAt, readAgain, verifier: { run: null, tries: 0 }, ...(isNewWait ? { waitsFor } : {}) };
 }

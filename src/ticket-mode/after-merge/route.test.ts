@@ -12,7 +12,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { seedChecks, emptyChecks } from "./checks.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
-import type { ErrorBody, FollowUpAnswer } from "./route.test.types.ts";
+import type { ErrorBody, FollowUpAnswer, PostponedView } from "./route.test.types.ts";
 
 const LINE = "Chairman session: the next major arrives as a ticket.";
 const PERSON_LINE = "The chairman chooses the licence.";
@@ -37,6 +37,7 @@ async function assertVerifierClosesCheck(result: "passed" | "superseded") {
   assert.equal(status, 200, result);
   assert.deepEqual(answer, { check: { ...loadChecks(made.path).checks["A11-235#1"] }, followUpText: null });
   assert.deepEqual([loadChecks(made.path).checks["A11-235#1"].state, loadChecks(made.path).checks["A11-235#1"].closedBy], [result, "agent"]);
+  assert.equal(loadChecks(made.path).checks["A11-235#1"].closedAt, 9_000);
   assert.deepEqual(await made.listed(), [["A11-233#1", "open"]], `a ${result} check was never in the person's list`);
 }
 
@@ -153,4 +154,55 @@ test("A11-302: a checks file that cannot be read is said by the queue, the Run d
   assert.equal((await statusOf(made, "/api/queue")), 200, "the rest of the queue is still answered");
   writeFileSync(made.path, "{ not json");
   assert.equal(readFileSync(made.path, "utf8"), "{ not json", "and the file is not written over");
+});
+
+/** A stub board whose A11-235 check is postponed until a day. */
+function postponedBoard() {
+  const made = board();
+  const file = loadChecks(made.path);
+  saveChecks(made.path, { checks: { ...file.checks, "A11-235#1": { ...file.checks["A11-235#1"], dueAt: DAY, readAgain: { times: 1, why: "young" } } } });
+  const post = (body: Record<string, unknown>) => made.api("POST", "/api/after-merge/A11-235/1/check-now", { body });
+  const postponed = async () => {
+    const view = (await getOf(made, "/api/queue")) as PostponedView;
+    return view.afterMergePostponed;
+  };
+  return { ...made, post, postponed };
+}
+
+test("HEY-469: check-now makes a postponed check due, and the queue view no longer lists it", async () => {
+  const made = postponedBoard();
+  assert.deepEqual(await made.postponed(), [{ id: "A11-235#1", dueAt: DAY, times: 1, why: "young" }]);
+  const [status] = await made.post({ confirm: true, who: "Dana" });
+  assert.equal(status, 200);
+  const check = loadChecks(made.path).checks["A11-235#1"];
+  assert.deepEqual([check.dueAt, check.calledNow, check.state], [9_000, { at: 9_000, who: "Dana" }, "open"]);
+  assert.deepEqual(await made.postponed(), []);
+});
+
+test("HEY-469: check-now without confirm or with a bad name is refused and changes nothing", async () => {
+  const made = postponedBoard();
+  const before = readFileSync(made.path, "utf8");
+  for (const body of [{}, { confirm: "true" }, { confirm: true, who: 1 }, { confirm: true, who: "a\nb" }]) {
+    const [status] = await made.post(body);
+    assert.equal(status, 400, JSON.stringify(body));
+  }
+  assert.equal(readFileSync(made.path, "utf8"), before);
+});
+
+test("HEY-469: the queue view lists only open agent checks a read-again still holds, soonest first, each with what it waits for", async () => {
+  const made = board();
+  const base = loadChecks(made.path).checks["A11-235#1"];
+  const held = { ...base, dueAt: DAY, readAgain: { times: 1, why: "young" } };
+  const waitsFor = { pullRequest: "https://github.com/a11ign/control/pull/9", until: "merged" } as const;
+  const checks = [
+    { ...held, id: "A11-235#1", dueAt: 2 * DAY },
+    { ...held, id: "A11-235#2", waitsFor },
+    { ...held, id: "A11-235#3", state: "passed" as const },
+    { ...held, id: "A11-235#4", runner: "board" as const },
+    { ...held, id: "A11-235#5", readAgain: undefined },
+    { ...held, id: "A11-235#6", dueAt: 9_000 },
+  ];
+  saveChecks(made.path, { checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
+  const view = (await getOf(made, "/api/queue")) as PostponedView;
+  assert.deepEqual(view.afterMergePostponed, [{ id: "A11-235#2", dueAt: DAY, times: 1, why: "young", waitsFor }, { id: "A11-235#1", dueAt: 2 * DAY, times: 1, why: "young" }]);
 });

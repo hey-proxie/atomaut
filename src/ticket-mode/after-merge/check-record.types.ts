@@ -1,6 +1,7 @@
 // @ts-check
 import type { Watch } from "./observe.ts";
 import type { CheckWork } from "./work.types.ts";
+import type { WaitsFor } from "./wait-event.types.ts";
 
 /**
  * The shape of a check as the After-merge checks file holds it: who runs it, its state and what closed it, and the fields the board and the verifier runs add as they watch and read it.
@@ -40,8 +41,12 @@ export type CheckRecord = Readonly<{
   windowMs?: number;
   /** When the check is due (A11-361): its delay after the change was first read as installed. Until then it is shown as due and given to no verifier run. Absent while the change is not installed, or when the check has no delay. Also set when a verifier run said to read the check again (HEY-220). */
   dueAt?: number;
-  /** How many times a verifier run said to read the check again, and why the last did (HEY-220). Absent until one does. */
-  readAgain?: Readonly<{ times: number; why: string }>;
+  /** How many times a verifier run said to read the check again, and why the last did (HEY-220). Absent until one does. `woke` holds each event that has made the check due early, so none does twice (HEY-469). */
+  readAgain?: Readonly<{ times: number; why: string; woke?: readonly string[] }>;
+  /** What the last `read-again` said the check waits for (HEY-469): it is due once that has happened, and at `dueAt` at the latest. */
+  waitsFor?: WaitsFor;
+  /** The last time an operator made the check due with `check_now`, and who when the call said (HEY-469). */
+  calledNow?: Readonly<{ at: number; who?: string }>;
   /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). */
   needs?: Readonly<{ capability: string; why: string; request?: string; routedTo?: string }>;
   /** The work a check needs before a verifier run can read it (HEY-470), and where its ticket stands. */

@@ -6,7 +6,7 @@
 import { oneLine } from "../../lib/text/level-line.ts";
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { compiledPatterns } from "../../monitoring/scan-program.ts";
-import { STATED_LEVEL } from "./board-stop.ts";
+import { STATED_LEVEL, stopLine } from "./board-stop.ts";
 
 const SECRET_PATTERNS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);
 const GLOBAL_SECRET_PATTERNS = SECRET_PATTERNS.map((pattern) => new RegExp(pattern.source, `${pattern.flags}g`));
@@ -20,6 +20,13 @@ const withoutSecrets = (words: string): string => {
   for (const secret of GLOBAL_SECRET_PATTERNS) rest = rest.replace(secret, "[withheld: a secret]");
   return rest;
 };
+
+/**
+ * A line in the board's log, which is its standard error. The journal takes each line break as a new entry and judges it by its own words, so a message is written as one line ({@link journalEntry}).
+ * While the board stops, the line states that it is info ({@link stopLine}).
+ * @param line the message to write, which may run over several lines
+ */
+export const log = (line: string): void => { process.stderr.write(`ticket:serve: ${stopLine(journalEntry(line))}\n`); };
 
 /**
  * `message` as one line, with its end trimmed so that a level it states stays last. A message of several lines has its secrets withheld; a message of one line is left as it is, for the monitoring to drop. PURE.
