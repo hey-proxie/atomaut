@@ -17,3 +17,6 @@ export type Clearing = Forgetting & Readonly<{ resetFailed: (unit: string) => Pr
 
 /** A change of the board's queue. */
 export type QueueChange = (queue: Queue) => Queue;
+
+/** One pass over the failed scopes: what they are, and what they are forgotten with. */
+export type Sweep = Forgetting & Readonly<{ failed: readonly FailedScope[] }>;

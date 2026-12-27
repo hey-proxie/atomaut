@@ -16,7 +16,7 @@ import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { runUnitName } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { Clearing, FailedScope, Forgetting, Stopped } from "./forget-failed-scopes.types.ts";
+import type { Clearing, FailedScope, Forgetting, Stopped, Sweep } from "./forget-failed-scopes.types.ts";
 
 /** A command scope's name, not break-check's: its unit, then the time in ms it was made (13 digits) and the pid of its `budget run`. */
 const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})(\d+)\.scope$/;
@@ -26,7 +26,7 @@ const FOLDERLESS_UNIT = /^agent-org-run-(reviewer_|t_writer_|t_publish_)/;
 const seenBefore = new WeakMap<PoolContext, ReadonlySet<string>>();
 
 /**
- * Clear each failed command scope of this board's that the pass before saw failed too. It never throws: a clearing that fails is said once.
+ * Clear each of the `failed` command scopes of this board's that the pass before saw failed too. It never throws: a clearing that fails is said once.
  * @param context the board
  * @param seams what the machine is read and called through
  * @param forgetting what the pass is over
