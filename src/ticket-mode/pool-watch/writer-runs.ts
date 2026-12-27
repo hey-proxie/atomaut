@@ -14,6 +14,7 @@ import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merg
 import { observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { wasDialogAnswered } from "./run-dialogs.ts";
+import { isHeldOnResumeMenu } from "./board-run-menu.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
 import type { WriterMissedRead, WriterEndRead, WaitingFile } from "./writer-runs.types.ts";
@@ -69,9 +70,12 @@ async function watchOneWriter(context: PoolContext, listed: WriterRun, { status,
   if (overdue !== null) return endWriter(context, run, overdue);
   const seen = status.get(place.name);
   if (seen === undefined || seen === "unknown") return endIfWriterMissed(context, run, { seen, quick });
-  if (await wasDialogAnswered(context, place, seen)) return;
+  if (await wasDialogAnswered(context, place, seen) || await isHeldOnResumeMenu(context, { place, seen, quick, waiting: run.waiting !== undefined }) || !isUnderWay(context, run.id)) return;
   await settleWriterEnd(context, run, { seen, quick });
 }
+
+/** Whether the new-ticket run `id` of the pool `context` is still running: it may have been stopped while its pane was read. */
+const isUnderWay = (context: PoolContext, id: string): boolean => context.store.get().writers?.find((w) => w.id === id)?.phase === "running";
 
 /**
  * A new-ticket run whose status the listing lacks: its agent exited, and a run missed again is ended.
@@ -88,12 +92,12 @@ function endIfWriterMissed(context: PoolContext, run: WriterRun, { seen, quick }
 
 /**
  * How a new-ticket run's watch ends once its start dialog is answered: a working run is observed as resumed, an idle or done run ends on its outcome file,
- * a grill run waits for the person, and a run that stopped with no outcome ends.
+ * a grill run waits for the person, and a run that stopped with no outcome ends. Only a pass marks a grill run as waiting, since only a pass reads its pane for the resume menu first (HEY-481).
  * @param context the pool
  * @param run the run as the queue holds it
  * @param read the reading of the run's pane
  * @param read.seen its status
- * @param read.quick whether a quick look read it, which ends no run for a missing outcome
+ * @param read.quick whether a quick look read it, which ends no run for a missing outcome and marks none as waiting
  */
 async function settleWriterEnd(context: PoolContext, run: WriterRun, { seen, quick }: WriterEndRead): Promise<void> {
   const place = writerPlace(context, run);
@@ -102,7 +106,7 @@ async function settleWriterEnd(context: PoolContext, run: WriterRun, { seen, qui
     return;
   }
   if (isStoppedWorking(seen) && existsSync(join(place.dir, OUTCOME_FILE))) return finishWriterOutcome(context, run, place);
-  if (run.mode === "grill" && isStoppedWorking(seen)) update(context, (queue) => writerWaiting(queue, run.id, { question: questionOnFile(place.dir), now: context.now() }));
+  if (!quick && run.mode === "grill" && isStoppedWorking(seen)) update(context, (queue) => writerWaiting(queue, run.id, { question: questionOnFile(place.dir), now: context.now() }));
   if (!quick && hasStoppedWithoutOutcome(run, seen)) endWriter(context, run, "it stopped without writing an outcome");
 }
 

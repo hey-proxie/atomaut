@@ -11,6 +11,7 @@ import type { PublishRun } from "../queue/queue-entries-and-outcomes.ts";
 import { endPublish } from "../pool-tracker/pool-board-runs.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { wasDialogAnswered } from "./run-dialogs.ts";
+import { isHeldOnResumeMenu } from "./board-run-menu.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
 import type { PublishEnd, PublishMissedRead, PublishSeams } from "./publish-run.types.ts";
@@ -43,7 +44,7 @@ export async function watchPublish(context: PoolContext, { status, quick }: List
   if (!quick && now() - (publish.startedAt ?? now()) > PUBLISH_LIMIT_MS) return endPublish(context, publish, { failure: `it did not finish within ${PUBLISH_LIMIT_MS / 60_000} minutes` });
   const seen = status.get(place.name);
   if (seen === undefined || seen === "unknown") return endIfPublishMissed(context, publish, { seen, quick });
-  if (await wasDialogAnswered(context, place, seen)) return;
+  if (await wasDialogAnswered(context, place, seen) || await isHeldOnResumeMenu(context, { place, seen, quick, waiting: false })) return;
   await settlePublishEnd(context, { publish, place, seen, quick });
 }
 

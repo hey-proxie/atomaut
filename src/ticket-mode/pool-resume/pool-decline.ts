@@ -54,7 +54,7 @@ const canDecline = (entry: Entry): boolean => entry.talk !== true && (entry.decl
  * recognise, one past the bound, one on a talk session, and an Esc herdr refuses, are all left alone (false).
  * Claude Code asks a person before some commands even with permissions bypassed, and nobody answers on an unattended run, so the pool answers No with Esc, the key the prompt names for its No choice, never Enter and never a digit.
  * A subagent's prompt is declined the same way, since Claude Code stops on it in the same pane and the one Esc denies that tool call.
- * Only ticket runs are watched (`watchRunning`), so writer and publish runs are left as they are.
+ * Only ticket runs are declined (`watchRunning`), so writer and publish runs are left as they are.
  * The message of `holdMessage` is not sent here: herdr refuses a message to a blocked agent, but not to one it calls working (HEY-427), whose next prompt the message's enter would answer Yes. The decline stays
  * untold, and {@link retellDeclined} sends it once the pane shows no prompt.
  * @param context the pool

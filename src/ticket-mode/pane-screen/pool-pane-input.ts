@@ -27,7 +27,7 @@ import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { PaneInput, PaneTyped, Clean, Target, Picked, Typing, PaneTyping, ChoiceMatch, Refusal, Release } from "./pool-pane-input.types.ts";
+import type { PaneInput, PaneTyped, Clean, Target, Picked, Typing, PaneRun, PaneTyping, ChoiceMatch, Refusal, Release } from "./pool-pane-input.types.ts";
 
 /** How long the board waits after it typed before it reads the pane again: long enough for a dialog to go or an agent to start. */
 const PANE_SETTLE_MS = 2000;
@@ -78,11 +78,25 @@ export const chooseFromBoard = (context: PoolContext, key: string, choice: strin
  */
 async function typeAs(context: PoolContext, { key, input, by }: Typing): Promise<PaneTyped> {
   const entry = runWithPane(context, key);
+  return typeOn(context, { key, place: runPlace(context, entry), record: (typed) => record(context, entry, typed) }, { input, by });
+}
+
+/**
+ * Pick one choice of the dialog on the pane of a run that has no queue entry, such as a new-ticket or publish run (HEY-481), on the board's own account. THROWS as {@link typeIntoPane} does for its screen and for herdr.
+ *
+ * @param context the pool
+ * @param run the run's name in the log, its place, and what records the press
+ * @param choice the choice, by its words
+ */
+export const chooseOnRunPane = (context: PoolContext, run: PaneRun, choice: string): Promise<PaneTyped> => typeOn(context, run, { input: { kind: "choice", choice }, by: "board" });
+
+/** Claim the pane of `run` in the pool `context`, type the `typing` into it and read it again, as {@link typeIntoPane} says. */
+async function typeOn(context: PoolContext, run: PaneRun, typing: Omit<Typing, "key">): Promise<PaneTyped> {
   const patterns = await instanceLeakPatterns();
-  const target = await targetOf(context, entry, (text) => redactPane(text, patterns).text);
+  const target = await targetOf(context, run, (text) => redactPane(text, patterns).text);
   const release = claimPane(target);
   try {
-    return await typeAndRead(entry, target, { input, by });
+    return await typeAndRead(run, target, typing);
   } finally {
     release();
   }
@@ -105,12 +119,12 @@ function runWithPane(context: PoolContext, key: string): Entry {
  * Where a run is typed into.
  *
  * @param context the pool
- * @param entry the run
+ * @param run the run's name and place
+ * @param run.key its name in the log
+ * @param run.place where it is
  * @param clean how text is redacted
  */
-async function targetOf(context: PoolContext, entry: Entry, clean: Clean): Promise<Target> {
-  const { key } = entry.ticket;
-  const place = runPlace(context, entry);
+async function targetOf(context: PoolContext, { key, place }: PaneRun, clean: Clean): Promise<Target> {
   try {
     return { ctx: context, key, clean, name: place.name, pane: await agentTargetAsync(context, place) };
   } catch (error) {
@@ -134,15 +148,16 @@ function claimPane(target: Target): Release {
 /**
  * Send the input, record it, and answer what was sent and the screen {@link PANE_SETTLE_MS} later.
  *
- * @param entry the run
+ * @param run what records the typing
  * @param target its pane
  * @param typing what to type, and who types it
  */
-async function typeAndRead(entry: Entry, target: Target, typing: Omit<Typing, "key">): Promise<PaneTyped> {
+async function typeAndRead(run: PaneRun, target: Target, typing: Omit<Typing, "key">): Promise<PaneTyped> {
   const { input, by } = typing;
   const { ctx, key, pane, clean } = target;
   const sent = clean(await send(target, input));
-  record(ctx, entry, { pane, sent, by, answersIdle: input.kind !== "keys" });
+  log(`${by === "person" ? "operator" : "board"}: ${key} pane ${pane}: typed ${sent}`);
+  run.record({ pane, sent, by, answersIdle: input.kind !== "keys" });
   await ctx.wait(PANE_SETTLE_MS);
   const screen = await readScreen(ctx, target);
   return { key, pane, sent, screen: screen === null ? null : clean(screen) };
@@ -290,7 +305,7 @@ const doesBeginWith = (choice: string, asked: string): boolean => choice.startsW
 const quoted = (choices: readonly string[]): string => choices.map((choice) => `"${choice}"`).join(", ");
 
 /**
- * Record what was typed, on every ticket of the run: a board log line, which `board_log` reads as `operator` when a person typed, and a `pane-input` event in the run's log. A text or a choice answers an agent idle at its prompt, so its idle clock is
+ * Record what was typed, on every ticket of the run, as a `pane-input` event in the run's log; the board log line is written for every run before it. A text or a choice answers an agent idle at its prompt, so its idle clock is
  * cleared and the idle watch does not also send its resume prompt. The run is read again, since herdr was asked without holding the loop and it may have ended meanwhile.
  *
  * @param context the pool
@@ -299,8 +314,7 @@ const quoted = (choices: readonly string[]): string => choices.map((choice) => `
  */
 function record(context: PoolContext, entry: Entry, typed: Readonly<PaneTyping>): void {
   const { key } = entry.ticket;
-  const { pane, sent, by, answersIdle } = typed;
-  log(`${by === "person" ? "operator" : "board"}: ${key} pane ${pane}: typed ${sent}`);
+  const { sent, by, answersIdle } = typed;
   const held = context.store.get().entries.find((each) => each.ticket.key === key);
   const at = context.now();
   const noted = (queue: Queue, member: string): Queue => logEvent(answersIdle ? idleCleared(queue, member) : queue, member, { at, body: { kind: "pane-input", by, sent } });

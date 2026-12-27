@@ -1,0 +1,156 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { testEach } from "../../lib/test-each.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { quickWatch } from "./quick-look.ts";
+import { herdrName } from "../pool/pool.ts";
+import { publishDirectory } from "../pool/pool-paths.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { MIN, movableReads, T0 } from "../pool-resume/pool-resume-fixture.ts";
+import { CARRY_ON_PROMPT } from "../pool-resume/resume-prompt.ts";
+import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import type { Kind, Refusing, Started } from "./board-run-menu.test.types.ts";
+
+const MENU = paneFixture("resume-menu");
+const IDLE_PANE = paneFixture("idle");
+const PANE = "w9:p1";
+const STOPPED = "it stopped without writing an outcome";
+const KINDS: readonly Kind[] = ["quick", "grill", "verify", "migrate", "publish"];
+
+const onBoard = (queue: Queue, { kind, waitingSince }: Started): Queue => {
+  const live = { phase: "running" as const, queuedAt: T0, startedAt: T0, workspace: "w9", pane: PANE, seenWorking: true };
+  if (kind === "publish") return { ...queue, publish: { ...live, id: "p1", keys: [], prs: [] } };
+  const run: WriterRun = { ...live, id: "w1", request: "Show them", mode: kind, placement: "manual", form: { repo: "nbl-ui-netbox" }, tickets: [],
+    ...(waitingSince === undefined ? {} : { waiting: { question: "Which goal?", since: waitingSince } }) };
+  return { ...queue, writers: [run] };
+};
+
+/** One running run of the `given` kind in pane `w9:p1`, showing the menu unless another screen is given, after the board's first pass has not yet run. */
+function started(given: Started) {
+  const clock = { now: T0 };
+  const { held, reads, setHerdr } = movableReads();
+  const made = poolFixture({ keys: [], now: () => clock.now, restartReads: reads });
+  const name = herdrName(given.kind === "publish" ? "publish-p1" : "writer-w1");
+  const directory = given.kind === "publish" ? publishDirectory(made.settings, "p1") : writerDirectory(made.settings, "w1");
+  mkdirSync(directory, { recursive: true });
+  made.store.set(onBoard(made.store.get(), given));
+  made.herdr.screens.set(PANE, given.screen ?? MENU);
+  made.status.set(name, given.status);
+  const refusing: Refusing = { verb: null };
+  const answer = made.herdr.run;
+  const pool = made.restart({ restartReads: reads, herdr: (arguments_: string[]) => {
+    if (arguments_[3] === refusing.verb) throw Object.assign(new Error("herdr exited 1"), { stderr: "no\n" });
+    return answer(arguments_);
+  } });
+  const run = () => (given.kind === "publish" ? made.store.get().publish! : made.store.get().writers![0]!);
+  const advance = async (ms: number): Promise<void> => {
+    clock.now += ms;
+    await pool.tick();
+  };
+  const see = async (status: string, screen: string = IDLE_PANE): Promise<void> => {
+    made.status.set(name, status);
+    made.herdr.screens.set(PANE, screen);
+    await advance(30_000);
+  };
+  const sent = (verb: string): string[][] => made.herdr.calls.filter((arguments_) => arguments_[3] === verb).map((arguments_) => arguments_.slice(5));
+  return { ...made, held, setHerdr, refusing, name, dir: directory, run, advance, see, keys: () => sent("send-keys"), prompts: () => sent("prompt").flat(), reads: () => sent("read").length };
+}
+
+testEach("HEY-481: a run on the resume menu gets one press of the summary and is not ended",
+  KINDS.flatMap((kind) => ["blocked", "idle"].map((status) => ({ name: `a ${kind} run, herdr says ${status}`, kind, status }))), async ({ kind, status }) => {
+    const made = started({ kind, status });
+    const lines = await boardLogOf(async () => {
+      await made.advance(30_000);
+      await made.advance(15_000);
+    });
+    assert.deepEqual([made.keys(), made.prompts(), made.run().phase], [[["enter"]], [], "running"]);
+    assert.equal(lines.filter((line) => line.includes(`board: ${made.name} pane ${PANE}: typed choice "Resume from summary`)).length, 1);
+  });
+
+testEach("HEY-481: after its summary a run is told once to carry on, and ends as stopped only if it stops again",
+  KINDS.map((kind) => ({ name: `a ${kind} run`, kind })), async ({ kind }) => {
+    const made = started({ kind, status: "idle" });
+    await made.advance(30_000);
+    await made.see("idle");
+    assert.deepEqual([made.prompts(), made.run().phase], [[CARRY_ON_PROMPT], "running"]);
+    await made.see("working");
+    await made.see("done");
+    assert.deepEqual(made.prompts(), [CARRY_ON_PROMPT]);
+    assert.equal(made.run().failure, kind === "grill" ? undefined : STOPPED);
+  });
+
+test("HEY-481: a run working through its summary is not told anything, nor read", async () => {
+  const made = started({ kind: "quick", status: "blocked" });
+  await made.advance(30_000);
+  const reads = made.reads();
+  await made.see("working");
+  assert.deepEqual([made.prompts(), made.reads(), made.run().phase], [[], reads, "running"]);
+});
+
+test("HEY-481: a grill run that was waiting for its person waits again after the summary, and is told nothing", async () => {
+  const made = started({ kind: "grill", status: "idle", waitingSince: T0, screen: IDLE_PANE });
+  await made.advance(30_000);
+  assert.equal(made.reads(), 0, "a waiting run's pane is left unread");
+  made.held.boot = "boot-2";
+  await made.see("idle", MENU);
+  assert.deepEqual(made.keys(), [["enter"]]);
+  await made.see("working");
+  await made.see("idle");
+  assert.deepEqual([made.prompts(), made.run().phase], [[], "running"]);
+  assert.notEqual((made.run() as WriterRun).waiting, undefined);
+});
+
+test("HEY-481: a waiting run is read for ten minutes after a herdr restart, and not after", async () => {
+  const made = started({ kind: "grill", status: "idle", waitingSince: T0, screen: IDLE_PANE });
+  await made.advance(30_000);
+  made.setHerdr("2");
+  await made.advance(30_000);
+  await made.advance(9 * MIN);
+  assert.equal(made.reads(), 2);
+  await made.advance(2 * MIN);
+  assert.equal(made.reads(), 2);
+});
+
+testEach("HEY-481: a menu the board could not answer is logged, and the run ends at its time limit",
+  [{ name: "herdr refuses the keys", refuses: true }, { name: "the menu stays after the press", refuses: false }], async ({ refuses }) => {
+    const made = started({ kind: "quick", status: "idle" });
+    made.refusing.verb = refuses ? "send-keys" : null;
+    const lines = await boardLogOf(async () => {
+      for (const ms of [30_000, 61_000, 30_000, 30_000]) await made.advance(ms);
+    });
+    const said = lines.filter((line) => line.includes(refuses ? "could not be answered" : "is still there"));
+    assert.ok(said.length > 0, lines.join(""));
+    assert.equal(made.run().phase, "running");
+    await made.advance(31 * MIN);
+    assert.equal(made.run().failure, "it did not finish within 30 minutes");
+  });
+
+test("HEY-481: a carry-on line herdr refuses is sent on a later pass, and the run is not ended meanwhile", async () => {
+  const made = started({ kind: "quick", status: "idle" });
+  await made.advance(30_000);
+  made.refusing.verb = "prompt";
+  await made.see("idle");
+  assert.deepEqual([made.prompts(), made.run().phase], [[], "running"]);
+  made.refusing.verb = null;
+  await made.see("idle");
+  assert.deepEqual([made.prompts(), made.run().phase], [[CARRY_ON_PROMPT], "running"]);
+});
+
+test("HEY-481: a run with an outcome is told nothing after the menu, and ends on it", async () => {
+  const made = started({ kind: "publish", status: "idle" });
+  await made.advance(30_000);
+  writeFileSync(join(made.dir, "outcome.json"), JSON.stringify({ kind: "published", links: ["https://example.invalid/1"] }));
+  await made.see("idle");
+  assert.deepEqual([made.prompts(), made.run().phase], [[], "finished"]);
+});
+
+test("HEY-481: a quick look reads no pane, presses nothing and marks no run as waiting", async () => {
+  const made = started({ kind: "grill", status: "done" });
+  await quickWatch(newPoolContext(made.store, made.deps({})));
+  assert.deepEqual([made.reads(), made.keys(), (made.run() as WriterRun).waiting], [0, [], undefined]);
+});

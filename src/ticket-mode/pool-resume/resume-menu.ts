@@ -10,7 +10,7 @@ import { log } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { readScreen } from "./agent-pane.ts";
-import type { MenuAnswer, MenuPane } from "./resume-menu.types.ts";
+import type { MenuAnswer, MenuPane, MenuRun } from "./resume-menu.types.ts";
 
 /** How long a press is given to take before the menu still being there counts against it. */
 const PRESS_SETTLE_MS = 60_000;
@@ -23,6 +23,16 @@ export const MENU_WATCH_MS = 10 * 60_000;
 
 /** The panes each pool reads for the menu, by run name, with the time it reads them to even when they show none. */
 const watched = new WeakMap<PoolContext, Map<string, number>>();
+
+/** Until when each pool reads the panes of its new-ticket and publish runs for the menu, whatever herdr calls them, after a restart. */
+const boardRunsUntil = new WeakMap<PoolContext, number>();
+
+/** A boot or a herdr restart was just read by the pool `context`: its new-ticket and publish runs may be restored onto the menu. */
+export function watchBoardRunMenus(context: PoolContext): void {
+  boardRunsUntil.set(context, context.now() + MENU_WATCH_MS);
+}
+
+export const isWatchingBoardRunMenus = (context: PoolContext): boolean => context.now() < (boardRunsUntil.get(context) ?? 0);
 
 /** The runs each pool is pressing the menu of now: a quick look and a pass may both find it, and the second must not read the first's claim on the pane as a refusal. */
 const pressing = new WeakMap<PoolContext, Set<string>>();
@@ -72,51 +82,53 @@ export function noResumeMenu(context: PoolContext, name: string): void {
   if (context.now() >= (watchedBy(context).get(name) ?? 0)) watchedBy(context).delete(name);
 }
 
+/** {@link answerMenu} on the pool `context` for the ticket run of `entry`, whose press is recorded in its run log. */
+export function answerResumeMenu(context: PoolContext, entry: Entry): Promise<MenuAnswer> {
+  const { key } = entry.ticket;
+  return answerMenu(context, { key, who: entry.batch ?? key, lastPress: () => lastPress(context, entry), press: () => chooseFromBoard(context, key, RESUME_SUMMARY) });
+}
+
 /**
- * Answer the menu on the pane of the run of `entry`, read through `context`: pick the summary, unless the board already did for this menu. A press that is refused is tried again on the next call, and one that did not
- * work leaves the run to a person.
+ * Answer the menu on the pane of `run`, read through `context`: pick the summary, unless the board already did for this menu. A press that is refused is tried again on the next call, and one that did not
+ * work leaves the run to a person. Every kind of run is answered here (HEY-481).
  */
-export async function answerResumeMenu(context: PoolContext, entry: Entry): Promise<MenuAnswer> {
-  if (pressing.get(context)?.has(entry.ticket.key) === true) return "pressed";
-  const at = lastPress(context, entry);
+export async function answerMenu(context: PoolContext, run: MenuRun): Promise<MenuAnswer> {
+  if (pressing.get(context)?.has(run.key) === true) return "pressed";
+  const at = run.lastPress();
   const age = at === undefined ? Infinity : context.now() - at;
-  if (age >= SAME_MENU_MS) return pressSummary(context, entry);
+  if (age >= SAME_MENU_MS) return pressSummary(context, run);
   return age < PRESS_SETTLE_MS ? "pressed" : "lane";
 }
 
-/** Press the summary on the pane of the run of `entry`, through `context`: a refusal leaves the run to a person, and says why. */
-async function pressSummary(context: PoolContext, entry: Entry): Promise<MenuAnswer> {
-  const busy = claimPress(context, entry);
+/** Press the summary on the pane of `run`, through `context`: a refusal leaves the run to a person, and says why. */
+async function pressSummary(context: PoolContext, run: MenuRun): Promise<MenuAnswer> {
+  const busy = claimPress(context, run);
   try {
-    return await chooseOrRefused(context, entry);
+    return await chooseOrRefused(run);
   } finally {
-    busy.delete(entry.ticket.key);
+    busy.delete(run.key);
   }
 }
 
-/** Records the press of the run of `entry` on the pool `context` as under way, and answers the set of the presses that are. */
-const claimPress = (context: PoolContext, entry: Entry): Set<string> => {
+/** Records the press of `run` on the pool `context` as under way, and answers the set of the presses that are. */
+const claimPress = (context: PoolContext, run: MenuRun): Set<string> => {
   const busy = pressing.get(context) ?? new Set<string>();
-  pressing.set(context, busy.add(entry.ticket.key));
+  pressing.set(context, busy.add(run.key));
   return busy;
 };
 
-async function chooseOrRefused(context: PoolContext, entry: Entry): Promise<MenuAnswer> {
+async function chooseOrRefused(run: MenuRun): Promise<MenuAnswer> {
   try {
-    return await choose(context, entry);
+    await run.press();
+    return "pressed";
   } catch (error) {
-    return refusedPress(context, entry, error);
+    return refusedPress(run, error);
   }
 }
 
-async function choose(context: PoolContext, entry: Entry): Promise<MenuAnswer> {
-  await chooseFromBoard(context, entry.ticket.key, RESUME_SUMMARY);
-  return "pressed";
-}
-
-function refusedPress(context: PoolContext, entry: Entry, error: unknown): MenuAnswer {
+function refusedPress(run: MenuRun, error: unknown): MenuAnswer {
   if (!(error instanceof PaneInputRefusal)) throw error;
-  log(`${entry.batch ?? entry.ticket.key}: its resume menu could not be answered (${error.message})`);
+  log(`${run.who}: its resume menu could not be answered (${error.message})`);
   return "lane";
 }
 
