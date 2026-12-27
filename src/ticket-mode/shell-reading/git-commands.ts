@@ -13,7 +13,7 @@ import { isAbsolute, resolve } from "node:path";
 import { fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
 import { move, settle, UNREADABLE_MOVE } from "./shell-directory.ts";
 import { closeScope, enterSpans, leaveSpans, openScope } from "./shell-scope-stack.ts";
-import { CLOSERS, GROUP_OPENERS, spansOf } from "./shell-scopes.ts";
+import { CLOSERS, GROUP_OPENERS, spansOf, uncertainEndsOf } from "./shell-scopes.ts";
 import { parseShell } from "./shell-syntax.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 import type { Given } from "./shell-handoffs.types.ts";
@@ -98,12 +98,13 @@ function callsIn(script: ShellScript, outer: Scope): Call[] {
 /** The calls of every step of `script`, the innermost of `scopes` being where it starts. */
 function callsOfScript(script: ShellScript, scopes: Scope[]): Call[] {
   const spans = spansOf(script);
+  const uncertain = uncertainEndsOf(script);
   const readerAt = pipedReaderAt(script);
   const reader = script[readerAt] as ShellCommand | undefined;
   return script.flatMap((step, at) => {
     enterSpans(scopes, spans, at);
     const found = callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) });
-    leaveSpans(scopes, { spans, at, script });
+    leaveSpans(scopes, { spans, uncertain, at, script });
     return found;
   });
 }

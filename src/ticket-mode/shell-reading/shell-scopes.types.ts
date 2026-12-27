@@ -9,5 +9,5 @@ export type Standing = Readonly<{ step: ShellScript[number]; next: ShellScript[n
 /** The compound commands still open, by the place of each one's first step, and those paired with their last. */
 export type Pairing = Readonly<{ open: number[]; groups: Map<number, number> }>;
 
-/** The spans of a `script`, and the step `at` which some may end. */
-export type Leaving = Readonly<{ spans: readonly Span[]; at: number; script: ShellScript }>;
+/** The spans of a `script`, the places where its directory turns uncertain, and the step `at` which some may end. */
+export type Leaving = Readonly<{ spans: readonly Span[]; uncertain: ReadonlySet<number>; at: number; script: ShellScript }>;

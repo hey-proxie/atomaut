@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { movesIn } from "./shell-directory.ts";
+import { movesIn, UNREADABLE_MOVE } from "./shell-directory.ts";
 import type { ShellCommand } from "./shell-script.types.ts";
 import type { Scope } from "./git-commands.types.ts";
 import type { Leaving, Span } from "./shell-scopes.types.ts";
@@ -19,8 +19,12 @@ export function openScope(scopes: Scope[], outer: Scope): void {
   scopes.push({ ...outer, moves: [...outer.moves], unsettled: [...outer.unsettled], functions: new Map(outer.functions) });
 }
 
-/** Close in `scopes` the shell of each of `spans` that ends at the step `at` of `script`, remembering in the one around it the function it was the body of. */
-export function leaveSpans(scopes: Scope[], { spans, at, script }: Leaving): void {
+/**
+ * Close in `scopes` the shell of each of `spans` that ends at the step `at` of `script`, remembering in the one around it the function it was the body of. Where `at` is one of the `uncertain` ends,
+ * the directory is marked unreadable first.
+ */
+export function leaveSpans(scopes: Scope[], { spans, uncertain, at, script }: Leaving): void {
+  if (uncertain.has(at)) scopes.at(-1)?.moves.push(UNREADABLE_MOVE);
   for (const span of spans) if (span.last === at) leaveSpan(scopes, span, script);
 }
 

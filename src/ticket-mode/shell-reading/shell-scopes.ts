@@ -20,6 +20,19 @@ export function spansOf(script: ShellScript): Span[] {
   return [...functions, ...script.flatMap((step, at) => apartAt({ step, next: script[at + 1], at }, groups))];
 }
 
+/** The words of a compound command whose body may not run. */
+const BRANCHING: ReadonlySet<string> = new Set(["if", "case", "while", "until"]);
+
+/** The places in `script` where a compound command that may not have run its body ends, and that body holds a `cd`: the directory after it cannot be told. PURE. */
+export function uncertainEndsOf(script: ShellScript): ReadonlySet<number> {
+  const uncertain = [...groupsOf(script)].filter(([first, last]) => isBranching(script[first] as ShellCommand) && script.slice(first, last).some((step) => doesMove(step)));
+  return new Set(uncertain.map(([, last]) => last));
+}
+
+const isBranching = ({ words }: ShellCommand): boolean => words.some((word) => BRANCHING.has(word));
+
+const doesMove = (step: ShellScript[number]): boolean => typeof step !== "string" && step.words.some((word) => ["cd", "pushd", "popd"].includes(word));
+
 /** The place of each compound command's last step under that of its first, in `script`. */
 function groupsOf(script: ShellScript): ReadonlyMap<number, number> {
   const open: number[] = [];

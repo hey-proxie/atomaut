@@ -126,6 +126,11 @@ test("HEY-482: a cd after && holds through its list, and what follows the list i
   assertRefused(["true && cd /srv/trees && rg x", "test -d x && cd /srv/trees; rg x /srv/trees", "cd /srv/trees && ls; rg x", "(false && cd src); cd /srv/trees; rg x", "cd /srv/trees; (false && cd src); rg x", "true && cd /srv/trees || exit 1 && rg x", "true && cd /srv/trees && ls | grep -r held", "(ls) & cd /srv/trees; rg x"]);
 });
 
+test("HEY-482: a cd in a branch or a loop that may not run leaves the directory after it unread", () => {
+  assertAllowed(["if false; then :; cd /srv/trees; fi; rg x", "while false; do cd /srv/trees; done; rg x", "until true; do cd /srv/trees; done; rg x", "case $x in a) cd /srv/trees;; esac; rg x"]);
+  assertRefused(["cd /srv/trees; if true; then :; fi; rg x", "if cd src; then :; fi; cd /srv/trees; rg x", "for d in a; do cd /srv/trees; done; rg x", "cd /srv/trees; { cd .; }; rg x"]);
+});
+
 test("HEY-482: a search inside a container reads the container's disk", () => {
   assertAllowed(["docker exec box sh -c 'du -sh /'", "docker run --rm img bash -c 'find / -name x'", "podman run img sh -c 'grep -r x /'", "kubectl exec p -- sh -c 'find / -name x'", "docker compose exec web sh -lc 'ls -R /'",
     "echo 'find / -name x' | docker exec -i box sh", "docker exec -i box bash <<EOF\nfind /\nEOF"]);
