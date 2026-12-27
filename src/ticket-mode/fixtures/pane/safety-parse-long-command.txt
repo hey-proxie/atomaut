@@ -1,0 +1,14 @@
+# RECONSTRUCTION, not a capture: HEY-469's dialog of 2026-12-27, from the text the board logged, in the 2.1.337 layout of `PARSE_RM`. Its command was so long that the `Bash command` heading had scrolled off (HEY-471). Its lint call is written with `pnpm exec`, which the source tree's package-manager guard allows.
+ src/ticket-mode/after-merge/installed.test.ts src/ticket-mode/pool/checks/pool-check-release.test.ts src/plugins/fakes/repository/code-host-releases.test.ts" timeout 600 node --import ./src/test-host/test-host-setup.ts
+ --test $F 2>&1 | grep -E "^✖|^ℹ (pass|fail)|actual|expected" | head -20; pnpm exec eslint $( (git diff --name-only HEAD; git ls-files --others --exclude-standard)) 2>&1 | sed 's/  Why:.*Refactor:/ R:/' | cut -c1-200
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does.
+ ⚠ Claude Code will automatically block this request in 2:00, to avoid holding up an unattended session
+
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt

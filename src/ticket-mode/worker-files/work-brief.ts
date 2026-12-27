@@ -10,6 +10,7 @@ import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.
 import { closedWorkText } from "../brief-text/closed-work-account.ts";
 import { lessonsText } from "../retro/lessons-brief.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
+import { ONE_CALL_LINE } from "../brief-text/one-call-line.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
@@ -176,6 +177,8 @@ Never mark a pull request ready, request a review, merge, force-push, run a work
 ${MISSING_SKILL}
 
 ${STALLING_COMMANDS}
+
+${ONE_CALL_LINE}
 ${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.trim()}\n` : ""}
 `;
 }

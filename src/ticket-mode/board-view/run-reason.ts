@@ -37,7 +37,7 @@ export function promptNote(entry: ViewEntry): string | null {
   if (entry.waiting === true) return namingItsStop(entry, entry.prompt === undefined ? "Waiting on a person" : `Waiting on a person: ${entry.prompt}`);
   if (entry.phase !== "running" || entry.declined === undefined) return null;
   const { agent, command } = entry.declined;
-  return `A safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} was declined automatically: ${command}`;
+  return `A safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} was declined automatically: ${command === "" ? "its command was too long to show" : command}`;
 }
 
 /**
