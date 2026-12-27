@@ -68,6 +68,14 @@ describe("HEY-69: who is typed into while working, and what is drained when it i
     assert.deepEqual(seen.asked, [[RECIPIENT, false], [FALLBACK_RECIPIENT, false]]);
   });
 
+  test("a try at what is queued asks for the liaison's drain, with no message", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: ROSTER });
+    await run.converse.deliverQueued();
+    assert.deepEqual(seen.drains.map(([recipient]) => recipient), [RECIPIENT]);
+    assert.deepEqual(seen.asked, []);
+  });
+
   test("a message queued for the liaison asks for its drain once, at the queue it was written to", async () => {
     const seen = liveRecording();
     const run = harness({ queue: seen.queue, roster: ROSTER });

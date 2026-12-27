@@ -66,6 +66,12 @@ export type ClearKeyboard = (messageRef: string) => Promise<void>;
 /** The update that could not be answered: its id and the error it failed with. */
 export type NotWrittenFailure = { updateId: unknown; error: unknown };
 
+/** When the listener stops trying the queue again, and where it says that a try failed. */
+export type QueuedRetry = { until: AbortSignal; log: LineSink };
+
+/** The conversation the listener asks to deliver what is queued. */
+export type QueuedDelivery = { deliverQueued: () => Promise<void> };
+
 /** The ports that tell the chairman an update could not be written: a send and a line sink. */
 export type NotWrittenPorts = { send: (message: { text: string }) => Promise<unknown>; log: LineSink };
 
