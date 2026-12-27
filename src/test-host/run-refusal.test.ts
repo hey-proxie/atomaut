@@ -43,6 +43,7 @@ test("each refused run adds its directory, and the run of any of them is refused
   const summaryPath = join(report!, "summary.json");
   for (const directory of [first!, second!]) markRunRefused({ [SUMMARY_REPORT_ENV]: summaryPath }, directory);
   assert.deepEqual([first!, second!, other!].map((root) => isRunRefused(summaryPath, root)), [true, true, false]);
+  assert.equal(isRunRefused(summaryPath, process.cwd()), false, "the mark's last newline names no directory, the current one included");
 });
 
 test("a mark that cannot be written is said and does not throw, so the guard's own error is the run's", () => {
