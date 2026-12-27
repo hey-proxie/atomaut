@@ -12,7 +12,7 @@ import type { Filling } from "./shell-values.types.ts";
 /** More values than this and a text is unread: loops inside loops multiply. */
 const MOST_VALUES = 64;
 /** A longer value than this is unread: a variable that holds itself twice doubles each time. */
-const LONGEST_VALUE = 4096;
+export const LONGEST_VALUE = 4096;
 /** A word with more variables than this is unread: each is filled in one level deeper. */
 const MOST_VARIABLES = 64;
 const VARIABLE = /\$(?:\{(\w+)\}|(\w+))/;

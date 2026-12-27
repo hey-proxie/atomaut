@@ -13,7 +13,8 @@ import { isAbsolute, resolve } from "node:path";
 import { fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
 import { move, settle, UNREADABLE_MOVE } from "./shell-directory.ts";
 import { closeScope, enterSpans, leaveSpans, openScope } from "./shell-scope-stack.ts";
-import { CLOSERS, GROUP_OPENERS, spansOf, uncertainEndsOf } from "./shell-scopes.ts";
+import { CLOSERS, GROUP_OPENERS, scopesOf } from "./shell-scopes.ts";
+import { ScopedMap } from "./scoped-map.ts";
 import { parseShell } from "./shell-syntax.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 import type { Given } from "./shell-handoffs.types.ts";
@@ -71,7 +72,7 @@ export function readyCallsOf(command: string): ReadyCall[] {
   return callsOf(command).filter((call) => named(call) === "gh pr ready").map(({ args, options = [], fed = false }) => ({ operands: args, options, fed }));
 }
 
-const callsOf = (command: string, follower = UNFOLLOWED): Call[] => callsIn(parseShell(command), { moves: [], unsettled: [], functions: new Map(), remote: false, fed: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS), follower });
+const callsOf = (command: string, follower = UNFOLLOWED): Call[] => callsIn(parseShell(command), { moves: [], base: 0, seen: [], seenBase: 0, bracketed: false, unsettled: [], functions: new ScopedMap(), remote: false, fed: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS), follower });
 
 /** {@link commandsRun} of `command`, telling `follower` what the reader comes to on the way. */
 export const followCommands = (command: string, follower: Follower): string[] => callsOf(command, follower).map(named);
@@ -91,20 +92,19 @@ function callsIn(script: ShellScript, outer: Scope): Call[] {
   const scopes: Scope[] = [];
   openScope(scopes, outer);
   const calls = callsOfScript(script, scopes);
-  outer.follower.leave?.();
+  while (scopes.length > 0) closeScope(scopes);
   return calls;
 }
 
 /** The calls of every step of `script`, the innermost of `scopes` being where it starts. */
 function callsOfScript(script: ShellScript, scopes: Scope[]): Call[] {
-  const spans = spansOf(script);
-  const uncertain = uncertainEndsOf(script);
+  const spans = scopesOf(script);
   const readerAt = pipedReaderAt(script);
   const reader = script[readerAt] as ShellCommand | undefined;
   return script.flatMap((step, at) => {
     enterSpans(scopes, spans, at);
     const found = callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) });
-    leaveSpans(scopes, { spans, uncertain, at, script });
+    leaveSpans(scopes, spans, at);
     return found;
   });
 }
@@ -144,8 +144,8 @@ function callsOfStep(step: ShellScript[number], place: Place): Call[] {
   const { scopes } = place;
   const [innermost] = scopes.slice(-1);
   if (step !== "(" && step !== ")") return callsOfCommand(step, innermost, place);
-  if (step === "(") openScope(scopes, innermost);
-  else if (scopes.length > 1) closeScope(scopes);
+  if (step === "(") openScope(scopes, { ...innermost, bracketed: true });
+  else if (innermost.bracketed) closeScope(scopes);
   return [];
 }
 
@@ -154,7 +154,7 @@ function callsOfCommand(command: ShellCommand, outer: Scope, { reader, upstream 
   settle(command, outer);
   const scope = command.words.some((word) => SUPPLIES_ARGUMENTS.test(word)) ? { ...outer, fed: true } : outer;
   const substituted = command.substituted.flatMap((script) => callsIn(script, scope));
-  scope.follower.command(command, upstream, { moves: [...scope.moves], remote: scope.remote || scope.contained === true });
+  scope.follower.command(command, upstream, { remote: scope.remote || scope.contained === true });
   const handed = handedScripts(command.words);
   const own = handed.length > 0 ? callsGiven(handed, containedBy(command, scope)) : ownCalls(command, scope);
   return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), containedBy(reader ?? command, scope))];

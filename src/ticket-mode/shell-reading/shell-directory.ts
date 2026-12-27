@@ -19,39 +19,43 @@ export function move(command: ShellCommand, scope: Scope): void {
   else call(held, scope);
 }
 
-function call(held: readonly string[], { follower, moves }: Scope): void {
-  follower.called?.();
-  if (held.length > 0) moves.push(...held, UNREADABLE_MOVE);
+function call(held: readonly string[], scope: Scope): void {
+  scope.follower.called?.();
+  if (held.length > 0) go(scope, ...held, UNREADABLE_MOVE);
 }
 
-function moveByWords(command: ShellCommand, { moves, unsettled }: Scope): void {
+function moveByWords(command: ShellCommand, scope: Scope): void {
   const target = cdTarget(command.words);
-  moves.push(...target);
-  if (isLosingDirectory(command)) moves.push(UNREADABLE_MOVE);
-  else if (command.chained === true && target.length > 0) unsettled.push(UNREADABLE_MOVE);
+  go(scope, ...target);
+  if (isLosingDirectory(command)) go(scope, UNREADABLE_MOVE);
+  else if (command.chained === true && target.length > 0 && scope.unsettled.length === 0) scope.unsettled.push(UNREADABLE_MOVE);
 }
 
-/** Mark the directory unreadable, adding to `moves` what `unsettled` holds, where `command` ends a `&&` list with a `cd` in it: whether that one ran cannot be told. */
-export function settle(command: ShellCommand, { moves, unsettled }: Scope): void {
-  if (!isInList(command)) moves.push(...unsettled.splice(0));
+/** Make each of the `targets` a move of `scope`: one of its moves, one of those seen, which no leaving of a shell takes back, and one its follower is told of. */
+export function go(scope: Scope, ...targets: readonly string[]): void {
+  for (const target of targets) goOne(scope, target);
+}
+
+function goOne({ moves, seen, follower }: Scope, target: string): void {
+  moves.push(target);
+  seen.push(target);
+  follower.moved?.(target);
+}
+
+/** Make the moves of `scope` that are unsettled where `command` ends a `&&` list with a `cd` in it: whether that one ran cannot be told. */
+export function settle(command: ShellCommand, scope: Scope): void {
+  if (!isInList(command)) go(scope, ...scope.unsettled.splice(0));
 }
 
 const isInList = ({ chained, alternative, piped }: ShellCommand): boolean => (chained ?? alternative ?? piped) === true;
-
-/** The directories a function's `body` moves to when it is called, by the `functions` it may call itself. */
-export function movesIn(body: readonly ShellCommand[], functions: Scope["functions"]): string[] {
-  return body.flatMap(({ words }) => {
-    const own = words[0] === "function" ? words.slice(2) : words;
-    return functions.get(programOf(own)) ?? cdTarget(own);
-  });
-}
 
 function programOf(words: readonly string[]): string {
   return words[commandStart(words)] ?? "";
 }
 
 function commandStart(words: readonly string[]): number {
-  return words.findIndex((word, at) => !OPENERS.has(word) && !(word === "-p" && words[at - 1] === "time"));
+  const named = words[0] === "function" ? 2 : 0;
+  return words.findIndex((word, at) => at >= named && !OPENERS.has(word) && !(word === "-p" && words[at - 1] === "time"));
 }
 
 /** The directory the command `words` changes to, as a list of one, or of none. */

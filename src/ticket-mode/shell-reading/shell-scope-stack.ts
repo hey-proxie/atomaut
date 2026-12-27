@@ -1,44 +1,55 @@
 /**
- * The shells a script is read in (HEY-482): the reader opens one for each that runs apart, and what a `cd`, an assignment or a function's definition does there is left behind with it.
+ * The shells a script is read in (HEY-482): the reader opens one for each that runs apart, and what a `cd` or a function's definition does there is left behind with it. The shells share one list of
+ * moves, cut back on leaving, so opening one costs the same however long the command is.
  *
  * @module
  */
-import { movesIn, UNREADABLE_MOVE } from "./shell-directory.ts";
-import type { ShellCommand } from "./shell-script.types.ts";
+import { go, UNREADABLE_MOVE } from "./shell-directory.ts";
 import type { Scope } from "./git-commands.types.ts";
-import type { Leaving, Span } from "./shell-scopes.types.ts";
+import type { Scopes, Span } from "./shell-scopes.types.ts";
 
-/** Open in `scopes` a shell for each of `spans` that starts at the step `at`. */
-export function enterSpans(scopes: Scope[], spans: readonly Span[], at: number): void {
-  for (const span of spans) if (span.first === at) openScope(scopes, scopes.at(-1) as Scope);
+/** The most directories of a function's body that a call of it follows: calls of calls double them. */
+const MOST_HELD = 64;
+
+/** Open in `scopes` a shell for each of the `opening` spans at the step `at`. */
+export function enterSpans(scopes: Scope[], { opening }: Scopes, at: number): void {
+  const count = opening.get(at)?.length ?? 0;
+  for (let each = 0; each < count; each += 1) openScope(scopes, { ...(scopes.at(-1) as Scope), bracketed: false });
 }
 
 /** Enter a shell of its own that starts as `outer` does, adding it to `scopes`. */
 export function openScope(scopes: Scope[], outer: Scope): void {
   outer.follower.enter?.();
-  scopes.push({ ...outer, moves: [...outer.moves], unsettled: [...outer.unsettled], functions: new Map(outer.functions) });
+  outer.functions.enter();
+  scopes.push({ ...outer, base: outer.moves.length, seenBase: outer.seen.length, unsettled: [...outer.unsettled] });
 }
 
 /**
- * Close in `scopes` the shell of each of `spans` that ends at the step `at` of `script`, remembering in the one around it the function it was the body of. Where `at` is one of the `uncertain` ends,
- * the directory is marked unreadable first.
+ * Close in `scopes` the shell of each of the `closing` spans at the step `at`, remembering in the one around it the function it was the body of. Where `at` is one of the `uncertain` ends, the
+ * directory is marked unreadable first.
  */
-export function leaveSpans(scopes: Scope[], { spans, uncertain, at, script }: Leaving): void {
-  if (uncertain.has(at)) scopes.at(-1)?.moves.push(UNREADABLE_MOVE);
-  for (const span of spans) if (span.last === at) leaveSpan(scopes, span, script);
+export function leaveSpans(scopes: Scope[], { closing, uncertain }: Scopes, at: number): void {
+  if (uncertain.has(at)) go(scopes.at(-1) as Scope, UNREADABLE_MOVE);
+  const ended = closing.get(at) ?? [];
+  for (const span of ended) leaveSpan(scopes, span);
 }
 
-function leaveSpan(scopes: Scope[], span: Span, script: Leaving["script"]): void {
+function leaveSpan(scopes: Scope[], { name }: Span): void {
+  const held = name === undefined ? [] : targetsOf(scopes.at(-1) as Scope);
   closeScope(scopes);
-  if (span.name !== undefined) define(scopes.at(-1) as Scope, span.name, script.slice(span.first, span.last + 1));
+  if (name !== undefined) scopes.at(-1)?.functions.set(name, held);
+}
+
+/** The directories among the `seen` ones from `seenBase` on, so those of the shells inside this one too: a call of the function it is the body of moves there. */
+function targetsOf({ seen, seenBase }: Scope): string[] {
+  return seen.slice(seenBase, seenBase + 2 * MOST_HELD).filter((move) => move !== UNREADABLE_MOVE).slice(0, MOST_HELD);
 }
 
 /** Leave the innermost of `scopes`. */
 export function closeScope(scopes: Scope[]): void {
-  scopes.pop()?.follower.leave?.();
-}
-
-function define(scope: Scope, name: string, body: Leaving["script"]): void {
-  const commands = body.filter((step): step is ShellCommand => typeof step !== "string");
-  scope.functions.set(name, movesIn(commands, scope.functions));
+  const left = scopes.pop();
+  if (left === undefined) return;
+  left.moves.length = left.base;
+  left.functions.leave();
+  left.follower.leave?.();
 }

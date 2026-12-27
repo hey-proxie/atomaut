@@ -1,5 +1,6 @@
 import type { Follower } from "../shell-reading/git-commands.types.ts";
-import type { Filling, Variables } from "./shell-values.types.ts";
+import type { Filling } from "./shell-values.types.ts";
+import type { Variables } from "./variables.ts";
 
 /** The host's guarded folders, as the board copies them beside a run's outcome file (HEY-482). */
 export type SearchRoots = Readonly<{
@@ -50,7 +51,7 @@ export type Adding = Readonly<{ takes: ValueOptions; add: (name: string, value: 
 export type CommandReader = Follower["command"];
 
 /** What one command line is judged with, and what was found in each search of it so far. */
-export type Judging = Readonly<{ host: SearchHost; cwd: readonly string[] | undefined; shells: Variables[]; judged: SearchJudgment[] }>;
+export type Judging = Readonly<{ host: SearchHost; directories: (readonly string[] | undefined)[]; variables: Variables; judged: SearchJudgment[] }>;
 
 /** Whether a command is given something to read: a pipe, a redirect or a heredoc. */
 export type IsGiven = () => boolean;

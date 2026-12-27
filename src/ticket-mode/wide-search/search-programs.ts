@@ -75,11 +75,17 @@ const ls: SearchReader = (arguments_) => {
 function parsed(arguments_: readonly string[], takes: ValueOptions): Parsed {
   const options = new Map<string, string[]>();
   const operands: string[] = [];
-  const adding: Adding = { takes, add: (name, value) => void options.set(name, [...(options.get(name) ?? []), value]) };
+  const adding: Adding = { takes, add: (name, value) => addTo(options, name, value) };
   const end = arguments_.indexOf("--");
   const before = end === -1 ? arguments_ : arguments_.slice(0, end);
   for (let at = 0; at < before.length; at += 1) at += readWord(before.slice(at, at + 2), adding, operands);
   return { options, operands: [...operands, ...(end === -1 ? [] : arguments_.slice(end + 1))] };
+}
+
+function addTo(options: Map<string, string[]>, name: string, value: string): void {
+  const values = options.get(name);
+  if (values === undefined) options.set(name, [value]);
+  else values.push(value);
 }
 
 /** Read `word` into `adding` as an option, or into the `operands`; returns 1 when it took `next` as its value. */
@@ -135,6 +141,9 @@ const find: SearchReader = (arguments_) => {
 const rgrep: SearchReader = (arguments_) => grep(["-r", ...arguments_], () => false);
 
 const READERS: Readonly<Record<string, SearchReader>> = { rgrep, grep, egrep: grep, fgrep: grep, zgrep: grep, ugrep, ug: ugrep, rg, find, bfs: find, fd, fdfind: fd, du, ls };
+
+/** The programs the rule judges. */
+export const PROGRAMS: readonly string[] = Object.keys(READERS);
 
 /** The search the program `name` makes with `arguments_`, `isGiven` saying whether it is given something to read; undefined when it makes none. PURE. */
 export function searchOf(name: string, arguments_: readonly string[], isGiven: IsGiven): Omit<Search, "fed"> | undefined {

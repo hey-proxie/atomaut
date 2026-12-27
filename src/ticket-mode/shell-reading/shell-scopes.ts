@@ -6,26 +6,35 @@
  */
 import { OPENERS } from "./shell-handoffs.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
-import type { Pairing, Span, Standing } from "./shell-scopes.types.ts";
+import type { Compounds, Groups, Pairing, Scopes, Span, Standing } from "./shell-scopes.types.ts";
 
 /** The words that end a compound command. */
 export const CLOSERS: ReadonlySet<string> = new Set(["}", "done", "fi", "esac"]);
 /** The words that open a compound command. */
 export const GROUP_OPENERS: ReadonlySet<string> = new Set(["{", "if", "for", "while", "until", "case"]);
 
-/** The stretches of `script` that run apart from the shell around them, each by the places of its first and last step. PURE. */
-export function spansOf(script: ShellScript): Span[] {
+/** Where the shells of `script` start and end, by the place of each step, and where its directory turns uncertain. PURE. */
+export function scopesOf(script: ShellScript): Scopes {
   const groups = groupsOf(script);
+  const openers = new Map([...groups].map(([first, last]) => [last, first]));
   const functions = script.flatMap((_, at) => definitionAt(script, at, groups));
-  return [...functions, ...script.flatMap((step, at) => apartAt({ step, next: script[at + 1], at }, groups))];
+  const spans = [...functions, ...script.flatMap((step, at) => apartAt({ step, next: script[at + 1], at }, { groups, openers }))];
+  return { opening: placed(spans, "first"), closing: placed(spans, "last"), uncertain: uncertainEndsOf(script, groups) };
+}
+
+/** The `spans` under the place of their `end`. */
+function placed(spans: readonly Span[], end: "first" | "last"): ReadonlyMap<number, readonly Span[]> {
+  return Map.groupBy(spans, (span) => span[end]);
 }
 
 /** The words of a compound command whose body may not run. */
 const BRANCHING: ReadonlySet<string> = new Set(["if", "case", "while", "until"]);
 
-/** The places in `script` where a compound command that may not have run its body ends, and that body holds a `cd`: the directory after it cannot be told. PURE. */
-export function uncertainEndsOf(script: ShellScript): ReadonlySet<number> {
-  const uncertain = [...groupsOf(script)].filter(([first, last]) => isBranching(script[first] as ShellCommand) && script.slice(first, last).some((step) => doesMove(step)));
+/** The places in `script` where one of its `groups` that may not have run its body ends, and that body holds a `cd`: the directory after it cannot be told. */
+function uncertainEndsOf(script: ShellScript, groups: Groups): ReadonlySet<number> {
+  const movesBefore = [0];
+  for (const step of script) movesBefore.push((movesBefore.at(-1) as number) + Number(doesMove(step)));
+  const uncertain = [...groups].filter(([first, last]) => isBranching(script[first] as ShellCommand) && movesBefore[last] > movesBefore[first]);
   return new Set(uncertain.map(([, last]) => last));
 }
 
@@ -34,7 +43,7 @@ const isBranching = ({ words }: ShellCommand): boolean => words.some((word) => B
 const doesMove = (step: ShellScript[number]): boolean => typeof step !== "string" && step.words.some((word) => ["cd", "pushd", "popd"].includes(word));
 
 /** The place of each compound command's last step under that of its first, in `script`. */
-function groupsOf(script: ShellScript): ReadonlyMap<number, number> {
+function groupsOf(script: ShellScript): Groups {
   const open: number[] = [];
   const groups = new Map<number, number>();
   for (const [at, step] of script.entries()) if (typeof step !== "string") pair(step, at, { open, groups });
@@ -57,20 +66,19 @@ function openedBy(words: readonly string[]): number {
 
 const isLeading = (word = ""): boolean => OPENERS.has(word) || GROUP_OPENERS.has(word);
 
-/** The pipeline part or background job the `step` stands for, `at` its place among the `groups` and `next` the step after it: a command, or the whole compound command it opens or closes. */
-function apartAt({ step, next, at }: Standing, groups: ReadonlyMap<number, number>): Span[] {
+/** The pipeline part or background job the `step` stands for, `at` its place among the `groups` and their `openers`, and `next` the step after it: a command, or the whole compound command it opens or closes. */
+function apartAt({ step, next, at }: Standing, { groups, openers }: Compounds): Span[] {
   if (typeof step === "string") return [];
   const last = step.piped === true ? groups.get(at) : undefined;
   if (last !== undefined) return [{ first: at, last }];
   if (!isApart(step, next)) return [];
-  const opener = [...groups].find(([, end]) => end === at);
-  return [{ first: opener === undefined ? at : opener[0], last: at }];
+  return [{ first: openers.get(at) ?? at, last: at }];
 }
 
 const isApart = ({ piped, background }: ShellCommand, next: ShellScript[number] | undefined): boolean => (piped ?? background) === true || (typeof next === "object" && next.piped === true);
 
 /** The function `script` defines at `at`, as `name() {` or `function name {`, its span that of its body among the `groups`. A body in parentheses is a subshell already. */
-function definitionAt(script: ShellScript, at: number, groups: ReadonlyMap<number, number>): Span[] {
+function definitionAt(script: ShellScript, at: number, groups: Groups): Span[] {
   const step = script[at];
   if (typeof step === "string") return [];
   const isKeyword = step.words[0] === "function";
