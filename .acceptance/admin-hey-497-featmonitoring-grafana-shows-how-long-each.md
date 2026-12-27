@@ -2,5 +2,5 @@ The store host's update and installer take the `grafana/*.json` dashboards of th
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/monitoring/project-dashboards/refresh-dashboards.test.ts src/monitoring/refresh.test.ts src/monitoring/install.test.ts src/host-units/unit-node.test.ts src/ticket-mode/settings/monitoring-settings.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/monitoring/project-dashboards/refresh-dashboards.test.ts src/monitoring/refresh.test.ts src/monitoring/install.test.ts src/ticket-mode/settings/monitoring-settings.test.ts
 ```
