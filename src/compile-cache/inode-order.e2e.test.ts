@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { folder, host, noPile, timer, UNUSED } from "./compile-cache.test.support.ts";
+import type { Act } from "./index.types.ts";
 import { listBatch } from "./inode-order.ts";
 import type { ListedEntry } from "./inode-order.types.ts";
 
@@ -38,11 +39,21 @@ test("with no lister given, the program empties a set-aside folder through the r
 test("an ls that is not GNU's, which would read every file, is not used, and gnuls is taken before ls", () => {
   const bin = temporaryDirectory("inode-order-bin-");
   writeFileSync(join(bin, "gnuls"), "#!/bin/sh\necho 'ls (uutils coreutils) 0.10.0'\n", { mode: 0o755 });
-  const before = process.env.PATH;
-  process.env.PATH = `${bin}:${before}`;
-  try {
-    assert.throws(() => listBatch(bin, 10), /gnuls is not GNU ls/);
-  } finally {
-    process.env.PATH = before;
-  }
+  withFirstOnPath(bin, () => assert.throws(() => listBatch(bin, 10), /gnuls is not GNU ls/));
 });
+
+/** Runs `act` with `directory` searched before every other on `PATH`, which the lister's shell inherits. */
+function withFirstOnPath(directory: string, act: Act): void {
+  const before = process.env.PATH;
+  runThenRestore(act, `${directory}:${before}`, before);
+}
+
+/** Runs `act` while `PATH` is `during`, and puts `after` back. */
+function runThenRestore(act: Act, during: string, after: string | undefined): void {
+  try {
+    process.env.PATH = during;
+    act();
+  } finally {
+    process.env.PATH = after;
+  }
+}
