@@ -47,10 +47,10 @@ async function watch(run: AskedRun): Promise<void> {
   await settled();
 }
 
-/** The decision {@link DECIDED} on the ticket of `run`, as the run's copy reads it, with no look taken. */
-async function recordDecided(run: AskedRun): Promise<void> {
-  await run.tracker.updateTicketText?.("NBF-1", { description: DECIDED });
-  run.fixture.store.set(recordAnswer(run.fixture.store.get(), "NBF-1", ticketReadOf({ description: DECIDED }, clock.ms)));
+/** The ticket of `run` now says `description`, as the run's copy reads it, with no look taken. */
+async function record(run: AskedRun, description: string): Promise<void> {
+  await run.tracker.updateTicketText?.("NBF-1", { description });
+  run.fixture.store.set(recordAnswer(run.fixture.store.get(), "NBF-1", ticketReadOf({ description }, clock.ms)));
 }
 
 /** The reviewer of `run` ends its turn with nothing posted, and its pane goes. */
@@ -72,7 +72,7 @@ const refuseStarts = (run: AskedRun): void => run.reviewer.refuseWith("no checko
 
 test("HEY-466: an answered question raises no second item before a new review, with a round that ends with no commit between", async () => {
   const run = await askedRun();
-  await recordDecided(run);
+  await record(run, DECIDED);
   run.endRound();
   await watch(run);
   assert.equal(run.entry().handedBack, undefined, "the read made before the decision still carries the question");
@@ -192,7 +192,7 @@ test("HEY-466: a round that ends more than 15 minutes after the decision still g
   const run = await askedRun();
   refuseStarts(run);
   run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), phase: "running", handedBack: undefined }] });
-  await recordDecided(run);
+  await record(run, DECIDED);
   await look(run);
   clock.ms += 2 * ANSWERED_WAIT_MS;
   run.endRound();
@@ -229,7 +229,7 @@ test("HEY-466: a stale block under an answered question raises no note, and does
   pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 0, body: "Too big." }, ...pull.reviews];
   pull.view = { reviews: [{ author: { login: REVIEWER_LOGIN }, state: "CHANGES_REQUESTED", body: "Too big." }] };
   clock.ms += 31 * MINUTE;
-  await recordDecided(run);
+  await record(run, DECIDED);
   block();
   await watch(run);
   assert.equal(run.entry().handedBack, undefined);
@@ -306,8 +306,7 @@ test("HEY-466: a late question whose answer is taken back reads as owed, without
   clock.ms += ANSWERED_WAIT_MS;
   await look(run);
   assert.match(run.entry().handedBack ?? "", LATE);
-  await run.tracker.updateTicketText?.("NBF-1", { description: DESCRIPTION });
-  run.fixture.store.set(recordAnswer(run.fixture.store.get(), "NBF-1", ticketReadOf({ description: DESCRIPTION }, clock.ms)));
+  await record(run, DESCRIPTION);
   await watch(run);
   assert.equal(runStatus(run.entry()), "needs-you");
   assert.doesNotMatch(run.entry().handedBack ?? "", /newer answer/);
