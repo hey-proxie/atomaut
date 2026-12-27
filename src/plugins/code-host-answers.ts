@@ -2,7 +2,7 @@
  * A code host's answers as core reads them. Code host contract 5.12 says each "nothing" one way; a host of 5.11 or older still answers `null`, and it is turned into the 5.12 wording here,
  * where the answer is received, and nowhere else: a word of its own where `null` meant something a field left out does not (`verdictAtHead`, `bodyEditedAt`), and the field left out elsewhere.
  */
-import { presentFields } from "../lib/present-fields.ts";
+import { withoutNulls } from "../lib/received.ts";
 import type { CiRun, CodeHost, PullFeedback } from "./contracts/code-host.ts";
 import type { PullRecord } from "./contracts/code-host-pull-record.types.ts";
 import type { Method } from "./code-host-answers.types.ts";
@@ -70,7 +70,7 @@ const runReadOf = (host: CodeHost): Partial<CodeHost> => (host.readCiRun === und
  */
 function currentFeedback(feedback: PullFeedback): PullFeedback {
   const named = Object.entries(NAMED_NONE).filter(([field]) => feedback[field as keyof PullFeedback] === null);
-  return { ...leftOut(feedback, ["commentReviewAtHead"]), ...Object.fromEntries(named) };
+  return { ...withoutNulls(feedback, ["commentReviewAtHead"]), ...Object.fromEntries(named) };
 }
 
 /**
@@ -78,8 +78,8 @@ function currentFeedback(feedback: PullFeedback): PullFeedback {
  * @param record what the host answered
  */
 function currentRecord(record: PullRecord): PullRecord {
-  const events = record.holdEvents?.map((event) => presentFields<NonNullable<PullRecord["holdEvents"]>[number]>(event));
-  return { ...leftOut(record, ["queueRemoval"]), ...(events === undefined ? {} : { holdEvents: events }) };
+  const events = record.holdEvents?.map((event) => withoutNulls(event, ["actor", "commit"]));
+  return { ...withoutNulls(record, ["queueRemoval"]), ...(events === undefined ? {} : { holdEvents: events }) };
 }
 
 /**
@@ -87,14 +87,6 @@ function currentRecord(record: PullRecord): PullRecord {
  * @param run what the host answered
  */
 function currentRun(run: CiRun): CiRun {
-  const jobs = run.jobList?.map((job) => leftOut(job, ["completedAt", "createdAt"]));
-  return { ...leftOut(run, ["startedAt"]), ...(jobs === undefined ? {} : { jobList: jobs }) };
+  const jobs = run.jobList?.map((job) => withoutNulls(job, ["completedAt", "createdAt"]));
+  return { ...withoutNulls(run, ["startedAt"]), ...(jobs === undefined ? {} : { jobList: jobs }) };
 }
-
-/**
- * `answer` without those of `fields` it gives as `null`.
- * @param answer an answer of the host, or a part of one
- * @param fields the fields that 5.12 leaves out
- */
-const leftOut = <Answer extends object>(answer: Answer, fields: readonly (keyof Answer)[]): Answer =>
-  Object.fromEntries(Object.entries(answer).filter(([field, value]) => value !== null || !fields.includes(field as keyof Answer))) as Answer;

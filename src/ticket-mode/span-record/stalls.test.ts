@@ -37,7 +37,7 @@ function record(to: number, figuresAt: FiguresAt): SpanRecord {
 const figuresAt = (at: number, lastStart: number, startable: number): RunFigures => runs({ sinceLastStartMs: at - lastStart, startableForMs: at - startable });
 
 test("HEY-50: a stall of 12 minutes, ended by a start at 09:12, is one span of 12 minutes beginning at 09:00", () => {
-  const held = record(NINE + 12 * MIN, (at) => (at < NINE + 12 * MIN ? figuresAt(at, NINE, NINE - 20 * MIN) : runs({ startable: 0, sinceLastStartMs: 0, startableForMs: null })));
+  const held = record(NINE + 12 * MIN, (at) => (at < NINE + 12 * MIN ? figuresAt(at, NINE, NINE - 20 * MIN) : runs({ startable: 0, sinceLastStartMs: 0, startableForMs: undefined })));
   assert.deepEqual(held.spans.map(({ since, until }) => [since, until - since]), [[NINE, 12 * MIN]]);
   assert.deepEqual(held.open, {});
 });

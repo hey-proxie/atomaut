@@ -38,3 +38,6 @@ export type AskedOperation = Readonly<{ world: FakeRowsWorld; operation: string;
 
 /** The closing references of a list of rows: by row number, or the reason the rows could not be read. */
 export type ClosingReferencesAnswer = { references: Map<number, ClosingReference[]> } | { unreadable: string };
+
+/** What the fake holds of a row or a pull request, by the field of the listing it goes in: a value, or either empty one. */
+export type HeldFields<Listed> = { readonly [Field in keyof Listed]: unknown };

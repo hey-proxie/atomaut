@@ -22,16 +22,16 @@ function fixture() {
   return { clock, made, block, heldForMs };
 }
 
-test("HEY-297: idleHeldForMs counts from the first reading that found a free slot, queued work and nothing startable, and is null once a run is startable", () => {
+test("HEY-297: idleHeldForMs counts from the first reading that found a free slot, queued work and nothing startable, and is left out once a run is startable", () => {
   const { clock, block, heldForMs } = fixture();
   block([]);
-  assert.equal(heldForMs(), null, "the runs could start");
+  assert.equal(heldForMs(), undefined, "the runs could start");
   block([BLOCKER]);
   assert.equal(heldForMs(), 0);
   clock.at += 600_000;
   assert.equal(heldForMs(), 600_000);
   block([]);
-  assert.equal(heldForMs(), null);
+  assert.equal(heldForMs(), undefined);
   block([BLOCKER]);
   assert.equal(heldForMs(), 0, "a new stretch");
 });
@@ -40,14 +40,14 @@ test("HEY-297: a paused board, a board with no free slot and one with nothing qu
   const { made, block, heldForMs } = fixture();
   block([BLOCKER]);
   made.store.set({ ...made.store.get(), paused: true });
-  assert.equal(heldForMs(), null);
+  assert.equal(heldForMs(), undefined);
   made.store.set({ ...made.store.get(), paused: false, max: 1 });
   made.store.set(replace(made.store.get(), "NBF-1", (entry) => ({ ...entry, phase: "running", workspace: "w1", pane: "w1:p1", startedAt: 50 })));
-  assert.equal(heldForMs(), null);
+  assert.equal(heldForMs(), undefined);
   made.store.set({ ...made.store.get(), max: 3 });
   assert.equal(heldForMs(), 0);
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.filter((entry) => entry.phase !== "queued") });
-  assert.equal(heldForMs(), null);
+  assert.equal(heldForMs(), undefined);
 });
 
 test("HEY-297: a board that holds on purpose, as while an update drains, is not idle on held work", async () => {
@@ -55,5 +55,5 @@ test("HEY-297: a board that holds on purpose, as while an update drains, is not 
   const made = poolFixture({ keys: ["NBF-1"], drain, now: () => 100 });
   drain.current = { kind: "draining", record: { target: "v0.280.0", since: new Date(0).toISOString(), deadline: new Date(1e12).toISOString(), stopped: [] } };
   await made.pool.tick();
-  assert.equal(made.pool.figures().runs.idleHeldForMs, null);
+  assert.equal(made.pool.figures().runs.idleHeldForMs, undefined);
 });

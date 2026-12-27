@@ -5,8 +5,9 @@ import { loopMinutesPath, parseMinutes } from "../instance-health/loop-minutes.t
 import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
 import { parseDraws } from "../page-reports/page-draws.ts";
 import { emptyChecks, type ChecksFile } from "./checks.ts";
+import { followUpRead, followUpWritten } from "./follow-up.ts";
 import type { LoopReadings } from "./loop-hour.types.ts";
-import type { ChecksChange, UnknownCheckShape, UnknownChecksShape } from "./store.types.ts";
+import type { ChecksChange, RecordChange, ChangedFile, UnknownCheckShape, UnknownChecksShape } from "./store.types.ts";
 
 /** The file the checks are kept in: beside the queue, in the board's tickets directory. */
 export const AFTER_MERGE_CHECKS_FILE = "after-merge-checks.json";
@@ -50,7 +51,7 @@ export function changeChecks(path: string, change: ChecksChange): ChecksFile {
 export function saveChecks(path: string, file: ChecksFile): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(file, null, 2)}\n`);
+  writeFileSync(next, `${JSON.stringify(eachCheck(file, followUpWritten), null, 2)}\n`);
   renameSync(next, path);
 }
 
@@ -62,8 +63,12 @@ export function loadChecks(path: string): ChecksFile {
   if (!existsSync(path)) return emptyChecks();
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isChecksFile(parsed)) throw new Error(`${path} is not an After-merge check record`);
-  return parsed;
+  return eachCheck(parsed, followUpRead);
 }
+
+/** `file` with `change` made of each of its checks. PURE. */
+const eachCheck = <Changed>(file: ChecksFile, change: RecordChange<Changed>): ChangedFile<Changed> =>
+  ({ ...file, checks: Object.fromEntries(Object.entries(file.checks).map(([id, check]) => [id, change(check)])) });
 
 /** Whether `value` is what {@link saveChecks} writes: `checks` maps ids to records with a known state. */
 function isChecksFile(value: unknown): value is ChecksFile {

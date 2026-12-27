@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { send } from "../api/request.ts";
+import { receivedFigures } from "../../../src/ticket-mode/instance-health/received-figures.ts";
 import type { ViewConnection } from "../api/types.ts";
 import type { Fetch } from "../api/request.types.ts";
 import type { LoopHealth } from "./loop-line.types.ts";
@@ -51,9 +52,9 @@ async function fetchHealth(connection: ViewConnection | null, fetch: Fetch, sign
   return { ...(instance.ok ? shownOf(instance.data) : {}), ...(page.ok && page.data.loop?.page ? { page: page.data.loop.page } : {}) };
 }
 
-/** What the instance's `answer` gives the line: each part it has, and none for one it has not worked out yet. PURE. */
+/** What the instance's `answer` gives the line: each part it has, and none for one it has not worked out yet, which it writes as null and an older instance leaves out: the filter leaves both out. PURE. */
 function shownOf(answer: HealthAnswer): LoopHealth {
   const { requests, board } = answer.loop ?? {};
   const { figures, watchdog, load } = answer;
-  return Object.fromEntries(Object.entries({ requests, board, figures, watchdog, load }).filter(([, part]) => part)) as LoopHealth;
+  return Object.fromEntries(Object.entries({ requests, board, figures: figures && receivedFigures(figures), watchdog, load }).filter(([, part]) => part)) as LoopHealth;
 }

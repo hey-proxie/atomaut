@@ -5,5 +5,5 @@ Acceptance:
 ```bash
 set -euo pipefail
 if grep -rnE 'eslint-disable.*ts-no-null-and-undefined' plugins/github src/plugins/fakes src/ci src/holds src/org-watch.types.ts src/review src/specs src/pulls src/plugins/contracts/code-host*; then exit 1; fi
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/plugins src/ci src/holds src/lib/present-fields.test.ts src/ready-label-audit src/ticket-mode/body-checks src/ticket-mode/pr-state-machine src/ticket-mode/pool-settle plugins/github/pulls plugins/github/rows plugins/github/stack plugins/github/workflow-runs
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/plugins src/ci src/holds src/lib/received.test.ts plugins/github/present-fields.test.ts src/ready-label-audit src/ticket-mode/body-checks src/ticket-mode/pr-state-machine src/ticket-mode/pool-settle plugins/github/pulls plugins/github/rows plugins/github/stack plugins/github/workflow-runs
 ```

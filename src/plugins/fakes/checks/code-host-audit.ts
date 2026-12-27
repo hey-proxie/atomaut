@@ -1,10 +1,9 @@
 // @ts-check
-import { presentFields } from "../../../lib/present-fields.ts";
 import type { ClosingReference, ListedIssue, ListedIssueField, ListedPull, ListedPullField } from "../../contracts/code-host-rows-audit.types.ts";
 
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
-import type { AskedOperation, ClosingReferencesAnswer, FakeAudit, Operations, Listings, Facts, Heartbeat } from "./code-host-audit.types.ts";
+import type { HeldFields, AskedOperation, ClosingReferencesAnswer, FakeAudit, Operations, Listings, Facts, Heartbeat } from "./code-host-audit.types.ts";
 
 export const emptyAudit = (): FakeAudit => ({ reportedOpen: new Map(), reopenedAt: new Map(), milestones: new Map(), blockedByAdded: new Map(), variables: new Map() });
 
@@ -250,14 +249,13 @@ function closingIssueReferencesOf(world: FakeRowsWorld): Listings["closingIssueR
  */
 function listedIssue(world: FakeRowsWorld, row: FakeRow, fields: readonly ListedIssueField[]): ListedIssue {
   const blockers = row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" }));
-  const all = presentFields<ListedIssue>({ number: row.number, title: row.title, body: row.body, labels: [...row.labels], state: row.state, closedAt: row.closedAt, stateReason: world.misc.stateReasons.get(row.number) ?? null,
-    ...(row.blockedByUnread === true ? {} : { blockedBy: { totalCount: blockers.length, nodes: blockers } }) });
-  return carriedOf(all, fields);
+  const all = { number: row.number, title: row.title, body: row.body, labels: [...row.labels], state: row.state, closedAt: row.closedAt, stateReason: world.misc.stateReasons.get(row.number) ?? null,
+    ...(row.blockedByUnread === true ? {} : { blockedBy: { totalCount: blockers.length, nodes: blockers } }) };
+  return carriedOf<ListedIssue>(all, fields);
 }
 
 function listedPull(pull: FakeRowPull, fields: readonly ListedPullField[]): ListedPull {
-  const all = presentFields<ListedPull>({ number: pull.number, body: pull.body, headRefName: pull.headRefName, mergedAt: pull.mergedAt });
-  return carriedOf(all, fields);
+  return carriedOf<ListedPull>({ number: pull.number, body: pull.body, headRefName: pull.headRefName, mergedAt: pull.mergedAt }, fields);
 }
 
 /**
@@ -265,9 +263,8 @@ function listedPull(pull: FakeRowPull, fields: readonly ListedPullField[]): List
  * @param row everything the fake holds of a row or a pull request
  * @param fields the fields the listing asks for
  */
-function carriedOf<Row extends object>(row: Row, fields: readonly (keyof Row)[]): Row {
-  const carried = presentFields<Row>(row);
-  return Object.fromEntries(fields.filter((field) => Object.hasOwn(carried, field)).map((field) => [field, carried[field]])) as Row;
+function carriedOf<Listed extends object>(row: HeldFields<Listed>, fields: readonly (keyof Listed)[]): Listed {
+  return Object.fromEntries(fields.filter((field) => (row[field] ?? null) !== null).map((field) => [field, row[field]])) as Listed;
 }
 
 /**
