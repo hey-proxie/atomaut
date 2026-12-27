@@ -3,6 +3,7 @@ import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { loadState, saveState, stateFileFor } from "./ingest/ingest-state.ts";
 import { measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
 import { appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
+import { storedFormOf } from "./store/stored-form.ts";
 import { recordPeak, traceMemoryFile } from "./reports/memory-share.ts";
 import type { TraceJob } from "./reports/memory-share.types.ts";
 import { aggregate, claimsOf, renderAggregate, weekStart } from "./aggregate.ts";
@@ -130,7 +131,7 @@ async function mainRow(argv: string[]) {
   const events = eventsForRow(store.events, { rows, prs });
   const now = Date.now();
   if (html) return writeSwimlanes({ out: out as string, subjects: subjectsOf({ rows, prs, number, events }), now, github });
-  console.log(json ? JSON.stringify({ number, rows, prs, github, waterfalls: waterfallsOf({ rows, prs, number, events, now }), events: repriceEvents(events) }, null, 2) : render({ number, rows, prs, events, ingest: ingested, github, held: store.events, now }));
+  console.log(json ? JSON.stringify({ number, rows, prs, github, waterfalls: waterfallsOf({ rows, prs, number, events, now }), events: repriceEvents(events).map(storedFormOf) }, null, 2) : render({ number, rows, prs, events, ingest: ingested, github, held: store.events, now }));
 }
 
 /**

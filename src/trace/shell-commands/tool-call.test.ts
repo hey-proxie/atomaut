@@ -33,11 +33,11 @@ test("the turn after a Bash call carries the call's tool and command head beside
 
 test("a turn that follows no tool call has `toolCall: null`: after an order, after plain text, and after a prompt that came between", () => {
   const { events } = read(CHECK);
-  assert.equal(turn(events, "m1")?.toolCall, null);
+  assert.equal(turn(events, "m1")?.toolCall, "none");
   const afterText = read([...CHECK.slice(0, 4), message(80, { id: "m3", content: said })]).events;
-  assert.equal(turn(afterText, "m3")?.toolCall, null);
+  assert.equal(turn(afterText, "m3")?.toolCall, "none");
   const interrupted = read([...CHECK.slice(0, 3), order(68), message(70, { id: "m2", content: said })]).events;
-  assert.deepEqual([turn(interrupted, "m2")?.toolMs, turn(interrupted, "m2")?.toolCall], [null, null]);
+  assert.deepEqual([turn(interrupted, "m2")?.toolMs, turn(interrupted, "m2")?.toolCall], ["none", "none"]);
 });
 
 test("parallel calls are all named, and only the Bash ones have a command", () => {
@@ -54,10 +54,11 @@ test("a read resumed between the call and its result still names the call", () =
 test("a sidechain call is named on the next sidechain turn, not on the main thread's", () => {
   const lines = [order(0), message(1, { id: "m1", content: bash("npm test") }), message(2, { id: "s1", content: bash("npm run lint"), side: true }), result(3, "side"), message(4, { id: "s2", content: said, side: true }), result(9), message(10, { id: "m2", content: said })];
   const { events } = read(lines);
-  assert.deepEqual(turn(events, "s2")?.toolCall?.commands, ["npm run lint"]);
-  assert.deepEqual(turn(events, "m2")?.toolCall?.commands, ["npm test"]);
+  assert.deepEqual(commandsOf(turn(events, "s2")), ["npm run lint"]);
+  assert.deepEqual(commandsOf(turn(events, "m2")), ["npm test"]);
 });
 
+const commandsOf = (event: TraceEvent | undefined) => (typeof event?.toolCall === "object" ? event.toolCall.commands : undefined);
 const timed = (events: TraceEvent[]) => [turn(events, "m2")?.toolMs, turn(events, "m2")?.toolCall];
 
 test("a read that ends after the result, before the reply is written, still times and names the call", () => {
@@ -85,12 +86,12 @@ test("a read that ends between two parallel results times the call from the mess
 test("a prompt read before its reply still means no tool ran before the reply", () => {
   const first = read([...CHECK.slice(0, 3), order(68)]);
   const reply = read([message(70, { id: "m2", content: said })], saved(first.carry));
-  assert.deepEqual(timed(reply.events), [null, null]);
+  assert.deepEqual(timed(reply.events), ["none", "none"]);
 });
 
 test("neither the events nor the carry hold the token a command carried", () => {
   const token = `ghp_${"a1B2".repeat(9)}`;
   const { events, carry } = read([order(0), message(5, { id: "m1", content: bash(`node deploy.mjs ${token} && npm test ${token}`) }), result(65), message(70, { id: "m2", content: said })]);
-  assert.deepEqual(turn(events, "m2")?.toolCall?.commands, ["npm test"], "POSITIVE CONTROL: the call was read");
+  assert.deepEqual(commandsOf(turn(events, "m2")), ["npm test"], "POSITIVE CONTROL: the call was read");
   assert.equal(JSON.stringify({ events, carry }).includes(token), false);
 });

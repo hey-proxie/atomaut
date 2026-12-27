@@ -155,7 +155,7 @@ function windowedMeasuresOf({ closed, events, now }: ReportInput): WindowedMeasu
 export function measuresOf(row: ClosedRow, events: TraceEvent[]): RowMeasures {
   const about = eventsForRow(events, { rows: [row.number], prs: [] });
   const turns = about.filter((event) => event.kind === "turn");
-  const oversize = turns.filter((turn) => turn.model?.startsWith(HAIKU_MODEL_ID) && turn.costUsd === null).length;
+  const oversize = turns.filter((turn) => turn.model?.startsWith(HAIKU_MODEL_ID) && turn.costUsd === undefined).length;
   return { number: row.number, haiku: row.haiku, ...pullOutcome(events, row.pr),
     compactions: mostCompactions(about), oversize, turns: turns.length, ...spend(turns), effort: effortOfTurns(turns) };
 }

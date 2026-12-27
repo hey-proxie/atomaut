@@ -5,7 +5,7 @@ import { attempt } from "../../lib/attempt.ts";
 import type { TraceEvent } from "./event-types.ts";
 import type { WakeOutcome } from "./index.types.ts";
 import { GH_WRITE_VERBS } from "./turn-reading.ts";
-import type { CountedHoursInput, Evidence, HourNamer, OutcomeOfWakeInput, OutcomeRow, OutcomeSplit, OutcomeSplitInput, OutcomeWindow, Send, SenderOf, WakeOutcomesInput, WakeWindowInput } from "./wake-outcomes.types.ts";
+import type { CountedHoursInput, Evidence, HourNamer, OutcomeOfWakeInput, OutcomeRow, OutcomeSplit, OutcomeSplitInput, OutcomeWindow, PromptRecord, Send, SenderOf, SentBy, WakeOutcomesInput, WakeWindowInput } from "./wake-outcomes.types.ts";
 
 const MS_PER_SECOND = 1000;
 const HOUR_CHARS = "2026-10-08T13".length;
@@ -35,15 +35,24 @@ function sendsOfLine(line: string): Send[] {
   const parsed = attempt(() => JSON.parse(line));
   if (!parsed.ok || typeof parsed.value?.session !== "string") return [];
   const record = parsed.value;
-  const { from, at } = senderOf(record);
-  return from !== undefined && typeof at === "number" && from !== record.session ? [{ from, at }] : [];
+  const sender = senderOf(record);
+  return sender.isSend ? sendOf(sender, record.session) : [];
 }
 
-/** Who sent a logged `record` and when, from either log's shape; `from` is `undefined` for a line that is no send. */
+function sendOf({ from, at }: SentBy, session: string): Send[] {
+  return typeof at === "number" && from !== session ? [{ from, at }] : [];
+}
+
+/** Who sent a logged `record` and when, from either log's shape, or that it is no send. */
 function senderOf(record: any): SenderOf {
-  if ("sender" in record) return { from: typeof record.sender === "string" && record.sender !== "" ? record.sender : null, at: record.sentAt };
-  if (typeof record.prompt !== "string") return { from: undefined, at: undefined };
-  return { from: SENT_BY.exec(record.prompt)?.[1] ?? (SENT_BY_UNKNOWN.test(record.prompt) ? null : undefined), at: record.queuedAt };
+  if ("sender" in record) return { isSend: true, from: typeof record.sender === "string" && record.sender !== "" ? record.sender : null, at: record.sentAt };
+  return typeof record.prompt === "string" ? senderOfPrompt(record) : { isSend: false };
+}
+
+function senderOfPrompt({ prompt, queuedAt }: PromptRecord): SenderOf {
+  const named = SENT_BY.exec(prompt)?.[1];
+  if (named !== undefined) return { isSend: true, from: named, at: queuedAt };
+  return SENT_BY_UNKNOWN.test(prompt) ? { isSend: true, from: null, at: queuedAt } : { isSend: false };
 }
 
 /**
@@ -109,7 +118,13 @@ const pushTo = (map: Map<string, TraceEvent[]>, key: string, event: TraceEvent) 
 };
 
 /**
- * The wake events whose `outcome` or `runId` is to change, as corrected copies for `appendToStore`. A wake with a told outcome is left; one that is `null` is asked again (the ledger may be whole
+ * Whether a wake's outcome is told: it is settled, and was not left `"untold"`.
+ * @param outcome the wake's outcome, or none when it is not settled
+ */
+export const isTold = (outcome: TraceEvent["outcome"]): boolean => outcome !== undefined && outcome !== "untold";
+
+/**
+ * The wake events whose `outcome` or `runId` is to change, as corrected copies for `appendToStore`. A wake with a told outcome is left; one that is `"untold"` is asked again (the ledger may be whole
  * by now); one whose window is still open and has not written is left ABSENT, so each wake is rewritten once, when it settles. `wrote` is final at once: a later turn cannot undo it.
  * A window is the wake's own span, from its order to its last turn, not the gap to the next order, because a seat is idle most of that gap and an unattributed send from a person's shell would fall in it.
  * The ledger keeps only `argv[1] argv[2]` and the exit status, and a file edit or a `git push` is in no ledger, so a write can be shown but its absence cannot. A trim that outran the ingest leaves the store short, so a quiet window can be a gap: `countedHours` and the turn's own `gh` commands screen for it, and neither proves a whole ledger.
@@ -159,26 +174,25 @@ function correctedWake(wake: TraceEvent, next: TraceEvent | undefined, evidence:
   if (turns === null) return null;
   const outcome = outcomeOfWake({ wake, next, turns }, evidence);
   if (outcome === undefined) return null;
-  const runId = turns[0].transcript ?? null;
+  const runId = turns[0].transcript;
   return wake.outcome === outcome && wake.runId === runId ? null : { ...wake, outcome, runId };
 }
 
 /** The turns of `wake` in time order, or `null` when its outcome is told or `turnsOfWake` holds none for it. */
 function untoldTurns(wake: TraceEvent, turnsOfWake: Map<string, TraceEvent[]>): TraceEvent[] | null {
   const turns = turnsOfWake.get(wake.id);
-  if (typeof wake.outcome === "string" || !turns?.length) return null;
+  if (isTold(wake.outcome) || !turns?.length) return null;
   return turns.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- undefined is a wake not yet settled and null is one whose outcome could not be read, and the stored outcome keeps the two apart
-function outcomeOfWake({ wake, next, turns }: OutcomeOfWakeInput, { callsOf, sends, readable, now }: Evidence): WakeOutcome | null | undefined {
+function outcomeOfWake({ wake, next, turns }: OutcomeOfWakeInput, { callsOf, sends, readable, now }: Evidence): TraceEvent["outcome"] {
   const [lastTurn] = turns.slice(-1);
   const lastTurnAt = lastTurn.at;
   const { from, to } = wakeWindow({ wakeAt: wake.at, lastTurnAt, nextAt: next?.at });
   const calls = callsWithin(turns, callsOf, { from, to });
   if (calls.some(isLedgerWrite) || turns.some(changedSomething)) return "wrote";
   if (next === undefined && now - lastTurnAt < OUTCOME_QUIET_MS) return undefined;
-  if (!readable(from, to) || isUnaccounted(turns, calls)) return null;
+  if (!readable(from, to) || isUnaccounted(turns, calls)) return "untold";
   return unwrittenOutcome(wake.session, sends.filter((send) => send.at >= from && send.at <= to));
 }
 
@@ -213,13 +227,13 @@ function isUnaccounted(turns: TraceEvent[], calls: TraceEvent[]): boolean {
 }
 
 /** The outcome of a wake of `session` that wrote nothing, from what was `sent` in its window. */
-function unwrittenOutcome(session: string, sent: Send[]): WakeOutcome | null {
+function unwrittenOutcome(session: string, sent: Send[]): WakeOutcome | "untold" {
   if (sent.some((send) => send.from === session)) return "escalated";
-  return sent.some((send) => send.from === null) ? null : "no-op";
+  return sent.some((send) => send.from === null) ? "untold" : "no-op";
 }
 
 /**
- * The split of the wakes in `[from, to)` by cause. An outcome that is `null` or ABSENT counts as `null`: both are "not told", which is the line a reader must not mistake for `no-op`; `unsettled` is the absent ones, a part of `null`.
+ * The split of the wakes in `[from, to)` by cause. An outcome that is `"untold"` or ABSENT counts as `null`: both are "not told", which is the line a reader must not mistake for `no-op`; `unsettled` is the absent ones, a part of `null`.
  * @param args the events to split and the window of time to split them over, as one object
  * @param args.events the store's events, wakes among them
  * @param args.window the window of time, from and to in milliseconds, whose wakes are counted: from is the first time counted, and to the time the count stops before

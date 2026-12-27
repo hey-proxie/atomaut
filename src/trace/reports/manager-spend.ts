@@ -167,7 +167,7 @@ function withWake(row: SpendRow, wake: Wake): SpendRow {
   else if (wake.outcome === "escalated") counted.escalated += 1;
   else counted.outcomeUnknown += 1;
   if (wake.servedBy === "run") counted.servedByRun += 1;
-  else if (wake.servedBy === undefined || wake.servedBy === null) counted.lackingServedBy += 1;
+  else if (wake.servedBy === undefined) counted.lackingServedBy += 1;
   return counted;
 }
 

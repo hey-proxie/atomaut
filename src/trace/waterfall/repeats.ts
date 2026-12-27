@@ -122,6 +122,6 @@ function secondReviews(pull: Pull): Omit<Repeat, "phase">[] {
   for (const review of withHead) at.set((review.headSha as string), [...(at.get(review.headSha as string) ?? []), review]);
   return [...at].flatMap(([sha, reviews]) => reviews.slice(1).map((again) => ({
     kind: "second review at the same head", at: again.at, summary: `#${pull.number}: review ${reviewIdOf(again)} at head ${short(sha)} after review ${reviewIdOf(reviews[0])}`,
-    evidence: reviews.slice(0, reviews.indexOf(again) + 1).map((r) => `review ${reviewIdOf(r)} ${r.state} by ${r.actor} at ${stamp(r.at)}`),
+    evidence: reviews.slice(0, reviews.indexOf(again) + 1).map((r) => `review ${reviewIdOf(r)} ${r.state} by ${r.actor ?? null} at ${stamp(r.at)}`),
   })));
 }

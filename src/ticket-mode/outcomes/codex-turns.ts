@@ -51,7 +51,7 @@ function turnEventsOf(requests: CodexRequest[], { file, named, subject }: TurnEv
     const tokens = { input: Math.max(0, (usage.input_tokens ?? 0) - cached), output: usage.output_tokens ?? 0, cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0 };
     return {
       id: `codex-turn:${response}`, kind: "turn" as const, source: "transcript" as const, at, session: named, ...(rolloutId(file) ? { transcript: rolloutId(file) } : {}), ...subject, cause: null, causeKey: null,
-      wakeId: null, model: used ?? undefined, tokens, costUsd: costOf(used ?? undefined, tokens), wallClockMs: since === null ? null : Math.max(0, at - since), sidechain: false,
+      wakeId: null, model: used ?? undefined, tokens, costUsd: costOf(used ?? undefined, tokens) ?? undefined, wallClockMs: since === null ? undefined : Math.max(0, at - since), sidechain: false,
       harness: "codex" as const,
     };
   });

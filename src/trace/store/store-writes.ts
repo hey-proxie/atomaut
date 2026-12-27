@@ -7,6 +7,7 @@ import { restampStoreBytes } from "../ingest/ingest-state.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { eachLine, NEWLINE_BYTE, openStore, STORE_READ_CHUNK } from "./store-reading.ts";
 import type { OpenedStore } from "./store-reading.types.ts";
+import { storedLineOf } from "./stored-form.ts";
 import { openTraceIndex, withStoreLock } from "./trace-index.ts";
 import type { TraceIndex, Upserted } from "./trace-index.types.ts";
 import type { AppendCounts, CompactStoreInput, Copies, EventIndex, KeepCopiesInput, Pass, RewriteOptions, RewriteSettings, StoreCount, SwapHandle, SwapInInput, WriteLateInput, WriteTemporaryInput } from "./store-writes.types.ts";
@@ -284,7 +285,7 @@ function writeAndHold(index: TraceIndex, store: OpenedStore, events: TraceEvent[
 }
 
 function writeFreshEvents(path: string, fresh: TraceEvent[], superseded: number): void {
-  const lines = fresh.map((event) => `${JSON.stringify(event)}\n`).join("");
+  const lines = fresh.map((event) => `${storedLineOf(event)}\n`).join("");
   if (superseded > 0 && existsSync(path)) rewriteStore(path, { appended: lines });
   else {
     mkdirSync(dirname(path), { recursive: true });
@@ -300,7 +301,7 @@ function holdEvent(store: OpenedStore, event: TraceEvent): "added" | "superseded
   const held = store.at.get(event.id);
   if (held === undefined) return addEvent(store, event);
   const { events } = store;
-  if (JSON.stringify(events[held]) === JSON.stringify(event)) return "skipped";
+  if (storedLineOf(events[held]) === storedLineOf(event)) return "skipped";
   events[held] = event;
   return "superseded";
 }

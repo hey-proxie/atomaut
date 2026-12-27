@@ -6,6 +6,7 @@ import { appendEvents, eventsForRow, readStore, TraceEvent } from "../store.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";
+import { storedFormOf } from "../store/stored-form.ts";
 
 /**
  * Fixtures only: nothing here reaches GitHub, and `gh` is an injected table.
@@ -166,7 +167,7 @@ test("STORE: ingesting twice adds nothing; a run seen going and later complete i
   const [going] = eventsOfCheckRuns({ subject: { number: 3406, isPull: true }, repo: REPO, checkRuns: RUNS[FORCED] });
   const [done] = eventsOfCheckRuns({ subject: { number: 3406, isPull: true }, repo: REPO, checkRuns: [{ ...RUNS[FORCED][0], status: "completed", conclusion: "success", completed_at: "2026-10-04T13:05:00Z" }] });
   assert.notEqual(going.id, done.id);
-  assert.deepEqual([going.state, done.state, done.at], [null, "success", at("2026-10-04T13:05:00Z")]);
+  assert.deepEqual([storedFormOf(going).state, done.state, done.at], [null, "success", at("2026-10-04T13:05:00Z")]);
   assert.deepEqual(appendEvents(path, [done]), { added: 1, superseded: 0, skipped: 0 });
   assert.equal(readStore(path).filter((event) => event.id === going.id).length, 1);
 });
@@ -233,7 +234,7 @@ const NO_SWITCH = PR_TIMELINE.filter((raw) => raw.event !== "ready_for_review");
 test("OPENED CARRIES `draft`: true for a draft, false for one opened ready, null when the pull object was not read -- and null is never false (#3670)", () => {
   assert.equal(openedOf({ pull: NO_SWITCH, draft: true }).draft, true, "a pull request still a draft was opened as one");
   assert.equal(openedOf({ pull: NO_SWITCH, draft: false }).draft, false, "one with no ready mark and not a draft was opened ready");
-  assert.equal(openedOf({ pull: NO_SWITCH }).draft, null, "the pull object carries no `draft`: unread, which is not `false`");
+  assert.equal(storedFormOf(openedOf({ pull: NO_SWITCH })).draft, null, "the pull object carries no `draft`: unread, which is not `false`");
   assert.ok("draft" in openedOf({ pull: NO_SWITCH }), "the field is there as null, not left off");
   assert.equal(read().find((event) => event.kind === "filed" && event.row === 3508).draft, undefined, "a row is not a pull request and has no draft state");
 });

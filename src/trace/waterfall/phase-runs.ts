@@ -81,7 +81,7 @@ function verifyRun(context: Context, pull: Pull, { several }: LabelOptions) {
 }
 
 /**
- * The verify run of a pull request that has no `ready_for_review` event, read from what `opened.draft` says (`null`, or absent from a record written before the field, is
+ * The verify run of a pull request that has no `ready_for_review` event, read from what `opened.draft` says (left out when the read could not say, or on a record written before the field, is
  * "the store does not say"; only `false` is "opened ready").
  * @param context the row's events and where its waves end
  * @param pull the pull request
