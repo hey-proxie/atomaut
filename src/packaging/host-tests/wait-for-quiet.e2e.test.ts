@@ -37,7 +37,9 @@ test("a runner's steady 2% passes, and prints what it read", () => {
 test("a disk at a mark the memory tests refuse fails, saying how busy and against which marks", () => {
   const atFull = lookAt(IO_FULL_MARK, IO_FULL_MARK);
   assert.equal(atFull.status, 1);
-  assert.match(atFull.stderr, /^::error::wait-for-quiet: the disk is still busy: some avg10=10\.00 .*; full avg10=10\.00 .*some avg10 10 and full avg10 5\)$/m);
+  assert.match(atFull.stderr, /^::error::wait-for-quiet: the disk is still busy: some avg10=/m);
+  assert.ok(atFull.stderr.includes(`; full avg10=${IO_FULL_MARK.toFixed(2)} `), atFull.stderr);
+  assert.ok(atFull.stderr.includes(`(a look passes under some avg10 ${IO_SOME_MARK / 2} and full avg10 ${IO_FULL_MARK / 2})`), atFull.stderr);
   assert.equal(lookAt(IO_SOME_MARK, 0).status, 1);
 });
 
