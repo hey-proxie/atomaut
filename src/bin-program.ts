@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { constants, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, MODES } from "./commands.ts";
+import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "./commands.ts";
 import { guardCopy, isGuarded, type Guarded } from "./install/shell-command/command-guard.ts";
 import { hostFilePath, hostGhConfigDirectory, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
@@ -102,8 +102,7 @@ export function planInvocation(argv: readonly string[], { commands = COMMANDS, f
   if (name === undefined) return { refusal: `atomaut: no command given, and there is no default one. Commands:\n${list}` };
   const file = Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (file === undefined) return { refusal: `atomaut: \`${name}\` is not a command. Commands:\n${list}` };
-  const isOwnMode = modes[name]?.includes(rest[0] as string) === true;
-  const fixed = isOwnMode ? [] : fixedArguments[name] ?? [];
+  const fixed = fixedArgumentsBefore(rest[0], fixedArguments[name], modes[name]);
   return { run: { program: join(SRC, file), args: [...fixed, ...withoutRepeatedFixed(rest, fixed)] } };
 }
 

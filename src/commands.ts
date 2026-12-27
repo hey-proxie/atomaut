@@ -168,5 +168,15 @@ export const MODES: Readonly<Record<string, readonly string[]>> = Object.fromEnt
   ENTRIES.flatMap(([name, { modes }]) => (modes === undefined ? [] : [[name, modes]])),
 );
 
+/**
+ * The arguments the table supplies before the caller's: none when the caller's `first` argument is one of the command's `modes`, else `fixed`.
+ * @param first the caller's first argument
+ * @param fixed the command's fixed arguments
+ * @param modes the words that take their place
+ */
+export function fixedArgumentsBefore(first: string | undefined, fixed: readonly string[] = [], modes: readonly string[] = []): readonly string[] {
+  return first !== undefined && modes.includes(first) ? [] : fixed;
+}
+
 /** Command name -> what it does, in one line, as `atomaut --help` prints it. */
 export const DESCRIPTIONS: Readonly<Record<string, string>> = Object.fromEntries(ENTRIES.map(([name, { description }]) => [name, description]));
