@@ -10,10 +10,16 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
 import { worktreeOwner } from "./worktree-owner-file.ts";
-import type { RemovalLogDependencies, RemovalRecord } from "./worktree-removal-log.types.ts";
+import type { DetachedTree, NoOwner, RemovalLogDependencies, RemovalRecord } from "./worktree-removal-log.types.ts";
 
 /** Overrides the log's path: a test must not write the host's real record. */
 export const REMOVAL_LOG_ENV = "A11Y_WORKTREE_REMOVAL_LOG";
+
+/** The branch of a tree with none checked out. */
+export const DETACHED_TREE: DetachedTree = { detached: true };
+
+/** The owner of a tree that has none. */
+export const NO_OWNER: NoOwner = { noOwner: true };
 
 /**
  * APPEND one line saying who asked for a removal, and what the tree's own owner file read at that moment.
@@ -32,8 +38,25 @@ export function recordRemoval(record: RemovalRecord, { env: environment = proces
   const file = removalLogPath(environment);
   mkdirSync(dirname(file), { recursive: true });
   const line = { at: now().toISOString(), pid: process.pid, ...record,
-    owner: record.owner === undefined ? safeOwner(record.path, owner) : record.owner };
+    ...(record.branch === undefined ? {} : { branch: writtenBranch(record.branch) }),
+    owner: record.owner === undefined ? safeOwner(record.path, owner) : writtenOwner(record.owner) };
   append(file, `${JSON.stringify(line)}\n`);
+}
+
+/**
+ * The branch as the log writes it: the name, or `null` for a detached tree.
+ * @param branch the branch the caller gives
+ */
+function writtenBranch(branch: string | DetachedTree): string | null {
+  return typeof branch === "string" ? branch : null;
+}
+
+/**
+ * The owner as the log writes it: the caller's owner, or `null` for a tree with none.
+ * @param owner the owner the caller gives
+ */
+function writtenOwner(owner: string | NoOwner): string | null {
+  return typeof owner === "string" ? owner : null;
 }
 
 /**

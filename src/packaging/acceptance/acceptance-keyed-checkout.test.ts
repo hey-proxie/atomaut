@@ -42,8 +42,8 @@ test("a `Hand-run:` body that cds into the built-in clone is not refused", () =>
   assert.equal(primaryCheckoutCdReason(body, "row-file", { primaryCheckout: PRIMARY, builtInCheckout: KEYED }), null);
 });
 
-test("`null` built-in checkout is `cannot tell` (no declaration names a clone): the check is skipped, not passed as a refusal", () => {
-  assert.equal(primaryCheckoutCdReason(rowBody([CD_KEYED]), "row-file", { primaryCheckout: PRIMARY, builtInCheckout: null }), null);
+test("a left-out built-in checkout is `cannot tell` (no declaration names a clone): the check is skipped, not passed as a refusal", () => {
+  assert.equal(primaryCheckoutCdReason(rowBody([CD_KEYED]), "row-file", { primaryCheckout: PRIMARY }), null);
 });
 
 test("the primary-checkout refusal is unchanged when a built-in clone is also declared: the primary message wins for the primary", () => {
@@ -66,7 +66,7 @@ function judged({ declared = true }: JudgedOptions = {}): Record<string, string 
   const bodies = Object.entries(fiveBodies({ checkout: CHECKOUT, clone: CLONE }));
   return Object.fromEntries(bodies.map(([name, body]) => {
     const builtInCheckout = builtInCheckoutOf(body, () => ({ declaration, host }));
-    return [name, primaryCheckoutCdReason(body, "row-file", { primaryCheckout: CHECKOUT, builtInCheckout })];
+    return [name, primaryCheckoutCdReason(body, "row-file", { primaryCheckout: CHECKOUT, builtInCheckout: builtInCheckout ?? undefined })];
   }));
 }
 

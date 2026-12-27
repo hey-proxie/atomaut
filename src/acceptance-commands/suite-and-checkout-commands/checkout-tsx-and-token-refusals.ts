@@ -4,6 +4,8 @@
 import { HostConfigRefusal, homeHostConfig } from "../../host/host-config.ts";
 import { handRunDeclaration, doesNeedToken } from "../command-classes-and-declarations.ts";
 import { extractAcceptanceSection, stripTrailingCommentary } from "./pr-body-section-reading.ts";
+import { readOrNull } from "../../lib/unreadable.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { CheckoutDependencies } from "./checkout-tsx-and-token-refusals.types.ts";
 
 /**
@@ -23,23 +25,24 @@ const CD_AT_COMMAND_POSITION = /(?:^|&&|\|\||[;|(]|\b(?:ba|z)?sh\s+-\w*c\s+['"])
  *
  * @param body the row body whose Acceptance commands are read
  * @param tool the CLI to name in the refusal
- * @param [deps] a test names the checkouts; `null` is "cannot tell" and skips that check
+ * @param [deps] a test names the checkouts; an unreadable primary checkout is "cannot tell" and skips that check
  * @param deps.primaryCheckout the project's own primary checkout, `primaryCheckoutOfHost()` by default
  * @param deps.builtInCheckout #852's: the caller passes `builtInCheckoutOf` (`built-in-checkout.ts`), since this file cannot read
- *   the row's tracker without a cycle; `null` is "cannot tell"
+ *   the row's tracker without a cycle; left out is "cannot tell", and so is no separate clone
  */
-export function primaryCheckoutCdReason(body: string, tool: string, { primaryCheckout = primaryCheckoutOfHost(), builtInCheckout = null }: CheckoutDependencies = {}): string | null {
+export function primaryCheckoutCdReason(body: string, tool: string, { primaryCheckout = primaryCheckoutOfHost(), builtInCheckout }: CheckoutDependencies = {}): string | null {
   const section = extractAcceptanceSection(body);
   if (section.kind !== "commands" || handRunDeclaration(body) !== null) return null;
-  const hits = commandsIntoCheckout(section.commands, primaryCheckout);
-  if (hits.length > 0) return primaryCheckoutRefusal(tool, primaryCheckout, hits);
+  const primary = readOrNull(primaryCheckout);
+  const hits = commandsIntoCheckout(section.commands, primary ?? undefined);
+  if (primary !== null && hits.length > 0) return primaryCheckoutRefusal(tool, primary, hits);
   const builtHits = commandsIntoCheckout(section.commands, builtInCheckout);
-  if (builtInCheckout === null || builtHits.length === 0) return null;
+  if (builtInCheckout === undefined || builtHits.length === 0) return null;
   return builtInCheckoutRefusal(tool, builtInCheckout, builtHits);
 }
 
-function commandsIntoCheckout(commands: string[], checkout: string | null): string[] {
-  return checkout === null ? [] : commands.filter((command) => cdIntoCheckout(command, checkout) !== null);
+function commandsIntoCheckout(commands: string[], checkout: string | undefined): string[] {
+  return checkout === undefined ? [] : commands.filter((command) => cdIntoCheckout(command, checkout) !== null);
 }
 
 function primaryCheckoutRefusal(tool: string, primaryCheckout: string | null, hits: string[]): string {
@@ -62,15 +65,16 @@ function builtInCheckoutRefusal(tool: string, builtInCheckout: string, builtHits
 
 /**
  * The project's own primary checkout, READ FROM THE HOST'S DECLARATION and not typed here (#4322 done-when 4): a project checked out
- * elsewhere is protected the same way. `null` is "cannot tell" -- no declaration is readable, as on a CI runner -- and never "there is
+ * elsewhere is protected the same way. The failure is "cannot tell" -- no declaration is readable, as on a CI runner -- and never "there is
  * none", so the callers skip the check rather than pass it.
  */
-function primaryCheckoutOfHost(): string | null {
+function primaryCheckoutOfHost(): string | Unreadable {
+  const unreadable: Unreadable = { unreadable: "the primary checkout the host declaration names" };
   try {
     const host = homeHostConfig();
-    return host.projects.find((project) => project.id === host.primary)?.checkout ?? null;
+    return host.projects.find((project) => project.id === host.primary)?.checkout ?? unreadable;
   } catch (error) {
-    if (error instanceof HostConfigRefusal) return null;
+    if (error instanceof HostConfigRefusal) return unreadable;
     throw error;
   }
 }

@@ -72,7 +72,7 @@ test("CONTROL (c): the same row without the declaration keeps today's verdict --
   assert.equal(primaryCheckoutCdReason(body, "row-file", { primaryCheckout: PRIMARY }), null);
   const dependencies = { exists: () => true, trackedDirs: ["src"], regionEntries: [] };
   assert.equal(acceptancePathsReason(body, "row-file", { ...dependencies, primaryCheckout: PRIMARY }),
-    acceptancePathsReason(body, "row-file", { ...dependencies, primaryCheckout: null }));
+    acceptancePathsReason(body, "row-file", { ...dependencies, primaryCheckout: { unreadable: "the primary checkout the host declaration names" } }));
 });
 
 test("a `Hand-run:` declaration keeps its meaning for the primary checkout too: a human runs it, so it is not refused", () => {
@@ -80,8 +80,8 @@ test("a `Hand-run:` declaration keeps its meaning for the primary checkout too: 
   assert.equal(primaryCheckoutCdReason(body, "row-file", { primaryCheckout: PRIMARY }), null);
 });
 
-test("`null` is `cannot tell` (no host declaration, as on CI): the check is skipped rather than passed as a refusal", () => {
-  assert.equal(primaryCheckoutCdReason(OPEN_ROWS[0][1], "row-file", { primaryCheckout: null }), null);
+test("an unreadable checkout is `cannot tell` (no host declaration, as on CI): the check is skipped rather than passed as a refusal", () => {
+  assert.equal(primaryCheckoutCdReason(OPEN_ROWS[0][1], "row-file", { primaryCheckout: { unreadable: "the primary checkout the host declaration names" } }), null);
 });
 
 test("the seam `row-file` already calls, `acceptancePathsReason`, carries the refusal, and a clean row is untouched by it", () => {

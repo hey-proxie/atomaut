@@ -112,7 +112,7 @@ test("#1311: a declared login is matched exactly or by the bot patterns, case-in
 });
 
 test("agent-org#2023: the Copilot coding agent's pull requests are the org's own, in both spellings, and never by a look-alike App", () => {
-  const declared = declaredIdentities({ host: null });
+  const declared = declaredIdentities({ host: { unreadable: "the host declaration" } });
   assert.equal(isDeclaredLogin("app/copilot-swe-agent", declared), true);
   assert.equal(isDeclaredLogin("copilot-swe-agent[bot]", declared), true);
   assert.equal(isDeclaredLogin("app/copilot-swe-agent-evil", declared), false, "an App named as a prefix of it is not it");
@@ -442,5 +442,5 @@ test("HEY-245: the workers' App login is `<slug>[bot]`, and null for user accoun
   assert.equal(workersAppLogin({ host: hostOf({ mode: "github-apps", appId: "1", keyPath: "/k", slug: "x-workers" }) }), "x-workers[bot]");
   assert.equal(workersAppLogin({ host: hostOf({ mode: "user-accounts" }) }), null);
   assert.equal(workersAppLogin({ host: hostOf({ mode: "github-apps", appId: "1", keyPath: "/k" }) }), null);
-  assert.equal(workersAppLogin({ host: null }), null);
+  assert.equal(workersAppLogin({ host: { unreadable: "the host declaration" } }), null);
 });

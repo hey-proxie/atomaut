@@ -1,3 +1,5 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
+
 /** Whether a repository path exists on disk. */
 export type PathExists = (path: string) => boolean;
 
@@ -7,9 +9,8 @@ export type PathDependencies = { exists?: PathExists; trackedDirs?: string[]; re
 /** The seams the Region and same-name lookups read: the row's Region entries and the tracked files. */
 export type RegionPathDependencies = { regionEntries?: string[]; trackedFiles?: string[]; };
 
-/** The seams of the whole path refusal: the path lookups, and the checkouts the `cd` checks read. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a null primaryCheckout means it cannot be told (a test passes it) and a left-out one is read from the host; builtInCheckoutOf answers null for no separate clone or cannot tell, which leaving it out also means
-export type PathsReasonDependencies = PathDependencies & { primaryCheckout?: string | null; builtInCheckout?: string | null; };
+/** The seams of the whole path refusal: the path lookups, and the checkouts the `cd` checks read: the primary one, read from the host when left out and the failure when it cannot be told, and the built-in one, left out when there is none. */
+export type PathsReasonDependencies = PathDependencies & { primaryCheckout?: string | Unreadable; builtInCheckout?: string; };
 
 /** A path a command names that is absent from the checkout, and the command that names it. */
 export type AbsentPath = { path: string; command: string; };

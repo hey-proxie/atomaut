@@ -5,6 +5,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
 import { REPO } from "../project/project-identity.ts";
 import { absentSeats } from "../agents/herdr-agents.ts";
+import { isUnreadable } from "../lib/unreadable.ts";
 import { persistentEntries } from "../project/project-roles.ts";
 import { rows } from "../plugins/rows.ts";
 import { readSeats, readSessionModels, type SessionModelDependencies } from "./gh-wrapper-and-notes.ts";
@@ -197,7 +198,7 @@ function readSeatModels(): Record<string, string> | null {
 /** @param [dependencies] @returns {Finding[]} */
 export function persistentSeatDrift(dependencies: SeatDependencies = {}): Finding[] {
   const { seats, agents } = readSeats(dependencies);
-  if (seats === null || agents === null) return [];
+  if (agents === null || isUnreadable(seats)) return [];
   return absentSeats(seats, agents).map((seat) => ({
     unit: `seat ${seat}`, problem: "PERSISTENT SEAT NOT RUNNING", seatAbsent: true,
     detail: `the roster marks \`${seat}\` persistent and herdr lists no workspace labelled \`${seat}\`, so whatever is routed to it is refused. `

@@ -20,6 +20,8 @@ import { join } from "node:path";
 import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
+import { isUnreadable, readOrNull } from "../lib/unreadable.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
 import type { ErrorStderrFields, ExitStatusFields, BlockStep, BlockStepInputs, DeclaredIdentities, DeclaredIdentitiesOptions, DoorFailureInputs, DoorRun, DoorRunInputs, OutsidePassInputs, OutsidePullRequest, OutsideVerdict, PostOutsideVerdictInputs, PostOutsideVerdictsInputs, TrustedPullRequest, VerdictBlock, VerdictBlockAtInputs, VerdictBlockOptions, VerdictLines, VerdictPostOutcome, WorkersAppLoginOptions } from "./review-trust.types.ts";
@@ -66,11 +68,12 @@ export const COPILOT_AGENT_LOGIN = /^(?:app\/)?copilot-swe-agent(?:\[bot\])?$/i;
 export function declaredIdentities({ host = declaredHost(), configDirectories = [] }: DeclaredIdentitiesOptions = {}): DeclaredIdentities {
   const pattern: RegExp[] = [DEPENDENCY_BOT_LOGIN, AUTOMATION_WRITER_LOGIN, COPILOT_AGENT_LOGIN];
   const directories = [...configDirectories, REVIEWER_GH_CONFIG_DIR];
-  if (host !== null) {
-    directories.push(...hostConfigDirectories(host));
-    pattern.push(...hostAppPatterns(host));
+  const declaration = readOrNull(host);
+  if (declaration !== null) {
+    directories.push(...hostConfigDirectories(declaration));
+    pattern.push(...hostAppPatterns(declaration));
   }
-  const exact = [...CHAIRMAN_LOGINS, ...declaredGhLogins(directories, host)];
+  const exact = [...CHAIRMAN_LOGINS, ...declaredGhLogins(directories, readOrNull(host))];
   return { exact, pattern };
 }
 
@@ -124,16 +127,16 @@ function appLogin(slug: string): RegExp {
  * @param seams.host the host declaration
  */
 export function workersAppLogin({ host = declaredHost() }: WorkersAppLoginOptions = {}): string | null {
-  if (host === null) return null;
+  if (isUnreadable(host)) return null;
   const identity = roleIdentity(host, "workers");
   return identity.mode === "github-apps" && identity.slug ? `${identity.slug}[bot]` : null;
 }
 
-function declaredHost(): HostConfig | null {
+function declaredHost(): HostConfig | Unreadable {
   try {
     return homeHostConfig();
   } catch {
-    return null;
+    return { unreadable: "the host declaration" };
   }
 }
 
