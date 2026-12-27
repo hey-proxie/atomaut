@@ -341,23 +341,25 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
  * @param options.codexConfig reads the Codex config, or null when there is none
  * @param options.token mints the reviewer's token in a tree; answers why it could not be made, or null when it is in the tree
  * @param options.claudeReady checks, for a review on Claude Code (HEY-397), that its sandbox works and trusts the tree; answers why it cannot, or null
+ * @param options.searchHook gives the reviewer its refusal of a wide search (HEY-482); none when absent
  */
 export async function spawnReviewerAsync(order: SpawnOrder, agents: WorkspaceAgent[],
-  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, claudeReady = prepareClaudeReviewer }: SpawnReviewerOptions): Promise<SpawnAnswer> {
+  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, claudeReady = prepareClaudeReviewer, searchHook }: SpawnReviewerOptions): Promise<SpawnAnswer> {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
   const unready = order.engine === "claude" ? await claudeReady(cwd) : null;
   if (unready !== null) return { refusal: `no reviewer spawn for "${start.session}": ${unready}` };
-  return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, codexConfig, token });
+  return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, codexConfig, token, searchHook });
 }
 
-async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, codexConfig, token }: PaneSpawn): Promise<SpawnAnswer> {
+async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, codexConfig, token, searchHook }: PaneSpawn): Promise<SpawnAnswer> {
   const minted = token === undefined || order.trust === OUTSIDE ? null : await token(cwd);
   if (minted !== null) return mintedRefusal(session, minted);
   const claude = order.engine === "claude" ? claudeReviewerEnvironment({ checkout: cwd, hidden: order.hidden }) : {};
   const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase });
   if ("refusal" in pane) return pane;
-  return startPaneAgentAsync({ order, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
+  const hook = await searchHook?.({ engine: order.engine ?? "codex", checkout: cwd, session });
+  return startPaneAgentAsync({ order: { ...order, searchHook: hook }, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
 }
 
 async function startPaneAgentAsync({ order, session, run, codexConfig, pane, workspace }: PaneAgent): Promise<SpawnAnswer> {

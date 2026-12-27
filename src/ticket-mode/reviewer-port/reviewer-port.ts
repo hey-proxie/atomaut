@@ -18,6 +18,7 @@ import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewJudge } from "../../plugins/manifest.types.ts";
 import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import type { SearchHookFor } from "../reviewer-gate/search-hook.types.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts";
 import type { Clock, ClonedRepository, Clones, GateHolder, GateState, HeadWord, KeptOrigin, LaunchedReviewer, OriginAnswer, OriginReader, OriginReads, OriginRun, ReviewerAccount, ReviewerGate, ReviewKeep, ReviewWordEntry, WorkersAccount } from "./reviewer-port.types.ts";
 export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
@@ -59,9 +60,10 @@ async function settleGate(): Promise<NonNullable<GateState>> {
 
 /** The gate's modules, or a throw of why this host cannot have them. */
 async function importReviewerGate(): Promise<ReviewerGate> {
-  const [[sync, startAsync, environment, workspaces], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
+  const [[sync, startAsync, environment, workspaces, searchHook], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
   declarations.refuseUnreadableRoles();
-  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../../host/host-config.ts") };
+  const spawnReviewerAsync = hookedSpawn(startAsync, searchHook.hostSearchHook());
+  return { wake: { ...sync, ...startAsync, spawnReviewerAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../../host/host-config.ts") };
 }
 
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
@@ -71,7 +73,13 @@ function importSteps() {
     import("../reviewer-gate/reviewer-start-async.ts"),
     import("../reviewer-gate/reviewer-environment.ts"),
     import("../reviewer-gate/reviewer-workspaces.ts"),
+    import("../reviewer-gate/search-hook-start.ts"),
   ]);
+}
+
+/** The `spawnReviewerAsync` of the async start, with each reviewer given the hook `searchHook` makes for it (HEY-482). */
+function hookedSpawn({ spawnReviewerAsync }: Pick<ReviewerGate["wake"], "spawnReviewerAsync">, searchHook: SearchHookFor): ReviewerGate["wake"]["spawnReviewerAsync"] {
+  return (order, agents, options) => spawnReviewerAsync(order, agents, { ...options, searchHook });
 }
 
 /** The modules the gate reads a project and a pull request through. */

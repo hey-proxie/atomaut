@@ -1,10 +1,11 @@
+import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { realExecAsync } from "../../plugins/real-seams.ts";
 
 /** The environment a Claude reviewer starts from, whose variables may move an engine's folder. */
 export type ReviewerEnvironment = Readonly<Record<string, string | undefined>>;
 
 /** The reviewer {@link claudeReviewerArguments} starts: its model, the tickets' state folder and the environment it starts from. */
-export type ClaudeReviewerOptions = { model: string; hidden?: string; environment?: ReviewerEnvironment };
+export type ClaudeReviewerOptions = { model: string; hidden?: string; environment?: ReviewerEnvironment; guarded?: SearchRoots };
 
 /** The review checkout and the tickets' state folder that {@link claudeReviewerEnvironment} gives a pane. */
 export type ClaudeReviewerEnvironmentOptions = { checkout: string; hidden?: string };

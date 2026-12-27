@@ -95,6 +95,7 @@ export const COMMAND_TABLE = {
   "ticket:queue-export": { program: "commands/ticket-mode/queue-store/export-cli.ts", description: "Write the board's queue to `queue.json`, for a release from before the database" },
   "ticket:remote-info": { program: "commands/ticket-mode/remote-info-cli.ts", description: "Print this instance's port, key and terminal address, for another machine's board page" },
   "ticket:review": { program: "commands/ticket-mode/review-cli.ts", description: "Start the reviewer for one pull request now" },
+  "ticket:search-hook": { program: "commands/ticket-mode/search-hook-cli.ts", description: "Refuse a pull request reviewer's search over every worktree or cache" },
   "ticket:review-local": { program: "ticket-mode/local-review-command.ts", description: "Review a ticket worker's commits before the pull request opens" },
   "ticket:serve": { program: "commands/ticket-mode/server-cli.ts", description: "Run the board's instance: the queue, the workers and their API" },
   "ticket:stack-live-check": { program: pluginProgram("github", "stack-live-check-cli.ts"), description: "Prove on GitHub that a stacked pull request is retargeted before its base merges" },

@@ -10,8 +10,8 @@ import { parseArgs, promisify } from "node:util";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../review/review-eval.ts";
-import { codexReview } from "../run-eval/codex-reviewer.ts";
 import { runLocalReview } from "./pull-opening/local-review.ts";
+import { guardedCodexReview } from "./reviewer-gate/search-hook-start.ts";
 import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 
@@ -31,9 +31,10 @@ async function reviewLocalFromShell(): Promise<void> {
   refuseUnknownFlags(["--base"], { entry: import.meta.url, command: "atomaut ticket:review-local [--base <branch>]" });
   const key = requireTicketKey();
   const { values } = parseArgs({ options: { base: { type: "string" } } });
+  const settings = hostSettingsOf(process.env);
   const { code, out } = await runLocalReview({
-    git, review: codexReview, verdictOf, model: REVIEWER_MODEL, effort: REVIEWER_EFFORT, skill: `${SKILL_SOURCE}SKILL.md`,
-    ticketDir: ticketDirectory(hostSettingsOf(process.env), key), baseBranch: values.base ?? null, now: Date.now,
+    git, review: (ask) => guardedCodexReview(ask, settings), verdictOf, model: REVIEWER_MODEL, effort: REVIEWER_EFFORT, skill: `${SKILL_SOURCE}SKILL.md`,
+    ticketDir: ticketDirectory(settings, key), baseBranch: values.base ?? null, now: Date.now,
   });
   (code === 0 ? process.stdout : process.stderr).write(out);
   process.exit(code);
