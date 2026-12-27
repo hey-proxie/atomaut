@@ -30,7 +30,7 @@ export async function main(argv: readonly string[]): Promise<void> {
   }
 }
 
-/** Wait as `argv` says and print the quiet look. */
+/** Wait for up to `looks` looks at the file `pressure`, as the program was told, and print the quiet one. */
 async function reportQuiet([pressure, looks]: readonly string[]): Promise<void> {
   if (pressure === undefined) throw new Error("the pressure file, /proc/pressure/io, is missing");
   const lines = await waitForQuiet(pressure, Number(looks));
