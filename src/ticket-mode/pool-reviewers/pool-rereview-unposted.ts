@@ -73,8 +73,14 @@ function isStandingOff(context: PoolContext, began: Began): boolean {
   return standoff.stage === "open" || standoff.stage === "planner" || (standoff.decidedAt ?? 0) > began.since;
 }
 
+/** What the pool remembers the re-review `began` under, once it repeated the standing question. PURE. */
+const repeatedKey = (began: Began): string => `${handedKey(began)}#repeat`;
+
 /** What the pool remembers the re-review of `head` of `url` that started at `since` under, once its verdict is another's to post. PURE. */
 const handedKey = ({ url, head, since }: Began): string => `${url}@${head}#handed-over@${since}`;
+
+/** Whether the pool `context` found the re-review `began` to repeat the standing question, which the door drops (HEY-466). */
+export const isRepeatSince = (context: PoolContext, began: Began): boolean => context.refusedHeads.has(repeatedKey(began));
 
 /** What the re-review `began` of `on`, whose head has the look `look`, still owes. */
 function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
@@ -92,7 +98,9 @@ function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
  * @param context.ctx The pool context.
  */
 function isHandedOver({ ctx: context, reviewer, state }: PullAtHead, began: Began, file: string | null): boolean {
-  const over = wasRefusedSince(reviewer, { pr: began.url, head: began.head }, began.since) || doesRepeatStandingQuestion(file, state);
+  const isRepeat = doesRepeatStandingQuestion(file, state);
+  if (isRepeat) context.refusedHeads.add(repeatedKey(began));
+  const over = isRepeat || wasRefusedSince(reviewer, { pr: began.url, head: began.head }, began.since);
   if (over) context.refusedHeads.add(handedKey(began));
   return over;
 }

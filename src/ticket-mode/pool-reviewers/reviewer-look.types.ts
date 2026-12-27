@@ -44,7 +44,7 @@ export type PullFound = Readonly<{ reviewing: boolean; carried: boolean; started
 export type ReviewingAt = Readonly<{ url: string; state: ReviewState; reviewing: boolean }>;
 
 /** The decision a head is owed, when there is one. */
-export type DecisionPart = Readonly<{ decision?: string }>;
+export type DecisionPart = Pick<PullRead, "decision" | "late" | "question">;
 
 /** A start for a head, and whether its restart is asked for. */
 export type StartForRequest = Readonly<{ url: string; state: ReviewState; how?: Readonly<{ restarts?: true }> }>;

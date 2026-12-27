@@ -10,6 +10,8 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { decisionVerdictNote, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { interventionsView } from "../queue/interventions.ts";
+import { askBeforeNote } from "./review-answer.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Run, Setup, Change } from "./review-answer.test.types.ts";
 
@@ -131,6 +133,15 @@ test("HEY-52: with no re-review within an hour, the card is raised", async () =>
   clock.ms += 2 * MINUTE;
   await run.watch();
   assert.equal(hasCard(run), true);
+});
+
+test("HEY-466: a question that is late is not held back for an answerer, since a person answered it", () => {
+  const url = "https://github.com/a11ign/nbl-ui-netbox/pull/1";
+  const context = { settings: { autoAnswer: { reviews: true } }, now: () => MINUTE, reviewerMemory: { looks: new Map() } } as unknown as PoolContext;
+  const entry = { outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] }, autoAnswer: { pull: { url, head: HEAD }, at: 0 } } as unknown as Entry;
+  const keptOf = (part: object) => askBeforeNote(context, entry, { reads: new Map([[url, { head: HEAD, decision: "Q", ...part }]]) as unknown as PoolContext["pullReads"], again: () => {} }).get(url)?.decision;
+  assert.equal(keptOf({}), undefined, "held while no re-review has looked at the answer");
+  assert.equal(keptOf({ late: "unstarted" }), "Q");
 });
 
 for (const [which, record] of [["a question of its own", {}], ["another pull request's reviewer", { pull: { url: "other", head: "h" } }]] as const) {

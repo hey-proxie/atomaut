@@ -6,6 +6,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { askBeforeNote } from "../auto-answers/review-answer.ts";
+import { isAwaitingAnsweredRereview, judgedReads } from "../pool-reviewers/pool-answered-question.ts";
 import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
@@ -61,7 +62,7 @@ function clearOverNotes(context: PoolContext, entry: Entry): void {
  * @param key the ticket key of the run
  */
 function flagStaleBlock(context: PoolContext, key: string): void {
-  flagHandedBack(context, key, (queue, entry, at) => recordStaleBlock(queue, key, { note: staleBlockNote(entry, at), now: at }));
+  flagHandedBack(context, key, (queue, entry, at) => recordStaleBlock(queue, key, { note: isAwaitingAnsweredRereview(context, entry) ? null : staleBlockNote(entry, at), now: at }));
 }
 
 /**
@@ -93,7 +94,7 @@ function flagHandedBack(context: PoolContext, key: string, record: HandedBackRec
 
 
 /** A decision the reviewer asks for (HEY-82). It is flagged ahead of the stale block: a block with a decision asked over it reads as the decision, not as nobody answering it. */
-const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: askBeforeNote };
+const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: (context, entry, again) => askBeforeNote(context, entry, { again, reads: judgedReads(context, entry) }) };
 
 /** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
 const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, { note, now }) };

@@ -13,6 +13,7 @@ import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from 
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { SESSION_AUTHOR } from "../decisions/answered-question.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
 import { bodyDigest } from "./body-digest.ts";
 import type { Reply, Review } from "../../plugins/contracts/code-host.types.ts";
@@ -24,9 +25,6 @@ import type { AnsweredBy, ReviewedHead, StartAnswer, Answers } from "./reviewer-
 import type { Allowance, AnswerWords, ReviewerAtHead, RoundAnswer, ReviewAnswerState, AnsweredStart, RepliesAndAnswers, ReviewsToAnswer, RereviewRecord, AnswerAgainst, EditAgainst, RepliesAfterQuery, ReplyQuery, RereviewQuery, LookMaker } from "./rereview-starts.types.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-
-/** Who a re-review is told wrote what the person's session answered (HEY-100). */
-const SESSION_AUTHOR = "the person's session";
 
 /** The most of a session ask a re-review quotes, so a long one does not push its answer past {@link MAX_RESULT_CHARS}. */
 const MAX_ASK_QUOTED = 1000;
