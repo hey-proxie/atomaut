@@ -170,7 +170,7 @@ function unixSocketTableOf(procRoot: string): string | null {
 function keptFor(root: string, base: string | undefined): KeptName {
   if (base === undefined) return () => false;
   const places = [relative(resolve(root), resolve(base)), relative(realPathOf(root), realPathOf(base))];
-  const holders = new Set(places.filter((place) => place !== "" && !place.startsWith("..")).map((place) => place.split(sep)[0]!));
+  const holders = new Set(places.map((place) => place.split(sep)[0]!));
   const isBase = places.includes("");
   return (name) => holders.has(name) || (isBase && name.startsWith(RUN_TMP_PREFIX));
 }

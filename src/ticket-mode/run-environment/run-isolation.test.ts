@@ -348,10 +348,10 @@ async function captureInto(written: string[], act: WatchedStep): Promise<void> {
 test("HEY-457: a backlog of run directories does not keep /tmp from its turn, and a pass removes MAX_REMOVALS_PER_PASS in all, at most LEGACY_REMOVALS_PER_PASS of them in /tmp", async () => {
   const now = Date.now();
   const { base, directory } = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
-  const legacyRoot = legacyWithOld(LEGACY_REMOVALS_PER_PASS + 50, now);
+  const legacyRoot = legacyWithOld(150, now);
   await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now, legacyRoot }));
-  assert.equal(readdirSync(legacyRoot).length, 50, "/tmp had its share and no more");
-  assert.equal(readdirSync(directory).length, MAX_REMOVALS_PER_PASS + 50 - (MAX_REMOVALS_PER_PASS - LEGACY_REMOVALS_PER_PASS), "the run directories had the rest");
+  assert.equal(readdirSync(legacyRoot).length, 50, "/tmp had its 100 and no more");
+  assert.equal(readdirSync(directory).length, 150, "the run directories had the other 400 of their 550");
 });
 
 test("HEY-457: what /tmp does not use of its share goes to the run directories", async () => {
