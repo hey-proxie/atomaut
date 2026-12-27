@@ -223,7 +223,7 @@ test("a use that is switched off is not filed even when another is on, and an em
 
 test("the Region names files that exist, keyed because they are in another repository, for every use the provider has", () => {
   const root = new URL("../../", import.meta.url).pathname;
-  for (const use of ["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth"]) assertRegionNamesRealFiles(root, use);
+  for (const use of ["model-routing", "wake-triage", "ci-failure-class", "duplicate-row", "review-depth"]) assertRegionNamesRealFiles(root, use);
   assert.deepEqual(regionFiles("some-future-use"), ["src/decisions/decision-provider.ts", "src/decisions/decision-provider.test.ts"]);
 });
 
