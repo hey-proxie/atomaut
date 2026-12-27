@@ -176,6 +176,7 @@ const NOT_ASKED: readonly (readonly [string, Setup])[] = [
   ["what it quotes of the plan is too short to name a decision", { body: verdict({ decision: "two optional callbacks" }) }],
   ["it quotes no line of the plan", { body: verdict({ decision: "Every callback is a required member of the contract." }) }],
   ["it quotes a line of the ticket's Decisions", { description: `${DESCRIPTION}\n\n## Decisions (Owner, 2026-12-26)\n\n* **Decision:** ${DECISION}` }],
+  ["a longer line of the ticket's Decisions holds the plan decision", { description: `${DESCRIPTION}\n\n## Decisions (Owner, 2026-12-26)\n\n* **Decision:** as before, ${DECISION.replace(/\.$/, "")} and nothing more` }],
   ["Reading 2 is about something never answered", { body: verdict({ reading2: "record that the branch is deleted before the change." }) }],
   ["this head has had an automatic answer", { description: `${DESCRIPTION}\n\n## Decisions (automatic answer, 2026-12-26)\n\n* **Decision:** yes. https://github.com/a11ign/nbl-ui-netbox/pull/1 at \`${HEAD}\`` }],
   ["this decision has had an automatic answer", { description: `${DESCRIPTION}\n\n## Decisions (automatic answer, 2026-12-26)\n\n* **Decision:** yes, from the plan decision "${DECISION}"` }],

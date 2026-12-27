@@ -95,3 +95,25 @@ test("HEY-52: an agent's entry, a remark that only says what something accepts, 
   const earlier = { ...session, ask: `The reviewer of ${url} says needs a decision`, at: at - 1 };
   assert.equal(answerToReview("", asked, [earlier]), null, "asked before the review was posted");
 });
+
+test("HEY-52: a section's text starts under its heading, and only a stamped Question followed by an Answer is a case", () => {
+  assert.equal(decisionSections("## Decisions (Ann, 2026-12-01)\nfirst\nsecond")[0].text, "first\nsecond");
+  assert.deepEqual(answeredQuestions("## Decisions\n\n* **Question:** q\n* **Answer:** a"), [], "with no day its sources cannot be cut");
+  assert.deepEqual(answeredQuestions("## Decisions (Ann, 2026-12-01)\n\n* **Decision:** d\n* **Answer:** a\n* **Question:** q\n* **Decision:** e"), []);
+});
+
+test("HEY-52: an answer is told by the pull request it names or by its words, and by its time only on the review's own day", () => {
+  const asked = { ticket: "HEY-1", url, at };
+  assert.equal(answerToReview(entry("#48: fine as it is."), asked, [])?.answer, "#48: fine as it is.");
+  assert.equal(answerToReview(entry(`see ${url}`), asked, [])?.answer, `see ${url}`);
+  assert.equal(answerToReview(entry("Keep the plan."), asked, [])?.answer, "Keep the plan.", "no time stated, so the review's day is enough");
+  assert.equal(answerToReview(entry("09:00: keep the plan."), asked, [])?.day, "2026-12-10", "stated at the review's own minute");
+  const elsewhere = { key: "HEY-1", ask: "needs a decision on https://github.com/o/r/pull/9", at, result: "yes", answeredAt: at + 1 };
+  assert.equal(answerToReview("", asked, [elsewhere]), null);
+});
+
+test("HEY-52: an ask whose verdict cannot be read is still one case, and an edit made at the ask's own time is the description then", () => {
+  const unread = { ticket: "HEY-1", url, at: 1, verdict: "needs a decision" };
+  assert.deepEqual(firstAsks([unread], () => "- a plan decision that is long enough"), [unread]);
+  assert.equal(bodyAt("now", [{ at: 10, body: "first" }, { at: 20, body: "then" }], 20), "then");
+});

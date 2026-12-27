@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AGREEMENT_BAR, judgementOf, kindScoresOf, judgePrompt, isAtBar, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf } from "./auto-answer-replay.ts";
-import type { CaseResult, Judge, PublicResult, ReviewCase, RunCase } from "./auto-answer-replay.types.ts";
+import type { CaseResult, Judge, PublicResult, ReplayLimits, ReviewCase, RunCase } from "./auto-answer-replay.types.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
 import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
 
@@ -126,6 +126,7 @@ test("HEY-52: a reviewer's past ask goes through the live gates, and its Reading
   const judge: Judge = async (_question, _person, auto) => { judged.push(auto); return { agrees: true, why: "same" }; };
   const accepted = await replayCase(reviewed(), { ...dependencies("Yes."), judge });
   assert.deepEqual([accepted.kind, accepted.result, judged], ["review", "answered", ["read every line."]]);
+  assert.equal(accepted.result === "answered" && accepted.answer, "read every line.", "what would be recorded, not the model's yes");
   const refused = await replayCase(reviewed(), dependencies("No."));
   assert.equal(refused.result === "parked" && refused.why, "the answerer did not accept the departure");
   const barred: readonly [Partial<ReviewCase>, string][] = [
@@ -135,10 +136,8 @@ test("HEY-52: a reviewer's past ask goes through the live gates, and its Reading
     [{ description: `## Decisions (Ann, 2026-11-01)\n\n* **Decision:** ${planDecision}` }, "it quotes a line of the ticket's own Decisions"],
     [{ verdict: reviewed().verdict.replace("read every line.", "publish every line.") }, "the question is about publishing, releasing or announcing, which a person answers"],
   ];
-  for (const [over, why] of barred) {
-    const result = await replayCase(reviewed(over), dependencies("Yes."));
-    assert.equal(result.result === "not-tried" && result.why, why);
-  }
+  const results = await Promise.all(barred.map(([over]) => replayCase(reviewed(over), dependencies("Yes."))));
+  assert.deepEqual(results.map((each) => [each.ticket, each.kind, each.result === "not-tried" && each.why]), barred.map(([, why]) => ["HEY-1", "review", why]));
 });
 
 test("HEY-52: a replay of several at once keeps the cases' order and scores each kind apart", async () => {
@@ -156,4 +155,44 @@ test("HEY-52: a replay of several at once keeps the cases' order and scores each
   assert.deepEqual(results.map((each) => each.ticket), ["A11-2", "HEY-1", "A11-3"]);
   const kinds = kindScoresOf(results);
   assert.deepEqual([kinds.run.score.cases, kinds.review.score.cases], [2, 1]);
+});
+
+test("HEY-52: a reviewer's past ask is put to the model with the ticket, and judged over the question it was asked", async () => {
+  const prompts: string[] = [];
+  const judged: string[] = [];
+  const ask = async (prompt: string) => { prompts.push(prompt); return JSON.stringify({ answer: "yes", confidence: 0.95, sources: ["the parent ticket A11-429"], never: null }); };
+  const judge: Judge = async (question) => { judged.push(question); return { agrees: true, why: "" }; };
+  const marked = [...sources, { label: "a note", text: "nothing marked" }];
+  await replay([reviewed({ sources: marked })], { ...dependencies("x"), ask, judge });
+  for (const part of ["A reviewer found that a pull request departs from this decision", `The plan decision: "${planDecision}"`, "A plan decision is not a person's decision"]) {
+    assert.ok(prompts[0].includes(part), part);
+  }
+  assert.ok(judged[0].includes(planDecision));
+  const quoting = `## Decisions (Ann, 2026-11-01)\n\n* **Decision:** read every line of the file today`;
+  const verdict = reviewed().verdict.replace("read every line.", "read every line of the file today.");
+  const quoted = await replayCase(reviewed({ description: quoting, verdict }), dependencies("yes"));
+  assert.equal(quoted.result === "not-tried" && quoted.why, "the question quotes a decision of a person", "the ticket given to the never list is the case's own");
+});
+
+/**
+ * The most cases that were put to the model at once under `limits`, and how many were replayed.
+ * @param limits what holds the replay back
+ */
+async function mostAtOnce(limits: ReplayLimits): Promise<readonly number[]> {
+  let running = 0;
+  let most = 0;
+  const ask = async () => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((resolve) => setImmediate(resolve));
+    running -= 1;
+    return "{}";
+  };
+  const results = await replay([asked(), asked()], { ...dependencies("x"), ask }, limits);
+  return [most, results.length];
+}
+
+test("HEY-52: a replay with no number of jobs runs one case at a time, and none below one", async () => {
+  assert.deepEqual(await mostAtOnce({}), [1, 2]);
+  assert.deepEqual(await mostAtOnce({ jobs: 0 }), [1, 2]);
 });

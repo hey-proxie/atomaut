@@ -1,0 +1,17 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { planDecisionIn } from "./review-gate.ts";
+
+const quoting = (span: string) => ({ reading2: "r", quoted: [span] });
+
+const CURLY = String.fromCodePoint(0x2019);
+
+test("HEY-52: a quoted span names a plan decision from 25 characters, whichever apostrophe either side writes", () => {
+  const exact = "abcde fghij klmno pqrstuv";
+  assert.equal(exact.length, 25);
+  assert.equal(planDecisionIn(`- ${exact} and more`, quoting(exact)), exact);
+  assert.equal(planDecisionIn(`- ${exact} and more`, quoting(exact.slice(1))), null);
+  const typed = "the board's queue keeps its order";
+  const plan = `- the board${CURLY}s queue keeps its order`;
+  assert.equal(planDecisionIn(plan, quoting(typed)), typed);
+});

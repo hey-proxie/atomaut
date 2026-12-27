@@ -37,7 +37,7 @@ const CLOCK = /\b([01]\d|2[0-3]):([0-5]\d)\b/;
  * @param day the day the question was asked, as YYYY-MM-DD
  */
 export function withoutDecisionsFrom(description: string, day: string): string {
-  const dropped = new Set(decisionSections(description).filter((each) => each.day !== "" && each.day >= day).flatMap(({ from, to }) => span(from, to)));
+  const dropped = new Set(decisionSections(description).filter((each) => each.day >= day).flatMap(({ from, to }) => span(from, to)));
   return linesOf(description).filter((_, at) => !dropped.has(at)).map(({ text }) => text).join("\n").trimEnd();
 }
 
