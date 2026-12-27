@@ -47,3 +47,7 @@ test("HEY-467: outside git the folder is the repository; a git read that fails, 
   const outside = failing("fatal: not a git repository", deep);
   assert.equal(await keyOf(["make"], outside), undefined);
 });
+
+test("HEY-467: of a remote's path the last two parts are the repository", async () => {
+  assert.match((await keyOf(["make"], checkout("/w/HEY-1", "", "https://host/group/sub/repo.git/")))!, /^sub\/repo:/);
+});

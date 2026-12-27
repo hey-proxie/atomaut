@@ -13,10 +13,10 @@ const GB = 1024 ** 3;
 const UNIT = "agent-org-run-HEY_1";
 const scope = (unit: string, over: Partial<FailedScope> = {}): FailedScope => ({ name: `${unit}-cmd-1797800000000123.scope`, result: "oom-kill", peakBytes: 3 * GB, capBytes: 3 * GB, ...over });
 
-/** A board whose queue holds `HEY-1` in `phase` with `log`, passed over `passes` times with `failed` listed, each clearing refused when `refuse`: what was cleared, its log's events and its own lines. */
-async function pass(failed: FailedScope[], { passes = 2, phase = "running", log = [] as unknown[], refuse = false } = {}) {
+/** A board whose queue holds `HEY-1` in `phase` with `log`, passed over `passes` times with `failed` listed, each clearing refused when `refuse`, the queue's tickets being `entries`: what was cleared, its log's events and its own lines. */
+async function pass(failed: FailedScope[], { passes = 2, phase = "running", log = [] as unknown[] | null, refuse = false, entries = [{ ticket: { key: "HEY-1" } }] as object[] } = {}) {
   const cleared: string[] = [];
-  let queue = { entries: [{ ticket: { key: "HEY-1" }, phase }], runLog: { "HEY-1": log } } as unknown as Queue;
+  let queue = { entries: entries.map((entry) => ({ ...entry, phase })), runLog: log === null ? {} : { "HEY-1": log } } as unknown as Queue;
   const store = { get: () => queue, update: (change: QueueChange) => void (queue = change(queue)), set: (next: Queue) => void (queue = next) };
   const context = { store, now: () => 1797800038000 } as unknown as PoolContext;
   const seams = { resetFailed: async (unit: string) => {
@@ -59,4 +59,19 @@ test("HEY-467: a scope that failed under its cap is cleared and not said, and a 
   assert.deepEqual([under.cleared.length, under.events.length, under.said], [1, 0, []]);
   const refused = await pass([scope(UNIT, { result: "timeout" })], { refuse: true });
   assert.match(refused.said[0]!, /was not cleared \(refused\)/);
+});
+
+test("HEY-467: a stop is found on the log of a ticket the queue no longer holds, and a live run with no log is logged", async () => {
+  const already = { at: 1, kind: "command-stopped", command: "sw", pid: 123, resource: "memory", heldMs: 1, figure: "3.0 GB" };
+  const gone = await pass([scope(UNIT)], { log: [already], entries: [] });
+  assert.deepEqual([gone.cleared.length, gone.said], [1, []]);
+  const unlogged = await pass([scope(UNIT)], { log: null });
+  assert.equal(unlogged.events.length, 1);
+});
+
+test("HEY-467: only an oom-kill is said, and only a memory stop of the same pid counts as said already", async () => {
+  const timedOut = await pass([scope(UNIT, { result: "timeout" })]);
+  assert.equal(timedOut.events.length, 0);
+  const held = { at: 1, kind: "command-stopped", command: "sw", pid: 123, resource: "io", heldMs: 1, figure: "3.0 GB" };
+  for (const other of [held, { ...held, resource: "memory", pid: 9 }]) assert.equal((await pass([scope(UNIT)], { log: [other] })).events.length, 2);
 });

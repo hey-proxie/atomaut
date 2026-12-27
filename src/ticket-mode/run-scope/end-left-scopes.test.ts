@@ -35,7 +35,7 @@ async function assertSpared(setup: ScopesBoardSetup): Promise<void> {
 
 /** A board over the host of `setup`, passed over `passes` times: what it was asked to stop, the scopes left and the log. */
 async function pass(setup: ScopesBoardSetup, passes = 1) {
-  const { failed = [], scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterList, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
+  const { failed = [], stoppedAtCap = false, scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterList, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
   let passNumber = 0;
   const stateDirectory = temporaryDirectory("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDirectory, "tickets", folder), { recursive: true });
@@ -56,7 +56,7 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
       if (!lingers) live.splice(live.indexOf(commandArguments[at + 2]!), 1);
     },
     resetFailed: async (unit) => void cleared.push(unit),
-    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(failed.includes(name) ? { failed: { result: "timeout", peakBytes: 1, capBytes: 2 } } : {}), ...(sessions[name] === undefined ? {} : { sessions: sessions[name] }), ...(commands[name] === undefined ? {} : { commands: commands[name] }) })),
+    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(failed.includes(name) ? { failed: { result: stoppedAtCap ? "oom-kill" : "timeout", peakBytes: stoppedAtCap ? 2 : 1, capBytes: 2 } } : {}), ...(sessions[name] === undefined ? {} : { sessions: sessions[name] }), ...(commands[name] === undefined ? {} : { commands: commands[name] }) })),
   };
   const panes = Object.keys(shells);
   const paneList = (): string => {
@@ -212,4 +212,9 @@ test("HEY-467: a command's failed scope is cleared at the second pass and never 
   assert.deepEqual([made.stopped, made.cleared], [[], [HEY_226_CMD]]);
   const listed = await pass({ scopes: [HEY_226_CMD], failed: [HEY_226_CMD], shells: {} }, 2);
   assert.deepEqual(listed.stopped, []);
+});
+
+test("HEY-467: a finished run's command stopped for memory is said in the board's own log", async () => {
+  const made = await pass({ scopes: [HEY_226_CMD], failed: [HEY_226_CMD], shells: {}, stoppedAtCap: true }, 2);
+  assert.ok(made.lines.some((line) => line.includes("was stopped for memory")), made.lines.join(""));
 });

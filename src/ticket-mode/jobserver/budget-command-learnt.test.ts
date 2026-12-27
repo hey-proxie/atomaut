@@ -45,3 +45,10 @@ test("HEY-467: an elastic run tells its command what it is, for its share", asyn
   await main(["run", "--elastic", "--name=replay", "--", "make"], deps);
   assert.match(JSON.parse(ran[0]!.env[SHARE_ENV]!).command, /^\/work:\.:[0-9a-f]{16}$/);
 });
+
+test("HEY-467: a board that says the host can give no more is quoted", async () => {
+  const { deps, err } = await killed(3 * GB);
+  const connect: CommandDependencies["connect"] = async () => ({ ...(await deps.connect()), stopped: async () => ({ ok: true, nextBytes: 24 * GB, isMost: true }) });
+  await main(SUITE, { ...deps, connect });
+  assert.match(err.at(-1)!, /The host can give it no more than 24\.0 GB/);
+});

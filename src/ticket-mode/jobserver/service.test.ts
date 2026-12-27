@@ -310,3 +310,17 @@ test("HEY-467: a run's peak is learnt, and a second run of the same command unde
   for (const cores of [1, 8]) assert.equal(await secondRunBytes(cores), 6 * 1024 ** 3, `${cores} cores`);
 });
 
+
+test("HEY-467: a stop told over the socket is handed on for the run's log", async () => {
+  const stopped: string[] = [];
+  const stateDirectory = socketStateDirectory();
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: keysOfQueue, log: () => {}, seams: seams({ some: 0, scopes: {}, clock: 0 }), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 0,
+    onStopped: (unit, body) => void stopped.push(`${unit} ${body.command}`) });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  await client.acquire({ pid: 1, name: "sw", jobs: 1, scope: "s.scope" }, () => {});
+  await client.stopped({ pid: 1, scope: "s.scope", peakBytes: 5, capBytes: 5 });
+  assert.deepEqual(stopped, [`${UNIT_A} sw`]);
+});

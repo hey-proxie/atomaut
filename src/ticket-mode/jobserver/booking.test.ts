@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Peak } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { isTakingLearntTotal } from "./booking.ts";
 import { capOf } from "./command-cap.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Ask, Lease } from "./index.types.ts";
@@ -180,3 +181,11 @@ function learntLease(kept: Record<string, Peak[]>, ask: Partial<Ask>): Lease {
   assert.ok(last?.ok, JSON.stringify(answers));
   return last.lease;
 }
+
+test("HEY-467: only an ask naming no memory and no jobs, not elastic, of a command with history is given its learnt total", () => {
+  const known = { "command:known": peaks([4, 1]) };
+  const bare = { pid: 1, name: "suite", command: "known" };
+  assert.ok(isTakingLearntTotal(known, bare));
+  const others: Ask[] = [{ ...bare, jobs: 2 }, { ...bare, memoryBytes: GB }, { ...bare, elastic: true }, { pid: 1, name: "suite" }, { ...bare, command: "unknown" }];
+  for (const ask of others) assert.ok(!isTakingLearntTotal(known, ask), JSON.stringify(ask));
+});
