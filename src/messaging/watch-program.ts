@@ -29,7 +29,7 @@ import type { ConfiguredWatch, Decision, ErrorClass, ExitCodeInput, ExitSignal, 
 export { assertReadOnlyGh } from "./replies/gh-read-only-guard.ts";
 export { createGhReader } from "./replies/gh-reader.ts";
 
-const IDLE_ACTIONS = new Set(["duplicate", "held", "already-cleared", "resolved-before-sent", "abandoned"]);
+const IDLE_ACTIONS = new Set(["duplicate", "held", "held-back", "already-cleared", "resolved-before-sent", "abandoned"]);
 const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 
 /** The only methods a reader has. A fixture reader that throws on every OTHER name is how the tests prove the run is read-only. */
