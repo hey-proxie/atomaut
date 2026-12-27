@@ -39,8 +39,8 @@ export type RunnerSetupConfig = { globalSetup?: string[]; setupFiles?: string[] 
 /** A test directory a leaker run was made in: its base, its run root and the directory a test file leaks into. */
 export type LeakerDirectory = { base: string; runRoot: string; dir: string };
 
-/** What a spawned test run returned: its exit status, its output, the base it ran under and the run roots it made. */
-export type SpawnedRun = { status: number | null; output: string; base: string; runs: string[] };
+/** What a spawned test run returned: its exit status, its output, the directory it ran in, the base it ran under and the run roots it made. */
+export type SpawnedRun = { status: number | null; output: string; directory: string; base: string; runs: string[] };
 
 /** What the live-run skip is decided from: the runner's config and the environment it runs in. */
 export type LiveSkipInput = { config: unknown; env: NodeJS.ProcessEnv };

@@ -13,6 +13,8 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
+import { canaryUnderRstest, entriesUnder } from "../lib/stand-ins/canary-run-fixture.ts";
+import { isRunRefused, markPathOf, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
 import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
 import { layFixtureProject, layTestHost, TEST_HOST_LAID_ENV } from "./test-host.ts";
 import type { LaidHost, LaidProjects, ReviewerStateReport } from "./test-host.types.ts";
@@ -96,6 +98,21 @@ test("layTestHost's host names a clone of the named checkout, beside the fixture
   assert.equal(environment[PROJECT_TREE_ENV], join(scratch, "project-tree"), "the run is told of the clone, not of the checkout");
   remove();
   assert.equal(existsSync(scratch), false);
+});
+
+test("a run that writes the live host fails and is marked for its own directory beside the report it was asked for, and a run that does not is not (HEY-461)", () => {
+  const directory = temporaryDirectory("test-host-refused-");
+  const host = write(join(directory, "live", "host.json"), "{}");
+  const report = join(directory, "summary.json");
+  const environment = { ...process.env, ATOMAUT_HOST: host, [TEST_HOST_LAID_ENV]: "", [SUMMARY_REPORT_ENV]: report, NODE_OPTIONS: "" };
+  const settings = `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(TOOL_ROOT, { globalSetup: ["src/test-host/test-host.ts"] })}`;
+  const run = (body: string) => canaryUnderRstest({ dir: directory, env: environment }, body, settings);
+  const passed = run("");
+  assert.equal(passed.status, 0, passed.output);
+  assert.equal(existsSync(markPathOf(report)), false);
+  const refused = run(`process.getBuiltinModule("node:fs").writeFileSync(${JSON.stringify(host)}, "written");`);
+  assert.notEqual(refused.status, 0, refused.output);
+  assert.equal(isRunRefused(report, directory), true, refused.output);
 });
 
 const headOf = (checkout: string) => fixtureGit(checkout, "rev-parse", "HEAD").trim();

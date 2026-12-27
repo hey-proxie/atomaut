@@ -19,13 +19,13 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { checkCacheDirectory } from "../src/lib/test-runs/check-stamp.ts";
 import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
+import { isRunRefused, markPathOf } from "../src/test-host/run-refusal.ts";
 import type { TestSelection } from "./rstest/index.types.ts";
 import type { ReportEntry, ReportFile, ReportSummary, ReuseRecord, ReusePlan, ReuseRunInput, RunWork, SaveRunInput, SelectedTests } from "./test-reuse.types.ts";
 
 /** The version of the record's shape: a record of another version is not read. */
-export const RECORD_FORMAT = 1;
-/** The environment variable the toolchain's rstest config reads for a second JSON report of the run, at a path the caller names. */
-export const SUMMARY_REPORT_ENV = "A11Y_RSTEST_SUMMARY_FILE";
+export const RECORD_FORMAT = 2;
+export { SUMMARY_REPORT_ENV } from "../src/test-host/run-refusal.ts";
 const UNREADABLE = "unreadable";
 /** The permission bits a test can tell apart: a file that is executable is not the same file as one that is not. */
 const EXECUTABLE_BITS = 0o111;
@@ -61,12 +61,17 @@ function skipRun(root: string, reuse: ReusePlan | undefined): number {
   return 0;
 }
 
-/** The path in the checkout at `root` that this process asks rstest to write its report to, in a directory that exists and with no report of an earlier process of the same number left in it. One per process, so two runs in a checkout do not read each other's. */
+/** The path in the checkout at `root` that this process asks rstest to write its report to, in a directory that exists and with no report or refusal mark of an earlier process of the same number left in it. One per process, so two runs in a checkout do not read each other's. */
 function reserveSummaryPath(root: string): string {
   mkdirSync(reuseDirectory(root), { recursive: true });
   const path = join(reuseDirectory(root), `summary-${process.pid}.json`);
-  rmSync(path, { force: true });
+  removeReport(path);
   return path;
+}
+
+/** Remove the report at `summaryPath` and the mark a guard left beside it. */
+function removeReport(summaryPath: string): void {
+  for (const path of [summaryPath, markPathOf(summaryPath)]) rmSync(path, { force: true });
 }
 
 /** The directory beside the ESLint and tsc caches that holds the record, in the checkout at `root`. */
@@ -78,14 +83,17 @@ export const recordPathOf = (root: string): string => join(reuseDirectory(root),
 /**
  * Keep what the run in the `root` of `arguments_` learned, in place of the record. Only a run that finished and left a report that can be read writes one: its `exitStatus` is null when rstest was killed. The new
  * record holds the tree as the run's `reuse` saw it before any test ran, the tests nothing since the last record reaches (except those that ran again), and the files that passed. A failed test is not
- * a pass, so it runs next time. A run that failed with no failed file (a guard of the runner, such as a temporary-directory leak or a write to the live host, fails the run and not a file) adds no pass, and
- * neither does one in which a file the run read changed while it ran. Returns whether the record was written. The report at its `summaryPath` is removed.
+ * a pass, so it runs next time. A guard of the runner (a temporary-directory leak, a write to the live host, a file over the spawn limit) fails the run and not a file, so the report calls the refused file passed: a run
+ * that a guard marked (`src/test-host/run-refusal.ts`), or that failed with no failed file, adds no pass, and neither does one in which a file the run read changed while it ran. Returns whether the record was
+ * written. The report at its `summaryPath` is removed, and the mark with it.
  */
 export function didSaveRun(arguments_: SaveRunInput): boolean {
   const report = arguments_.exitStatus === null ? null : readReport(textOf(arguments_.summaryPath));
-  rmSync(arguments_.summaryPath, { force: true });
+  const refused = isRunRefused(arguments_.summaryPath, arguments_.root);
+  removeReport(arguments_.summaryPath);
   if (report === null || didTreeChangeDuring(arguments_.root, arguments_.reuse)) return false;
-  return didWriteRecord(arguments_.root, arguments_.reuse, arguments_.exitStatus === 0 || report.failed > 0 ? report.passed : []);
+  const isOnlyFilesFailed = !refused && report.failed > 0;
+  return didWriteRecord(arguments_.root, arguments_.reuse, arguments_.exitStatus === 0 || isOnlyFilesFailed ? report.passed : []);
 }
 
 /** Whether a file the run in `root` hashed before it ran (the `hashes` of `reuse`) has other content now. */

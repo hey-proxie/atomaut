@@ -13,7 +13,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
@@ -26,6 +26,7 @@ import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
 import { type CheckPlan, changedSince, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-plan-program.ts";
 import { changedBetween, describeReuse, hashFiles, readReport, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../../scripts/test-reuse.ts";
 import { planReuse } from "../../../scripts/plan-reuse.ts";
+import { markPathOf, markRunRefused } from "../../test-host/run-refusal.ts";
 
 const NODE = "v24.0.0";
 const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { temporaryDirectory } from "../../lib/temporary-fixture.ts";\n';
@@ -96,6 +97,7 @@ function execute(root: string, plan: CheckPlan, outcome: Outcome = {}): ExecuteR
   const run = (files: readonly string[], summaryPath: string | null): number | null => {
     calls.push([...files]);
     if (outcome.editsWhileRunning !== undefined) writeFileSync(join(root, outcome.editsWhileRunning.path), outcome.editsWhileRunning.text);
+    if (summaryPath !== null && outcome.refusedIn !== undefined) markRunRefused({ [SUMMARY_REPORT_ENV]: summaryPath }, outcome.refusedIn);
     if (outcome.killed === true) return null;
     const ran = files.length === 0 ? SUITE : files;
     if (summaryPath !== null && outcome.noReport !== true) writeFileSync(summaryPath, JSON.stringify({ files: ran.map((testPath) => ({ testPath, status: failing.has(testPath) ? "fail" : "pass" })) }));
@@ -235,6 +237,7 @@ test("a test that passed and now fails when it runs again is not reused the time
 
 const OTHER_RECORDS: OtherRecord[] = [
   { name: "a record that is not JSON", spoil: (root) => writeFileSync(recordPathOf(root), "{not json") },
+  { name: "a record of format 1, which may hold a pass of a refused file (HEY-461)", spoil: (root) => writeFileSync(recordPathOf(root), JSON.stringify({ ...readRecord(root), format: 1 })) },
   { name: "a record of another format", spoil: (root) => writeFileSync(recordPathOf(root), JSON.stringify({ ...readRecord(root), format: RECORD_FORMAT + 1 })) },
   { name: "a record with a path whose hash is not a string", spoil: (root) => writeFileSync(recordPathOf(root), JSON.stringify({ ...readRecord(root), hashes: { "src/leaf.ts": 1 } })) },
   { name: "no record", spoil: (root) => rmSync(recordPathOf(root)) },
@@ -293,6 +296,51 @@ test("a run rstest fails although no file failed (a guard of the runner) adds no
   assert.equal(execute(repository_.root, planAt(repository_), { exit: 1 }).status, 1);
   assert.deepEqual(readRecord(repository_.root)?.passed, []);
   assert.deepEqual(planAt(repository_).reuse?.reused, []);
+});
+
+testEach("a run in which a file failed and a guard refused the run records none of its passes, so the refused file runs again (HEY-461)", [
+  { name: "the mark names the checkout", named: (root: string) => root },
+  { name: "the mark names the checkout through a link", named: linkTo },
+], ({ named }) => {
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  execute(repository_.root, planAt(repository_), { failing: ["src/direct.test.ts"], refusedIn: named(repository_.root) });
+  assert.deepEqual(readRecord(repository_.root)?.passed, []);
+  assert.ok(planAt(repository_).reuse?.run.includes("src/deep.test.ts"));
+});
+
+/** A link to the folder at `root`, in a folder of its own. */
+function linkTo(root: string): string {
+  const link = join(temporaryDirectory("check-changed-link-"), "checkout");
+  symlinkSync(root, link);
+  return link;
+}
+
+test("a mark left by a run in another directory, one a test started, does not drop the checkout's passes (HEY-461)", () => {
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  execute(repository_.root, planAt(repository_), { failing: ["src/direct.test.ts"], refusedIn: temporaryDirectory("check-changed-nested-") });
+  assert.deepEqual(readRecord(repository_.root)?.passed, ["src/deep.test.ts", "src/guard.test.ts"]);
+});
+
+test("a mark an earlier process left at the path this run was given is not read as this run's (HEY-461)", () => {
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  mkdirSync(reuseDirectory(repository_.root), { recursive: true });
+  const summaryPath = join(reuseDirectory(repository_.root), `summary-${process.pid}.json`);
+  markRunRefused({ [SUMMARY_REPORT_ENV]: summaryPath }, repository_.root);
+  execute(repository_.root, planAt(repository_), { failing: ["src/direct.test.ts"] });
+  assert.deepEqual(readRecord(repository_.root)?.passed, ["src/deep.test.ts", "src/guard.test.ts"]);
+});
+
+testEach("no mark is left after a run, finished or killed (HEY-461)", [
+  { name: "it finished", outcome: { failing: ["src/direct.test.ts"] } },
+  { name: "it was killed", outcome: { killed: true } },
+], ({ outcome }) => {
+  const repository_ = repository();
+  repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
+  execute(repository_.root, planAt(repository_), { ...outcome, refusedIn: repository_.root });
+  assert.equal(existsSync(markPathOf(join(reuseDirectory(repository_.root), `summary-${process.pid}.json`))), false);
 });
 
 test("a report an earlier process left at the path this run was given is not read as this run's", () => {
