@@ -145,8 +145,11 @@ export type TrialResults = Readonly<{
 /** The words of each kind of outcome, or null for one that gets no row. */
 export type ResultWords = Readonly<{ [Kind in Outcome["kind"]]: (outcome: Extract<Outcome, { kind: Kind }>, memoryBytes: number) => string | null }>;
 
-/** What one run is held to: `timeLimitMs` null for none. */
-export type Limits = Readonly<{ memoryBytes: number; timeLimitMs: number | null }>;
+/** What one run is held to: `timeLimitMs` null for none, and `quotaPercent` the CPU time of its scope as percent of one core, absent for no quota. */
+export type Limits = Readonly<{ memoryBytes: number; timeLimitMs: number | null; quotaPercent?: number }>;
+
+/** A copy's share of the cores break-check holds: the quota of its scope, and what its environment is told. */
+export type CopyShare = Readonly<{ quotaPercent: number; told: NodeJS.ProcessEnv }>;
 
 export type LimitedRun = Limits & Readonly<{
   command: readonly string[];
@@ -174,6 +177,8 @@ export type RunnerSetup = Readonly<{
   copies: readonly string[];
   selection: Selection;
   memoryBytes: number;
+  /** The CPU quota of each run's scope, as percent of one core. */
+  quotaPercent?: number;
   /** For each job, what its test commands are started through, which keeps them from acting on this host. */
   isolations: ReadonlyArray<readonly string[]>;
   /** The scope of the run numbered `count`, or null where no scope can be made. */
@@ -246,6 +251,8 @@ export type BreakCheckDependencies = Readonly<{
   complain: Say;
   /** Whether a scope of its own can be made here with these properties. */
   canScope: CanScope;
+  /** The path of this process's own cgroup, or null when it cannot be read; left out, it cannot. */
+  cgroup?: () => string | null;
   control: UnitControl;
   /** Whether a sandbox can be made here for the runs of the tests. */
   canSandbox: SandboxProbe;
@@ -272,8 +279,8 @@ export type ResultOf = (outcome: Outcome, memoryBytes: number) => string | null;
 
 export type StatusPredicate = (status: string) => boolean;
 
-/** The run of break-check that names a scope: the unit of the ticket's run it is in, if any, when it made its first name, in ms, and its process. */
-export type ScopeNaming = Readonly<{ unit: string | undefined; since: number; pid: number }>;
+/** The run of break-check that names a scope: the unit of the ticket's run it is in, if any, when it made its first name, in ms, its process, and its own cgroup, if it can be read. */
+export type ScopeNaming = Readonly<{ unit: string | undefined; since: number; pid: number; cgroup?: string }>;
 
 /** A checkout with a change to check, and what was asked. */
 export type Changed = Checkout & Readonly<{ options: Options }>;

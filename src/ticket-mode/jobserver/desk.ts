@@ -24,6 +24,8 @@ import type { Budget, Look, Wanted } from "./index.types.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, owedJobs, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
 import type { SmallLease } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
+import { heldBackLeases } from "./held-back.ts";
+import type { HeldBack } from "./held-back.types.ts";
 import { holderBytes, holderOf, loansReturned, serviceBytes } from "./ledger.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
@@ -176,6 +178,12 @@ export class Desk {
   /** The leases that hold far less than the host could give. */
   small(): SmallLease[] {
     return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now() });
+  }
+
+  /** The leases that their CPU quota held back lately. */
+  heldBack(): HeldBack[] {
+    const { sample } = this.#seams.look();
+    return "unavailable" in sample ? [] : heldBackLeases(this.#ledger, sample.scopes);
   }
 
   /** Take back the leases whose holders are gone, note since when the host is calm, and give those who wait their turn. */

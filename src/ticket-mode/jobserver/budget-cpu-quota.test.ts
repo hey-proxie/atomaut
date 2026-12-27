@@ -30,3 +30,18 @@ test("HEY-477: an elastic command starts with no quota and no PYTHON_CPU_COUNT, 
 test("HEY-477: a command in no scope is told Python nothing", async () => {
   assert.deepEqual(await started(["--jobs=3"], { env: { [RUN_UNIT_ENV]: "" } }), ["make", [], undefined]);
 });
+
+/** The CPU weight arguments of the scope that `budget run` with `flags` starts `running` in. */
+async function weightOf(flags: readonly string[], running: readonly string[]) {
+  const { deps, ran } = await command();
+  await main(["run", "--name=suite", ...flags, "--", ...running], deps);
+  const [{ argv }] = ran as [Run];
+  return argv.filter((argument) => argument.startsWith("CPUWeight"));
+}
+
+test("HEY-501: the scope of a test run starts with a low CPU weight, and that of another or an elastic command with none", async () => {
+  assert.deepEqual(await weightOf(["--jobs=3"], ["pnpm", "test"]), ["CPUWeight=25"]);
+  assert.deepEqual(await weightOf(["--single"], ["pnpm", "test"]), ["CPUWeight=25"]);
+  assert.deepEqual(await weightOf(["--jobs=3"], ["make"]), []);
+  assert.deepEqual(await weightOf(["--elastic", "--jobs=3"], ["pnpm", "test"]), []);
+});

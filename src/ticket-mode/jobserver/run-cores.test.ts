@@ -39,3 +39,12 @@ test("HEY-446: what a lease with no scope of its own holds is not counted twice,
   assert.equal(runCores([lease()], scopes, 2), 3);
   assert.equal(runCores([lease({ jobs: 9 })], scopes, 2), 1);
 });
+
+test("HEY-501: what a part of a leased command's scope uses is the lease's, and another command's scope is still the run's", () => {
+  const held = lease({ scope: `${FIRST}-cmd-9.scope` });
+  const part = scope(FIRST, `${FIRST}-cmd-912-break-check.scope`, 4);
+  const other = scope(FIRST, `${FIRST}-cmd-812-break-check.scope`, 3);
+  const own = scope(FIRST, `${FIRST}-cmd-9.scope`, 0.1);
+  assert.equal(runCores([held], host(own, part), 0), 0);
+  assert.equal(runCores([held], host(part, other), 1), 3);
+});

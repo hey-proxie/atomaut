@@ -68,7 +68,7 @@ function limitedOf(setup: Seeing, request: RunRequest, { scope, report }: Made):
   const tests = isWholeCommand ? [] : request.files;
   return {
     command: [...setup.isolations[request.job]!, ...command, ...(request.bail ? bailArguments : []), ...tests], cwd: join(setup.copies[request.job]!, setup.folder), environment: environmentOf(setup, report), isCaptured: isWholeCommand,
-    memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, scope, control: setup.control, signal: setup.signal,
+    memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, ...(setup.quotaPercent === undefined ? {} : { quotaPercent: setup.quotaPercent }), scope, control: setup.control, signal: setup.signal,
   };
 }
 
@@ -88,7 +88,7 @@ function judgedByExit(seen: Seeing["seen"], { fault }: RunRequest, { code, outpu
 
 const tailOf = (output: string): string => output.trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
 
-/** The environment of a run that writes its report to `report`, as `selection` names it. Python trusts a `.pyc` whose source has its size and second, so two faults of one length would run each other's bytecode: none is written. `extra` holds a command that sizes itself by the share to one job. */
+/** The environment of a run that writes its report to `report`, as `selection` names it. Python trusts a `.pyc` whose source has its size and second, so two faults of one length would run each other's bytecode: none is written. `extra` tells a command that sizes itself by the share the share of its copy. */
 function environmentOf({ selection, extra }: RunnerSetup, report: string): NodeJS.ProcessEnv {
   const inherited = Object.entries(sandboxGitEnvironment()).filter(([key]) => !NOT_PASSED.has(key));
   return { ...Object.fromEntries(inherited), PYTHONDONTWRITEBYTECODE: "1", ...extra, ...(selection.reportName === "" ? {} : { [selection.reportName]: report }) };

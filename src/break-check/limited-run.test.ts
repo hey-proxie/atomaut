@@ -10,7 +10,7 @@ const ended = (result: string, peak: number): UnitControl => ({
 
 test("HEY-439: a scope is held to its memory with no swap, is killed at once when its time ends, and has no time when none is given", () => {
   const properties = scopeProperties({ memoryBytes: 1000, timeLimitMs: 12_345 });
-  assert.deepEqual(properties.filter((each) => each !== "-p"), ["MemoryMax=1000", "MemorySwapMax=0", "OOMPolicy=kill", "KillSignal=SIGKILL", "RuntimeMaxSec=12.345"]);
+  assert.deepEqual(properties.filter((each) => each !== "-p"), ["MemoryMax=1000", "MemorySwapMax=0", "OOMPolicy=kill", "CPUWeight=25", "KillSignal=SIGKILL", "RuntimeMaxSec=12.345"]);
   assert.ok(scopeProperties({ memoryBytes: 1000, timeLimitMs: null }).every((each) => !each.startsWith("RuntimeMaxSec")));
 });
 
@@ -30,4 +30,10 @@ test("HEY-439: a scope is killed and then forgotten by its own name, however its
   await clearScope(control, "atomaut-break-check-1-2.scope");
   assert.deepEqual(asked.map(([verb]) => verb), ["kill", "show", "reset-failed"]);
   assert.deepEqual(asked[2], ["reset-failed", "atomaut-break-check-1-2.scope"]);
+});
+
+test("HEY-501: a copy's scope is held to its CPU quota and yields a busy core", () => {
+  const properties = scopeProperties({ memoryBytes: 1000, timeLimitMs: null, quotaPercent: 250 });
+  assert.deepEqual(properties.filter((each) => each.startsWith("CPU")), ["CPUWeight=25", "CPUQuota=250%"]);
+  assert.ok(scopeProperties({ memoryBytes: 1000, timeLimitMs: null }).every((each) => !each.startsWith("CPUQuota")));
 });

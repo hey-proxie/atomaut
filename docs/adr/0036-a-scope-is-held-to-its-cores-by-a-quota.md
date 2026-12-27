@@ -16,3 +16,5 @@ A command was told how many jobs it may run and nothing held it to them, so a pr
 - An elastic command starts without a quota and gets one at the board's next look, so that a pool sized at its start can still grow.
 - While the board is away the quotas stay as they were last written.
 - When the host is full, an agent shares its run's one core with a bare command it started.
+- A command that makes scopes of its own is outside its scope's quota, so it must divide the quota among them, as break-check does among its copies, and name each after its own scope (HEY-501).
+- The quota holds a scope's share; the CPU weight only orders who yields while cores are fought for. Checks have a low one.

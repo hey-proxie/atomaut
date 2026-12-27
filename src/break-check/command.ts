@@ -36,8 +36,8 @@ export async function breakCheck(argv: readonly string[], dependencies: BreakChe
 }
 
 function live(): BreakCheckDependencies {
-  const { canScope, systemctl } = liveDependencies();
-  return { cwd: process.cwd(), environment: process.env, print: toStdout, complain: toStderr, canScope, control: { systemctl }, canSandbox };
+  const { canScope, cgroup, systemctl } = liveDependencies();
+  return { cwd: process.cwd(), environment: process.env, print: toStdout, complain: toStderr, canScope, cgroup, control: { systemctl }, canSandbox };
 }
 
 const toStdout = (text: string): void => void process.stdout.write(`${text}\n`);

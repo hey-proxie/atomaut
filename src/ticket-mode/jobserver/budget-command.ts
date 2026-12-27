@@ -9,7 +9,7 @@
  * unreachable). The child is told it is inside a run by `ATOMAUT_BUDGET_RUN=<pid>:<name>`.
  *
  * A FIXED COMMAND'S SCOPE STARTS WITH A CPU QUOTA OF ONE CORE A JOB (HEY-477), so a program that sizes itself from the machine sees its share; the board sets it again at each look (`cpu-limits/`). An elastic
- * command starts without one, so that a pool sized at its start can still grow.
+ * command starts without one, so that a pool sized at its start can still grow. THE SCOPE OF A CHECK ALSO GETS A LOW CPU WEIGHT (HEY-501, `yielding.ts`), so it yields a busy core to a reading or a measurement.
  */
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -33,6 +33,8 @@ import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
 import { holderWords, smallWords } from "./elastic.ts";
 import type { Answered, Capping, Killed, Scope, Shared, Verb } from "./budget-command.types.ts";
 import { waitingLine } from "./waiting.ts";
+import { isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
+import { heldBackWords } from "./held-back.ts";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
@@ -108,11 +110,11 @@ async function currentBudget(dependencies: CommandDependencies): Promise<Answere
   return asked.ok ? asked.value : { ...(await dependencies.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease and each ask that is `waiting`, then its `note` when it has one. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [] }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota and each ask that is `waiting`, then its `note` when it has one. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
-  return [figures, reason, ...held, ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
+  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `dependencies`: a lease that outlives this process, its id on stdout, for what `request` names. */
@@ -257,7 +259,7 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   const { ask, command, scope } = shared;
   const environment = environmentUnder(dependencies, share, shared);
   const cap = scope?.isCapped === true ? capArguments(capOf(share.memoryBytes)) : [];
-  const argv = scope === null ? command : scoped(scope.name, [...cap, ...quotaArguments(ask, share.jobs)], command);
+  const argv = scope === null ? command : scoped(scope.name, [...cap, ...quotaArguments(ask, share.jobs), ...weightArguments(ask, command)], command);
   const oomBefore = sliceOomCount(dependencies);
   const ended = await dependencies.run(argv, environment);
   const code = (await isTerminatedForMemory(dependencies, scope, ended)) ? KILLED_EXIT : ended;
@@ -301,6 +303,9 @@ function environmentUnder(dependencies: CommandDependencies, { jobs, memoryBytes
 
 /** The `systemd-run` properties that start the scope of what `ask` names held to `jobs` cores of CPU time; none for an elastic one. PURE. */
 const quotaArguments = (ask: Ask, jobs: number): string[] => (ask.elastic === true ? [] : ["-p", `CPUQuota=${jobs * 100}%`]);
+
+/** The `systemd-run` properties that have the scope of the `command` that `ask` names yield a busy core when it is a check (HEY-501): none for an elastic one, which is how readings run, or one not read as a check. PURE. */
+const weightArguments = (ask: Ask, command: readonly string[]): readonly string[] => (ask.elastic !== true && isYielding(command) ? YIELDING_PROPERTIES : []);
 
 /** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope, held as `held` says and ended with herdr, as its pane's processes are. PURE. */
 const scoped = (scope: string, held: readonly string[], command: readonly string[]): string[] =>
