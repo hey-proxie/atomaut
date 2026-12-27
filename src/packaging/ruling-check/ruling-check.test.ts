@@ -143,6 +143,14 @@ test("#2997 UNKNOWN IS NEVER A PASS: a refused list neither resolves a ruling no
   assert.equal(evaluateChecks([ROW_CHECK, PR_CHECK], onlyPrs).verdict, "fail", "one failing check fails the ruling past an unknown one");
 }));
 
+test("#2997: a check a ruling names is parsed by its grammar, and one outside it is refused", () => {
+  assert.equal(parseCheck("closed #2867").ok, true);
+  assert.equal(parseCheck("unlabelled hold:ceo #40").ok, true);
+  assert.equal(parseCheck("no-open-row-body-matches ^Not-before: 2026-10-03T18:2").ok, true);
+  assert.equal(parseCheck("no-open-row-label hold:ceo except #3001 #3002").ok, true);
+  assert.equal(parseCheck("no-open-row-label hold:ceo except").ok, false, "an exception list that names nothing");
+});
+
 test("#2997: the single-reference kinds are #2996's own, and a reference the tick could not read is unknown", () => {
   const closed = parseCheck("closed #2867");
   assert.ok(closed.ok);
