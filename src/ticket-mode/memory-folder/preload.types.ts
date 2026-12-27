@@ -37,6 +37,12 @@ export type Link = Readonly<{ to: string; at: string }>;
 /** What a disposable form of mkdtemp answers. */
 export type Disposable = { path: unknown; remove: () => void | Promise<void> };
 
+/** What the wrapped forms answered for one stand-in answer, and what was said. */
+export type Answered = { answered: unknown[]; said: string[] };
+
+/** What a stand-in disposable form answers, once wrapped. */
+export type DisposableFolder = Disposable & { [Symbol.dispose]: () => void; [Symbol.asyncDispose]: () => Promise<void> };
+
 /** A stand-in `fs`'s settings: the prefix whose folders fail, what the preload reads of the host, and what it links with. */
 export type StandInGiven = Readonly<{ failing?: string; reads?: RoomReads; links?: LinkCalls }>;
 

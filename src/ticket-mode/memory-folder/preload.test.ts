@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { after, test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { installPreload } from "./place.ts";
-import type { ActLater, LinkCalls, MakeNow, MadeCallback, Preload, RoomReads, StandInGiven } from "./preload.types.ts";
+import type { Act, ActLater, Answered, DisposableFolder, LinkCalls, MakeNow, MadeCallback, Preload, RoomReads, StandInGiven } from "./preload.types.ts";
 
 const state = temporaryDirectory("memory-preload-state-");
 after(() => rmSync(state, { recursive: true, force: true }));
@@ -202,18 +202,54 @@ test("HEY-494: an empty memory folder that will not go still leaves the drive", 
   assert.match(said[0]!, /EEXIST: symlink$/);
 });
 
-test("HEY-494: an answer that is a Buffer is linked by its text, and one that is no path in the memory folder is not linked", () => {
+test("HEY-494: an answer that is a Buffer is linked by its text, and one that is no path in the memory folder is answered as it is, unlinked", async () => {
   const { links, asked } = linking();
   const answers = [Buffer.from(TO), Buffer.from(TO).toString("hex"), "/shm/run-t-HEY-1/kept/x"];
-  for (const given of answers) assert.equal(answeredBy(given, links), given);
-  assert.deepEqual(asked, [`symlink ${TO} ${AT}`]);
+  for (const given of answers) assert.deepEqual(await answeredBy(given, links), { answered: [given, given], said: [] });
+  assert.deepEqual(asked, [`symlink ${TO} ${AT}`, `symlink ${TO} ${AT}`]);
 });
 
-/** What the wrapped mkdtempSync, linking with `links`, answers for a profile when the function it wraps answers `given`. */
-function answeredBy(given: string | Buffer, links: LinkCalls): unknown {
-  const target = { mkdtempSync: (_prefix: string) => given };
+/** What the wrapped mkdtempSync and promises.mkdtemp, linking with `links`, answer for a profile when the functions they wrap answer `given`, and what is said. */
+async function answeredBy(given: string | Buffer, links: LinkCalls): Promise<Answered> {
+  const target = { mkdtempSync: (_prefix: string) => given, promises: { mkdtemp: async (_prefix: string) => given } };
+  const said: string[] = [];
+  install(target, { environment: ENVIRONMENT, reads: ROOMY, links, say: (line) => { said.push(line); } });
+  return { answered: [target.mkdtempSync(PROFILE), await target.promises.mkdtemp(PROFILE)], said };
+}
+
+test("HEY-494: a disposable's remove and its dispose symbol each remove the folder and then the link", async () => {
+  const { links, asked } = linking();
+  const { sync, later } = disposables(links, () => { asked.push("removed"); });
+  const made = [sync.mkdtempDisposableSync(PROFILE), await later.mkdtempDisposable(PROFILE)] as const;
+  asked.length = 0;
+  made[0].remove();
+  made[0][Symbol.dispose]();
+  await made[1].remove();
+  await made[1][Symbol.asyncDispose]();
+  assert.deepEqual(asked, Array.from({ length: 4 }, () => ["removed", `unlink ${AT}`]).flat());
+});
+
+test("HEY-494: a disposable's folder that will not go reaches the caller and keeps its link, and a link that will not go does not", async () => {
+  const kept = linking();
+  const stuck = disposables(kept.links, () => { throw new Error("EBUSY"); });
+  const made = [stuck.sync.mkdtempDisposableSync(PROFILE), await stuck.later.mkdtempDisposable(PROFILE)] as const;
+  kept.asked.length = 0;
+  assert.throws(() => made[0].remove(), /EBUSY/);
+  await assert.rejects(async () => made[1].remove(), /EBUSY/);
+  assert.deepEqual(kept.asked, []);
+  const removable = disposables(linking(["unlink"]).links, () => {});
+  const other = await removable.later.mkdtempDisposable(PROFILE);
+  removable.sync.mkdtempDisposableSync(PROFILE).remove();
+  await assert.doesNotReject(async () => other.remove());
+});
+
+/** Stand-in disposable forms, linking with `links`, whose folders are removed by `removeFolder`. */
+function disposables(links: LinkCalls, removeFolder: Act) {
+  const sync = { mkdtempDisposableSync: (_prefix: string) => ({ path: TO, remove: removeFolder }) as unknown as DisposableFolder };
+  const later = { mkdtempDisposable: async (_prefix: string) => ({ path: TO, remove: async () => removeFolder() }) as unknown as DisposableFolder };
+  const target = { ...sync, promises: later };
   install(target, { environment: ENVIRONMENT, reads: ROOMY, links, say: () => {} });
-  return target.mkdtempSync(PROFILE);
+  return { sync: target, later };
 }
 
 test("HEY-494: the callback form still answers when the program has faked process.nextTick", async () => {
