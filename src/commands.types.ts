@@ -6,4 +6,6 @@ export interface Command {
   readonly description: string;
   /** The arguments it adds before the caller's own, where one program serves several commands. */
   readonly fixedArguments?: readonly string[];
+  /** Words a caller may give first in place of the fixed arguments. */
+  readonly modes?: readonly string[];
 }

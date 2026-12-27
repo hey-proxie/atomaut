@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { constants, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMANDS, DESCRIPTIONS, FIXED_ARGS } from "./commands.ts";
+import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "./commands.ts";
 import { guardCopy, isGuarded, type Guarded } from "./install/shell-command/command-guard.ts";
 import { hostFilePath, hostGhConfigDirectory, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
@@ -94,14 +94,16 @@ function realGuard(): Omit<Guarded, "command" | "argv"> {
  * @param options the tables to plan with, by default the ones from `commands.ts`
  * @param options.commands each command's program file, by command name
  * @param options.fixedArgs the arguments the table supplies before the caller's, by command name
+ * @param options.modes the words that, given first, take the place of those arguments, by command name
  */
-export function planInvocation(argv: readonly string[], { commands = COMMANDS, fixedArgs: fixedArguments = FIXED_ARGS }: PlanTables = {}): InvocationPlan {
+export function planInvocation(argv: readonly string[], { commands = COMMANDS, fixedArgs: fixedArguments = FIXED_ARGS, modes = MODES }: PlanTables = {}): InvocationPlan {
   const [name, ...rest] = argv;
   const list = commandList(Object.keys(commands));
   if (name === undefined) return { refusal: `atomaut: no command given, and there is no default one. Commands:\n${list}` };
   const file = Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (file === undefined) return { refusal: `atomaut: \`${name}\` is not a command. Commands:\n${list}` };
-  return { run: { program: join(SRC, file), args: [...(fixedArguments[name] ?? []), ...withoutRepeatedFixed(rest, fixedArguments[name] ?? [])] } };
+  const fixed = fixedArgumentsBefore(rest[0], fixedArguments[name], modes[name]);
+  return { run: { program: join(SRC, file), args: [...fixed, ...withoutRepeatedFixed(rest, fixed)] } };
 }
 
 /**

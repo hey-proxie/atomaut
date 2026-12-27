@@ -59,6 +59,13 @@ test("A11-550: a command that creates a pull request is told apart from one that
   assert.equal(doesCreatePull("grep -rn 'gh pr create' docs/"), false);
 });
 
+test("HEY-455: `pr:open edit` creates no pull request, though its arguments hold the word `create`, so the edited one is not recorded", () => {
+  for (const edit of ["atomaut pr:open edit 7 --body-file create.md", "node bin.ts pr:open edit 7 --body \"we create it\""]) {
+    assert.equal(createdPullOf(edit, { stdout: `${REAL}\n` }), null, edit);
+  }
+  assert.equal(doesCreatePull("atomaut pr:open --title edit --body-file b.md create"), true, "POSITIVE CONTROL: `edit` later is a value");
+});
+
 test("A11-550: while a test runs, the record in the board's live state directory is not written, and nothing is created there; a temporary folder is", () => {
   const live = join(userInfo().homedir, ".local", "state", "atomaut", "tickets", "A11-550-never-exists");
   assert.notEqual(process.env.ATOMAUT_UNDER_TEST, undefined, "the rstest config sets the mark for every test worker");

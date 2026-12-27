@@ -1,4 +1,4 @@
-import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
+import { COMMANDS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "../../commands.ts";
 import { HostConfigRefusal } from "../../host/host-config.ts";
 import type { BeforeTick } from "./index.types.ts";
 import type { AddedDeclarationsInput, OtherToolFormInput, ToolFormOptions, WorkTickEdit } from "./unit-tool-form.types.ts";
@@ -243,5 +243,6 @@ function beforeTickCommand(tool: string, command: string) {
   if (!Object.hasOwn(COMMANDS, name)) {
     throw new HostConfigRefusal("beforeTick", `\`${command}\` names \`${name}\`, which is not one of the tool's commands`, { source: "the project's declaration" });
   }
-  return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...(FIXED_ARGS[name] ?? []), ...arguments_].join(" ");
+  const fixed = fixedArgumentsBefore(arguments_[0], FIXED_ARGS[name], MODES[name]);
+  return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...fixed, ...arguments_].join(" ");
 }
