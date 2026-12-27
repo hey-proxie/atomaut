@@ -140,7 +140,8 @@ test("2. every order in wake.ts and pr-orders.ts that tells a reviewer to post n
 });
 
 test("3. the door step is part of `host:install`, not just exported", () => {
-  const main = moduleSource("host-units.ts").split("\n");
-  const at = main.findIndex((line) => line.trim() === "reviewerDoorInstall();");
-  assert.ok(at > 0 && main.slice(at - 6, at).some((line) => line.includes("--install")), "reviewerDoorInstall() is called inside the --install branch of main()");
+  const source = moduleSource("host-units.ts");
+  const installBody = /^function runInstall\([^]*?^\}/m.exec(source)?.[0] ?? "";
+  assert.match(source, /includes\("--install"\)\) return runInstall\(/, "the --install branch of main() runs runInstall");
+  assert.match(installBody, /^ {2}reviewerDoorInstall\(\);$/m, "reviewerDoorInstall() is called inside runInstall");
 });

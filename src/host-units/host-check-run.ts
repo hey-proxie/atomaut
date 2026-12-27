@@ -10,7 +10,10 @@ import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { kernelFindings } from "../host-kernel-program.ts";
-import { homeHostConfig } from "../host/host-config.ts";
+import { homeHostConfig, hostConfigPath } from "../host/host-config.ts";
+import { TOOL_ROOT } from "../install/paths.ts";
+import { wrapperOf } from "./host-drift-findings-and-notes.ts";
+import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
 import { ticketOnlyHostLine } from "./ticket-only-host-line.ts";
 import { activateCodeHost } from "../plugins/activate-host.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
@@ -64,12 +67,23 @@ function runUnattended(): void {
  * @param given.asked whether systemd was there to be asked
  */
 function runInstall({ asked }: SystemdAsked): void {
+  refuseInstallFromAnotherCopy();
   if (hostUnitsInstallWithNode().failed.length > 0) process.exitCode = 1;
   hostIdentityInstall({ allowNoApps: process.argv.slice(2).includes("--allow-no-apps") });
   reviewerDoorInstall();
   rowReviewSkillInstall();
   const findings = hostFindings();
   process.stdout.write(asked ? driftReport(findings, hostNotes()) : hostUnitsNotChecked());
+}
+
+/**
+ * Refuses, before the install's first write, to install from a copy that is not the tool the host file names (HEY-480): an old checkout would otherwise put its units on the host and only then be refused the `gh` wrapper.
+ * A code host with no wrapper has no such rule, so its install goes on.
+ */
+export function refuseInstallFromAnotherCopy(): void {
+  if (wrapperOf() === null) return;
+  const refusal = wrapperToolRefusal({ host: homeHostConfig(), hostFile: hostConfigPath(), target: null, runsFrom: TOOL_ROOT });
+  if (refusal !== null) throw refusal;
 }
 
 function reportDrift({ asked }: SystemdAsked): void {

@@ -41,6 +41,24 @@ test("HEY-428: a tool that is not there is refused, and the message says so", ()
   assert.match(judge(gone, gone, checkout) ?? "", /which is not there/, "two paths that both cannot be resolved are not one tool");
 });
 
+const judgeInstall = (tool: string | undefined, runsFrom: string, checkout: string) => wrapperToolRefusal({
+  host: { tool, binDir: "/bin", primary: "app", projects: [{ id: "app", checkout }] } as unknown as HostConfig,
+  hostFile: "/etc/host.json", target: null, runsFrom,
+})?.message ?? null;
+
+test("HEY-480: a refused install says nothing was installed and gives the command of the named tool, links resolved", () => {
+  const { release, current, other, checkout } = folders();
+  assert.equal(judgeInstall(current, other, checkout), `/etc/host.json: \`tool\` names ${current}, which resolves to ${release}, not the tool this process runs from (${other}), `
+    + `so nothing was installed: run \`node ${release}/src/bin.ts host:install\`, or point \`tool\` at the installed version with \`atomaut tool:check --fix\``);
+  assert.equal(judgeInstall(release, release, checkout), null);
+});
+
+test("HEY-480: a refused install on a host with no `tool` gives the project's own copy, or says to set `tool` when that is not there", () => {
+  const { release, own, checkout } = folders();
+  assert.ok((judgeInstall(undefined, release, checkout) ?? "").endsWith(`run \`node ${own}/src/bin.ts host:install\`, or set \`tool\` in it to the installed version`));
+  assert.match(judgeInstall(undefined, release, join(release, "gone")) ?? "", /so nothing was installed: set `tool` in it to the installed version$/);
+});
+
 test("HEY-428: a host that names no `tool` is judged by the project's own copy, which its wrapper would run", () => {
   const { release, own, checkout } = folders();
   assert.equal(judge(undefined, own, checkout), null);
