@@ -1,0 +1,6 @@
+Step 4 of 4 of HEY-52. The auto-answer replay puts runs' own questions and reviewers' `needs a decision` through their live gates, scores the two kinds apart, and each switch is on by default only when its own kind meets the bar. The replay of 70 past questions answered none of 48 tried, so both switches stay off.
+
+Acceptance:
+```bash
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/decisions/auto-answer-replay.test.ts src/ticket-mode/auto-answers/past-cases.test.ts src/ticket-mode/auto-answers/review-answer.test.ts
+```
