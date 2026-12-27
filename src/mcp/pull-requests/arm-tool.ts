@@ -5,6 +5,8 @@
  * THE BOARD'S ROUTE DECIDES AND ASKS (`pull-arm-route.ts`): it checks the pull request is open, approved at its head or at an equal patch, green on its required checks and unheld, records the person's decision in the ticket's
  * Decisions, and only then asks the arm bot (`auto-arm.yml`), which arms it with auto-merge or merges a stacked one with the stack merge. This tool never merges and never arms by itself. A refusal is the route's own sentence, unchanged.
  *
+ * A HAND HOLD ENDED BEFORE APPROVAL (HEY-468) is answered at once: the arm bot was asked nothing, so there is nothing to wait for.
+ *
  * THE WAIT IS HERE, NOT IN THE ROUTE, so the board never holds a request for it: after the ask, the pull request is read through `GET /api/pulls/record` every {@link POLL_EVERY_MS}, at most {@link POLLS} times, until it is in the
  * merge queue or merged. The answer says which it reached, or that it is armed and waits for its checks there, or that it is neither yet and how to look later.
  *
@@ -19,7 +21,7 @@ import type { ArmToolDependencies, Reached } from "./arm-tool.types.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
-import type { AlreadyArmed, Armed } from "../../ticket-mode/pull-routes/pull-arm-route.types.ts";
+import type { AlreadyArmed, Armed, HandHoldEnded } from "../../ticket-mode/pull-routes/pull-arm-route.types.ts";
 
 /** How often the pull request is read after the ask, and how many times at most: 90 s in all. */
 export const POLL_EVERY_MS = 10_000;
@@ -47,6 +49,7 @@ export function armTools(dependencies: ArmToolDependencies): Tool[] {
         who: { type: "string", description: "the name the decision is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["pull", "key", "confirm"]),
       description: "Ask the arm bot (the repository's auto-arm workflow) to arm an approved, green pull request that sits out of the merge queue: auto-merge for a plain one, the stack merge for a stacked one. "
         + "Refused, naming every unmet condition, unless it is open, into the default branch, approved at its head or at an equal patch, green on its required checks and carries no hold: label (the hold:board that disarm placed is lifted). "
+        + "Under a hold disarm placed, one not approved yet is not refused for that: the hold is ended, the arm bot is asked nothing, and arms it once it is approved and green. "
         + "Records the decision in the ticket's Decisions first, then waits up to 90 s and says whether it reached the merge queue. Never merges and never bypasses review. Needs confirm: true." },
     (toolArguments) => armPull(dependencies, toolArguments)),
   ];
@@ -63,14 +66,21 @@ async function armPull(dependencies: ArmToolDependencies, toolArguments: Argumen
   const who = optionalText(toolArguments, "who");
   const unconfirmed = confirmRefusal(toolArguments, `arming ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const answer = (await dependencies.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed;
+  const answer = (await dependencies.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed | HandHoldEnded;
   if ("already" in answer) return { text: alreadyText(answer) };
+  if ("waitsFor" in answer) return { text: endedText(answer) };
   return { text: armedText(answer, await reachedAfterAsk(dependencies, answer.url)) };
 }
 
 /** The line `arm` answers when there was nothing to ask: the pull request at `url` is `already` queued, merged or armed, and `handHoldEnded` says a hand hold went with it. PURE. */
 function alreadyText({ url, already, handHoldEnded }: AlreadyArmed): string {
   return `${url} is ${ALREADY[already]}: nothing was recorded or asked${handHoldEnded === true ? "; the hold disarm placed is ended" : ""}`;
+}
+
+/** The line `arm` answers when it ended the hand hold on `head` of the pull request at `url`, not approved yet: `waitsFor`, what `stillHeld` it, and the `heading` of the decision in `key`'s Decisions. PURE. */
+function endedText({ url, key, heading, head, waitsFor, stillHeld }: HandHoldEnded): string {
+  const still = stillHeld === null ? "" : `. Still held: ${stillHeld}; the arm bot arms it once that has ended too`;
+  return `${url} at ${head.slice(0, 7)}: the hold disarm placed is ended. It is not armed yet, because ${waitsFor}. The arm bot will arm it once it is approved and green; nothing was asked of it now. The decision is recorded in ${key}'s Decisions under "${heading}"${still}`;
 }
 
 /** The one line `arm` answers for the dispatched `armed`, given where the pull request `reached`. PURE. */

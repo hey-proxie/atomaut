@@ -9,7 +9,7 @@ import type { RunEvent } from "../queue/run-log.types.ts";
 export { hasAcceptanceFile } from "./acceptance-file.ts";
 
 
-/** How long a change merged into a repository other than the tool's has to be released and installed before it reads as installed. */
+/** How long after its merge a change in another repository reads as installed, when no release of it can be read: the repository publishes none, or the read says nothing. */
 export const OTHER_REPOSITORY_GRACE_MS = 60 * 60_000;
 
 const PULL = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/;
@@ -25,9 +25,9 @@ export const mergesIn = (events: readonly RunEvent[] = []): Merge[] => events
 /**
  * Whether ticket `key`'s change is in a release installed on this host. A verifier run sent at merge would look at the old build.
  * A merge into the tool's own repository counts when the tool folder holds the ticket's acceptance file, or when the running version holds its merge commit: the file is named for the branch, which need not carry the ticket's key.
- * A merge into another repository counts once {@link OTHER_REPOSITORY_GRACE_MS} has passed, since this host cannot read that repository's release process.
+ * A merge into another repository counts once a release of it holds the merge commit, as `reads.released` says (HEY-469); where that says nothing, once {@link OTHER_REPOSITORY_GRACE_MS} has passed.
  * A ticket whose merges the run log no longer holds reads as installed: the board cannot say the change is not there, and a check that waits for ever helps no one.
- * @param reads what the check reads: the tool folder, the clock, the merges and the commits held
+ * @param reads what the check reads: the tool folder, the clock, the merges, the commits held and what the releases hold
  * @param key the ticket's key
  */
 export function isInstalled(reads: InstalledReads, key: string): boolean {
@@ -37,11 +37,20 @@ export function isInstalled(reads: InstalledReads, key: string): boolean {
   const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
   return merges.every((merge) => {
     if (toolRoot !== undefined && isOwn(merge, own)) return hasAcceptanceFile(toolRoot, key) || (merge.commit !== undefined && reads.held.has(merge.commit));
-    return reads.now() - merge.at >= OTHER_REPOSITORY_GRACE_MS;
+    return reads.released?.(merge) ?? isPastGrace(merge, reads.now());
   });
 }
 
 const isOwn = ({ url }: Merge, own: string | null): boolean => own !== null && PULL.exec(url)?.[1] === own;
+
+/** The repository (`owner/name`) of the merge at `url` when it is one other than the tool's own (`own`, null when unknown), or null for a merge into the tool's and an address that is no pull request. PURE. */
+export const otherRepositoryOf = ({ url }: Merge, own: string | null): string | null => {
+  const repository = PULL.exec(url)?.[1];
+  return repository === undefined || repository === own ? null : repository;
+};
+
+/** Whether {@link OTHER_REPOSITORY_GRACE_MS} has passed at `now` since the merge at `at`. PURE. */
+export const isPastGrace = ({ at }: Merge, now: number): boolean => now - at >= OTHER_REPOSITORY_GRACE_MS;
 
 /** The reasons a history could not be read that the log has said, so each is said once. */
 const historySaid = new Set<string>();

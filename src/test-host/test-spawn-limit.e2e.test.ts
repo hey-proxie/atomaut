@@ -3,11 +3,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { BASE_ENV } from "./private-temporary.ts";
+import { isRunRefused, markPathOf, SUMMARY_REPORT_ENV } from "./run-refusal.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT } from "./test-spawn-limit.ts";
 import type { CountedOptions, CountedRun } from "./test-spawn-limit.types.ts";
@@ -68,14 +69,25 @@ function assertRefusedForOne(body: string): void {
  * @param given what the run is given
  * @param given.listed the committed list the directory holds, or none
  * @param given.asked what `ATOMAUT_SPAWN_LIMIT` is set to; `1` asks for the count
+ * @param given.report where the run is asked to report, or nowhere
  */
-function counted(body: string, { listed, asked = "1" }: CountedOptions = {}): CountedRun {
+function counted(body: string, { listed, asked = "1", report = "" }: CountedOptions = {}): CountedRun {
   const directory = temporaryDirectory("spawn-limit-");
   if (listed) writeFileSync(join(directory, SPAWN_LIST_FILE), JSON.stringify(listed));
-  const environment = { ...process.env, [BASE_ENV]: join(directory, "tmp"), [SPAWN_LIMIT_ENV]: asked, NODE_OPTIONS: "" };
+  const environment = { ...process.env, [BASE_ENV]: join(directory, "tmp"), [SPAWN_LIMIT_ENV]: asked, [SUMMARY_REPORT_ENV]: report, NODE_OPTIONS: "" };
   const run = canaryUnderRstest({ dir: directory, env: environment }, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(ROOT, ENTRIES)}`);
-  return { ...run, counts: () => JSON.parse(readFileSync(join(directory, SPAWN_COUNTS_FILE), "utf8")) as Record<string, number> };
+  return { ...run, directory, counts: () => JSON.parse(readFileSync(join(directory, SPAWN_COUNTS_FILE), "utf8")) as Record<string, number> };
 }
+
+test("a run the limit refuses is marked for its own directory beside the report it was asked for, and a run it passes is not (HEY-461)", options, () => {
+  const report = join(temporaryDirectory("spawn-limit-report-"), "summary.json");
+  const passed = counted(starts(0), { report });
+  assert.equal(passed.status, 0, passed.output);
+  assert.equal(existsSync(markPathOf(report)), false);
+  const refused = counted(starts(1), { report });
+  assert.notEqual(refused.status, 0, refused.output);
+  assert.equal(isRunRefused(report, refused.directory), true, refused.output);
+});
 
 test("CONTROL: a run that does not ask for the count makes none, so it fails on no number", options, () => {
   const run = counted(starts(TEST_SPAWN_LIMIT + 1), { asked: "" });

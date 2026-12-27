@@ -121,3 +121,20 @@ test("HEY-355: a ticket with no merge into the tool's repository does not have t
   writeFileSync(join(root, ".acceptance"), "not a folder");
   assert.deepEqual(await heldBySweep({ toolRoot: root, merges: () => [{ url: OTHER, at: 0, commit: "a".repeat(40) }] }, ["A11-1"]), new Set());
 });
+
+test("HEY-469: a merge into another repository counts once a release holds it, waits while one publishes and holds it not, and otherwise counts after the hour", () => {
+  const rows: [boolean | undefined, number, boolean][] = [
+    [true, 0, true], [true, OTHER_REPOSITORY_GRACE_MS, true],
+    [false, 0, false], [false, OTHER_REPOSITORY_GRACE_MS, false],
+    [undefined, OTHER_REPOSITORY_GRACE_MS - 1, false], [undefined, OTHER_REPOSITORY_GRACE_MS, true],
+  ];
+  for (const [said, age, expected] of rows) {
+    const reads = { toolRoot: undefined, now: () => age, merges: () => [{ url: OTHER, at: 0 }], held: new Set<string>(), released: () => said };
+    assert.equal(isInstalled(reads, "A11-1"), expected, `the releases say ${said}, ${age} ms after the merge`);
+  }
+});
+
+test("HEY-469: a merge into the tool's own repository is not judged by the releases", () => {
+  const root = toolFolder("a11ign/agent-org", []);
+  assert.equal(isInstalled({ toolRoot: root, now: () => 1, merges: () => [{ url: OWN, at: 0 }], held: new Set<string>(), released: () => true }, "A11-1"), false);
+});

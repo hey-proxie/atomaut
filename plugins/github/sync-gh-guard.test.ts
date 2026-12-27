@@ -71,6 +71,7 @@ const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, HostOperation>> = {
   readRunArtifacts: (host) => host.readRunArtifacts!("owner/repo", 1, "build"),
   readCheckLog: (host) => host.readCheckLog(`${RUN}/job/2`),
   readWorkflowStanding: (host) => host.readWorkflowStanding!("owner/repo", "release.yml"),
+  readReleasesHolding: (host) => host.readReleasesHolding!("owner/repo", ["abc"]),
   rerunFailedChecks: (host) => host.rerunFailedChecks([`${RUN}/job/2`]),
   rerunRuns: (host) => host.rerunRuns!([`${RUN}/job/2`]),
   runsInProgress: (host) => host.runsInProgress!([`${RUN}/job/2`], "abc"),

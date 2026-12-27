@@ -10,8 +10,8 @@
  * `REFUSING to auto-arm` block, and answers true only when every one of them is `APPROVAL_NOT_COVERING_HEAD` by `reasonKind`, the classification `merge-guard` already owns, and no other check of the head is red or running (a check the branch
  * does not require and that failed holds nothing, as it does for `settled`). A log that cannot be read, or has no such block, is not approval-only.
  *
- * THE BOARD'S OWN REVIEW HOLD MAKES THE SAME CIRCLE (HEY-391): `deliberateRefusals` waits while `hold:board` is on and then fails, the hold ends only with an approval (HEY-371), and no reviewer started on an unsettled head. So
- * {@link isWaitingOnlyForReview} also answers true for a head the board holds for a review, with no other hold, where nothing but that job and its `gate` is not green (`held-review-checks.ts`).
+ * THE BOARD'S OWN HOLD MAKES THE SAME CIRCLE (HEY-391): `deliberateRefusals` waits while `hold:board` is on and then fails, a review's hold ends only with an approval (HEY-371), and no reviewer started on an unsettled head. So
+ * {@link isWaitingOnlyForReview} also answers true for a head the board holds for a review, an ask or `disarm` (HEY-468: a hold keeps a pull request from merging, not from review), with no other hold, where nothing but that job and its `gate` is not green. It answers true too once such a hold has ended and left its failed refusal behind, since `arm` ends a hand hold before the head is approved.
  *
  * ONCE THE HEAD IS APPROVED THE BOARD RERUNS THE REFUSAL ({@link rerunCoveredRefusal}), since `ci.yml` does not run on a review event ("`gate` does not rerun on a review event"), once for each workflow run of a head and with at most
  * {@link MAX_RERUN_REFUSALS} refusals by the host for a head. While a hold is on, nothing is asked: the job would only refuse again.
@@ -37,7 +37,6 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
 import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import { isReviewerAuthor, reviewVerdict, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
-import { isForSomeone } from "../merge-holds/decide.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
 import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, rerunCandidatesOf, areOtherChecksPassing } from "./held-review-checks.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
@@ -190,7 +189,7 @@ async function isHeadBusy(context: PoolContext, detailsUrl: string, head: string
 }
 
 /**
- * Whether the unsettled head of `state`, the pull request at `url` in the pool `ctx`, may be reviewed: its checks that are not green wait for that review, either directly ({@link isOnlyApprovalRed}) or through the board's own hold, a review's or a parked run's ask's ({@link isHeldForReviewOnly}).
+ * Whether the unsettled head of `state`, the pull request at `url` in the pool `ctx`, may be reviewed: its checks that are not green wait for that review, either directly ({@link isOnlyApprovalRed}) or through the board's own hold, or the refusal one left behind ({@link isHeldForReviewOnly}).
  * False for a settled head, which needs no such reading.
   * @param context The pool context.
  */
@@ -199,26 +198,39 @@ export async function isWaitingOnlyForReview(context: PoolContext, url: string, 
 }
 
 /**
- * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is kept from green by the board's own hold alone: nothing but `deliberateRefusals` and its `gate` is not green, `hold:board` is the one `hold:` label, the record of the hold is for a review or an ask and is no person's, and
- * a `deliberateRefusals` that failed did so for that hold, or for approval coverage, and nothing else. A running or cancelled one has no reason to read.
+ * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is kept from green by the board's own hold alone: nothing but `deliberateRefusals` and its `gate` is not green, and either that hold is on ({@link isBoardOwnHold}) and
+ * a `deliberateRefusals` that failed did so for that hold, or for approval coverage, and nothing else (a running or cancelled one has no reason to read), or the hold has ended and left a failed one behind ({@link isLeftByEndedHold}) with those reasons.
   * @param context The pool context.
  */
 export async function isHeldForReviewOnly(context: PoolContext, url: string, state: ReviewState): Promise<boolean> {
   if (state.settled) return false;
   const refusal = heldRefusalOf(state);
-  if (refusal === null || !isBoardOwnHold(context, url, state)) return false;
-  if (!refusal.failed) return true;
+  if (refusal === null) return false;
+  const isOn = isBoardOwnHold(context, url, state);
+  if (isOn && !refusal.failed) return true;
+  if (!isOn && !(refusal.failed && isLeftByEndedHold(context, url, state))) return false;
   return refusal.detailsUrl !== null && isHoldOrApprovalOnly(await reasonsAt(context, refusal.detailsUrl));
 }
 
 /**
- * Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review or a parked run's ask, and for no person. A record that cannot be read is a no.
+ * Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review, a parked run's ask or `disarm`, and no person holds it on the code host. A record that cannot be read is a no.
  * @param context The pool context.
  */
 function isBoardOwnHold(context: PoolContext, url: string, state: ReviewState): boolean {
   if (holdLabelsOf(state).join(',') !== `${HOLD_PREFIX}${BOARD_HOLDER}`) return false;
   const hold = recordedHolds(context.settings.stateDir)?.[url];
-  return (hold?.review !== undefined || hold?.ask !== undefined) && !isForSomeone(hold);
+  if (hold === undefined || hold.person !== undefined) return false;
+  return hold.review !== undefined || hold.ask !== undefined || hold.byHand !== undefined;
+}
+
+/**
+ * Whether nothing holds the pull request at `url` any more: the host names the labels of `state` and none is a `hold:` label, and the record of the pool `ctx` can be read and has none for it.
+ * @param context The pool context.
+ */
+function isLeftByEndedHold(context: PoolContext, url: string, state: ReviewState): boolean {
+  if (!Array.isArray(state.view.labels) || holdLabelsOf(state).length > 0) return false;
+  const held = recordedHolds(context.settings.stateDir);
+  return held !== null && held[url] === undefined;
 }
 
 /**

@@ -12,9 +12,10 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Hold, Holds } from "../merge-holds/decide.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
 import { pullDisarmRoute } from "./pull-disarm-route.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { PullDisarmDependencies, Refusal, WhyField, World } from "./pull-disarm-route.types.ts";
+import type { ApprovedField, Coverage, PullDisarmDependencies, Refusal, WhyField, World } from "./pull-disarm-route.types.ts";
 import type { ErrorBody } from "./index.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
@@ -57,7 +58,7 @@ test("HEY-368: a queued pull request is recorded as held, then held on the code 
   const original = host.holdFromQueue!;
   let atCall: Holds = {};
   host.holdFromQueue = async (url, on) => { atCall = readHolds(stateDir); return original(url, on); };
-  assert.deepEqual(await disarm({ ...DISARM, who: "Dan" }), [200, { url: URL, head: HEAD, queued: true, armed: true, place: 3, checks: CHECKS, why: null }]);
+  assert.deepEqual(await disarm({ ...DISARM, who: "Dan" }), [200, { url: URL, head: HEAD, queued: true, armed: true, place: 3, checks: CHECKS, why: null, approved: null }]);
   const recorded = { [URL]: { key: "a11ign/lab#7", since: NOW, forPerson: true, byHand: { who: "Dan", at: "2026-12-05T12:00:00.000Z" } } };
   assert.deepEqual([atCall, readHolds(stateDir)], [recorded, recorded], "the record stands before the call");
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }]);
@@ -84,7 +85,7 @@ test("HEY-368: a reason that cannot be recorded is said, and the pull request is
 test("HEY-368: one armed and not yet queued is disarmed too", async () => {
   const { host, disarm } = board({ record: { ...QUEUED, merge: merge({ queued: false, queuePosition: null }) } });
   const [status, answer] = await disarm();
-  assert.deepEqual([status, answer], [200, { url: URL, head: HEAD, queued: false, armed: true, place: null, checks: CHECKS, why: null }]);
+  assert.deepEqual([status, answer], [200, { url: URL, head: HEAD, queued: false, armed: true, place: null, checks: CHECKS, why: null, approved: null }]);
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }]);
 });
 
@@ -178,4 +179,28 @@ test("HEY-368: any other request is not this route's", async () => {
   const { deps } = board();
   assert.equal(await pullDisarmRoute(deps, { method: "GET", path: ROUTE, body: {} }), undefined);
   assert.equal(await pullDisarmRoute(deps, { method: "POST", path: "/api/pulls/arm", body: {} }), undefined);
+});
+
+const EARLIER = "1".repeat(40);
+const approvalAt = (commit: string) => ({ author: REVIEWER_LOGIN, state: "APPROVED", at: "2026-12-05T10:00:00Z", commit, body: "", url: `${URL}#r1` });
+const carried = (headPatch: string) => ({ reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", at: 1, commit: EARLIER }], patchIds: { [EARLIER]: "p1", [HEAD]: headPatch } });
+
+testEach<Coverage>("HEY-468: disarm says whether an approval covers the head", [
+  { name: "at the head", reviews: [approvalAt(HEAD)], pull: {}, approved: true },
+  { name: "at an equal patch", reviews: [approvalAt(EARLIER)], pull: carried("p1"), approved: true },
+  { name: "none, though the review decision is approved", reviews: [approvalAt(EARLIER)], pull: carried("p2"), approved: false },
+  { name: "the read cannot answer", reviews: [], pull: {}, approved: null },
+], async ({ reviews, pull, approved }) => {
+  const { disarm } = board({ record: { ...QUEUED, reviews }, pull });
+  const [status, answer] = await disarm();
+  assert.deepEqual([status, (answer as ApprovedField).approved], [200, approved]);
+});
+
+test("HEY-468: the hold is on the host before the equal-patch read is made", async () => {
+  const { host, disarm } = board({ record: { ...QUEUED, reviews: [approvalAt(EARLIER)] }, pull: carried("p2") });
+  const original = host.readEqualPatchApproval!;
+  let atRead: unknown[] = [];
+  host.readEqualPatchApproval = async (...arguments_) => { atRead = [...host.queues.holds]; return original(...arguments_); };
+  await disarm();
+  assert.deepEqual(atRead, [{ url: URL, on: true }]);
 });
