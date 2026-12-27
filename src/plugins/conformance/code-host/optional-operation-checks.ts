@@ -1,4 +1,4 @@
-/** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 4.18), each run only when the host has its operation. */
+/** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 5.11), each run only when the host has its operation. */
 
 import { DEPENDENCY_PULL_AUTHOR } from "../../contracts/code-host.ts";
 import type { RepositoryPathEntry } from "../../contracts/code-host-repository-path.types.ts";
@@ -18,6 +18,8 @@ const MISSING_REPOSITORY = "no-such-owner/no-such-repository";
 const MISSING_PATH = "no-such-path-a11-505/none.md";
 /** An address that names no job and no run. */
 const NO_JOB = "https://example.invalid/checks/not-a-job";
+/** A commit no repository holds (contract 5.11). */
+const MISSING_COMMIT = "0".repeat(40);
 /** A workflow file no repository holds (contract 4.16). */
 const MISSING_WORKFLOW = "no-such-workflow-hey-303.yml";
 
@@ -306,6 +308,16 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       expect(await host.readWorkflowStanding!(MISSING_REPOSITORY, "release.yml") === null, "readWorkflowStanding must answer null for a repository it cannot read: null is never 'it has no such workflow'");
       const standing = await host.readWorkflowStanding!(probe.repository, MISSING_WORKFLOW);
       expect(standing?.kind === "none", "readWorkflowStanding must answer { kind: \"none\" } for a workflow the repository has none of");
+    },
+  },
+  "readReleasesHolding answers null for a repository it cannot read, and says only of the commits asked what it holds": {
+    applies: ({ host }) => typeof host.readReleasesHolding === "function",
+    reason: "the code host has no readReleasesHolding, which is optional (contract 5.11)",
+    run: async ({ host, probe }) => {
+      expect(await host.readReleasesHolding!(MISSING_REPOSITORY, [MISSING_COMMIT]) === null, "readReleasesHolding must answer null for a repository it cannot read: null is never 'it has no releases'");
+      const answer = await host.readReleasesHolding!(probe.repository, [MISSING_COMMIT]);
+      expect(isObject(answer) && typeof answer.publishes === "boolean" && Array.isArray(answer.held) && Array.isArray(answer.unread), `readReleasesHolding(${probe.repository}) must read { publishes, held, unread }`);
+      expect(answer.held.length === 0 && answer.unread.every((commit) => commit === MISSING_COMMIT), "a commit no release has must not be held, and only a commit asked about may be unread");
     },
   },
   "readUsualDurations answers null for an address that names no job": {

@@ -26,6 +26,7 @@ import { readUsualDurations } from "../workflow-runs/usual-durations.ts";
 import { createArtifactFilesReader, readArtifactFile } from "../workflow-runs/artifacts.ts";
 import { recentWorkflowRuns } from "../workflow-runs/workflow-runs.ts";
 import { readWorkflowStanding } from "../workflow-runs/workflow-standing.ts";
+import { createReleaseCommitsReader } from "../workflow-runs/release-commits.ts";
 import { createStackSettleReader } from "../stack/stack-settles.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 import { readRepositoryPathAsync } from "../repository/repository-file.ts";
@@ -93,8 +94,9 @@ export function workReadsOf({ deps, ghAsync, snapshots }: HostSeams) {
  * @param seams what the operations are made over
  * @param seams.deps the plugin's dependencies, counting their calls
  * @param seams.ghAsync the runner that does not hold the process still
+ * @param seams.restAsync the same runner, its REST reads conditional on what was read before
  */
-export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
+export function repositoryReadsOf({ deps, ghAsync, restAsync }: HostSeams) {
   return {
     readQueueFailure: (url, groupCommit) => readQueueFailureAsync(url, groupCommit, ghAsync),
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),
@@ -103,6 +105,7 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
     canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),
     readStackSettles: createStackSettleReader(ghAsync),
+    readReleasesHolding: createReleaseCommitsReader({ listing: restAsync, compare: ghAsync }),
   } satisfies Partial<CodeHost>;
 }
 

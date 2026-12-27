@@ -4,6 +4,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import type { CheckRecord } from "./check-record.types.ts";
 import type { DoctorLine, Sighting } from "./observe.ts";
 import type { KeptSettles } from "./stack-settles-read.types.ts";
+import type { ReleaseMemory } from "./release-reading.types.ts";
 
 /** A completed run as the sweep read it once: its workflow's name, and the sighting of it when it failed. */
 export type ReadRun = Readonly<{ name: string; failure: Sighting | null }>;
@@ -12,7 +13,7 @@ export type ReadRun = Readonly<{ name: string; failure: Sighting | null }>;
 export type DoctorRead = Readonly<{ at: number; lines: readonly DoctorLine[] | null }>;
 
 /** What the sweep last read of this host's doctor, and the completed runs it has read. */
-export type SweepMemory = { doctor: DoctorRead | null; runs: Map<string, ReadRun>; branches: Map<string, { at: number; runs: readonly BranchCiRun[] }>; stacks: Map<string, KeptSettles> };
+export type SweepMemory = { doctor: DoctorRead | null; runs: Map<string, ReadRun>; branches: Map<string, { at: number; runs: readonly BranchCiRun[] }>; stacks: Map<string, KeptSettles>; releases: ReleaseMemory };
 
 /** Whether a check's change is in the release this board runs. */
 export type Installed = (check: CheckRecord) => boolean;
