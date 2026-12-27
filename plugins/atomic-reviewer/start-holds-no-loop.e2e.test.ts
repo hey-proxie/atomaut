@@ -21,8 +21,7 @@ const moduleOf = (path: string): string => JSON.stringify(pathToFileURL(join(CHE
  * A synchronous spawn in the port holds the board's loop, so the ledger counts each one.
  * Its argument is the JSON of the config `runScenario` builds.
  */
-// eslint-disable-next-line unicorn/prefer-string-raw -- the template keeps the escapes of the script it writes (`\n`, `\${`) as the script reads them, which String.raw would double
-const SCENARIO = `
+const SCENARIO = String.raw`
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const { createFakeCodeHost } = await import(${moduleOf("src/plugins/fakes/code-host.ts")});
@@ -78,7 +77,7 @@ try {
 } finally {
   uninstall();
 }
-process.stdout.write(JSON.stringify({ answers, worst: ledger.worst(100), heads: [...heads] }) + "\\n");
+process.stdout.write(JSON.stringify({ answers, worst: ledger.worst(100), heads: [...heads] }) + "\n");
 `;
 
 /**
@@ -118,11 +117,10 @@ function stubPrograms(root: string): StubPrograms {
   *"workspace create"*) echo '{"result":{"root_pane":{"pane_id":"w1:p1"},"workspace":{"workspace_id":"w1"}}}' ;;
   *) echo '{"type":"ok"}' ;;
 esac`);
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the shell text keeps its escapes (`\t`, `\n`) as the shell reads them, which String.raw would double
-  stub(bin, "gh", `case "$*" in
+  stub(bin, "gh", String.raw`case "$*" in
   *"--method"*) ;;
   *) n=$(cat "$STUB_DIR/reads" 2>/dev/null || echo 0); echo $((n + 1)) > "$STUB_DIR/reads"
-     if [ "$n" -gt 0 ]; then printf '1\\t%s\\tclaimed by work at %s, lease 60 min\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"; fi ;;
+     if [ "$n" -gt 0 ]; then printf '1\t%s\tclaimed by work at %s, lease 60 min\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"; fi ;;
 esac`);
   stub(bin, "git", `case "$*" in
   *"worktree add"*) tree=""; prev=""; for arg in "$@"; do if [ "$prev" = "--detach" ]; then tree="$arg"; fi; prev="$arg"; done

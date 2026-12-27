@@ -200,8 +200,7 @@ export function mergedClosersOf({ repo, number, run }: RepositoryRowArguments): 
   const [owner, name] = repo.split("/", 2);
   const query = `{ repository(owner: "${owner}", name: "${name}") { issue(number: ${number}) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }`;
   const nodes = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]))?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
-  // eslint-disable-next-line unicorn/prefer-type-error -- callers read this message as a plain Error, as before
-  if (!Array.isArray(nodes)) throw new Error(`the closing pull requests of #${number} could not be read (an answer with no \`nodes\`)`);
+  if (!Array.isArray(nodes)) throw new TypeError(`the closing pull requests of #${number} could not be read (an answer with no \`nodes\`)`);
   return nodes.filter((n: any) => n?.state === "MERGED" && n?.mergedAt).map((n: any) => ({ number: Number(n.number), mergedAt: String(n.mergedAt) }));
 }
 

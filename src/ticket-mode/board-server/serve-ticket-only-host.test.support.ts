@@ -101,13 +101,12 @@ export function loadRecorder(root: string): LoadRecorder {
 /** The source of the recording module, which appends to the file `loads`. */
 function recorderSource(loads: string): string {
   const suffixes = JSON.stringify(GATE_FILES.map((file) => `/src/${file}`));
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the template writes JavaScript source, whose "\n" escape must reach the file as an escape, not as a backslash
-  return `import { registerHooks } from "node:module";
+  return String.raw`import { registerHooks } from "node:module";
 import { appendFileSync } from "node:fs";
 const GATE = ${suffixes};
 registerHooks({ resolve(specifier, context, nextResolve) {
   const resolved = nextResolve(specifier, context);
-  if (GATE.some((suffix) => resolved.url.endsWith(suffix))) appendFileSync(${JSON.stringify(loads)}, resolved.url + "\\n");
+  if (GATE.some((suffix) => resolved.url.endsWith(suffix))) appendFileSync(${JSON.stringify(loads)}, resolved.url + "\n");
   return resolved;
 } });
 `;

@@ -58,8 +58,7 @@ function recordingHerdr(directory: string, status: string): RecordingHerdr {
   mkdirSync(bin);
   const log = join(directory, "herdr-calls");
   const listing = JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: status }], panes: [] } });
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the script needs real line breaks and a backslash-t for printf, which String.raw would not produce
-  writeFileSync(join(bin, "herdr"), `#!/bin/sh\nprintf '%s\\t' "$@" >> "${log}"\nprintf '${CALL_END.replaceAll("\n", "\\n")}' >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
+  writeFileSync(join(bin, "herdr"), `#!/bin/sh\nprintf '%s\\t' "$@" >> "${log}"\nprintf '${CALL_END.replaceAll("\n", String.raw`\n`)}' >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
   chmodSync(join(bin, "herdr"), 0o755);
   const calls = (): string[][] => (existsSync(log) ? readFileSync(log, "utf8").split(CALL_END).filter(Boolean).map((call) => call.replace(/\t$/, "").split("\t")) : []);
   return { path: bin, calls };
