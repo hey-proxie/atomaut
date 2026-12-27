@@ -50,6 +50,11 @@ test("MUTATION target: removing the runner clause from decideClaim must be exact
     + "non-runner session -- if this passes, the runner clause has been removed or short-circuited");
 });
 
+test("lane:any reserves nothing, even when a session is called `any`", () => {
+  assert.equal(laneReason(["ready", "lane:any"], "worker-judge", { liveSessions: ["any", "ceo"] }), null);
+  assert.ok(laneReason(["ready", "lane:any", "lane:ceo"], "worker-judge", { liveSessions: ["any", "ceo"] })?.startsWith("this row is in ceo's lane"), "CONTROL: a named owner beside it still does");
+});
+
 /** A `fleet-gated` row with a `lane:` label: any member of its routed pool may claim it, and the shipped pool is `orchestrator` alone. */
 const captureRow = ["backlog", "ready", "fleet-gated", "lane:orchestrator"];
 /** A two-member pool, the only input that lets the pool exemption fire, since the shipped pool has one name. */
