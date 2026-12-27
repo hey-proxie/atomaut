@@ -79,7 +79,7 @@ export const refusal = (path: string) => Object.assign(new Error(`EACCES: permis
 export const notesFor = (running: string, boot: string[] = BOOT) => kernelNotes({ uname: () => `${running}\n`, bootEntries: () => boot });
 
 export const PREFIX = "a11ign-";
-export const { tickTimer: TICK_TIMER, rebootService: REBOOT_SERVICE } = rebootUnits(PREFIX);
+export const { rebootService: REBOOT_SERVICE } = rebootUnits(PREFIX);
 export const ORG: RebootHost = { prefix: PREFIX, mode: "org", servesTickets: false };
 export const TICKETS: RebootHost = { prefix: "atomaut-", mode: "tickets", servesTickets: true };
 export const liveQueue = (...keys: string[]): Queue => ({ ...emptyQueue(3), entries: keys.map((key) => ({ ticket: { key }, phase: "running" })) }) as unknown as Queue;
@@ -94,7 +94,7 @@ export const idleReads = (over: Partial<TicketReads> = {}): TicketReads => ({ qu
  * @param over.jobs the host-job listing `systemctl list-units` answers
  * @param over.record the stored record of the last reboot
  * @param over.failReboot whether the privileged reboot is refused
- * @param over.failStop whether stopping the timer is refused
+ * @param over.failStop whether stopping any unit is refused
  * @param over.unreadableRecord whether the stored record cannot be read
  * @param over.ignoreSeats the seats the drain does not wait for
  * @param over.facts the host's prefix, mode and whether it serves tickets
@@ -183,11 +183,12 @@ function hostHold(over: HostOptions, holds: string[]) {
 function hostRun(over: HostOptions, calls: string[][]) {
   return (argv: string[]) => {
     calls.push(argv);
-    if (argv.join(" ") === `systemctl --user stop ${TICK_TIMER}` && over.failStop) throw new Error("stop refused");
+    if (argv[2] === "stop" && over.failStop) throw new Error("stop refused");
     if (argv[0] === "sudo" && over.failReboot) throw new Error("a password is required");
     return argv[2] === "list-units" ? (over.jobs ?? "") : "";
   };
 }
 
 export const sudoCalls = (calls: string[][]) => calls.filter((argv) => argv[0] === "sudo");
-export const timerCalls = (calls: string[][], verb: any) => calls.filter((argv) => argv[2] === verb && argv[3] === TICK_TIMER);
+/** Those of `calls` that stop or start a unit. */
+export const unitStateCalls = (calls: string[][]) => calls.filter((argv) => argv[2] === "stop" || argv[2] === "start");

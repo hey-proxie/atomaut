@@ -63,7 +63,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 test("#2620: no home-directory literal remains in the tool's sources, its templates or its scripts", () => {
   const files = toolFiles();
-  assert.equal(files.length, 3 + 2 + 39, "POSITIVE CONTROL: forty-four files are scanned (three sources, the wrapper's template and its renderer, which are the GitHub plugin's since A11-160, thirty-nine host entries --the temporary folder's age-out pair, HEY-478, the event receiver's socket, HEY-414, the compile cache janitor's pair, HEY-320, the event receiver's funnel, a11ign/a11ign#5197, the after-crash unit's service, a11ign#5127, the trace store's clock pair, a11ign/agent-org#498, the two the shadow window added, #2867, the two chairman-watch templates, #2901, the listener's, #2907, the atomaut launcher, #3532, the weekly report's pair and script, a11ign/a11ign#3627, the trace pages' pair, a11ign/a11ign#3515, the trace pages' server, a11ign/agent-org#1159, the /tmp janitor's pair and tmpfiles rule, a11ign/a11ign#3849, the OTel receiver's service, a11ign/a11ign#4071, and the kernel reboot's pair, a11ign/a11ign#4053, and the daily confidence reading's pair, a11ign/a11ign#4885, the GitHub event receiver's service, agent-org#980, and the daily manager-spend reading's pair and script, agent-org#912, included), so an emptiness below is not a scan of nothing, the `claude` seat wrapper, a11ign#4823");
+  assert.equal(files.length, 3 + 2 + 37, "POSITIVE CONTROL: forty-two files are scanned (three sources, the wrapper's template and its renderer, which are the GitHub plugin's since A11-160, thirty-seven host entries --the temporary folder's age-out pair, HEY-478, the event receiver's socket, HEY-414, the compile cache janitor's pair, HEY-320, the event receiver's funnel, a11ign/a11ign#5197, the after-crash unit's service, a11ign#5127, the trace store's clock pair, a11ign/agent-org#498, the two chairman-watch templates, #2901, the listener's, #2907, the atomaut launcher, #3532, the weekly report's pair and script, a11ign/a11ign#3627, the trace pages' pair, a11ign/a11ign#3515, the trace pages' server, a11ign/agent-org#1159, the /tmp janitor's pair and tmpfiles rule, a11ign/a11ign#3849, the OTel receiver's service, a11ign/a11ign#4071, and the kernel reboot's pair, a11ign/a11ign#4053, and the daily confidence reading's pair, a11ign/a11ign#4885, the GitHub event receiver's service, agent-org#980, and the daily manager-spend reading's pair and script, agent-org#912, included), so an emptiness below is not a scan of nothing, the `claude` seat wrapper, a11ign#4823");
   const offenders = files.filter((file) => HOME_LITERAL.test(readFileSync(file, "utf8")));
   assert.deepEqual(offenders, [], "each of these names a host path the tool must read from host.json instead");
 });
@@ -86,8 +86,6 @@ test("#2620: a host.json's values are what `templateValues` hands the templates,
  * The sha-256 digests of the unit texts for the recorded a11ign values: `host:check` compares the live host's bytes against them, and a rendering that differs by one byte reports every installed unit STALE.
  */
 const TODAYS_TEXT = {
-  "a11ign-work-tick.service": "1b1e446961eda27b22f54163c9c52370119a722b5093d3aebb396661551be6f9",
-  "a11ign-work-tick.timer": "7daa5c14c8c1db69424b7f5dfac22c8168858f2fd9f8eaaa95530a07b3e0b931",
   "a11ign-worktree-prune.service": "d06f9ef4fd19f80426b949e712e7131ab9150bfb31966fa404981f3a3db78ffa",
   "a11ign-worktree-prune.timer": "82d72dd99d18eddb5285245bc4f5b9b750b1e88536be7759cdc524d9b1cbe467",
   "a11ign-board-report.service": "4bc913ef8138c4d76f9a3ab3774c7a3cdd86fab06842c6817190f17891efa3cf",
@@ -100,8 +98,8 @@ const TODAYS_TEXT = {
 const TODAYS_GH_WRAPPER = "5a4cae6cfc07a0e2bb163344bfbf71f198e10a47d9a5fd4ef2344930c67932ae";
 const TODAYS_LEADS_LIST = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5d3a743770a2";
 
-test("#2620: the three tool units, the wrapper and the leads list render to TODAY'S text for the recorded a11ign values", () => {
-  assert.equal(Object.keys(TODAYS_TEXT).length, 6, "POSITIVE CONTROL: six units (three services, three timers), not a subset");
+test("#2620: the two tool units, the wrapper and the leads list render to TODAY'S text for the recorded a11ign values", () => {
+  assert.equal(Object.keys(TODAYS_TEXT).length, 4, "POSITIVE CONTROL: four units (two services, two timers), not a subset");
   const rendering = { host: plainHost, units, projectUnitsDir: "" };
   for (const [unit, digest] of Object.entries(TODAYS_TEXT)) {
     assert.equal(sha256(shippedUnitText(unit, rendering) ?? ""), digest, `${unit} is not byte-identical to the unit the host runs`);
@@ -128,7 +126,6 @@ test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had", (
     "a11ign-trace-publish-serve.service",
     "a11ign-trace-publish.service", "a11ign-trace-publish.timer",
     "a11ign-trace-weekly.service", "a11ign-trace-weekly.timer",
-    "a11ign-work-tick.service", "a11ign-work-tick.timer",
     "a11ign-worktree-prune.service", "a11ign-worktree-prune.timer",
   ]);
 });
@@ -161,10 +158,10 @@ testEach("#2620: the tool's 36 entries are classified -- the original 8, the tra
   assert.equal(inTool.filter(testCase.matches).length, testCase.count, testCase.message);
 });
 
-test("#2620: the tool's directory holds the original eight (six since the `gh` wrapper and the board dispatcher moved to plugins/github, A11-160) beside those classified above, and the host-data entry is host.json's, not a file", () => {
+test("#2620: the tool's directory holds the original eight (four since the `gh` wrapper and the board dispatcher moved to plugins/github, A11-160, and row mode's tick was deleted) beside those classified above, and the host-data entry is host.json's, not a file", () => {
   const inTool = readdirSync(SHIPPED_DIR).filter((name) => !TOOL_FOLDERS.includes(name)).toSorted(compareCodeUnits);
   const hostData = Object.keys(HOST_DATA_ENTRIES);
-  assert.equal(inTool.length - CLASSIFIED_BEYOND_THE_EIGHT.reduce((total, c) => total + inTool.filter(c.matches).length, 0), 6, "POSITIVE CONTROL: six entries stay in the tool's host directory, the other two, the `gh` wrapper and the board dispatcher, being the GitHub plugin's since A11-160");
+  assert.equal(inTool.length - CLASSIFIED_BEYOND_THE_EIGHT.reduce((total, c) => total + inTool.filter(c.matches).length, 0), 4, "POSITIVE CONTROL: four entries stay in the tool's host directory, the other four, row mode's tick pair (ADR 0019), the `gh` wrapper and the board dispatcher, being the GitHub plugin's since A11-160");
   assert.equal(hostData.length, 1, "POSITIVE CONTROL: one is host data");
   assert.deepEqual(inTool, [...TOOL_ENTRIES].toSorted(compareCodeUnits), "the tool's directory holds exactly what the tool records");
   for (const name of hostData) assert.ok(!existsSync(join(SHIPPED_DIR, name)), `${name} is host.json's now, not a file`);
@@ -234,14 +231,13 @@ const ACME_UNITS = parseUnitsDeclaration(JSON.stringify({ units: { prefix: "acme
 const ACME = { host: ACME_HOST, units: ACME_UNITS, projectUnitsDir: "" };
 
 test("#2620: a fixture project's paths and prefix change the units, the wrapper and the leads list", () => {
-  const work = shippedUnitText("acme-work-tick.service", ACME) ?? "";
+  const work = shippedUnitText("acme-worktree-prune.service", ACME) ?? "";
   assert.match(work, /^WorkingDirectory=\/srv\/ci\/repos\/widgets$/m);
   assert.match(work, /^Environment=GH_CONFIG_DIR=\/srv\/ci\/workers\/gh$/m);
   assert.match(work, /^Environment=PATH=\/srv\/ci\/bin:/m);
   assert.match(work, /^Environment=HOME=\/srv\/ci$/m);
-  assert.match(shippedUnitText("acme-work-tick.timer", ACME) ?? "", /^Requires=acme-work-tick\.service$/m);
   assert.deepEqual(shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "acme-", declaredKeys: new Set() }).filter((u) => u.endsWith(".service")),
-    ["acme-board-report.service", "acme-compile-cache-prune.service", "acme-confidence-post.service", "acme-crash-recover.service", "acme-kernel-reboot.service", "acme-manager-spend-post.service", "acme-otel-receiver.service", "acme-tmp-ageout.service", "acme-tmp-prune.service", "acme-trace-ingest.service", "acme-trace-publish-serve.service", "acme-trace-publish.service", "acme-trace-weekly.service", "acme-work-tick.service", "acme-worktree-prune.service"], "the prefix names the tool's units");
+    ["acme-board-report.service", "acme-compile-cache-prune.service", "acme-confidence-post.service", "acme-crash-recover.service", "acme-kernel-reboot.service", "acme-manager-spend-post.service", "acme-otel-receiver.service", "acme-tmp-ageout.service", "acme-tmp-prune.service", "acme-trace-ingest.service", "acme-trace-publish-serve.service", "acme-trace-publish.service", "acme-trace-weekly.service", "acme-worktree-prune.service"], "the prefix names the tool's units");
   const acmeWrapper = githubWrapper().file(wrapperInputsOf(ACME_HOST)).expected ?? "";
   for (const text of [work, acmeWrapper]) assert.doesNotMatch(text, /\/home\/agent/, "and none of a11ign's host survives");
   assert.match(acmeWrapper, /A11Y_GH_REAL:-\/srv\/ci\/bin\/gh-real/);
@@ -302,5 +298,5 @@ test("#2620: host.json REFUSES, naming the field, and never defaults", () => {
 test("#2620: the declaration is found through $ATOMAUT_HOST, else beside the project's own", () => {
   assert.equal(hostConfigPath({ env: { ATOMAUT_HOST: "/etc/agent-org/host.json" }, root: "/r" }), "/etc/agent-org/host.json");
   assert.equal(hostConfigPath({ env: {}, root: "/r" }), "/r/.agent-org/host.json");
-  assert.equal(renderedName("work-tick.service.in", "acme-"), "acme-work-tick.service");
+  assert.equal(renderedName("worktree-prune.service.in", "acme-"), "acme-worktree-prune.service");
 });

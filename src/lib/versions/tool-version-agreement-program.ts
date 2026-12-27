@@ -19,14 +19,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { rows } from "../../plugins/rows.ts";
 import { sandboxGitEnvironment } from "../git-environment.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
-import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE, NOT_FOUND } from "../test-runs/runner-comparison.ts";
+import { agreement, agreementReport, MS_PER_MINUTE, NOT_FOUND } from "../test-runs/runner-comparison.ts";
 import type { RunnerFact, AgreementInput } from "../test-runs/runner-comparison.types.ts";
 import type { GitCall } from "./tool-version.types.ts";
-import type { CiReaders, CiRunTarget, CiVersion, CiVersionReaders, CodedError, FactsOptions, GatingRunOf, HostDeclaration, InstalledToolReaders, MessageCarrier, PathMapper, RemoteTagReaders, RemoteTags, RunMemo, RunOfRepository, TagCutSources, ToolCheckoutReaders, ToolHost, WorktreeReaders } from "./tool-version-agreement.types.ts";
+import type { CiReaders, CiRunTarget, CiVersion, CiVersionReaders, CodedError, FactsOptions, GatingRunOf, HostDeclaration, InstalledToolReaders, MessageCarrier, RemoteTagReaders, RemoteTags, RunMemo, RunOfRepository, TagCutSources, ToolCheckoutReaders, ToolHost, WorktreeReaders } from "./tool-version-agreement.types.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
 import { installedToolLink, mirrorPath, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 
@@ -44,47 +43,13 @@ const GH_MAX_BUFFER = 64 * 1024 * 1024;
  */
 export const TAG_LAG_MINUTES = 9;
 
-/** The timer the tick runs on, beside the tool's sources: the cycle is read from it and never typed in. */
-const WORK_TICK_TIMER = fileURLToPath(new URL("../../../host/work-tick.timer.in", import.meta.url));
-
-const DURATION_UNITS: Readonly<Record<string, number>> = { s: MS_PER_SECOND, sec: MS_PER_SECOND, m: MS_PER_MINUTE, min: MS_PER_MINUTE, h: MINUTES_PER_HOUR * MS_PER_MINUTE };
-
 /**
- * The cycle from the timer unit that ships with this tool.
- * @param read reads the timer unit's text, a seam for a test
- */
-export const shippedReleaseCycleMs = (read: PathMapper = (path) => readFileSync(path, "utf8")): number => releaseCycleMs(read(WORK_TICK_TIMER));
-
-/**
- * THE RELEASE CYCLE: THE TICK'S INTERVAL, PLUS THE TAG LAG, PLUS ONE MORE TICK. A tag is cut {@link TAG_LAG_MINUTES} after its merge; the work-tick runs `update-tool` first on its
- * NEXT firing (one interval); and one more tick is the grid's own slack (the timer's `AccuracySec`, a tick that ran long). With `OnUnitActiveSec=2min` that is 2 + 9 + 2 = 13
- * minutes. It must EXCEED the update path's latency, and it does by construction: nothing here is shorter than the path it measures.
- * @param timerText the text of `host/work-tick.timer.in` @returns milliseconds
- */
-export function releaseCycleMs(timerText: string): number {
-  const tick = tickIntervalMs(timerText);
-  return tick + TAG_LAG_MINUTES * MS_PER_MINUTE + tick;
-}
-
-/**
- * THE RELEASE CYCLE OF A HOST THAT RUNS THE INSTALLED `current`: THE TAG LAG, PLUS ONE UPDATE INTERVAL, PLUS ONE MORE. `current` moves on the `auto-update` timer
- * ({@link UPDATE_INTERVAL_SECONDS}), not the work-tick's `update-tool`, so it can trail a new tag by tag lag + one interval, and one more interval is the slack, the same shape as
- * {@link releaseCycleMs}. 9 + 10 + 10 = 29 minutes.
+ * THE RELEASE CYCLE: THE TAG LAG, PLUS ONE UPDATE INTERVAL, PLUS ONE MORE. `current` moves on the `auto-update` timer
+ * ({@link UPDATE_INTERVAL_SECONDS}), so it can trail a new tag by tag lag + one interval, and one more interval is the slack.
+ * 9 + 10 + 10 = 29 minutes.
  * @returns milliseconds
  */
-export const installedReleaseCycleMs = (): number => TAG_LAG_MINUTES * MS_PER_MINUTE + 2 * UPDATE_INTERVAL_SECONDS * MS_PER_SECOND;
-
-/**
- * THE INTERVAL A `work-tick.timer` FIRES AT, read from its `OnUnitActiveSec=` (`2min` is 120000 ms). Refuses a unit with none: the cycle derives from it, so a guess would be a
- * constant typed in again.
- * @param timerText the text of the timer unit
- * @returns milliseconds
- */
-export function tickIntervalMs(timerText: string): number {
-  const match = /^OnUnitActiveSec=\s*(\d+)\s*(s|sec|m|min|h)\s*$/m.exec(timerText);
-  if (match === null) throw new Error("the work-tick timer carries no `OnUnitActiveSec=` in a unit this reads (s, sec, m, min, h), so the release cycle cannot be derived from it");
-  return Number(match[1]) * DURATION_UNITS[match[2]];
-}
+export const releaseCycleMs = (): number => TAG_LAG_MINUTES * MS_PER_MINUTE + 2 * UPDATE_INTERVAL_SECONDS * MS_PER_SECOND;
 
 const why = (error: unknown): string => String((error as MessageCarrier | undefined)?.message ?? error).split("\n", 1)[0];
 
@@ -148,7 +113,7 @@ export async function main() {
 
 /**
  * EVERY FACT, FROM THE MACHINE: the host's tool, each worktree of each declared project, and the last CI run of the PRIMARY project. A project's repository that cannot be named is
- * an unread CI reading, never an omitted one. On a host with an installed `current` the tool is that release ({@link readInstalledTool}), not the checkout, and the cycle is {@link installedReleaseCycleMs}.
+ * an unread CI reading, never an omitted one. On a host with an installed `current` the tool is that release ({@link readInstalledTool}), not the checkout, and the cycle is {@link releaseCycleMs}.
  * The tags and the tool's history are then read from the install's own mirror, since a release folder is no git checkout and `tool` may be the link to one (HEY-400).
  * @param host the host's declaration
  * @param host.tool the tool checkout
@@ -169,7 +134,7 @@ export function readFacts(host: HostDeclaration, { now = Date.now(), cycle, inst
   const runners = [toolRunner, ...host.projects.flatMap((project) => worktreeFacts(project.checkout))];
   const primary = host.projects.find((project) => project.id === host.primary) ?? host.projects[0];
   if (primary !== undefined) runners.push(ciFact(primary.checkout, history, memo));
-  const cycleMs = cycle === undefined ? (installed === null ? shippedReleaseCycleMs() : installedReleaseCycleMs()) : cycle();
+  const cycleMs = cycle === undefined ? releaseCycleMs() : cycle();
   return { now, tags, newestCutAt, runners, cycleMs };
 }
 

@@ -5,6 +5,12 @@ import type { HostOptionalPredicate } from "./unit-inventory-tables.types.ts";
  * Which unit templates the tool ships, and which of them ship only for a project or host that asks: the tool's own entries, the optional ones, and the folders and host-data names beside them.
  */
 /**
+ * The templates the tool shipped once and ships no longer: row mode's tick and its shadow window (ADR 0019). An update removes the units an older release installed from them, because nothing else
+ * would: the program they start is gone, and a unit whose template is not in {@link TOOL_ENTRIES} is otherwise only a finding.
+ */
+export const RETIRED_ENTRIES = Object.freeze(["work-tick.service.in", "work-tick.timer.in", "shadow-window.service.in", "shadow-window.timer.in"]);
+
+/**
  * The tool's own entries in `SHIPPED_DIR`. A template is named without its prefix; the project supplies that.
  * An entry in neither this list, the project's units nor the host data is refused (`unclassifiedEntries`), not adopted by a glob.
  * A socket only holds a port for the service of its name. A timer is only a clock, and a unit that runs long or at boot has no timer, because no clock starts it.
@@ -12,7 +18,7 @@ import type { HostOptionalPredicate } from "./unit-inventory-tables.types.ts";
  */
 export const TOOL_ENTRIES = Object.freeze([
   "board-report.service.in", "board-report.timer.in",
-  "work-tick.service.in", "work-tick.timer.in", "worktree-prune.service.in", "worktree-prune.timer.in",
+  "worktree-prune.service.in", "worktree-prune.timer.in",
   "chairman-watch.service.in", "chairman-watch.timer.in",
   "chairman-listen.service.in",
   "atomaut",

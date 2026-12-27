@@ -1,6 +1,6 @@
 /**
  * An installed unit this host is not shipped is removed by the install (HEY-296). A rule that only stops a unit being WRITTEN leaves the copy already there, which goes on failing. So the install
- * takes it away, and only where BOTH hold: the name is one of the tool's own templates, and a rule of this host says no to it (`templateRefusals`). A project's own unit, a name the tool does not
+ * takes it away, and only where BOTH hold: the name is one of the tool's own templates, and a rule of this host says no to it (`templateRefusals`), or the tool ships it no longer (`RETIRED_ENTRIES`). A project's own unit, a name the tool does not
  * ship, a masked unit (a link, which is somebody's decision) and a drop-in folder are left: they stay the findings they were.
  */
 import { lstatSync, rmSync } from "node:fs";
@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { renderedName } from "../host/host-config.ts";
 import { forgetFailures } from "./forget-failures.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
-import { INSTALLED_DIR, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, templateRefusals, unitPrefix, removalRank } from "./shipped-unit-texts-and-declarations.ts";
+import { INSTALLED_DIR, RETIRED_ENTRIES, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, templateRefusals, unitPrefix, removalRank } from "./shipped-unit-texts-and-declarations.ts";
 import type { RemovalDependencies, Unwanted, Removal } from "./unit-removal.types.ts";
 import type { TemplateRefusal } from "./shipped-unit-texts-and-declarations.types.ts";
 
@@ -32,15 +32,16 @@ export function removeUnaskedUnits(dependencies: RemovalDependencies): string[] 
 }
 
 /**
- * The installed units of the tool's own templates that a rule of the host of `dependencies` refuses, timers and sockets first so that none starts its service again.
+ * The installed units of the tool's own templates that a rule of the host of `dependencies` refuses or that the tool ships no longer, timers and sockets first so that none starts its service again.
  * @param dependencies the host, its units and the seams that read them
  */
 function unwantedUnits(dependencies: RemovalDependencies): Unwanted[] {
   const { installedDir: installedDirectory = INSTALLED_DIR, lstat = lstatSync } = dependencies;
-  const whyNot = templateRefusals(dependencies.shippedDir ?? SHIPPED_DIR, dependencies);
+  const refusal = templateRefusals(dependencies.shippedDir ?? SHIPPED_DIR, dependencies);
+  const whyNot = (template: string): string | null => (RETIRED_ENTRIES.includes(template) ? "the tool no longer ships it" : refusal(template));
   const prefix = unitPrefix(dependencies);
   const shipped = new Set(shippedUnitNames(dependencies));
-  const found = TOOL_ENTRIES.map((template) => ({ unit: renderedName(template, prefix), template }))
+  const found = [...TOOL_ENTRIES, ...RETIRED_ENTRIES].map((template) => ({ unit: renderedName(template, prefix), template }))
     .filter(({ unit }) => isUnit(unit) && !shipped.has(unit) && isUnitFile(join(installedDirectory, unit), lstat))
     .flatMap(({ unit, template }) => refusedUnit(unit, template, whyNot));
   return found.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit));

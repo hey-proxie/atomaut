@@ -22,7 +22,7 @@ import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, HANG_CONF, pathOf, realHostReads, standing, hangConfigFindings } from "./host/hang-settings.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
-import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained } from "./install/update/reboot-drain.ts";
+import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, untilBoot, waitUntilDrained } from "./install/update/reboot-drain.ts";
 import type { BootTimeRead, Clock, CommandRunner, CommandSpawner, HostFactsRead, KernelFindingsOptions, KernelNotesOptions, LastRecordRead, PendingReboot, PstoreWalk, RebootDependencies, RebootLine, RebootResult, RecordStoreSource, TextRead, TraceWriter, UnreadCrashRecord, WalkDeeperArguments } from "./host-kernel.types.ts";
 import type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
 import type { RebootRecord } from "./host-kernel/reboot-record.types.ts";
@@ -321,7 +321,6 @@ function outcomeWords(result: RebootResult, streak: Streak): string {
     case "not-needed": return `kernel: ${result.reading?.running} is the newest installed; no reboot.`;
     case "not-read": return `kernel: NOT READ -- ${result.reading?.why ?? result.error}; no reboot.`;
     case "refused-loop": return `kernel: reboot REFUSED. ${result.finding?.detail}`;
-    case "timer-not-stopped": return `kernel: no reboot; the tick timer could not be stopped (${result.error}), so nothing was drained.`;
     case "starts-not-held": return `kernel: no reboot; the board's starts could not be held (${result.error}), so nothing was drained.${notPutBack(result)}`;
     case "deferred": return deferredReport(result, streak);
     case "reboot-failed": return `kernel: \`${REBOOT_ARGV.join(" ")}\` failed (${result.error}); the record is put back${putBackWords(result)}.${notPutBack(result)}`;
@@ -346,8 +345,8 @@ function deferredReport(result: RebootResult, { overdueSince, unrecorded, fault 
 }
 
 /**
- * THE DRAINED REBOOT, in the order #3846 ran by hand: stop what starts work (the tick timer on an org-mode host, the board's starts on one that serves tickets), wait until nothing is mid-turn, `sudo systemctl reboot`.
- * Both are put back on every road that does not end in a reboot. It is never forced: a seat or a run still busy at {@link DRAIN_BOUND_MS} defers.
+ * THE DRAINED REBOOT, in the order #3846 ran by hand: hold what starts work (the board's starts, on a host that serves tickets), wait until nothing is mid-turn, `sudo systemctl reboot`.
+ * The hold is released on every road that does not end in a reboot. It is never forced: a seat or a run still busy at {@link DRAIN_BOUND_MS} defers.
  * The record is written BEFORE the reboot (the process does not outlive it) and put back if the command fails.
  * @param dependencies the seams the reboot runs through
  */
@@ -369,16 +368,14 @@ function hostFacts({ host }: RebootDependencies): HostFactsRead {
 }
 
 /**
- * Stop what starts work, then drain.
+ * Hold what starts work, then drain.
  * @param dependencies the seams the reboot runs through
  * @param pending the host, the kernel reading and the record to restore
  */
 async function stopAndDrain(dependencies: RebootDependencies, pending: PendingReboot): Promise<RebootResult> {
   const { host, reading } = pending;
-  const unstopped = stopTickTimer(dependencies, host);
-  if (unstopped !== undefined) return { outcome: "timer-not-stopped", reading, host, error: unstopped };
   const unheld = holdStarts(dependencies, host);
-  if (unheld !== undefined) return { outcome: "starts-not-held", reading, host, error: unheld, timerRestartError: startTickTimer(dependencies, host) };
+  if (unheld !== undefined) return { outcome: "starts-not-held", reading, host, error: unheld };
   return drainThenReboot(dependencies, pending);
 }
 
@@ -451,7 +448,7 @@ export function kernelNotes({ uname = realUname, bootEntries = realBootEntries }
   if (reading.state === "current") return [];
   if (reading.state === "not-read") return [{ unit: "kernel", problem: "NOT READ", detail: `${reading.why}. Whether a newer kernel is installed is unknown, not "no".` }];
   return [{ unit: "kernel", problem: `newer kernel installed, not running: ${reading.installed} over ${reading.running}`,
-    detail: "apt installed it and the host has not booted it. The drained reboot is `node src/host-kernel.ts --reboot`: it stops the tick timer or holds the board's starts, waits for "
+    detail: "apt installed it and the host has not booted it. The drained reboot is `node src/host-kernel.ts --reboot`: it holds the board's starts, waits for "
       + "no agent mid-turn, no live run and no host job, runs `sudo systemctl reboot` (the one granted command) and reads the host back after boot." }];
 }
 

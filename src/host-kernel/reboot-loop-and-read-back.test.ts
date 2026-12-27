@@ -99,29 +99,28 @@ describe("the read-back after boot", () => {
   });
 
 
-  test("it reads the kernel, the five sysctls, the tick, the seats and the trace pages", async () => {
+  test("it reads the kernel, the five sysctls, the seats and the trace pages", async () => {
     const lines = await readBack(dependencies());
     assert.deepEqual(lines, ["- uname -r: 7.0.0-38-generic", "- kernel.softlockup_panic: 1", "- kernel.panic_on_rcu_stall: 1", "- kernel.panic_on_oops: 1",
-      "- kernel.hung_task_panic: 0", "- kernel.panic: 10", "- work tick: fired since boot; timer active", "- standing seats: every persistent seat is listed",
+      "- kernel.hung_task_panic: 0", "- kernel.panic: 10", "- standing seats: every persistent seat is listed",
       "- trace pages: https://host/ answered 200, 1102 characters"]);
   });
 
-  test("each refused read is NOT READ on its own line, and a tick that has not fired, a missing seat are said", async () => {
+  test("each refused read is NOT READ on its own line, and a missing seat is said", async () => {
     const lines = await readBack(dependencies({
-      run: (argv) => (argv.includes("show") ? "0\n" : "active\n"), seats: () => ["ceo", "liaison"],
+      seats: () => ["ceo", "liaison"],
       proc: (name) => { if (name === "panic") throw new Error("EACCES"); return "1"; },
       tracePages: async () => { throw new Error("tailscale serve publishes no web handler"); } }));
     assert.ok(lines.includes("- kernel.panic: NOT READ (EACCES)"));
-    assert.ok(lines.includes("- work tick: has NOT fired since boot; timer active"));
     assert.ok(lines.includes("- standing seats: ABSENT: liaison"));
     assert.ok(lines.includes("- trace pages: NOT READ (tailscale serve publishes no web handler)"));
-    assert.equal(lines.length, 9);
+    assert.equal(lines.length, 8);
   });
-  test("HEY-344: a tickets-mode host is read back with a `board` line and none of the org's three", async () => {
+  test("HEY-344: a tickets-mode host is read back with a `board` line and none of the org's two", async () => {
     const asked: string[][] = [];
     const lines = await readBack(dependencies({ host: () => TICKETS, run: (argv) => { asked.push(argv); return "active\n"; }, tracePages: async () => { throw new Error("not asked"); } }));
     assert.equal(lines.at(-1), "- board: active");
-    assert.deepEqual(lines.filter((line) => /work tick|standing seats|trace pages/.test(line)), []);
+    assert.deepEqual(lines.filter((line) => /standing seats|trace pages/.test(line)), []);
     assert.deepEqual(asked, [["systemctl", "--user", "is-active", "atomaut-instance.service"]]);
   });
 
@@ -130,11 +129,5 @@ describe("the read-back after boot", () => {
     assert.equal(down.at(-1), "- board: failed");
     const blind = await readBack(dependencies({ host: () => { throw new Error("no declaration"); } }));
     assert.equal(blind.at(-1), "- what the host runs: NOT READ (no declaration)");
-  });
-
-  test("HEY-344: an org host's read-back asks about its own prefix's tick", async () => {
-    const asked: string[] = [];
-    await readBack(dependencies({ host: () => ({ ...ORG, prefix: "atomaut-" }), run: (argv) => { asked.push(argv.join(" ")); return "1\n"; } }));
-    assert.ok(asked.some((line) => line.includes("atomaut-work-tick.service")) && asked.some((line) => line.endsWith("is-active atomaut-work-tick.timer")), asked.join("; "));
   });
 });

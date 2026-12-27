@@ -33,14 +33,11 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const library = await import("../../lib/versions/tool-version-agreement-program.ts");
 const { NOT_FOUND } = await import("../../lib/test-runs/runner-comparison.ts");
 const { readToolAgreement } = await import("../../org-health/board-truth-and-access-readings.ts");
-const { agreement, agreementReport, releaseCycleMs, shippedReleaseCycleMs, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = library;
+const { agreement, agreementReport, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = library;
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-04T20:00:00Z");
-/**
- * Written out as 13 minutes, never as `shippedReleaseCycleMs()`: the derivation is pinned on its own below, and a test that reads the constant it checks passes whatever it is.
- * It must exceed the update path's own latency: the median gap between releases is not the cycle, or one of them would fire on every tick.
- */
+/** A cycle of this file's own, so no test here depends on how `releaseCycleMs` derives the real one. */
 const CYCLE = 13 * MINUTE;
 const TAGS = ["v0.9.0", "v0.21.3", "v0.22.0"];
 const NEWEST_OLD = NOW - 30 * MINUTE;
@@ -104,15 +101,6 @@ function assertUnreadableTags(given: AgreementOverrides): void {
   assert.deepEqual(unreadable.readings.map((r) => r.verdict), ["unread", "unread"], "no newest tag to compare to is not agreement");
   assert.match(agreementReport(unreadable, NOW), /UNREADABLE/);
 }
-
-test("THE CYCLE IS DERIVED FROM THE TIMER UNIT, never typed in: the interval, the tag lag, one more tick", () => {
-  assert.equal(releaseCycleMs("[Timer]\nOnBootSec=2min\nOnUnitActiveSec=2min\n"), CYCLE, "2 + 9 + 2 minutes");
-  assert.equal(releaseCycleMs("[Timer]\nOnUnitActiveSec=5min\n"), 19 * MINUTE, "a different timer gives a different cycle, so it IS read from the unit");
-  assert.equal(releaseCycleMs("[Timer]\nOnUnitActiveSec=90s\n"), (90 + 9 * 60 + 90) * 1000);
-  assert.throws(() => releaseCycleMs("[Timer]\nOnBootSec=2min\n"), /OnUnitActiveSec/, "a unit with no interval refuses rather than guessing a cycle");
-  assert.equal(shippedReleaseCycleMs(), CYCLE, "the shipped `host/work-tick.timer.in` is the 2-minute tick");
-  assert.ok(CYCLE > 9 * MINUTE + 2 * MINUTE, "longer than the tag lag plus a tick");
-});
 
 test("(1) all three readings at the newest tag give no signal -- read against (2), which differs only in the tag's age", () => {
   const result = read([tool("v0.22.0"), worktree("/w/a", "0.22.0"), ci("v0.22.0")]);

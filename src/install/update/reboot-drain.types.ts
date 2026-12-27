@@ -6,8 +6,8 @@ import type { HostMode } from "../../host/host-config.ts";
 export type RebootHost = Readonly<{ prefix: string; mode: HostMode; servesTickets: boolean }>;
 export type DrainDependencies = { run: (argv: string[]) => string; agents: () => ReturnType<typeof readAgents>; now: () => number; sleep: (ms: number) => Promise<void>;
   ticketHolds: (ignoreSeats: readonly string[]) => string[]; hold: HoldStore; ignoreSeats?: string[]; ignoreUnits?: string[] };
-/** Why what the reboot stopped or held is still stopped or held, when it is. */
-export type StillStopped = Readonly<{ host?: RebootHost; timerRestartError?: string; holdReleaseError?: string }>;
+/** Why the board's starts the reboot held are still held, when they are. */
+export type StillStopped = Readonly<{ host?: RebootHost; holdReleaseError?: string }>;
 
 /** An action that may throw; the caller says why it failed. */
 export type Act = () => unknown;

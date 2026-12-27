@@ -11,4 +11,4 @@ export type KeptRun = Readonly<{ since: number; bootId: string | null }>;
 export type KeptRead = { kept?: KeptRun; fault?: string };
 
 /** How a try at the drained reboot ended. */
-export type RebootOutcome = "not-needed" | "not-read" | "refused-loop" | "timer-not-stopped" | "starts-not-held" | "deferred" | "reboot-failed" | "rebooted";
+export type RebootOutcome = "not-needed" | "not-read" | "refused-loop" | "starts-not-held" | "deferred" | "reboot-failed" | "rebooted";

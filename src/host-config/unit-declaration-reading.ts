@@ -71,8 +71,8 @@ function readOwnUnits(units: Record<string, unknown>, source: string): string[] 
 }
 
 /**
- * A `beforeTick` is what systemd will run as one `ExecStartPre=` argument vector, so it is a COMMAND and not a shell line: the characters
- * systemd itself reinterprets (`%` specifiers, `$` expansion, `;` command separators, `\` and quotes) and the ones that only a shell
+ * A `beforeTick` is run as one argument vector, with no shell, so it is a COMMAND and not a shell line: the characters
+ * systemd reinterprets, which a unit once ran it through (`%` specifiers, `$` expansion, `;` command separators, `\` and quotes) and the ones that only a shell
  * would honour (`|&<>` and a backtick) are REFUSED, because a line that looks like a pipeline and runs as arguments to its first word is
  * a defect that fails silently at 2 a.m.
  */
@@ -87,7 +87,7 @@ export function readBeforeTick(settings: string, read: ReadDeclarationFile = rea
 }
 
 /**
- * The command a project asks the host to run before each tick, from its declaration -- `pnpm run primary:update` for a11ign, so its
+ * The command a project asks the board to run when its checkout is behind, from its declaration -- `pnpm run primary:update` for a11ign, so its
  * primary keeps moving now the tool no longer lives in it (ADR 0040, decision 3). ABSENT reads as `null` (a project may need none),
  * and a present value that is not a command is refused naming the field. PURE: the text is handed in.
  * @param text the declaration's JSON text

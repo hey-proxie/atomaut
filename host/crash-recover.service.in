@@ -4,9 +4,8 @@
 # truncated tracked files from HEAD, move empty git files aside and refetch, resume each dead pane by session id with the org's launch flags, `reset-failed`,
 # and say once what was done. ON A CLEAN BOOT IT DETECTS NOTHING AND CHANGES NOTHING.
 #
-# `Before=` THE TICK TIMER, so the first tick after a crash reads restored files. Flag `host.crashRecover` (on when absent); revert is `systemctl --user disable` this unit.
+# Flag `host.crashRecover` (on when absent); revert is `systemctl --user disable` this unit.
 Description=a11ign: repair and resume after an unclean shutdown (crash-recover.ts, #5127)
-Before=@@prefix@@work-tick.timer
 After=default.target
 
 [Service]

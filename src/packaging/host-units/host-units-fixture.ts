@@ -45,7 +45,7 @@ export const renderedUnit = (name: string): string => readFileSync(join(SHIPPED_
  *
  * @param name the file name of the unit in the shipped directory
  */
-export const installedAsTool = (name: string): string => toolForm(name, renderedUnit(name), { tool: "/tool", checkout: "/project", beforeTicks: [] });
+export const installedAsTool = (name: string): string => toolForm(name, renderedUnit(name), { tool: "/tool", checkout: "/project" });
 
 /**
  * Whether a unit holds this exact line. The fixture project's checkout is a temp path, so a line naming it is matched whole and not as a pattern.
