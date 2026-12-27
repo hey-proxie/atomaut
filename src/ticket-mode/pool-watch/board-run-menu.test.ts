@@ -112,9 +112,9 @@ test("HEY-481: a waiting run is read for ten minutes after a herdr restart, and 
   await made.advance(30_000);
   made.setHerdr("2");
   await made.advance(30_000);
-  await made.advance(9 * MIN);
+  await made.advance(10 * MIN - 1);
   assert.equal(made.reads(), 2);
-  await made.advance(2 * MIN);
+  await made.advance(1);
   assert.equal(made.reads(), 2);
 });
 
@@ -125,8 +125,8 @@ testEach("HEY-481: a menu the board could not answer is logged, and the run ends
     const lines = await boardLogOf(async () => {
       for (const ms of [30_000, 61_000, 30_000, 30_000]) await made.advance(ms);
     });
-    const said = lines.filter((line) => line.includes(refuses ? "could not be answered" : "is still there"));
-    assert.ok(said.length > 0, lines.join(""));
+    assert.equal(lines.filter((line) => line.includes(`${made.name}: its resume menu is still there`)).length, 1, lines.join(""));
+    assert.equal(lines.some((line) => line.includes(`${made.name}: its resume menu could not be answered`)), refuses, lines.join(""));
     assert.equal(made.run().phase, "running");
     await made.advance(31 * MIN);
     assert.equal(made.run().failure, "it did not finish within 30 minutes");
@@ -143,7 +143,10 @@ test("HEY-481: a carry-on line herdr refuses is sent on a later pass, and the ru
   assert.equal(lines.filter((line) => line.includes("could not be told to carry on")).length, 1, lines.join(""));
   assert.deepEqual([made.prompts(), made.run().phase], [[], "running"]);
   made.refusing.verb = null;
-  await made.see("idle");
+  const later = await boardLogOf(async () => {
+    await made.see("idle");
+  });
+  assert.equal(later.filter((line) => line.includes(`${made.name} was told to carry on`)).length, 1, later.join(""));
   assert.deepEqual([made.prompts(), made.run().phase], [[CARRY_ON_PROMPT], "running"]);
 });
 
@@ -165,6 +168,29 @@ test("HEY-481: a waiting grill run that reads working before its menu shows is s
   await made.see("blocked", MENU);
   await made.see("idle");
   assert.deepEqual([made.keys(), made.prompts()], [[["enter"]], []]);
+  assert.notEqual((made.run() as WriterRun).waiting, undefined);
+});
+
+test("HEY-481: a waiting grill run first seen by a board started after a reboot is told nothing", async () => {
+  const made = started({ kind: "grill", status: "idle", waitingSince: T0, screen: IDLE_PANE });
+  await made.advance(30_000);
+  made.held.boot = "boot-2";
+  made.herdr.screens.set(PANE, MENU);
+  const next = made.restart({});
+  await next.tick();
+  made.herdr.screens.set(PANE, IDLE_PANE);
+  await next.tick();
+  assert.deepEqual([made.keys(), made.prompts()], [[["enter"]], []]);
+});
+
+test("HEY-481: after the menu, a run whose pane cannot be read is held, and one herdr calls blocked is told nothing", async () => {
+  const made = started({ kind: "quick", status: "idle" });
+  await made.advance(30_000);
+  await made.see("blocked");
+  assert.deepEqual(made.prompts(), []);
+  made.refusing.verb = "read";
+  await made.see("done");
+  assert.deepEqual([made.prompts(), made.run().phase], [[], "running"]);
 });
 
 test("HEY-481: the summary does not restart a waiting grill run's wait", async () => {
@@ -207,8 +233,9 @@ test("HEY-481: a run with an outcome is told nothing after the menu, and ends on
   assert.deepEqual([made.prompts(), made.run().phase], [[], "finished"]);
 });
 
-test("HEY-481: a quick look reads no pane, presses nothing and marks no run as waiting", async () => {
-  const made = started({ kind: "grill", status: "done" });
-  await quickWatch(newPoolContext(made.store, made.deps({})));
-  assert.deepEqual([made.reads(), made.keys(), (made.run() as WriterRun).waiting], [0, [], undefined]);
-});
+testEach("HEY-481: a quick look reads no pane, presses nothing and marks no run as waiting",
+  [{ name: "a grill run", kind: "grill" as const }, { name: "a publish run", kind: "publish" as const }], async ({ kind }) => {
+    const made = started({ kind, status: "done" });
+    await quickWatch(newPoolContext(made.store, made.deps({})));
+    assert.deepEqual([made.reads(), made.keys(), (made.run() as Partial<WriterRun>).waiting], [0, [], undefined]);
+  });
