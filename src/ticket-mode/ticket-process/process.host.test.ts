@@ -2,7 +2,9 @@
  * HEY-261, ON THE HOST: a ticket process started from inside a run's scope answers on its port, with the same pid, after that scope is stopped, which is what a session restart does to a run; and the next caller of the ticket lists it, reads
  * its log, restarts it and stops it. A process at its limit leaves nothing behind, a grandchild with a session of its own included, and a command that fails at once is started 4 times.
  *
- * Run with ATOMAUT_HOST_TESTS=1 on a Linux host with a user systemd bus. It takes about half a minute, most of it the real waits between the tries. Its ticket's key and its state directory are its own, so no board sees it.
+ * HEY-473: a stop that was asked for ends inside its unit's stop time under processor pressure, and leaves no failed unit and no error line.
+ *
+ * Run with ATOMAUT_HOST_TESTS=1 on a Linux host with a user systemd bus. It takes about two minutes, most of it the real waits between the tries and the stops under a share of one core. Its ticket's key and its state directory are its own, so no board sees it.
  */
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
@@ -14,17 +16,23 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { fileURLToPath } from "node:url";
-import { SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { attempt } from "../../lib/attempt.ts";
-import type { Look, ProcessOutput, ProcessRun } from "./process.types.ts";
+import type { Look, PressedProcess, ProcessOutput, ProcessRun } from "./process.types.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { unitArguments } from "./command.ts";
+import { KILLED } from "./end-others.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";
-import { processDirectory, processUnit, readState, ticketFilesDirectory, writeSpec, writeState } from "./record.ts";
+import { processDirectory, processUnit, readState, ticketFilesDirectory, unitKeyOf, writeSpec, writeState } from "./record.ts";
+import { runUnitName } from "../run-scope/scope.ts";
 
 const KEY = `HEYTEST-${process.pid}`;
-const RUN_UNIT = `agent-org-run-HEYTEST_${process.pid}`;
+/** The keys of the stops that run together: one ticket stops one process at a time. */
+const PRESSED_KEYS = [1, 2, 3].map((at) => `${KEY}-${at}`);
+const RUN_UNIT = runUnitName(KEY);
+/** What the names of this file's own units begin with. */
+const OWN_UNITS = ["-", "_"].map((after) => `atomaut-ticket-${unitKeyOf(KEY)}${after}`);
 askForOwnUnits();
 const COMMAND = fileURLToPath(new URL("../../commands/ticket-mode/ticket-process/command-cli.ts", import.meta.url));
 const WAIT_MS = 15_000;
@@ -35,8 +43,8 @@ const SERVER = `const { createServer } = require("node:http"); createServer((_, 
 
 /** The files the tests share: the ticket's folder, the host file that names the state directory, and the server. */
 function layOut(): void {
-  mkdirSync(ticketDirectory, { recursive: true });
-  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDirectory }));
+  for (const key of [KEY, ...PRESSED_KEYS]) mkdirSync(ticketFilesDirectory(stateDirectory, key), { recursive: true });
+  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDir: stateDirectory }));
   writeFileSync(join(root, "server.cjs"), SERVER);
 }
 
@@ -44,7 +52,7 @@ restoreSessionBus();
 
 /** Ask the real manager for this file's own units by name (HEY-373). The commands it starts inherit the variable. */
 function askForOwnUnits(): void {
-  process.env[SERVICE_UNITS_ENV] = processUnit(KEY, "").replace(".service", "");
+  process.env[SERVICE_UNITS_ENV] = OWN_UNITS.join(",");
 }
 
 /** Why this test cannot run here, or false. */
@@ -72,26 +80,30 @@ after(async function endWhatThisFileMade() {
   if (skip !== false) return;
   const units = await ownUnits();
   for (const unit of units) await machine.stop(unit);
-  attempt(() => execFileSync("systemctl", ["--user", "stop", `${RUN_UNIT}-*.scope`], { stdio: "ignore" }));
+  attempt(() => execFileSync("systemctl", ["--user", "stop", `${RUN_UNIT}-*.scope`, `${RUN_UNIT}_*.scope`], { stdio: "ignore" }));
 });
 
 const ownUnits = async (): Promise<string[]> => {
   const units = await machine.liveUnits();
-  return units.filter((unit) => unit.startsWith(processUnit(KEY, "").replace(".service", "")));
+  return units.filter((unit) => OWN_UNITS.some((prefix) => unit.startsWith(prefix)));
 };
 
-/** The name of a scope of the made-up run, as the board names one. */
-const scopeName = (): string => `${RUN_UNIT}-${Date.now()}.scope`;
+/** The name of a scope of the made-up run of the ticket `key`, as the board names one. */
+const scopeName = (key: string = KEY): string => `${runUnitName(key)}-${Date.now()}.scope`;
 
 /**
- * `atomaut process` with `args`, from inside a scope of the ticket's run, as a session of it types it; its exit code and all it said.
+ * `atomaut process` with `args`, from inside a scope of the run of the ticket `key`, as a session of it types it; its exit code and all it said.
+ * @param key the ticket's key
  * @param commandArguments the arguments after the verb
  */
-const inRun = (...commandArguments: string[]): Promise<ProcessRun> => new Promise((done) => {
-  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, ...commandArguments], { env: environment, cwd: root }, (error, stdout, stderr) => {
+const inRunOf = (key: string, commandArguments: readonly string[]): Promise<ProcessRun> => new Promise((done) => {
+  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName(key)}`, "--", process.execPath, COMMAND, ...commandArguments], { env: { ...environment, ATOMAUT_TICKET: key }, cwd: root }, (error, stdout, stderr) => {
     done({ code: error === null ? 0 : Number(error.code), said: stdout + stderr });
   });
 });
+
+/** {@link inRunOf} the file's own ticket, with `commandArguments`. */
+const inRun = (...commandArguments: string[]): Promise<ProcessRun> => inRunOf(KEY, commandArguments);
 
 /** The exit code of `atomaut process` with `commandArguments` from a scope of the run. */
 async function codeOf(...commandArguments: string[]): Promise<number> {
@@ -239,3 +251,86 @@ test("HEY-387: a command that writes to stderr and exits 0 is recorded with that
   const { status, detail } = await outputOf("hidden", "echo 'the real command failed' >&2; exit 0");
   assert.deepEqual([status, detail], ["ended", 'exit 0, last line on stderr: "the real command failed"']);
 });
+
+/** The share of one core a unit is held to while it is stopped, so that its supervisor runs under processor pressure. */
+const QUOTA = "1%";
+
+/** A command that says it is ready and waits to be stopped. */
+const QUICK = `console.log("ready " + process.pid); setInterval(() => {}, 1000)`;
+/** A command that ignores SIGTERM. */
+const DEAF = `process.on("SIGTERM", () => {}); ${QUICK}`;
+/** A command that ends on SIGTERM, with a helper in a session of its own that ignores it. */
+const HELPED = `const helper = require("node:child_process").spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); process.send("deaf"); setInterval(() => {}, 1000)'], { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] }); helper.once("message", () => console.log("ready " + helper.pid)); setInterval(() => {}, 1000)`;
+/** A command that writes 110 MB before it says it is ready. */
+const WORDY = `const block = ("x".repeat(1023) + String.fromCharCode(10)).repeat(1024); let left = 110; const write = () => { if (left-- === 0) return console.log("ready " + process.pid); process.stdout.write(block, write); }; write(); setInterval(() => {}, 1000)`;
+
+test("HEY-473: a command that ends at once is stopped cleanly under processor pressure", { skip }, async () => {
+  const outcome = await pressedStop({ key: KEY, name: "quick", script: QUICK });
+  assertClean(outcome);
+  assert.equal(outcome.detail, "");
+});
+
+test("HEY-473: a command that ignores SIGTERM is killed under processor pressure, and no unit fails", { skip }, () => assertKilledCleanly("deaf", DEAF));
+
+test("HEY-473: a helper that ignores SIGTERM and outlives its command is killed under processor pressure, and no unit fails", { skip }, () => assertKilledCleanly("helped", HELPED));
+
+test("HEY-473: a command that has written 100 MB is stopped cleanly under processor pressure", { skip }, async () => {
+  const outcome = await pressedStop({ key: KEY, name: "wordy", script: WORDY });
+  assertClean(outcome);
+  assert.equal(outcome.detail, "");
+});
+
+/** Stop three of `script`, each as the process `name`, at once, since one alone passed before the fix in about one stop of four, and assert each was clean and its record says it was killed. */
+async function assertKilledCleanly(name: string, script: string): Promise<void> {
+  const outcomes = await Promise.all(PRESSED_KEYS.map((key) => pressedStop({ key, name, script })));
+  for (const outcome of outcomes) assertClean(outcome);
+  for (const outcome of outcomes) assertSaidKilled(outcome);
+}
+
+/** Start the process `script`, as `name` of the ticket `key`, wait until it prints `ready` and a pid, press its unit and stop it, and answer how the stop went. */
+async function pressedStop({ key, name, script }: PressedProcess) {
+  const directory = processDirectory(ticketFilesDirectory(stateDirectory, key), name);
+  const unit = processUnit(key, name);
+  const since = Math.floor(Date.now() / 1000);
+  const started = await inRunOf(key, ["start", `--name=${name}`, "--limit=5m", "--", process.execPath, "-e", script]);
+  assert.equal(started.code, 0, started.said);
+  const printed = await until("the command is ready", () => {
+    const log = attempt(() => readFileSync(join(directory, "output.log"), "utf8"));
+    return log.ok ? /^ready (\d+)$/m.exec(log.value) : null;
+  });
+  press(unit);
+  const stopped = await inRunOf(key, ["stop", name]);
+  const units = await ownUnits();
+  return { stopped, pid: Number(printed[1]), detail: readState(directory)?.detail, journal: journalOf(unit, since), isLeft: units.includes(unit) };
+}
+
+/** Hold `unit` to {@link QUOTA} until it ends. */
+function press(unit: string): void {
+  const commandArguments = ["--user", "set-property", "--runtime", unit, `CPUQuota=${QUOTA}`];
+  assertServiceManagerAllowed("systemctl", commandArguments);
+  execFileSync("systemctl", commandArguments);
+}
+
+/** What the manager logged of `unit` since `since`, in seconds of the clock. */
+const journalOf = (unit: string, since: number): string => execFileSync("journalctl", ["--user", `--unit=${unit}`, `--since=@${since}`, "--no-pager"], { encoding: "utf8" });
+
+/**
+ * Assert that the stop of `outcome` was clean: it exited 0, left no unit, and the manager logged no error of it.
+ * @param outcome how the stop went
+ */
+function assertClean(outcome: Awaited<ReturnType<typeof pressedStop>>): void {
+  assert.equal(outcome.stopped.code, 0, outcome.stopped.said);
+  assert.match(outcome.journal, /Stopp(ing|ed)/, "the journal of the unit was read");
+  assert.doesNotMatch(outcome.journal, /timed out|Failed with result/);
+  assert.equal(outcome.isLeft, false);
+}
+
+/**
+ * Assert that the record and the line `stop` printed of `outcome` say the process was killed, and that it is gone.
+ * @param outcome how the stop went
+ */
+function assertSaidKilled(outcome: Awaited<ReturnType<typeof pressedStop>>): void {
+  assert.equal(outcome.detail, KILLED);
+  assert.ok(outcome.stopped.said.includes(`(${KILLED})`), outcome.stopped.said);
+  assert.equal(isAlive(outcome.pid), false);
+}
