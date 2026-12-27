@@ -146,7 +146,7 @@ function writeFaults(directory: string, scenario: DoorScenario): void {
   if (scenario.compareFails) writeFileSync(join(directory, "fail-compare"), "");
   if (scenario.commitReadFails) writeFileSync(join(directory, "fail-commit"), "");
   if (scenario.readOnlyVerdict) chmodSync(join(directory, "verdict.md"), 0o444);
-  if (scenario.checkout !== undefined) writeCheckout(join(directory, "checkout"), scenario.checkout);
+  if (scenario.checkout !== undefined) writeCheckout(join(directory, "checkout"), typeof scenario.checkout === "string" ? scenario.checkout : null);
 }
 
 /**

@@ -58,12 +58,12 @@ function dependenciesOf(world: World, calls: string[]): RefreshDependencies {
   };
 }
 
-/** What git prints for the command `call` in `world`; a blob of `null` makes the lockfile lookup fail, as git does for a path the revision lacks. */
+/** What git prints for the command `call` in `world`; an unresolvable blob makes the lockfile lookup fail, as git does for a path the revision lacks. */
 function gitAnswer(world: World, call: string): string {
   if (call === "ls-remote --symref origin HEAD") return "ref: refs/heads/main\tHEAD\nabc123\tHEAD\n";
   if (call === "rev-parse --verify --quiet origin/main:pnpm-lock.yaml") {
     const blob = world.blob === undefined ? "blob-new" : world.blob;
-    return blob === null ? failed() : `${blob}\n`;
+    return typeof blob === "string" ? `${blob}\n` : failed();
   }
   if (call === "status --porcelain --untracked-files=no") return world.dirty ?? "";
   if (call === "show origin/main:pnpm-lock.yaml") return world.target ?? TARGET;
@@ -142,7 +142,7 @@ test("a failed install leaves no stamp, says the exit code and the first error l
     assert.ok(done.kind === "failed" && /exited 1: ERR_PNPM_BROKEN_LOCKFILE/.test(done.line));
     assert.ok(!existsSync(stampPath(clone)));
   });
-  await inClone({ blob: null }, async (clone, dependencies) => {
+  await inClone({ blob: { unresolvable: true } }, async (clone, dependencies) => {
     const done = await refreshClone("toolchain", clone, dependencies);
     assert.ok(done.kind === "skipped" && /no root pnpm-lock\.yaml/.test(done.line));
   });

@@ -1,3 +1,4 @@
+import { factOf } from "../lib/unreadable.ts";
 // @ts-check
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -181,10 +182,10 @@ function withNotes(gated: HookResult, notes: readonly (string | undefined)[]): H
   return kept.length === 0 ? gated : { ...gated, say: [...kept, ...gated.say] };
 }
 
-/** The keys and UUIDs the record in `ticketDirectory` holds of the tickets a new-ticket run created; `created` is null when it cannot be read. */
+/** The keys and UUIDs the record in `ticketDirectory` holds of the tickets a new-ticket run created; `created` is unreadable when it cannot be read. */
 function createdRecord(ticketDirectory: string): CreatedRecord {
   const made = readCreated(ticketDirectory);
-  return { created: made?.map(({ identifier }) => identifier) ?? null, createdIds: made?.flatMap(({ id }) => (id === undefined || id === null ? [] : [id])) ?? [] };
+  return { created: factOf(made?.map(({ identifier }) => identifier) ?? null, "the tickets this run created"), createdIds: made?.flatMap(({ id }) => (id === undefined || id === null ? [] : [id])) ?? [] };
 }
 /** The verdict on the `tool` call in `ticketDirectory` after it ran: what `payload` shows it created is recorded, and the opening it leaves is judged on that record. */
 function postToolVerdict(ticketDirectory: string, tool: string, payload: ToolPayload): HookResult {

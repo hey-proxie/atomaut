@@ -174,7 +174,7 @@ test("A11-127 each way a declaration can fail is refused with a `why` that says 
 });
 
 test("#992 (2) NEGATIVE CONTROL: a leg that PASSED, a PR with no leg at all, and a leg that was cancelled are `clear` (and the trunk is not even asked)", () => {
-  for (const prLeg of ["success", "cancelled", "skipped", null]) assertNotRedLegIsClear(prLeg);
+  for (const prLeg of ["success", "cancelled", "skipped", "no check run"] satisfies LabOptions["prLeg"][]) assertNotRedLegIsClear(prLeg);
 });
 
 /**
@@ -241,11 +241,11 @@ test("#992 (3) every read that cannot be made is `cannot-ask` -- a read that THR
     "a PR log that names no failing file": { prLog: `${LEG}\t${STEP}\t2026-10-11T15:35:54.0000000Z ##[error]Process completed with exit code 1.` },
     "the trunk's runs": { refuse: ["workflowRunsOf"] },
     "the trunk run's jobs": { refuse: ["jobsOfRun"] },
-    "a trunk run with no cross-repo job": { trunkLeg: null },
+    "a trunk run with no cross-repo job": { trunkLeg: "no check run" },
     "a trunk leg that read cancelled": { trunkLeg: "cancelled" },
     "the trunk's failed log": { trunkLeg: "failure", trunkLog: new Error("HTTP 502") },
     "a trunk log that names no failing file": { trunkLeg: "failure", trunkLog: "" },
-    "a page of check runs that was not read": { prLeg: null, totalCount: 250 },
+    "a page of check runs that was not read": { prLeg: "no check run", totalCount: 250 },
   };
   assert.ok(Object.keys(unreadable).length >= 11, "the cases exist, so the loop below cannot pass by being empty");
   for (const [name, options] of Object.entries(unreadable)) assertUnreadableCannotAsk(name, options);

@@ -56,7 +56,7 @@ test("an unknown commit with the checkout behind the head is refused, naming all
 });
 
 test("an unknown commit with no checkout is refused", { skip: NEEDS_JQ }, () => {
-  assertUnmended(mistyped({ checkout: null }), EXIT_HEAD_MOVED, ["NOT POSTED.", MISTYPED, "is not a git checkout", "/checkout,", MOVED_ON]);
+  assertUnmended(mistyped({ checkout: { missing: true } }), EXIT_HEAD_MOVED, ["NOT POSTED.", MISTYPED, "is not a git checkout", "/checkout,", MOVED_ON]);
 });
 
 test("a commit read that fails some other way is could-not-tell, never a mend", { skip: NEEDS_JQ }, () => {

@@ -3,6 +3,8 @@
  */
 import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MS_PER_MINUTE, PERCENT } from "./reading-rules.ts";
 import { median } from "./median-of.ts";
+import { isUnreadable } from "../lib/unreadable.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { ChannelBlocks, ChannelBlocksOptions, UndefinedChannels, UnknownWait, UnreadableChannels, Wait, WaitOptions } from "./promotion-waits.types.ts";
 
 /**
@@ -17,24 +19,24 @@ const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 export const channelsUndefined = (why: string): UndefinedChannels => ({ promotionLeadTime: { undefinedBecause: why }, qualified: { undefinedBecause: why }, reason: null });
 
 /** @param tags @returns {boolean} the dist-tags were READ and name no `next`; `undefined` (not asked) is not that answer */
-export const isPublishingStraightToLatest = (tags: Record<string, string> | undefined): boolean => tags !== undefined && typeof tags.next !== "string";
+export const isPublishingStraightToLatest = (tags: Record<string, string> | Unreadable | undefined): boolean => tags !== undefined && !isUnreadable(tags) && typeof tags.next !== "string";
 
 /**
  * The two channel readings of the versions published in the window. ONE version whose record cannot be read leaves BOTH `unknown` (the lead time's rule too): a figure over
  * the versions that happened to be readable would read well because the unreadable ones were the slow ones.
  * A package whose dist-tags carry no `next` publishes straight to `latest`: there is nothing to wait on and no promotion to record, so both are `undefined` (an answer), never
- * `unknown` (a source that could not be read). `tags` is `null` when the registry would not say, which is NOT evidence that there is no channel.
+ * `unknown` (a source that could not be read). `tags` is unreadable when the registry would not say, which is NOT evidence that there is no channel.
  * @param options the channel inputs
  * @param options.repository the repository
  * @param options.versions the releases published in the window, each with its time in ms
- * @param options.tags the dist-tags, `null` when the registry would not say
+ * @param options.tags the dist-tags, unreadable when the registry would not say
  * @param options.records the promotion records, `null` when they could not be read
  * @param options.now the time the window ends, in ms
  */
 export function channelBlocks({ repository, versions, tags, records, now }: ChannelBlocksOptions): ChannelBlocks {
   if (repository.release.kind !== "npm") return channelsUndefined("its releases are tags, not npm versions: it has no channels");
   if (versions.length === 0) return channelsUndefined(`no version published in the last ${LOOKBACK_DAYS} days`);
-  if (tags === null) return { promotionLeadTime: null, qualified: null, reason: `the dist-tags of ${repository.release.package} could not be read from the registry` };
+  if (isUnreadable(tags)) return { promotionLeadTime: null, qualified: null, reason: `${tags.unreadable} could not be read from the registry` };
   if (isPublishingStraightToLatest(tags)) return channelsUndefined("its releases publish straight to `latest`: it has no `next` channel");
   if (records === null) return { promotionLeadTime: null, qualified: null, reason: "its promotion records could not be read" };
   const waits = versions.map((release) => waitOf({ release, records, now }));
