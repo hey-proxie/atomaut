@@ -62,6 +62,11 @@ const assessmentComment = (calls: number, at: string) =>
 const claimedComments = (...entries: ClaimedRowEntry[]) =>
   entries.map(({ row, session, at }) => ({ number: row, comments: [claimRecordComment(session, at)] }));
 
+test("a transcript's calls are read as one turn each, attributed to the session its first order names", () => {
+  const turns = claudeTurns(transcriptOf("worker-501", sameInstant(3)));
+  assert.deepEqual(turns.map((turn) => turn.session), ["worker-501", "worker-501", "worker-501"]);
+});
+
 test("positive control: a session over the threshold is reported, one at or under it is not", () => {
   const over = ROW_CALL_COUNT_SPLIT_THRESHOLD + 12;
   const under = 5;
