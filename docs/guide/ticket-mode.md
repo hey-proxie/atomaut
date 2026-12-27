@@ -396,7 +396,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   and every path both touch, such as "Waits on A11-196 #12: both touch ui/src/shell/App.tsx, ui/test/fixtures.ts". When every path is only a
   directory claim and no file is shared, the line adds whose directory to narrow: "a folder claim, not a shared file: narrow A11-196's `ui/test/` in its plan" (A11-212). A run holds the paths its plan declares, and the files its open pull requests change, from the moment it ends.
   Its plan's `## Paths` section lists those paths, `<repo>:<path>` bullets; `pr:open` reads the same section as the Region its pull
-  request is checked against. A path with a space or an accent is written whole in backticks, as every bullet there is. A pull request whose files are not read yet holds its whole repository until a watch reads them.
+  request is checked against. A path with a space or an accent needs nothing more there, since every bullet is already in backticks. A pull request whose files are not read yet holds its whole repository until a watch reads them.
   A run on one step of a multi-step plan (A11-175) holds that step's paths and its open pull requests' files, not the whole plan's: a plan
   gives each step a `### Step <N> of <M>: <title>` section that ends with its own path bullets, and the run's step is the one its
   `Partial:` line names, else the one after the last merged. A step whose section lists no paths (a plan that numbers its steps as table rows) holds only its open
