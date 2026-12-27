@@ -26,6 +26,7 @@ const SETTLE_TRIES = 20;
 /** A command killed for memory is waited for longer, 10 seconds: a scope that settles after its `budget run` has gone stays failed. */
 const STOP_SETTLE_TRIES = 100;
 const SETTLED_PROPERTIES = ["LoadState", "ActiveState", "Result", "MemoryPeak", "MemoryMax"];
+
 /** What a lease of `leaseBytes` may grow past itself: half of it, but at least 2 GB and at most 4 GB. PURE. */
 const headroomOf = (leaseBytes: number): number => Math.min(Math.max(Math.round(leaseBytes / 2), LEAST_HEADROOM), MOST_HEADROOM);
 
