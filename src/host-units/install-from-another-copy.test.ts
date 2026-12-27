@@ -81,6 +81,7 @@ test("HEY-480: the refusal names the copy to run instead", async () => {
   host(other);
   const { stderr } = await install();
   assert.ok(stderr.includes(`so nothing was installed: run \`node ${other}/src/bin.ts host:`), stderr);
+  assert.match(stderr, /or point `tool` at the installed version with `atomaut tool:check --fix`/);
 });
 
 test("HEY-480: a tool that is not there names the repair and no command to run", async () => {
