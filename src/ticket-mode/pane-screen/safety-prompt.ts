@@ -1,6 +1,6 @@
 /** PURE, and a leaf: the dialog reader it builds on imports nothing. */
 import { HINT_LINES, isFrame, OUTPUT_MARK, paneLines, readDialogLines } from "../../sessions/pane-dialog-read.ts";
-import type { PanePrompt, Block, ToolBox, ToolWarningText, BlockState, TakeLine, ToolWarning } from "./safety-prompt.types.ts";
+import type { PanePrompt, Block, ToolBox, ToolWarningText, BlockState, TakeLine, ToolWarning, TakenNotice } from "./safety-prompt.types.ts";
 
 /** The longest command quoted: a pasted script is cut. */
 const COMMAND_CHARS = 200;
@@ -25,7 +25,15 @@ const TOOL_HEADING = /^(?:Bash command|(?:Edit|Create|Write|Read|Update|Delete) 
 /** A line that is only a dashed rule, which 2.1.310 draws above and below the command. */
 const RULE = /^[╌╍┄┅┈┉╎╏\s]+$/;
 /** The line 2.1.310 adds to a dialog that has sat a while ("automatically deny"), and 2.1.337 ("automatically block", A11-509): it is neither the command nor the warning. */
-const AUTO_DENY_NOTICE = /^⚠.*automatically (?:deny|block)/i;
+const AUTO_DENY_NOTICE = /^⚠.*?automatically (?:deny|block)/i;
+/** The words the notice ends with, in both wordings: a narrow pane wraps it over several lines. */
+const NOTICE_END = /unattended session\b/i;
+/** The most lines a narrow pane wraps the notice into. */
+const NOTICE_LINES = 4;
+/** The time the notice names, as `M:SS`. */
+const NOTICE_TIME = /\bin (\d+):(\d{2})\b/;
+/** The time a notice whose own cannot be read counts as: the longest one seen. */
+const UNREAD_NOTICE_MS = 2 * 60_000;
 /** The warning Claude Code gives for an `rm` on a path built from a variable that could be empty. */
 export const EMPTY_VARIABLE_WARNING = /possibly-empty variable/i;
 /** The warning Claude Code gives for an `rm` on a path it cannot resolve before the command runs, such as `*` after `cd "$S/x"` (A11-209). */
@@ -34,6 +42,8 @@ const UNRESOLVABLE_TARGET_WARNING = /statically-unresolvable target/i;
 const PARSE_WARNING = /can't be sure it read this command the way the shell will|the shell may read it differently than it was parsed/i;
 /** The first words of the warnings Claude Code gives an `rm` it calls dangerous, which are what a prompt read by its text starts from (HEY-139). */
 const DANGEROUS_RM_WARNING = /^Dangerous rm operation on (?:possibly-empty variable|statically-unresolvable target)/i;
+/** The first words of {@link PARSE_WARNING}'s two wordings: a command too long for the pane has no heading on screen, so its prompt is read by its text too (HEY-471). Anchored, so that output quoting the warning is not one. */
+const PARSE_WARNING_START = /^(?:Claude Code can't be sure it read this command the way the shell will|This command could not be checked for dangerous rm operations: the shell may read it differently)/i;
 /** The lines a dangerous `rm`'s prompt ends with, when it is read by its text: its question, its two choices, and a key hint that may be wrapped. */
 const FOOT_QUESTION = /^Do you want to proceed\?$/;
 const FOOT_YES = /^(?:[›❯▶➤]\s*)?(?:1[.)]\s+)?Yes$/;
@@ -86,8 +96,64 @@ function dialogPrompt(pane: string): PanePrompt | null {
   const safety = safetyPromptOf(read, firstLine);
   if (safety !== null) return safety;
   if (isResumeMenu(dialog.choices)) return { kind: "resume-menu", firstLine };
-  const box = dialogBox(above);
-  return trustPrompt([...box, ...paragraph]) ?? { kind: "unrecognised", firstLine, text: [...box, ...paragraph, ...dialog.choices].join("\n").slice(0, DIALOG_TEXT_CHARS) };
+  return trustPrompt([...dialogBox(above), ...paragraph]) ?? unrecognisedPrompt(read);
+}
+
+/**
+ * A dialog the board cannot classify, with its text for the log, and the time it says Claude Code will block the request by itself in, when its own lines say so. PURE.
+ * `dialog` tells one such dialog from another: its own lines with the notice and the blank lines taken out, so that a falling countdown, or a notice that goes away, leaves it the same.
+ * @param read the dialog as the reader found it
+ */
+function unrecognisedPrompt(read: NonNullable<ReturnType<typeof readDialogLines>>): PanePrompt {
+  const { dialog, paragraph, above } = read;
+  const own = [...dialogBox(above), ...paragraph];
+  const { blocksInMs } = takeNotice(own);
+  return {
+    kind: "unrecognised",
+    firstLine: (takeNotice(paragraph).rest[0] ?? paragraph[0]).slice(0, FIRST_LINE_CHARS),
+    text: [...own, ...dialog.choices].join("\n").slice(0, DIALOG_TEXT_CHARS),
+    dialog: [...steadyLines([...above, ...paragraph]), ...dialog.choices].join("\n"),
+    ...(blocksInMs === undefined ? {} : { blocksInMs }),
+  };
+}
+
+/** The dialog's own lines among `lines`, with the notice and the blank lines taken out. PURE. */
+const steadyLines = (lines: readonly string[]): readonly string[] => dialogBox(takeNotice(lines).rest.filter((line) => line !== ""));
+
+/**
+ * `lines` without Claude Code's notice that it will block the request by itself, and the time that notice names, when there is one: the last, nearest the question. PURE.
+ * @param lines the lines to read
+ */
+function takeNotice(lines: readonly string[]): TakenNotice {
+  const at = lines.findLastIndex((_line, from) => noticeAt(lines, from) !== null);
+  const notice = at === -1 ? null : noticeAt(lines, at);
+  if (notice === null) return { rest: [...lines] };
+  return { rest: [...lines.slice(0, at), ...lines.slice(at + notice.length)], blocksInMs: timeNamed(notice.join(" ")) };
+}
+
+/**
+ * The lines of the notice that starts at `lines[at]`, or null when none does: up to its last words, or a line that is not its own. PURE.
+ * @param lines the lines to read
+ * @param at where the notice would start
+ */
+function noticeAt(lines: readonly string[], at: number): string[] | null {
+  if (!lines[at].startsWith("⚠")) return null;
+  const notice = [lines[at]];
+  const below = lines.slice(at + 1, at + NOTICE_LINES);
+  for (const line of below) {
+    if (NOTICE_END.test(notice.join(" ")) || isPastNotice(line)) break;
+    notice.push(line);
+  }
+  return AUTO_DENY_NOTICE.test(notice.join(" ")) ? notice : null;
+}
+
+/** Whether `line` cannot be the wrapped rest of a notice: blank, another warning, or the question. PURE. */
+const isPastNotice = (line: string): boolean => line === "" || line.startsWith("⚠") || QUESTION.test(line);
+
+/** The time the text of a `notice` names, in milliseconds. PURE. */
+function timeNamed(notice: string): number {
+  const named = NOTICE_TIME.exec(notice);
+  return named === null ? UNREAD_NOTICE_MS : (Number(named[1]) * 60 + Number(named[2])) * 1000;
 }
 
 /** Claude Code's question before it resumes a large session (HEY-398), told by its two choices: its heading and its third choice are not relied on, only that its `choices` hold both. PURE. */
@@ -103,7 +169,7 @@ function safetyPromptOf(read: NonNullable<ReturnType<typeof readDialogLines>>, f
 }
 
 /**
- * A dangerous `rm` prompt in the text `pane` that the dialog reader could not read, by its fixed text (HEY-139): the warning, then the question, its two choices and the key hint at the foot of the
+ * A dangerous `rm` or unreadable-command prompt in the text `pane` that the dialog reader could not read, by its fixed text (HEY-139, HEY-471): the warning, then the question, its two choices and the key hint at the foot of the
  * pane, however the box above them is drawn. A question menu, or output that quotes a prompt, does not end that way. The command is the one under the tool heading, or "" when none is on screen. PURE.
  * @param pane the agent's pane text
  */
@@ -112,7 +178,7 @@ function promptByText(pane: string): PanePrompt | null {
   const asked = lines.findLastIndex((line) => FOOT_QUESTION.test(line));
   if (asked === -1 || !isMenuAtFoot(lines.slice(asked + 1))) return null;
   const above = lines.slice(0, asked);
-  const warning = rmWarning(above);
+  const warning = warningByText(above);
   if (warning === undefined) return null;
   const { command = "", agent } = toolBox(blocksOf(above)) ?? {};
   return { kind: "safety", command, warning, firstLine: lines[asked], ...(agent === undefined ? {} : { agent }) };
@@ -137,13 +203,13 @@ function isKeyHint(lines: readonly string[]): boolean {
 }
 
 /**
- * The dangerous-`rm` warning that ends the lines `above` the question: the whole of their last block, since a pane wraps it. Undefined when that block is not one. PURE.
+ * The dangerous-`rm` or unreadable-command warning that ends the lines `above` the question: the whole of their last block, since a pane wraps it. Undefined when that block is neither. PURE.
  * @param above the lines above the question
  */
-function rmWarning(above: readonly string[]): string | undefined {
-  const last = blocksOf(above.filter((line) => !AUTO_DENY_NOTICE.test(line))).at(-1);
+function warningByText(above: readonly string[]): string | undefined {
+  const last = blocksOf(takeNotice(above).rest).at(-1);
   const text = squeeze(last?.lines ?? []);
-  return DANGEROUS_RM_WARNING.test(text) ? text : undefined;
+  return DANGEROUS_RM_WARNING.test(text) || PARSE_WARNING_START.test(text) ? text : undefined;
 }
 
 /**
@@ -168,7 +234,7 @@ function whatIsAsked(above: readonly string[], preface: readonly string[]): Tool
   const box = toolBox(blocks);
   if (box === null) return { command: squeeze(blocks.at(-1)?.lines ?? []), warning: squeeze(preface), boxed: false };
   const { after, ...what } = box;
-  const warned = [...after, ...preface].filter((line) => !AUTO_DENY_NOTICE.test(line));
+  const warned = takeNotice([...after, ...preface]).rest;
   return { ...what, warning: squeeze(warned) };
 }
 
@@ -268,7 +334,8 @@ function directoryStep(line: string, taken: number): "skip" | "take" | "stop" {
 const GUARD_ADVICE = 'Guard variable paths with ${VAR:?}, for example rm -rf "${DIR:?}/x", run it again that way, and carry on.';
 const EXPLICIT_PATH_ADVICE = 'Name an explicit path guarded with ${VAR:?}, for example rm -rf "${S:?}/x", never a bare * after cd, run it again that way, and carry on.';
 const PARSE_ADVICE = "Claude Code could not parse the command, so rewrite it in plain bash that zsh also reads, with no zsh-only syntax such as `${(f)…}`, `${=…}`, `*(.)` or `=(…)`: "
-  + "read a file list with `xargs -d '\\n' cmd < file` or a `while IFS= read -r` loop, run it again that way, and carry on.";
+  + "read a file list with `xargs -d '\\n' cmd < file` or a `while IFS= read -r` loop, run it again that way, and carry on. "
+  + "If the call wrote files with a long heredoc, write them with the Write or Edit tool or in a call of their own, then run the tests in another.";
 const SUBAGENT_ADVICE = "Subagents follow the same rules on an unattended run: tell your subagent, or run the command yourself, guarded.";
 
 /**

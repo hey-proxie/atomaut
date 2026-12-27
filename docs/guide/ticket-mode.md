@@ -189,7 +189,9 @@ Ticket mode is two services, both on `127.0.0.1`:
   dialog still there after the board's four answers) is not Needs you at once: once the board has seen the same dialog on two passes in a
   row, it closes the agent's workspace and queues the run again with a fresh agent, as above, whose brief quotes the dialog's first line.
   A reviewer stopped on a dialog its port cannot answer gets one fresh reviewer for the same head. The dialog's text (its question and
-  choices, at most 1,000 characters) is in the board's log every time a pane shows it. Nothing is pressed in the dialog: a trust prompt
+  choices, at most 1,000 characters) is in the board's log every time a pane shows it. A dialog that says Claude Code will block the request by itself is
+  left to do so first (HEY-471): it is neither restarted nor Needs you until a minute after the time it named when first seen (2:00 when
+  the time cannot be read); a talk session is not held, since you are at its terminal. Nothing is pressed in the dialog: a trust prompt
   and a safety prompt past its declines are never answered Yes and never restarted. This happens once per ticket for a worker (a person's
   Retry starts it again) and once per head for a reviewer; the second time, the run is Needs you as before.
 - **After a restart of the host or of herdr, a run is told that its background command ended (HEY-398).** A run that waited on a shell or a job

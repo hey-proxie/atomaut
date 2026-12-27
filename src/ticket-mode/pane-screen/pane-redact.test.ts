@@ -67,6 +67,8 @@ test("A11-496: an unrecognised prompt's text is redacted like its first line", (
   assert.ok(text.includes("Which worker should the capture use?"));
   assert.ok(!text.includes(PRIVATE_ADDRESS), "no address is left in the text");
   assert.match(text, /\[redacted: private LAN IPv4 address\]/);
+  const identity = prompt?.kind === "unrecognised" ? prompt.dialog : "";
+  assert.ok(identity.includes("Which worker") && !identity.includes(PRIVATE_ADDRESS), "nor in what tells the dialog from another");
 });
 
 test("the instance's patterns are the project's leakPatterns(), the generic two among them, read on the first call", async () => {

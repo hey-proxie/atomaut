@@ -22,6 +22,12 @@ export const MAX_SAFETY_DECLINES = 3;
 export const TELL_WINDOW_MS = 5 * 60_000;
 
 /**
+ * How a log line names the command of a safety prompt. PURE.
+ * @param command the command, or an empty string when it is off the screen
+ */
+const commandNamed = (command: string): string => (command === "" ? "a command too long to show" : `\`${command}\``);
+
+/**
  * Read the pane of the run's agent, saying which it was: a read herdr refused (with its reason), or a pane that was read (with its text and any dialog in it).
  * The start dialogs are answered first, by `didAnswerStartDialog`, so they are never read here as safety prompts.
  * @param context the pool
@@ -63,7 +69,7 @@ export async function declineSafetyPrompt(context: PoolContext, entry: Entry, gi
   if (prompt.kind !== "safety" || !canDecline(entry)) return false;
   const refusal = await sendEsc(context, place);
   if (refusal !== null) {
-    log(`${entry.batch ?? entry.ticket.key}: its safety prompt on \`${prompt.command}\` could not be declined (${refusal})`);
+    log(`${entry.batch ?? entry.ticket.key}: its safety prompt on ${commandNamed(prompt.command)} could not be declined (${refusal})`);
     return false;
   }
   recordDecline(context, entry, prompt);
@@ -121,7 +127,7 @@ function sayLostDecline(context: PoolContext, entry: Entry): void {
   const { declined } = latestOf(context, entry);
   if (declined === undefined || declined.told || declined.lost === true) return;
   updateEach(context, runMembers(context, entry), lostDecline);
-  log(levelLine(`${entry.batch ?? entry.ticket.key}: its agent was never told that its safety prompt on \`${declined.command}\` was declined, and is not told now`, "error"));
+  log(levelLine(`${entry.batch ?? entry.ticket.key}: its agent was never told that its safety prompt on ${commandNamed(declined.command)} was declined, and is not told now`, "error"));
 }
 
 /**
