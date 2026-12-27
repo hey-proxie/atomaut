@@ -46,4 +46,4 @@ jobs:
       - name: Every host test of the group, then what they left behind
         env:
           GROUP: ${{ matrix.group }}
-        run: node scripts/host-tests/host-tests.ts --group "$GROUP" --all
+        run: systemd-run --user --scope --quiet -- node scripts/host-tests/host-tests.ts --group "$GROUP" --all

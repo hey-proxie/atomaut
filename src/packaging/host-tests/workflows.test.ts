@@ -37,3 +37,7 @@ test("the runner gets the Vector version and archive the installer pins", () => 
   const { sha256, target } = VECTOR_ARCHIVES.x64!;
   for (const pinned of [`version=${VECTOR_VERSION}\n`, `sha256=${sha256}\n`, `vector-$version-${target}.tar.gz`]) assert.ok(script.includes(pinned), pinned);
 });
+
+test("both workflows start the tests in a scope of the user manager, where a run's processes are and where one can make a scope beside its own", () => {
+  for (const steps of [job.steps, nightly.jobs["host-tests"].steps]) assert.match(steps.at(-1).run, /^systemd-run --user --scope --quiet -- node scripts\/host-tests\/host-tests\.ts /);
+});

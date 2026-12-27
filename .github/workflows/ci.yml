@@ -709,7 +709,7 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
           FILES: ${{ steps.chosen.outputs.files }}
-        run: node scripts/host-tests/host-tests.ts --group "$GROUP" --files "$FILES"
+        run: systemd-run --user --scope --quiet -- node scripts/host-tests/host-tests.ts --group "$GROUP" --files "$FILES"
 
   # THE ONE CONTEXT `main` REQUIRES (a11ign/a11ign#3986), and the only way `typecheck` is required without an admin's act. `typecheck` is a job of its own so a type error does not wait
   # for the suite, but a job nobody requires is advisory: `rules/branches/main` listed `gate` alone and whether classic protection listed `typecheck` is admin-only to read, so the
