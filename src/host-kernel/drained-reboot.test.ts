@@ -119,7 +119,6 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
   });
 });
 
-const unitCalls = (calls: string[][]) => calls.filter((argv) => argv.some((word) => word.includes("work-tick")));
 const listed = (calls: string[][]) => calls.find((argv) => argv[2] === "list-units")!.slice(3, 5);
 
 describe("HEY-344: the units carry the host's own prefix", () => {
@@ -170,7 +169,7 @@ describe("HEY-344: a host that serves tickets", () => {
     const result = await drainedReboot(rig.deps as any);
     assert.equal(result.outcome, "rebooted", "the org session, which this host does not have, was not asked");
     assert.equal(sudoCalls(rig.calls).length, 1);
-    assert.deepEqual(unitCalls(rig.calls), []);
+    assert.deepEqual(unitStateCalls(rig.calls), []);
     assert.equal(rig.clock.t - NOW, DRAIN_POLL_MS);
     assert.deepEqual(rig.holds, [`held 0..${DRAIN_BOUND_MS + 5 * 60_000}`], "the hold stands until the boot ends it");
     assert.match(rebootReport(result), /the board starts nothing until the boot/);
@@ -185,7 +184,7 @@ describe("HEY-344: a host that serves tickets", () => {
     assert.equal(sudoCalls(rig.calls).length, 0);
     assert.equal(rig.holds.at(-1), "released");
     assert.match(rebootReport(result), /reboot DEFERRED, the board's starts are released\. Held by: live run HEY-9/);
-    assert.deepEqual(unitCalls(rig.calls), []);
+    assert.deepEqual(unitStateCalls(rig.calls), []);
   });
 
   for (const [what, over, held] of [
