@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync } from "../lib/attempt.ts";
 import { capArguments, scopeEnd } from "../ticket-mode/jobserver/command-cap.ts";
+import { YIELDING_PROPERTIES } from "../ticket-mode/jobserver/yielding.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import type { Ended, LimitedEnd, LimitedRun, Limits, ScopedEnd, Stop } from "./index.types.ts";
 import { keptOutput } from "./kept-output.ts";
@@ -78,12 +79,16 @@ async function endOfScoped(run: LimitedRun, name: string): Promise<ScopedEnd> {
   return { ended, output };
 }
 
-const scopedCommand = ({ command, memoryBytes, timeLimitMs }: LimitedRun, name: string): string[] =>
-  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${name}`, ...scopeProperties({ memoryBytes, timeLimitMs: timeLimitMs ?? BACKSTOP_MS }), "--", ...command];
+const scopedCommand = ({ command, memoryBytes, timeLimitMs, quotaPercent, scopeOptions = [] }: LimitedRun, name: string): string[] => {
+  const limits = { memoryBytes, timeLimitMs: timeLimitMs ?? BACKSTOP_MS, ...(quotaPercent === undefined ? {} : { quotaPercent }) };
+  return ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${name}`, ...scopeOptions, ...scopeProperties(limits), "--", ...command];
+};
 
-/** The properties that hold a scope to `memoryBytes` and `timeLimitMs`: a scope whose time ends is killed at once. PURE. */
-export const scopeProperties = ({ memoryBytes, timeLimitMs }: Limits): string[] => [
+/** The properties that hold a scope to `memoryBytes`, `timeLimitMs` and `quotaPercent`, and have it yield a busy core: a scope whose time ends is killed at once. PURE. */
+export const scopeProperties = ({ memoryBytes, timeLimitMs, quotaPercent }: Limits): string[] => [
   ...capArguments(memoryBytes),
+  ...YIELDING_PROPERTIES,
+  ...(quotaPercent === undefined ? [] : ["-p", `CPUQuota=${quotaPercent}%`]),
   "-p", "KillSignal=SIGKILL",
   ...(timeLimitMs === null ? [] : ["-p", `RuntimeMaxSec=${(timeLimitMs / 1000).toFixed(3)}`]),
 ];

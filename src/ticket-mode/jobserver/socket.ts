@@ -163,11 +163,12 @@ const OPS: Readonly<Record<string, CallHandler>> = {
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
 
-/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, the leases that hold too little and the asks that wait when there are any. */
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, the leases that hold too little, those their CPU quota holds back and the asks that wait when there are any. */
 function budget({ desk, socket, message }: Call): void {
   const small = desk.small();
   const waiting = desk.waiting();
-  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length === 0 ? {} : { small }), ...(waiting.length === 0 ? {} : { waiting }) });
+  const heldBack = desk.heldBack();
+  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length === 0 ? {} : { small }), ...(heldBack.length === 0 ? {} : { heldBack }), ...(waiting.length === 0 ? {} : { waiting }) });
 }
 
 /** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */

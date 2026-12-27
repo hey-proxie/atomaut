@@ -12,6 +12,7 @@ import { groupBy } from "../../lib/values/group-by.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { floorOf } from "./floor.ts";
+import { isOfLease } from "./lease-parts.ts";
 
 /**
  * A lease. `unit` is the caller's run, null for a person's shell. `scope` is the scope its command runs in, when it has one of its own. `baselineBytes` is what the holder used when the lease was given, so only what
@@ -54,7 +55,7 @@ export function lentBy(ledger: Ledger): Lent {
 
 /** The reserved memory of the leases of `ledger` that their scopes, among the `scopes` sampled, do not use yet. PURE. */
 function unusedInScopes(ledger: Ledger, { scopes }: HostSample): number {
-  const used = (scope: string): number => scopes.find((each) => each.scope === scope)?.bytes ?? 0;
+  const used = (scope: string): number => scopes.filter((each) => isOfLease(each.scope, scope)).reduce((sum, each) => sum + each.bytes, 0);
   return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - used(lease.scope))), 0);
 }
 
@@ -84,6 +85,6 @@ export const holderOf = ({ unit, pid }: Pick<Lease, "unit" | "pid">): string => 
 
 /** What the run `unit` uses, by `sample`, in the scopes that no lease of `ledger` names, which is what a lease with no scope of its own grows into. PURE. */
 export function holderBytes(ledger: Ledger, sample: Pick<HostSample, "scopes">, unit: string | null): number {
-  const leased = new Set(ledger.map((lease) => lease.scope));
-  return sample.scopes.filter((scope) => scope.unit === unit && !leased.has(scope.scope)).reduce((sum, scope) => sum + scope.bytes, 0);
+  const isLeased = (scope: string): boolean => ledger.some((lease) => isOfLease(scope, lease.scope));
+  return sample.scopes.filter((scope) => scope.unit === unit && !isLeased(scope.scope)).reduce((sum, scope) => sum + scope.bytes, 0);
 }

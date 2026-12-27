@@ -36,8 +36,8 @@ export async function breakCheck(argv: readonly string[], dependencies: BreakChe
 }
 
 function live(): BreakCheckDependencies {
-  const { canScope, systemctl } = liveDependencies();
-  return { cwd: process.cwd(), environment: process.env, print: toStdout, complain: toStderr, canScope, control: { systemctl }, canSandbox };
+  const { canScope, cgroup, systemctl } = liveDependencies();
+  return { cwd: process.cwd(), environment: process.env, print: toStdout, complain: toStderr, canScope, cgroup, control: { systemctl }, canSandbox };
 }
 
 const toStdout = (text: string): void => void process.stdout.write(`${text}\n`);
@@ -77,15 +77,15 @@ function sayNothing(dependencies: BreakCheckDependencies, { options, notes }: Fo
   return 0;
 }
 
-/** The most runs at once that are asked for, with `left` faults still to try, by the form `options` ask for. */
-const mostJobs = (options: Options, left: number): number =>
-  (isOwnForm(options) ? Math.max(1, Math.min(left, availableParallelism())) : MOST_SELECTOR_JOBS);
+/** The most runs at once that are asked for, with `left` faults still to try, by the form `options` ask for, on as many `cores` as the dependencies say there are. */
+const mostJobs = ({ cores = availableParallelism }: BreakCheckDependencies, options: Options, left: number): number =>
+  (isOwnForm(options) ? Math.max(1, Math.min(left, cores())) : MOST_SELECTOR_JOBS);
 
 /** Take a share of the host for what was `asked`: from the `budget run` this is in, which `dependencies` tells, or by starting again with `argv` under one. */
 async function takeShare(dependencies: BreakCheckDependencies, asked: Asked, argv: readonly string[]): Promise<number> {
   const { found, before } = asked;
   const { memoryBytes } = found.options;
-  const most = mostJobs(found.options, found.faults.length - before.length);
+  const most = mostJobs(dependencies, found.options, found.faults.length - before.length);
   if (isInsideBudget(dependencies.environment)) return withShare(dependencies, asked, jobsFor(dependencies.environment, memoryBytes, most));
   const granted = await underBudget(argv, { memoryBytes, most }, WAIT_MS);
   if (granted.kind === "ran") return granted.code;

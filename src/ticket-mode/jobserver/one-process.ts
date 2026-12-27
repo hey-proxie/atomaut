@@ -43,7 +43,7 @@ export function pastTimingWrappers(argv: readonly string[]): readonly string[] {
 }
 
 /** The words of `words` after the options that lead them, each one of the `flags`, one of the `valued` with its value, or one that looks `attached`; null when one that leads them is none of these. PURE. */
-function pastOptions(words: readonly string[], { flags = [], valued = [], attached }: WrapperOptions): readonly string[] | null {
+export function pastOptions(words: readonly string[], { flags = [], valued = [], attached }: WrapperOptions): readonly string[] | null {
   let at = 0;
   while (words[at]?.startsWith("-") === true) {
     const option = words[at]!;
@@ -82,7 +82,7 @@ const nodeTest: KnownCommand = (program, words) => {
 };
 
 /** Node's own options among `words`, those before the first file: each as `name=value` when it takes the next word. PURE. */
-function nodeOptions(words: readonly string[]): readonly string[] {
+export function nodeOptions(words: readonly string[]): readonly string[] {
   const options: string[] = [];
   for (let at = 0; words[at]?.startsWith("-") === true && words[at] !== "--"; at++) {
     const option = words[at]!;
@@ -92,7 +92,7 @@ function nodeOptions(words: readonly string[]): readonly string[] {
 }
 
 /** The options that may stand before pnpm's verb, those that name where it runs. One that is none of these leaves the command unknown. */
-const PNPM_OPTIONS: WrapperOptions = { valued: ["--dir", "-C", "--filter", "-F"], attached: /^--(?:dir|filter)=/ };
+export const PNPM_OPTIONS: WrapperOptions = { valued: ["--dir", "-C", "--filter", "-F"], attached: /^--(?:dir|filter)=/ };
 
 /** `pnpm install`, under either of its names: the `program` `pnpm`, whose verb among `words` is that. PURE. */
 const pnpmInstall: KnownCommand = (program, words) => {
@@ -119,6 +119,15 @@ export function oneProcessCommand(argv: readonly string[]): string | null {
     if (named !== null) return named;
   }
   return null;
+}
+
+/** The command of `argv` past every wrapper in front of it, or null when a wrapper does not read what follows it. PURE. */
+export function pastWrappers(argv: readonly string[]): readonly string[] | null {
+  const [path, ...words] = argv;
+  const wrapper = path === undefined ? undefined : wrapperOf(basename(path), words);
+  if (wrapper === undefined) return argv;
+  const inner = wrapper(words);
+  return inner === null ? null : pastWrappers(inner);
 }
 
 /** {@link oneProcessCommand} of `inner`, the words a wrapper starts, or null when the wrapper does not read them. PURE. */

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { main } from "./budget-command.ts";
+import type { CommandDependencies } from "./index.types.ts";
 import { command } from "./budget-command.test.support.ts";
 import type { Host, Run } from "./budget-command.test.support.types.ts";
 
@@ -29,4 +30,33 @@ test("HEY-477: an elastic command starts with no quota and no PYTHON_CPU_COUNT, 
 
 test("HEY-477: a command in no scope is told Python nothing", async () => {
   assert.deepEqual(await started(["--jobs=3"], { env: { [RUN_UNIT_ENV]: "" } }), ["make", [], undefined]);
+});
+
+/** The CPU weight arguments of the scope that `budget run` with `flags` starts `running` in. */
+async function weightOf(flags: readonly string[], running: readonly string[]) {
+  const { deps, ran } = await command();
+  await main(["run", "--name=suite", ...flags, "--", ...running], deps);
+  const [{ argv }] = ran as [Run];
+  return argv.filter((argument) => argument.startsWith("CPUWeight"));
+}
+
+test("HEY-501: the scope of a test run starts with a low CPU weight, and that of another or an elastic command with none", async () => {
+  assert.deepEqual(await weightOf(["--jobs=3"], ["pnpm", "test"]), ["CPUWeight=25"]);
+  assert.deepEqual(await weightOf(["--single"], ["pnpm", "test"]), ["CPUWeight=25"]);
+  assert.deepEqual(await weightOf(["--jobs=3"], ["make"]), []);
+  assert.deepEqual(await weightOf(["--elastic", "--jobs=3"], ["pnpm", "test"]), []);
+});
+
+/** The flag `budget run` starts a shell script with its own variable with, where `systemd-run` takes what `probe` says. */
+async function scriptStarted(probe: CommandDependencies["canScope"]): Promise<readonly string[]> {
+  const { deps, ran } = await command();
+  await main(["run", "--name=suite", "--", "sh", "-c", "echo ${x}"], { ...deps, canScope: probe });
+  const [{ argv }] = ran as [Run];
+  assert.deepEqual([argv[0], ...argv.slice(-4)], ["systemd-run", "--", "sh", "-c", "echo ${x}"]);
+  return argv.filter((argument) => argument.startsWith("--expand-environment"));
+}
+
+test("HEY-501: a command's words are kept as given where systemd-run takes the flag for it, and it gets a scope where it does not", async () => {
+  assert.deepEqual(await scriptStarted(async () => true), ["--expand-environment=no"]);
+  assert.deepEqual(await scriptStarted(async (properties) => !properties.includes("--expand-environment=no")), []);
 });
