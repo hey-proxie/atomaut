@@ -6,7 +6,7 @@ import { herdrName } from "../pool/pool.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 import { liftCapsArguments } from "./scope.ts";
-import type { ScheduledRun, PendingWork, RestoreStream } from "./cap-pane.types.ts";
+import type { ScheduledRun, PendingWork, RestoreStream, HerdrRun } from "./cap-pane.types.ts";
 
 const SHELL = 4000;
 const REVIEWER_SHELL = 5000;
@@ -175,3 +175,59 @@ test("HEY-364: a scope that cannot be made for a pane that is there stays an err
   assert.match(said.join(""), /NBF-1: run scope not made \(Command failed: herdr .*pane_busy.*\); the run is not in a scope level=error\n$/);
   assert.equal(said.join("").trimEnd().split("\n").length, 1);
 });
+
+const NO_PROCESS = "Call failed: Failed to set unit properties: No such process";
+
+/** A pool with one open run whose scope is refused for want of a process, its shell gone when `shell.ended`, and what the board says of each sweep's scope. */
+async function refusedForNoProcess() {
+  const made = capping(NO_PROCESS);
+  await made.pool.tick();
+  made.status.set(NAME, "working");
+  const shell = { ended: false };
+  const read = (path: string): string => {
+    if (shell.ended && path === `/proc/${SHELL}/cgroup`) throw new Error("ENOENT");
+    return made.host.seams.read(path);
+  };
+  const pool = made.restart({ herdr: withOneShell(made.herdr), runScopes: { ...made.host.seams, read } });
+  const sweep = async () => {
+    const said = await logged(() => pool.keepRunsCapped());
+    return said.filter((line) => line.includes("run scope not made"));
+  };
+  return { shell, sweep };
+}
+
+/** `herdr`, naming {@link SHELL} as every pane's shell and listing no pane of its own to raise. */
+function withOneShell(herdr: HerdrRun) {
+  return (commandArguments: string[]): string => {
+    if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: SHELL } } });
+    if (commandArguments.includes("pane") && commandArguments.includes("list")) return JSON.stringify({ result: { panes: [] } });
+    return herdr.run(commandArguments);
+  };
+}
+
+test("HEY-465: a shell that ended first is one info line", async () => {
+  const made = await refusedForNoProcess();
+  made.shell.ended = true;
+  const said = await made.sweep();
+  assert.equal(said.length, 1, said.join(""));
+  assert.match(said[0]!, /NBF-1: run scope not made \(its process ended first\); there is nothing to put in a scope level=info\n$/);
+});
+
+test("HEY-465: a live shell refused for want of a process stays an error", async () => {
+  const made = await refusedForNoProcess();
+  const said = await made.sweep();
+  assert.match(said.join(""), /NBF-1: run scope not made \(Call failed: .*No such process\); the run is not in a scope level=error\n$/);
+});
+
+test("HEY-465: an ended shell's info line does not silence a later error of the same pane, and each is said once", async () => {
+  const made = await refusedForNoProcess();
+  made.shell.ended = true;
+  const first = await made.sweep();
+  made.shell.ended = false;
+  const second = await made.sweep();
+  const third = await made.sweep();
+  assert.deepEqual([first, second, third].map(levelsOf), [["info"], ["error"], []]);
+});
+
+/** The level each line of `said` ends with. */
+const levelsOf = (said: readonly string[]): string[] => said.map((line) => / level=(\w+)/.exec(line)![1]!);

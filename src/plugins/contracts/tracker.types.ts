@@ -95,7 +95,8 @@ export interface TicketSource {
   setState?(key: string, state: string): Promise<StateMove>;
   /**
    * Relate `key` to `other` (contract 1.10, A11-476): `blocks` records that `key` blocks `other` (the direction {@link addBlockers} writes), `related` that they are related, and `duplicate` that `key` is a duplicate
-   * of `other`. A relation the tracker already has answers `added: false` and writes nothing. Throws for a key the tracker has none of, and when the tracker refuses.
+   * of `other`. A relation the tracker already has answers `added: false` and writes nothing. Throws for a key the tracker has none of, and when the tracker refuses;
+   * a refusal because a ticket is archived may be marked `TicketArchived` (HEY-465).
    * @param key the ticket that is related to `other`
    * @param other the ticket it is related to
    * @param kind how the two tickets are related

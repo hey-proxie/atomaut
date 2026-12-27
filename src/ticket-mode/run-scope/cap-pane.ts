@@ -7,9 +7,9 @@ import { levelLine } from "../../lib/text/level-line.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { paneIdsOf, raiseTree, scopeShell, shellPidOf } from "./scope.ts";
+import { paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, scopeShell, shellPidOf } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { RunPane, StderrCarrier } from "./cap-pane.types.ts";
+import type { Problem, RunPane, StderrCarrier } from "./cap-pane.types.ts";
 /**
  * Put the run in the pane `run` of the pool `ctx` in its scope. A pool given no `runScopes` makes none. A pane is taken by one caller at a time, and a second one waits for it: a start and the sweep would
  * otherwise both find the shell in herdr's cgroup and each make a scope.
@@ -43,13 +43,14 @@ async function capAndSay(context: PoolContext, seams: ScopeSeams, run: RunPane):
 }
 
 /**
- * Say `problem` for the pane of `run`, once while the instance of `ctx` runs: the pane is tried again every minute.
+ * Say `problem` for the pane of `run`, once for each `level` while the instance of `ctx` runs: `words` is what was wrong, said. The pane is tried again every minute, and an info line must not silence a later error.
  * @param context the pool whose said problems are kept
  */
-function sayOnce(context: PoolContext, run: RunPane, problem: string): void {
-  if (context.capSaid.has(run.pane)) return;
-  context.capSaid.add(run.pane);
-  log(`${run.label}: ${problem}`);
+function sayOnce(context: PoolContext, run: RunPane, { words, level }: Problem): void {
+  const said = `${run.pane} ${level}`;
+  if (context.capSaid.has(said)) return;
+  context.capSaid.add(said);
+  log(`${run.label}: ${levelLine(words, level)}`);
 }
 
 /**
@@ -65,15 +66,15 @@ export async function raisePanes(context: PoolContext): Promise<void> {
 }
 
 /**
- * What was wrong with the scope of the run in the pane of `run`, in the pool `ctx`, over `seams`, in the words the log says, or null.
+ * What was wrong with the scope of the run in the pane of `run`, in the pool `ctx`, over `seams`, in the words the log says and at their level, or null.
  * @param context the pool whose pane is capped
  */
-async function capProblem(context: PoolContext, seams: ScopeSeams, run: RunPane): Promise<string | null> {
+async function capProblem(context: PoolContext, seams: ScopeSeams, run: RunPane): Promise<Problem | null> {
   try {
-    const problem = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane) });
-    return problem === null ? null : levelLine(problem, "error");
+    const words = await scopeShell(seams, { unit: run.unit, at: context.now(), shellPid: await shellOf(context, run.pane) });
+    return words === null ? null : { words, level: words === PROCESS_ENDED_FIRST ? "info" : "error" };
   } catch (error) {
-    return notMadeLine(error);
+    return notMade(error);
   }
 }
 
@@ -81,10 +82,10 @@ async function capProblem(context: PoolContext, seams: ScopeSeams, run: RunPane)
  * What the log says when no scope was made because of `err`. A pane that closed first leaves nothing to put in a scope, so that is info, without herdr's own words (HEY-364). PURE.
  * @param error what was thrown when no scope was made
  */
-function notMadeLine(error: unknown): string {
+function notMade(error: unknown): Problem {
   return isPaneGone(error)
-    ? levelLine("run scope not made (its pane closed first); there is nothing to put in a scope", "info")
-    : levelLine(`run scope not made (${messageOf(error)}); the run is not in a scope`, "error");
+    ? { words: "run scope not made (its pane closed first); there is nothing to put in a scope", level: "info" }
+    : { words: `run scope not made (${messageOf(error)}); the run is not in a scope`, level: "error" };
 }
 
 /**

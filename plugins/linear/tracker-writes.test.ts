@@ -7,7 +7,7 @@ import { createOutsideClient } from "../../src/ticket-mode/outside-calls/outside
 import { ticketLabelOf } from "./index.ts";
 import { LINEAR_API, linearSource, searchQuery } from "./linear.ts";
 import { isAlreadyLinked, LINEAR_PRIORITIES, unlinkIssues } from "./tracker-writes.ts";
-import type { CreatedIssueInput, IdentifiedRequest, IssueParentInput, IssueRef, QueryBody, QueryText } from "./tracker-writes.types.ts";
+import type { CreatedIssueInput, IdentifiedRequest, IssueParentInput, IssueRef, QueryBody, QueryText, TicketArchivedError } from "./tracker-writes.types.ts";
 
 /**
  * Resolves to the error a promise rejects with, or to null when it resolves.
@@ -21,6 +21,13 @@ const rejectionOf = async (promise: Promise<unknown>): Promise<Error | null> => 
     return error as Error;
   }
 };
+
+/** What a link says, and whether it is marked as of an archived ticket, when Linear refuses its create with `messages`. */
+async function refusedFor(...messages: string[]) {
+  const { fetch } = linear([RELATED([]), OTHER, { errors: messages.map((message) => ({ message })) }]);
+  const error = await rejectionOf(linearSource({ key: "k", fetch }).link!("A11-1", "A11-2", "related"));
+  return { message: error?.message, marked: (error as TicketArchivedError | null)?.ticketArchived === true };
+}
 
 /** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
 function linear(pages: unknown[]) {
@@ -234,4 +241,11 @@ test("HEY-272: a create Linear refuses at once is not looked up by id", async ()
   const { fetch, sent } = linear([{ data: { issues: { nodes: [{ id: "uuid-475" }] } } }, { errors: [{ message: "not allowed" }] }]);
   await assert.rejects(linearSource({ key: "k", fetch }).comment!("A11-475", "body"), /not allowed/);
   assert.equal(sent.length, 2);
+});
+
+test("HEY-465: a relation refused only because an issue is archived is marked, and keeps its message", async () => {
+  assert.deepEqual(await refusedFor("issue archived"), { message: "Linear answered 200: issue archived", marked: true });
+  assert.deepEqual(await refusedFor("Issue Archived"), { message: "Linear answered 200: Issue Archived", marked: true });
+  const others = [await refusedFor("Access denied"), await refusedFor("issue archived", "Access denied")];
+  assert.deepEqual(others.map(({ marked }) => marked), [false, false]);
 });
