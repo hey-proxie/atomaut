@@ -11,7 +11,7 @@
  * deep inside the branch's own internal main-sync history, not at the outermost merge.
  *
  * (#3233) THE TWO SHAPES ARE BUILT HERE, not read from the project's history. The acceptance tests used to
- * clone a11ign's checkout and name those two commits, so they needed full history (`// requires: history`),
+ * clone a11ign's checkout and name those two commits, so they needed full history,
  * skipped by name on a shallow clone, and depended on a11ign never rewriting what they named. The guard's
  * behaviour is the tool's; `fixtureHistory` reproduces the two shapes the verdict depends on.
  */

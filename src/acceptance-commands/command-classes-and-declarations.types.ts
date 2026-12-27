@@ -3,17 +3,17 @@ import type { ClosureMemo } from "./command-classes-and-declarations/closure-sco
 /**
  * A hit found by the fallback full-text scan carries `noParser` and may be a sentence in a string rather than a read.
  */
-export type ClosureHit = { requirement: "token" | "corpus" | "history", file: string, line: number, chain: string[], wrongDeclaration?: boolean,
+export type ClosureHit = { requirement: "token" | "corpus" | "history", file: string, line: number, chain: string[],
   noParser?: string };
 
-/** What one closure scan keeps while it walks: what it has found, whether a verified `// writes:` declaration has exempted the corpus, and the names each file was scanned with. */
-export type ClosureScan = { entry: string; memo: ClosureMemo; found: Map<string, ClosureHit>; exempt: Set<string>; seen: Map<string, Set<string>>; };
+/** What one closure scan keeps while it walks: what it has found and the names each file was scanned with. */
+export type ClosureScan = { entry: string; memo: ClosureMemo; found: Map<string, ClosureHit>; seen: Map<string, Set<string>>; };
 
 /** Where a closure scan's requirement patterns matched in one file: the scope of the code that can run, and the matches by pattern. */
 export type ScopeReach = { scope: string; codeScope: string; matches: Map<number, RegExpExecArray | null>; };
 
 /** A requirement match not yet placed by its line: the requirement, the file, its text, and the chain of files that reached it. */
-export type UnplacedHit = { requirement: "token" | "corpus" | "history"; file: string; text: string; codeOnly: string; match: RegExpExecArray; chain: string[]; };
+export type UnplacedHit = { requirement: "token" | "corpus" | "history"; file: string; text: string; match: RegExpExecArray; chain: string[]; };
 
 /** A requirement a job cannot meet, with the sentence that says so. */
 export type UnmetClosureRequirement = { requirement: string; message: string; };
@@ -23,9 +23,6 @@ export type ClosureVisit = { file: string; chain: string[]; names: Set<string>; 
 
 /** A file whose requirement patterns are matched, with its text, its code only, its reach and the chain that reached it. */
 export type PatternScanTarget = { file: string; text: string; codeOnly: string; reach: ScopeReach; chain: string[]; };
-
-/** A corpus match's file text, with and without its comments. */
-export type CorpusHitText = { text: string; codeOnly: string; };
 
 /** The options of one pattern match: where the pattern sits, the pattern, the requirement it answers, and the subject it reads. */
 export type PatternMatchOptions = { index: number; pattern: RegExp; requirement: UnplacedHit["requirement"]; subject: "code" | undefined; };

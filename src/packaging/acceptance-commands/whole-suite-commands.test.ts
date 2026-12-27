@@ -11,12 +11,12 @@ import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acc
 import { runsTheWholeSuite, suiteTestFiles, suiteScriptsFor } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { SUITE_SCRIPTS } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { startFixtureProject, REAL_FILE, HISTORY_FIXTURE, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS } from "./acceptance-commands-fixture.ts";
+import { ASKS_HISTORY, startFixtureProject, REAL_FILE, HISTORY_FIXTURE, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS } from "./acceptance-commands-fixture.ts";
 
 /** These populations are what the fixture's test scripts resolve to: `test` runs `test:ts`, and `test:org` with `test:ts` is `test:all`. */
 const TS_POPULATION = ["packages/alpha/src/needs-history.test.ts", "packages/alpha/src/reads-corpus.test.ts", "packages/beta/src/plain.test.ts"];
 
-const ORG_POPULATION = [REAL_FILE, "packages/gamma/src/needs-token.test.ts", "packages/lab/src/dataset-paths.test.ts", BOARD_STYLE_FIXTURE,
+const ORG_POPULATION = [REAL_FILE, "packages/gamma/src/asks-history.test.ts", "packages/lab/src/dataset-paths.test.ts", BOARD_STYLE_FIXTURE,
   HISTORY_FIXTURE, "packages/lab/src/packaging/lab-fetch-paths.test.ts"];
 
 const fixtureProject = startFixtureProject();
@@ -68,8 +68,8 @@ test("every suite script's population is real -- a floor, because every check ab
   for (const script of SUITE_SCRIPTS) {
     assertSuitePopulation(script, expected[script]);
   }
-  assert.ok(suiteTestFiles("test:all").some((f: string) => f.endsWith("needs-token.test.ts")),
-    "the file whose token requirement started this must be IN the population, or the gate cannot have "
+  assert.ok(suiteTestFiles("test:all").some((f: string) => f.endsWith("asks-history.test.ts")),
+    "a file this job refuses must be IN the population, or the gate cannot have "
     + "caught it");
 });
 
@@ -192,7 +192,7 @@ test("an unrecognised script name THROWS rather than reading as a population of 
   assert.throws(() => suiteTestFiles("test:no-such-script"), /names no .* glob/,
     "returning `[]` here is exactly the hole this function exists to close: an empty population makes "
     + "the union of requirements empty, so the command passes the capability gate having examined "
-    + "nothing -- and `unmetCommandRequirements` returning `[]` is indistinguishable from `this command "
+    + "nothing -- and `unmetCommandClosureRequirements` returning `[]` is indistinguishable from `this command "
     + "needs nothing`");
 });
 
@@ -207,8 +207,8 @@ test("a whole-suite acceptance line FAILS the job, and the message names the fix
 
 function assertNamedRefusalStaysPass(directory: string): void {
   const caps = { history: false, token: false, fleet: false, corpus: false };
-  const fixture = join(directory, "needs-token.test.ts");
-  writeFileSync(fixture, "// requires: token\n");
+  const fixture = join(directory, "asks-history.test.ts");
+  writeFileSync(fixture, ASKS_HISTORY);
   const named = acceptanceReport(
     `Acceptance:\nnpx tsx --test ${fixture}\nnode -e "process.exit(0)"\n`, () => 0, { capabilities: caps });
   assert.equal(named.ok, true);

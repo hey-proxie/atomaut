@@ -233,9 +233,7 @@ function assertHistoryUseIsRecognised(directory: string): void {
 }
 
 test("#621 anyCommandUsesHistory (via acceptanceReport): a closure-derived history need is recognised as "
-  + "\"used\" even with no `// requires:` header -- a test that asks the shallow-checkout question (the idiom "
-  + "pre-push-resolve-toward-main.test.ts uses) but declares no header; `History: full` naming it must not warn "
-  + "as unused", () => {
+  + "\"used\" -- `History: full` naming a test that asks the shallow-checkout question must not warn as unused", () => {
   const directory = mkdtempSync(join(tmpdir(), "acceptance-history-"));
   try {
     assertHistoryUseIsRecognised(directory);

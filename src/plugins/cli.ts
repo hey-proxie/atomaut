@@ -240,7 +240,7 @@ export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettin
 }
 
 /**
- * The name the built plugin answers to on this machine, or null when it has none or cannot be built.
+ * The name the built plugin answers to on this machine, or null when it has none or cannot be built: its release then says why it cannot run.
  * @param module the plugin's loaded module
  * @param settings the settings the plugin's block holds
  * @param dependencies the dependencies the plugin is built with
@@ -250,8 +250,6 @@ async function nameOfBuilt(module: PluginModule, settings: PluginSettings, depen
     const implementation = module.create(settings, dependencies) as MachineNamed;
     return typeof implementation.machineName === "function" ? await implementation.machineName() : null;
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- the comment below gives the reason for the null
-    // A plugin that cannot be built has no name to give, and its release says why it cannot run.
     return null;
   }
 }

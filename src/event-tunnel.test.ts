@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// requires: history
 /**
  * The unit tests need git history, which `host-units.ts` reads to say where an orphaned unit came from. The funnel itself is the exposure plugin's: this file asks it for the one path.
  * `LIVE` is read before `./packaging/host-units-project.ts` is imported, because that import replaces `$ATOMAUT_HOST` with its fixture's, and the modules that resolve their project from that variable are dynamic imports after it, for the same reason.

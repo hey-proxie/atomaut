@@ -3,7 +3,7 @@
  */
 import { stripLeadingCd, isExecutableOnPath, FULL_CAPABILITIES, MUTATE_PATTERN, FLEET_LAB_PATTERNS, CORPUS_PATTERNS, tokenRefusal, firstRealToken, unmetClosureRequirements, unmetScriptRequirements, isFile, UNVERIFIABLE_BUILTINS, SHELL_BLOCK_KEYWORDS } from "../command-classes-and-declarations.ts";
 import type { JobCapabilities, Classification } from "../command-classes-and-declarations.ts";
-import { leadingCdTarget, unmetCommandRequirements, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite, tsxTestFileArguments } from "../suite-and-checkout-commands.ts";
+import { leadingCdTarget, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite, tsxTestFileArguments } from "../suite-and-checkout-commands.ts";
 import { globSync, existsSync } from "node:fs";
 import type { UnmetClosureRequirement } from "../command-classes-and-declarations.types.ts";
 import type { CommandTable } from "../suite-and-checkout-commands/script-entries-and-command-table.types.ts";
@@ -77,7 +77,6 @@ export function classifyCommand(command: string,
     ?? fleetOrCorpusRefusal(command)
     ?? tokenRefusal(command, capabilities, section)
     ?? unmetClosureRefusal(command, capabilities, commands)
-    ?? unmetRequirementRefusal(command, capabilities)
     ?? firstWordClassification(command, isExecutable);
 }
 
@@ -108,14 +107,6 @@ function unmetClosureRefusal(command: string, capabilities: JobCapabilities, com
       + firstUnmetClosure.message };
 }
 
-function unmetRequirementRefusal(command: string, capabilities: JobCapabilities): Classification | null {
-  const [firstUnmet] = unmetCommandRequirements(command, capabilities);
-  if (!firstUnmet) return null;
-  return { verdict: "refused",
-    reason: `needs \`${firstUnmet.requirement}\`, which this job does not have -- declared by `
-      + firstUnmet.files.join(", ") };
-}
-
 function firstWordClassification(command: string, isExecutable: ExecutableCheck): Classification {
   const token = firstRealToken(command);
   if (!token) return { verdict: "prose", reason: "is not a command (the line is empty)" };
@@ -123,8 +114,7 @@ function firstWordClassification(command: string, isExecutable: ExecutableCheck)
 }
 
 /**
- * The closure counterpart to `unmetCommandRequirements`: it reads what the run actually executes, so a test file with no `// requires:` header is refused the same way as one that declared it.
- * Operational scripts join the test files here only, since they carry no `// requires:` header for `unmetCommandRequirements` to read.
+ * What the files a line runs need that the job lacks, read from what their code does. The programs a line starts are read with the test files.
  * A whole-suite command stops at the first unmet file, since `classifyCommand` prints only one refusal, while a named command reports every file it names.
  * @param command the acceptance line whose run's closure is checked
  * @param capabilities the job's capabilities the closure's file requirements are judged against

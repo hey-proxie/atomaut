@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// requires: history
 /**
  * Every shipped directory, installed directory, bin directory and home is a temp directory this file builds, and `systemctl` is a function that remembers what it was told.
  */

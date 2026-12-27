@@ -3,15 +3,14 @@
  */
 import { globSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
-import { isFile, LEADING_CD, stripLeadingCd, SUITE_COMMAND, testFileRequirements, type JobCapabilities, unmetRequirements } from "../command-classes-and-declarations.ts";
+import { LEADING_CD, stripLeadingCd, SUITE_COMMAND } from "../command-classes-and-declarations.ts";
 import { acceptanceTree, insidePrimary } from "./acceptance-command-runner.ts";
-import type { UnmetRequirement } from "./suite-test-file-population.types.ts";
 
 /**
  * A COMMAND THAT RUNS THE WHOLE SUITE, which the capability gate could not see until 2026-09-09.
  *
- * `unmetCommandRequirements` and `unmetCommandClosureRequirements` both opened with
- * `if (!/tsx --test/.test(command)) return []`, so they asked whether the command NAMED a file needing a
+ * `unmetCommandClosureRequirements` opened with
+ * `if (!/tsx --test/.test(command)) return []`, so it asked whether the command NAMED a file needing a
  * capability. `pnpm test` names none and runs them all.
  *
  * THAT IS THE ADJACENT-PROPERTY SHAPE AGAIN, and it cost the whole afternoon's PR checks. #513 split
@@ -78,39 +77,6 @@ const SCRIPT_DELEGATION = /\b(?:p?npm|node\s+\S*pnpm\.mjs)\s+run\s+([\w:-]+)/g;
 
 /** A file name a test runner is pointed at, whatever the runner: `x.test.ts`, `x.test.mjs`, `x.spec.tsx`. */
 const NAMED_TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-
-/**
- * For any command that names test files (or runs a whole suite -- #2221: whatever its runner), every
- * requirement a REAL file it names declares that this job's
- * `capabilities` do not satisfy -- grouped by requirement, naming every declaring file, so a refusal reads
- * as a fact about the tests rather than an opaque code. Glob arguments and files that do not exist are
- * skipped here on purpose: whether a file exists at all is `testFileArgumentsResolve`'s own question, and
- * a glob's members are not individually readable without expanding it, which this check does not attempt.
- *
- * @param command the command line whose test files are read
- * @param capabilities what this job can satisfy
- */
-export function unmetCommandRequirements(command: string, capabilities: JobCapabilities): UnmetRequirement[] {
-  const byRequirement: Map<string, string[]> = new Map();
-  const namedFiles = testFilesRunBy(command).filter((argument) => !/[*?[{]/.test(argument) && isFile(argument));
-  for (const fileArgument of namedFiles) recordUnmetRequirements(byRequirement, fileArgument, capabilities);
-  return [...byRequirement].map(([requirement, files]) => ({ requirement, files }));
-}
-
-/**
- * Adds each requirement the file declares that `capabilities` do not satisfy to `byRequirement`, under the file.
- * @param byRequirement the files declaring each unmet requirement, updated in place
- * @param fileArgument the test file that is read
- * @param capabilities what this job can satisfy
- */
-function recordUnmetRequirements(byRequirement: Map<string, string[]>, fileArgument: string, capabilities: JobCapabilities): void {
-  const text = readFileSync(fileArgument, "utf8");
-  const requests = unmetRequirements(testFileRequirements(text), capabilities);
-  for (const request of requests) {
-    if (!byRequirement.has(request)) byRequirement.set(request, []);
-    (byRequirement.get(request) as string[]).push(fileArgument);
-  }
-}
 
 /**
  * The files a command runs: every one it NAMES, plus -- for a whole-suite command -- the UNION over every

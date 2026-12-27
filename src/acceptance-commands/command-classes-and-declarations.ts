@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { importedNamesFor } from "../lib/local-import-closure.ts";
 import type { JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
-import type { PatternMatchOptions, ClosureHit, ClosureScan, ClosureVisit, CorpusHitText, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
+import type { PatternMatchOptions, ClosureHit, ClosureScan, ClosureVisit, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
 import type { ClosureMemo } from "./command-classes-and-declarations/closure-scope-reading.types.ts";
 import { createClosureMemo, loadResolution, sourceOf, scopeFor, matchOf, closureEdges } from "./command-classes-and-declarations/closure-scope-reading.ts";
 export type { Classification, Section, ClosesReference, ClosesDeclaration, ClosesListDeclaration, JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
@@ -72,31 +72,6 @@ export const FULL_CAPABILITIES =
   ({ history: true, token: true, fleet: true, corpus: true } as JobCapabilities);
 
 /**
- * The marker is found anywhere in the file, since test files often carry long doc-comment headers.
- */
-const REQUIREMENT_HEADER = /^\/\/\s*requires:\s*(.+)$/m;
-
-/**
- * An unrecognised word is never dropped, since a mistyped requirement would then read as needing nothing, a silent pass. Unknown words are judged by `unmetRequirements`, not here.
- * @param text the test file's text
- */
-export function testFileRequirements(text: string): string[] {
-  const match = REQUIREMENT_HEADER.exec(text);
-  if (!match) return [];
-  return match[1].split(",").map((s) => s.trim()).filter(Boolean);
-}
-
-/**
- * A declared write path is trusted only when the file's own text names that subdirectory and contains a real write call there, since a rule that skipped that check would let any comment excuse a file. A declared write that the code does not bear out is named as a wrong declaration, a more specific refusal than plain `corpus`. A verified write exempts the whole closure, not one file, because the definition of `runsRoot()` in `dataset-paths.mjs` matches the call shape one hop down and would bring the refusal back.
- */
-const WRITES_HEADER = /^\/\/\s*writes:\s*(\S+)\s*$/m;
-
-/**
- * Deliberately narrow: it catches a wrong declaration, so it recognises only the shapes this repo's `runs/`-writing code takes, not every way a file could write.
- */
-const WRITE_CALL_PATTERN = /\b(?:mkdirSync|writeFileSync|createWriteStream)\s*\(|\bbundle\b[^)]*\bcreate\b/;
-
-/**
  * The fragments are concatenated so that the identifier a pattern searches for never appears contiguously in this file, which would otherwise match itself.
  * @param a the first fragment
  * @param b the second fragment
@@ -146,23 +121,17 @@ export function unmetScriptRequirements(entry: string, capabilities: JobCapabili
 }
 
 /**
- * A wrong declaration names the file's own claim as the failure, so the reader fixes the comment that no longer describes the file, not the test.
+ * What the hit says to a reader: the entry, the requirement, and the file and line that prove it.
  * @param hit the closure hit to describe
  */
 export function closureRequirementMessage(hit: ClosureHit): string {
   const { requirement, file, line, chain } = hit;
   const entryLabel = basename(chain[0]);
   const fileLabel = basename(file);
-  const suffix = refusalSuffix(hit);
+  const suffix = noParserNote(hit.noParser);
   if (chain.length <= 1) return `${entryLabel} requires ${requirement}, at ${fileLabel}:${line}${suffix}`;
   const hops = hopNamesOf(chain);
   return `${entryLabel} requires ${requirement} via ${hops.join(" → ")} → ${fileLabel}:${line}${suffix}`;
-}
-
-function refusalSuffix(hit: ClosureHit): string {
-  if (!hit.wrongDeclaration) return noParserNote(hit.noParser);
-  return ` -- ${basename(hit.file)} declares \`// writes:\` a path its own code does not bear out; refusing rather `
-    + "than trusting an unverified claim";
 }
 
 function hopNamesOf(chain: string[]): string[] {
@@ -188,14 +157,12 @@ function noParserNote(rejected: string | undefined): string {
 /**
  * Every requirement reachable from the entry's local-import closure, each named by the first file that proves it, with its line and the chain of files down to it. The chain names the hop, so a reader is sent to the cause and not only to the test.
  *
- * A `corpus` hit is checked against that same file's own `// writes:` declaration first, so a verified write is skipped and a declaration the code does not bear out is recorded with `wrongDeclaration`. The whole file's text is scanned, so a test that imports one export is charged for every spawn in the file.
- *
  * The entry is scanned whole, but an imported module only at its top level, because importing runs only that. Only the corpus is charged this way. A corpus hit depends on the parser, since the parser decides what string content and unreached bodies count, while `token` and `history` read the text whole. A file already scanned is scanned again only with the names not yet seen, so the order imports are met in can never hide a reachable body.
  * @param entry absolute path to the entry file
  * @param memo shared across entries by a caller scanning a tree that is not changing under it
  */
 export function deriveClosureRequirements(entry: string, memo: ClosureMemo = createClosureMemo()): ClosureHit[] {
-  const scan: ClosureScan = { entry, memo, found: new Map<string, ClosureHit>(), exempt: new Set<string>(), seen: new Map<string, Set<string>>() };
+  const scan: ClosureScan = { entry, memo, found: new Map<string, ClosureHit>(), seen: new Map<string, Set<string>>() };
   walkClosure(scan, { file: entry, chain: [], names: new Set<string>() });
   memo.visited.set(entry, new Set(scan.seen.keys()));
   return scan.found.values().toArray();
@@ -224,7 +191,7 @@ export function isFile(path: string): boolean {
 
 function matchRequirementPatterns(scan: ClosureScan, here: PatternScanTarget): void {
   for (const [index, [pattern, requirement, subject]] of CLOSURE_REQUIREMENT_PATTERNS.entries()) {
-    if (scan.found.has(requirement) || scan.exempt.has(requirement)) continue;
+    if (scan.found.has(requirement)) continue;
     matchOnePattern(scan, here, { index, pattern, requirement, subject });
   }
 }
@@ -233,44 +200,17 @@ function matchOnePattern(scan: ClosureScan, here: PatternScanTarget,
   { index, pattern, requirement, subject }: PatternMatchOptions): void {
   const matchedText = requirement === "corpus" ? (subject === "code" ? here.reach.codeScope : here.reach.scope) : here.codeOnly;
   const match = matchOf(here.reach, { index, pattern, text: matchedText });
-  if (match) recordClosureHit(scan, { requirement, file: here.file, text: here.text, codeOnly: here.codeOnly, match, chain: here.chain });
+  if (match) recordClosureHit(scan, { requirement, file: here.file, text: here.text, match, chain: here.chain });
 }
 
 function recordClosureHit(scan: ClosureScan, hit: UnplacedHit): void {
   const located: ClosureHit = { requirement: hit.requirement, file: hit.file, line: lineNumberOf(hit.text, hit.match.index), chain: hit.chain };
-  if (hit.requirement === "corpus") recordCorpusHit(scan, located, hit);
-  else scan.found.set(hit.requirement, located);
+  scan.found.set(hit.requirement, hit.requirement === "corpus" ? withParserNote(located, scan.memo) : located);
 }
 
-function recordCorpusHit(scan: ClosureScan, located: ClosureHit, hit: CorpusHitText): void {
-  const writesPath = declaredWritePath(hit.text);
-  const { rejected } = loadResolution(scan.memo);
-  if (writesPath === null) {
-    scan.found.set("corpus", rejected === null ? located : { ...located, noParser: rejected });
-  } else if (writeDeclarationHolds(hit.codeOnly, writesPath)) {
-    scan.exempt.add("corpus");
-  } else {
-    scan.found.set("corpus", { ...located, wrongDeclaration: true });
-  }
-}
-
-/**
- * @param text the file's text
- * @returns the declared path (e.g. `runs/git-fixture-cache`), or null if undeclared.
- */
-function declaredWritePath(text: string): string | null {
-  const match = WRITES_HEADER.exec(text);
-  return match ? match[1] : null;
-}
-
-/**
- * Both must hold, or the declaration is wrong rather than merely unverifiable: a real subdirectory this file never writes to is as wrong as one it does not mention.
- * @param codeOnly the file's text with comments blanked
- * @param writesPath the declared write path
- */
-function writeDeclarationHolds(codeOnly: string, writesPath: string) {
-  const subdir = writesPath.replace(/^runs\//, "");
-  return subdir.length > 0 && codeOnly.includes(subdir) && WRITE_CALL_PATTERN.test(codeOnly);
+function withParserNote(located: ClosureHit, memo: ClosureMemo): ClosureHit {
+  const { rejected } = loadResolution(memo);
+  return rejected === null ? located : { ...located, noParser: rejected };
 }
 
 /**
@@ -279,15 +219,6 @@ function writeDeclarationHolds(codeOnly: string, writesPath: string) {
  */
 function lineNumberOf(text: string, index: number): number {
   return text.slice(0, index).split("\n").length;
-}
-
-/**
- * Which of the requirements this job cannot satisfy, named and not counted, since "needs history" and "needs a token" send an author to opposite fixes. A requirement with no key in `capabilities` reads as unmet, never as satisfied by default.
- * @param requirements the requirement words a header declared
- * @param capabilities what this job can do
- */
-export function unmetRequirements(requirements: string[], capabilities: JobCapabilities): string[] {
-  return requirements.filter((request) => (capabilities as Record<string, boolean>)[request] !== true);
 }
 
 /**

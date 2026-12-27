@@ -239,13 +239,16 @@ function askAgain(page: Page): void {
 /** The listener switch a test names in `seam`, or this machine's. */
 const switchListenerOf = (seam: PluginsSeam): PluginCliDependencies["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
 
+/**
+ * Runs the action asked for. The checks run again after a refusal too: a listener that did not start is refused after the save, so the checks held are of the old file.
+ * @param page the plugins page the action is taken on
+ * @param body the request's body, which names the action
+ */
 async function actOn(page: Page, body: Json): Promise<ActionDone> {
   const cliDependencies: PluginCliDependencies = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
   try {
     return await runAction(actionRequestOf(body), cliDependencies);
   } finally {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- says why the checks run again after a refusal too
-    // A listener that did not start is a refusal after the save, so the checks are of the old file.
     askAgain(page);
   }
 }

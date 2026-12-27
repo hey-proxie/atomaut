@@ -26,11 +26,14 @@ export const spell = (a: string, b: string) => a + b;
 /** A file known to exist, relative to the project root, which is where every real invocation of the command runs from. The fixture project holds a stand-in at this path. */
 export const REAL_FILE = "packages/agent-org/src/packaging/acceptance-commands.test.ts";
 
-/** A test that really carries `// requires: history` after a long doc-comment header, so the tests that use it exercise the real header mechanism. */
+/** The text of a file that asks about its checkout's history, which a job with a shallow checkout refuses to run. */
+export const ASKS_HISTORY = `export const query = ["rev-parse", "${spell("--is-shallow-repo", "sitory")}"];\n`;
+
+/** A test that asks about the checkout's history, below a long doc comment. */
 export const HISTORY_FIXTURE = "packages/lab/src/packaging/pre-push-resolve-toward-main.test.ts";
 
 /**
- * A test with no `// requires:` header that reaches `gh` through a local import, which the header check cannot see and only the closure walk can.
+ * A test that reaches `gh` through a local import, which only the closure walk can see.
  * The module it reaches is a stand-in the test writes (`syntheticBoardDocument`), so what is proved is the walk, not that file.
  */
 export const BOARD_STYLE_FIXTURE = "packages/lab/src/packaging/board-document-chrome-resolver.test.ts";
@@ -145,19 +148,18 @@ function scriptAndHistoryFixtureFiles(): Record<string, string> {
     "package.json": JSON.stringify({ scripts: FIXTURE_SCRIPTS }),
     [REAL_FILE]: "export {};\n",
     [HISTORY_FIXTURE]: ["/**", " * A RESOLUTION THAT KEPT ITS OWN SIDE PASSED EVERY CHECK -- a doc comment as long as the real ones, which put",
-      " * the header below it, so a reader that looks only at the first lines of a file misses it.", " */",
-      "// requires: history", "export {};", ""].join("\n"),
+      " * the question below it, so a reader that looks only at the first lines of a file misses it.", " */", ASKS_HISTORY].join("\n"),
   };
 }
 
 function testTreeFixtureFiles(): Record<string, string> {
   return {
-    "packages/alpha/src/needs-history.test.ts": "// requires: history\nexport {};\n",
+    "packages/alpha/src/needs-history.test.ts": ASKS_HISTORY,
     "packages/alpha/src/reads-corpus.test.ts": `import { CORPUS_DIR } from "../../lab/src/dataset-paths.mjs";\nexport const dir = CORPUS_DIR;\n`,
     "packages/beta/src/plain.test.ts": "export {};\n",
-    "packages/gamma/src/needs-token.test.ts": "// requires: token\nexport {};\n",
+    "packages/gamma/src/asks-history.test.ts": ASKS_HISTORY,
     "packages/guards/src/assert-glob-not-empty.mjs": "export {};\n",
-    "scripts/rstest/rstest.config.ts": "// requires: history\nexport default {};\n",
+    "scripts/rstest/rstest.config.ts": "export default {};\n",
   };
 }
 
