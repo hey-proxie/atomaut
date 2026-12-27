@@ -206,3 +206,13 @@ test("HEY-469: the queue view lists only open agent checks a read-again still ho
   const view = (await getOf(made, "/api/queue")) as PostponedView;
   assert.deepEqual(view.afterMergePostponed, [{ id: "A11-235#2", dueAt: DAY, times: 1, why: "young", waitsFor }, { id: "A11-235#1", dueAt: 2 * DAY, times: 1, why: "young" }]);
 });
+
+test("HEY-491: a person's close of an agent's check is refused and leaves the file as it was; a verifier run's close still works", async () => {
+  const made = board();
+  const before = readFileSync(made.path, "utf8");
+  const refused = await made.api("POST", "/api/after-merge/A11-235/1", { body: { result: "passed", evidence: "seen", by: "person" } });
+  assert.deepEqual(refused, [409, { error: "A11-235#1 is an agent's check, which a verifier run closes" }]);
+  assert.equal(readFileSync(made.path, "utf8"), before);
+  const [status] = await made.api("POST", "/api/after-merge/A11-235/1", { body: { result: "passed", evidence: "seen", by: "agent" } });
+  assert.equal(status, 200);
+});

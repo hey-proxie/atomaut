@@ -65,6 +65,8 @@ export type CheckRecord = Readonly<{
   /** The one line of evidence a pass or a fail was closed with, or the reason a check was superseded. */
   result?: string;
   closedBy?: Closer;
+  /** The name a close through the route gave for who ran the check (HEY-491). */
+  closedWho?: string;
   closedAt?: number;
   /** True on a check the board closed failed because its verifier runs gave no result (HEY-328): nobody saw the line not hold, and its follow-up says so. */
   noResult?: true;

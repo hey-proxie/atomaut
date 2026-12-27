@@ -242,17 +242,17 @@ export const closedSentence = (check: CheckRecord): string => `${check.id} is al
  * @param file the checks on record
  * @param id the id of the check
  * @param options the close the runner asks for, and the time of it
- * @param options.request the close the runner asks for: the result the check closes with, the one line of evidence (or the reason when superseded), and who closes the check
+ * @param options.request the close the runner asks for: the result the check closes with, the one line of evidence (or the reason when superseded), and who closes the check, with their name when given
  * @param options.now the time of the close
  */
 export function closeCheck(file: ChecksFile, id: string, options: CloseOptions): Transition {
-  const { request: { result, evidence, by }, now } = options;
+  const { request: { result, evidence, by, who }, now } = options;
   const check = file.checks[id];
   if (check === undefined) return refused(404, `no After-merge check ${id}`);
   if (check.state !== "open") return refused(409, closedSentence(check));
   const refusal = evidenceRefusal(evidence);
   if (refusal !== null) return refused(400, refusal);
-  const closed: CheckRecord = { ...check, state: result, result: evidence.trim(), closedBy: by, closedAt: now };
+  const closed: CheckRecord = { ...check, state: result, result: evidence.trim(), closedBy: by, closedAt: now, ...(who === undefined ? {} : { closedWho: who }) };
   return { ok: true, file: { checks: { ...file.checks, [id]: closed } }, check: closed };
 }
 
