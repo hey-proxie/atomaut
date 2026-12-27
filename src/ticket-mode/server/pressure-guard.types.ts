@@ -1,3 +1,4 @@
+import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import type { BoardLoad } from "../board-load/board-load.ts";
 import type { Relief } from "../host-pressure/relief.ts";
 import type { KeySource } from "../host-pressure/run-keys.types.ts";
@@ -8,6 +9,9 @@ import type { createBoard } from "./create-board.ts";
 
 /** Reads the board once it is made. */
 export type BoardRead = () => ReturnType<typeof createBoard>;
+
+/** Writes the CPU limits that a look calls for. */
+export type WriteLimits = (look: LimitsLook) => Promise<void>;
 
 /** Writes a line of the guard's log. */
 export type LogLine = (line: string) => void;

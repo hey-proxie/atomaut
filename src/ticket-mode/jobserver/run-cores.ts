@@ -29,4 +29,4 @@ function usedByUnit(ledger: Ledger, scopes: readonly ScopeSample[]): ReadonlyMap
 }
 
 /** The jobs of the leases of `unit` in `ledger` that have no scope of their own, whose work its scopes show. PURE. */
-const unscopedJobs = (ledger: Ledger, unit: string): number => ledger.filter((lease) => lease.unit === unit && lease.scope === undefined).reduce((sum, lease) => sum + lease.jobs, 0);
+export const unscopedJobs = (ledger: Ledger, unit: string): number => ledger.filter((lease) => lease.unit === unit && lease.scope === undefined).reduce((sum, lease) => sum + lease.jobs, 0);

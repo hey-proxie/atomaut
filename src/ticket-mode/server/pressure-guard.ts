@@ -3,6 +3,7 @@
  */
 import { writeFile } from "node:fs/promises";
 import { attempt } from "../../lib/attempt.ts";
+import { CpuLimits } from "../cpu-limits/apply.ts";
 import { fleetWatch } from "../host-pressure/fleet-drivers.ts";
 import { Relief } from "../host-pressure/relief.ts";
 import { liveProcessReads, signalProcess } from "../host-pressure/run-processes.ts";
@@ -12,9 +13,10 @@ import { PressureWatch } from "../host-pressure/watch.ts";
 import type { WatchSeams } from "../host-pressure/watch.types.ts";
 import { liveMemorySeams } from "../host-memory/reading.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
+import { liveScopeSeams } from "../run-scope/live.ts";
 import { liveGuardReads } from "../stalled-commands/live.ts";
 import { StalledCommands } from "../stalled-commands/watch.ts";
-import type { BoardRead, LookedOn, PressureGuard, PressureGuardGiven, PressureWatchGiven, StalledCommandsGiven } from "./pressure-guard.types.ts";
+import type { BoardRead, LogLine, LookedOn, PressureGuard, PressureGuardGiven, PressureWatchGiven, StalledCommandsGiven, WriteLimits } from "./pressure-guard.types.ts";
 import { log } from "../pool/pool-state.ts";
 
 /**
@@ -35,9 +37,15 @@ export function pressureGuardOf(stateDirectory: string, board: BoardRead, named:
   const watch = pressureWatchOf({ stateDir: stateDirectory, log, relief, board });
   const stalled = stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand });
   const jobserver = new Jobserver({ stateDir: stateDirectory, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
-    own: () => named.load.look(), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
+    own: () => named.load.look(), limits: cpuLimitsOf(log), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     onSample: (sample, state) => afterLook({ relief, watch, stalled, load: named.load }, sample, state) });
   return { jobserver, relief };
+}
+
+/** What writes the CPU limits of each look through the user manager (HEY-477), saying a refusal to `writeLog`. */
+function cpuLimitsOf(writeLog: LogLine): WriteLimits {
+  const limits = new CpuLimits({ busctl: liveScopeSeams().busctl, log: writeLog });
+  return (look) => limits.apply(look);
 }
 
 /** Hand a look at the host, `sample` judged `state`, to each of `parts`. */

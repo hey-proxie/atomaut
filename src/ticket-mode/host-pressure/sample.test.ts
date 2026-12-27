@@ -50,6 +50,16 @@ test("HEY-143: the sample has the pressure, memory, load and cores, and each run
   ]);
 });
 
+test("HEY-477: a scope's quota is in the sample, and absent when it has none", async () => {
+  const files = { "memory.current": "1\n", "memory.stat": NO_CACHE };
+  const sample = await takeSample(host({
+    "agent-org-run-HEY_9-1.scope": { ...files, "cpu.max": "250000 100000\n" },
+    "agent-org-run-HEY_9-2.scope": { ...files, "cpu.max": "max 100000\n" },
+  }));
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual(sample.scopes.toSorted((a, b) => a.scope.localeCompare(b.scope)).map(({ quota }) => quota), [2.5, undefined]);
+});
+
 test("HEY-143: a host with no pressure files is unavailable, saying why, with what a local estimate is made of", async () => {
   const seams = { ...host({}), pressure: async (): Promise<string> => { throw new Error("ENOENT: no such file\nat more"); } };
   assert.deepEqual(await takeSample(seams), { at: 1000, unavailable: "ENOENT: no such file", cores: 16, freeBytes: 123 });

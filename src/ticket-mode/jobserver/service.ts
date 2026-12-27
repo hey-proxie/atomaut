@@ -54,6 +54,8 @@ export class Jobserver {
   #unreadSaid = false;
   #unsavedSaid = false;
   #looking = false;
+  /** When the holders of before a restart have had their time to come back; null until the socket is served. */
+  #settledAt: number | null = null;
 
   /** A jobserver of `options`, not yet started. */
   constructor(options: JobserverOptions) {
@@ -69,14 +71,24 @@ export class Jobserver {
   async start(): Promise<void> {
     await this.tick();
     const served = await attemptAsync(() => serveJobserver(jobserverSocket(this.#options.stateDir), this.#desk, this.#serving()));
-    if (served.ok) this.#socket = served.value;
+    if (served.ok) this.#serve(served.value);
     else this.#options.log(`jobserver: its socket cannot be served, so each worker estimates its own budget: ${firstLine(served.error)}`);
     this.#timer = setInterval(() => void this.tick(), SAMPLE_MS);
     this.#timer.unref();
   }
 
   #serving(): Serving {
-    return { onError: (error) => this.#options.log(`jobserver: its socket failed: ${firstLine(error)}`), settleMs: this.#options.settleMs ?? SETTLE_MS };
+    return { onError: (error) => this.#options.log(`jobserver: its socket failed: ${firstLine(error)}`), settleMs: this.#settleMs() };
+  }
+
+  #settleMs(): number {
+    return this.#options.settleMs ?? SETTLE_MS;
+  }
+
+  /** Keep the `socket` that now listens, and count the time to settle from now. */
+  #serve(socket: JobserverSocket): void {
+    this.#socket = socket;
+    this.#settledAt = this.#seams.now() + this.#settleMs();
   }
 
   /** One look, never two at once: the state, the learning and the leases brought up to date. Never rejects, so the timer that runs it cannot end the instance. */
@@ -118,6 +130,14 @@ export class Jobserver {
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
     await this.#options.onSample?.(this.#sample, this.#pressure);
+    await this.#limit();
+  }
+
+  /** Hand on what the CPU limits are worked out from: nothing for a host that cannot be read, or before every live command has had time to tell of its lease. */
+  async #limit(): Promise<void> {
+    const sample = this.#sample;
+    if ("unavailable" in sample || this.#settledAt === null || this.#seams.now() < this.#settledAt) return;
+    await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().length, sample });
   }
 
   /** `sample` with what the watches over the looks know of it. */
