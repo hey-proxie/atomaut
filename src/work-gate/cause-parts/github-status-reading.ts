@@ -50,8 +50,8 @@ const sleepMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffe
 
 /**
  * START THE ONE STATUS CALL and return the means of collecting it. The child does not outlive this process. STARTING costs a process spawn and nothing
- * else, so the tick's first read is not delayed by it; `settle()` is called once the orders are decided and finds the answer already written. IT NEVER WAITS PAST THE BOUND: with no answer by
- * `timeoutMs` plus the worker's boot it returns `unknown`, and a worker that could not be started is `unknown` at once. The call's own wall comes back as
+ * else, so the tick's first read is not delayed by it; `settle()` is called once the orders are decided and finds the answer already written. IT NEVER
+ * WAITS PAST THE BOUND: with no answer by `timeoutMs` plus the worker's boot it returns `unknown`, and a worker that could not be started is `unknown` at once. The call's own wall comes back as
  * `wallMs` (the worker times itself), which `main` prints so the tick's cost can be read per call.
  *
  * @param options the call's settings

@@ -202,9 +202,9 @@ const STATUS_MODULE = new URL("../../work-gate/cause-parts/github-status-reading
 const STARTER = `import { spawn } from "node:child_process";
 import { startGithubStatus } from ${JSON.stringify(STATUS_MODULE)};
 const [url, file] = process.argv.slice(1);
-const reporting = (...words) => {
-  const child = spawn(...words);
-  process.stdout.write(child.pid + "\\n");
+const reporting = (_node, words, options) => {
+  const child = spawn(process.execPath, words, options);
+  console.log(child.pid);
   return child;
 };
 startGithubStatus({ url, timeoutMs: 60000, file, spawnWorker: reporting });
@@ -233,7 +233,10 @@ async function connectionState(closed: Promise<unknown>): Promise<"closed" | "st
   }
 }
 
-/** A stopped child reads nothing, so it cannot see its parent go: only the parent's own kill ends it. */
+/**
+ * Stops the child at `childPid`, then tells `starter` to exit. A stopped child reads nothing, so it cannot see its parent go: only the parent's own
+ * kill ends it.
+ */
 const exitWithChildStopped: EndStarter = (starter, childPid) => {
   process.kill(childPid, "SIGSTOP");
   starter.stdin?.write("exit\n");
