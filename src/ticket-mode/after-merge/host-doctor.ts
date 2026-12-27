@@ -28,13 +28,13 @@ export const DOCTOR_PROGRAM = `Promise.all([import(${JSON.stringify(new URL("../
 export const DOCTOR_MS = 5 * 60_000;
 
 /**
- * Whether `value` is a line: its name, ok and detail, and a warning and a fix only of their own types when it has them. PURE.
+ * Whether `value` is a line: its name, ok and detail, its fix or null, and a warning only of its own type when it has one. PURE.
  * @param value the value read from the child's last line
  */
 const isLine = (value: unknown): value is DoctorLine => {
   const line = value as Partial<DoctorLine> | null;
   return typeof line === "object" && line !== null && typeof line.name === "string" && typeof line.ok === "boolean" && typeof line.detail === "string"
-    && (line.warning === undefined || line.warning === true) && (line.fix === undefined || line.fix === null || typeof line.fix === "string") && (line.at === undefined || typeof line.at === "number");
+    && (line.warning === undefined || line.warning === true) && (line.fix === null || typeof line.fix === "string") && (line.at === undefined || typeof line.at === "number");
 };
 
 /**

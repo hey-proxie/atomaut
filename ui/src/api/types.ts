@@ -8,7 +8,7 @@ export type { CloseRequest } from "../../../src/ticket-mode/after-merge/checks.t
 export type { ParkRequest } from "../../../src/ticket-mode/after-merge/park.types.ts";
 export type { CheckAnswer } from "../../../src/ticket-mode/after-merge/route.types.ts";
 export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-export type { ConfigView, ChoiceView, PickView, QueueChildrenView, QueueEntryView, QueueListEntry, QueueView, RunDetailEntry, SavedChoice, TicketsPageView, TicketView, WritersView, ProjectView } from "../../../src/ticket-mode/server.ts";
+export type { ConfigView, ChoiceView, PickView, QueueChildrenView, HeldEntryView as QueueEntryView, QueueListEntry, QueueView, RunDetailEntry, SavedChoice, TicketsPageView, TicketView, WritersView, ProjectView } from "../../../src/ticket-mode/server.ts";
 export type { ConnectionsView } from "../../../src/ticket-mode/ui-server.ts";
 export type { RunChoice } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 export type { People, Ticket } from "../../../src/ticket-mode/ticket-source/source.ts";

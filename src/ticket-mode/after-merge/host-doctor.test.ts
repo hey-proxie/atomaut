@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { Asked } from "./host-doctor.types.ts";
 import { DOCTOR_MS, DOCTOR_PROGRAM, doctorLineOf, doctorLinesOf, hostDoctorLines } from "./host-doctor.ts";
 
-const LINES = [{ name: "instance", ok: true, detail: "running" }, { name: "linear mcp", ok: false, detail: "not connected" }];
+const LINES = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "linear mcp", ok: false, detail: "not connected", fix: null }];
 const printed = (stdout: string, status: number | null = 0) => ({ status, stdout, stderr: "" });
 
 test("the doctor's lines are the child's last line of JSON, whatever a check printed before it", () => {
@@ -23,6 +23,8 @@ test("a child that failed, printed no lines or printed lines that are not lines 
   assert.deepEqual(doctorLinesOf(printed("not json")), noLines);
   const nameOnly = printed(JSON.stringify([{ name: "x" }]));
   assert.deepEqual(doctorLinesOf(nameOnly), noLines);
+  const noFix = JSON.stringify([{ name: "x", ok: true, detail: "d" }]);
+  assert.deepEqual(doctorLinesOf(printed(noFix)), noLines, "the child is this module, which always writes a fix or null");
   const failedLines = printed(JSON.stringify(LINES), 1);
   assert.deepEqual(doctorLinesOf(failedLines), { failure: "the doctor's child exited 1 and printed no lines" }, "lines from a child that failed are not trusted");
 });
