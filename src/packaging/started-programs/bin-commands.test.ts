@@ -122,6 +122,18 @@ test("#3357: only a LEADING repeat is dropped -- the same word later in the call
   assert.deepEqual(plan.run.args, ["create", "--title", "create", "--body-file", "b.md"]);
 });
 
+test("HEY-455: `pr:open edit` reaches the program as `edit`, with no `create` before it", () => {
+  const plan = planInvocation(["pr:open", "edit", "7", "--body-file", "b.md"]);
+  assert.ok("run" in plan);
+  assert.deepEqual(plan.run.args, ["edit", "7", "--body-file", "b.md"]);
+});
+
+test("HEY-455: `edit` after the first argument is a value, so `pr:open` still creates", () => {
+  const plan = planInvocation(["pr:open", "--title", "edit", "--body-file", "b.md"]);
+  assert.ok("run" in plan);
+  assert.deepEqual(plan.run.args, ["create", "--title", "edit", "--body-file", "b.md"]);
+});
+
 for (const [what, argv, pattern] of [
   ["an unknown name", ["no-such-command"], /`no-such-command` is not a command/],
   ["no name at all", [], /no command given, and there is no default one/],

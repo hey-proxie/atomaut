@@ -62,7 +62,7 @@ export const COMMAND_TABLE = {
   "plugin": { program: "commands/plugins/cli-cli.ts", description: "List, install, enable, disable, uninstall and configure plugins" },
   "pr:edit": { program: "commands/pulls/pr-open-cli.ts", fixedArguments: ["edit"], description: "Edit a pull request after checking its description" },
   "pr:hold": { program: "commands/pulls/pr-hold-cli.ts", description: "Put a hold on a pull request" },
-  "pr:open": { program: "commands/pulls/pr-open-cli.ts", fixedArguments: ["create"], description: "Open a pull request after checking its description" },
+  "pr:open": { program: "commands/pulls/pr-open-cli.ts", fixedArguments: ["create"], modes: ["edit"], description: "Open a pull request after checking its description" },
   "pr:release": { program: "commands/pulls/pr-hold-cli.ts", fixedArguments: ["--release"], description: "Release the hold on a pull request" },
   "primary:mark": { program: "checkout/mark-primary-checkout.ts", description: "Mark this checkout as the primary one, or say whether it is" },
   "primary:update": { program: "update-primary.ts", description: "Move the primary checkout to the newest `main`, and reinstall and rebuild it" },
@@ -161,6 +161,11 @@ export const COMMANDS = Object.fromEntries(ENTRIES.map(([name, { program }]) => 
 /** Command name -> the arguments it adds before the caller's own, for the commands that add any. */
 export const FIXED_ARGS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
   ENTRIES.flatMap(([name, { fixedArguments }]) => (fixedArguments === undefined ? [] : [[name, fixedArguments]])),
+);
+
+/** Command name -> the words a caller may give first in place of the fixed arguments, for the commands that take any. */
+export const MODES: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  ENTRIES.flatMap(([name, { modes }]) => (modes === undefined ? [] : [[name, modes]])),
 );
 
 /** Command name -> what it does, in one line, as `atomaut --help` prints it. */
