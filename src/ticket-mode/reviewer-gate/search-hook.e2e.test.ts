@@ -6,6 +6,8 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { codexReview } from "../../run-eval/codex-reviewer.ts";
+import { codexHookCommand } from "./search-hook.ts";
 import { codexHookArguments } from "./search-hook-start.ts";
 import type { Making } from "./search-hook.types.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
@@ -72,4 +74,42 @@ test("an app-server that never answers is given up on, so the reviewer's start g
   chmodSync(join(directory, "codex"), 0o755);
   const asked = onPath(directory, () => codexHookArguments({ ...ROOTS, home: "/silent" }, { version: async () => "silent", answerMs: 500 }));
   await assert.rejects(asked, /did not list its hooks within 500 ms/);
+});
+
+const version = async (): Promise<string> => "other";
+
+/** A `codex` that writes the arguments `exec` was given as its last message, and whose app-server answers with an error. */
+const RECORDING_STAND_IN = `#!${process.execPath}
+const { argv } = process;
+if (argv[2] === "exec") require("node:fs").writeFileSync(argv[argv.indexOf("--output-last-message") + 1], JSON.stringify(argv.slice(2)));
+else require("node:readline").createInterface({ input: process.stdin }).on("line", () => console.log(JSON.stringify({ id: 1, error: "not today" })));
+`;
+
+/** A folder that holds the recording stand-in as `codex`. */
+function recordingCodex(): string {
+  const directory = temporaryDirectory("codex-recording-");
+  writeFileSync(join(directory, "codex"), RECORDING_STAND_IN);
+  chmodSync(join(directory, "codex"), 0o755);
+  return directory;
+}
+
+test("a review's flags reach codex exec before its prompt", async () => {
+  const ask = { cwd: "/tmp", prompt: "read it", model: "m", effort: "low" };
+  const given = JSON.parse(await onPath(recordingCodex(), () => codexReview(ask, ["-c", "hooks.marker"]))) as string[];
+  assert.ok(given.indexOf("hooks.marker") > 0 && given.indexOf("hooks.marker") < given.indexOf("read it"), given.join(" "));
+});
+
+test("an app-server that answers with an error, and a codex that is not there, each say why", async () => {
+  await assert.rejects(onPath(recordingCodex(), () => codexHookArguments({ ...ROOTS, home: "/error" }, { version })), /answered "not today"/);
+  const before = process.env.PATH;
+  process.env.PATH = temporaryDirectory("codex-none-");
+  await assert.rejects(restoring(() => codexHookArguments({ ...ROOTS, home: "/none" }, { version }), before), /ENOENT/);
+});
+
+test("the command line Codex runs keeps a folder with a quote in its name whole", () => {
+  const quoted = "/srv/it's";
+  const run = spawnSync("sh", ["-c", codexHookCommand({ ...ROOTS, guarded: [quoted] })],
+    { input: JSON.stringify({ tool_name: "Bash", tool_input: { command: 'rg x "/srv/it\'s"' }, cwd: "/srv" }), encoding: "utf8" });
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /^refused, because/);
 });

@@ -19,7 +19,7 @@ const call = (tool: string, input: object) => JSON.stringify({ tool_name: tool, 
 const answer = (tool: string, input: object) => searchHookAnswer(JSON.stringify(reviewerRoots(ROOTS, "/srv/reviews/reviewer-7")), call(tool, input));
 
 const WIDE = [["Bash", { command: "rg x /srv/trees" }], ["Bash", { command: "rg x /srv/reviews" }], ["Bash", { command: "ls -R .." }], ["Grep", { pattern: "x", path: "/srv/u" }],
-  ["Glob", { pattern: "/srv/reviews/**/a" }], ["Bash", { command: "rg x /srv/reviews/reviewer-*" }]] as const;
+  ["Glob", { pattern: "/srv/reviews/**/a" }], ["Bash", { command: "rg x /srv/reviews/reviewer-*" }], ["Bash", { command: "rg x /srv/trees/HEY-*" }], ["Bash", { command: "rg x ~" }]] as const;
 
 for (const [tool, input] of WIDE) {
   test(`a reviewer's ${tool} search ${JSON.stringify(input)} exits 2 with the refusal`, () => {
