@@ -62,10 +62,13 @@ const historySaid = new Set<string>();
  * @param reads.toolRoot the tool folder this instance runs from, when it has one
  * @param reads.merges the merges of a ticket
  * @param keys the tickets the sweep will ask about
+ * @param awaited the merges a check waits to see released (HEY-469), asked about whatever acceptance file there is
  */
-export async function heldBySweep({ toolRoot, merges }: Pick<InstalledReads, "toolRoot" | "merges">, keys: Iterable<string>): Promise<ReadonlySet<string>> {
+export async function heldBySweep({ toolRoot, merges }: Pick<InstalledReads, "toolRoot" | "merges">, keys: Iterable<string>, awaited: readonly Merge[] = []): Promise<ReadonlySet<string>> {
   if (toolRoot === undefined) return new Set();
-  const commits = unnamedCommits(toolRoot, merges, keys);
+  const own = ownRepositoryOf(toolRoot);
+  const awaitedCommits = awaited.flatMap((merge) => (isOwn(merge, own) && merge.commit !== undefined ? [merge.commit] : []));
+  const commits = [...new Set([...unnamedCommits(toolRoot, merges, keys), ...awaitedCommits])];
   if (commits.length === 0) return new Set();
   const read = await commitsHeld(commits, { toolRoot });
   if ("held" in read) return read.held;

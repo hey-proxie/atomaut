@@ -1,4 +1,5 @@
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
+import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { KeySource } from "../host-pressure/run-keys.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
@@ -17,6 +18,8 @@ export type JobserverOptions = Readonly<{
   own?: () => Promise<readonly OwnResource[]>;
   /** How long after its socket starts to listen no lease is given, so the live commands are back first (HEY-339): {@link SETTLE_MS} when absent. */
   settleMs?: number;
+  /** Told at each look what the scopes' CPU limits are worked out from, once the jobserver has settled and the host can be read (HEY-477). Never rejects. Absent, no limit is written. */
+  limits?: (look: LimitsLook) => Promise<void>;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
   /** Told of a command of the run `unit` that was stopped at its cap (HEY-467). */

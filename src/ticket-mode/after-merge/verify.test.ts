@@ -222,3 +222,18 @@ test("HEY-470: the brief lists the titles of open work and names the ticket that
   assert.match(brief, /The work this check needed \(Record it\) was done by HEY-9: read that ticket and the result it records first\. A second `needs-work` closes the check failed\./);
   assert.match(brief, /give `needs-work` exactly that title, so they share its ticket:\n\n- Capture each reader\n/);
 });
+
+test("HEY-469: a read-again may name what it waits for, and one that is not one refuses the outcome with the shape", () => {
+  const outcome = { kind: "read-again", readAgainAt: "2026-12-27T07:00:00Z", evidence: "no release yet" };
+  const waitsFor = { pullRequest: "https://github.com/a11ign/control/pull/9", until: "released" };
+  assert.deepEqual(verifyOutcomeOf({ ...outcome, waitsFor }), { kind: "read-again", readAgainAt: Date.parse(outcome.readAgainAt), evidence: "no release yet", waitsFor });
+  assert.match(String(verifyOutcomeOf({ ...outcome, waitsFor: { pullRequest: "#9" } })), /`waitsFor` is not one: give \{ "pullRequest"/);
+  assert.deepEqual(verifyOutcomeOf({ kind: "passed", evidence: "seen", waitsFor: "x" }), { kind: "passed", evidence: "seen" });
+});
+
+test("HEY-469: the verifier's brief says how to name the event, and that the latest time still stands", () => {
+  const brief = verifierBriefSections({ id: "HEY-33#1", key: "HEY-33", url: null, line: "x", owner: null, runner: "agent", listedAt: 1, state: "open" }, "/d");
+  assert.match(brief, /name it too in `waitsFor`/);
+  assert.match(brief, /at `readAgainAt` at the latest, so still give it/);
+  assert.match(brief, /"waitsFor": \{ "pullRequest": "https:\/\/github\.com\//);
+});

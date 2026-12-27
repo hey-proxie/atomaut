@@ -7,6 +7,9 @@
  * bus (`session-bus.ts`), so a browser it starts stays in the scope. A
  * `run` inside a `run` is REFUSED at once (HEY-223): each level is a live process waiting on its child, so a child that re-launches itself under `run` grew a chain without bound (537 levels, 1,078 processes, the host
  * unreachable). The child is told it is inside a run by `ATOMAUT_BUDGET_RUN=<pid>:<name>`.
+ *
+ * A FIXED COMMAND'S SCOPE STARTS WITH A CPU QUOTA OF ONE CORE A JOB (HEY-477), so a program that sizes itself from the machine sees its share; the board sets it again at each look (`cpu-limits/`). An elastic
+ * command starts without one, so that a pool sized at its start can still grow.
  */
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -44,6 +47,9 @@ const USAGE = [
 const HELP_FLAGS = new Set(["--help", "-h"]);
 
 const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs=", "--min-jobs=", "--memory=", "--running=", "--help", "-h"];
+
+/** What Python 3.13 and later answers `os.cpu_count()` with, since it reads no quota. */
+const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";
 
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
@@ -250,7 +256,7 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   const environment = environmentUnder(dependencies, share, shared);
   if (scope === null) return dependencies.run(command, environment);
   const cap = scope.isCapped ? capArguments(capOf(share.memoryBytes)) : [];
-  const code = await dependencies.run(scoped(scope.name, cap, command), environment);
+  const code = await dependencies.run(scoped(scope.name, [...cap, ...quotaArguments(ask, share.jobs)], command), environment);
   if (code !== KILLED_EXIT || !scope.isCapped) return code;
   const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined };
   const why = await stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }));
@@ -268,15 +274,18 @@ async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk): 
 function environmentUnder(dependencies: CommandDependencies, { jobs, memoryBytes, bookedBytes = memoryBytes, perJobBytes, allowedPerJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(dependencies.env).filter(([key]) => key !== SHARE_ENV));
   const environment = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
-  if (ask.elastic !== true) return environment;
+  if (ask.elastic !== true) return scope === null ? environment : { ...environment, [PYTHON_CPUS_ENV]: inherited[PYTHON_CPUS_ENV] ?? String(jobs) };
   const most = ask.jobs === undefined ? {} : { most: ask.jobs };
   const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes }), ...(scope === null ? {} : { scope: scope.name }), ...(ask.command === undefined ? {} : { command: ask.command }), ...most };
   return { ...environment, [SHARE_ENV]: JSON.stringify(told) };
 }
 
-/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope, held as `cap` says and ended with herdr, as its pane's processes are. PURE. */
-const scoped = (scope: string, cap: readonly string[], command: readonly string[]): string[] =>
-  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, ...cap, "--", ...command];
+/** The `systemd-run` properties that start the scope of what `ask` names held to `jobs` cores of CPU time; none for an elastic one. PURE. */
+const quotaArguments = (ask: Ask, jobs: number): string[] => (ask.elastic === true ? [] : ["-p", `CPUQuota=${jobs * 100}%`]);
+
+/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope, held as `held` says and ended with herdr, as its pane's processes are. PURE. */
+const scoped = (scope: string, held: readonly string[], command: readonly string[]): string[] =>
+  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, ...held, "--", ...command];
 
 /** Say `why` the arguments are wrong on the stderr of `dependencies`, with the usage. */
 function usage(dependencies: CommandDependencies, why: string): number {

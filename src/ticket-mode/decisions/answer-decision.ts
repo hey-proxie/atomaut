@@ -8,6 +8,12 @@ import type { AnsweredDecision, RecordedDecision, WithEntry } from "./answer-dec
 /** The most characters of the name an entry is headed with, and of who runs a line the planner moves to After merge: one line either way. */
 export const WHO_CHARS = 60;
 
+/**
+ * Whether a name is not one non-empty line of at most {@link WHO_CHARS} characters. PURE.
+ * @param who the name the person gave
+ */
+export const isBadName = (who: string): boolean => who.trim() === "" || /[\r\n]/.test(who) || who.trim().length > WHO_CHARS;
+
 const FENCE = /^\s*(```|~~~)/;
 const HEADING = /^#{1,6}\s/;
 

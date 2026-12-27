@@ -1,0 +1,83 @@
+/** HEY-477: each run's scope and each leased command's scope is held to its share and an equal part of the cores no lease holds */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import type { ScopeSample } from "../host-pressure/sample.types.ts";
+import type { Lease } from "../jobserver/index.types.ts";
+import { cpuLimits } from "./limits.ts";
+
+const RUN = "agent-org-run-HEY_1";
+const OTHER = "agent-org-run-HEY_2";
+const HOG = `${RUN}-cmd-1.scope`;
+const BOOKED = `${OTHER}-cmd-2.scope`;
+const OWN = `${RUN}-100.scope`;
+
+/** The scope `name` that uses `cores`. */
+const scope = (name: string, cores?: number): ScopeSample =>
+  scopeSample({ unit: name.split("-", 4).join("-"), scope: name, bytes: 1, ...(cores === undefined ? {} : { cores }) });
+
+/** The limit of a quiet command of 1 job beside one of 3, with `own`, a run's own scope. */
+const limitOfQuiet = (own: ScopeSample): number | null => limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 0), own])[HOG]!;
+
+/** The limit of an elastic command once its lease holds `jobs`, on a host where nothing is free. */
+const limitAt = (jobs: number): number | null => limits([lease(HOG, jobs), lease(BOOKED, 3)], [scope(HOG, jobs), scope(BOOKED, 3)], 1)[HOG]!;
+
+/** A lease of `jobs` whose command is in `name`, or, for an empty name, a lease of the run with no scope. */
+const lease = (name: string, jobs: number): Lease =>
+  ({ id: name, unit: name === "" ? RUN : name.split("-", 4).join("-"), name: "work", jobs, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, ...(name === "" ? {} : { scope: name }) });
+
+/** The limit of each of `scopes` on a host of 16 cores, with the ledger `leases` and `waiting` asks. */
+function limits(leases: Lease[], scopes: ScopeSample[], waiting = 0): Record<string, number | null> {
+  const sample = hostSample({ scopes });
+  return Object.fromEntries(cpuLimits({ leases, waiting, sample }).map((each) => [each.scope, each.cores]));
+}
+
+test("HEY-477: leases that fill the host give a hog with a budget of 1 and the booked work their shares exactly", () => {
+  assert.deepEqual(limits([lease(HOG, 1), lease(BOOKED, 15)], [scope(HOG, 1), scope(BOOKED, 0)]), { [HOG]: 1, [BOOKED]: 15 });
+});
+
+test("HEY-477: an idle host gives a lone command no limit", () => {
+  assert.deepEqual(limits([lease(HOG, 1)], [scope(HOG, 1)]), { [HOG]: null });
+});
+
+test("HEY-477: two commands that use their shares divide what is free, and a quiet one does not count among them", () => {
+  const third = `${OTHER}-cmd-3.scope`;
+  const leases = [lease(HOG, 2), lease(BOOKED, 2), lease(third, 2)];
+  assert.deepEqual(limits(leases, [scope(HOG, 1.6), scope(BOOKED, 1.6), scope(third, 1.5)]), { [HOG]: 7, [BOOKED]: 7, [third]: 7 });
+});
+
+test("HEY-477: a command not yet measured does not count among those that divide what is free", () => {
+  assert.deepEqual(limits([lease(HOG, 1), lease(BOOKED, 1)], [scope(HOG, 1), scope(BOOKED)]), { [HOG]: 15, [BOOKED]: 15 });
+});
+
+test("HEY-477: while an ask waits for a lease nothing is free", () => {
+  assert.deepEqual(limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 1), scope(BOOKED, 0)], 1), { [HOG]: 1, [BOOKED]: 3 });
+});
+
+test("HEY-477: a booked lease keeps its cores while its command is quiet", () => {
+  assert.equal(limits([lease(HOG, 1), lease(BOOKED, 8)], [scope(HOG, 1), scope(BOOKED, 0)])[HOG], 8);
+});
+
+test("HEY-477: a bare command, in its run's own scope, is held to 1 core on a full host", () => {
+  assert.deepEqual(limits([lease(BOOKED, 16)], [scope(OWN, 16), scope(BOOKED, 3)]), { [OWN]: 1, [BOOKED]: null });
+});
+
+test("HEY-477: what a run's own scope uses, up to 1 core, is not free, and one not yet measured is counted as 1", () => {
+  assert.deepEqual([0, 0.5, 5, undefined].map((used) => limitOfQuiet(scope(OWN, used))), [13, 12, 12, 12]);
+});
+
+test("HEY-477: a lease with no scope of its own raises its run's share", () => {
+  assert.deepEqual(limits([lease("", 4), lease(BOOKED, 12)], [scope(OWN, 4)]), { [OWN]: 4 });
+});
+
+test("HEY-477: a command's scope that no lease names is left as it is", () => {
+  assert.deepEqual(limits([lease(BOOKED, 16)], [scope(HOG, 1), scope(`${RUN}-cmd-9-break-check.scope`, 1)]), {});
+});
+
+test("HEY-477: an elastic lease that grew or shrank changes its limit", () => {
+  assert.deepEqual([limitAt(2), limitAt(9), limitAt(4)], [2, 9, 4]);
+});
+
+test("HEY-477: a lease that holds no job still leaves its command 1 core", () => {
+  assert.equal(limits([lease(HOG, 0), lease(BOOKED, 16)], [scope(HOG, 0)])[HOG], 1);
+});

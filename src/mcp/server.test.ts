@@ -222,3 +222,12 @@ test("HEY-297: every tool refuses an argument it does not know, and sends the bo
   }
   assert.deepEqual(board.calls, []);
 });
+
+test("HEY-469: check_now is offered after write_tickets, needs confirm, and is refused to a run under any server name", () => {
+  const tools = boardTools(fakeBoard({}));
+  const names = tools.map(({ name }) => name);
+  assert.equal(names[names.indexOf("write_tickets") + 1], "check_now");
+  assert.equal(MCP_TOOL_NAMES[MCP_TOOL_NAMES.indexOf("write_tickets") + 1], "check_now");
+  assert.ok(OWN_TOOL_NAMES.includes("check_now"));
+  assert.ok((tools.find(({ name }) => name === "check_now")?.inputSchema as InputSchemaRequired).required.includes("confirm"));
+});
