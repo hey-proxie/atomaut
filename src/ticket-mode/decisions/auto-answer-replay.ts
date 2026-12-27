@@ -112,7 +112,7 @@ export async function replay(cases: readonly ReplayCase[], dependencies: ReplayD
 }
 
 /**
- * Replay one case: the live gates, the live prompt and the live decision, then the judge on what would have been recorded: a run's answer, or a reviewer's Reading 2 once the model accepts it. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass.
+ * Replay one case: the live gates that read the question, the live prompt and the live decision, then the judge on what would have been recorded: a run's answer, or a reviewer's Reading 2 once the model accepts it. A judge that cannot be asked counts the answer as not agreeing: an unchecked answer is never a pass.
  * @param each the past question to replay
  * @param dependencies what the replay asks with
  * @param dependencies.ask the answerer
