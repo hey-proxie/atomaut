@@ -1,8 +1,8 @@
 /** The shapes only `held-cores.ts` makes, and what a test of break-check gives it. */
 import type { Clock, CopyShare, Say } from "./index.types.ts";
 
-/** The cores the lease may have under way now, told the `running` cores of the copies and the most `jobs` it can use. */
-export type AskShare = (running: number, jobs: number) => Promise<number>;
+/** The cores the lease may have under way now, told the `running` cores of the copies and the most `jobs` it can use, where the lease names it. */
+export type AskShare = (running: number, jobs: number | undefined) => Promise<number>;
 
 /** How the lease is asked: left out, the board, at most once every 5 seconds by the machine's clock. */
 export type Shares = Readonly<{ ask?: AskShare; everyMs?: number; now?: Clock }>;

@@ -6,7 +6,7 @@ import type { CopyPart, MadeUpLease, TakePart } from "./held-cores.types.ts";
 
 /** A lease held at first at `started` cores, of which it can use `most`, shared among `copies`: what the board was asked, what was said, and the answer and clock the test moves. */
 function lease({ started, most = 4, copies = 1 }: MadeUpLease) {
-  const board = { jobs: started, now: 1000, takes: 0, asked: [] as Array<[number, number]>, said: [] as string[] };
+  const board = { jobs: started, now: 1000, takes: 0, asked: [] as Array<[number, number | undefined]>, said: [] as string[] };
   const environment = { ATOMAUT_BUDGET_JOBS: String(started), ATOMAUT_BUDGET_SHARE: JSON.stringify(most === 0 ? {} : { most }) };
   const take = heldCoresOf({
     environment, copies, say: (words) => void board.said.push(words), now: () => board.now,
@@ -111,7 +111,7 @@ test("HEY-508: a caller that named no --jobs never gets more than it started wit
   const { board, take } = lease({ started: 2, most: 0 });
   board.jobs = 9;
   const part = await take();
-  assert.deepEqual([board.asked, part.quotaPercent, board.said], [[[0, 2]], 200, []]);
+  assert.deepEqual([board.asked, part.quotaPercent, board.said], [[[0, undefined]], 200, []]);
 });
 
 test("HEY-508: after an ask slower than 5 seconds there is none for 60 seconds", async () => {

@@ -64,7 +64,7 @@ const breakCheckIn = ({ cwd, print, dependencies, beforeAsk }: Inside): CommandD
     const inner = { ...process.env, ...environment };
     const ask = askerOver({ ...dependencies, env: inner });
     let count = 0;
-    const shares = { everyMs: 0, ask: (running: number, jobs: number) => (beforeAsk(++count), ask(running, jobs)) };
+    const shares = { everyMs: 0, ask: (running: number, jobs: number | undefined) => (beforeAsk(++count), ask(running, jobs)) };
     return breakCheck(argv.slice(argv.indexOf("break-check") + 1), { cwd, environment: inner, print, complain: print, canScope: async () => true, control: { systemctl: async () => "" }, canSandbox: async () => false, shares });
   };
 

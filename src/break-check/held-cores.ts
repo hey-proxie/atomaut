@@ -30,17 +30,20 @@ export function heldCoresOf(setup: HeldCoresSetup): TakePart {
 /** How the board is asked over `dependencies`, by the rules of `budget share`, which says one whole number. */
 export const askerOver = (dependencies: CommandDependencies): AskShare => async (running, jobs) => {
   const said: string[] = [];
-  await shareVerb({ ...dependencies, out: (line) => void said.push(line), err: () => {} }, { running, jobs });
+  await shareVerb({ ...dependencies, out: (line) => void said.push(line), err: () => {} }, { running, ...(jobs === undefined ? {} : { jobs }) });
   return Number(said[0]);
 };
 
-/** The most jobs a lease can use, as its `text` of {@link SHARE_ENV} names it; `started` when it names none. PURE. */
-const mostOf = (text: string, started: number): number => (JSON.parse(text) as ShareTold).most ?? started;
+/** The most jobs a lease can use, where its `text` of {@link SHARE_ENV} names it. PURE. */
+const mostOf = (text: string): number | undefined => (JSON.parse(text) as ShareTold).most;
 
 /** The cores held by an elastic lease, and those of them that running copies have. */
 class HeldCores {
   readonly #setup: HeldCoresSetup;
   readonly #ask: AskShare;
+  /** The `--jobs` the lease names, which the board is told. A caller's lease with none is told nothing, since the board would keep it as that lease's most after break-check ended. */
+  readonly #named: number | undefined;
+  /** The most cores break-check takes: those named, else those it started with. */
   readonly #most: number;
   #held: number;
   /** What the running copies have, as percent of one core. */
@@ -55,7 +58,8 @@ class HeldCores {
     this.#setup = setup;
     this.#ask = setup.ask ?? askerOver(liveDependencies(environment));
     this.#held = heldJobs(environment);
-    this.#most = mostOf(environment[SHARE_ENV]!, this.#held);
+    this.#named = mostOf(environment[SHARE_ENV]!);
+    this.#most = this.#named ?? this.#held;
   }
 
   take(): Promise<CopyPart> {
@@ -93,7 +97,7 @@ class HeldCores {
     const { now = Date.now, everyMs = ASK_EVERY_MS, say } = this.#setup;
     const since = now();
     if (since < this.#nextAskAt) return;
-    const jobs = Math.min(await this.#ask(Math.ceil(this.#under / CORE), this.#most), this.#most);
+    const jobs = Math.min(await this.#ask(Math.ceil(this.#under / CORE), this.#named), this.#most);
     this.#nextAskAt = now() - since > SLOW_MS ? now() + AFTER_SLOW_MS : since + everyMs;
     if (jobs !== this.#held) say(`break-check: holds ${jobs} core${jobs === 1 ? "" : "s"} now (${this.#held} before)`);
     this.#held = jobs;
