@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { requirePrivate } from "../../test-host/private-temporary.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
+import { makeMemoryFolder, makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
+import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -13,7 +14,7 @@ import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { log } from "../pool/pool-state.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { sweepLegacyTemporary } from "./legacy-temporary.ts";
-import type { UnownedRunsOptions, RunDirectoryOptions, RunEndedOptions, NoteRemovalFailureOptions, Fate } from "./run-isolation.types.ts";
+import type { DirectorySweep, HeldDirectory, UnownedRunsOptions, RunDirectoryOptions, RunEndedOptions, NoteRemovalFailureOptions, Fate } from "./run-isolation.types.ts";
 export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryName } from "../../test-host/session-temporary.ts";
 
 
@@ -32,8 +33,8 @@ const BACKLOG_SAY_MS = 60 * 60_000;
 export const SWEEP_GRACE_MS = 10 * 60_000;
 
 /**
- * `env` with its private `TMPDIR` made before the run's shell exists. A directory that cannot be made leaves the run on the shared `/tmp`, said in the log, and `env` without a `TMPDIR` or a cache in it: the run is not refused for it.
- * An `env` that names no `TMPDIR` (the pool gives runs none) is returned as it is.
+ * `env` with its private `TMPDIR` and its memory folder made before the run's shell exists. A directory that cannot be made leaves the run on the shared `/tmp`, said in the log, and `env` without a `TMPDIR` or a cache in it: the run is not refused for it.
+ * A memory folder that cannot be made leaves the run without one (HEY-487). An `env` that names no `TMPDIR` (the pool gives runs none) is returned as it is.
  * @param context the pool's context
  * @param environment the environment the run's shell is given
  * @param runId the run's id, for the log
@@ -42,10 +43,22 @@ export function withRunTemporaryMade(context: PoolContext, environment: Record<s
   const directory = environment.TMPDIR;
   if (directory === undefined) return environment;
   const refusal = makeRunTemporary(context.runTmpBase!, directory);
-  if (refusal === null) return environment;
+  if (refusal === null) return withMemoryFolderMade(context, environment, runId);
   log(`${runId} was started without a private TMPDIR: ${refusal}`);
-  return withoutKeys(environment, "TMPDIR", "NODE_COMPILE_CACHE");
+  return withoutKeys(environment, "TMPDIR", "NODE_COMPILE_CACHE", ...memoryKeysOf(environment));
 }
+
+function withMemoryFolderMade(context: PoolContext, environment: Record<string, string>, runId: string): Record<string, string> {
+  if (environment[MEMORY_FOLDER_ENV] === undefined) return environment;
+  const refusal = makeMemoryFolder(context.memory!.base, runTemporaryName(runId));
+  if (refusal === null) return environment;
+  log(`${runId} was started without a memory folder: ${refusal}`);
+  return withoutKeys(environment, ...memoryKeysOf(environment));
+}
+
+/** The keys of `environment` that its memory folder brought: none without one, so a `NODE_OPTIONS` of another's is left. PURE. */
+const memoryKeysOf = (environment: Record<string, string>): string[] =>
+  (environment[MEMORY_FOLDER_ENV] === undefined ? [] : [MEMORY_FOLDER_ENV, SESSION_TMPDIR_ENV, NODE_OPTIONS_ENV]);
 
 /**
  * The names of the run directories of every run in the queue, held or not: a directory with one of these names is a run's, and is known to be over when the run holds nothing. PURE.
@@ -65,6 +78,7 @@ export function sweepRunTemporary(context: PoolContext): Promise<void> | void {
 
 /**
  * Sweep `/tmp` within {@link LEGACY_REMOVALS_PER_PASS}, then the run directories under `base` within what is left of the pass. `/tmp` goes first so that a backlog of run directories cannot take its turn.
+ * The memory folders are swept by the same rule with removals of their own (HEY-487), so a full pass over the drive does not delay freeing memory.
  * @param context the pool whose run directories are swept
  * @param base the directory the run directories are under
  */
@@ -73,8 +87,12 @@ async function sweepLegacyThenRunDirectories(context: PoolContext, base: string)
   sweepLegacyTemporary(context, legacy);
   const share = MAX_REMOVALS_PER_PASS - LEGACY_REMOVALS_PER_PASS + legacy.left;
   const budget = new Budget(share);
-  await sweepRunDirectories(context, base, budget);
+  let asked: Promise<Set<string> | null> | undefined;
+  const listSessions = () => (asked ??= liveSessionNames(context));
+  await sweepRunDirectories({ context, base, budget, listSessions, make: (name) => makeRunTemporary(base, join(base, name)) });
   if (budget.left === 0) sayBehind(context, base, share);
+  const memory = context.memory?.base;
+  if (memory !== undefined) await sweepRunDirectories({ context, base: memory, budget: new Budget(MAX_REMOVALS_PER_PASS), listSessions, make: (name) => makeMemoryFolder(memory, name) });
 }
 
 /**
@@ -93,16 +111,14 @@ function sayBehind(context: PoolContext, base: string, removed: number): void {
 
 /**
  * The run directories under the base nobody holds any more, removed within `budget`. herdr is asked once a pass, and only when a directory is there that no queue entry owns. The queue is read again after the answer: it moved while herdr listed.
- * @param context the pool's context
- * @param base the directory the run directories are under
- * @param budget the removals this pass may still make
+ * @param sweep the pool, the base, the removals left, the pass's one listing of herdr's sessions, and how a held run's directory is made again
  */
-async function sweepRunDirectories(context: PoolContext, base: string, budget: Budget): Promise<void> {
+async function sweepRunDirectories({ context, base, budget, listSessions, make }: DirectorySweep): Promise<void> {
   const names = listRunDirectoryNames(base);
   if (names === null) return;
-  const sessions = names.some((name) => !queuedNames(context).has(name)) ? await liveSessionNames(context) : null;
+  const sessions = names.some((name) => !queuedNames(context).has(name)) ? await listSessions() : null;
   const held = heldNames(context);
-  for (const name of held) keepHeld(context, base, name);
+  for (const name of held) keepHeld({ context, base, name, make });
   removeUnownedRuns({ context, base, names: names.filter((each) => !held.has(each)), sessions, budget });
 }
 
@@ -123,7 +139,7 @@ function removeUnownedRuns({ context, base, names, sessions, budget }: UnownedRu
 }
 
 function didSweepOne({ context, base, name, fate, budget }: RunDirectoryOptions): boolean {
-  if (fate === "listed") keepHeld(context, base, name);
+  if (fate === "listed") keepHeld({ context, base, name, make: () => makeRunTemporary(base, join(base, name)) });
   if (fate !== "ended") return true;
   if (budget.left === 0) return false;
   removeEndedOrNote({ context, base, name, budget });
@@ -163,13 +179,11 @@ async function liveSessionNames(context: PoolContext): Promise<Set<string> | nul
 /**
  * Make sure a held run's directory exists and is fresh. Another instance's sweep on the same base knows nothing of the queue and reads the
  * directory's age: it skips only a directory modified within {@link SWEEP_GRACE_MS}. A parked run answered the next morning, or a worker on a long CI wait, would otherwise lose the `TMPDIR` its agent holds. A directory that is gone is made again (a run started before this change has none, and gets an unused one that the sweep removes with the run's end).
- * @param context the pool's context, for its clock
- * @param base the directory the run directories are under
- * @param name the run directory's name under `base`
+ * @param held the pool, for its clock, the base, the directory's name under it and how it is made
  */
-function keepHeld(context: PoolContext, base: string, name: string): void {
+function keepHeld({ context, base, name, make }: HeldDirectory): void {
   const directory = join(base, name);
-  const refusal = makeRunTemporary(base, directory);
+  const refusal = make(name);
   if (refusal !== null) return void log(`the private temp directory ${directory} of a run could not be kept: ${refusal}`);
   touchRunDirectory(directory, new Date(context.now()));
 }

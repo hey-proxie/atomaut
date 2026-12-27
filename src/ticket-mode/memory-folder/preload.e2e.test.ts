@@ -1,0 +1,76 @@
+/** HEY-487: the installed preload in a real Node and a real Chromium, over the variables a session is given. */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, statfsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { memoryEnvironment } from "./environment.ts";
+import { installPreload } from "./place.ts";
+
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+
+/** Where this host's memory is, when the preload would use it: a tmpfs with room, on a machine with 4 GB available. */
+const hasShortRoom = !existsSync("/dev/shm") || statfsSync("/dev/shm").bavail / statfsSync("/dev/shm").blocks < 0.3;
+const skip = hasShortRoom ? "no /dev/shm with room here" : false;
+
+/** A session's folders and environment: its `TMPDIR` on the drive, its memory folder under `/dev/shm`, and the preload installed from a state directory with a space in its name. */
+function session() {
+  const temporary = temporaryDirectory("memory-preload-");
+  const base = temporaryDirectory("atomaut-test-", "/dev/shm");
+  const folder = join(base, "run-t-HEY-1");
+  mkdirSync(folder);
+  const preload = installPreload(join(temporaryDirectory("memory preload state-")));
+  const environment = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TMPDIR: temporary, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(process.env.HOME ?? "", ".cache/ms-playwright"),
+    ...memoryEnvironment({ place: { base, preload }, name: "run-t-HEY-1", temporaryDirectory: temporary, nodeOptions: undefined }) };
+  const run = (script: string) => {
+    const file = join(temporaryDirectory("memory-preload-script-"), "script.mjs");
+    writeFileSync(file, script);
+    return spawnSync(process.execPath, [file], { cwd: ROOT, env: environment, encoding: "utf8", timeout: 60_000 });
+  };
+  return { temporary, folder, run };
+}
+
+test("HEY-487: require and import both see the moved mkdtemp, in its three forms", { skip }, () => {
+  const { folder, temporary, run } = session();
+  const ran = run(`
+    import { mkdtempSync, mkdtemp } from "node:fs";
+    import { mkdtemp as promised } from "node:fs/promises";
+    import { createRequire } from "node:module";
+    import { tmpdir } from "node:os";
+    import { join } from "node:path";
+    const fs = createRequire(${JSON.stringify(join(ROOT, "package.json"))})("fs");
+    const prefix = join(tmpdir(), "playwright_chromiumdev_profile-");
+    console.log(mkdtempSync(prefix));
+    console.log(await promised(prefix));
+    console.log(await fs.promises.mkdtemp(prefix));
+    console.log(await new Promise((resolve) => mkdtemp(prefix, (error, made) => resolve(made))));
+    console.log(mkdtempSync(join(tmpdir(), "kept-")));
+  `);
+  assert.equal(ran.status, 0, ran.stderr);
+  const made = ran.stdout.trim().split("\n");
+  assert.deepEqual(made.map((path) => dirname(path)), [folder, folder, folder, folder, temporary], ran.stderr);
+});
+
+/** Chromium may not be installed where the suite runs. */
+const chromiumSkip = async (): Promise<string | false> => {
+  const { chromium } = await import("playwright-core");
+  return skip || (existsSync(chromium.executablePath()) ? false : "Chromium is not installed here");
+};
+
+test("HEY-487: a Chromium opened through playwright-core keeps its profile in the memory folder, and leaves nothing", { skip: await chromiumSkip() }, () => {
+  const { folder, run } = session();
+  const ran = run(`
+    import { createRequire } from "node:module";
+    import { readdirSync, readFileSync } from "node:fs";
+    const { chromium } = createRequire(${JSON.stringify(join(ROOT, "package.json"))})("playwright-core");
+    const browser = await chromium.launch();
+    const lines = readdirSync("/proc").filter((pid) => /^\\d+$/.test(pid)).map((pid) => { try { return readFileSync("/proc/" + pid + "/cmdline", "utf8"); } catch { return ""; } });
+    console.log(lines.map((line) => /--user-data-dir=([^\\0]*)/.exec(line)?.[1]).filter((path) => path?.startsWith(process.env.ATOMAUT_MEMORY_FOLDER))[0]);
+    await browser.close();
+  `);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.ok(ran.stdout.startsWith(`${folder}/playwright_chromiumdev_profile-`), `${ran.stdout}${ran.stderr}`);
+  assert.deepEqual(readdirSync(folder), []);
+});

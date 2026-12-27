@@ -110,7 +110,7 @@ function hostStateOf(dependencies: PoolDependencies) {
   return {
     stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(),
     fit: newFitState(), waitReading: new Set<string>(), restart: new FirstPass(), reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), exposure: { at: null, checks: [], said: new Map<string, string>() }, hostAlerts: newHostAlertState(), claudeLogin: newClaudeLoginState(),
-    runTmpBase: dependencies.privateTmpBase === undefined ? undefined : resolve(dependencies.privateTmpBase), legacySweep: newLegacySweepState(), startReads: { pending: new Set<Promise<void>>(), reading: new Set<string>() }, workspaceCloses: new Set<Promise<void>>(), wake: { run: () => {} },
+    runTmpBase: dependencies.privateTmpBase === undefined ? undefined : resolve(dependencies.privateTmpBase), memory: dependencies.memory, legacySweep: newLegacySweepState(), startReads: { pending: new Set<Promise<void>>(), reading: new Set<string>() }, workspaceCloses: new Set<Promise<void>>(), wake: { run: () => {} },
   };
 }
 

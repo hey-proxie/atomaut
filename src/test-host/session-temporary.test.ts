@@ -171,3 +171,21 @@ test("a reviewer the board starts, which is the async start, has its test runs i
   const [pane] = createdWith(herdr.calls);
   assert.deepEqual([pane!.TMPDIR, pane![BASE_ENV]], [runTemporaryDirectory(base, "reviewer-7"), runTemporaryDirectory(base, "reviewer-7")]);
 });
+
+test("HEY-487: a pane is given its memory folder beside its TMPDIR, keeps the NODE_OPTIONS it had, and starts without one that cannot be made", () => {
+  const base = temporaryDirectory("session-tmp-");
+  const memory = { base: temporaryDirectory("session-memory-"), preload: "/state/preload.cjs" };
+  const herdr = recordingHerdr();
+  openPane(herdr.run, "reviewer-7", { env: { NODE_OPTIONS: "--inspect" }, tmpBase: base, memory });
+  const environment = createdWith(herdr.calls)[0]!;
+  assert.equal(environment.ATOMAUT_MEMORY_FOLDER, join(memory.base, "run-t-reviewer-7"));
+  assert.equal(environment.ATOMAUT_SESSION_TMPDIR, join(base, "run-t-reviewer-7"));
+  assert.equal(environment.NODE_OPTIONS, "--inspect --require=/state/preload.cjs");
+  assert.ok(existsSync(environment.ATOMAUT_MEMORY_FOLDER!));
+  const blocked = join(temporaryDirectory("session-memory-"), "a-file");
+  writeFileSync(blocked, "");
+  const without = privateTemporaryEnvironment(base, "reviewer-8", { place: { ...memory, base: blocked }, nodeOptions: undefined });
+  assert.equal(without.env.TMPDIR, join(base, "run-t-reviewer-8"));
+  assert.equal("ATOMAUT_MEMORY_FOLDER" in without.env, false);
+  assert.match(without.memoryRefusal ?? "", /EEXIST|ENOTDIR|not this user's/);
+});

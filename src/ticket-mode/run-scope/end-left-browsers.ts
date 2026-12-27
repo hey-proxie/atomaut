@@ -5,7 +5,7 @@
  * A SCOPE IS STOPPED ONLY WHEN ALL OF THESE HOLD ON TWO PASSES IN A ROW, for the same main process by pid and start time:
  * - its name is a Chromium's or a Chrome's;
  * - NO LIVING PARENT: the parent of each of its processes is in the same scope, or is init or the user manager;
- * - IT IS THIS BOARD'S: its main process works under the worktree root, or its `--user-data-dir` is under the board's base of the runs' `TMPDIR`s. A process's environment would not say, since Chromium overwrites it.
+ * - IT IS THIS BOARD'S: its main process works under the worktree root, or its `--user-data-dir` is under the board's base of the runs' `TMPDIR`s or of their memory folders (HEY-487). A process's environment would not say, since Chromium overwrites it.
  *
  * WHEN A READ FAILS NOTHING IS STOPPED: a leftover costs less than closing a person's browser.
  */
@@ -34,7 +34,7 @@ export async function endLeftBrowsers(context: PoolContext, say: LineSink = log)
   const { strayProcesses, runScopes } = context.deps;
   if (strayProcesses === undefined || runScopes === undefined) return;
   const passed = await attemptAsync(async () => {
-    const world = { root: context.settings.worktreeRoot, tmpBase: context.runTmpBase, read: runScopes.read };
+    const world = { root: context.settings.worktreeRoot, tmpBase: context.runTmpBase, memoryBase: context.memory?.base, read: runScopes.read };
     await stopSeenTwice(context, runScopes, leftBrowsers(await strayProcesses.list(), world));
   });
   if (!passed.ok) say(`leftover browser scopes were not checked (${messageOf(passed.error)}); none was stopped`);
@@ -99,13 +99,15 @@ function oldestOf(held: readonly ProcInfo[]): ProcInfo {
   return oldest;
 }
 
-/** The run a path of the browser's `main` process names, under the worktree `root` or the `tmpBase` of the runs' `TMPDIR`s, its command line read with `read`; null when the browser is not the board's. */
-function ownedBy(main: ProcInfo, { root, tmpBase, read }: BrowserWorld): OwnedBrowser | null {
+/** The run a path of the browser's `main` process names, under the worktree `root`, the `tmpBase` of the runs' `TMPDIR`s or the `memoryBase` of their memory folders, its command line read with `read`; null when the browser is not the board's. */
+function ownedBy(main: ProcInfo, { root, tmpBase, memoryBase, read }: BrowserWorld): OwnedBrowser | null {
   const inTree = under(root, main.cwd);
   if (inTree !== null) return { run: inTree };
-  if (tmpBase === undefined) return null;
-  const inTemporary = under(tmpBase, DATA_DIR.exec(read(`/proc/${main.pid}/cmdline`))?.[1] ?? null);
-  return inTemporary === null ? null : { run: /^run-t-(.+)$/.exec(inTemporary)?.[1] ?? null };
+  const bases = [tmpBase, memoryBase].filter((base) => base !== undefined);
+  if (bases.length === 0) return null;
+  const profile = DATA_DIR.exec(read(`/proc/${main.pid}/cmdline`))?.[1] ?? null;
+  const inBase = bases.map((base) => under(base, profile)).find((folder) => folder !== null);
+  return inBase === undefined ? null : { run: /^run-t-(.+)$/.exec(inBase)?.[1] ?? null };
 }
 
 /** The first folder of `path` below `base`; null when it is not below it. PURE. */

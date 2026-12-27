@@ -1,5 +1,6 @@
 import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import type { BoardLoad } from "../board-load/board-load.ts";
+import type { MemoryLimits } from "../memory-folder/limits.ts";
 import type { Relief } from "../host-pressure/relief.ts";
 import type { ForcedSaves } from "../host-pressure/forced-saves.ts";
 import type { KeySource } from "../host-pressure/run-keys.types.ts";
@@ -18,13 +19,13 @@ export type WriteLimits = (look: LimitsLook) => Promise<void>;
 export type LogLine = (line: string) => void;
 
 /** What the pressure guard is made from: what runs are named by, the fleet client's argv and the board's own load. */
-export type PressureGuardGiven = Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad }>;
+export type PressureGuardGiven = Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad; memoryBase?: string | undefined }>;
 
 /** The jobserver, the relief and the scan of the forced saves the pressure guard hands out. */
 export type PressureGuard = Readonly<{ jobserver: Jobserver; relief: Relief; forcedSaves: Pick<ForcedSaves, "onSample" | "read"> }>;
 
 /** What each look at the host is handed to: the relief, the pressure watch, the stalled commands, the scan of the forced saves and the board's load. */
-export type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; stalled: StalledCommands; forcedSaves: Pick<ForcedSaves, "onSample" | "read">; load: BoardLoad }>;
+export type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; stalled: StalledCommands; forcedSaves: Pick<ForcedSaves, "onSample" | "read">; load: BoardLoad; memoryLimits?: Pick<MemoryLimits, "onSample"> }>;
 
 /** What the pressure watch is made from: the state directory, the log, the relief and the board. */
 export type PressureWatchGiven = Readonly<{ stateDir: string; log: LogLine; relief: Relief; board: BoardRead }>;

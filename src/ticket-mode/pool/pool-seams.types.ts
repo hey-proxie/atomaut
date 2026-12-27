@@ -1,3 +1,4 @@
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 /**
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
@@ -135,6 +136,8 @@ export type PoolDependencies = Readonly<{
   hostReadMs?: number;
   /** The directory each run's private `TMPDIR` is made under (A11-279, `run-isolation.ts`); the instance passes `privateBase()`. Absent: runs get no `TMPDIR` and nothing is swept, as in every test that does not give one. */
   privateTmpBase?: string;
+  /** The memory folders' place (HEY-487, `memory-folder/`); the instance passes the machine's. Absent: no run gets one. */
+  memory?: MemoryFolderPlace;
   /** The shared temporary directory whose legacy entries the sweep clears (A11-303, `legacy-temporary.ts`); the instance passes `/tmp`. Absent: nothing in it is touched, as in every test that does not give one. */
   legacyTmp?: LegacyTemporary;
   /** The longest the files of a conflict are given to be listed before its round starts without them (A11-286); a minute when absent. A test gives a short one. */

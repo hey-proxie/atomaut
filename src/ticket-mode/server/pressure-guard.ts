@@ -13,6 +13,7 @@ import type { PressureState } from "../host-pressure/state.types.ts";
 import { PressureWatch } from "../host-pressure/watch.ts";
 import type { WatchSeams } from "../host-pressure/watch.types.ts";
 import { liveMemorySeams } from "../host-memory/reading.ts";
+import { liveLimitSeams, MemoryLimits } from "../memory-folder/limits.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { isUnitLoaded, liveScopeSeams } from "../run-scope/live.ts";
 import { liveGuardReads } from "../stalled-commands/live.ts";
@@ -29,18 +30,22 @@ import { log } from "../pool/pool-state.ts";
  * @param named.keys what runs are named by
  * @param named.load the board's own load, which says what of the host's stalls the board causes itself (HEY-274)
  * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
+ * @param named.memoryBase the base of the runs' memory folders, when the host has them (HEY-487)
  */
 export function pressureGuardOf(stateDirectory: string, board: BoardRead, named: PressureGuardGiven): PressureGuard {
   const { sliceDir } = liveMemorySeams();
   const relief = new Relief({ stateDir: stateDirectory, log, sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
-  const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load };
+  const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load, ...memoryLimitsOf(named.memoryBase) };
   const jobserver = new Jobserver({ stateDir: stateDirectory, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
     own: () => named.load.look(), limits: cpuLimitsOf(log), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     onSample: (sample, state) => afterLook(looked, sample, state) });
   return { jobserver, relief, forcedSaves: looked.forcedSaves };
 }
+
+/** What holds the runs' memory folders under `base` to their limits at each look, or nothing for a host without them. */
+const memoryLimitsOf = (base: string | undefined): Pick<LookedOn, "memoryLimits"> => (base === undefined ? {} : { memoryLimits: new MemoryLimits(base, liveLimitSeams(log)) });
 
 /** What writes the CPU limits of each look through the user manager (HEY-477), saying a refusal to `writeLog`. */
 function cpuLimitsOf(writeLog: LogLine): WriteLimits {
@@ -48,9 +53,10 @@ function cpuLimitsOf(writeLog: LogLine): WriteLimits {
   return (look) => limits.apply(look);
 }
 
-/** Hand a look at the host, `sample` judged `state`, to each of `parts`. The scan of the forced saves is not waited for, so it holds up nothing else of the look. */
+/** Hand a look at the host, `sample` judged `state`, to each of `parts`. The scan of the forced saves and the look at the memory folders are not waited for, so they hold up nothing else of the look. */
 export async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
   void parts.forcedSaves.onSample(sample);
+  void parts.memoryLimits?.onSample();
   const setAside = state?.setAside ?? [];
   parts.load.noteSetAside(setAside, sample.at);
   await parts.relief.onSample(sample, state);
