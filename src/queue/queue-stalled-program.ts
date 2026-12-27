@@ -127,7 +127,7 @@ function supersededOf({ pr, armed }: ArmedPr): PrFinding | undefined {
 }
 
 function isGreen({ pr, armed }: ArmedPr): boolean {
-  return armed && normaliseConclusion(newestConclusion(pr.statusCheckRollup, "gate")) === SUCCESS;
+  return armed && normaliseConclusion(newestConclusion(pr.statusCheckRollup, "gate") ?? "") === SUCCESS;
 }
 
 function neverScheduledOf({ pr, now, runGit }: PrCheckInput): PrFinding | undefined {
@@ -236,7 +236,7 @@ function failedGateVerdict({ runs, newest, conclusion }: FailedGateInput): Faile
 }
 
 function supersessionVerdict({ newest, succeeded, conclusion }: SupersessionInput): SupersessionVerdict {
-  const [newestId, succeededId] = [workflowRunIdOf(newest), workflowRunIdOf(succeeded)];
+  const [newestId, succeededId] = [newest, succeeded].map(({ detailsUrl = "" }) => workflowRunIdOf({ detailsUrl }));
   if (newestId === null || succeededId === null || newestId <= succeededId) {
     return { code: "UNORDERED", reason: `the newest gate by time concluded ${conclusion} after a gate on this head `
       + "succeeded, but the two do not carry distinct workflow run ids, so which attempt GitHub counts cannot be read "
@@ -311,7 +311,7 @@ export function mergeTreeConflict(base: string, headSha: string, runGit: GitRunn
 export function stalledVerdict({ armed, gateConclusion: rawConclusion, conflict, ageMs,
   thresholdMs = DEFAULT_STALL_THRESHOLD_MS }: StalledInput): StallVerdict {
   if (!armed) return { stalled: false, code: "NOT_ARMED", reason: "not armed for auto-merge -- not this check's concern" };
-  const gateConclusion = normaliseConclusion(rawConclusion);
+  const gateConclusion = normaliseConclusion(rawConclusion ?? "");
   if (gateConclusion !== SUCCESS) return waitingVerdict(gateConclusion);
   if (!conflict) return { stalled: false, code: "HEALTHY", reason: "armed, green, no conflict -- waiting its turn" };
   return conflictVerdict({ ageMs, thresholdMs });

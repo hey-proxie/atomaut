@@ -57,7 +57,7 @@ export { createBoard } from "./server/create-board.ts";
 export { FEEDBACK_MS, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 export type { BoardDependencies } from "./server/board-types.types.ts";
 export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
-export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
+export type { HeldEntryView, QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
 export type { ChoiceView } from "./server/saved-choice.types.ts";
 export type { QueueChildrenView } from "./server/queue-requests.types.ts";
 export type { Sweeping } from "./server/feedback-sweeps.types.ts";

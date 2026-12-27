@@ -1,6 +1,7 @@
 /**
  * Each read takes the `run` the gate hands it and builds the argument list the gate built, so the tick's memo keys and the ledger's lines stay what they are. Each THROWS when `gh` refuses or an answer is not the shape, unless its comment says it answers `null`: "could not read" is never an empty list.
  */
+import { presentFields } from "../../present-fields.ts";
 import type { ActionsJob, RequiredContexts, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type { RepositoryRowArguments, RunCarrying } from "../index.types.ts";
 import type {
@@ -243,7 +244,8 @@ export function checkRunSummariesAt({ repo, commit, run }: CommitArguments): Che
  */
 export function mergeGroupRunsOf({ repo, withConclusion, run }: MergeGroupRunsRequest): MergeGroupRun[] {
   const fields = withConclusion ? "{id, head_branch, conclusion, created_at}" : "{id, head_branch, created_at}";
-  return JSON.parse(run(["api", `repos/${repo}/actions/runs?event=merge_group&per_page=50`, "--jq", `[.workflow_runs[] | ${fields}]`]));
+  const listed: unknown[] = JSON.parse(run(["api", `repos/${repo}/actions/runs?event=merge_group&per_page=50`, "--jq", `[.workflow_runs[] | ${fields}]`]));
+  return listed.map((one) => presentFields<MergeGroupRun>(one));
 }
 
 /** What the gate reads of a job to tell whether it ever got a runner: its conclusion, the runner it ran on and how many steps it ran. */

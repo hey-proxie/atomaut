@@ -133,7 +133,7 @@ test("HEY-120: the list view keeps loginHeld, so the board's pages and needs_att
 const heldQueue: ViewEntry[] = [1, 2].map((n) => ({ ticket: { key: `NBF-${n}`, url: "u", branch: "b" }, phase: "queued", queuedAt: ATTENTION_NOW - 30 * MINUTE }));
 const longHold = healthOf({ freeSlots: 5, startable: 0, holding: "2 queued, and the host's load is past its 16 cores", holdingForMs: 40 * MINUTE, sinceLastStartMs: 40 * MINUTE });
 const loginSignal: BoardSignal = { kind: "claude-login", key: null, target: "agents", reason: loginSentence("agents"), since: ATTENTION_NOW - 40 * MINUTE, act: loginAct("agents") };
-const kindsOf = (signals: readonly BoardSignal[] | null) => attentionItems({ asks: [], queue: queueOf(heldQueue), health: longHold, signals }, ATTENTION_NOW).map(({ kind }) => kind);
+const kindsOf = (signals: readonly BoardSignal[] | null) => attentionItems({ asks: [], queue: queueOf(heldQueue), health: longHold, signals: signals ?? undefined }, ATTENTION_NOW).map(({ kind }) => kind);
 
 test("HEY-120: a hold the login causes is one item, the login's: the board's own hold item is not listed beside it", () => {
   assert.deepEqual(kindsOf(null), ["not-starting"], "a hold of another cause is still listed");

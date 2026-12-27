@@ -28,8 +28,13 @@ export type ClientOptions = Readonly<{ fetch?: Fetch }>;
 export type StoredAck = { stored: true; };
 
 /** The health answer: the event sources of the change hints, when the instance has them. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an instance from before the field sends no eventSources key (ui/src/settings/EventSources.tsx:24), while this release's health route writes null when it has no rows (src/ticket-mode/health-route.ts:128)
-export type HealthView = Readonly<{ eventSources?: readonly EventSourceRow[] | null }>;
+export type HealthView = Readonly<{ eventSources?: readonly EventSourceRow[] }>;
 
 /** One request a test's fake `fetch` recorded: its URL and its init. */
 export type RecordedRequest = { url: string; init: RequestInit };
+
+/** Turns the data of a good answer into how the page holds it. */
+export type Receive<From, To> = (data: From) => To;
+
+/** An answer that was refused, or never arrived. */
+export type Refused<T> = Extract<Answer<T>, { ok: false }>;

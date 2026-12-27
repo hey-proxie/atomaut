@@ -46,24 +46,24 @@ const commentAtHeadOf = async (comments: FeedbackComment[], matchers: readonly R
 test("a matching comment posted after the head arrived is the review comment at the head, the newest of them, and it approves nothing", async () => {
   const feedback = await read(pullWith({ comments: [comment(20), comment(30, { body: "  Review finished, no issues" })] }));
   assert.deepEqual(feedback?.commentReviewAtHead, { author: "ci-bot", at: ms(30), url: `${URL}#issuecomment-30` }, "the newest, and the body is trimmed before it is matched");
-  assert.deepEqual([feedback?.approvedAtHead, feedback?.verdictAtHead], [false, null], "a comment is no review: the head is still unapproved");
+  assert.deepEqual([feedback?.approvedAtHead, feedback?.verdictAtHead], [false, "none"], "a comment is no review: the head is still unapproved");
 });
 
 test("a matching comment posted before the head arrived is not at the head: null", async () => {
-  assert.equal(await commentAtHeadOf([comment(5)]), null);
+  assert.equal(await commentAtHeadOf([comment(5)]), undefined);
 });
 
 test("a comment edited after the head arrived counts from its edit; one created and edited before it does not", async () => {
   const placeholder = comment(5, { body: "Review finished: all good", login: "ci-bot", lastEdited: 25 });
   assert.deepEqual(await commentAtHeadOf([placeholder]), { author: "ci-bot", at: ms(25), url: `${URL}#issuecomment-5` },
     "a CI review posts a placeholder and edits it in place when it finishes");
-  assert.equal(await commentAtHeadOf([comment(3, { body: "Review finished", login: "ci-bot", lastEdited: 8 })]), null, "both times are before the head");
+  assert.equal(await commentAtHeadOf([comment(3, { body: "Review finished", login: "ci-bot", lastEdited: 8 })]), undefined, "both times are before the head");
 });
 
 test("another author, or a body that does not start with the text, is no review comment", async () => {
-  assert.equal(await commentAtHeadOf([comment(20, { body: "Review finished", login: "someone" })]), null, "another author");
-  assert.equal(await commentAtHeadOf([comment(20, { body: "Review is under way" })]), null, "another start");
-  assert.equal(await commentAtHeadOf([comment(20, { body: "Thanks. Review finished" })]), null, "the text elsewhere in the body");
+  assert.equal(await commentAtHeadOf([comment(20, { body: "Review finished", login: "someone" })]), undefined, "another author");
+  assert.equal(await commentAtHeadOf([comment(20, { body: "Review is under way" })]), undefined, "another start");
+  assert.equal(await commentAtHeadOf([comment(20, { body: "Thanks. Review finished" })]), undefined, "the text elsewhere in the body");
 });
 
 test("a bot's login matches with or without its [bot] ending, either side", async () => {
@@ -84,7 +84,7 @@ test("the head's arrival: the commit's time only when the commits connection is 
   const pushed = await read(pullWith({ comments: [comment(20)], commitOid: "b".repeat(40), forcePushes: [{ minute: 15, oid: HEAD }] }));
   assert.deepEqual(pushed?.commentReviewAtHead?.at, ms(20), "the force-push says when it arrived");
   const olderPushed = await read(pullWith({ comments: [comment(20)], forcePushes: [{ minute: 25, oid: HEAD }] }));
-  assert.equal(olderPushed?.commentReviewAtHead, null, "an older commit force-pushed after the comment");
+  assert.equal(olderPushed?.commentReviewAtHead, undefined, "an older commit force-pushed after the comment");
   const otherPushed = await read(pullWith({ comments: [comment(20)], forcePushes: [{ minute: 25, oid: "c".repeat(40) }] }));
   assert.deepEqual(otherPushed?.commentReviewAtHead?.at, ms(20), "a force-push to another commit says nothing of this head");
 });

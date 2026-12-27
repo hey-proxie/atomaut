@@ -1,8 +1,8 @@
 /** HEY-439: what each fault comes to, over made-up runs */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Fault, Run, RunEnd, RunRequest, TestReport } from "./index.types.ts";
-import type { Faulty, TrialOf } from "./trials.test.types.ts";
+import type { Fault, Run, RunEnd, RunRequest, TestReport, Tried } from "./index.types.ts";
+import type { Faulty, TrialOf, WholeCommandOf } from "./trials.test.types.ts";
 import { batchesOf, runTrials } from "./trials.ts";
 
 const FAULT: Fault = { file: "src/a.ts", line: 1, words: "invert `a`", start: 0, end: 1, text: "b" };
@@ -120,4 +120,61 @@ test("HEY-439: a run that cannot be made ends the trials with its reason, and a 
   await assert.rejects(runTrials({ ...trials, tests: { "src/a.ts": [NEAR] } }), /no runner/);
   const { tried } = await runTrials({ ...trials, tests: {} });
   assert.deepEqual(tried[0]!.outcome, { kind: "no-test" });
+});
+
+test("HEY-505: a whole command that fails with no fault is run ONCE, and no fault is tried or settled", async () => {
+  const { asked, settled, results } = await wholeCommand({ end: { report: report([NEAR.test], "fail"), tail: "no network" } });
+  assert.deepEqual(asked, [null]);
+  assert.deepEqual(settled, []);
+  assert.deepEqual(results, { tried: [], alreadyFailing: [], problems: [], broken: { why: "the unbroken run of src/a.test.ts failed or ran no test", tail: "no network" } });
+});
+
+/** A whole command whose unbroken run is ended as `stopped` is run once, and the trial ends saying `why`. */
+async function assertEndsTrials(stopped: "memory" | "host" | "paused", why: string): Promise<void> {
+  const { asked, results } = await wholeCommand({ end: { stopped, report: null } });
+  assert.deepEqual(asked, [null]);
+  assert.deepEqual(results.broken, { why, tail: "" });
+}
+
+/** A trial of a whole command with two jobs, whose unbroken run ends as `end`, over `faults` (three by default) and by the clock `now`: what was asked of it, what was settled, and what came of it. */
+async function wholeCommand({ end = {}, faults = [FAULT, FAULT, FAULT], now = () => 0 }: WholeCommandOf) {
+  const asked: Array<Fault | null> = [];
+  const settled: Tried[] = [];
+  const run: Run = async ({ fault, files }) => {
+    asked.push(fault);
+    return ended({ report: report(files), ...(fault === null ? end : {}) });
+  };
+  const onSettled = (each: Tried): void => void settled.push(each);
+  const results = await runTrials({ faults, tests: { "src/a.ts": [NEAR] }, isWholeCommand: true, jobs: 2, deadline: 10, now, run, onSettled });
+  return { asked, settled, results };
+}
+
+test("HEY-505: an unbroken run of a whole command that the memory limit, the host or a pause ends, ends the trials", async () => {
+  await assertEndsTrials("memory", "the unbroken run of src/a.test.ts reached the memory limit: pass a larger --memory");
+  await assertEndsTrials("host", "the host stopped the run");
+  await assertEndsTrials("paused", "the host paused break-check during the run");
+});
+
+/** The one fault of a whole command whose time ends, as `trial` has it, is NOT RUN, and nothing is said of the command. */
+async function assertOutOfTime(trial: WholeCommandOf): Promise<void> {
+  const { results } = await wholeCommand({ ...trial, faults: [FAULT] });
+  assert.equal(results.broken, undefined);
+  assert.deepEqual(results.tried[0]!.outcome, { kind: "not-run", why: "the time for the whole run ended" });
+}
+
+test("HEY-505: the end of the whole time says nothing of the command: its faults are NOT RUN", async () => {
+  await assertOutOfTime({ end: { stopped: "deadline", report: null } });
+  let clock = 0;
+  await assertOutOfTime({ end: { report: null }, now: () => clock++ * 10 });
+  const late = await wholeCommand({ now: () => 10 });
+  assert.deepEqual(late.asked, []);
+});
+
+test("HEY-505: a usable command is run once without a fault, and a run with no runnable fault makes no run", async () => {
+  const usable = await wholeCommand({});
+  assert.deepEqual(usable.asked, [null, FAULT, FAULT, FAULT]);
+  assert.equal(usable.results.broken, undefined);
+  const unrunnable = await wholeCommand({ end: { report: null }, faults: [{ ...FAULT, unrunnable: "does not parse" }] });
+  assert.deepEqual(unrunnable.asked, []);
+  assert.deepEqual(unrunnable.results.tried[0]!.outcome, { kind: "not-run", why: "does not parse" });
 });

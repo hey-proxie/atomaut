@@ -72,9 +72,10 @@ export type CheckRecord = Readonly<{
   noResult?: true;
   /** True once the close is posted on the ticket, or while it is being posted; false when the tracker cannot post it. Absent while it is still to be posted. */
   posted?: boolean;
-  /** A failed check's follow-up, once decided: the writer request it was filed by, or null when none is filed. Absent while it is undecided. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the checks file on disk holds null for a follow-up decided as none (route.ts writerOf reads null from the request body) and leaves the field out until one is decided (checks.ts makes each record without it)
-  followUp?: string | null;
+  /** A failed check's follow-up, once filed: the writer request it was filed by. Absent while it is undecided, and when none is filed. */
+  followUp?: string;
+  /** True once a failed check's follow-up is decided as none. The file and the answers write it as `followUp: null` (`follow-up.ts`). */
+  hasNoFollowUp?: true;
 }>;
 
 /** What `after-merge-checks.json` holds: each check by its id. */

@@ -51,7 +51,7 @@ test("edges a row's listing could not read are absent, never an empty list", () 
 test("a pull request listing is open or closed-without-merging, as `gh pr list` has it, with the fields asked for", () => {
   const { rows } = seeded();
   assert.deepEqual(rows.pullListingOf({ repo: HOME, state: "open", limit: 10, fields: ["number", "body", "headRefName"], what: "x", run: refused }), { rows: [{ number: 11, body: "Closes #11", headRefName: "agent/11" }] });
-  assert.deepEqual(rows.pullListingOf({ repo: HOME, state: "closed", limit: 10, fields: ["number", "mergedAt"], what: "x", run: refused }), { rows: [{ number: 12, mergedAt: null }] }, "a merged pull request is not a closed one");
+  assert.deepEqual(rows.pullListingOf({ repo: HOME, state: "closed", limit: 10, fields: ["number", "mergedAt"], what: "x", run: refused }), { rows: [{ number: 12 }] }, "a merged pull request is not a closed one");
 });
 
 test("a second tracker is read when the world holds it and refused when it does not; a refusal can be named for one repository", () => {

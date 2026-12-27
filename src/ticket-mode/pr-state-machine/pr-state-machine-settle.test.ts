@@ -162,7 +162,7 @@ test("A11-437: a run with no pull request waits, and says why", () => {
 const REVIEWS: readonly (readonly [PullFeedback["verdictAtHead"], PullFeedback["reviewDecision"], ReturnType<typeof reviewAtHead>])[] = [
   [undefined, "approved", undefined],
   ["approved", undefined, undefined],
-  [null, "changes-requested", "none"],
+  ["none", "changes-requested", "none"],
   ["approved", "approved", "approved"],
   ["approved", null, "approved"],
   ["approved", "changes-requested", "changes-requested"],

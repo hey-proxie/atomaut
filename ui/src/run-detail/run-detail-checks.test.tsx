@@ -72,7 +72,7 @@ describe("a ticket's After-merge check rows", () => {
     const rows = checkRowsOf([
       check({ state: "passed", result: "no lost run from 2026-10-24 to 2026-10-31", closedBy: "board" }),
       check({ id: "A11-9#2", runner: "agent", state: "failed", result: "the doctor reports 0.4.1", closedBy: "agent", followUp: "f1" }),
-      check({ id: "A11-9#3", runner: "agent", state: "failed", result: "x", closedBy: "agent", followUp: null }),
+      check({ id: "A11-9#3", runner: "agent", state: "failed", result: "x", closedBy: "agent", hasNoFollowUp: true }),
       check({ id: "A11-9#4", runner: "agent", state: "failed", result: "y", closedBy: "agent" }),
       check({ id: "A11-9#5", runner: "session", state: "superseded", result: "the laptop is not in use", closedBy: "session" }),
     ], NOW);

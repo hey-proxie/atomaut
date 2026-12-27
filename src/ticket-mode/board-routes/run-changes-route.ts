@@ -9,7 +9,7 @@ import { readAutoAnswers } from "../auto-answers/record.ts";
 import type { KeptAnswer, Window } from "../auto-answers/record.types.ts";
 import { isOverruling } from "../pool/pool-answer.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { ListedAnswers, RecordRead, RunChange, RunChangesDependencies, RunChangesRead, RunChangesRequest } from "./run-changes-route.types.ts";
+import type { ListedAnswers, RecordRead, RunChange, RunChangesDependencies, RunChangesRequest, RunChangesServed, StateReads } from "./run-changes-route.types.ts";
 import { runLastEvent } from "../stalls/detect.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
@@ -36,12 +36,12 @@ export function runChangesRoute(dependencies: RunChangesDependencies, { method, 
   const since = Number(query.get("since") ?? NaN);
   if (!Number.isFinite(since)) return [400, { error: "since must be a time in milliseconds since the epoch" }];
   const queue = dependencies.queue();
-  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, dependencies), ...stateReadsOf(dependencies, queue, { since, isAsked: query.has("asked") }) };
+  const read: RunChangesServed = { changes: changesAfter(queue, since), latest: latestOf(queue, dependencies), ...stateReadsOf(dependencies, queue, { since, isAsked: query.has("asked") }) };
   return [200, read];
 }
 
 /** The `sendBacks` since `since`, the `paperworkHolds` and the `autoAnswers` of the answer, for a board with a `stateDir`: `now` times the read, `queue` says how each answer is overruled, and `window` is where the caller asked from. */
-function stateReadsOf({ stateDir, now }: RunChangesDependencies, queue: Queue, window: Window): Pick<RunChangesRead, "sendBacks" | "paperworkHolds" | "autoAnswers"> {
+function stateReadsOf({ stateDir, now }: RunChangesDependencies, queue: Queue, window: Window): StateReads | Record<string, never> {
   if (stateDir === undefined) return {};
   return { sendBacks: countedSendBacks(stateDir, window.since), paperworkHolds: paperworkHoldsNow(stateDir), autoAnswers: listedAnswers({ stateDir, now }, queue, window) };
 }

@@ -314,7 +314,7 @@ function ticketText(read: EntryRead, now: number): string {
 async function needsAttention(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const [asks, queue, health, signals, filings] = await Promise.all([readAsks(dependencies.board), readQueue(dependencies.board), settled(readHealth(dependencies.board)), settled(readBoardSignals(dependencies.board)), settled(readFilings(dependencies.board))]);
   const now = dependencies.now();
-  const items = attentionItems({ asks: asks.asks, queue, health: health.value, signals: signals.value?.signals ?? null, filings: filings.value }, now);
+  const items = attentionItems({ asks: asks.asks, queue, health: health.value, signals: signals.value?.signals, filings: filings.value ?? undefined }, now);
   const counts = countsOf(items);
   if (isDetailWanted(commandArguments)) return { text: detailText({ counts, items, healthFailure: health.failure, signalsFailure: signals.failure, filingsFailure: filings.failure }, [ATTENTION_ITEMS], "needs_attention without detail") };
   const countsLine = `needs you: ${counts["needs-you"]} · findings waiting: ${counts["findings-waiting"]} · watching: ${counts.watching} · health: ${counts.health}${unreadWords(health.failure, signals.failure, filings.failure)}`;

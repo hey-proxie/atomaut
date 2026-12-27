@@ -58,7 +58,7 @@ describe("what takes no slot", () => {
       const environment = noTools(extra);
       const directory = join(fresh("skipped"), "slots");
       const said: string[] = [];
-      const hold = () => holdSuiteSlot({ label: "skipped", env: environment, dir: directory, platform: "linux", write: (text) => { said.push(text); } });
+      const hold = async () => void await holdSuiteSlot({ label: "skipped", env: environment, dir: directory, platform: "linux", write: (text) => { said.push(text); } });
       await (listed ? asList(hold) : hold());
       assert.equal(environment[SLOT_ENV] ?? "none", slot);
       assert.deepEqual([said, existsSync(directory)], [[], false]);

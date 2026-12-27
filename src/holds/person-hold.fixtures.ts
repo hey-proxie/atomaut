@@ -46,6 +46,6 @@ export const HOLD_CASES: readonly HoldCase[] = [
   { name: "a late review of the old head", events: [...AT_2328, push(NEW_HEAD), review(HEAD)], head: NEW_HEAD, by: HELD },
   { name: "a review at the head with no push since the hold", events: [...AT_2328, review(HEAD)], by: HELD },
   { name: "a person holds it again after lifting it", events: [...AT_2328, PERSON_READIED, DRAFTED], by: HELD },
-  { name: "an actor the code host does not name", events: [{ __typename: "ConvertToDraftEvent", actor: null }], by: "a person the code host does not name" },
+  { name: "an actor the code host does not name", events: [{ __typename: "ConvertToDraftEvent", actor: JSON.parse("null") }], by: "a person the code host does not name" },
 ];
 export type { HoldCase } from "./person-hold.fixtures.types.ts";

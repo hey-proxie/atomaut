@@ -66,16 +66,14 @@ export type PullFeedback = Readonly<{
   reviewDecision?: ReviewDecision;
   /**
    * What the newest review on the head commit that approves or requests changes says (contract 1.13), by every account but `self`, the reviewer's included (`approvedAtHead` leaves the accounts in `alsoIgnore` out):
-   * `approved`, `changes-requested`, or null when no review takes a side on the head. Absent when the host does not say.
+   * `approved`, `changes-requested`, or `none` when no review takes a side on the head (contract 5.12; a host of 5.11 answers null, which core reads as `none`). Absent when the host does not say.
    */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the GitHub plugin gives null when no review takes a side (plugins/github/pulls/pull-feedback.ts verdictAtHeadOf), and a host that does not say leaves it out (contract 1.13)
-  verdictAtHead?: "approved" | "changes-requested" | null;
+  verdictAtHead?: "approved" | "changes-requested" | "none";
   /**
-   * The newest conversation comment by an account one of the `reviewComments` given to {@link CodeHost.readPullFeedback} names, whose body starts with its text once trimmed, posted or last edited after the head arrived (contract 4.2), or null when there
-   * is none. Absent when the host does not say: no matchers were given, or it cannot tell when the head arrived. IT IS NEVER AN APPROVAL: what it names is shown, and nothing decides on it.
+   * The newest conversation comment by an account one of the `reviewComments` given to {@link CodeHost.readPullFeedback} names, whose body starts with its text once trimmed, posted or last edited after the head arrived (contract 4.2). Absent when there
+   * is none, and when the host does not say: no matchers were given, or it cannot tell when the head arrived. IT IS NEVER AN APPROVAL: what it names is shown, and nothing decides on it.
    */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's review comments: null when no matching comment is newer than the head (plugins/github/pulls/pull-feedback.ts:192), and left out when there are no matchers or the head's arrival is unknown (pull-feedback.ts:176-183)
-  commentReviewAtHead?: CommentReview | null;
+  commentReviewAtHead?: CommentReview;
   /** The required checks on the head commit that have not concluded, by name (contract 1.13). Empty when every required check has; absent when the host does not say. */
   pendingRequired?: readonly string[];
   /**
@@ -85,9 +83,8 @@ export type PullFeedback = Readonly<{
   running?: readonly RunningCheck[];
   /** The checks on the head commit that ended cancelled, required or not, each with the address of its job (contract 4.17). A check that several workflow runs hold is listed for each run in which its newest attempt was cancelled, whatever the other runs came to. Empty when none; absent when the host does not say. */
   cancelled?: readonly FailingCheck[];
-  /** When the pull request's body was last edited (contract 5.2, HEY-369), or null when it never was. Absent when the host does not say, which is not the same as null. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's pull request read: null when the edit time cannot be read (plugins/github/pulls/pull-check-reading.ts:19), and left out when the reading has no lastEditedAt (plugins/github/pulls/pull-feedback.ts:340)
-  bodyEditedAt?: number | null;
+  /** When the pull request's body was last edited (contract 5.2, HEY-369), or `never` (contract 5.12; a host of 5.11 answers null, which core reads as `never`). Absent when the host does not say, which is not the same. */
+  bodyEditedAt?: number | "never";
   /** Present and true for a pull request whose branch is in another repository, a fork (contract 5.2, HEY-369). */
   fromFork?: boolean;
   /** The pull request's body (contract 1.13), where a `Blocked-by:` line names the ticket that owns what it is waiting on. Absent when the host does not say. */

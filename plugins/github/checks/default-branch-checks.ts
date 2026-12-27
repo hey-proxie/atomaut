@@ -1,6 +1,5 @@
 import type { AsyncGh } from "../index.types.ts";
-import { failingChecks, settledChecks } from "../pulls/pull-feedback.ts";
-import type { Check } from "../pulls/pull-feedback.ts";
+import { checksFrom, failingChecks, settledChecks } from "../pulls/pull-feedback.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup, wholeRollup } from "../pulls/rollup-pages.ts";
 import type { BranchHead, GhRunner, NamedRepository } from "./default-branch-checks.types.ts";
 import type { DefaultBranchRed } from "../../../src/plugins/contracts/code-host.types.ts";
@@ -67,7 +66,7 @@ function headIn(text: string): BranchHead | null {
 
 /** What a default branch's `branch` at `head`, its check list `contexts` whole, holds as `policy` judges it. */
 function redOf({ branch, head, contexts }: BranchHead, policy: CodeHostPolicy): DefaultBranchRed {
-  const checks = (contexts.nodes ?? []) as Check[];
+  const checks = checksFrom(contexts.nodes ?? []);
   const failing = [...new Set(failingChecks(checks, policy).map(({ name }) => name))];
   const { passing, pending } = settledChecks(checks, policy, new Set(failing));
   return { branch, head, failing, passing: [...new Set(passing)], pending: [...new Set(pending)] };

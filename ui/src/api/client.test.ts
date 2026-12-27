@@ -192,3 +192,22 @@ describe("the client's answers", () => {
     expect(await createClient(SSH, { fetch }).pause()).toEqual({ ok: false, status: 0, refusal: "Failed to fetch", unreachable: false });
   });
 });
+
+describe("an instance of another version", () => {
+  it("has a health answer with no event sources read the same written as null or left out", async () => {
+    const answer = await createClient(LOCAL, { fetch: answering(200, { eventSources: null }).fetch }).health();
+    expect(answer).toEqual({ ok: true, data: {} });
+  });
+
+  it("has a check's follow-up written as null read as none", async () => {
+    const body = { afterMergeChecks: [{ id: "A-1#1", followUp: null }, { id: "A-1#2", followUp: "w-1" }, { id: "A-1#3" }] };
+    const answer = await createClient(LOCAL, { fetch: answering(200, body).fetch }).queueEntry("A-1")();
+    expect(answer).toEqual({ ok: true, data: { afterMergeChecks: [{ id: "A-1#1", hasNoFollowUp: true }, { id: "A-1#2", followUp: "w-1" }, { id: "A-1#3" }] } });
+  });
+
+  it("has the kept run page of an unreachable instance read like a fresh one", async () => {
+    const lastKnown = { value: { afterMergeChecks: [{ id: "A-1#1", followUp: null }] }, readAt: "2026-12-27T10:00:00.000Z" };
+    const answer = await createClient(SSH, { fetch: answering(502, { error: "cannot reach personal over SSH: timed out", lastKnown }).fetch }).queueEntry("A-1")();
+    expect(!answer.ok && answer.lastKnown?.data.afterMergeChecks).toEqual([{ id: "A-1#1", hasNoFollowUp: true }]);
+  });
+});

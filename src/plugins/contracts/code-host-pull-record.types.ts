@@ -42,9 +42,8 @@ export type PullRecord = Readonly<{
   labels?: readonly string[];
   /** The events of the timeline a person's hold is read from (contract 4.15, OPTIONAL), oldest first: absent from a plugin of 4.14, and when the host did not give them, so an absent list is never "nobody holds it". */
   holdEvents?: readonly HoldEvent[];
-  /** The last time the merge queue removed it other than by merging it (contract 5.6, OPTIONAL): null when it never did, absent when the host does not say. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's timeline read: null when the events listed hold no removal (plugins/github/pulls/pull-record.ts:191), and left out when the events are not listed (pull-record.ts:189)
-  queueRemoval?: RecordQueueRemoval | null;
+  /** The last time the merge queue removed it other than by merging it (contract 5.6, OPTIONAL): absent when it never did, and when the host does not say. */
+  queueRemoval?: RecordQueueRemoval;
   /** When the head arrived, for an approved pull request outside the merge queue whose head has no check run at all (contract 5.6, OPTIONAL); absent otherwise. */
   uncheckedSince?: string;
 }>;

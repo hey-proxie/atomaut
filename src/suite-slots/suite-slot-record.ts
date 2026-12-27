@@ -11,6 +11,8 @@ import type { AcquiredRun, Holder, LiveProcess, Overrun, UnslottedRun, WaitRecor
 
 /** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
 export const SLOT_ENV = "ATOMAUT_SUITE_SLOT";
+/** Names the directory holding the slots, for a test or an operator; by default a directory under `/tmp` (`slotDirectory`). */
+export const SLOT_DIR_ENV = "ATOMAUT_SUITE_SLOT_DIR";
 /** The record of runs that had to wait, inside the slot directory: one tab-separated line per wait, appended when the waiter gets its slot. */
 export const WAITS_LOG = "waits.log";
 /** The record of every run that took a slot: ISO time, slot, pid, slots held then, suites running outside a slot then, label. */

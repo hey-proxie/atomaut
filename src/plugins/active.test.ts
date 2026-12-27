@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { receivingCodeHost } from "./code-host-answers.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -112,7 +113,7 @@ test("A11-160: an activation narrowed to the code host builds it alone: the trac
     [urlOf("my-host")]: moduleOf(() => { built.push("code host"); return codeHost; }),
   });
   const narrowed = await loadActive(providers, catalog, { deps: fakePluginDependencies(), importModule: modules, blocks: ["codeHost"] });
-  assert.equal(narrowed.codeHost(), codeHost);
+  assert.equal(narrowed.codeHost(), receivingCodeHost(codeHost), "the plugin's object, as core receives its answers");
   assert.deepEqual(built, ["code host"], "the tracker was not built, so its key was not read");
   await assert.rejects(loadActive(providers, catalog, { deps: fakePluginDependencies(), importModule: modules }), /the tracker plugin my-tracker was refused: no Linear key in the Keychain/);
 });

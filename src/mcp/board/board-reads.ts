@@ -1,5 +1,7 @@
 // @ts-check
 import { BoardRefusal } from "./board-client.ts";
+import { withoutNulls } from "../../lib/received.ts";
+import { receivedFigures } from "../../ticket-mode/instance-health/received-figures.ts";
 import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { LogKind } from "../../ticket-mode/board-log/board-log-kinds.ts";
@@ -15,7 +17,11 @@ import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts
 /** How many repositories have each source of GitHub changes (HEY-287); no line when `health` does not say. PURE. */
 export const eventSourceLines = (health: HealthRead | null): string[] => (health?.eventSources?.length ? [eventSourcesLine(health.eventSources)] : []);
 
-export const readQueue = async (board: BoardClient): Promise<QueueRead> => (await board.read("/api/queue")) as QueueRead;
+/**
+ * The queue as this program holds it: a hold the board writes as null is left out.
+ * @param board where the queue is read
+ */
+export const readQueue = async (board: BoardClient): Promise<QueueRead> => withoutNulls((await board.read("/api/queue")) as QueueRead, ["held"]);
 export const readEntry = async (board: BoardClient, key: string): Promise<EntryRead> => (await board.read(`/api/queue/${encodeURIComponent(key)}`)) as EntryRead;
 /** `key`'s run as `board` holds it, or null when it has none (its 404). THROWS every other refusal, and a board that does not answer. */
 export async function runOrNone(board: BoardClient, key: string): Promise<EntryRead | null> {
@@ -26,8 +32,15 @@ export async function runOrNone(board: BoardClient, key: string): Promise<EntryR
     throw error;
   }
 }
-export const readHealth = async (board: BoardClient): Promise<HealthRead> => (await board.read("/api/health")) as HealthRead;
-export const readConfig = async (board: BoardClient): Promise<ConfigRead> => (await board.read("/api/config")) as ConfigRead;
+/**
+ * The health as this program holds it: a part the board has none of is left out.
+ * @param board where the health is read
+ */
+export async function readHealth(board: BoardClient): Promise<HealthRead> {
+  const read = withoutNulls((await board.read("/api/health")) as HealthRead, ["figures", "watchdog", "load", "eventSources"]);
+  return read.figures === undefined ? read : { ...read, figures: receivedFigures(read.figures) };
+}
+export const readConfig = async (board: BoardClient): Promise<ConfigRead> => withoutNulls((await board.read("/api/config")) as ConfigRead, ["version"]);
 export const readAsks = async (board: BoardClient): Promise<AsksRead> => (await board.read("/api/session-asks")) as AsksRead;
 /** The signals the reads of `board`'s own found (A11-533): a tracker near its issue limit, a workflow whose runs never start. */
 export const readBoardSignals = async (board: BoardClient): Promise<BoardSignalsView> => (await board.read("/api/board-signals")) as BoardSignalsView;
@@ -43,8 +56,10 @@ export const readFilings = async (board: BoardClient, state: FilingState = "held
  * @param query the text to search for
  * @param options `closed: true` to search completed, canceled and duplicate tickets too
  */
-export const readSearch = async (board: BoardClient, query: string, options: SearchOptions = {}): Promise<readonly FoundTicket[]> =>
-  (await board.read(`/api/search?q=${encodeURIComponent(query)}${options.closed === true ? "&closed=1" : ""}`)) as readonly FoundTicket[];
+export async function readSearch(board: BoardClient, query: string, options: SearchOptions = {}): Promise<readonly FoundTicket[]> {
+  const found = (await board.read(`/api/search?q=${encodeURIComponent(query)}${options.closed === true ? "&closed=1" : ""}`)) as readonly FoundTicket[];
+  return found.map((ticket) => withoutNulls(ticket, ["assignee"]));
+}
 
 /**
  * The board's own log lines after `sinceMs`, of `kind` when one is named.

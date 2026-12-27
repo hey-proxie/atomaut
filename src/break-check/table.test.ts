@@ -42,3 +42,9 @@ test("HEY-489: with the worker's own faults a caught one has a row, with its exi
   assert.ok(report.includes("| src/a.ts:3 | by a test | caught |"));
   assert.ok(report.includes("| src/a.ts:3 | by exit | caught (exit 1) |"));
 });
+
+test("HEY-505: a command that cannot run puts its reason first, then what it printed and the notes, with no table and no counts", () => {
+  const results = { tried: [], alreadyFailing: [], problems: [], broken: { why: "it failed", tail: "a\nb" } };
+  assert.equal(reportOf(results, 4 * GB, ["A note."]), "break-check: no fault was tried: it failed.\nThe last lines it printed:\n\n```\na\nb\n```\nA note.");
+  assert.equal(reportOf({ ...results, broken: { why: "it failed", tail: "" } }, 4 * GB, []), "break-check: no fault was tried: it failed.\nIt printed nothing.");
+});

@@ -1,19 +1,19 @@
 /**
  * `atomaut break-check` (HEY-439, HEY-489): small faults one at a time, in copies of the checkout, and a table of the faults no test noticed. The faults are made from the lines the branch changes, or are the
  * worker's own (`--faults`); the tests are those the checkout's selector names, or the command after `--`. It exits 0 whatever it finds, because it blocks nothing: 2 is for wrong arguments, a wrong faults
- * file, no merge base, or no selector and no command.
+ * file, no merge base, or no selector and no command; 3 for a command that fails or runs no test with no fault, so that no fault was tried; 130 for a signal.
  */
 import { writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
+import type { SlotRelease } from "../suite-slots/suite-slot-hold.types.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { removeStale } from "./copies.ts";
 import { foundOf } from "./found.ts";
 import { gitIn } from "./git.ts";
 import { settledBefore, settledReport, trialsOf } from "./in-copies.ts";
-import type { Asked, BreakCheckDependencies, Changed, Checkout, Found, Options, Plan, Tried } from "./index.types.ts";
+import type { Asked, BreakCheckDependencies, Changed, Checkout, Found, Options, Plan, SlotWork, Tried } from "./index.types.ts";
 import { canSandbox } from "./isolation.ts";
 import { mergeBaseOf } from "./listing.ts";
 import { isOwnForm, optionsOf } from "./options.ts";
@@ -94,26 +94,37 @@ async function takeShare(dependencies: BreakCheckDependencies, asked: Asked, arg
   return withShare(dependencies, asked, 1);
 }
 
-/** With a share of the host of `jobs` runs, or with none to be had: take a suite slot and try the faults `asked`, over `dependencies`. */
+/** With a share of the host of `jobs` runs, or with none to be had: take a suite slot, try the faults `asked` over `dependencies`, and give the slot up. */
 async function withShare(dependencies: BreakCheckDependencies, asked: Asked, jobs: number): Promise<number> {
-  if (!(await isSlotTaken(WAIT_MS))) return sayBusy(dependencies, asked);
+  const release = await slotWithin(dependencies.slotWaitMs ?? WAIT_MS);
+  if (release === null) return sayBusy(dependencies, asked);
+  return releasingAfter(release, () => tryInSlot(dependencies, asked, jobs));
+}
+
+/** The exit code of `work`, after which the slot `release` gives up is free, however `work` ends. */
+async function releasingAfter(release: SlotRelease, work: SlotWork): Promise<number> {
+  try {
+    return await work();
+  } finally {
+    await release();
+  }
+}
+
+/** Try the faults `asked` over `dependencies`, `jobs` at a time, in the slot that is held. */
+async function tryInSlot(dependencies: BreakCheckDependencies, asked: Asked, jobs: number): Promise<number> {
   const marker = dependencies.environment[MARKER_ENV];
   if (marker !== undefined) await writeFile(marker, "");
   const plan: Plan = { ...asked.found, jobs, since: Date.now() };
   return trialsOf(dependencies, plan);
 }
 
-/** Whether a suite slot was taken within `waitMs`. */
-async function isSlotTaken(waitMs: number): Promise<boolean> {
-  const late = new AbortController();
-  const isHeld = await Promise.race([heldSlot(), sleep(waitMs, false, { signal: late.signal })]);
-  late.abort();
-  return isHeld;
-}
-
-async function heldSlot(): Promise<boolean> {
-  await holdSuiteSlot({ label: "break-check" });
-  return true;
+/** What gives up the suite slot taken within `waitMs`, or null when none was free in that time. The wait ends with it, so no slot is taken later. */
+async function slotWithin(waitMs: number): Promise<SlotRelease | null> {
+  const late = AbortSignal.timeout(waitMs);
+  const held = await attemptAsync(() => holdSuiteSlot({ label: "break-check", signal: late }));
+  if (held.ok) return held.value;
+  if (late.aborted) return null;
+  throw held.error;
 }
 
 /** Say through `dependencies` that every fault of `found` that is not among those settled `before` is `not-run`, because the host gave no share or suite slot in time. */

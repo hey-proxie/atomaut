@@ -40,8 +40,7 @@ export type CommentNode = { createdAt: string; author: Login };
 export type ReviewThreadNode = { comments?: { nodes?: unknown[] } };
 
 /** A timeline item as the snapshot query asks for it: only a force-push carries the commit it left the branch at. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives null for a commit it no longer has, and only a force-push selects the field
-export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } | null } | null;
+export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } };
 
 /** A conversation comment as the query answers it, with the fields the review comment reads. */
 export type Comment = { createdAt?: string; lastEditedAt: string | null; body?: string; url?: string; author: Login };
@@ -73,9 +72,8 @@ export type FeedbackWithoutFiles = Omit<PullFeedback, "files" | "filesComplete">
 /** What the local read of the feedback test is asked besides the address and the account: the snapshots, and the other logins to ignore. */
 export type WrapperAsk = { snapshots: PullSnapshots; alsoIgnore?: readonly string[] };
 
-/** The auto-merge request of a pull request as a test gives it: when it was enabled, or none. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- pull-feedback.test.ts passes null (auto-merge off) and undefined (not said), which pull-feedback.ts tells apart for armed
-export type AutoMergeSpec = { enabledAt: string } | null | undefined;
+/** The auto-merge request of a pull request as a test gives it: when it was enabled. */
+export type AutoMergeSpec = { enabledAt: string };
 
 /** A check run of a test: the minute it completed, and whether the base requires it. */
 export type RunSpec = { minute: number; isRequired?: boolean };

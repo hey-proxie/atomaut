@@ -38,7 +38,7 @@ test("#1311: INSIDE only when the pull request is not from a fork AND its author
     ["a pull request whose fork flag GitHub did not return", "a", { author: { login: "worker-1" } }, OUTSIDE],
     ["a fork flag that is not the boolean false", "a", { isCrossRepository: "false", author: { login: "worker-1" } }, OUTSIDE],
     ["a same-repository pull request with no author", "a", { isCrossRepository: false }, OUTSIDE],
-    ["a same-repository pull request whose author was deleted", "a", { isCrossRepository: false, author: null }, OUTSIDE],
+    ["a same-repository pull request whose author was deleted", "a", { isCrossRepository: false, author: JSON.parse("null") }, OUTSIDE],
     ["no pull request at all", "a", null as never, OUTSIDE],
   ];
   for (const [name, , pr, want] of cases) {

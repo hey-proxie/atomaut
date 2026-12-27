@@ -192,7 +192,7 @@ test("A11-340: a head nobody reviewed is not read, logged or flagged as changes 
   assert.deepEqual(verdicts().map((event) => event.kind === "verdict" && [event.head, event.review]), [["abcd1234ef56", "changes-requested"]], "the head the reviewer blocked is logged once");
   const pull = host.pullAt(PR)!;
   pull.head = "8b3d0ba9aaaa";
-  pull.feedback = { reviewDecision: "changes-requested", verdictAtHead: null };
+  pull.feedback = { reviewDecision: "changes-requested", verdictAtHead: "none" };
   await pool.watchFeedback();
   assert.equal(entry().pullHeads?.[PR]?.head, "8b3d0ba9aaaa");
   assert.equal(entry().pullHeads?.[PR]?.review, "none", "no review at the head is no verdict, whatever the decision says");
