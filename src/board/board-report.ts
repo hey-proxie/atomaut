@@ -4,7 +4,7 @@
  * The guard at the bottom uses realpathSync because npm's `.bin` symlink makes a non-realpath'd comparison never match.
  */
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { REPO, MILESTONE, HOURS_MS, READ_SET, gh, git, issues, milestone, mergeState, misAuthored, reported, daysUntil, readSetIsNotMain, countable, conflictMetrics, readyRows } from "./board-data.ts";
+import { REPO, MILESTONE, HOURS_MS, READ_SET_PATHS, gh, git, issues, milestone, mergeState, misAuthored, reported, daysUntil, readSetIsNotMain, countable, conflictMetrics, readyRows } from "./board-data.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
 import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
@@ -76,7 +76,7 @@ function refuseDirtyPost(dirt: string): never {
     + "`main`'s, so the edition would quote something nobody has reviewed.\n\n" + dirt
     + "\n\nThe report was NOT posted and no partial edition was published. Commit and merge the read "
     + "set, or pass --allow-dirty-read-set, which posts and says so in the edition itself.\n"
-    + "Read set: " + READ_SET.join(", "));
+    + "Read set: " + READ_SET_PATHS.join(", "));
   process.exit(3);
 }
 
@@ -116,14 +116,14 @@ export function editionPosted({ day, issue, now = new Date(), run = gh }: Editio
 /**
  * Each section is its own function because `local/max-physical-lines-per-function` budgets physical lines, and `max-lines-per-function` counts only code lines, which a prose-heavy report would let grow unchecked.
  * Each section takes the whole fact set and destructures only what it reads, so what a section depends on is visible in its first line.
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param now the instant the edition is titled for; its day is London's, from `editionDay`
  * @param readVersion answers the tool version line; injected so a test reads no git
  */
-export function render(factSet: any, now: Date = new Date(), readVersion: ToolVersionReader = () => readToolVersionLine()) {
-  const lines = introduction(factSet.sinceLabel, now, readVersion);
-  earlierSections(factSet, lines);
-  laterSections(factSet, lines);
+export function render(editionFacts: any, now: Date = new Date(), readVersion: ToolVersionReader = () => readToolVersionLine()) {
+  const lines = introduction(editionFacts.sinceLabel, now, readVersion);
+  earlierSections(editionFacts, lines);
+  laterSections(editionFacts, lines);
   return lines.join("\n");
 }
 
@@ -138,29 +138,29 @@ function generatedLine(sinceLabel: string): string {
     + `named — or declared unreported. Window: ${sinceLabel}.`;
 }
 
-function earlierSections(factSet: Facts, lines: string[]): void {
-  release(factSet, lines);
-  blockerTable(factSet, lines);
-  issuesClosed(factSet, lines);
-  whatMerged(factSet, lines);
-  authorship(factSet, lines);
+function earlierSections(editionFacts: Facts, lines: string[]): void {
+  release(editionFacts, lines);
+  blockerTable(editionFacts, lines);
+  issuesClosed(editionFacts, lines);
+  whatMerged(editionFacts, lines);
+  authorship(editionFacts, lines);
 }
 
-function laterSections(factSet: Facts, lines: string[]): void {
-  lastGate(factSet, lines);
-  fleetHoursSection(factSet, lines);
-  conflictMetricsSection(factSet, lines);
-  queue(factSet, lines);
-  flow(factSet, lines);
-  otherTrackerSections(factSet, lines);
+function laterSections(editionFacts: Facts, lines: string[]): void {
+  lastGate(editionFacts, lines);
+  fleetHoursSection(editionFacts, lines);
+  conflictMetricsSection(editionFacts, lines);
+  queue(editionFacts, lines);
+  flow(editionFacts, lines);
+  otherTrackerSections(editionFacts, lines);
 }
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function release(factSet: any, lines: string[]) {
-  const { ms } = factSet;
+export function release(editionFacts: any, lines: string[]) {
+  const { ms } = editionFacts;
   lines.push("## Release");
   if (ms) {
     milestoneLines(ms, lines);
@@ -180,11 +180,11 @@ function milestoneLines(ms: NonNullable<ReturnType<typeof milestone>>, lines: st
 }
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function blockerTable(factSet: any, lines: string[]) {
-  const { blockers } = factSet;
+export function blockerTable(editionFacts: any, lines: string[]) {
+  const { blockers } = editionFacts;
   lines.push("## Blockers");
   if (blockers.length === 0) {
     lines.push("None open on the milestone.");
@@ -204,11 +204,11 @@ function blockerTableLines(blockers: Facts["blockers"]): string[] {
 }
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function issuesClosed(factSet: any, lines: string[]) {
-  const { merges, closed } = factSet;
+export function issuesClosed(editionFacts: any, lines: string[]) {
+  const { merges, closed } = editionFacts;
   lines.push("## Issues closed");
   if (closed.length === 0) {
     lines.push(`None in this window. **That is a fact about the window, not about the work** — `
@@ -222,11 +222,11 @@ export function issuesClosed(factSet: any, lines: string[]) {
 /**
  * The push state is always printed, including when it is zero, because a state that shows only when it is interesting cannot be told from a check that did not run.
  * A zero is 0 by construction on a GitHub runner, which has only what was pushed, so it shows the runner cannot tell whether anything is unpushed. The rule that replaces it is that all work is pushed, and the dispatcher's branch count is what would contradict it.
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function whatMerged(factSet: any, lines: string[]) {
-  const { merges, unpushed, since } = factSet;
+export function whatMerged(editionFacts: any, lines: string[]) {
+  const { merges, unpushed, since } = editionFacts;
   lines.push("## What merged", `**${merges.length}** merge${merges.length === 1 ? "" : "s"} to \`main\` since \`${since}\`, read `
     + "from `git log main --merges`, not from GitHub. **The window is stated because two correct counts "
     + "over different windows read as a disagreement** — measured on this report's first edition, where a "
@@ -254,11 +254,11 @@ function levelStatement(): string {
 }
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function authorship(factSet: any, lines: string[]) {
-  const { strays } = factSet;
+export function authorship(editionFacts: any, lines: string[]) {
+  const { strays } = editionFacts;
   if (strays.length > 0) lines.push(...authorshipLines(strays));
 }
 
@@ -280,11 +280,11 @@ const AUTHORSHIP_CAUSE = "Cause, measured: a test spawned git with `cwd: tmpdir`
   + "every git-shelling test, not the config unset.";
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function queue(factSet: any, lines: string[]) {
-  const { open, ready, awaiting } = factSet;
+export function queue(editionFacts: any, lines: string[]) {
+  const { open, ready, awaiting } = editionFacts;
   lines.push("## Queue", `**Ready ${ready.length}** · **Awaiting merge ${awaiting.length}** · **Open ${open.length}**`);
   if (ready.length > 0) {
     return;
@@ -296,11 +296,11 @@ export function queue(factSet: any, lines: string[]) {
 
 /**
  * Rows carry the key form so a row 7 here is not the home tracker's. The queue flow and the milestone are the home tracker's alone: the flow reads that repository's label-event log, and a second tracker has no `v1` milestone to be late against.
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function otherTrackerSections(factSet: any, lines: string[]) {
-  const trackers = factSet.otherTrackers ?? [];
+export function otherTrackerSections(editionFacts: any, lines: string[]) {
+  const trackers = editionFacts.otherTrackers ?? [];
   for (const tracker of trackers) trackerSection(tracker, lines);
 }
 

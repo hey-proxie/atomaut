@@ -1,6 +1,6 @@
 /**
  * The check that refuses a `## Region` naming a top-level directory its repository lacks, tested on its own.
- * Every read is injected (`code`, `checkoutOf`, `hasTopLevel`, `trackerRepo`), so no test spawns git or reads a host declaration.
+ * Every read is injected (`code`, `checkoutOf`, `topLevelState`, `trackerRepo`), so no test spawns git or reads a host declaration.
  * `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` at import, so the host file is named before `row-file.ts` is imported.
  * The host and the project are recorded fixtures, read only.
  */
@@ -38,12 +38,12 @@ const TREES: Record<string, string[]> = {
  * @param key the repository key of the row's entry, `""` for the first repository
  */
 const checkoutOf = (key: string) => (key === "" ? "primary" : `clone:${key}`);
-const hasTopLevel = (checkout: string, top: string): boolean | null =>
+const topLevelState = (checkout: string, top: string): boolean | null =>
   TREES[checkout] === undefined ? null : TREES[checkout].includes(top);
 
 const body = (region: string) => `## Repository\n\nThe repository is \`a11ign/agent-org\`.\n\n## Region\n\n${region}\n\n## Acceptance\n\n\`\`\`\nx\n\`\`\`\n`;
 const check = (region: string, dependencies: Partial<Parameters<typeof absentRegionTopDirectoryReason>[1]> = {}) =>
-  absentRegionTopDirectoryReason(body(region), { code: CODE, trackerRepo: "a11ign/agent-org", checkoutOf, hasTopLevel, present: () => true, ...dependencies });
+  absentRegionTopDirectoryReason(body(region), { code: CODE, trackerRepo: "a11ign/agent-org", checkoutOf, topLevelState, present: () => true, ...dependencies });
 
 test("POSITIVE CONTROL: a bare Region path into a directory the repository lacks is refused, naming the path, the tracker and the holder", () => {
   const reason = check("`packages/guards/src/x.test.ts`");
@@ -87,7 +87,7 @@ test("a checkout that is not on this disk is skipped, not refused: the CI runner
 });
 
 test("an unreadable origin/main is refused, never read as a pass", () => {
-  const reason = check("`packages/guards/src/x.test.ts`", { hasTopLevel: () => null });
+  const reason = check("`packages/guards/src/x.test.ts`", { topLevelState: () => null });
   assert.match(reason ?? "", /could not read origin\/main of a11ign\/agent-org/);
 });
 
@@ -101,5 +101,5 @@ test("a Region with no path-shaped token passes", () => {
 });
 
 test("a body without a Region section passes", () => {
-  assert.equal(absentRegionTopDirectoryReason("## Acceptance\n\nx\n", { code: CODE, checkoutOf, hasTopLevel }), null);
+  assert.equal(absentRegionTopDirectoryReason("## Acceptance\n\nx\n", { code: CODE, checkoutOf, topLevelState }), null);
 });

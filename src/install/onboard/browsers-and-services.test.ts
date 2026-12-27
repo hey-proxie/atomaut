@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { onboard, onboardServices, startServices } from "../onboard.ts";
-import { ServiceRefusal, TailnetRefusal } from "../service.ts";
+import { ServiceRefusal } from "../service.ts";
 import { PLAYWRIGHT_CLI } from "../programs/chromium.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import { KEY, options, BROWSERS_READY, hostOf, onboardWorld } from "./onboard-world-fixture.ts";
@@ -82,14 +82,14 @@ test("onboard starts the terminal only once it is set up and auto-update unless 
 test("a service on the tailnet is said with its address when it starts, and a page the exposure refuses fails onboard", async () => {
   assert.equal(await startServices(["ui"], async (name) => servedNamed(name)), "started the ui service (systemd atomaut-ui.service), served at https://agents.tail1234.ts.net:9443/");
   await assert.rejects(startServices(["instance", "ui"], async (name) => {
-    if (name === "ui") throw new TailnetRefusal("the ui service started on 127.0.0.1, but the exposure does not reach it: refused");
+    if (name === "ui") throw new ServiceRefusal("the ui service started on 127.0.0.1, but the exposure does not reach it: refused", "out-of-reach");
     return { ...servedNamed(name), address: null };
   }), /the exposure does not reach it/);
 });
 
 test("a terminal the exposure does not reach is said as running on loopback, not as not started", async () => {
   const lines = await startServices(["instance", "terminal"], async (name) => {
-    if (name === "terminal") throw new TailnetRefusal("the terminal service started on 127.0.0.1, but the exposure does not reach it: refused");
+    if (name === "terminal") throw new ServiceRefusal("the terminal service started on 127.0.0.1, but the exposure does not reach it: refused", "out-of-reach");
     return { manager: "systemd" as const, id: "atomaut-instance.service", path: name, text: "", log: null, companion: null, interval: false, address: null };
   });
   assert.equal(lines, "started the instance service (systemd atomaut-instance.service)\nthe terminal service started on 127.0.0.1, but the exposure does not reach it: refused");

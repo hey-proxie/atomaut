@@ -1,7 +1,7 @@
 /** Each running run's watch on one pass: its status from herdr's listing, its repositories and holds, its dialogs, and how it ends. */
 // @ts-check
 
-import { missedAgain, missedByLook, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
+import { missedAgain, missedByLook, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { isSameRun as sameRun } from "../pool/pool-state.ts";
 import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle/pool-settle.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
@@ -134,7 +134,7 @@ function endMissingRun(context: PoolContext, run: RunWatch, seen: string | undef
 }
 
 /**
- * A running run's repositories and the pull requests it opened: the repos are recorded when the folder's worktrees moved, and its opened pulls are read
+ * A running run's repositories and the pull requests it opened: the repos are recorded on every ticket of the run when the folder's worktrees moved (HEY-499: each one's `act` reads them), and its opened pulls are read
  * without holding the loop, whatever its outcome will list (A11-358).
  * @param context the pool
  * @param run the run as the queue holds it
@@ -144,7 +144,7 @@ async function recordRunRepos(context: PoolContext, run: RunWatch, seen: string)
   context.misses.delete(run.name);
   if (["working", "idle", "done"].includes(seen)) context.startedHere.delete(run.name);
   const repos = worktreesIn(run.folder);
-  if (repos.join("\n") !== run.entry.repos.join("\n")) update(context, (queue) => recordRepos(queue, run.entry.ticket.key, repos));
+  if (repos.join("\n") !== run.entry.repos.join("\n")) updateEach(context, runMembers(context, run.entry), (queue, member) => recordRepos(queue, member, repos));
   await recordOpenedPulls(context, { ...run.entry, repos });
 }
 

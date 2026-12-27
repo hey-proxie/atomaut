@@ -9,7 +9,7 @@ export interface AbsentRegionTopDirectoryDependencies {
   code?: readonly CodeRepository[];
   trackerRepo?: string;
   checkoutOf?: (key: string) => string | null;
-  hasTopLevel?: (checkout: string, top: string) => boolean | null;
+  topLevelState?: (checkout: string, top: string) => boolean | null;
   present?: (checkout: string) => boolean;
   act?: string;
 }

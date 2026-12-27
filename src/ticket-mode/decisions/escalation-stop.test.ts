@@ -148,10 +148,10 @@ test("A11-257: an on-list question still stops", () => {
 });
 
 test("A11-257: the board marks an on-list stop with its item's words, and one that names none as off the list", () => {
-  const onList = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "post the release note to the forum?", escalation: "outward" }));
-  assert.deepEqual(onList, { kind: "needs-human", reason: "outward-facing — post the release note to the forum?", escalation: "outward" });
-  const offList = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "which colour?" }));
-  assert.deepEqual(offList, { kind: "needs-human", reason: `${OFF_LIST_PREFIX} which colour?` });
+  const listedStop = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "post the release note to the forum?", escalation: "outward" }));
+  assert.deepEqual(listedStop, { kind: "needs-human", reason: "outward-facing — post the release note to the forum?", escalation: "outward" });
+  const unlistedStop = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "which colour?" }));
+  assert.deepEqual(unlistedStop, { kind: "needs-human", reason: `${OFF_LIST_PREFIX} which colour?` });
   assert.deepEqual(parseOutcome(JSON.stringify({ kind: "needs-human", reason: "x", escalation: "silly" })), { kind: "needs-human", reason: `${OFF_LIST_PREFIX} x`, escalation: "silly" }, "an id that is not on the list is off the list");
   assert.deepEqual(parseOutcome(JSON.stringify({ kind: "needs-human", reason: "waiting for the person in the terminal" }), { talk: true }), { kind: "needs-human", reason: "waiting for the person in the terminal" }, "a talk session only says it waits");
 });

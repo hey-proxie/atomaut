@@ -7,7 +7,7 @@ import { ServiceRefusal } from "./service-refusal.ts";
 import { stageRelease } from "../terminal-holder/terminal-release.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "../update/update-safety.ts";
 import { must } from "./command-runs.ts";
-import { machineName, refuseTakenPort, removeServe, servedAt, TailnetRefusal } from "./exposure-serving.ts";
+import { machineName, refuseTakenPort, removeServe, servedAt } from "./exposure-serving.ts";
 import type { Served } from "./exposure-serving.types.ts";
 import { bootOutOldJob, bootstrap, installLaunchd, isLoaded, isOwnUpdaterJob, keepOwnJob, launchctlMust, loadLaunchd, stopLaunchd } from "./launchd-control.ts";
 import { hasOldUnit, oldUnitFiles, oldUnitNames } from "./service-state.ts";
@@ -243,7 +243,7 @@ function requireHostFile(dependencies: ServiceDependencies): void {
 
 function serveStarted(name: ServiceName, served: Served): void {
   const result = served.exposure.serve(served.port, served.local);
-  if (result.status !== 0) throw new TailnetRefusal(`the ${name} service started on 127.0.0.1, but the exposure does not reach it: ${result.refusal ?? result.stderr}`);
+  if (result.status !== 0) throw new ServiceRefusal(`the ${name} service started on 127.0.0.1, but the exposure does not reach it: ${result.refusal ?? result.stderr}`, "out-of-reach");
 }
 
 function servedAddress(served: Served, dns: string): string {

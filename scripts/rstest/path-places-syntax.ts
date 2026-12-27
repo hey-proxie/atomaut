@@ -46,12 +46,12 @@ function clauseOf(statement: ts.Statement): ts.NamedExportBindings | ts.NamedImp
   return ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined;
 }
 
-const RUNS_OVER_ARRAY: ReadonlySet<string> = new Set(["map", "flatMap", "forEach", "filter", "some", "every"]);
+const ARRAY_ITERATION_METHODS: ReadonlySet<string> = new Set(["map", "flatMap", "forEach", "filter", "some", "every"]);
 
 /** For the first parameter `declaration` of a callback in `[...].map((each) => ...)`: the array. */
 export function arrayRunOver(declaration: ts.ParameterDeclaration): ts.Expression | undefined {
   const function_ = declaration.parent;
   const call = function_.parent;
   if (function_.parameters.indexOf(declaration) !== 0 || !ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return undefined;
-  return RUNS_OVER_ARRAY.has(call.expression.name.text) ? call.expression.expression : undefined;
+  return ARRAY_ITERATION_METHODS.has(call.expression.name.text) ? call.expression.expression : undefined;
 }

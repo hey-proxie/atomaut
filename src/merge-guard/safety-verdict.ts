@@ -27,7 +27,7 @@ const MARKDOWN_HEADING = /^\s*#{1,6}\s/;
 const PATH_SHAPE = /^[\w@.+~-]+(?:\/[\w@.+~-]+)*\.\w+$/;
 const TEST_NAMED = /(^|[._-])(test|tests|spec)([._-]|$)/i;
 const TEST_DIRECTORY = /(^|\/)(tests?|__tests__)\//;
-const CLOSING_LIST = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+((?:[\w.-]+\/[\w.-]+)?#\d+(?:\s*,\s*(?:[\w.-]+\/[\w.-]+)?#\d+)*)/gi;
+const CLOSING_REFERENCES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+((?:[\w.-]+\/[\w.-]+)?#\d+(?:\s*,\s*(?:[\w.-]+\/[\w.-]+)?#\d+)*)/gi;
 
 export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 
@@ -67,7 +67,7 @@ export function lookupTestsFirstFacts(
  */
 export function closedRowsOf(prBody: string, repository: string = REPO): ClosedRowRef[] {
   const seen = new Map<string, ClosedRowRef>();
-  for (const [, list] of prBody.matchAll(CLOSING_LIST)) {
+  for (const [, list] of prBody.matchAll(CLOSING_REFERENCES)) {
     for (const [, named = repository, number] of list.matchAll(/([\w.-]+\/[\w.-]+)?#(\d+)/g)) {
       seen.set(`${named}#${number}`, { number: Number(number), repo: named });
     }

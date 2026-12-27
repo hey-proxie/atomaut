@@ -31,10 +31,10 @@ export const MOST_PAGES = 20;
 
 /** The state types of an issue that is no longer open. */
 const CLOSED_TYPES: readonly string[] = ["completed", "canceled", "duplicate"];
-const CLOSED_LIST = JSON.stringify(CLOSED_TYPES).replaceAll(",", ", ");
+const CLOSED_TYPES_LITERAL = JSON.stringify(CLOSED_TYPES).replaceAll(",", ", ");
 
 /** The open sub-issues of an issue, which keep it from being archived: only whether there is one matters. */
-const OPEN_CHILDREN = `children(first: ${CHILDREN_PAGE}, filter: { state: { type: { nin: ${CLOSED_LIST} } } }) { nodes { id } }`;
+const OPEN_CHILDREN = `children(first: ${CHILDREN_PAGE}, filter: { state: { type: { nin: ${CLOSED_TYPES_LITERAL} } } }) { nodes { id } }`;
 
 /** The issues related to an issue, both ways, with what tells whether each is open: Linear's relation filters cannot ask for the open ones only. */
 const RELATED_ISSUE = "{ identifier archivedAt state { type } }";
@@ -62,7 +62,7 @@ export async function activeIssueCount(calls: LinearCalls): Promise<ActiveCount>
  * duplicate reads as canceled. An issue with no time it closed is left out: it cannot be told old enough. At most {@link MOST_PAGES} pages are read; the rest are read at a later pass, once these are archived.
  */
 export async function closedIssues(calls: LinearCalls, closedBefore: number): Promise<ClosedTicket[]> {
-  const text = `query($after: String) { issues(first: ${CLOSED_PAGE}, after: $after, filter: { state: { type: { in: ${CLOSED_LIST} } } }) {
+  const text = `query($after: String) { issues(first: ${CLOSED_PAGE}, after: $after, filter: { state: { type: { in: ${CLOSED_TYPES_LITERAL} } } }) {
             nodes { identifier completedAt canceledAt state { type } ${OPEN_CHILDREN} ${RELATIONS} } pageInfo { hasNextPage endCursor } } }`;
   const { nodes } = await readPages<ClosedNode>(calls, text);
   return nodes.map(closedTicketOf).filter(({ closedAt }) => closedAt < closedBefore);

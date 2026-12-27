@@ -53,7 +53,7 @@ test("2. POSITIVE CONTROL: every form the gate reads, and `manual`, is accepted,
 });
 
 /** `--promote=` reads the Region's directory on `origin/main` of the checkout; here the checkout's answer is given, and it has every directory. */
-const EVERY_DIRECTORY_PRESENT = { checkoutOf: () => "primary", hasTopLevel: () => true, present: () => true };
+const EVERY_DIRECTORY_PRESENT = { checkoutOf: () => "primary", topLevelState: () => true, present: () => true };
 
 test("2b. POSITIVE CONTROL, PROMOTE: every form the gate reads is accepted by `--promote=` too", () => {
   for (const wait of READABLE) {

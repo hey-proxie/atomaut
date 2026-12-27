@@ -112,10 +112,10 @@ test("#2331: the required checks are read through `branches/main` and never the 
 });
 
 test("POSITIVE CONTROL #2331: a protected branch with no list is the 'cannot read' outcome, quoting whether `main` is protected; a refusal says nothing about protection (#2022)", () => {
-  const noList = read(routedGh({ rules: "[]", branch: BRANCH_ANSWER(null) }));
-  assert.equal(noList.result.contexts, null, "protected, but nothing to read: fail open, never a default");
-  assert.match(noList.result.diagnosis ?? "", /no usable list of contexts/);
-  assert.match(noList.result.diagnosis ?? "", /"protected":true/, "the report quotes whether `main` is protected at all");
+  const withoutContexts = read(routedGh({ rules: "[]", branch: BRANCH_ANSWER(null) }));
+  assert.equal(withoutContexts.result.contexts, null, "protected, but nothing to read: fail open, never a default");
+  assert.match(withoutContexts.result.diagnosis ?? "", /no usable list of contexts/);
+  assert.match(withoutContexts.result.diagnosis ?? "", /"protected":true/, "the report quotes whether `main` is protected at all");
 
   const refused = read(() => { throw new Error("gh: Not Found (HTTP 404)"); });
   assert.equal(refused.result.contexts, null);

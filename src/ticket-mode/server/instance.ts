@@ -163,10 +163,11 @@ function hostSeams() {
   };
 }
 
-function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
+/** What the board reads of its host: the looks and waits of `jobserver`, the load and health of `around`, and the model saved at `choicePath`. Exported for the test of the wiring. */
+export function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
-    hostView, boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
+    hostView, budgetWaits: () => jobserver.waiting(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
     load: () => heldLoadAfter({ load: loadavg()[0]!, cores: availableParallelism() }, hostView(), Date.now()),
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };

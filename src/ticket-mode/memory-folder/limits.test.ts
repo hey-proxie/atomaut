@@ -1,11 +1,12 @@
 /** HEY-487: a run's share of memory and its ceiling, with the sizes injected. */
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bytesUnder, FULL_MARKER, liveLimitSeams, MemoryLimits, RUN_CEILING_BYTES, RUN_SHARE_BYTES } from "./limits.ts";
+import type { LimitSeams } from "./limits.types.ts";
 
 const GIB = 1024 ** 3;
 
@@ -134,4 +135,64 @@ test("HEY-494: removing an over-size entry follows no link out of the memory fol
   await run.limits.onSample();
   assert.deepEqual(readdirSync(run.folder), []);
   assert.deepEqual(readdirSync(outside), ["kept"]);
+});
+
+/** A base holding two run folders with one entry each, and what the limits over it said while `bytesUnderStandIn` sized the entries. */
+async function saidOverTwoRuns(bytesUnderStandIn: LimitSeams["bytesUnder"]) {
+  const base = temporaryDirectory("memory-gone-");
+  for (const name of ["run-t-HEY-1", "run-t-HEY-2"]) mkdirSync(join(base, name, "a"), { recursive: true });
+  const said: string[] = [];
+  await new MemoryLimits(base, { bytesUnder: bytesUnderStandIn, say: (line) => { said.push(line); } }).onSample();
+  return { base, said };
+}
+
+test("HEY-500: a run's folder that goes between the listing and the reading says nothing", async () => {
+  const run = await saidOverTwoRuns(async (path) => {
+    const measuring = dirname(path);
+    const other = join(dirname(measuring), basename(measuring) === "run-t-HEY-1" ? "run-t-HEY-2" : "run-t-HEY-1");
+    rmSync(other, { recursive: true, force: true });
+    return 0;
+  });
+  assert.deepEqual([readdirSync(run.base).length, run.said], [1, []]);
+});
+
+test("HEY-500: a run's folder that goes before it is marked full says nothing", async () => {
+  const run = await saidOverTwoRuns(async (path) => {
+    rmSync(dirname(path), { recursive: true });
+    return RUN_SHARE_BYTES + 1;
+  });
+  assert.deepEqual([readdirSync(run.base), run.said], [[], []]);
+});
+
+test("HEY-500: a link in the marker's place that leads nowhere is still logged", async () => {
+  const run = held({ a: RUN_SHARE_BYTES + 1 });
+  symlinkSync(join(run.base, "gone", "marker"), join(run.folder, FULL_MARKER));
+  await run.limits.onSample();
+  assert.equal(run.said.length, 1);
+  assert.match(run.said[0]!, /could not be held to its limits: ELOOP/);
+});
+
+test("HEY-500: a folder that may not be read is still logged", { skip: process.getuid?.() === 0 }, async () => {
+  const run = held({ a: 1 });
+  chmodSync(run.folder, 0o000);
+  await run.limits.onSample();
+  chmodSync(run.folder, 0o700);
+  assert.equal(run.said.length, 1);
+  assert.match(run.said[0]!, /could not be held to its limits: EACCES/);
+});
+
+test("HEY-500: an entry that goes by itself before its removal counts as freed and says nothing", async () => {
+  const run = held({ largest: 0, smaller: 0 });
+  const largest = join(run.folder, "largest");
+  const bytesUnderStandIn = async (path: string) => {
+    if (path !== largest) return 0.9 * GIB;
+    if (!existsSync(largest)) return 0;
+    rmSync(largest, { recursive: true });
+    return 1.5 * GIB;
+  };
+  const said: string[] = [];
+  await new MemoryLimits(run.base, { bytesUnder: bytesUnderStandIn, say: (line) => { said.push(line); } }).onSample();
+  assert.deepEqual([readdirSync(run.folder), run.isFull()], [["smaller"], false]);
+  assert.equal(said.length, 1);
+  assert.match(said[0]!, /over its ceiling/);
 });

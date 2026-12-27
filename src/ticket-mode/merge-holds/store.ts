@@ -6,16 +6,17 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { log, messageOf } from "../pool/pool-state.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { Holds } from "./decide.types.ts";
 import type { HoldsChange } from "./store.types.ts";
 
 /** Where the record is, in the board's state at `stateDirectory`. */
 export const mergeHoldsPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "merge-holds.json");
 
-/** Whether the board holds the pull request at `url`, for a round or a person, by the record in `stateDirectory`, or null when the record cannot be read, so no other reason may lift the label. */
-export function isHeld(stateDirectory: string, url: string): boolean | null {
+/** Whether the board holds the pull request at `url`, for a round or a person, by the record in `stateDirectory`, or that the record cannot be read, so no other reason may lift the label. */
+export function boardHoldOn(stateDirectory: string, url: string): boolean | Unreadable {
   const held = recordedHolds(stateDirectory);
-  return held === null ? null : held[url] !== undefined;
+  return held === null ? { unreadable: "the record of held pull requests cannot be read" } : held[url] !== undefined;
 }
 
 /** The record in `stateDirectory`, or null, said on the log, when it cannot be read: then no hold is placed or lifted. */

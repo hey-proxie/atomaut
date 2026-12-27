@@ -79,7 +79,7 @@ These are the board's own actions, as the page's buttons do.
 | `pane_input` | types into a run's terminal (`key`, exactly one of `text`, `keys` or `choice`, `confirm: true`): `text` is one line, typed and submitted to the agent ("continue", or an instruction) and refused while the pane shows a dialog; `keys` presses keys (`esc` interrupts a working agent); `choice` names one choice of the dialog the pane shows, by all its words or its first ones, such as "Yes, I accept", and the board moves to it and presses enter. It reaches a running run, or a finished one that still holds its workspace, records what was typed in the board log (kind `operator`) and the run's log, redacted, and answers the screen two seconds later. |
 | `answer_session_ask` | answers a session ask. |
 | `queue` | queues a run. |
-| `retry` | starts a finished run's workspace again. |
+| `retry` | starts a finished run's workspace again. A planning run that stopped at its plan has its finished workspace closed first, unless one of its worktrees holds a commit or a changed file. |
 | `respond` | responds to a run. |
 | `approve` | approves. |
 | `stop` | stops a run, `confirm: true`. |

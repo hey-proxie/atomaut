@@ -9,11 +9,15 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isDraining, isRebootHeld } from "../pool-start/pool-drain.ts";
 import { PREFLIGHT_FAILING } from "../pool-start/pool-start.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import { sentNames } from "./budget-figures.ts";
 import { boardFigures } from "./figures.ts";
-import type { FigureReads } from "./figures.types.ts";
+import type { FigureReads, SentNames } from "./figures.types.ts";
 
 /** The boards whose last send failed, so a failure is logged once until one gets through. */
 const unsent = new WeakSet<PoolContext>();
+
+/** The names each board's last send that got through left above 0. */
+const lastNames = new WeakMap<PoolContext, SentNames>();
 
 /**
  * Send the figures of the board of `context` to the store its settings name, if they name one. Never rejects.
@@ -31,12 +35,23 @@ export async function publishBoardFigures(context: PoolContext): Promise<void> {
  */
 async function trySend(context: PoolContext, metrics: string): Promise<void> {
   try {
-    await sendSamples(metrics, boardFigures(hostname(), readsOf(context)), context.now());
-    unsent.delete(context);
+    await send(context, metrics);
   } catch (error) {
     if (!unsent.has(context)) log(`monitoring: the board's figures could not be sent to ${metrics}: ${messageOf(error)}`);
     unsent.add(context);
   }
+}
+
+/**
+ * Send the figures of the board of `context` to `metrics`, and keep the names that got through.
+ * @param context the board
+ * @param metrics the store to send to
+ */
+async function send(context: PoolContext, metrics: string): Promise<void> {
+  const samples = boardFigures(hostname(), readsOf(context));
+  await sendSamples(metrics, samples, context.now());
+  lastNames.set(context, sentNames(samples));
+  unsent.delete(context);
 }
 
 /**
@@ -46,5 +61,6 @@ async function trySend(context: PoolContext, metrics: string): Promise<void> {
 function readsOf(context: PoolContext): FigureReads {
   const { load, cores } = context.deps.load?.() ?? { load: loadavg()[0]!, cores: availableParallelism() };
   const isStartShut = isDraining(context) || isRebootHeld(context) || context.fillState.holdReason() === PREFLIGHT_FAILING;
-  return { queue: context.store.get(), now: context.now(), load, cores, reviewing: reviewersUnderWay(context), isStartShut };
+  return { queue: context.store.get(), now: context.now(), load, cores, reviewing: reviewersUnderWay(context), isStartShut,
+    host: context.deps.hostView?.(), waits: context.deps.budgetWaits?.() ?? [], earlier: lastNames.get(context) ?? new Map() };
 }

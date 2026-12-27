@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 
 const PR = "https://github.com/a11ign/announcement-emulator/pull/2";
 const LAB_PR = "https://github.com/a11ign/lab/pull/150";
-const DONE_LIST = "The fleet steps, the freezes and held-out measure, the miss attribution, and the Re-measure section with the Gate verdict.";
+const DONE_OUTCOME = "The fleet steps, the freezes and held-out measure, the miss attribution, and the Re-measure section with the Gate verdict.";
 const STEP_ONE = "step 1 of 3: the board reads a body; steps 2 and 3 remain";
 
 /**
@@ -103,14 +103,14 @@ const reads = ({ codeHost }: World): number => codeHost.calls.filter((call) => c
 test("A11-181: Closes with an outcome partial that lists what was done (A11-155): the ticket stays Done, nothing is put back or queued, the run reads Completed, and the card names both", async () => {
   const made = world();
   seed(made.codeHost, PR, "https://linear.app/a11ign/issue/NBF-1\n\nCloses NBF-1\n\n## What changed\n\nThe Gate was re-measured on a clean-history corpus.\n");
-  finishedOn(made, { partial: DONE_LIST, by: "integration" });
+  finishedOn(made, { partial: DONE_OUTCOME, by: "integration" });
   await made.pool.refreshTracker();
   assert.deepEqual(made.undone, [], "the tracker is not asked to put anything back");
   assert.deepEqual([made.tracker.ticketOf("NBF-1")?.status, made.tracker.comments], ["Done", []], "and the integration's completion stands");
   const left = run(made);
   assert.deepEqual([left.phase, left.partial, left.steps, runStatus(left)], ["finished", undefined, undefined, "completed"], "no step is queued, and the run is Completed");
   assert.deepEqual(left.declared, { kind: "closes", urls: [PR] });
-  assert.deepEqual(left.partialOverruled, { outcome: DONE_LIST, pull: "Closes NBF-1", urls: [PR] });
+  assert.deepEqual(left.partialOverruled, { outcome: DONE_OUTCOME, pull: "Closes NBF-1", urls: [PR] });
   const { line } = reasonOf(left);
   assert.ok(line?.startsWith("completed: a11ign/announcement-emulator #2 merged; its outcome said Partial: \"The fleet steps"), line ?? "");
   assert.ok(line?.endsWith("but a11ign/announcement-emulator #2 said Closes NBF-1, so the board followed the pull request"), line ?? "");
@@ -121,7 +121,7 @@ test("A11-181: Closes with an outcome partial that lists what was done (A11-155)
 test("A11-181: Closes with an outcome partial, the ticket still open: the board's backstop completes it, with the same note on the card", async () => {
   const made = world();
   seed(made.codeHost, PR, "Closes NBF-1\n");
-  finishedOn(made, { partial: DONE_LIST });
+  finishedOn(made, { partial: DONE_OUTCOME });
   await made.pool.refreshTracker();
   assert.equal(made.tracker.ticketOf("NBF-1")?.status, "Done", "completed by the board, which the outcome's partial would have forbidden");
   assert.match(made.tracker.comments.map(({ text }) => text).join("\n"), /merged and its body completes NBF-1/, "and its comment does not say the body failed to close the ticket");
@@ -225,7 +225,7 @@ test("A11-181: a code host that throws on the read is asked again on the next sw
   const flaky = { ...made.codeHost, readMergedDescription: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedDescription!(url); } };
   const pool = made.restart({ source: made.source, codeHost: flaky });
   seed(made.codeHost, PR, "Closes NBF-1\n");
-  finishedOn(made, { partial: DONE_LIST, by: "integration" });
+  finishedOn(made, { partial: DONE_OUTCOME, by: "integration" });
   await pool.refreshTracker();
   assert.deepEqual([run(made).declared, made.undone], [undefined, []]);
   isRefusing = false;

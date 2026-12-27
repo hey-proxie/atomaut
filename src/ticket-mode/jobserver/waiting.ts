@@ -14,9 +14,14 @@ const MS_PER_MINUTE = 60_000;
 /** The whole minutes of `ms`, as `30 min`. PURE. */
 export const minutesWords = (ms: number): string => `${Math.floor(ms / MS_PER_MINUTE)} min`;
 
+const KEPT = "waits: cores are kept for";
+
+/** Whether an ask is short of cores, as its `freeJobs` says, or held back because cores are kept for an older one, as its `reason` says. PURE. */
+export const isWaitingForCores = ({ freeJobs, reason }: Pick<WaitingAsk, "freeJobs" | "reason">): boolean => freeJobs !== undefined || reason.startsWith(KEPT);
+
 /** Why an ask is held back by the reservation of the ask `kept`. PURE. */
 export const keptWords = (kept: Pick<WaitingAsk, "name" | "unit" | "service" | "jobs" | "memoryBytes" | "waitedMs">): string =>
-  `waits: cores are kept for ${kept.name} (${holderWords(kept)}), which asked for ${askedWords(kept)} ${minutesWords(kept.waitedMs)} ago`;
+  `${KEPT} ${kept.name} (${holderWords(kept)}), which asked for ${askedWords(kept)} ${minutesWords(kept.waitedMs)} ago`;
 
 /** What an ask named: its `jobs`, else its `memoryBytes`, else what is free. PURE. */
 export function askedWords({ jobs, memoryBytes }: Pick<WaitingAsk, "jobs" | "memoryBytes">): string {
