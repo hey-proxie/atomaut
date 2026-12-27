@@ -40,8 +40,8 @@ export type AnsweredRead = Readonly<{ ms: number; status: number; body: string }
 /** Every read route's times and statuses, the last health answer, and how many rounds were made. */
 export type RoundsRead = Readonly<{ routes: readonly RouteTimes[]; health: Health | null; rounds: number }>;
 
-/** How the instance is started: whether every `gh` call waits for its gate, and whether the board thread is held. */
-export type StartOptions = Readonly<{ gated?: boolean; holdsBoardThread?: boolean }>;
+/** How the instance is started: whether every `gh` call waits for its gate, whether the board thread is held, and whether its serves go unchecked. */
+export type StartOptions = Readonly<{ gated?: boolean; holdsBoardThread?: boolean; withoutServeCheck?: boolean }>;
 
 /** The two ports an instance is started on: the instance's own and the board's page. */
 export type PortPair = { port: number; uiPort: number };
