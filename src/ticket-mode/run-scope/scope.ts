@@ -16,6 +16,8 @@ export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
 /** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
 const PANE_OOM_SCORE = 500;
 
+const USEC_PER_SEC = 1_000_000;
+
 const MOVE_TRY_MS = 50;
 const MOVE_TRIES = 40;
 
@@ -27,7 +29,7 @@ export const PROCESS_ENDED_FIRST = "run scope not made (its process ended first)
 
 const MANAGER = ["--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager"] as const;
 
-/** systemd's `infinity` for a memory limit: the largest 64-bit number, written out because a JavaScript number cannot hold it. */
+/** systemd's `infinity` for a limit: the largest 64-bit number, written out because a JavaScript number cannot hold it. */
 const NO_LIMIT = "18446744073709551615";
 
 /** The unit name of the run `runId`. A `-` in the id is written `_`, so the id stays one part of a scope name that `-` separates. PURE. */
@@ -67,6 +69,12 @@ async function liftCaps({ seams, scope }: Move): Promise<string | null> {
 /** The `SetUnitProperties` call that takes the memory and swap limits off `scope` until the next boot. PURE. */
 export function liftCapsArguments(scope: string): string[] {
   return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "2", "MemoryMax", "t", NO_LIMIT, "MemorySwapMax", "t", NO_LIMIT];
+}
+
+/** The `SetUnitProperties` call that holds `scope` to `cores` cores of CPU time until the next boot, or takes its limit off for null (HEY-477). PURE. */
+export function cpuQuotaArguments(scope: string, cores: number | null): string[] {
+  const perSecond = cores === null ? NO_LIMIT : String(cores * USEC_PER_SEC);
+  return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "1", "CPUQuotaPerSecUSec", "t", perSecond];
 }
 
 /** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what stayed out of a scope, or null. */

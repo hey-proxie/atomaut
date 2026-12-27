@@ -23,6 +23,7 @@ Use `--elastic` when the work is many items that can start at any time. A comman
 - The memory cap rises with the number `budget share` prints, before it prints it. It never falls. When it cannot rise, the number is the one the command started with.
 - While cores are kept for an ask that has waited long ([who waits](services.md)), no lease grows: `cores are kept for an ask that waits: no growth`. What a lease holds above its start is still given back to those who wait.
 - Ask at most once every 5 seconds: the board looks at the host that often.
+- The CPU limit follows the lease within one look. An elastic command starts with no limit of its own, so a pool sized at its start can still grow, and the board holds its scope from its next look to the lease's jobs and its part of the free cores ([how commands are held](services.md)).
 
 `atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more.
 

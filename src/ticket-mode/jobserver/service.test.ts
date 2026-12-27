@@ -7,6 +7,7 @@ import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { shareOf } from "./budget-share.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
 import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B } from "./desk.test.support.ts";
@@ -310,6 +311,37 @@ test("HEY-467: a run's peak is learnt, and a second run of the same command unde
   for (const cores of [1, 8]) assert.equal(await secondRunBytes(cores), 6 * 1024 ** 3, `${cores} cores`);
 });
 
+
+/** A jobserver over `host` that keeps each look handed to the limits, settling for 5 s. */
+function withLimits(host: Host) {
+  const looks: LimitsLook[] = [];
+  const jobserver = new Jobserver({ stateDir: socketStateDirectory(), keys: keysOfQueue, log: () => {}, seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 5_000,
+    limits: async (look) => void looks.push(look) });
+  closedAfter(() => jobserver.close());
+  return { jobserver, looks };
+}
+
+test("HEY-477: once settled, a look hands the leases, the waiting asks and the sample to the limits", async () => {
+  const host = { some: 0, scopes: {}, clock: 0 };
+  const { jobserver, looks } = withLimits(host);
+  await jobserver.tick();
+  await jobserver.start();
+  host.clock = 4_999;
+  await jobserver.tick();
+  assert.equal(looks.length, 0);
+  host.clock = 5_000;
+  await jobserver.tick();
+  assert.deepEqual(looks.map(({ leases, waiting, sample }) => [leases.length, waiting, sample.at]), [[0, 0, 5_000]]);
+});
+
+test("HEY-477: nothing is handed to the limits for a host that cannot be read", async () => {
+  const host = { some: 0, scopes: {}, clock: 0, broken: true };
+  const { jobserver, looks } = withLimits(host);
+  await jobserver.start();
+  host.clock = 60_000;
+  await jobserver.tick();
+  assert.equal(looks.length, 0);
+});
 
 test("HEY-467: a stop told over the socket is handed on for the run's log", async () => {
   const stopped: string[] = [];

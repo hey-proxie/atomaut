@@ -19,6 +19,8 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
 };
 
 /** Files CI cannot run, for a reason of the runner and not of the code: each is printed when a change reaches it. */
-export const HOST_ONLY: Readonly<Record<string, string>> = {};
+export const HOST_ONLY: Readonly<Record<string, string>> = {
+  "src/ticket-mode/cpu-limits/limits.host.e2e.test.ts": "it needs at least 8 CPUs, to set 16 busy processes against 3 booked cores, and a GitHub runner has 4",
+};
 
 export const isGroupName = (name: string): name is GroupName => Object.hasOwn(GROUPS, name);
