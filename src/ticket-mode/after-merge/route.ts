@@ -4,7 +4,7 @@ import type { Json } from "../board-routes/local-http.types.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { checkNow } from "./check-now.ts";
 import { personCloseRefusal } from "./person-close.ts";
-import { dayOf, parkCheck } from "./park.ts";
+import { parkCheck } from "./park.ts";
 import type { ParkRequest } from "./park.types.ts";
 import { log } from "../pool/journal-entry.ts";
 import { isBadName, WHO_CHARS } from "../decisions/answer-decision.ts";
@@ -68,7 +68,7 @@ function closeAnswer(path: string, id: string, { body, now }: ActRequest): [numb
 function parkAnswer(path: string, id: string, { body, now }: ActRequest): [number, unknown] {
   const park = parkOf(body);
   const answer = answerOf(path, (checks) => parkCheck(checks, id, { request: park, now }));
-  if (answer[0] === 200 && park.who !== undefined) log(`the After-merge check ${id} is parked until ${dayOf(Date.parse(park.until as string))}, by ${park.who}`);
+  if (answer[0] === 200 && park.who !== undefined) log(`the After-merge check ${id} is parked until ${park.until as string}, by ${park.who}`);
   return answer;
 }
 
