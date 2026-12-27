@@ -13,7 +13,8 @@ copies = [("20:08:01.037254", 23.774, 30.127), ("20:08:42.051614", 26.198, 40.92
 start = at("20:07:52.860")
 cores = sum(cpu * max(0, min(at(end), start + 30) - max(at(end) - wall, start)) / wall for end, cpu, wall in copies) / 30
 print(round(cores, 3))
-assert round(cores, 2) == 2.54 and 5 / 2 <= cores <= 1.1 * 5
+jobs, allowance = 5, 1.1
+assert round(cores, 2) == 2.54 and jobs / 2 <= cores <= allowance * jobs
 PY
 grep -A12 '^## Measured on agents' docs/adr/0036-a-scope-is-held-to-its-cores-by-a-quota.md | grep -F '2.54 in the heaviest 30 s window'
 ```
