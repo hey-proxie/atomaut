@@ -1,4 +1,4 @@
-import type { CodexLimits } from "./codex-limits.types.ts";
+import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
 import type { Pace, WindowKey } from "./limit-rules.types.ts";
 
 /** What is reported of the limits: the newest reading, the pace of each window, and whether Claude Code is set to review while Codex is spent. */
