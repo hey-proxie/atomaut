@@ -29,11 +29,19 @@ export function listenerWanted({ hostPath, home, read = (path) => readFileSync(p
 /** What the host file of `site` asks for. THROWS what the readers refuse. */
 function wantedBy(site: Required<WantedSite>): ListenerWanted {
   const host: unknown = JSON.parse(site.read(site.hostPath));
-  return !hasBareShape(host) && isEnabledOn(host, site) ? "on" : "off";
+  return !hasBareShape(host) && isMessagingOn(host, site) ? "on" : "off";
 }
 
-/** Whether the parsed host file `host` sets messaging that is switched on, read from `hostPath` and anchored at `home`, with `read`. THROWS what the readers refuse, and for a file that names no primary project. */
-function isEnabledOn(host: unknown, { hostPath, home, read }: Required<WantedSite>): boolean {
+/**
+ * THE ONE SWITCH OF CHAT: whether the parsed host file `host` has messaging on. The listener and the liaison both ask it, so a host has both or neither.
+ * THROWS a `MessagingConfigRefusal` for a key the readers refuse, and another error for a project file that cannot be read or a host file that names no primary project.
+ * @param host the parsed host file
+ * @param site where it was read from
+ * @param site.hostPath the host file's path, which a refusal names
+ * @param site.home the home that anchors secret paths
+ * @param site.read reads a file's text
+ */
+export function isMessagingOn(host: unknown, { hostPath, home, read = (path) => readFileSync(path, "utf8") }: WantedSite): boolean {
   if (hasTicketOnlyShape(host)) {
     const tickets = (host as TicketOnlyHost).tickets;
     return Object.hasOwn(tickets, "messaging") && parseTicketHostMessaging(host, hostPath, home).enabled;

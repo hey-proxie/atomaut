@@ -1,5 +1,5 @@
 /**
- * HEY-103: which herdr session this host's seats live in. A ticket-only host answers `tickets.herdrSession` (default `tickets`); every other host, and no host file at all, answers `org`.
+ * HEY-103: which herdr session this host's seats live in. A host with a board answers `tickets.herdrSession` (default `tickets`); a host with none, and no host file at all, answers `org`.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -35,9 +35,9 @@ test("a ticket-only host whose value is no herdr session name is refused in sett
   }
 });
 
-test("a project host keeps `org`, even when its file also sets tickets.herdrSession", () => {
-  assert.equal(seatSessionOf(PROJECT_HOST), "org");
-  assert.equal(seatSessionOf({ projects: [{ name: "app" }], tickets: { herdrSession: "board-x" } }), "org", "projects and no primary is a broken row-mode file, not a ticket-only one");
+test("a project host with a board answers the board's session, as its liaison is opened there; one with no board answers `org`", () => {
+  assert.equal(seatSessionOf(PROJECT_HOST), "board-x");
+  assert.equal(seatSessionOf({ ...PROJECT_HOST, tickets: {} }), "tickets");
   assert.equal(seatSessionOf({ primary: "app" }), "org");
 });
 
@@ -49,7 +49,7 @@ test("homeSeatSession reads the file $ATOMAUT_HOST names", () => {
   const files: Record<string, string> = { "/h/ticket.json": JSON.stringify(TICKET_HOST), "/h/project.json": JSON.stringify(PROJECT_HOST) };
   const read = (path: string) => files[path] ?? (() => { throw new Error(`ENOENT ${path}`); })();
   assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "/h/ticket.json" }, read }), "board-x");
-  assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "/h/project.json" }, read }), "org");
+  assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "/h/project.json" }, read }), "board-x");
 });
 
 test("with $ATOMAUT_HOST unset or empty the answer is `org`, and nothing is read", () => {
@@ -77,8 +77,8 @@ test("a ticket host's liaison transcripts are the Claude Code project folder of 
   assert.equal(liaisonTranscripts({ env: environment, read: () => ownState }), "/Users/dan/.claude/projects/-srv-state-liaison");
 });
 
-test("a host with a project, or no host file, keeps the machine-wide transcript search", () => {
-  assert.equal(liaisonTranscripts({ env: { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" }, read: () => JSON.stringify({ primary: "app", clones: {}, tickets: {} }) }), undefined);
+test("a host with no board, or no host file, keeps the machine-wide transcript search", () => {
+  assert.equal(liaisonTranscripts({ env: { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" }, read: () => JSON.stringify({ primary: "app", clones: {} }) }), undefined);
   assert.equal(liaisonTranscripts({ env: {} }), undefined);
   assert.equal(claudeProjectFolder("/Users/dan/.local/state/atomaut/liaison"), "-Users-dan--local-state-atomaut-liaison");
 });
