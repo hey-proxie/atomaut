@@ -46,6 +46,10 @@ test("HEY-477: two commands that use their shares divide what is free, and a qui
   assert.deepEqual(limits(leases, [scope(HOG, 1.6), scope(BOOKED, 1.6), scope(third, 1.5)]), { [HOG]: 7, [BOOKED]: 7, [third]: 7 });
 });
 
+test("HEY-477: a command not yet measured does not count among those that divide what is free", () => {
+  assert.deepEqual(limits([lease(HOG, 1), lease(BOOKED, 1)], [scope(HOG, 1), scope(BOOKED)]), { [HOG]: 15, [BOOKED]: 15 });
+});
+
 test("HEY-477: while an ask waits for a lease nothing is free", () => {
   assert.deepEqual(limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 1), scope(BOOKED, 0)], 1), { [HOG]: 1, [BOOKED]: 3 });
 });
