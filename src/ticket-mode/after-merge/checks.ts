@@ -9,7 +9,7 @@ import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, Plan
 
 export type { CheckRecord, ChecksFile, CheckResult, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 
-const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
+const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", ticket: "answered by a follow-up ticket", person: "run by the person", session: "run by the session (retired)" };
 /**
  * The words a row says for a check whose line names no one: who its `runner` is. PURE.
  * @param runner the check's runner
@@ -97,10 +97,11 @@ const plannedFor = (line: string, planned: readonly PlannedCheck[]): PlannedChec
  * @param planned.observe what the board watches for, when the plan names it
  * @param planned.evidence what would close the check
  * @param planned.window how long after release the check may first run, in milliseconds
+ * @param planned.ticket the title of the work a `ticket` check needs
  * @param now the time the board starts to watch
  */
-const plannedFields = ({ runner, escalation, observe, evidence, window }: PlannedCheck, now: number): Pick<CheckRecord, "runner" | "escalation" | "observe" | "evidence" | "windowMs"> =>
-  ({ runner, ...(escalation === undefined ? {} : { escalation }), ...(observe === undefined ? {} : { observe: { spec: observe, from: now } }), evidence, ...(window === undefined ? {} : { windowMs: window }) });
+const plannedFields = ({ runner, escalation, observe, evidence, window, ticket }: PlannedCheck, now: number): Pick<CheckRecord, "runner" | "escalation" | "observe" | "evidence" | "windowMs" | "work"> =>
+  ({ runner, ...(ticket === undefined ? {} : { work: { title: ticket, from: "plan" as const } }), ...(escalation === undefined ? {} : { escalation }), ...(observe === undefined ? {} : { observe: { spec: observe, from: now } }), evidence, ...(window === undefined ? {} : { windowMs: window }) });
 
 /**
  * Whether the check `existing` was closed before `run` finished, so its record is an earlier run's and not this run's line. PURE.
@@ -385,10 +386,10 @@ const isInsideWindow = (check: CheckRecord, now: number): boolean =>
   (check.observe !== undefined && check.runner === "board" && windowEnd(check.observe) > now) || (check.runner === "agent" && check.dueAt !== undefined && check.dueAt > now);
 
 /**
- * Whether a check cannot run on this host and the ticket for what it lacks is filed: it waits on that ticket, which no sweep can hurry, so the pool bar does not count it stale. PURE.
+ * Whether a check cannot run on this host, or needs work first, and the ticket for that is filed: it waits on that ticket, which no sweep can hurry, so the pool bar does not count it stale. PURE.
  * @param check a check record, as the file holds it
  */
-const isAwaitingFiledTicket = (check: CheckRecord): boolean => typeof check.needs?.request === "string";
+const isAwaitingFiledTicket = (check: CheckRecord): boolean => typeof check.needs?.request === "string" || (check.runner === "ticket" && check.work?.request !== undefined);
 
 /**
  * The open org checks older than {@link ORG_STALE_MS} and not inside their watched window, which the pool bar counts. PURE.

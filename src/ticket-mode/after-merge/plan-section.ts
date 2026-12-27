@@ -8,6 +8,8 @@ import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS } from "./obse
 import type { ObserveSpec } from "./observe.ts";
 import { lineKey, doesNameLine, EVIDENCE_CHARS, isPlannedRunnerNeeded } from "./checks.ts";
 import type { Runner } from "./checks.ts";
+import { workTitleOf, WORK_TITLE_CHARS } from "./work.ts";
+import { workWordIn } from "./work-words.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { BulletRead, CheckFields, CheckInput, Cursor, FieldValue, ObserveRefusalNeed, PlannedCheckFields, PlannedCheckInput, PlannedChecksReading, Written } from "./plan-section.types.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
@@ -32,7 +34,9 @@ export const AFTER_MERGE_CHECKS_FORMAT = [
   AFTER_MERGE_CHECKS_HEADING,
   "",
   "- `<the After-merge line, copied verbatim from the ticket>`",
-  "  - Runner: board | agent | person",
+  "  - Runner: board | agent | ticket | person",
+  `  - Ticket: <title of the work, one line, at most ${WORK_TITLE_CHARS} characters>   (only for a \`ticket\` runner)`,
+  "  - Reads: <what the run reads, and why nothing has to change first>   (only for an `agent` runner)",
   "  - Escalation: <id>            (only for a `person` runner)",
   "  - Observe: <spec>             (only for a `board` runner)",
   "  - Pass: absent | present      (only for a windowed `Observe:` spec)",
@@ -43,11 +47,11 @@ export const AFTER_MERGE_CHECKS_FORMAT = [
   "- Copy the line from the ticket's `### After merge` (or from your `## Moved to After merge`); inner quotes and spacing are matched forgivingly, but the words must be the ticket's.",
   "- A line that holds a backtick goes inside double backticks.",
   `- \`Evidence:\` is one line of at most ${PLANNED_EVIDENCE_CHARS} characters, with no line break.`,
-  "- `Escalation:`, `Observe:`, `Pass:` and `Window:` only when they apply.",
+  "- `Escalation:`, `Observe:`, `Pass:`, `Window:`, `Ticket:` and `Reads:` only when they apply.",
   "- `session` is not a runner, and no field names the chairman's session: the org verifies its own work.",
   `- ${VERIFIER_RECORD_RULE}`,
   "",
-  "A worked example of a `board` check, and of an `agent` check:",
+  "A worked example of a `board` check, of an `agent` check that only reads, and of a `ticket` check, which needs work first:",
   "",
   "```md",
   AFTER_MERGE_CHECKS_HEADING,
@@ -62,13 +66,18 @@ export const AFTER_MERGE_CHECKS_FORMAT = [
   "- `The next release's settings page shows the new field.`",
   "  - Runner: agent",
   "  - Evidence: open the settings page on the host and put the new field's label, as the page shows it, in your evidence line",
+  "",
+  "- `Two recordings of the start page on the new release show no blank frame.`",
+  "  - Runner: ticket",
+  "  - Ticket: Record the start page twice on the new release",
+  "  - Evidence: the two recordings, each named with its release, and whether either shows a blank frame",
   "```",
 ].join("\n");
 
 /** What the planner brief says of a ticket's After-merge lines, in the single brief and the batch's, and the exact format of the section that answers it. */
 export const AFTER_MERGE_CHECKS_RULE = "When the ticket's Done-when has `### After merge` lines, or your plan moves a line there, name who runs each one after merge: "
   + `list them in a plan section \`${AFTER_MERGE_CHECKS_HEADING}\`, one bullet per line, as \`\` - \`<the After-merge line, quoted exactly>\` \`\`, with these bullets indented under it: `
-  + "`- Runner: board`, `agent` or `person`; `- Escalation: <id>`, for a `person` runner, the id of the escalation list's item the check needs the person for; "
+  + "`- Runner: board`, `agent`, `ticket` or `person`; `- Escalation: <id>`, for a `person` runner, the id of the escalation list's item the check needs the person for; "
   + `\`- Observe: <spec>\`, for a \`board\` runner only, one of ${OBSERVE_FORMS.map((form) => `\`${form}\``).join(", ")}; `
   + `\`- Pass: absent | present\` and \`- Window: <30m | 6h | 7d>\`, for the windowed specs (${WINDOWED_KINDS.map((kind) => `\`${kind}\``).join(", ")}); `
   + "an `agent` check that cannot be run until some time after release (\"7 days after release\") takes `- Window:` alone, and the board does not start its verifier run until the window has ended; "
@@ -77,6 +86,9 @@ export const AFTER_MERGE_CHECKS_RULE = "When the ticket's Done-when has `### Aft
   + "`board` is for a check the board sees by itself, and it never needs a person: it names its source in `Observe:`, a pass condition and a window. A week-long check (\"for a week, no X happens\") is a `board` check with `Pass: absent` and `Window: 7d`: it passes when the window closes clean, and fails on the first breach, citing the event. "
   + "The window begins when the ticket's change is in a release installed on the host. A source the board cannot read, or a window that closes without the event a `present` check waits for, hands the check to an `agent`. "
   + "`agent` is for everything else the org can do: once the change is in an installed release the board starts a short verifier run, which carries the line and your `Evidence:`, does what the line says on the host, and records passed or failed with evidence; write `Evidence:` so that run knows what to do and what to quote. "
+  + "A verifier run only reads. A line that needs something made, switched, captured or deployed first has two homes: a step of this ticket, when a later step of the plan can do the work (the line is then an `agent` check whose `- Reads:` names that step's result, such as `Reads: the recordings step 2 attaches to the ticket; the run makes none`); "
+  + `otherwise \`- Runner: ticket\` with \`- Ticket: <title of the work, one line, at most ${WORK_TITLE_CHARS} characters>\`: the board files and queues that ticket when the pull request merges, and a verifier run reads its result. Checks the same work answers take the same title and share one ticket. `
+  + "An `agent` line whose words or `Evidence:` suggest work (capture, trial, deploy, switch, make, create, provision, set up, turn on or off, enable, disable) is sent back unless `- Reads:` says what the run reads and why nothing has to change first. "
   + "`person` is only for a check on the escalation list: something only a person may do (outward-facing, money or access, a product decision the person reserved, ...). A check a person would merely run is an `agent` check. "
   + "Quote a line that holds a backtick inside double backticks. The board refuses a plan whose section quotes a line that is not one of the ticket's After-merge lines or the lines your plan moves there, and a plan that leaves out an After-merge line. "
   + `A refusal comes back to you from the board, at most twice, with this format; fix the section and write \`planned\` again.\n\n${AFTER_MERGE_CHECKS_FORMAT}`;
@@ -89,7 +101,7 @@ const BULLET = /^(\s*)[-*]\s+(.*?)\s*$/;
 const QUOTE = /^(`+)\s?(.+?)\s?\1$/;
 /** A field of a check: `<Name>: <value>`, the value maybe in a code span. */
 const FIELD = /^(\w+):\s*(.*)$/;
-const RUNNERS: readonly string[] = ["board", "agent", "person"] satisfies readonly Runner[];
+const RUNNERS: readonly string[] = ["board", "agent", "ticket", "person"] satisfies readonly Runner[];
 
 /** A check's bullet as written: its quoted line, the fields under it by lower-case name, and the names of the fields that went on past their own line. */
 
@@ -105,7 +117,7 @@ const unquoted = (value: string): string => value.trim().replace(/^`+\s?(.*?)\s?
  */
 const indentOf = (text: string): number => text.length - text.trimStart().length;
 
-/** The fields of one check as a plan writes them, before they are held to the rules: the values of `Runner:`, `Escalation:`, `Observe:`, `Pass:`, `Window:` and `Evidence:` by lower-case name. */
+/** The fields of one check as a plan writes them, before they are held to the rules: the values of `Runner:`, `Escalation:`, `Observe:`, `Pass:`, `Window:`, `Ticket:`, `Reads:` and `Evidence:` by lower-case name. */
 
 /** The chairman's session, which no field of a check may name as who runs it. */
 const CHAIRMAN_SESSION = /\bchairman(?:'s|’s)?\s+session\b/i;
@@ -120,7 +132,7 @@ const CHAIRMAN_SESSION = /\bchairman(?:'s|’s)?\s+session\b/i;
 const plannedOf = ({ line, fields, spilled }: Written): PlannedCheck | string => plannedFrom(line, fields, spilled);
 
 /**
- * One check's fields read as a check the board can record, or why they are not: the runner is `board`, `agent` or `person` (`session` is refused with the way to say it instead, and so is any field that names the
+ * One check's fields read as a check the board can record, or why they are not: the runner is `board`, `agent`, `ticket` or `person` (`session` is refused with the way to say it instead, and so is any field that names the
  * chairman's session), a `person` needs an item of the escalation list, a `board` needs an observe spec that parses with its pass condition and window, and the evidence is one line of the length the board keeps. PURE.
  * @param line the check's quoted line
  * @param fields the check's fields as written
@@ -128,7 +140,7 @@ const plannedOf = ({ line, fields, spilled }: Written): PlannedCheck | string =>
  */
 export function plannedFrom(line: string, fields: CheckFields, spilled: ReadonlySet<string> = new Set()): PlannedCheck | string {
   const value = (name: string): string | undefined => (fields.has(name) ? unquoted(fields.get(name) ?? "") : undefined);
-  return earlyRefusal(line, fields, value) ?? plannedObserved({ line, fields, spilled, value });
+  return earlyRefusal(line, fields, value) ?? workFieldsRefusal({ line, fields, spilled, value }) ?? plannedObserved({ line, fields, spilled, value });
 }
 
 
@@ -149,7 +161,26 @@ function plannedWithEvidence(check: PlannedCheckInput): PlannedCheck | string {
   if (evidenceRefusal !== null) return evidenceRefusal;
   const delay = agentWindow(runner, fields, value);
   if (typeof delay === "string") return `"${line}" is the agent's and ${delay}`;
-  return plannedCheck({ line, runner, escalation: value("escalation"), observe, evidence, delay });
+  return plannedCheck({ line, runner, escalation: value("escalation"), observe, evidence, delay, ticket: value("ticket"), reads: value("reads") });
+}
+
+/**
+ * The refusal `Ticket:` and `Reads:` earn: a `ticket` check with no title of the length the board keeps, or either field on a runner that does not take it. Null when both fit the runner. PURE.
+ * @param check the check's fields as read
+ * @param check.line the check's quoted line
+ * @param check.fields its fields, by lower-case name
+ * @param check.spilled the names of the fields that went on past their own line
+ * @param check.value how a field's value is read
+ * @returns the refusal, or null
+ */
+function workFieldsRefusal({ line, fields, spilled, value }: CheckInput): string | null {
+  const runner = value("runner") ?? "";
+  if (runner !== "ticket" && fields.has("ticket")) return `"${line}" is the ${runner}'s and names a \`Ticket:\`, which only a \`ticket\` runner does`;
+  if (runner !== "agent" && fields.has("reads")) return `"${line}" is the ${runner}'s and names \`Reads:\`, which only an \`agent\` runner does`;
+  const isReadsCut = fields.has("reads") && (value("reads") === "" || spilled.has("reads"));
+  if (isReadsCut) return `"${line}" needs its \`Reads:\` on one line`;
+  const isTitled = !spilled.has("ticket") && workTitleOf(value("ticket")) !== null;
+  return runner === "ticket" && !isTitled ? `"${line}" is a follow-up ticket's and needs \`Ticket:\`, the title of the work on one line of at most ${WORK_TITLE_CHARS} characters` : null;
 }
 
 /**
@@ -267,8 +298,22 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
   const stranger = read.checks.find(({ line }) => !isKnown(line));
   if (stranger !== undefined) return `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section quotes "${stranger.line}", which is not one of the ticket's After-merge lines`;
   const unlisted = ticketLines.find(({ line, owner }) => isPlannedRunnerNeeded(owner) && !isBoardMoved(line) && read.checks.every((check) => !doesNameLine(check.line, line)));
-  return unlisted === undefined ? null
-    : `the ticket's After-merge line "${unlisted.line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\` or \`person\`)`;
+  if (unlisted !== undefined) return `the ticket's After-merge line "${unlisted.line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\`, \`ticket\` or \`person\`)`;
+  return workRefusal(read.checks, [...ticketLines.map(({ line }) => line), ...moves.map(({ line }) => line)]);
+}
+
+/**
+ * The refusal the first line that will run as an agent's earns for words that suggest work, when no `Reads:` says the run only reads. That is a section's `agent` check, by its last bullet, or a line of the ticket or of the moves that the section does not list. PURE.
+ * @param checks the section's checks
+ * @param lines the ticket's After-merge lines and the moved ones
+ */
+function workRefusal(checks: readonly PlannedCheck[], lines: readonly string[]): string | null {
+  const listed = checks.filter((check, at) => checks.slice(at + 1).every((later) => lineKey(later.line) !== lineKey(check.line)));
+  const unlisted = lines.filter((line) => listed.every((check) => !doesNameLine(check.line, line)));
+  const agents = [...listed.filter(({ runner, reads }) => runner === "agent" && reads === undefined).map(({ line, evidence }) => ({ line, evidence })), ...unlisted.map((line) => ({ line, evidence: "" }))];
+  const suspect = agents.map(({ line, evidence }) => ({ line, word: workWordIn(line, evidence) })).find(({ word }) => word !== null);
+  return suspect === undefined ? null
+    : `the After-merge line "${suspect.line}" would run as a verifier's, which only reads, and says "${suspect.word}": give it \`Runner: ticket\` with a \`Ticket:\` title, or, when the run only reads, \`Runner: agent\` with \`Reads:\` saying what it reads and why nothing has to change first`;
 }
 
 /**
@@ -310,7 +355,7 @@ function pushPlannedCheck(checks: PlannedCheck[], each: Written): string | null 
 }
 
 /**
- * The refusals a check's fields earn before its observe spec is read: the line naming the chairman's session, a runner that is `session` or none of `board`, `agent` and `person`, an escalation item that is not on the list, and an
+ * The refusals a check's fields earn before its observe spec is read: the line naming the chairman's session, a runner that is `session` or none of `board`, `agent`, `ticket` and `person`, an escalation item that is not on the list, and an
  * escalation item named by the wrong runner. Null when the fields pass all of them. PURE.
  * @param line the check's quoted line
  * @param fields the check's fields as written
@@ -322,7 +367,7 @@ function earlyRefusal(line: string, fields: CheckFields, value: FieldValue): str
   if (named !== undefined) return `"${line}" names the chairman's session in its ${named[0]}, which runs no check: the org verifies its own work, so give the line the runner \`board\` or \`agent\``;
   const runner = value("runner") ?? "";
   if (runner.toLowerCase() === "session") return `"${line}" has the runner "${runner}", which is no runner: the person's session runs no check. Use \`board\` (with \`Observe:\`) for what the board can see, \`agent\` for a verifier run after release, or \`person\` with an \`Escalation:\` item`;
-  if (!RUNNERS.includes(runner)) return `"${line}" has the runner "${runner}", which is not \`board\`, \`agent\` or \`person\``;
+  if (!RUNNERS.includes(runner)) return `"${line}" has the runner "${runner}", which is not \`board\`, \`agent\`, \`ticket\` or \`person\``;
   const escalation = value("escalation");
   if (escalation !== undefined && !ESCALATION_IDS.includes(escalation)) return `"${line}" names the escalation item "${escalation}", which is not on the list (${ESCALATION_IDS.join(", ")})`;
   if (runner === "person" && escalation === undefined) return `"${line}" is the person's and names no escalation item: a check the person would run that is not on the list is an \`agent\` check`;
@@ -392,8 +437,10 @@ function agentWindow(runner: string, fields: CheckFields, value: FieldValue): nu
  * @param check.observe the parsed observe spec, its refusal, or undefined
  * @param check.evidence the evidence as written
  * @param check.delay the agent's window delay, or undefined
+ * @param check.ticket the title of a `ticket` check's work
+ * @param check.reads what an `agent` check says it only reads
  * @returns the planned check
  */
 function plannedCheck(check: PlannedCheckFields): PlannedCheck {
-  return { line: check.line, runner: check.runner as Runner, ...(check.escalation === undefined ? {} : { escalation: check.escalation }), ...(typeof check.observe === "object" ? { observe: check.observe } : {}), evidence: check.evidence, ...(check.delay === undefined ? {} : { window: check.delay }) };
+  return { line: check.line, runner: check.runner as Runner, ...(check.escalation === undefined ? {} : { escalation: check.escalation }), ...(typeof check.observe === "object" ? { observe: check.observe } : {}), evidence: check.evidence, ...(check.delay === undefined ? {} : { window: check.delay }), ...(check.ticket === undefined ? {} : { ticket: check.ticket }), ...(check.reads === undefined ? {} : { reads: check.reads }) };
 }

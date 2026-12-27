@@ -4,7 +4,7 @@
 import type { CheckRow, CheckStateWords } from "./after-merge-check-rows.types.ts";
 import { ageOf } from "../../../src/ticket-mode/after-merge/checks.ts";
 import type { TicketCheck } from "../api/types.ts";
-const CHECK_RUNNER: Readonly<Record<TicketCheck["runner"], string>> = { board: "the board", agent: "a verifier run", person: "a person", session: "the person's session (retired)" };
+const CHECK_RUNNER: Readonly<Record<TicketCheck["runner"], string>> = { board: "the board", agent: "a verifier run", ticket: "a follow-up ticket", person: "a person", session: "the person's session (retired)" };
 const CHECK_STATE: Readonly<Record<TicketCheck["state"], CheckStateWords>> = {
   open: { state: "Open", tone: "open" }, passed: { state: "Passed", tone: "passed" }, failed: { state: "Failed", tone: "failed" }, superseded: { state: "Superseded", tone: "superseded" },
 };
@@ -43,7 +43,15 @@ function openCheckDetail(check: TicketCheck, now: number): string {
   const due = check.dueAt === undefined ? [] : [`due ${stampOf(check.dueAt).slice(0, 10)}`];
   const needs = check.needs === undefined ? [] : [`cannot run here: needs ${check.needs.capability}${whereNeedsWent(check.needs)}`];
   const waiting = check.waitingFor === undefined ? [] : [WAITING_FOR[check.waitingFor]];
-  return [...watching, ...due, ...needs, ...handed, ...waiting, `listed ${ageOf(check.listedAt, now)} ago`].join(" · ");
+  return [...watching, ...due, ...needs, ...workWords(check), ...handed, ...waiting, `listed ${ageOf(check.listedAt, now)} ago`].join(" · ");
+}
+
+/** Where the `work` an open check needs stands, by its `runner`: none for a check that needs none. PURE. */
+function workWords({ runner, work }: TicketCheck): string[] {
+  if (work === undefined) return [];
+  if (runner !== "ticket") return work.doneBy === undefined ? [] : [`work done by ${work.doneBy}`];
+  const asked = work.request === undefined ? "" : `, ticket requested (${work.request})`;
+  return [`needs work: ${work.title}${work.tickets === undefined ? asked : `, waiting for ${work.tickets.join(", ")}`}`];
 }
 
 /** Where the check whose `needs` this machine lacks was sent: the machine it was routed to, else the ticket requested for one (none when an instance sends `null` or nothing). PURE. */

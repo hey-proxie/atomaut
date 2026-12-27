@@ -8,6 +8,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-tracker/pool-check-runs.ts";
+import { syncCheckWork } from "../pool-tracker/pool-check-work.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import { planTexts } from "../pool-ticket-text/pool-ticket-text.ts";
@@ -38,7 +39,7 @@ import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's
  * dismissal; the closed checks no run lists any more are dropped after 30 days; each check the board watches is looked at (passed on the event it names, failed on the first breach of its window, passed when the window closes
  * clean, or handed to an agent when it cannot say); each Needs-you check is shown to the person; the checks that need a verifier run or the one-time migration are given to one; the follow-up of a failed check of the org's
- * is filed; and each close not posted yet is posted on its ticket. A file that cannot be read changes nothing, and is logged.
+ * is filed; the ticket for the work a check needs first is filed and queued, and its completion sends the check back to a verifier run; and each close not posted yet is posted on its ticket. A file that cannot be read changes nothing, and is logged.
  *
  * @param context the pool's context: its runs, settings and clock
  */
@@ -56,6 +57,7 @@ async function sweepChecksFile(context: PoolContext, path: string): Promise<void
   changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
   queueCheckRuns(context, isChangeInstalled);
   fileFollowUps(context, followUpsSaid);
+  await syncCheckWork(context);
   fileCapabilityRequests(context, capabilitiesSaid);
   await postCloses(context, path, unpostedChecks(loadChecks(path)).map(({ id }) => id));
 }

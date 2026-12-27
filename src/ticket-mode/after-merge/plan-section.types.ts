@@ -27,7 +27,7 @@ export type FieldValue = (name: string) => string | undefined;
 export type ObserveRefusalNeed = { line: string; runner: string; observeText: string | undefined; fields: CheckFields };
 
 /** What a planned check is made from, once its runner and escalation are read. */
-export type PlannedCheckFields = { line: string; runner: string; escalation: string | undefined; observe: ObserveSpec | string | undefined; evidence: string; delay: number | undefined };
+export type PlannedCheckFields = { line: string; runner: string; escalation: string | undefined; observe: ObserveSpec | string | undefined; evidence: string; delay: number | undefined; ticket: string | undefined; reads: string | undefined };
 
 /** The checks a plan's section holds, when it is read. */
 export type PlannedChecksResult = { checks: PlannedCheck[] };

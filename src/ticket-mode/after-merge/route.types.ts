@@ -17,7 +17,7 @@ export type CheckRouteRequest = { method: string; path: string; body: Json };
 export type CheckTransition = (file: ChecksFile) => Transition;
 
 /** What a close request asks: the result, the evidence in one line, and who closes the check. */
-export type CloseRequest = { result: CheckResult; evidence: string; by: Runner };
+export type CloseRequest = { result: CheckResult; evidence: string; by: Exclude<Runner, "ticket"> };
 
 /** What `GET /api/queue` carries of the After-merge checks: the person's list (`afterMergeChecks`), the org's count for the pool bar (`afterMergeOrg`), or, when the file cannot be read, `afterMergeUnreadable` and neither: the sweep logs why and writes nothing over it. */
 export type AfterMergeQueueView = Readonly<{ afterMergeChecks?: AfterMergeCheck[]; afterMergeOrg?: Readonly<{ open: number; stale: number }>; afterMergeUnreadable?: string }>;
