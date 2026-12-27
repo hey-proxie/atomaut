@@ -13,7 +13,7 @@ const NAMES = ["-rf", "two\nlines", " spaced ", ".hidden", "plain"];
 const byName = (left: ListedEntry, right: ListedEntry) => Number(left.name > right.name) - Number(left.name < right.name);
 
 test("the lister names every entry with its inode number and says which is a directory, and cuts at the limit", () => {
-  const directory = temporaryDirectory("-inode-order-");
+  const directory = temporaryDirectory("inode-order-");
   for (const name of NAMES) writeFileSync(join(directory, name), "x");
   mkdirSync(join(directory, "sub"));
   const expected = [...NAMES, "sub"].map((name) => ({ name, ino: lstatSync(join(directory, name)).ino, isDirectory: name === "sub" }));
