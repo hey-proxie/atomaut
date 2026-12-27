@@ -30,6 +30,9 @@ if [ "$group" = "memory" ]; then
   for unit in atomaut-herdr atomaut-instance atomaut-ui; do systemd-run --user --quiet --unit="$unit" -- sleep infinity; done
   systemd-run --user --quiet --unit=stand-in-board -- "$(command -v node)" -e 'require("node:http").createServer((_, answer) => answer.end("stand-in board")).listen(4747, "127.0.0.1")'
   curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4747/ > /dev/null || missing "a stand-in board on 127.0.0.1:4747"
+  # Both files refuse to start on a host under pressure, and the install just before leaves the disk busy.
+  sync
+  "$(dirname "$0")/wait-for-quiet.sh" /proc/pressure/io 60
 fi
 
 if [ "$group" = "shipping" ]; then
