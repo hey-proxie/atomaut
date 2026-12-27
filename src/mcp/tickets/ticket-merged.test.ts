@@ -8,6 +8,8 @@ import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { readTools } from "../read-tools.ts";
 import { NOW } from "../board/board-cases.test.support.ts";
 import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
+import { mergedFields } from "../../ticket-mode/queue/run-log.ts";
+import { writtenForm } from "../../ticket-mode/queue-store/written-form.ts";
 import assert from "node:assert/strict";
 
 const FIRST_PULL = "https://github.com/a11ign/screenreader-worker/pull/121";
@@ -17,6 +19,9 @@ const SHA = "abc1234def5678901234567890123456789abcde";
 /** The run A11-666 as the board served it on 2026-12-17: `ready-pr` naming the pull requests, in the states of `states`. */
 const entryOf = (states: Record<string, string>) => ({ ticket: { key: "A11-666", title: "A change", status: "In Progress" }, phase: "finished", model: "sonnet", effort: "high", repos: [], outcome: { kind: "ready-pr", reason: "Opened PR 121", prs: [{ repo: "screenreader-worker", url: FIRST_PULL }, { repo: "screenreader-worker", url: SECOND_PULL }].slice(0, Object.keys(states).length) }, pullStates: states });
 const merged = (over: Partial<MergedEvent> = {}): RunEvent => ({ kind: "merged", url: FIRST_PULL, at: NOW - 1000, ...over });
+
+/** The `event` as the board serves it: an unsaid commit and time are `null`. */
+const served = (event: RunEvent): RunEvent => JSON.parse(JSON.stringify(event, writtenForm)) as RunEvent;
 
 async function ticketOf(states: Record<string, string>, runLog: RunEvent[], stopped?: StoppedRun): Promise<string> {
   const entry = { ...entryOf(states), ...stopped };
@@ -34,7 +39,8 @@ test("HEY-171: a run whose pull request merged reads ready-pr, then merged #121 
 });
 
 test("HEY-171: a merge the log holds no commit or time for reads merged #121, and the pull request line says merged", async () => {
-  const text = await ticketOf({ [FIRST_PULL]: "merged" }, [merged({ commit: null, mergedAt: null })]);
+  const unsaid = merged(mergedFields({ commit: null, mergedAt: null }));
+  const text = await ticketOf({ [FIRST_PULL]: "merged" }, [served(unsaid)]);
   assert.match(text, /outcome: ready-pr, then merged #121$/m);
   assert.match(text, /#121: merged, review /);
   const old = await ticketOf({ [FIRST_PULL]: "merged" }, [merged()]);

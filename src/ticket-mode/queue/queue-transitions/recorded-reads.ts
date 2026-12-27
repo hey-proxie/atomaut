@@ -13,6 +13,7 @@ import { onStepBranches } from "../queue-step-branches.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { VerdictNotPostedGiven } from "./recorded-reads.types.ts";
 import { replace, SETTLED, type Entry, type Queue } from "../queue-entries-and-outcomes.ts";
+import { withProjectRepository } from "../project-repository-read.ts";
 
 /**
  * The keys of finished runs that neither the tracker nor their pull requests have settled yet: the ones worth asking about again. A run declared partial whose pull
@@ -201,7 +202,7 @@ export function recordBlockers(queue: Queue, blockers: ReadonlyMap<string, reado
 export function recordProjectRepos(queue: Queue, repos: ReadonlyMap<string, string | null>): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const found = repos.get(entry.ticket.key);
-    return found !== undefined && entry.phase === "queued" ? { ...entry, projectRepo: found } : entry;
+    return found !== undefined && entry.phase === "queued" ? withProjectRepository(entry, found) : entry;
   }) };
 }
 

@@ -15,6 +15,7 @@ import { keysWithStackAbove } from "../board-view/stack-wait.ts";
 import { MAX_WRITER_RUNS, replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue, WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
 import { placementOf } from "../run-filing/writer-placement.ts";
+import { entryAsRead, runLogAsRead, writtenForm } from "./written-form.ts";
 import { notQueued } from "../queue/queue-after-writing.ts";
 import { isCheckRun } from "../after-merge/verify.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
@@ -207,9 +208,9 @@ const unlessEmpty = <T extends object>(records: T | undefined): T | undefined =>
 /** The queue `saved` holds, as this board reads it: with `max` workers when it names none, and paused when it does not say. PURE. */
 export function queueAsRead(saved: SavedQueue, max: number): Queue {
   const { runLog, ciSpend, ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves } = saved;
-  const kept = { runLog: unlessEmpty(runLog), ciSpend: unlessEmpty(ciSpend), ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, publish: saved.publish, writers: saved.writers?.map(writerAsRead) };
+  const kept = { runLog: unlessEmpty(runLogAsRead(runLog)), ciSpend: unlessEmpty(ciSpend), ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, publish: saved.publish, writers: saved.writers?.map(writerAsRead) };
   const present = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined && value !== null));
-  return { entries: saved.entries ?? [], max: saved.max ?? max, paused: saved.paused ?? true, ...present };
+  return { entries: (saved.entries ?? []).map(entryAsRead), max: saved.max ?? max, paused: saved.paused ?? true, ...present };
 }
 
 export function emptyQueue(max: number): Queue {
@@ -220,7 +221,7 @@ export function emptyQueue(max: number): Queue {
 export function saveQueue(path: string, queue: Queue): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(queue)}\n`);
+  writeFileSync(next, `${JSON.stringify(queue, writtenForm)}\n`);
   renameSync(next, path);
 }
 
@@ -271,8 +272,11 @@ function ticketsAsRead(filed: readonly WriterTicket[], drafts: readonly LegacyDr
   for (const { status, created } of drafts) {
     if (status === "created" && created !== undefined) made.push({ key: created.key, url: created.url, inPick: created.inPick !== false });
   }
-  return [...filed, ...made];
+  return [...filed.map(writerTicketAsRead), ...made];
 }
+
+/** The `saved` ticket a writer run made, as this board holds it: an older queue holds `project: null` for a ticket in none, which is left out. */
+const writerTicketAsRead = (saved: WriterTicket): WriterTicket => (saved.project === null ? withoutKeys(saved, "project") : saved);
 
 function creatingFailure(drafts: readonly LegacyDraft[]) {
   return drafts.some(({ status }) => status !== "created") ? { failure: LEGACY_CREATING_FAILURE } : {};

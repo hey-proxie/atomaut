@@ -8,8 +8,11 @@ import { board, COMMIT, mergedEvents, MINUTE, pullUrl, REPOSITORY, T0 } from "./
 import { MAX_READS, OPEN_READ_MS, syncPullMerges } from "./sweep.ts";
 import type { HostWithOptionalRead } from "./record.types.ts";
 import assert from "node:assert/strict";
+import { writtenForm } from "../queue-store/written-form.ts";
 
 const MERGED_AT = "2026-12-17T11:42:10Z";
+/** The merged `events`, as the queue file and the board's answers hold them. */
+const written = (events: unknown): Record<string, unknown>[] => JSON.parse(JSON.stringify(events, writtenForm)) as Record<string, unknown>[];
 const asked = (made: ReturnType<typeof board>): string[] => made.codeHost.calls.filter((call) => call.startsWith("readPullMerge") || call.startsWith("readPullState"));
 
 test("HEY-171: a finished ready-pr run whose tracker reads its pull request open, and the host reads merged, ends merged with one merged event naming the commit and the time", async () => {
@@ -87,7 +90,8 @@ test("HEY-171: a read that fails is tried again after ten minutes, and one that 
   isFailing = false;
   made.clock.now += OPEN_READ_MS;
   await syncPullMerges(made.ctx);
-  assert.deepEqual([mergedEvents(made.store, "A-1")[0].commit, mergedEvents(made.store, "A-1")[0].mergedAt], [null, MERGED_AT]);
+  const [recorded] = written(mergedEvents(made.store, "A-1"));
+  assert.deepEqual([recorded.commit, recorded.mergedAt], [null, MERGED_AT]);
   const before = made.codeHost.calls.length;
   await syncPullMerges(made.ctx);
   assert.equal(made.codeHost.calls.length, before, "a null commit is a read answered");
@@ -98,7 +102,7 @@ test("HEY-171: a host without readPullMerge is asked readPullState for an open p
   made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT, mergeCommit: COMMIT } });
   (made.codeHost as HostWithOptionalRead).readPullMerge = undefined;
   await syncPullMerges(made.ctx);
-  assert.deepEqual(mergedEvents(made.store, "A-1").map(({ at: _at, ...event }) => event), [{ kind: "merged", url: pullUrl(121), commit: null, mergedAt: null }]);
+  assert.deepEqual(written(mergedEvents(made.store, "A-1")).map(({ at: _at, ...event }) => event), [{ kind: "merged", url: pullUrl(121), commit: null, mergedAt: null }]);
   assert.deepEqual(asked(made), [`readPullState ${pullUrl(121)}`]);
 });
 
