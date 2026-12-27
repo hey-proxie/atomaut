@@ -44,5 +44,6 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 - `after-merge/store.ts` still writes synchronously (named once live, 2,436 ms). Its writes record runs the queue database has just committed; written later, a killed board would queue such a run again.
 - Small state files are still read synchronously, as before.
 - A program the board starts other than through `realExecAsync` still starts on the board thread. None was named by a live line.
+- A board asked to stop or to restart for an update writes all that waits before it exits, within the 90 s systemd gives it by default: it waits at most 20 s for runs that are starting or closing, then writes (`server/pending-saves.e2e.test.ts`).
 - A process killed outright (not asked to stop) loses the state writes still waiting; each file keeps what it held. A write that is acted on (a post, a filed ticket, a reviewer's restart, an answered request) is awaited first, with one exception: the list of cases an unrouted-wait ticket request names is recorded as the request is built, so a killed board may name a case in a later comment again.
 - The order holds among the shared writer's writes. A synchronous write (a database commit, a filing ledger) can land before a state write asked earlier.
