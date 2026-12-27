@@ -10,6 +10,7 @@ import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { LOOK_BACK_MS } from "./publish.ts";
 import type { AddressInfo } from "node:net";
+import type { MetricsStore } from "./publish.test.types.ts";
 
 const scratch = temporaryDirectoryForFile("slot-publish-");
 
@@ -30,6 +31,22 @@ test("each new idle end is logged once, with no metrics store, and one long befo
 });
 
 test("the figures are sent to the metrics store, beside the board's own", async () => {
+  const { metrics, bodies } = await metricsStore();
+  const pool = poolFixture({ tickets: { monitoring: { metrics } } }).restart({ suiteSlotDirectory: scratch });
+  await pool.keepRunsCapped();
+  assert.equal(bodies.filter((body) => body.includes("atomaut_suite_slots_held")).length, 1);
+});
+
+test("a board that names no slot folder sends no suite-slot figures", async () => {
+  const { metrics, bodies } = await metricsStore();
+  const pool = poolFixture({ tickets: { monitoring: { metrics } } }).restart({});
+  const said = await logged(async () => { await pool.keepRunsCapped(); });
+  assert.deepEqual(said.filter((line) => line.includes("suite-slot figures")), []);
+  assert.equal(bodies.filter((body) => body.includes("atomaut_suite_slot")).length, 0);
+});
+
+/** A metrics store on this machine, and the body of each request it was sent. */
+async function metricsStore(): Promise<MetricsStore> {
   const bodies: string[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
@@ -38,23 +55,5 @@ test("the figures are sent to the metrics store, beside the board's own", async 
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   server.unref();
-  const metrics = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const pool = poolFixture({ tickets: { monitoring: { metrics } } }).restart({ suiteSlotDirectory: scratch });
-  await pool.keepRunsCapped();
-  assert.equal(bodies.filter((body) => body.includes("atomaut_suite_slots_held")).length, 1);
-});
-
-test("a board that names no slot folder sends no suite-slot figures", async () => {
-  const bodies: string[] = [];
-  const server = createServer((request, response) => {
-    request.on("data", (chunk: Buffer) => { bodies.push(chunk.toString("latin1")); });
-    request.on("end", () => { response.writeHead(204).end(); });
-  });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  server.unref();
-  const metrics = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const pool = poolFixture({ tickets: { monitoring: { metrics } } }).restart({});
-  const said = await logged(async () => { await pool.keepRunsCapped(); });
-  assert.deepEqual(said.filter((line) => line.includes("suite-slot figures")), []);
-  assert.equal(bodies.filter((body) => body.includes("atomaut_suite_slot")).length, 0);
-});
+  return { metrics: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, bodies };
+}

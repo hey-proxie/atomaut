@@ -65,7 +65,6 @@ setInterval(() => {}, 1000);
   });
 });
 
-
 /** Lock slot 0 of `directory` by a process of its own, and record `holder` as the one that has it. */
 async function lockedFor(directory: string, holder: number): Promise<void> {
   const lock = lockFileOf(directory, 0);
