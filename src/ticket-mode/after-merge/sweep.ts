@@ -21,8 +21,9 @@ import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { hostDoctorLines } from "./host-doctor.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.ts";
 import { routeParked } from "./capability.ts";
-import { heldBySweep, isInstalled, mergesIn, ownRepositoryOf } from "./installed.ts";
+import { heldBySweep, isInstalled, mergesIn, otherRepositoryOf, ownRepositoryOf } from "./installed.ts";
 import { emptyReleaseMemory, releaseReading } from "./release-reading.ts";
+import { awaitedReleases, dueByEvent, mergeAmong } from "./wait-event.ts";
 import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchWindows, withFiledBaselines, isSweepWatched, isWindowed } from "./observe.ts";
 import type { ObserveFacts, Sighting } from "./observe.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
@@ -32,9 +33,10 @@ import { adoptChecks } from "./adopted.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import type { PlannedCheck } from "./checks.types.ts";
-import type { InstalledReads } from "./installed.types.ts";
+import type { InstalledReads, Merge } from "./installed.types.ts";
+import type { EventFacts } from "./wait-event.types.ts";
 import type { Released } from "./release-reading.types.ts";
-import type { CiWatch, DoctorRead, Installed, ReadRun, RememberCiRunRequest, SweepMemory } from "./sweep.types.ts";
+import type { CiWatch, DoctorRead, Installed, ReleaseWaits, SweepReadings, ReadRun, RememberCiRunRequest, SweepMemory } from "./sweep.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
 
@@ -42,7 +44,7 @@ import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's
  * dismissal; the closed checks no run lists any more are dropped after 30 days; each check the board watches is looked at (passed on the event it names, failed on the first breach of its window, passed when the window closes
  * clean, or handed to an agent when it cannot say); each Needs-you check is shown to the person; the checks that need a verifier run or the one-time migration are given to one; the follow-up of a failed check of the org's
- * is filed; the ticket for the work a check needs first is filed and queued, and its completion sends the check back to a verifier run; and each close not posted yet is posted on its ticket. A file that cannot be read changes nothing, and is logged.
+ * is filed; a postponed check whose event has happened is made due (HEY-469); the ticket for the work a check needs first is filed and queued, and its completion sends the check back to a verifier run; and each close not posted yet is posted on its ticket. A file that cannot be read changes nothing, and is logged.
  *
  * @param context the pool's context: its runs, settings and clock
  */
@@ -55,9 +57,10 @@ export async function syncAfterMergeChecks(context: PoolContext): Promise<void> 
 
 async function sweepChecksFile(context: PoolContext, path: string): Promise<void> {
   const { now } = context;
-  const isChangeInstalled = await installedReader(context, seedListedChecks(context));
+  const { isChangeInstalled, events } = await sweepReadings(context, seedListedChecks(context));
   await closeWhatTheBoardSaw(context, path, isChangeInstalled);
   changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
+  changeChecks(path, (before) => dueByEvent(before, events, now()));
   queueCheckRuns(context, isChangeInstalled);
   fileFollowUps(context, followUpsSaid);
   await syncCheckWork(context);
@@ -88,19 +91,37 @@ const followUpsSaid = new Set<string>();
 const capabilitiesSaid = new Set<string>();
 
 /**
- * Whether a check's change is in a release installed on this host, as one sweep reads it from the run log, the tool folder this instance runs from, the running version's history and the releases of the other repositories the open checks of `file` wait on.
+ * What one sweep reads before it judges a check: whether a check's change is in a release installed on this host, from the run log, the tool folder this instance runs from, the running version's history and the releases of the other repositories the open checks of `file` wait on;
+ * and the events the postponed checks wait for (HEY-469), from the merges of every run log and the same releases and history.
  * An `agent` check with a `dueAt` reads as installed: one is set only after its change did, so a read that fails later never sends it back to wait.
  *
  * @param context the pool's context, whose run log, tool folder and code host are read
  * @param file the checks file, whose open checks the sweep asks about
  */
-async function installedReader(context: PoolContext, file: ChecksFile): Promise<Installed> {
+async function sweepReadings(context: PoolContext, file: ChecksFile): Promise<SweepReadings> {
   const sources = { toolRoot: toolPinOf(context).toolRoot, merges: (key: string) => mergesIn(context.store.get().runLog?.[key]) };
-  const open = Object.values(file.checks).filter(({ state }) => state === "open");
+  const keys = Object.values(file.checks).flatMap(({ state, key }) => (state === "open" ? [key] : []));
   const waiting = Object.values(asThisSweepLeaves(file, context.now()).checks).filter(isAwaitingInstall);
-  const released = await releasedBySweep(context, sources, waiting);
-  const reads: InstalledReads = { ...sources, now: context.now, held: await heldBySweep(sources, open.map(({ key }) => key)), released };
-  return (check) => (check.runner === "agent" && check.dueAt !== undefined) || isInstalled(reads, check.key);
+  const mergeOf = recordedMergeOf(context);
+  const awaited = awaitedReleases(file, mergeOf, context.now());
+  const released = await releasedBySweep(context, sources, { waiting, awaited });
+  const held = await heldBySweep(sources, keys, awaited);
+  const reads: InstalledReads = { ...sources, now: context.now, held, released };
+  const isChangeInstalled: Installed = (check) => (check.runner === "agent" && check.dueAt !== undefined) || isInstalled(reads, check.key);
+  return { isChangeInstalled, events: eventFacts(reads, mergeOf) };
+}
+
+/** The merge of the pull request at an address, as any run log of `context` records it. */
+function recordedMergeOf(context: PoolContext): EventFacts["mergeOf"] {
+  const recorded = Object.values(context.store.get().runLog ?? {}).flatMap(mergesIn);
+  return (url) => mergeAmong(recorded, url);
+}
+
+/** The events a sweep knows, with each merge as `mergeOf` finds it: one into the repository of `toolRoot` is released once the running version holds its commit (`held`), any other once a release does (`released`), and never by the hour. */
+function eventFacts({ toolRoot, held, released }: InstalledReads, mergeOf: EventFacts["mergeOf"]): EventFacts {
+  const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
+  const isReleased = (merge: Merge): boolean => otherRepositoryOf(merge, own) === null ? merge.commit !== undefined && held.has(merge.commit) : released?.(merge) === true;
+  return { mergeOf, isReleased };
 }
 
 /** The checks of `file` as the sweep will leave them at `now` before it gives any to a run: routed to a runner, or handed to an agent. One of those waits for its release in this sweep. PURE. */
@@ -114,11 +135,11 @@ function isAwaitingInstall({ state, runner, dueAt, verifier, needs, observe }: C
   return runner === "agent" && dueAt === undefined && (verifier?.run ?? null) === null && !isParked;
 }
 
-/** What the releases of the other repositories say of the merges of the `waiting` checks, read through the code host of `context`; `toolRoot` names the tool's own repository, and `merges` the merges of a ticket. */
-function releasedBySweep(context: PoolContext, { toolRoot, merges }: Pick<InstalledReads, "toolRoot" | "merges">, waiting: readonly CheckRecord[]): Promise<Released> {
+/** What the releases of the other repositories say of the merges of the `waiting` checks and of the `awaited` merges, read through the code host of `context`; `toolRoot` names the tool's own repository, and `merges` the merges of a ticket. */
+function releasedBySweep(context: PoolContext, { toolRoot, merges }: Pick<InstalledReads, "toolRoot" | "merges">, { waiting, awaited }: ReleaseWaits): Promise<Released> {
   const { codeHost, now } = context;
   const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
-  return releaseReading({ codeHost, memory: memoryOf(context).releases, now, reads: readsOf(context), own }, waiting.flatMap(({ key }) => merges(key)));
+  return releaseReading({ codeHost, memory: memoryOf(context).releases, now, reads: readsOf(context), own }, waiting.flatMap(({ key }) => merges(key)), awaited);
 }
 
 /**

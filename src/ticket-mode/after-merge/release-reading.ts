@@ -5,7 +5,7 @@
 import { messageOf } from "../pool/pool-state.ts";
 import { isPastGrace, otherRepositoryOf } from "./installed.ts";
 import type { Merge } from "./installed.types.ts";
-import type { AskedAgain, AskedReleases, ReleaseMemory, ReleaseReads, Released } from "./release-reading.types.ts";
+import type { AskedAgain, AskedReleases, DueMerges, ReleaseMemory, ReleaseReads, Released } from "./release-reading.types.ts";
 
 /** A repository's releases, and a pull request's merge commit, are asked for at most this often. */
 export const RELEASES_EVERY_MS = 60_000;
@@ -13,24 +13,25 @@ export const RELEASES_EVERY_MS = 60_000;
 /** A memory with nothing read yet. */
 export const emptyReleaseMemory = (): ReleaseMemory => ({ asked: new Map(), held: new Set(), commits: new Map(), turn: { last: Promise.resolve() } });
 
-/** Read what is due of `merges` on `context` and answer for any merge. A call waits for the one before it on the same memory, so a sweep beside another never reads the same twice, nor judges a merge whose read is under way. */
-export function releaseReading(context: ReleaseReads, merges: readonly Merge[]): Promise<Released> {
+/** Read what is due of `merges` and of `awaited` on `context` and answer for any merge. An `awaited` merge, one a check waits to see released (HEY-469), is asked about until a release holds it, whatever the hour. A call waits for the one before it on the same memory, so a sweep beside another never reads the same twice, nor judges a merge whose read is under way. */
+export function releaseReading(context: ReleaseReads, merges: readonly Merge[], awaited: readonly Merge[] = []): Promise<Released> {
   const { turn } = context.memory;
-  const read = readAfter(turn.last, context, merges);
+  const read = readAfter(turn.last, context, { merges, awaited });
   turn.last = Promise.allSettled([read]);
   return read;
 }
 
-/** {@link readDue} of `merges` on `context`, once `before` has settled. */
-async function readAfter(before: Promise<unknown>, context: ReleaseReads, merges: readonly Merge[]): Promise<Released> {
+/** {@link readDue} of `due` on `context`, once `before` has settled. */
+async function readAfter(before: Promise<unknown>, context: ReleaseReads, due: DueMerges): Promise<Released> {
   await before;
-  return readDue(context, merges);
+  return readDue(context, due);
 }
 
-/** Ask `context` what `merges` still need and answer for any merge. Merges into the tool's own repository, and any that already counts as installed, are not asked about. */
-async function readDue(context: ReleaseReads, merges: readonly Merge[]): Promise<Released> {
+/** Ask `context` what `merges` and `awaited` still need and answer for any merge. Merges into the tool's own repository, any of `merges` that already counts as installed and any of `awaited` that a release holds are not asked about. */
+async function readDue(context: ReleaseReads, { merges, awaited }: DueMerges): Promise<Released> {
   if (context.codeHost.readReleasesHolding === undefined) return () => undefined;
-  const waiting = merges.filter((merge) => otherRepositoryOf(merge, context.own) !== null && !isSettled(context, merge));
+  const unsettled = [...merges.filter((merge) => !isSettled(context, merge)), ...awaited.filter((merge) => verdictOf(context, merge) !== true)];
+  const waiting = unsettled.filter((merge) => otherRepositoryOf(merge, context.own) !== null);
   await Promise.all(waiting.map((merge) => readCommit(context, merge)));
   const asks = [...commitsByRepository(context, waiting)];
   await Promise.all(asks.map(([repository, commits]) => askReleases(context, repository, commits)));

@@ -1,4 +1,6 @@
 // @ts-check
+import type { Merge } from "./installed.types.ts";
+import type { EventFacts } from "./wait-event.types.ts";
 import type { BranchCiRun, CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { CheckRecord } from "./check-record.types.ts";
@@ -23,3 +25,9 @@ export type CiWatch = { context: PoolContext; repository: string; workflow: stri
 
 /** The one completed run the sweep reads, with the host it reads it from and the runs it has read already. */
 export type RememberCiRunRequest = { codeHost: Pick<CodeHost, "readCiRun">; repository: string; run: BranchCiRun; branch: string | undefined; known: Map<string, ReadRun> };
+
+/** What one sweep read before it judges a check: whether a check's change is installed, and the events the postponed checks wait for. */
+export type SweepReadings = Readonly<{ isChangeInstalled: Installed; events: EventFacts }>;
+
+/** The checks that wait for their change to be installed, and the merges a check waits to see released. */
+export type ReleaseWaits = Readonly<{ waiting: readonly CheckRecord[]; awaited: readonly Merge[] }>;

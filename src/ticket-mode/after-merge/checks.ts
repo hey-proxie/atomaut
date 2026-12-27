@@ -234,6 +234,9 @@ const refused = (status: 400 | 404 | 409, error: string): Transition => ({ ok: f
 /** The words of who closed a check, as the ticket's comment and a refusal say them. */
 const CLOSER_WORDS: Readonly<Record<Closer, string>> = { board: "the board", agent: "a verifier run", session: "the person's session", person: "a person" };
 
+/** What an act on a closed `check` is refused with: how it closed, by whom and on what evidence. PURE. */
+export const closedSentence = (check: CheckRecord): string => `${check.id} is already ${check.state}, closed by ${CLOSER_WORDS[check.closedBy ?? "person"]}: ${check.result ?? ""}`;
+
 /**
  * Close an open check with its result and evidence. A check closed already is refused (409), naming how it closed, and so is a check the file does not hold (404). PURE.
  * @param file the checks on record
@@ -246,7 +249,7 @@ export function closeCheck(file: ChecksFile, id: string, options: CloseOptions):
   const { request: { result, evidence, by }, now } = options;
   const check = file.checks[id];
   if (check === undefined) return refused(404, `no After-merge check ${id}`);
-  if (check.state !== "open") return refused(409, `${id} is already ${check.state}, closed by ${CLOSER_WORDS[check.closedBy ?? "person"]}: ${check.result ?? ""}`);
+  if (check.state !== "open") return refused(409, closedSentence(check));
   const refusal = evidenceRefusal(evidence);
   if (refusal !== null) return refused(400, refusal);
   const closed: CheckRecord = { ...check, state: result, result: evidence.trim(), closedBy: by, closedAt: now };

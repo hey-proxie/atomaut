@@ -102,7 +102,7 @@ function world() {
     },
   };
   const context: ReleaseReads = { codeHost, memory: emptyReleaseMemory(), now: () => board.at, own: "a11ign/agent-org", reads: { missed: ({ key }) => void missed.push(key), answered: (key) => void answered.push(key) } };
-  return { context, board, calls, missed, answered, read: (...merges: Merge[]) => releaseReading(context, merges) };
+  return { context, board, calls, missed, answered, read: (...merges: Merge[]) => releaseReading(context, merges), awaited: (...merges: Merge[]) => releaseReading(context, [], merges) };
 }
 
 test("HEY-469: a merge that no release holds is asked about past the hour; one the reading says nothing of is not, once the hour has passed", async () => {
@@ -279,4 +279,20 @@ test("HEY-469: a merge the code host answers with no commit for is not asked abo
   board.at += 30_000;
   await read(merge(1));
   assert.deepEqual(calls, ["merge 1"]);
+});
+
+test("HEY-469: a merge a check waits to see released is asked about past the hour, until a release holds it", async () => {
+  const { board, calls, awaited } = world();
+  const one = merge(1, "a", 0);
+  board.at = 3 * OTHER_REPOSITORY_GRACE_MS;
+  board.answer = null;
+  await awaited(one);
+  board.at += RELEASES_EVERY_MS;
+  await awaited(one);
+  board.answer = { publishes: true, held: ["a"], unread: [] };
+  board.at += RELEASES_EVERY_MS;
+  assert.equal((await awaited(one))(one), true);
+  board.at += RELEASES_EVERY_MS;
+  await awaited(one);
+  assert.deepEqual(calls, [`releases ${OTHER} a`, `releases ${OTHER} a`, `releases ${OTHER} a`]);
 });

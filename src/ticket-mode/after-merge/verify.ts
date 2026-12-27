@@ -5,6 +5,7 @@ import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { capabilityOf, CAPABILITY_CHARS } from "./capability.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";
+import { waitsForOf, WAITS_FOR_SHAPE } from "./wait-event.ts";
 import { workTitleOf, WORK_TITLE_CHARS } from "./work.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PlannedCheck } from "./checks.types.ts";
@@ -60,7 +61,7 @@ export function verifyOutcomeOf(outcome: Readonly<Record<string, unknown>>): Ver
   if (typeof evidence !== "string") return `its ${kind} outcome gives no evidence: one line saying what was seen, why the check is superseded, or what this host lacks`;
   const refusal = evidenceRefusal(evidence);
   if (refusal !== null) return `its evidence is refused: ${refusal}`;
-  if (kind === "read-again") return readAgainOutcome(outcome.readAgainAt, evidence.trim());
+  if (kind === "read-again") return readAgainOutcome(outcome, evidence.trim());
   if (kind === "needs-work") return needsWorkOutcome(outcome.ticket, evidence.trim());
   if (kind !== "cannot-run-here") return { kind, evidence: evidence.trim() };
   const needs = capabilityOf(outcome.needs);
@@ -76,10 +77,13 @@ function needsWorkOutcome(ticket: unknown, evidence: string): VerifyOutcome | st
 /** An ISO 8601 date or date and time (`2026-12-27`, `2026-12-27T00:00:00Z`, `2026-12-27T00:00+01:00`): what `Date.parse` alone would also stretch to "12/27/2026" or "Dec 27". */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
-/** A `read-again` outcome: when to read the check again, as the ISO time `at` the run wrote, with its `evidence`, or why it is not one. PURE. */
-function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string {
+/** A `read-again` outcome: when to read the check again, as the ISO time `at` the run wrote, with its `evidence` and the event it names (`raw`, its `waitsFor`) when it does, or why it is not one. PURE. */
+function readAgainOutcome({ readAgainAt: at, waitsFor: raw }: Readonly<Record<string, unknown>>, evidence: string): VerifyOutcome | string {
   const readAgainAt = typeof at === "string" && ISO_TIME.test(at.trim()) ? Date.parse(at.trim()) : NaN;
-  return Number.isFinite(readAgainAt) ? { kind: "read-again", readAgainAt, evidence } : "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
+  if (!Number.isFinite(readAgainAt)) return "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
+  if (raw === undefined) return { kind: "read-again", readAgainAt, evidence };
+  const waitsFor = waitsForOf(raw);
+  return waitsFor === null ? WAITS_FOR_SHAPE : { kind: "read-again", readAgainAt, evidence, waitsFor };
 }
 
 /**
@@ -146,7 +150,7 @@ Then end on one of six outcomes:
 - \`passed\`: you saw what the line says is true. The evidence is one line of at most 300 characters saying what you saw and where.
 - \`failed\`: you looked, and the line does not hold. The evidence is one line saying what you saw instead. Only a check you really ran can fail.
 - \`cannot-run-here\`: the check needs something this machine does not have (the chairman's Mac, a publishing machine, the board key, ...). Name it in \`needs\`: one thing, in lower case words joined by hyphens. The board routes the check to a runner that has it, or files one ticket for that missing thing; this is not a failure and files no ticket for this check. It is not for data that is only too young: that is \`read-again\`. Nor for something someone has to make, switch, capture or deploy first: that is \`needs-work\`.
-- \`read-again\`: the line can only be answered over more data than there is yet (it asks for 7 days and the log covers 3). Give \`readAgainAt\`, the ISO time by which there will be enough, and the evidence: what you saw and how much it covers. Never \`passed\` on part of the data. The board reads it again then, at least an hour and at most 7 days on, and after ${MAX_READS_AGAIN} reads again closes the check failed.
+- \`read-again\`: the line can only be answered over more data than there is yet (it asks for 7 days and the log covers 3), or only after a merge or a release that has not happened. Give \`readAgainAt\`, the ISO time by which there will be enough, and the evidence: what you saw and how much it covers. Never \`passed\` on part of the data. The board reads it again then, at least an hour and at most 7 days on, and after ${MAX_READS_AGAIN} reads again closes the check failed. When one event would settle the wait, name it too in \`waitsFor\`: \`{ "pullRequest": "<its address>", "until": "merged" }\` for a pull request to merge, or \`"until": "released"\` for a release that holds it (for this tool's own repository, this host running it). The board then reads the check as soon as that happens, once for each event, and at \`readAgainAt\` at the latest, so still give it. It sees only a pull request that a run on this board holds: any other is read at \`readAgainAt\`.
 - \`superseded\`: the check no longer applies (a machine is retired or frozen, the thing it checks was replaced). The evidence is the reason, in one line.
 - \`needs-work\`: someone has to make, switch, capture or deploy something before the line can be read, and you only read. Name the work in \`ticket\`, a title on one line of at most ${WORK_TITLE_CHARS} characters; the evidence is what has to be made or switched first. The board files one ticket for that work and gives the check to a verifier run again once it is done. For example, "the doctor on this host shows one version" only reads: run the doctor and judge it. "Two recordings of the start page on the new release show no blank frame", with no recording made yet, needs work.
 `;
@@ -167,6 +171,10 @@ Write \`${directory}/outcome.json\` as the last thing you do, with exactly one o
 `;
 }
 
+/** The two examples of a `read-again`: one that waits for a time, and one that also names what it waits for. */
+const READ_AGAIN_EXAMPLES = `{ "kind": "read-again", "readAgainAt": "2026-12-27T00:00:00Z", "evidence": "the run log covers 3 of the 7 days the line asks for (from 2026-12-17)" }
+{ "kind": "read-again", "readAgainAt": "2026-12-27T07:00:00Z", "waitsFor": { "pullRequest": "https://github.com/a11ign/screenreader-worker/pull/232", "until": "released" }, "evidence": "no release holds the fix yet" }`;
+
 function outcomeFileExampleSection(): string {
   return `
 \`\`\`json
@@ -174,7 +182,7 @@ function outcomeFileExampleSection(): string {
 { "kind": "failed", "evidence": "the doctor on the second host still reports 0.4.1, not the newest release" }
 { "kind": "superseded", "evidence": "that machine is no longer in use, so its onboarding is not run" }
 { "kind": "cannot-run-here", "needs": "chairman-mac", "evidence": "the check opens the app on the chairman's Mac, and this host has no Mac" }
-{ "kind": "read-again", "readAgainAt": "2026-12-27T00:00:00Z", "evidence": "the run log covers 3 of the 7 days the line asks for (from 2026-12-17)" }
+${READ_AGAIN_EXAMPLES}
 { "kind": "needs-work", "ticket": "Record the start page twice on the new release", "evidence": "no recording of this release exists yet, and making one changes the host" }
 \`\`\`
 
