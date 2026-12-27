@@ -1,5 +1,5 @@
 // @ts-check
-import type { Clock, LabelledRow, NowOption, OpenRow, StateLabelFinding, DatedRow } from "./claim-labels.types.ts";
+import type { LabelledRow, NowOption, OpenRow, StateLabelFinding, DatedRow } from "./claim-labels.types.ts";
 /**
  * A leaf that imports nothing, so nothing that depends on it can form a cycle through it. `close-rows-for-merged-pr.ts` runs with no `pnpm install` or build and imports it directly.
  */
@@ -77,16 +77,4 @@ function isBeingFiled(row: DatedRow, now: number | undefined) {
 function heldStatesOf(row: LabelledRow): string[] {
   const names = new Set((row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name))));
   return STATE_LABELS.filter((state) => names.has(state));
-}
-
-/**
- * Pure: the open rows `stateLabelFindings` excuses at `now` -- no state label and younger than the grace. A reader that excuses a row says so (#4048): the daily table
- * counts them as `N filing, not judged`, so the exclusion is stated and never silent.
- * @param openRows the open rows to check, with their state, labels and createdAt
- * @param when the options: `now` is the clock, in epoch ms
- * @param when.now the clock a row's age is measured against
- * @returns the row numbers
- */
-export function rowsBeingFiled(openRows: OpenRow[], { now }: Clock): number[] {
-  return openRows.filter((row) => row.state !== "CLOSED" && heldStatesOf(row).length === 0 && isBeingFiled(row, now)).map((row) => row.number);
 }

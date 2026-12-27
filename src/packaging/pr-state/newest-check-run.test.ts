@@ -1,11 +1,11 @@
 // @ts-check
 /**
- * `newestConclusion`, `newestRun` and `normaliseConclusion` stay in the module because `queue-stalled.ts` still reads them.
+ * `newestConclusion`, `newestPerName`, `newestRun` and `normaliseConclusion` stay in the module because `queue-stalled.ts` still reads them.
  * GitHub reports an in-flight run with the zero date and an empty conclusion, not nulls.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newestConclusion, newestRun, normaliseConclusion, SUCCESS } from "../../ci/newest-check-run.ts";
+import { newestConclusion, newestPerName, newestRun, normaliseConclusion, SUCCESS } from "../../ci/newest-check-run.ts";
 import type { CheckRunTiming } from "./newest-check-run.types.ts";
 
 /**
@@ -109,4 +109,22 @@ test("normaliseConclusion: every spelling of absence is null and every verdict i
   assert.equal(normaliseConclusion("SUCCESS"), "success");
   assert.equal(normaliseConclusion("success"), "success");
   for (const absent of ["", null, undefined]) assert.equal(normaliseConclusion(absent), null);
+});
+
+test("newestPerName takes the NEWEST run of a name, never the first (#498/#500/#517/#582)", () => {
+  const rollup = [
+    { name: "gate", conclusion: "FAILURE", completedAt: "2026-09-09T07:00:00Z" },
+    { name: "gate", conclusion: "SUCCESS", completedAt: "2026-09-09T07:30:00Z" },
+  ];
+  assert.equal(newestPerName(rollup)[0].conclusion, "SUCCESS");
+  assert.equal(newestPerName(rollup.toReversed())[0].conclusion, "SUCCESS",
+    "and the answer must not depend on the order GitHub happened to return them in");
+});
+
+test("an in-flight check reports the ZERO DATE and must not outrank a real completion", () => {
+  const rollup = [
+    { name: "gate", conclusion: "SUCCESS", completedAt: "2026-09-09T07:30:00Z" },
+    { name: "gate", conclusion: "", completedAt: "0001-01-01T00:00:00Z", startedAt: "0001-01-01T00:00:00Z" },
+  ];
+  assert.equal(newestPerName(rollup)[0].conclusion, "SUCCESS");
 });

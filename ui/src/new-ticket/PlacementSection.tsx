@@ -2,7 +2,7 @@ import type { Option } from "./new-ticket-model.types.ts";
 import type { ChoiceSelectProps, ManualFieldsProps, ParentFieldProps, PlacementSectionProps, PlacementToggleProps } from "./PlacementSection.types.ts";
 
 const AUTO_TEXT = "The writer picks the project, repository, goal and priority from your request. You can change any of them on the ticket afterwards.";
-const NOT_SET = "Not set";
+const UNSET_LABEL = "Not set";
 
 const plain = (values: readonly string[]): Option[] => values.map((value) => ({ value, label: value }));
 
@@ -72,7 +72,7 @@ function ChoiceSelect({ label, value, options, onChange }: ChoiceSelectProps) {
     <label>
       {label}
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{NOT_SET}</option>
+        <option value="">{UNSET_LABEL}</option>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
     </label>

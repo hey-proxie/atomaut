@@ -22,10 +22,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, judgmentCausesOf,
-  startCausesOf, profilesOf } from "../../failures/cause-shape.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES, PROFILES, TOOL_CAUSE_DECLARATIONS, parseProjectCauseModule }
-  from "../../failures/cause-declaration.ts";
+import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, judgmentCausesOf, profilesOf } from "../../failures/cause-shape.ts";
+import { CAUSES, JUDGMENT_CAUSES, PROFILES, TOOL_CAUSE_DECLARATIONS, parseProjectCauseModule } from "../../failures/cause-declaration.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { parseRolesDirectory, homeRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
@@ -107,10 +105,9 @@ const FIXTURE = [
   declareCause("d", GROUPS.JUDGMENT_START, { kind: "claude", model: "sonnet", effort: "high", why: "w" }),
 ];
 
-test("causesOf/judgmentCausesOf/startCausesOf/profilesOf compute the four lists from ONE list of declarations", () => {
+test("causesOf/judgmentCausesOf/profilesOf compute the three lists from ONE list of declarations", () => {
   assert.deepEqual(causesOf(FIXTURE), ["a", "b", "c", "d"]);
   assert.deepEqual(judgmentCausesOf(FIXTURE), ["c", "d"], "judgment: the JUDGMENT and JUDGMENT_START groups");
-  assert.deepEqual(startCausesOf(FIXTURE), ["b", "d"], "start: the ACTION_START and JUDGMENT_START groups");
   assert.deepEqual(profilesOf(FIXTURE), Object.fromEntries(FIXTURE.map((d) => [d.cause, d.profile])));
 });
 
@@ -154,19 +151,12 @@ const EXPECTED_JUDGMENT = ["answer-given", "awaiting-evidence-stale", "backlog-a
   "lab-job-finished", "lane-backlog-unpromoted", "org-health", "org-retrospective", "org-stalled", "ready-queue-empty", "ready-row-incomplete", "ready-row-unclaimable", "ready-rows-untiered", "repeating-log-line", "reviewer-auth-failed",
   "row-branch-unshipped", "row-call-count-signal", "row-closed-under-open-half", "row-off-board", "tick-overran", "unclaimed-blocker-cleared", "verified-close"];
 
-const EXPECTED_START = ["blocked-unexaminable", "epic-finished", "epic-unfiled", "fleet-batch-due",
-  "lane-backlog-unpromoted", "org-stalled", "ready-queue-empty", "ready-row-unclaimed", "unclaimed-blocker-cleared"];
-
 test("CAUSES (re-exported by work-gate.ts) equals the recorded list, by value", { skip: SKIP_FIXTURE }, () => {
   assert.deepEqual([...CAUSES].toSorted(compareCodeUnits), [...EXPECTED_CAUSES].toSorted(compareCodeUnits));
 });
 
 test("JUDGMENT_CAUSES (re-exported by work-gate.ts) equals the recorded list, by value", { skip: SKIP_FIXTURE }, () => {
   assert.deepEqual([...JUDGMENT_CAUSES].toSorted(compareCodeUnits), [...EXPECTED_JUDGMENT].toSorted(compareCodeUnits));
-});
-
-test("START_CAUSES (re-exported by work-gate.ts) equals today's 9, by value", { skip: SKIP_FIXTURE }, () => {
-  assert.deepEqual([...START_CAUSES].toSorted(compareCodeUnits), [...EXPECTED_START].toSorted(compareCodeUnits));
 });
 
 test("PROFILES (re-exported by worker-profile.ts) has one entry per cause, each with kind/model/effort/why", { skip: SKIP_FIXTURE }, () => {
@@ -182,13 +172,6 @@ function assertProfileFilled(cause: string, profile: (typeof PROFILES)[keyof typ
   assert.ok(typeof profile.effort === "string" && profile.effort.length > 0, `${cause}'s effort`);
   assert.ok(typeof profile.why === "string" && profile.why.length > 0, `${cause}'s why`);
 }
-
-test("POSITIVE CONTROL: the a11ign cause list is asserted to contain `fleet-batch-due`", { skip: SKIP_FIXTURE }, () => {
-  assert.ok(CAUSES.includes("fleet-batch-due"));
-  assert.ok(JUDGMENT_CAUSES.includes("fleet-batch-due"));
-  assert.ok(START_CAUSES.includes("fleet-batch-due"));
-  assert.ok("fleet-batch-due" in PROFILES);
-});
 
 test("parseProjectCauseModule reads `causes.module`, ABSENT reads as none, and refuses a malformed one", () => {
   assert.equal(parseProjectCauseModule({ schema: 1 }), undefined, "no `causes` field: no plugin, no project cause");
@@ -220,7 +203,6 @@ test("roleBriefPath resolves a real brief under the declared directory, and the 
   assert.equal(relative, ".agent-org/roles/engineer.md");
   assert.ok(existsSync(absolute), `${absolute} must exist`);
 });
-
 
 test("the tool's tree ships no role brief: `packages/agent-org/docs/roles` is gone", () => {
   assert.ok(!existsSync(join(HOME_CHECKOUT, "packages/agent-org/docs/roles")),

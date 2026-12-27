@@ -1,15 +1,12 @@
 /** Asks a reader's first wave of `gh` calls together, as one batch, and answers the calls the open rows list can answer from its own answer. */
-import { meteredBatch } from "../../../gh/gh-conditional.ts";
 import { attempt, messageOf } from "../../../lib/attempt.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { isRowsByLabelRead } from "../../../ticket-port/rows-by-label.ts";
 import type { GhRunInRepository, LineSink } from "../../index.types.ts";
-import { GH_READ_TIMEOUT_MS, aimedRepository, heldBudgetNow } from "./gh-spawn.ts";
-import { ambientStandingFor, defaultRun } from "./gh-runs.ts";
+import { GH_READ_TIMEOUT_MS } from "./gh-spawn.ts";
+import { defaultRun } from "./gh-runs.ts";
 import { OPEN_ROWS_LIMIT } from "./open-rows-reads.ts";
-import { callKey, forgetReads, readMemo, readOnlyGh, rememberRead } from "./read-memo.ts";
-import type { BatchSend,
-  AnswerShape,
+import type {
   AskTogetherInput,
   BatchAnswer,
   BatchRunner,
@@ -17,9 +14,7 @@ import type { BatchSend,
   FailedBatchAnswer,
   FirstWaveOptions,
   FoldedCalls,
-  HeldAnswers,
   OpenRowsList,
-  PlanSendInput,
   ReadCall,
   RunReader,
   TopLevelWords,
@@ -30,6 +25,8 @@ import type { BatchSend,
 export const BATCH_MAX_CALLS = 16;
 
 const BATCH_MAX_BUFFER = 256 * 1024 * 1024;
+
+const callKey = (commandArguments: string[], repository: string | undefined = "") => JSON.stringify([repository, commandArguments]);
 
 /** How long past a call's own bound the batch's outer wait is held, so the worker reports a call it cut before `execFileSync` kills the worker itself. */
 export const BATCH_OUTER_GRACE_MS = 5_000;
@@ -107,26 +104,26 @@ function wholeOpenListOf(commandArguments: string[]): OpenRowsList | null {
  */
 export function readWithFirstWaveTogether<T>(read: RunReader<T>, { run = defaultRun, batch = run === defaultRun ? runBatch : undefined, log = (line: string) => process.stderr.write(line) }: FirstWaveOptions = {}): T {
   if (batch === undefined) return read(run);
-  const calls = rehearsedCallsOrNull(read, run, log);
+  const calls = rehearsedCallsOrNull(read, log);
   if (calls === undefined || calls.length < 2) return read(run);
   const waiting = batchedWaiting(calls, batch, log);
   if (waiting === undefined) return read(run);
-  return read(ambientStandingFor(run, answeredFrom(waiting, run)));
+  return read(answeredFrom(waiting, run));
 }
 
-function rehearsedCallsOrNull<T>(read: RunReader<T>, run: GhRunInRepository, log: LineSink): ReadCall[] | undefined {
-  const rehearsal = attempt(() => rehearsedCalls(read, run));
+function rehearsedCallsOrNull<T>(read: RunReader<T>, log: LineSink): ReadCall[] | undefined {
+  const rehearsal = attempt(() => rehearsedCalls(read));
   if (rehearsal.ok) return rehearsal.value;
   log(`NOTE: a reader threw on the rehearsal's empty answers, so its calls run one by one: ${messageOf(rehearsal.error)}\n`);
   return undefined;
 }
 
-function rehearsedCalls<T>(read: RunReader<T>, run: GhRunInRepository): ReadCall[] {
+function rehearsedCalls<T>(read: RunReader<T>): ReadCall[] {
   const asked: Map<string, ReadCall> = new Map();
-  read(ambientStandingFor(run, (commandArguments: string[], repository = aimedRepository()) => {
+  read((commandArguments: string[], repository?: string) => {
     asked.set(callKey(commandArguments, repository), { args: commandArguments, repo: repository });
     return "[]";
-  }));
+  });
   return asked.values().toArray();
 }
 
@@ -158,7 +155,7 @@ function foldedAnswer(whole: BatchAnswer | undefined, list: OpenRowsList): strin
 }
 
 function answeredFrom(waiting: Map<string, BatchAnswer>, run: GhRunInRepository): GhRunInRepository {
-  return (commandArguments: string[], repository = aimedRepository()) => {
+  return (commandArguments: string[], repository?: string) => {
     const key = callKey(commandArguments, repository);
     const answer = waiting.get(key);
     if (answer === undefined) return run(commandArguments, repository);
@@ -203,102 +200,12 @@ function answerFromOpenRows(whole: string, { label, limit, fields }: OpenRowsLis
  * `code: "ETIMEDOUT"`, as `ghWithin` throws it), so every caller's fail-open verdict stands and the other calls' answers are intact. The worker's own wait
  * is `BATCH_OUTER_GRACE_MS` longer, so it reports the call it cut before it is killed; if it is killed anyway, `runBatch` throws and the caller runs its calls one by one.
  *
- *
  * @param calls the `gh` calls, each with its args and repository, asked together
  * @param environment the environment the batch's worker runs in, the process's by default
  * @param [callMs] the bound on each call
  * @returns one answer per call, in order
  */
 export function runBatch(calls: ReadCall[], environment: NodeJS.ProcessEnv = process.env, callMs: number = GH_READ_TIMEOUT_MS): BatchAnswer[] {
-  const send = (sent: ReadCall[]) => meteredBatch(sent, heldBudgetNow(), { send: (live) => runUnmetered(live, environment, callMs), refused: (stderr) => ({ failed: true as const, stdout: "", stderr, status: null }) });
-  return readMemo.on ? memoisedBatch(calls, send) : send(calls);
-}
-
-/**
- * `send`, without the reads the memo holds and without a read asked twice in the batch: each is sent once and answered to every asker. The batch's answers
- * are kept as `defaultRun`'s are -- except that a batch holding a write forgets instead, because its calls run together and a read beside a write is not
- * known to have come first. The key is the call's own repository, as `runUnmetered` aims it (the callers resolve the ambient one themselves).
- * @param calls the `gh` calls, each with its args and repository
- * @param send sends the calls that are not answered from memory, in order, and returns their answers
- */
-function memoisedBatch<A extends AnswerShape>(calls: ReadCall[], send: BatchSend<A>): A[] {
-  const keys = calls.map(({ args, repo }) => (readOnlyGh(args) ? callKey(args, repo) : null));
-  const answers: (A | undefined)[] = calls.map(() => undefined);
-  const held = answerHeld(keys, answers);
-  const sent = held.toSend.length === 0 ? [] : send(held.toSend.map((at) => calls[at]));
-  const placed = placeAnswers(held.answers, held.toSend, sent);
-  const filled = answerDuplicates(keys, placed, held.sentAt);
-  if (held.toSend.some((at) => keys[at] === null)) forgetReads();
-  else rememberSent(held.toSend, keys, filled);
-  return filled as A[];
-}
-
-function answerHeld<A>(keys: (string | null)[], answers: (A | undefined)[]): HeldAnswers<A> {
-  const filled = [...answers];
-  const sentAt = new Map<string, number>();
-  const toSend: number[] = [];
-  for (const [at, key] of keys.entries()) {
-    const held = key === null ? undefined : readMemo.answers.get(key);
-    if (held === undefined) planSend({ key, at, sentAt, toSend });
-    else filled[at] = heldAnswerOf<A>(held);
-  }
-  return { answers: filled, sentAt, toSend };
-}
-
-function heldAnswerOf<A>(held: string): A {
-  readMemo.hits += 1;
-  return { stdout: held } as A;
-}
-
-function planSend({ key, at, sentAt, toSend }: PlanSendInput): void {
-  if (key !== null && sentAt.has(key)) {
-    return;
-  }
-
-  if (key !== null) sentAt.set(key, at);
-  toSend.push(at);
-}
-
-function placeAnswers<A>(answers: (A | undefined)[], toSend: number[], sent: A[]): (A | undefined)[] {
-  const placed = [...answers];
-  for (const [order, at] of toSend.entries()) {
-    placed[at] = sent[order];
-  }
-  return placed;
-}
-
-function answerDuplicates<A>(keys: (string | null)[], answers: (A | undefined)[], sentAt: Map<string, number>): (A | undefined)[] {
-  const filled = [...answers];
-  for (const [at, key] of keys.entries()) {
-    if (key !== null && filled[at] === undefined) filled[at] = answerOfDuplicate(filled, sentAt.get(key) as number);
-  }
-  return filled;
-}
-
-/**
- * The answer a duplicate takes from the call sent for it, which counts as a memo hit.
- * @param filled the answers so far
- * @param sentPlace the place of the call sent for the duplicate
- */
-function answerOfDuplicate<A>(filled: (A | undefined)[], sentPlace: number): A | undefined {
-  readMemo.hits += 1;
-  return filled[sentPlace];
-}
-
-function rememberSent<A extends AnswerShape>(toSend: number[], keys: (string | null)[], answers: (A | undefined)[]): void {
-  for (const at of toSend) {
-    const answer = answers[at] as A;
-    if (!("failed" in answer)) rememberRead(keys[at] as string, answer.stdout);
-  }
-}
-
-/**
- * `runBatch` without the budget: the calls it is handed are sent.
- * @param calls the `gh` calls, each with its args and repository
- * @param environment the environment the batch's worker runs in
- * @param callMs the bound on each call
- */
-function runUnmetered(calls: ReadCall[], environment: NodeJS.ProcessEnv, callMs: number) {
   const answers = [];
   for (let from = 0; from < calls.length; from += BATCH_MAX_CALLS) {
     const chunk = calls.slice(from, from + BATCH_MAX_CALLS);

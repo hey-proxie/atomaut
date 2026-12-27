@@ -15,13 +15,10 @@
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits, manualWaits, setterOf } from "../../holds/wait-condition.ts";
-import { holdReasonOf, holdExcused } from "../../pulls/pr-hold-state.ts";
-import { waitWithoutReasonReading } from "../../org-health/overdue-readings.ts";
-import { staleWaitOrders, refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
+import { refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
-import type { GateOrder } from "../index.types.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
@@ -42,7 +39,7 @@ const closed2867: Facts = { items: { "#2867": { state: "closed", labels: [], res
 
 const open2867: Facts = { items: { "#2867": { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS } } };
 
-const marker = (lines: string, at: number) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(at), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
+const marker = (at: number) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(at), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\nWaiting-for: closed #2867` });
 
 /**
  * The #2988 shape: held by ceo, red ONLY on the hold's own two jobs since three hours ago, opened by the shared account.
@@ -113,7 +110,7 @@ test("conditionHolds: true is the reason gone, false is it standing, null is can
 });
 
 test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #2867` with #2867 CLOSED is a stale-wait naming the PR, the setter ceo and the field to remove", () => {
-  const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
+  const pr = heldPr([marker(NOW - 8 * HOUR_MS)]);
   const items = [waitItemOf(pr, "pr")];
   const stale = staleWaits({ items, facts: closed2867, now: NOW });
   assert.equal(stale.length, 1);
@@ -122,21 +119,12 @@ test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #2867` wit
   assert.ok(stale[0].remove.some((field) => field.includes("hold:ceo")), "the label is named");
   assert.ok(stale[0].remove.some((field) => field.includes("Waiting-for: closed #2867")), "the declaring line is named");
   assert.equal(stale[0].resolvedAt, NOW - 4 * HOUR_MS);
-  const [order] = staleWaitOrders(stale) as GateOrder[];
-  assert.equal(order.session, "ceo");
-  assert.equal(order.cause, "org-health");
-  assert.equal(order.subject, "stale-wait-2988");
-  assert.match(order.prompt, /#2988 declares `Waiting-for: closed #2867` and that condition is now TRUE/);
-  assert.match(order.prompt, /hold:ceo/);
-  assert.equal(holdExcused(pr, { facts: closed2867, now: NOW }), false, "the label no longer excuses it");
 });
 
-test("the SAME fixture with #2867 OPEN yields no stale-wait and keeps the hold excused; an unread reference is excused too, never released", () => {
-  const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
+test("the SAME fixture with #2867 OPEN yields no stale-wait, and neither does an unread reference", () => {
+  const pr = heldPr([marker(NOW - 8 * HOUR_MS)]);
   assert.deepEqual(staleWaits({ items: [waitItemOf(pr, "pr")], facts: open2867, now: NOW }), []);
-  assert.equal(holdExcused(pr, { facts: open2867, now: NOW }), true);
   assert.deepEqual(staleWaits({ items: [waitItemOf(pr, "pr")], facts: { items: {} }, now: NOW }), [], "a refused read is an unknown, not a resolution");
-  assert.equal(holdExcused(pr, { facts: { items: {} }, now: NOW }), true);
 });
 
 test("a `Waiting-for:` line on an item nothing holds is a leftover and stops nothing: it is not stale", () => {
@@ -149,19 +137,6 @@ test("setterOf: the hold's session, else the row's lane owner, else product-mana
   assert.equal(setterOf(waitItemOf({ number: 1, labels: ["lane:orchestrator"] }, "row")), "orchestrator");
   assert.equal(setterOf(waitItemOf({ number: 1, labels: ["lane:any", "blocked"] }, "row")), "product-manager");
   assert.equal(setterOf(waitItemOf({ number: 1, labels: [] }, "row")), "product-manager");
-});
-
-test("holdReasonOf: the NEWEST marker is the reason, so a hold taken with none supersedes an older hold's condition", () => {
-  const older = marker("Waiting-for: closed #2867", NOW - 9 * HOUR_MS);
-  const newer = { ...marker("No condition was named, so nothing says when this hold ends.", NOW - 2 * HOUR_MS) };
-  assert.equal(holdReasonOf(heldPr([older])).reason, "until");
-  assert.equal(holdReasonOf(heldPr([older, newer])).reason, "none");
-  assert.equal(holdReasonOf(heldPr([newer, older])).reason, "none", "by time, not by position");
-  const manualHold = heldPr([marker("Waiting-for: manual", NOW - HOUR_MS)]);
-  assert.equal(holdReasonOf(manualHold).reason, "manual");
-  assert.equal(holdReasonOf(heldPr([], { body: "Waiting-for: merged #5\n" })).reason, "until", "a PR body may carry it");
-  const soonHold = heldPr([marker("Waiting-for: soon", NOW)]);
-  assert.equal(holdReasonOf(soonHold).reason, "none", "unreadable is no reason");
 });
 
 const KIND_CASES: Record<string, Record<string, unknown>> = {
@@ -199,28 +174,15 @@ test("a clock already in the past is not a wait field", () => {
   assert.deepEqual(waitFieldsOf(waitItemOf({ number: 1, body: "Not-before: 2026-10-01\nFleet-hold-until: 2026-10-01T00:00:00Z\n" }, "row"), NOW), []);
 });
 
-test("`Waiting-for: soon` is wait-without-reason, never a pass; `manual` is counted and not bare", () => {
+test("`Waiting-for: soon` is a bare wait, never a pass; `manual` is counted and not bare", () => {
   const soon = waitItemOf(heldPr([], { body: "Waiting-for: soon\n" }), "pr");
   const bare = bareWaits({ items: [soon], now: NOW });
   assert.equal(bare.length, 1);
   assert.deepEqual(bare[0].fields, ["hold:ceo"]);
-  const reading = waitWithoutReasonReading({ now: NOW, bare });
-  assert.equal(reading.status, "tripped");
-  assert.match(reading.detail, /#2988 \(hold:ceo, quiet 5 h\)/);
   assert.deepEqual(staleWaits({ items: [soon], facts: closed2867, now: NOW }), [], "and it is never read as resolved");
   const manual = waitItemOf(heldPr([], { body: "Waiting-for: manual\n" }), "pr");
   assert.deepEqual(bareWaits({ items: [manual], now: NOW }), []);
   assert.equal(manualWaits({ items: [manual, soon], now: NOW }), 1);
-});
-
-const bareAt = (quietSince: number | null) => [{ item: waitItemOf({ number: 9 }, "row"), fields: ["blocked"], quietSince }];
-
-test("wait-without-reason: quiet 3 h is clear, 5 h trips, an undated item is unknown and a refused read is unknown", () => {
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 3 * HOUR_MS) as never }).status, "clear");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 4 * HOUR_MS + 1) as never }).status, "clear");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 4 * HOUR_MS) as never }).status, "tripped");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(null) as never }).status, "unknown");
-  assert.equal(waitWithoutReasonReading({ now: NOW, bare: null }).status, "unknown");
 });
 
 test("the constants are the row's: 4 hours and 30 minutes", () => {

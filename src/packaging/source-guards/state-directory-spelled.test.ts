@@ -68,16 +68,15 @@ const FIXTURE_HOME = "/home/fixture";
 const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
 const FIXTURE_STATE_DIR = "/srv/acme/state";
 const STDERR_EXCERPT = 400;
-const ENTRIES = { labJobRecordDir: "lab-jobs", defaultRemovalLog: "worktree-removals", defaultStore: "trace/events.ndjson", defaultOut: "trace-pages" };
+const ENTRIES = { defaultRemovalLog: "worktree-removals", defaultStore: "trace/events.ndjson", defaultOut: "trace-pages" };
 type Defaults = Record<keyof typeof ENTRIES, string>;
 
 const moduleAt = (file: string) => JSON.stringify(join(SRC, file));
 const READER = `
-  const lab = await import(${moduleAt("work-gate/lab-job-orders.ts")});
   const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
   const receiver = await import(${moduleAt("trace/otel-receiver-program.ts")});
   const publish = await import(${moduleAt("trace/publish-program.ts")});
-  process.stdout.write(JSON.stringify({ labJobRecordDir: lab.labJobRecordDirectory(), defaultRemovalLog: removal.defaultRemovalLog(),
+  process.stdout.write(JSON.stringify({ defaultRemovalLog: removal.defaultRemovalLog(),
     defaultStore: receiver.defaultStore(), defaultOut: publish.defaultOut() }));`;
 
 /** A host file that is nothing like a11ign's, with `extra` fields such as a `stateDir`. Its checkout is a real one, because `project.json` is read from it on import. */

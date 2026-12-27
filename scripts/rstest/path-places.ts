@@ -114,8 +114,8 @@ export class PathPlaces {
       this.recursed = true;
       return [];
     }
-    const overArray = arrayRunOver(declaration);
-    return overArray === undefined ? this.readGiven(declaration, module) : this.readElements(overArray, module);
+    const arrayExpression = arrayRunOver(declaration);
+    return arrayExpression === undefined ? this.readGiven(declaration, module) : this.readElements(arrayExpression, module);
   }
 
   private readGiven(declaration: ts.ParameterDeclaration, module: Module): Read {
@@ -192,8 +192,8 @@ export class PathPlaces {
     const declaration = ts.isIdentifier(segment) ? module.checker.getSymbolAtLocation(segment)?.declarations?.[0] : undefined;
     if (declaration === undefined) return null;
     if (ts.isVariableDeclaration(declaration)) return this.readVariable(declaration, module);
-    const overArray = ts.isParameter(declaration) ? arrayRunOver(declaration) : undefined;
-    return overArray === undefined ? null : this.readElements(overArray, module);
+    const arrayExpression = ts.isParameter(declaration) ? arrayRunOver(declaration) : undefined;
+    return arrayExpression === undefined ? null : this.readElements(arrayExpression, module);
   }
 
   /** `node` of `module`, when it is `new URL(relative, base)`: a base that names a file is left for its directory. */

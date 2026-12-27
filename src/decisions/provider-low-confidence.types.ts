@@ -8,7 +8,7 @@ export type LowConfidenceOptions = { minDecisions?: number; share?: number };
 /** Whether a question has come up: `settled`, `still-low`, `too-few` decisions to say, or `not-asked` in the window. */
 export type QuestionVerdict = "settled" | "still-low" | "too-few" | "not-asked";
 
-/** The code host's program as `class-repeat.ts` runs it: arguments in, stdout out, a throw on a refusal. */
+/** The code host's program as this program runs it: arguments in, stdout out, a throw on a refusal. */
 export type Gh = RowsRun;
 
 /** What filing the rows of the low-confidence questions reads and writes: the uses on, the code host's program, the repository, the filer and the session. */

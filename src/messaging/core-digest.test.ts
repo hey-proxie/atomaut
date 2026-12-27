@@ -6,7 +6,6 @@ import { describe, test } from "node:test";
 
 import { HOUR, MINUTE, START, harness, incident, request } from "./core-fixture.ts";
 import type { FullHour } from "./core-digest.types.ts";
-import { auditLines, misuseOf } from "./ledger/audit.ts";
 
 async function tickThenWait(run: ReturnType<typeof harness>, events: unknown[]) {
   await run.tick(events);
@@ -221,16 +220,6 @@ describe("what the cap held back goes in one digest for each audience (HEY-463)"
     await run.tick([announcement("one"), announcement("two")]);
     const decisions = await nextHour(run, [announcement("three"), request(960, { firstSeenAt: START })]);
     assert.deepEqual(decisions.map((decision) => [decision.key, decision.action]), [["request:a11ign/a11ign#960", "sent"], ["summary:three", "digested"]]);
-  });
-
-  test("the audit flags an announcement that asks when it went out in a digest, and no release quoted in one", async () => {
-    const run = await fullHour();
-    const release = { key: "release:x", kind: "release", severity: "info", firstSeenAt: START, text: "notes: please reply?", links: [] };
-    await run.tick([{ ...announcement("one"), text: "please reply" }, announcement("two"), release]);
-    await nextHour(run);
-    const digest = run.lines().find((line) => line.kind === "digest")!;
-    assert.deepEqual(auditLines([digest]).misuses.map(({ misuse }) => [misuse.half, misuse.excerpt, misuse.messageRef]), [["announcement-question", "please reply", digest.providerMessageId]]);
-    assert.deepEqual(misuseOf({ ...digest, status: "failed" }), [], "a digest that did not go out told nobody anything");
   });
 
   test("a held line's own audience outranks the one its key's kind declares", async () => {

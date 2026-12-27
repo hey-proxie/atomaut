@@ -1,7 +1,6 @@
 // @ts-check
-import type { FailureEntry } from "../failures/failure-ledger.types.ts";
-import { verdictFor } from "../org-retro/journal-stats-and-verdicts.ts";
-import type { Day, DailyCorrections, DayCount, FoundByChairmanReport, Row, Week, WeekPair } from "./found-by-chairman.types.ts";
+import { verdictFor } from "./trend-verdict.ts";
+import type { FoundByChairmanReport, Row, Week, WeekPair } from "./found-by-chairman.types.ts";
 
 /** `ceo` and `product-manager` apply the label by hand, so a row they do not label is not counted. */
 export const LABEL = "found-by-chairman";
@@ -37,7 +36,7 @@ export function foundByChairmanLine(report: ReturnType<typeof foundByChairman>):
 }
 
 /**
- * It counts the rows the chairman originated, not the changes `hand-fix-ledger.ts` counts, and the two numbers are not merged.
+ * It counts the rows the chairman originated.
  * A zero from a week that begins before the first labelling is not a reading, so that week is no baseline.
  * @param rows every issue of the tracker, the listing `issues()` proved complete
  * @param now the moment the two weeks are counted back from
@@ -73,50 +72,4 @@ function opened(rows: Row[], week: Week): number[] | null {
   const times = labelled.map((r) => Date.parse(r.createdAt ?? ""));
   if (times.some(Number.isNaN)) return null;
   return labelled.filter((_, i) => times[i] >= Date.parse(week.since) && times[i] < Date.parse(week.until)).map((r) => r.number).toSorted((a, b) => a - b);
-}
-
-/**
- * The ledger key this metric counts, and only this one. `unidentified-caller-order` is a proxy for a chairman order, not a correction, so it is not counted here.
- */
-export const CORRECTION_KIND = "chairman-correction";
-
-/**
- * @param report @returns {string} one line: each day with its date, the target, the trend, and what is counted
- * @param report.days the days
- * @param report.verdict the verdict
- */
-export function correctionsLine({ days, verdict }: ReturnType<typeof correctionsPerDay>): string {
-  const perDay = days.map(({ day, count }) => `${day.slice(DAY_LENGTH - "MM-DD".length)} ${count}`).join(", ");
-  return `Chairman corrections per UTC day (target ${TARGET}): ${perDay}; last day against the one before: ${verdict} (counts \`${CORRECTION_KIND}\` ledger entries; \`unidentified-caller-order\` is not a correction)`;
-}
-
-/**
- * Corrections per UTC day for the seven whole days before `now`'s day, oldest first, and the day-over-day trend of the last two.
- * ABSENCE IS NOT ZERO: `entries` is `null` when the ledger could not be read (every day `unknown`), and a day before the ledger's first line, of any kind, is
- * `no baseline`. A ledger that was read and holds no line has no first line, so every day is `no baseline`.
- * No recorder writes `chairman-correction` yet, so a day printed 0 means only that the ledger holds no such entry.
- * @param entries the parsed ledger, `null` when unreadable @param {Date} now
- */
-export function correctionsPerDay(entries: FailureEntry[] | null, now: Date): DailyCorrections {
-  const today = Date.parse(midnight(now));
-  const first = entries === null || entries.length === 0 ? Infinity : Math.min(...entries.map((entry) => entry.at));
-  const days = Array.from({ length: DAYS_PER_WEEK }, (_, dayIndex) => {
-    const since = today - (DAYS_PER_WEEK - dayIndex) * MS_PER_DAY;
-    return { day: new Date(since).toISOString().slice(0, DAY_LENGTH), since };
-  }).map(({ day, since }): Day => ({ day, count: countOfDay(entries, since, first) }));
-  return { days, verdict: dayOverDay(days) };
-}
-
-function countOfDay(entries: FailureEntry[] | null, since: number, first: number): DayCount {
-  if (entries === null) return "unknown";
-  if (since + MS_PER_DAY <= first) return "no baseline";
-  return entries.filter((entry) => entry.classKey === CORRECTION_KIND && entry.at >= since && entry.at < since + MS_PER_DAY).length;
-}
-
-/** @param days @returns {string} the last day against the one before it, by `verdictFor`; a day that is not a number is `unknown` or `no baseline`, never a delta against 0 */
-function dayOverDay(days: Day[]): string {
-  const [before, last] = days.slice(-2).map((d) => d.count);
-  if (last === "unknown" || before === "unknown") return "unknown";
-  if (typeof last !== "number" || typeof before !== "number") return "no baseline";
-  return verdictFor({ better: "lower", previous: { status: "read", numbers: { [COUNT_ID]: before } }, id: COUNT_ID, current: last });
 }

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson, OVERDUE_MS, personItemOf, isWaitingOnPerson } from "./dispatch.ts";
+import { parkCheck } from "./park.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -12,13 +13,13 @@ const check = (id: string, fields: Partial<CheckRecord> = {}): CheckRecord => ({
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 
 test("A11-302: only a person check on an item of the escalation list waits under Needs you; an agent's, a board's, a retired session's and a person's on no item do not", () => {
-  const onList = check("A11-233#1", { owner: "The chairman", runner: "person", escalation: "legal" });
-  const offList = check("A11-233#2", { owner: "The chairman", runner: "person" });
+  const listedCheck = check("A11-233#1", { owner: "The chairman", runner: "person", escalation: "legal" });
+  const unlistedCheck = check("A11-233#2", { owner: "The chairman", runner: "person" });
   const unknownItem = check("A11-233#3", { owner: "The chairman", runner: "person", escalation: "lunch" });
   const others = [check("A11-178#1"), check("A11-245#1", { runner: "board" }), check("A11-190#1", { runner: "session" })];
-  assert.deepEqual([onList, offList, unknownItem, ...others].map(isWaitingOnPerson), [true, false, false, false, false, false]);
-  assert.equal(personItemOf(onList)?.id, "legal");
-  assert.equal(isWaitingOnPerson(check("A11-233#4", { runner: "person", escalation: "legal", state: "passed" })), false, "a closed check waits on no one");
+  assert.deepEqual([listedCheck, unlistedCheck, unknownItem, ...others].map((one) => isWaitingOnPerson(one, 0)), [true, false, false, false, false, false]);
+  assert.equal(personItemOf(listedCheck, 0)?.id, "legal");
+  assert.equal(isWaitingOnPerson(check("A11-233#4", { runner: "person", escalation: "legal", state: "passed" }), 0), false, "a closed check waits on no one");
 });
 
 test("A11-302: a Needs-you check is shown at the first sweep that lists it, and an agent's check is shown to no one", () => {
@@ -61,4 +62,19 @@ test("A11-277: a closed check never falls overdue", () => {
   const closed = fileOf(check("A11-178#1", { sentAt: 0, state: "passed", result: "seen", closedBy: "agent", closedAt: 10 }), check("A11-245#1", { runner: "board", state: "passed", observe: { spec: { kind: "wake" }, from: 0 } }));
   assert.equal(markOverdue(closed, 30 * DAY), closed);
   assert.equal(handOverdueToAgent(closed, 30 * DAY), closed);
+});
+
+test("HEY-493: a parked check is neither shown nor marked overdue, is shown again after its date, and falls overdue 7 days after that", () => {
+  const until = 40 * DAY;
+  const file = fileOf(check("A11-233#1", { runner: "person", escalation: "legal", sentAt: 0, overdueAt: 8 * DAY }));
+  const parked = parkCheck(file, "A11-233#1", { request: { result: "later", evidence: "waits for the release", until: "1970-02-10", by: "person" }, now: 10 * DAY });
+  assert.ok(parked.ok);
+  assert.equal(parked.check.dueAt, until);
+  assert.equal(isWaitingOnPerson(parked.check, until - 1), false);
+  assert.equal(markShownToPerson(parked.file, until - 1), parked.file);
+  assert.equal(markOverdue(parked.file, until - 1), parked.file);
+  const back = markShownToPerson(parked.file, until);
+  assert.equal(back.checks["A11-233#1"].sentAt, until);
+  assert.equal(markOverdue(back, until + OVERDUE_MS - 1), back);
+  assert.equal(markOverdue(back, until + OVERDUE_MS).checks["A11-233#1"].overdueAt, until + OVERDUE_MS);
 });

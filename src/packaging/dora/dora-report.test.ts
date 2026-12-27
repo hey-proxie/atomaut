@@ -4,12 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dora, measureRepository, renderDora, doraNumbers, doraDeclarations, metricState, DORA_METRICS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, UNKNOWN, NEVER_PUBLISHED } from "../../readings/dora.ts";
-import { buildReport } from "../../org-retro/journal-stats-and-verdicts.ts";
-import { renderReport, compareReadings, cachedDora, DORA_CACHE_FILE } from "../../org-retro.ts";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dora, measureRepository, renderDora, metricState, DORA_METRICS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED } from "../../readings/dora.ts";
 import { COMMANDS } from "../../commands.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import type { Any } from "../index.types.ts";
@@ -182,20 +177,19 @@ test("time to restore: opening of the row to the release that closes it; an open
   assert.deepEqual([restore.value, restore.maxMinutes, restore.rows, restore.unrestored, restore.unattributed], [1380, 1560, 2, 1, 1]);
 });
 
+const metricNamed = (id: string) => DORA_METRICS.find((metric) => metric.id === id) as Any;
+
 test("a metric with nothing to measure is UNDEFINED and never 0", () => {
   const tool = reading("acme/tool");
-  const timeToRestore = DORA_METRICS.find((m) => m.id === "timeToRestoreMedianMinutes") as Any;
-  assert.equal(metricState(tool, timeToRestore).state, "undefined");
-  const numbers = doraNumbers(REPORT);
-  assert.equal(numbers["dora:acme/tool:timeToRestoreMedianMinutes"], null);
-  assert.equal(numbers["dora:acme/fresh:changeFailureRatePercent"], null, "no release in the window: no rate, which is not 0%");
+  assert.equal(metricState(tool, metricNamed("timeToRestoreMedianMinutes")).state, "undefined");
+  assert.notEqual(metricState(reading("acme/fresh"), metricNamed("changeFailureRatePercent")).state, "value", "no release in the window: no rate, which is not 0%");
   assert.match(renderDora(REPORT).join("\n"), /Time to restore: undefined -- no regression row restored or still open in the last 14 days/);
 });
 
 test("an unreadable registry is `unknown` and never 0, and one refused source does not hide the others", () => {
   const down = dora({ repositories: [WIDGETS] as Any, readers: readersOf({ "acme/widgets": { ...WIDGETS_WORLD, releases: null } }) as Any, now: NOW });
   assert.equal(down.repositories[0].status, "unknown");
-  assert.ok(Object.values(doraNumbers(down)).length === DORA_METRICS.length && Object.values(doraNumbers(down)).every((n) => n === null), "no number at all, not zeros");
+  assert.ok(DORA_METRICS.length > 0 && DORA_METRICS.every((metric) => metricState(down.repositories[0], metric).state === "unknown"), "no number at all, not zeros");
   assert.match(renderDora(down).join("\n"), /acme\/widgets: unknown -- its releases could not be read\. Not 0: nothing was measured\./);
   const noRegressions = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": { ...WIDGETS_WORLD, regressions: null } }) as Any, { now: NOW });
   assert.equal(noRegressions.deploymentFrequency?.value, 6, "the registry was read");
@@ -229,23 +223,6 @@ test("an npm package the registry answers 404 for is `no release yet`, with the 
 function assertNoReleaseYet(measured: Any, repository: string): void {
   assert.equal(measured.status, "no release yet", repository);
   assert.equal(measured.oldestUnreleasedMinutes, null);
-}
-
-function assertDailyReadCache(directory: string): void {
-  let reads = 0;
-  const read = () => { reads += 1; return REPORT; };
-  // eslint-disable-next-line unicorn/prefer-structured-clone -- the cache keeps a JSON copy, so the reading it returns is the JSON round trip, which structuredClone would not give for undefined fields
-  assert.deepEqual(cachedDora({ stateDir: directory, now: NOW, read }), JSON.parse(JSON.stringify(REPORT)));
-  cachedDora({ stateDir: directory, now: NOW + 60_000, read });
-  assert.equal(reads, 1, "the second tick of the same date did not read again");
-  cachedDora({ stateDir: directory, now: NOW + 24 * 3_600_000, read });
-  assert.equal(reads, 2, "the next UTC date reads again");
-  writeFileSync(join(directory, DORA_CACHE_FILE), "{ not json");
-  assert.ok(cachedDora({ stateDir: directory, now: NOW, read }));
-  assert.equal(reads, 3, "a corrupt cache is a miss, not an error and not a reading");
-  assert.equal(cachedDora({ stateDir: directory, now: NOW + 48 * 3_600_000, read: () => null }), null, "a refused read is not cached as a reading");
-  const written = readFileSync(join(directory, DORA_CACHE_FILE), "utf8");
-  assert.equal(JSON.parse(written).date, "2026-10-03");
 }
 
 test("a repository with no release and no merged pull request is `no release yet`, not `unknown` (#3171)", () => {
@@ -288,40 +265,6 @@ test("every metric prints its direction, from ONE table that declares one", () =
   const lines = renderDora(REPORT).filter((line) => line.startsWith(" ".repeat(4)));
   assert.equal(lines.length, 3 * 6, "six metric lines for each of three repositories (#3949 added the two channel readings)");
   assert.ok(lines.every((line) => /\((higher|lower) is better\)$/.test(line)), lines.join("\n"));
-  const declared = doraDeclarations(REPORT);
-  assert.equal(declared.length, 3 * DORA_METRICS.length);
-  assert.ok(declared.every((d) => d.better === "lower" || d.better === "higher"));
-});
-
-test("the retrospective carries the dora block, trends it against the previous reading, and says `undefined` for a metric with nothing to measure", () => {
-  const reads = {
-    merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null, dora: REPORT,
-    readings: { status: "read", ioError: false, text: "", entries: [{ date: "2026-10-02", numbers: { "dora:acme/widgets:deploymentFrequency": 4, "dora:acme/widgets:leadTimeMedianMinutes": 300 } }] },
-  };
-  const report = buildReport(reads as Any, NOW);
-  assert.equal(report.numbers["dora:acme/widgets:deploymentFrequency"], 6);
-  const text = renderReport(report);
-  assert.match(text, /^DORA 2026-10-03 -- /m);
-  assert.match(text, /- acme\/widgets: Deployment frequency \(releases in 14 days\): better \(now 6, previous 4 on 2026-10-02, delta \+2\)/);
-  assert.match(text, /- acme\/widgets: Lead time for changes, median \(minutes\): worse \(now 480, previous 300 on 2026-10-02, delta \+180\)/);
-  assert.match(text, /- acme\/tool: Time to restore, median \(minutes\): undefined \(nothing to measure today; not 0\)/);
-  assert.doesNotMatch(text, /NO DIRECTION DECLARED/);
-  assert.doesNotMatch(renderReport(buildReport({ ...reads, dora: undefined } as Any, NOW)), /DORA/, "a retrospective that did not ask for the block prints none");
-  assert.match(renderReport(buildReport({ ...reads, dora: null } as Any, NOW)), new RegExp(`DORA: ${UNKNOWN} `));
-});
-
-test("the day's reading is read ONCE: a second tick on the same UTC date reuses it, the next date reads again, and a corrupt cache is a miss", () => {
-  const directory = mkdtempSync(join(tmpdir(), "dora-cache-"));
-  try {
-    assertDailyReadCache(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test("without declarations a dora number has no direction, which the report prints as a defect", () => {
-  const compared = compareReadings({ "dora:acme/widgets:deploymentFrequency": 6 }, { status: "none" });
-  assert.equal(compared[0].verdict, "undeclared");
 });
 
 test("the declaration: `dora` is read, an absent field is an empty list, and each refusal names its field", () => {

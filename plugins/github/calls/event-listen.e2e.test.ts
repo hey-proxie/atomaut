@@ -31,8 +31,7 @@ async function until(isDone: ReadyCheck): Promise<void> {
 }
 
 test("HEY-287: the listener follows the five kinds, says when it is attached, tells a state change from the rest, and fails when gh ends", async () => {
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the doubled backslash is the shell escape the fake gh script needs, and String.raw would double it again
-  const heard = listening([`printf '%s\\n' "$@" > "$(dirname "$0")/args"`, `env | grep '^A11Y_GH_' | sort > "$(dirname "$0")/env"`, ATTACHED, "sleep 0.2",
+  const heard = listening([String.raw`printf '%s\n' "$@" > "$(dirname "$0")/args"`, `env | grep '^A11Y_GH_' | sort > "$(dirname "$0")/env"`, ATTACHED, "sleep 0.2",
     event("review.submitted"), event("state.changed"), "echo not-json", event("head.changed"), "sleep 0.2", 'echo "the subscription ended because access to the resource was revoked" >&2', "exit 1"].join("\n"));
   await until(() => heard.told.some((said) => said.startsWith("failed")));
   assert.deepEqual(heard.told, ["attached", "pull", "state", "pull", "failed: the subscription ended because access to the resource was revoked"]);

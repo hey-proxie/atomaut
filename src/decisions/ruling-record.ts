@@ -2,125 +2,12 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
-import { attempt } from "../lib/attempt.ts";
-import { DEFAULT_GRACE_MINUTES, parseCheck, settleRulings, rulingOrder } from "./ruling-check.ts";
+import { DEFAULT_GRACE_MINUTES, parseCheck } from "./ruling-check.ts";
 import type { Ruling } from "./ruling-check.types.ts";
-import type { MainOptions, PostFirstLineOptions, RecordRulingInput, RecordRulingResult, RecordText, RefusalInput, RulingRecord, RulingTickOptions, TickOneRulingOptions } from "./ruling-record.types.ts";
+import type { MainOptions, RecordRulingInput, RecordRulingResult, RecordText, RefusalInput, RulingRecord } from "./ruling-record.types.ts";
 
 export const RULINGS_FILE = "rulings.jsonl";
 const EXIT = { OK: 0, REFUSED: 1, USAGE: 2 };
-
-/**
- * @param stateDirectory the host's state directory, where the record file is
- * @returns what the tick says when it cannot read the record: ONE sentence, for the gate and for `rulingTick`
- */
-export const unreadableLine = (stateDirectory: string): string => `rulings: ${join(stateDirectory, RULINGS_FILE)} could not be read, so no ruling was checked this tick`;
-
-/**
- * THE TICK'S RULING HALF, over a world it has already read: mark each passing ruling `took-effect`, post ONE line on the issue of each ruling that has just failed
- * past its grace (the first time only), and return the orders for the ones still failing. A refused record or an unread world is logged, never read as "no rulings".
- * `comment` throwing leaves the ruling un-marked, so the next tick tries again; the order is returned either way.
- * @param input what the tick reads and writes in this pass
- * @param input.stateDir the host's state directory, where the record file is
- * @param input.world the rows and pull requests the tick has read
- * @param input.now the time of this pass, in milliseconds
- * @param input.comment posts one line on an issue
- * @param input.log where a refusal or a failed post is said
- */
-export function rulingTick({ stateDir: stateDirectory, world, now, comment, log = () => {} }: RulingTickOptions) {
-  const record = readRulings(stateDirectory);
-  if (record.status === "unreadable") {
-    log(unreadableLine(stateDirectory));
-    return [];
-  }
-  return settleRulings(record.rulings, world, now).flatMap((settled) => tickOneRuling({ stateDirectory, settled, now, comment, log }));
-}
-
-function tickOneRuling({ stateDirectory, settled, now, comment, log }: TickOneRulingOptions) {
-  const { ruling, action, reading } = settled;
-  if (action === "took-effect") append(stateDirectory, { id: ruling.id, event: "took-effect", at: new Date(now).toISOString() });
-  if (action !== "offer") return [];
-  if (ruling.offeredAt === null) postFirstLine({ stateDirectory, ruling, reading, now, comment, log });
-  return [rulingOrder(ruling, reading, now)];
-}
-
-/**
- * THE RULINGS, folded from the file's lines. `unreadable` is a file that exists and cannot be read as lines: the tick says so and reads nothing, never treats it as
- * "no rulings" (an unreadable record that read as empty would drop every ruling it held).
- * @param stateDirectory the host's state directory, where the record file is
- */
-export function readRulings(stateDirectory: string): RulingRecord {
-  const file = readRecordText(stateDirectory);
-  if (file.status !== "read") return { status: file.status, rulings: [] };
-  const byId: Map<string, Ruling> = new Map();
-  const lines = file.text.split("\n").filter(Boolean);
-  for (const line of lines) {
-    if (!foldLine(byId, line)) return { status: "unreadable", rulings: [] };
-  }
-  return { status: "read", rulings: byId.values().toArray() };
-}
-
-function readRecordText(stateDirectory: string): RecordText {
-  try {
-    return { status: "read", text: readFileSync(join(stateDirectory, RULINGS_FILE), "utf8") };
-  } catch (error) {
-    return { status: (error as any)?.code === "ENOENT" ? "none" : "unreadable" };
-  }
-}
-
-function foldLine(byId: Map<string, any>, line: string): boolean {
-  const entry = parseLine(line);
-  if (entry === null) return false;
-  foldInto(byId, entry);
-  return true;
-}
-
-/**
- * @param line one line of the record, as text
- */
-function parseLine(line: string): any | null {
-  try {
-    const entry = JSON.parse(line);
-    return entry && typeof entry === "object" && typeof entry.id === "string" ? entry : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param byId the rulings read so far, by id
- * @param entry one parsed line of the record
- */
-function foldInto(byId: Map<string, any>, entry: any) {
-  if (entry.event === undefined) {
-    if (!byId.has(entry.id)) byId.set(entry.id, { id: entry.id, on: entry.on, by: entry.by, at: Date.parse(entry.at), checks: entry.check, grace: entry.grace,
-      resolved: false, offeredAt: null });
-    return;
-  }
-  const ruling = byId.get(entry.id);
-  if (!ruling) return;
-  if (entry.event === "took-effect") ruling.resolved = true;
-  else if (entry.event === "offered") ruling.offeredAt = Date.parse(entry.at);
-}
-
-/**
- * Only ever appends: nothing is rewritten, so a half-written line costs that one line.
- * @param stateDirectory the host's state directory, where the record file is
- * @param line the record line to append, as an object
- */
-function append(stateDirectory: string, line: object) {
-  mkdirSync(stateDirectory, { recursive: true });
-  appendFileSync(join(stateDirectory, RULINGS_FILE), `${JSON.stringify(line)}\n`);
-}
-
-function postFirstLine({ stateDirectory, ruling, reading, now, comment, log }: PostFirstLineOptions) {
-  const posted = attempt(() => {
-    comment(ruling.on, `Ruling ${ruling.id} has not taken effect: its check still fails at ${reading.failing.length} item(s) (${reading.failing.slice(0, 5).join(", ")}${reading.failing.length > 5 ? ", ..." : ""}). `
-      + `\`${ruling.by}\` has been offered it; this is posted once.`);
-    append(stateDirectory, { id: ruling.id, event: "offered", at: new Date(now).toISOString() });
-  });
-  if (!posted.ok) log(`rulings: could not post on #${ruling.on} (${(posted.error as Error).message.split("\n", 1)[0]}); the next tick tries again`);
-}
 
 export function main({ argv = process.argv.slice(2), stateDir: stateDirectory = stateEntryPath(""), now = () => new Date().toISOString() }: MainOptions = {}) {
   const [on] = valuesOf(argv, "on");
@@ -161,6 +48,75 @@ export function recordRuling({ stateDir: stateDirectory, by, on, checks, at, gra
   if (readRulings(stateDirectory).rulings.some((r) => r.id === id)) return { ok: true, id, fresh: false };
   append(stateDirectory, { id, on, by, at, check: checks, grace });
   return { ok: true, id, fresh: true };
+}
+
+/**
+ * Only ever appends: nothing is rewritten, so a half-written line costs that one line.
+ * @param stateDirectory the host's state directory, where the record file is
+ * @param line the record line to append, as an object
+ */
+function append(stateDirectory: string, line: object) {
+  mkdirSync(stateDirectory, { recursive: true });
+  appendFileSync(join(stateDirectory, RULINGS_FILE), `${JSON.stringify(line)}\n`);
+}
+
+/**
+ * THE RULINGS, folded from the file's lines. `unreadable` is a file that exists and cannot be read as lines: the tick says so and reads nothing, never treats it as
+ * "no rulings" (an unreadable record that read as empty would drop every ruling it held).
+ * @param stateDirectory the host's state directory, where the record file is
+ */
+export function readRulings(stateDirectory: string): RulingRecord {
+  const file = readRecordText(stateDirectory);
+  if (file.status !== "read") return { status: file.status, rulings: [] };
+  const byId: Map<string, Ruling> = new Map();
+  const lines = file.text.split("\n").filter(Boolean);
+  for (const line of lines) {
+    if (!foldLine(byId, line)) return { status: "unreadable", rulings: [] };
+  }
+  return { status: "read", rulings: byId.values().toArray() };
+}
+
+function foldLine(byId: Map<string, any>, line: string): boolean {
+  const entry = parseLine(line);
+  if (entry === null) return false;
+  foldInto(byId, entry);
+  return true;
+}
+
+/**
+ * @param byId the rulings read so far, by id
+ * @param entry one parsed line of the record
+ */
+function foldInto(byId: Map<string, any>, entry: any) {
+  if (entry.event === undefined) {
+    if (!byId.has(entry.id)) byId.set(entry.id, { id: entry.id, on: entry.on, by: entry.by, at: Date.parse(entry.at), checks: entry.check, grace: entry.grace,
+      resolved: false, offeredAt: null });
+    return;
+  }
+  const ruling = byId.get(entry.id);
+  if (!ruling) return;
+  if (entry.event === "took-effect") ruling.resolved = true;
+  else if (entry.event === "offered") ruling.offeredAt = Date.parse(entry.at);
+}
+
+/**
+ * @param line one line of the record, as text
+ */
+function parseLine(line: string): any | null {
+  try {
+    const entry = JSON.parse(line);
+    return entry && typeof entry === "object" && typeof entry.id === "string" ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+function readRecordText(stateDirectory: string): RecordText {
+  try {
+    return { status: "read", text: readFileSync(join(stateDirectory, RULINGS_FILE), "utf8") };
+  } catch (error) {
+    return { status: (error as any)?.code === "ENOENT" ? "none" : "unreadable" };
+  }
 }
 
 function refusalOf({ by, on, checks, at, grace }: RefusalInput): string | null {

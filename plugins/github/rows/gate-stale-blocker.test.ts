@@ -1,6 +1,6 @@
 /**
- * A11-160 (step 6): WHAT THE RECENTLY CLOSED ROWS READ SENDS AND HOW IT READS THE ANSWER (#3706, #5050). Moved from `work-gate-stale-blocker-cleared.test.ts`, whose cases about the BOUND a listing gives
- * (sorted by `updatedAt`, checked and not trusted) are the gate's and now run on the fake code host. Here: one connection read, newest UPDATE first and no search, and an answer that is no connection is `null`.
+ * A11-160 (step 6): WHAT THE RECENTLY CLOSED ROWS READ SENDS AND HOW IT READS THE ANSWER (#3706, #5050).
+ * One connection read, newest UPDATE first and no search, and an answer that is no connection is `null`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

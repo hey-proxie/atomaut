@@ -62,46 +62,46 @@ test("#621 unmetCommandClosureRequirements: a non-`tsx --test`, non-node-script 
  * The real script, not a fixture: a temp-dir fixture cannot be named by a `package.json` script without
  * editing `package.json` itself. It calls `gh` directly at its own top level, not through a test file.
  */
-const SPAWNS_GH_SCRIPT = "packages/agent-org/src/settle-closed-rows.ts";
+const SPAWNS_GH_SCRIPT = "packages/agent-org/src/queue/ready-label-audit.ts";
 
-test("#2724 unmetCommandClosureRequirements: `npm run board:settle` is now inspected, naming its own `gh` "
+test("#2724 unmetCommandClosureRequirements: `npm run ready:audit` is now inspected, naming its own `gh` "
   + "spawn -- the population `testFilesRunBy` alone could never see, because the command names no "
   + "`.test.ts` file at all", () => {
   assert.ok(existsSync(SPAWNS_GH_SCRIPT), "the fixture script itself must exist for this test to mean anything");
-  const unmet = unmetCommandClosureRequirements("npm run board:settle", NO_TOKEN);
+  const unmet = unmetCommandClosureRequirements("npm run ready:audit", NO_TOKEN);
   assert.equal(unmet.length, 1, JSON.stringify(unmet));
   assert.equal(unmet[0].requirement, "token");
-  assert.match(unmet[0].message, /settle-closed-rows\.ts requires token, at settle-closed-rows\.ts:\d+/);
+  assert.match(unmet[0].message, /ready-label-audit\.ts requires token, at ready-label-audit\.ts:\d+/);
 });
 
-test("#2724 ACCEPTANCE: classifyCommand REFUSES `npm run board:settle` for `token`, exactly as a bare "
+test("#2724 ACCEPTANCE: classifyCommand REFUSES `npm run ready:audit` for `token`, exactly as a bare "
   + "`gh ...` line is refused today -- the shape #2724 was filed to close: `classifyCommand` used to fall "
   + "through to `runnable` for this line, and the credential-less acceptance job would have executed it "
   + "for real", () => {
-  const result = classifyCommand("npm run board:settle", { capabilities: NO_TOKEN });
+  const result = classifyCommand("npm run ready:audit", { capabilities: NO_TOKEN });
   assert.equal(result.verdict, "refused");
   const reason = ((result)).reason;
   assert.match(reason, /`token`/);
-  assert.match(reason, /settle-closed-rows\.ts requires token, at settle-closed-rows\.ts:\d+/);
+  assert.match(reason, /ready-label-audit\.ts requires token, at ready-label-audit\.ts:\d+/);
 });
 
 test("#2724 MUTATION TARGET: the identical command RUNS once the job's capabilities carry a token -- "
   + "proving the refusal above tracked the real capability, not a hard-coded no", () => {
   const withToken = { ...NO_TOKEN, token: true };
-  const result = classifyCommand("npm run board:settle", { capabilities: withToken });
+  const result = classifyCommand("npm run ready:audit", { capabilities: withToken });
   assert.equal(result.verdict, "runnable");
 });
 
 test("#2724: a chain naming the operational script anywhere is still refused (#2207's own shape, "
   + "extended to a plain npm script name)", () => {
-  const result = classifyCommand("npm run lint && npm run board:settle", { capabilities: NO_TOKEN });
+  const result = classifyCommand("npm run lint && npm run ready:audit", { capabilities: NO_TOKEN });
   assert.equal(result.verdict, "refused");
-  assert.match(((result)).reason, /settle-closed-rows\.ts/);
+  assert.match(((result)).reason, /ready-label-audit\.ts/);
 });
 
 test("#2724 singleNodeInvocation: a bare `node <file>` body resolves to the file", () => {
-  assert.equal(singleNodeInvocation("node packages/agent-org/src/settle-closed-rows.ts"),
-    "packages/agent-org/src/settle-closed-rows.ts");
+  assert.equal(singleNodeInvocation("node packages/agent-org/src/queue/ready-label-audit.ts"),
+    "packages/agent-org/src/queue/ready-label-audit.ts");
 });
 
 test("#2724 singleNodeInvocation: trailing flags are ignored, leading env assignments are stripped -- the "
@@ -128,20 +128,20 @@ test("#2724 singleNodeInvocation: a non-`node` executable resolves to nothing --
 
 /**
  * Maps each command to the program it runs. The bin itself spawns nothing, so a script resolved only to
- * the bin would be charged for nothing: `npm run board:settle` would read `runnable` with no token.
+ * the bin would be charged for nothing: `npm run ready:audit` would read `runnable` with no token.
  */
-const TABLE ={ "board:settle": "settle-closed-rows.ts", "messaging:listen": "messaging/listen.ts",
+const TABLE ={ "ready:audit": "queue/ready-label-audit.ts", "messaging:listen": "messaging/listen.ts",
   "escapes": "../package.json.mjs", "no-file": "notes.txt" };
 
-const COMMAND_BODY = "atomaut board:settle";
+const COMMAND_BODY = "atomaut ready:audit";
 
 /**
- * Classify `command` from a directory whose `package.json` has the one script `board:settle` = `body`.
- * @param body the script body that `board:settle` is set to in that `package.json`
+ * Classify `command` from a directory whose `package.json` has the one script `ready:audit` = `body`.
+ * @param body the script body that `ready:audit` is set to in that `package.json`
  * @param commands the command table the resolver reads, TABLE by default
  */
 function classifyAgainstScript(body: string, commands: Record<string, string> = TABLE) {
-  const command = "npm run board:settle";
+  const command = "npm run ready:audit";
   const project = mkdtempSync(join(tmpdir(), "command-script-"));
   const before = process.cwd();
   try {
@@ -154,59 +154,59 @@ function classifyAgainstScript(body: string, commands: Record<string, string> = 
 }
 
 function enterScriptProject(project: string, body: string): void {
-  writeFileSync(join(project, "package.json"), JSON.stringify({ scripts: { "board:settle": body } }));
+  writeFileSync(join(project, "package.json"), JSON.stringify({ scripts: { "ready:audit": body } }));
   process.chdir(project);
 }
 
 test("#3063 singleNodeInvocation: `atomaut <command>` resolves to the PROGRAM the table names, under the tool's "
   + "src/, in every spelling a project runs the bin by, flags ignored, a subdirectory program kept", () => {
-  const settle = join(TOOL_SRC, "settle-closed-rows.ts");
-  assert.equal(singleNodeInvocation(COMMAND_BODY, TABLE), settle);
-  assert.equal(singleNodeInvocation("pnpm exec atomaut board:settle --dry-run", TABLE), settle);
-  assert.equal(singleNodeInvocation("npx atomaut board:settle", TABLE), settle);
-  assert.equal(singleNodeInvocation("FOO=1 atomaut board:settle", TABLE), settle);
+  const audit = join(TOOL_SRC, "queue", "ready-label-audit.ts");
+  assert.equal(singleNodeInvocation(COMMAND_BODY, TABLE), audit);
+  assert.equal(singleNodeInvocation("pnpm exec atomaut ready:audit --dry-run", TABLE), audit);
+  assert.equal(singleNodeInvocation("npx atomaut ready:audit", TABLE), audit);
+  assert.equal(singleNodeInvocation("FOO=1 atomaut ready:audit", TABLE), audit);
   assert.equal(singleNodeInvocation("atomaut messaging:listen", TABLE), join(TOOL_SRC, "messaging", "listen.ts"));
-  assert.ok(existsSync(settle), "the program the cases above resolve to must exist, or the classify case proves nothing");
+  assert.ok(existsSync(audit), "the program the cases above resolve to must exist, or the classify case proves nothing");
 });
 
 test("#3063 singleNodeInvocation: a command the table does not name, no table, a program outside src/ or no script "
   + "file, no command, a flag for a command, and a chain all resolve to nothing", () => {
   assert.equal(singleNodeInvocation("atomaut no-such-command", TABLE), null);
-  assert.equal(singleNodeInvocation("atomaut board:settle", null), null);
-  assert.equal(singleNodeInvocation("atomaut board:settle", {}), null);
+  assert.equal(singleNodeInvocation("atomaut ready:audit", null), null);
+  assert.equal(singleNodeInvocation("atomaut ready:audit", {}), null);
   assert.equal(singleNodeInvocation("atomaut escapes", TABLE), null);
   assert.equal(singleNodeInvocation("atomaut no-file", TABLE), null);
   assert.equal(singleNodeInvocation("atomaut", TABLE), null);
   assert.equal(singleNodeInvocation("atomaut --help", TABLE), null);
-  assert.equal(singleNodeInvocation("atomaut board:settle && node b.mjs", TABLE), null);
-  assert.equal(singleNodeInvocation("atomaut-other board:settle", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut ready:audit && node b.mjs", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut-other ready:audit", TABLE), null);
   assert.equal(singleNodeInvocation("atomaut toString", TABLE), null, "an inherited property is not a command");
 });
 
 test("#3063 singleNodeInvocation: the tool's OWN table, read by default, never throws -- absent (#3068 not landed) "
   + "reads as no table, present reads as its COMMANDS", () => {
-  const resolved = singleNodeInvocation("atomaut board:settle");
+  const resolved = singleNodeInvocation("atomaut ready:audit");
   assert.ok(resolved === null || resolved.startsWith(TOOL_SRC), String(resolved));
 });
 
 test("#3063 singleNodeInvocation: the `node <file>` form is untouched", () => {
-  assert.equal(singleNodeInvocation("node packages/agent-org/src/settle-closed-rows.ts", TABLE),
-    "packages/agent-org/src/settle-closed-rows.ts");
+  assert.equal(singleNodeInvocation("node packages/agent-org/src/queue/ready-label-audit.ts", TABLE),
+    "packages/agent-org/src/queue/ready-label-audit.ts");
 });
 
-test("#3063 ACCEPTANCE: `npm run board:settle` is REFUSED for `token` when the script is `atomaut board:settle` -- "
+test("#3063 ACCEPTANCE: `npm run ready:audit` is REFUSED for `token` when the script is `atomaut ready:audit` -- "
   + "the positive control is the same command against the direct form, which is refused today", () => {
-  const direct = classifyAgainstScript(`node ${join(TOOL_SRC, "settle-closed-rows.ts")}`);
+  const direct = classifyAgainstScript(`node ${join(TOOL_SRC, "queue", "ready-label-audit.ts")}`);
   assert.equal(direct.verdict, "refused", "control: the direct form must refuse, or the bin case proves nothing");
   const viaBin = classifyAgainstScript(COMMAND_BODY);
   assert.equal(viaBin.verdict, "refused");
-  assert.match(((viaBin)).reason, /settle-closed-rows\.ts requires token/);
+  assert.match(((viaBin)).reason, /ready-label-audit\.ts requires token/);
 });
 
 test("#3063 a bin script whose command the table does not name stays RUNNABLE, and one whose program spawns "
   + "nothing does too -- the refusal tracks the program the table names, not the bin's name", () => {
   assert.equal(classifyAgainstScript("atomaut no-such-command").verdict, "runnable");
-  assert.equal(classifyAgainstScript("atomaut board:settle", { "board:settle": "lib/git-environment.ts" }).verdict,
+  assert.equal(classifyAgainstScript("atomaut ready:audit", { "ready:audit": "lib/git-environment.ts" }).verdict,
     "runnable");
 });
 

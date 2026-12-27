@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DORA_METRICS, dora, doraNumbers, measureRepository, metricState, promotionRecordsFrom, promotionTimeFrom, renderDora } from "./dora.ts";
+import { DORA_METRICS, dora, measureRepository, metricState, promotionRecordsFrom, promotionTimeFrom, renderDora } from "./dora.ts";
 import type { UntypedFixture } from "./index.types.ts";
 import type { MeasureOptions, ReaderOptions } from "./dora-channels.types.ts";
 const NOW = Date.parse("2026-10-06T00:00:00Z");
@@ -100,9 +100,8 @@ function assertChannelsUnknown(name: string, promotions: unknown): void {
   assert.equal(reading.qualified, null, name);
   const state = metricState(reading, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as UntypedFixture);
   assert.equal(state.state, "unknown", name);
-  const numbers = doraNumbers({ date: "2026-10-06", now: NOW, repositories: [reading] });
-  assert.equal(numbers["dora:acme/widgets:qualifiedSharePercent"], null, name);
-  assert.equal(numbers["dora:acme/widgets:promotionLeadTimeMedianMinutes"], null, name);
+  const leadState = metricState(reading, DORA_METRICS.find((metric) => metric.id === "promotionLeadTimeMedianMinutes") as UntypedFixture);
+  assert.equal(leadState.state, "unknown", name);
 }
 
 test("(4) a record that cannot be read is `unknown`, never 0 and never the readable versions alone", () => {
@@ -165,5 +164,4 @@ test("(8) a reading kept before the metric existed is `unknown`, and does not th
   assert.ok(promotionLeadTime !== undefined && qualified !== undefined);
   const state = metricState(old, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as UntypedFixture);
   assert.deepEqual(state, { state: "unknown", reason: "this reading was taken before the metric existed" });
-  assert.equal(doraNumbers({ date: "2026-10-06", now: NOW, repositories: [old] })["dora:acme/widgets:qualifiedSharePercent"], null);
 });

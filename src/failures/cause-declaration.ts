@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { HOME_PROJECT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT, oneFolder } from "../project/project-config.ts";
-import { GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, startCausesOf, profilesOf } from "./cause-shape.ts";
+import { GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, profilesOf } from "./cause-shape.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
-export { CauseDeclarationRefusal, GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, startCausesOf, profilesOf } from "./cause-shape.ts";
+export { CauseDeclarationRefusal, GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, profilesOf } from "./cause-shape.ts";
 
 const SOURCE = ".agent-org/project.json";
 const require = createRequire(import.meta.url);
@@ -428,7 +428,5 @@ const DECLARED = declaredCauses([...TOOL_CAUSE_DECLARATIONS], projectCauseDeclar
 export const CAUSES = causesOf(DECLARED);
 /** Causes whose answer is a JUDGMENT about the current state, not an action on a named thing. See `GROUPS`. */
 export const JUDGMENT_CAUSES = judgmentCausesOf(DECLARED);
-/** The causes that START new work, as opposed to finishing work already begun. See `GROUPS`. */
-export const START_CAUSES = startCausesOf(DECLARED);
 /** CAUSE -> the worker that should take it, kind/model/effort/why. See `worker-profile.ts`. */
 export const PROFILES = profilesOf(DECLARED);

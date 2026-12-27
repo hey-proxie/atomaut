@@ -1,6 +1,6 @@
 /**
- * This repository's lint: @hey-proxie/clean-code-lint's `recommended`, `recommended-extended`, `typescript`, `ai`, `jsdoc` and `package-json` configs,
- * vendored as `vendor/hey-proxie-clean-code-lint-*.tgz` until the package is published. `recommended-extended` reads `engines.node` in `package.json` to choose its rules for newer Node versions. No rule is weakened here. The rules the tree broke when the
+ * This repository's lint: @hey-proxie/clean-code-lint's `recommended`, `ai`, `jsdoc` and `package-json` configs,
+ * vendored as `vendor/hey-proxie-clean-code-lint-*.tgz` until the package is published. `recommended` reads `engines.node` in `package.json` to choose its rules for newer Node versions. No rule is weakened here. The rules the tree broke when the
  * package was adopted are named in `lint-rules-to-adopt.json` and are off until their reports are fixed, a group at a time. That list only shrinks, and so does
  * `eslint-suppressions.json`, ESLint's bulk suppressions for the rules that are on. This run reads no types. The rules that need them are in `eslint.types.config.ts`, which `npm run lint:types` runs.
  * This is a .ts file because a new .js file is script source to the mjs ratchet, and the repository's new code is TypeScript. ESLint loads it through `jiti`, pinned beside it.
@@ -15,8 +15,7 @@ import type { BaselineFile } from "./src/packaging/ratchets/test-spawns-ratchet.
 
 /** The plugin's configs this repository takes. `recommended-type-checked` is not among them, because this run reads no types. */
 const CLEAN_CODE: Linter.Config[] = [
-  ...cleanCode.configs.recommended, ...cleanCode.configs["recommended-extended"], ...cleanCode.configs.typescript,
-  ...cleanCode.configs.ai, ...cleanCode.configs.jsdoc, ...cleanCode.configs["package-json"],
+  ...cleanCode.configs.recommended, ...cleanCode.configs.ai, ...cleanCode.configs.jsdoc, ...cleanCode.configs["package-json"],
 ];
 
 /** The rules that are not on yet, fewest reports first. `src/packaging/ratchets/lint-rules-to-adopt.e2e.test.ts` holds the list to its base, and `scripts/lint-cache.ts` keys the cache on it. */
@@ -100,15 +99,6 @@ const ASTRO: Linter.Config[] = astro.configs["flat/recommended"].map((entry) => 
 const TYPESCRIPT_PARSER: Linter.Config = { files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser } };
 
 /**
- * A function's name says what it does or asks, so it needs no question word: `closeRow` that answers whether it closed is not `didCloseRow`. Variables and parameters still do.
- * `prohibit` keeps the other half of the rule: a function named with a question word must answer a boolean.
- */
-const FUNCTION_NAMES: Linter.Config = {
-  files: ["**/*.ts", "**/*.tsx"],
-  rules: { "unicorn/consistent-boolean-name": ["error", { checkFunctions: "prohibit" }] },
-};
-
-/**
  * Addresses that are plain http on purpose: Apple's name for the plist format, which its tools compare as text, and the hosts kept for examples and tests, which nothing reaches. A test gives one to see it refused.
  */
 const PLAIN_HTTP: Linter.Config = {
@@ -135,7 +125,6 @@ export default [
   NOT_SOURCE,
   ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
-  FUNCTION_NAMES,
   PLAIN_HTTP,
   STORED_FILE_NAME,
   NO_COMMENT_AS_DATA,

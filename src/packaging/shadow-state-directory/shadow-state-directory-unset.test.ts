@@ -14,7 +14,7 @@ const copy = join(root, "copy");
 mkdirSync(copy);
 writeFileSync(join(copy, SHADOW_COPY_MARKER), "made by the runner\n");
 
-/** The three paths are computed as their modules load, so the host (which declares no `stateDir`) and `HOME` are set before the load. */
+/** The two paths are computed as their modules load, so the host (which declares no `stateDir`) and `HOME` are set before the load. */
 const hostFile = join(root, "host.json");
 const checkout = fileURLToPath(new URL("../fixtures/org-health/project", import.meta.url));
 writeFileSync(hostFile, JSON.stringify({
@@ -24,12 +24,11 @@ writeFileSync(hostFile, JSON.stringify({
 }));
 Object.assign(process.env, { HOME: FIXTURE_HOME, ATOMAUT_HOST: hostFile });
 delete process.env[SHADOW_STATE_DIR_ENV];
-const gate = await import("../../work-gate/reads/read-memo-and-exit.ts");
 const vocabulary = await import("../../work-gate/vocabulary.ts");
 const wake = await import("../../wake/seat-reset.ts");
 
 test("unset, and no host stateDir: the default directory, and the copy is not among the readings", () => {
-  const three = [gate.DRAIN_MARKER, vocabulary.REVIEWER_STATE_DIR, wake.ledgerPathFrom([])];
+  const both = [vocabulary.REVIEWER_STATE_DIR, wake.ledgerPathFrom([])];
   assert.equal(vocabulary.REVIEWER_STATE_DIR, `${FIXTURE_HOME}/.cache/atomaut`);
-  assert.ok(three.every((path) => !path.startsWith(copy)), "a copy exists on disk and nothing read it, because nothing named it");
+  assert.ok(both.every((path) => !path.startsWith(copy)), "a copy exists on disk and nothing read it, because nothing named it");
 });

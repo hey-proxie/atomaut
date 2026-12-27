@@ -3,27 +3,19 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
-import { DEFAULT_CANARY_OPTIONS, machineryCanaryTick, withMachineryFlag, type CanaryIo } from "../../org-health.ts";
-import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
-import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState, machineryFlagOn, parseCanaryState } from "../../org-health/fleet-build-readings.ts";
+import { withMachineryFlag } from "../../org-health.ts";
+import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
 import { OUTSIDE, outsideVerdictBlock, postOutsideVerdicts, VERDICT_DELIVERY_FLAG, type DoorRun } from "../../review/review-trust.ts";
 import { postOutsideVerdictsOf } from "../../wake/fyi-delivery-and-limits.ts";
-import { conflictingIdleNow, conflictingIdlePrs, parseVerdictLedger, pullReadOf, reconcileLedgerNow, recordWrittenVerdicts, verdictUndeliveredNow, VERDICT_LEDGER_FILE, type PullRead } from "../../pulls/verdict-delivery.ts";
+import { parseVerdictLedger, recordWrittenVerdicts, VERDICT_LEDGER_FILE } from "../../pulls/verdict-delivery.ts";
 import type { PaneOptions } from "./verdict-delivery.test.types.ts";
-import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 const MINUTE = 60_000;
 const T0 = Date.parse("2026-10-16T12:00:00Z");
 const HEAD = "5b1615ab".repeat(5);
 const SHORT_HEAD = HEAD.slice(0, 8);
-const OTHER_HEAD = "c0ffee12".repeat(5);
-const OPTIONS = { ...DEFAULT_CANARY_OPTIONS };
-
 afterEach(() => forgetActivation());
 
 /** The verdict block of pull request 1650 as the outside reviewer's pane holds it: a bulleted block that is not convinced. */
@@ -40,15 +32,6 @@ const readOutsidePane = () => pane(1650, { verdict: "not-convinced", bullet: tru
  */
 function pane(pr: number, { verdict, bullet = false, body = "**Review body**" }: PaneOptions): string {
   return ["some review output", `${bullet ? "• " : ""}BEGIN REVIEW VERDICT #${pr} at ${HEAD}`, `verdict: ${verdict}`, body, `END REVIEW VERDICT #${pr}`].join("\n");
-}
-
-/**
- * A verdict comment on pull request 1651 at its short head, in the reviewer's own opener, which `verdictAtHead` reads.
- *
- * @param verdict the verdict words, as the reviewer wrote them
- */
-function verdictComment(verdict: string) {
-  return { body: `**Review of #1651 at \`${SHORT_HEAD}\`, by reviewer-1651: ${verdict}.**`, author: { login: "reviewer-1651" }, createdAt: "2026-10-16T12:00:00Z" };
 }
 
 test("#1649 (1) THE DROP: the strict reader rejects a bulleted block; the delivery reader reads it, and the body keeps its own bullet", () => {
@@ -71,101 +54,21 @@ test("#1649 (2) THE FLAG: OFF does not post a bulleted block; ON posts it once, 
   assert.equal(calls.length, 1);
 });
 
-test("#1649 (3) THE RECORD: a written verdict keeps its first time, is undelivered while GitHub shows no verdict at its head, and leaves when delivered or done with", () => {
+test("#1649 (3) THE RECORD: a written verdict keeps its first time", () => {
   const directory = temporaryDirectory("verdict-delivery-");
-  const file = join(directory, VERDICT_LEDGER_FILE);
   const written = [{ session: "reviewer-1651", pr: 1651, head: HEAD, verdict: "convinced" as const }];
   assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 }), null);
   assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 + 5 * MINUTE }), null, "a verdict seen again is not written again");
-  assert.equal(parseVerdictLedger(readFileSync(file, "utf8"))[`reviewer-1651@${HEAD}`]?.seenAt, T0, "the clock starts when it was first written");
-
-  const open = (comments: any[] = []): PullRead => ({ open: true, head: HEAD, comments, reviews: [] });
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open() }), [T0], "no verdict at the head: undelivered, since its first time");
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open([verdictComment("not convinced")]) }), [T0], "a verdict of the other word is not delivery");
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open([verdictComment("convinced")]) }), [], "the verdict of the same word at the head is delivered");
-  assert.deepEqual(parseVerdictLedger(readFileSync(file, "utf8")), {}, "a delivered verdict leaves the record");
-
-  recordWrittenVerdicts({ dir: directory, written: [{ ...written[0], pr: 1652 }], now: T0 });
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => ({ open: false, head: HEAD, comments: [], reviews: [] }) }), [], "a pull request no longer open is done with");
-  assert.deepEqual(parseVerdictLedger(readFileSync(file, "utf8")), {});
-
-  recordWrittenVerdicts({ dir: directory, written: [{ ...written[0], pr: 1653 }], now: T0 });
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open() }), [T0]);
-  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => null }), null, "a refused read says nothing: unread, not zero");
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: OTHER_HEAD, comments: [], reviews: [] }) }), [], "a head that moved on is done with");
+  const ledger = readFileSync(join(directory, VERDICT_LEDGER_FILE), "utf8");
+  assert.equal(parseVerdictLedger(ledger)[`reviewer-1651@${HEAD}`]?.seenAt, T0, "the clock starts when it was first written");
 });
 
-test("#1649 (3) THE RECORD refuses a file that does not parse: THROWS, and the gate reads it as unread", () => {
+test("#1649 (3) THE RECORD refuses a file that does not parse, and the writer says the verdict was not recorded", () => {
   const directory = temporaryDirectory("verdict-ledger-bad-");
-  writeFileSync(join(directory, VERDICT_LEDGER_FILE), "[]");
   assert.throws(() => parseVerdictLedger("[]"), /not an object of written verdicts/);
-  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
   writeFileSync(join(directory, VERDICT_LEDGER_FILE), "{ not json");
-  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
   assert.match(recordWrittenVerdicts({ dir: directory, written: [{ session: "reviewer-1654", pr: 1654, head: HEAD, verdict: "convinced" }], now: T0 }) ?? "", /verdict-written not recorded/);
 });
-
-test("#1649 (3) THE READ of a pull request answers its state, its head and its comments from the code host's pull request, and a pull request the code host cannot read is null", () => {
-  const host = createFakeCodeHost();
-  fakePull(host.rowsWorld, 1655, { headRefOid: HEAD, comments: ["a note"] });
-  fakePull(host.rowsWorld, 1656, { headRefOid: OTHER_HEAD, merged: true });
-  substituteCodeHost(host);
-  const read = pullReadOf(() => { throw new Error("the run is the code host's to use, and the fake has no gh"); }, "a11ign/a11ign");
-  assert.deepEqual(read(1655), { open: true, head: HEAD, comments: [{ body: "a note" }], reviews: [] });
-  assert.deepEqual(read(1656), { open: false, head: OTHER_HEAD, comments: [], reviews: [] }, "a merged pull request is not open");
-  assert.equal(read(1657), null, "a pull request the code host holds none of cannot be read, and the reconciliation does not read that as delivered");
-});
-
-test("#1649 (4) THE CONFLICT: a conflicting pull request whose owner is idle is named; a working owner, an unlisted owner, or a clean pull request is not", () => {
-  const prs = [
-    { number: 1, mergeStateStatus: "DIRTY" },
-    { number: 2, mergeStateStatus: "DIRTY" },
-    { number: 3, mergeable: "CONFLICTING" },
-    { number: 4, mergeStateStatus: "CLEAN" },
-    { number: 5, mergeStateStatus: "DIRTY" },
-  ];
-  const owners: Record<number, string | null> = { 1: "worker-idle", 2: "worker-busy", 3: "worker-done", 4: "worker-idle", 5: "worker-gone" };
-  const ownerOf = (pr: any) => ({ session: owners[pr.number] });
-  const agents = [{ label: "worker-idle", status: "idle" }, { label: "worker-busy", status: "working" }, { label: "worker-done", status: "done" }];
-  assert.deepEqual(conflictingIdlePrs({ prs, agents, ownerOf }), [1, 3], "idle and done are both idle; working and unlisted are not counted");
-  assert.equal(conflictingIdlePrs({ prs, agents: null, ownerOf }), null, "herdr not asked: unread, not none");
-});
-
-test("#1649 (5) THE SIGNALS: both are standard machinery signals, and the canary tick reads each as a count that starts its clock when first seen", () => {
-  assert.ok(STANDARD_MACHINERY_SIGNALS.includes(MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED));
-  assert.ok(STANDARD_MACHINERY_SIGNALS.includes(MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE));
-  assert.ok(FLAG_REGISTRY.includes(VERDICT_DELIVERY_FLAG), "the flag is one a module reads");
-
-  let text: string | null = null;
-  const logs: string[] = [];
-  const io: CanaryIo = { read: () => text, write: (_path, next) => { text = next; }, fileIncident: () => "https://example.test/issue/1", log: (line) => { logs.push(line); } };
-  const facts = (at: number, extra: Record<string, unknown>) => ({
-    now: T0 + at * MINUTE,
-    facts: { ...QUIET_CANARY_FACTS, ...extra },
-    dir: "/state", options: OPTIONS, io,
-  });
-  const last = () => parseCanaryState(text).samples.at(-1)!.values;
-
-  machineryCanaryTick(facts(0, { verdictUndelivered: [T0 - 20 * MINUTE], conflictingIdle: [7] }) as any);
-  assert.equal(last()[MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED], 1, "a verdict written twenty minutes ago is undelivered");
-  assert.equal(last()[MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE], 0, "the conflict's clock starts this tick");
-
-  machineryCanaryTick(facts(10, { verdictUndelivered: [T0 - 4 * MINUTE], conflictingIdle: [7] }) as any);
-  assert.equal(last()[MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED], 0, "one written four minutes ago has not stood fifteen");
-  assert.equal(last()[MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE], 0, "ten minutes is not fifteen");
-
-  machineryCanaryTick(facts(20, { verdictUndelivered: [T0 - 4 * MINUTE], conflictingIdle: [7] }) as any);
-  assert.equal(last()[MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE], 1, "the same pull request idle fifteen minutes counts");
-
-  machineryCanaryTick(facts(30, { verdictUndelivered: null, conflictingIdle: null }) as any);
-  assert.equal(last()[MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED], null, "a refused record is unread, not zero");
-  assert.equal(last()[MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE], null, "a refused listing is unread, not zero");
-  assert.equal(machineryFlagOn(parseCanaryState(text), VERDICT_DELIVERY_FLAG), false, "the flag is OFF by default");
-  assert.deepEqual(logs, []);
-});
-
-/** The owner of every pull request in the flag-gate test: the idle worker. */
-const idleOwnerOf = () => ({ session: "worker-idle" });
 
 /**
  * The herdr calls of the wake test: a pane read answers with the bulleted block; any other call is a failure.
@@ -175,9 +78,6 @@ const herdrRun = (arguments_: string[]) => {
   if (arguments_.includes("read")) return pane(1654, { verdict: "convinced", bullet: true });
   throw new Error(`unexpected herdr call: ${arguments_.join(" ")}`);
 };
-
-/** A read that must never run: the test fails if the record is read while the flag is off. */
-const readWhileOff = (): never => { throw new Error("read while OFF"); };
 
 /**
  * Turns `reviews.verdictDelivery` ON in a state directory, as `machinery:flag` does.
@@ -210,36 +110,4 @@ test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and post
   switchDeliveryOn(quiet);
   assert.deepEqual(postOutsideVerdictsOf(registry, () => "no verdict in this pane", { doorRun: door, dir: quiet }), []);
   assert.throws(() => readFileSync(join(quiet, VERDICT_LEDGER_FILE), "utf8"), "a pane with no block writes no record");
-});
-
-test("#1649 (7) THE FLAG GATE: with the flag OFF neither signal reads anything (the pull requests are never asked); ON, each answers from its read", () => {
-  const directory = temporaryDirectory("verdict-gate-");
-  const prs = [{ number: 3, mergeable: "CONFLICTING" }];
-  const agents = [{ label: "worker-idle", status: "idle" }];
-  assert.equal(verdictUndeliveredNow({ on: false, dir: directory, pull: readWhileOff }), null, "OFF: the record is not read");
-  assert.equal(conflictingIdleNow({ on: false, prs, agents, ownerOf: idleOwnerOf }), null, "OFF: the pull requests are not counted");
-
-  recordWrittenVerdicts({ dir: directory, written: [{ session: "reviewer-1654", pr: 1654, head: HEAD, verdict: "convinced" }], now: T0 });
-  const openNoVerdict: PullRead = { open: true, head: HEAD, comments: [], reviews: [] };
-  assert.deepEqual(verdictUndeliveredNow({ on: true, dir: directory, pull: () => openNoVerdict }), [T0], "ON: the undelivered verdict's first time");
-  assert.deepEqual(conflictingIdleNow({ on: true, prs, agents, ownerOf: idleOwnerOf }), [3], "ON: the conflicting pull request with an idle owner");
-});
-
-test("#1649 (8) THE EDGE: neither signal trips at fourteen minutes, and both trip at fifteen", () => {
-  let text: string | null = null;
-  const io: CanaryIo = { read: () => text, write: (_path, next) => { text = next; }, fileIncident: () => "https://example.test/issue/1", log: () => {} };
-  const tick = (at: number) => machineryCanaryTick({
-    now: T0 + at * MINUTE,
-    facts: { ...QUIET_CANARY_FACTS, verdictUndelivered: [T0], conflictingIdle: [7] },
-    dir: "/state", options: OPTIONS, io,
-  } as any);
-  const last = () => parseCanaryState(text).samples.at(-1)!.values;
-
-  tick(0);
-  tick(14);
-  assert.equal(last()[MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED], 0, "a verdict fourteen minutes old has not tripped");
-  assert.equal(last()[MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE], 0, "a conflict fourteen minutes idle has not tripped");
-  tick(15);
-  assert.equal(last()[MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED], 1, "a verdict fifteen minutes old trips");
-  assert.equal(last()[MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE], 1, "a conflict fifteen minutes idle trips");
 });

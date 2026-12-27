@@ -1,12 +1,15 @@
 // @ts-check
 /**
  * The board's figures for "what holds us back" (HEY-338): the slots in use, the runs by state, and the queued tickets by the one reason that holds each. PURE. No ticket key, title or other text is in them: the
- * only labels are `host`, `state` and `reason`, the last two from the lists here.
+ * only labels are `host`, `state`, `reason` and `name`: the middle two from the lists here, the last a lease's name cleaned of keys
+ * (`budget-figures.ts`, HEY-496).
  */
 import { hasLoginHold } from "../claude-account/claude-login.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
+import { budgetSamples } from "./budget-figures.ts";
+import { bottleneck, countTicketWaits } from "./ticket-waits.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -16,7 +19,7 @@ import { startReadHold } from "../queue/start-reads.ts";
 import { keptSlots, nextStarts, isAllowanceHolding } from "../queue-store/queue.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
-import type { FigureReads, MakeSample, NextPass } from "./figures.types.ts";
+import type { FigureReads, MakeSample, NextPass, QueuedHold } from "./figures.types.ts";
 
 export const RUN_STATES = ["working", "waiting", "reviewing"] as const;
 export type RunState = (typeof RUN_STATES)[number];
@@ -32,7 +35,19 @@ export const NOTHING_QUEUED = "nothing_queued";
 export function boardFigures(host: string, reads: FigureReads): Sample[] {
   const sample = (name: string, value: number, labels: Readonly<Record<string, string>> = {}): Sample => ({ labels: { __name__: name, host, ...labels }, value });
   const { queue } = reads;
-  return [sample("atomaut_slots_used", slotsHeld(queue)), sample("atomaut_slots_total", queue.max), ...runSamples(sample, reads), ...queueSamples(sample, reads)];
+  const held = queuedHolds(reads);
+  const teams = new Set(queue.entries.map((entry) => entry.ticket.key.split("-", 1)[0]!.toLowerCase()));
+  return [
+    sample("atomaut_slots_used", slotsHeld(queue)), sample("atomaut_slots_total", queue.max), ...runSamples(sample, reads), ...queueSamples(sample, held),
+    ...budgetSamples(sample, { ...reads, teams }), ...waitSamples(sample, queue, held), sample("atomaut_bottleneck", bottleneck(held, reads.waits)),
+  ];
+}
+
+/** The tickets of `queue` that wait, by the `held` reasons of the queued ones, made with `sample`. PURE. */
+function waitSamples(sample: MakeSample, queue: Queue, held: readonly QueuedHold[]): Sample[] {
+  const blocked = held.filter(({ entry, reason }) => reason === "blocked" || isBlocked(entry, queue)).map(({ entry }) => entry);
+  const { onTickets, outside } = countTicketWaits(queue, new Set(blocked));
+  return [sample("atomaut_tickets_waiting_on_tickets", onTickets), sample("atomaut_tickets_waiting_outside", outside)];
 }
 
 /** The runs of each state in `reads`, made with `sample`. PURE. */
@@ -56,15 +71,19 @@ function waitingRuns(queue: Queue): number {
   return entries + (queue.writers ?? []).filter((writer) => isWriterLive(writer) && writer.waiting !== undefined).length;
 }
 
-/** The queued tickets of `reads`, and how many each reason holds, made with `sample`. PURE. */
-function queueSamples(sample: MakeSample, reads: FigureReads): Sample[] {
-  const queued = reads.queue.entries.filter((entry) => entry.phase === "queued");
+/** Each queued ticket of `reads` with the one reason that holds it. PURE. */
+function queuedHolds(reads: FigureReads): QueuedHold[] {
   const pass = nextPass(reads);
-  const reasons = queued.map((entry) => holdReasonOf(entry, reads, pass));
+  return reads.queue.entries.filter((entry) => entry.phase === "queued").map((entry) => ({ entry, reason: holdReasonOf(entry, reads, pass) }));
+}
+
+/** How many tickets are queued, and how many each reason of `held` holds, made with `sample`. PURE. */
+function queueSamples(sample: MakeSample, held: readonly QueuedHold[]): Sample[] {
+  const reasons = held.map(({ reason }) => reason);
   return [
-    sample("atomaut_tickets_queued", queued.length),
+    sample("atomaut_tickets_queued", held.length),
     ...HOLD_REASONS.map((reason) => sample("atomaut_tickets_held", reasons.filter((each) => each === reason).length, { reason })),
-    sample("atomaut_tickets_held", queued.length === 0 ? 1 : 0, { reason: NOTHING_QUEUED }),
+    sample("atomaut_tickets_held", held.length === 0 ? 1 : 0, { reason: NOTHING_QUEUED }),
   ];
 }
 

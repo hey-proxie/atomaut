@@ -1,5 +1,4 @@
 /** The sessions file the family test reads: its live seats, a spare seat carrying its family. */
-export type SessionsFile = { live: { family?: unknown }[] };
 /** What a fake code-host call asks for: a label name, and the labels it sets on a row. */
 export type RowsRequest = { name?: string; labels?: readonly string[] };
 /** A herdr run function: it takes the command arguments and returns the answer. */

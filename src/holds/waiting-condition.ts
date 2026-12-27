@@ -1,10 +1,9 @@
 /**
  * A waiting condition must name what it waits on in a form a machine can evaluate, so that it clears itself; a sentence in prose never does.
  */
-import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { nextNotBefore, readingsDeclared, isCalendarUtc } from "../readings/reading-schedule.ts";
-import { fleetHoldUntil } from "../waiting-condition/fleet-hold-reading.ts";
-import type { TimelineEvent, ClaimReading, AnswerGiven, AnswerRemoval, AnswerRow, AnswerWait, FleetWaitingOn, LabelOrName, LabelTime, NotBeforeRow, ProseBlocker, ProseIssue, WaitingDescription, WaitingOn, WaitingRow, WaitingRowWithComments } from "./waiting-condition.types.ts";
+import type { AnswerRow, AnswerWait, LabelOrName, NotBeforeRow, ProseBlocker, ProseIssue, WaitingOn, WaitingRowWithComments } from "./waiting-condition.types.ts";
 export { fleetHoldUntil, fleetHoldWorkers } from "../waiting-condition/fleet-hold-reading.ts";
 export { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 
@@ -24,148 +23,6 @@ export { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
  * working unchanged.
  */
 
-/**
- * How long an `answer:<session>` label may stand with nothing posted before it is called unexplained.
- * Five minutes, where the one measured case needed under two: label 06:32:28Z, question 06:34:30Z on #3566 (2m02s),
- * read from its timeline. The window is cheap to be generous with -- a genuinely bare label is still called, a few minutes later.
- */
-export const ANSWER_LABEL_GRACE_MS = 5 * 60 * 1000;
-
-/**
- * Whether an `answer:<session>` label was applied to this row with NOTHING that looks like an attempt to
- * satisfy it -- no comment posted at or after the label's own timeline event. `null` when the label was
- * never applied at all (#2711): the row's own evidence is `answer:ceo` labelled and removed from PR #2649
- * TWICE with no comment either time, so the addressee had no way to tell a real question from a label
- * added by habit or by mistake except by going and looking -- the exact cost this module exists to save
- * every OTHER waiting condition from.
- *
- * THE TIMELINE, NOT `issues/{n}/events`: the events endpoint carries label churn only and never a
- * `commented` entry, so it cannot answer "was anything posted after" -- #2711's own Open-check read the
- * timeline for exactly that reason, and this reads the same shape.
- *
- * THE LAST `labeled` EVENT FOR THIS NAME, because a label removed and reapplied is a NEW wait: a comment
- * that predates the current application answered a question that is no longer the one outstanding.
- *
- * PRESENCE, NOT CONTENT: this asks whether ANYTHING was posted, never what it says. Judging whether a
- * comment "plausibly names a question" is exactly the reasoning #2711 exists to save a human from doing
- * by hand on every bare label, so it is left to the reader the resulting wake reaches, not guessed at here.
- *
- * A LABEL YOUNGER THAN {@link ANSWER_LABEL_GRACE_MS} IS NOT YET BARE: a session that labels first and
- * comments second is in the bare state for the seconds it takes to type the question, and ordering it to
- * "post the question" then is noise. Measured on #3566 (2026-10-05): label 06:32:28Z, the order to the
- * labeller 06:34:23Z, the question itself 06:34:30Z -- seven seconds after the order.
- *
- *
- * An unparseable label time reads as bare, the old verdict: a comparison with NaN is false.
- *
- * @param timeline the row's timeline events, each with its `event`, `label` and `created_at`
- * @param session the session name the label is built from
- * @param nowMs the caller's clock, injected so a test moves time without a global stub
- */
-export function bareAnswerLabel(timeline: TimelineEvent[] | null, session: string, nowMs: number = Date.now()): LabelTime | null {
-  const name = `${ANSWER_PREFIX}${session}`;
-  const events = timeline ?? [];
-  const labelEvents = events.filter((event) => event?.event === "labeled" && event?.label?.name === name);
-  if (labelEvents.length === 0) return null;
-  const labelledAt = String(labelEvents.at(-1)?.created_at ?? "");
-  if (!labelledAt) return null;
-  const answered = events.some((event) => event?.event === "commented" && String(event?.created_at ?? "") >= labelledAt);
-  if (answered) return null;
-  return nowMs - Date.parse(labelledAt) < ANSWER_LABEL_GRACE_MS ? null : { labelledAt };
-}
-
-/**
- * How long after an `answer:<session>` label comes OFF the gate still tells the claimant (#3632).
- *
- * STRICTLY UNDER `JUDGMENT_TTL_MS` (two hours), AND THAT IS WHAT MAKES THE ORDER ONE ORDER: the ledger
- * re-sends a key once its TTL has passed, so a reading that kept emitting the same removal for longer than
- * the TTL would order the claimant about one answer twice. `answer-given` is a judgment cause for that
- * reason, and `work-gate.test.ts` pins this window under that TTL so neither can move alone. 90 minutes is
- * also what `claim-stalled`'s 120-minute nudge makes the upper end of useful: past it the claimant has
- * been nudged anyway.
- */
-export const ANSWER_GIVEN_WINDOW_MS = 90 * 60 * 1000;
-
-/**
- * The `answer:<other>` labels taken OFF a claimed row inside {@link ANSWER_GIVEN_WINDOW_MS}, each with the
- * comment that carries the answer -- what the claimant is told when somebody else answers its question
- * (#3632). Removing the label IS the act of answering, and it wakes nobody on its own: an answered claimant
- * that had gone idle waited for `claim-stalled`'s next nudge, up to 120 minutes.
- *
- * THE ANSWER IS THE NEWEST COMMENT BY THE REMOVING ACCOUNT AT OR BEFORE THE REMOVAL. Accounts are shared
- * between sessions, so this can say which account wrote and never which session; the removal's own `actor`
- * is the only anchor the timeline gives, and `commentId` is `null` when that account posted nothing first
- * (a label removed without a word is still an answer the claimant should be told about).
- *
- * NOT A REMOVAL THAT IS NO LONGER ONE: a label put back after it came off is a question standing again, and
- * a removal from before the claimant took the row answered somebody else's question. A label named for the
- * claimant itself is skipped too: the claimant is not waiting on themselves. Returned oldest first, one
- * entry per removal, so a label re-applied and removed again is a second answer and one answer is one.
- *
- * A window the clock cannot be read against is refused, never ordered: a comparison with NaN is false.
- *
- * @param timeline the row's timeline events, each with its `event`, `label`, `actor`, `id` and `created_at`
- * @param claimant the session that holds the row's `session:` label
- * @param nowMs the caller's clock
- */
-export function answersGiven(timeline: TimelineEvent[] | null, claimant: string, nowMs: number = Date.now()): AnswerGiven[] {
-  const events = (timeline ?? []).filter((event) => event?.created_at);
-  const claimedAt = claimedAtOf(events, claimant);
-  const reading: ClaimReading = { claimant, claimedAt, nowMs };
-  const given = [];
-  for (const removal of events) {
-    const answer = answerGivenBy(events, removal, reading);
-    if (answer !== null) given.push(answer);
-  }
-  return given;
-}
-
-function claimedAtOf(events: TimelineEvent[], claimant: string): string {
-  return events.filter((event) => event.event === "labeled" && event.label?.name === `${SESSION_PREFIX}${claimant}`)
-    .map((event) => String(event.created_at)).pop() ?? "";
-}
-
-function answerGivenBy(events: TimelineEvent[], removal: TimelineEvent, reading: ClaimReading): AnswerGiven | null {
-  if (!isAnswerRemoval(removal)) return null;
-  const against = removalAgainstClaim(events, removal, reading);
-  if (isNotAnAnswerToReport(against)) return null;
-  return { answered: against.answer, removedAt: against.removedAt, removedBy: removal.actor ?? null, commentId: commentAnswering(events, removal) };
-}
-
-function isAnswerRemoval(removal: TimelineEvent): boolean {
-  return removal.event === "unlabeled" && String(removal.label?.name ?? "").startsWith(ANSWER_PREFIX);
-}
-
-function removalAgainstClaim(events: TimelineEvent[], removal: TimelineEvent, reading: ClaimReading): AnswerRemoval {
-  const name = String(removal.label?.name ?? "");
-  const removedAt = String(removal.created_at);
-  return {
-    answer: name.slice(ANSWER_PREFIX.length).trim(),
-    claimant: reading.claimant,
-    reapplied: events.some((event) => event.event === "labeled" && event.label?.name === name && String(event.created_at) > removedAt),
-    inWindow: reading.nowMs - Date.parse(removedAt) <= ANSWER_GIVEN_WINDOW_MS,
-    removedAt,
-    claimedAt: reading.claimedAt,
-  };
-}
-
-function commentAnswering(events: TimelineEvent[], removal: TimelineEvent): number | null {
-  const comment = events.findLast((event) => event.event === "commented" && event.actor === removal.actor && String(event.created_at) <= String(removal.created_at));
-  return comment?.id ?? null;
-}
-
-/**
- * Whether an `answer:` removal is not one of the claimant's answers to report: it names no session, it names the claimant itself, the label went back on
- * after it, it falls outside the answer-given window, or it predates the claim.
- * @param reading the removal: `answer` is the session its label names (`""` for none), `claimant` the `session:` label's holder, `reapplied` whether the
- *   label went back on, `inWindow` whether the removal falls inside {@link ANSWER_GIVEN_WINDOW_MS}, `removedAt` when the label came off and `claimedAt` when the claim took the row
- */
-function isNotAnAnswerToReport(reading: AnswerRemoval): boolean {
-  const { answer, claimant, reapplied, inWindow, removedAt, claimedAt } = reading;
-  if (answer === "" || answer === claimant) return true;
-  return reapplied || !inWindow || removedAt < claimedAt;
-}
-
 /** The length of `YYYY-MM-DD` -- what tells a date-only `Not-before:` value from a timestamped one. */
 const DATE_ONLY_LENGTH = 10;
 
@@ -182,38 +39,6 @@ const DATE_ONLY_LENGTH = 10;
  */
 export const notBeforeIso = (declared: string) =>
   declared.length === DATE_ONLY_LENGTH ? `${declared}T00:00:00Z` : declared;
-
-
-/**
- * What a FLEET-GATED row is waiting on -- `waitingOn` plus the one condition only the fleet has.
- *
- * A SEPARATE FUNCTION RATHER THAN A FOURTH BRANCH INSIDE `waitingOn`, and the scope is the argument.
- * `waitingOn` decides whether a row is promotable, offerable and reachable for the WHOLE org; a
- * `Fleet-hold-until:` says a capture sequence owns the fleet until a named second, which stops a fleet
- * batch and stops nothing else. Folding it in would have shelved held rows out of the engineer pool too
- * -- a behaviour change nobody asked for, on a population nobody measured.
- *
- * THE GENERAL CONDITIONS ARE ASKED FIRST, matching `waitingOn`'s own rule: a row that already reported a
- * wait reports the same one, so this can only ever change the answer for a row previously reported as
- * waiting on NOTHING.
- *
- * The clock goes with the date, because a timestamped `Not-before:` is measured against the clock: passing only `today` would measure one row's two waiting conditions against two different clocks.
- *
- * @param row the object with `blockedBy`, `body`, `labels`
- * @param row.blockedBy the object with `nodes`
- * @param row.blockedBy.nodes the list of object with `number`, `state`
- * @param row.body the string
- * @param row.labels the list of object with `name` or string
- * @param today an ISO `YYYY-MM-DD`
- * @param nowMs the caller's clock, in milliseconds
- */
-export function fleetWaitingOn(row: WaitingRow, today: string = todayIso(), nowMs: number = Date.now()): FleetWaitingOn {
-  const general = waitingOn(row, today, nowMs);
-  if (general) return general;
-  const until = fleetHoldUntil(row?.body);
-  if (until !== null && Date.parse(until) > nowMs) return { kind: "fleet-hold", until };
-  return null;
-}
 
 /**
  * What this row is waiting on, or `null` when nothing is stopping it.
@@ -413,28 +238,6 @@ function notBeforeIsFuture(declared: string, today: string, nowMs: number) {
  * @param now the instant to read the date from, the current time by default
  */
 export const todayIso = (now = new Date(Date.now())) => now.toISOString().slice(0, 10);
-
-/**
- * One line saying what a row is waiting on, for a report a person reads.
- *
- * THE SESSION IS NAMED, not counted. #2005's own done-when asks for the shelving reason to name who owes
- * the answer "the same way `blocked by #1918` is reported today" -- and it has to, because unlike a date
- * this condition is cleared by a PERSON, so the report is only actionable if it says which one.
- *
- * A fleet hold is named by its timestamp, not counted: the sequence that declared it clears it at its end, so a reader deciding whether to wait needs that time.
- * @param waiting the wait `waitingOn` or `fleetWaitingOn` returned, its kind and the value that kind names
- * @param waiting.kind which of the waiting conditions this is
- * @param waiting.numbers the open blockers' numbers, for a row
- * @param waiting.date the `Not-before:` value, for a date
- * @param waiting.session the session that owes an answer, for an answer
- * @param waiting.until the timestamp a fleet hold runs to, for a fleet hold
- */
-export function describeWaiting(waiting: WaitingDescription) {
-  if (waiting.kind === "row") return `blocked by ${(waiting.numbers ?? []).map((n) => `#${n}`).join(", ")}`;
-  if (waiting.kind === "answer") return `waiting on ${waiting.session} to answer`;
-  if (waiting.kind === "fleet-hold") return `holding the fleet until ${waiting.until}`;
-  return `not before ${waiting.date}`;
-}
 
 /**
  * THE GUARD ON THE RULE ITSELF -- rows that state a wait in PROSE and nowhere a machine can read it.

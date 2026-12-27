@@ -44,6 +44,74 @@
   },
   "panels": [
     {
+      "id": 10,
+      "type": "stat",
+      "title": "What holds us back now",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_bottleneck{host=~\"$host\"})",
+          "legendFormat": "{{host}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "This host's board sends no figures",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Nothing: queued work is starting"
+                },
+                "1": {
+                  "text": "No work queued"
+                },
+                "2": {
+                  "text": "Cores"
+                },
+                "3": {
+                  "text": "Slots"
+                },
+                "4": {
+                  "text": "Tickets waiting on tickets"
+                },
+                "5": {
+                  "text": "Something else: see Queued tickets by reason"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "colorMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
       "id": 1,
       "type": "row",
       "title": "$host",
@@ -51,7 +119,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 4,
         "w": 24,
         "h": 1
       },
@@ -67,7 +135,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 1,
+        "y": 5,
         "w": 24,
         "h": 8
       },
@@ -173,6 +241,287 @@
       "description": "Slot lines are missing when this host's board sends no figures."
     },
     {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Who holds the cores",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (name) (atomaut_cores_leased{host=~\"$host\"})",
+          "legendFormat": "{{name}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_cores_runs{host=~\"$host\"})",
+          "legendFormat": "Runs, outside leases"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_cores_services{host=~\"$host\"})",
+          "legendFormat": "Heavy services"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_cores_free{host=~\"$host\"})",
+          "legendFormat": "Free"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_cores_total{host=~\"$host\"})",
+          "legendFormat": "Cores in the host"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter",
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 60
+          },
+          "min": 0,
+          "decimals": 0,
+          "noValue": "This host's board sends no figures"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cores in the host"
+            },
+            "properties": [
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "mode": "none"
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Booked memory",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (name) (atomaut_memory_leased_bytes{host=~\"$host\"})",
+          "legendFormat": "{{name}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_memory_free_bytes{host=~\"$host\"})",
+          "legendFormat": "Free"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter",
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 60
+          },
+          "min": 0,
+          "noValue": "This host's board sends no figures",
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Commands waiting for cores",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (name) (atomaut_core_waits{host=~\"$host\"})",
+          "legendFormat": "{{name}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_commands_waiting_otherwise{host=~\"$host\"})",
+          "legendFormat": "Waiting for something else"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "min": 0,
+          "decimals": 0,
+          "noValue": "This host's board sends no figures"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Longest wait for cores",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (name) (atomaut_core_wait_longest_seconds{host=~\"$host\"})",
+          "legendFormat": "{{name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "min": 0,
+          "decimals": 0,
+          "noValue": "No command waits for cores, or this host's board sends no figures",
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Tickets that wait",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_tickets_waiting_on_tickets{host=~\"$host\"})",
+          "legendFormat": "On another ticket"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_tickets_waiting_outside{host=~\"$host\"})",
+          "legendFormat": "On something outside the board"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          },
+          "min": 0,
+          "decimals": 0,
+          "noValue": "This host's board sends no figures"
+        },
+        "overrides": []
+      }
+    },
+    {
       "id": 3,
       "type": "timeseries",
       "title": "Queued tickets by reason",
@@ -182,7 +531,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 29,
         "w": 20,
         "h": 8
       },
@@ -321,7 +670,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 9,
+        "y": 29,
         "w": 4,
         "h": 8
       },
@@ -376,7 +725,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -414,7 +763,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 17,
+        "y": 37,
         "w": 12,
         "h": 8
       },
@@ -487,7 +836,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 45,
         "w": 8,
         "h": 8
       },
@@ -523,7 +872,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 25,
+        "y": 45,
         "w": 8,
         "h": 8
       },
@@ -568,7 +917,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 25,
+        "y": 45,
         "w": 8,
         "h": 8
       },

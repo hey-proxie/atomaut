@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { spawnSync } from "node:child_process";
-import { QUEUE_DIR } from "./retry-queue.ts";
 import type { StubAnswer } from "./wrapper-host-fixture.types.ts";
 
 export const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
@@ -31,7 +30,7 @@ export const host = ({ reply = "", status = 0, headers = "" }: Partial<StubAnswe
   const { root, cfg, calls, stub } = files;
   const environment = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(cfg, "gh-calls.tsv") };
   const set = (next: Partial<StubAnswer>) => answerWith(files, { reply, status, headers }, next);
-  return { root, cfg, env: environment, run: wrapperRunner(root, environment), set, ledger: environment.A11Y_GH_LEDGER, queue: join(cfg, QUEUE_DIR), calls: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""), stub };
+  return { root, cfg, env: environment, run: wrapperRunner(root, environment), set, ledger: environment.A11Y_GH_LEDGER, calls: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""), stub };
 };
 
 function hostFiles({ reply, status, headers }: StubAnswer) {

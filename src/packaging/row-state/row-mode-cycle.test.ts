@@ -3,7 +3,7 @@
  * other, so one edge back from row mode makes a change to any module on either side run the tests of both. It was 129 modules, and a change to one of them ran 59% of the suite.
  *
  * The graph is the one `check:changed` selects by, over the same files, so an edge here is an edge there: an import, a re-export, or a relative path in a string. A program spawned from the
- * other side is named by its command (`command-program.ts`), and what both sides read lives in a module that imports neither.
+ * other side is named by its command (`src/commands.ts`), and what both sides read lives in a module that imports neither.
  *
  * A one-way edge can select as widely as a cycle, so one case holds one out: row mode reads worktrees from `lib/`, not from `prune-worktrees.ts`, which also loads ticket mode's settings.
  *
@@ -23,7 +23,7 @@ import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, type MixedCycle }
 import type { Graphs, SourcedGraphs } from "./row-mode-cycle.types.ts";
 
 /** The modules ADR 0019 names as row mode, which it retires (`docs/adr/0019-row-mode-is-retired-its-useful-parts-move-into-ticket-mode-and-plugins.md`), by the start of their paths. */
-export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-file", "src/decision-run/", "src/org-health", "src/org-retro", "src/trace/", "src/work-tick"] as const;
+export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-file", "src/decision-run/", "src/org-health", "src/trace/", "src/work-tick"] as const;
 /** Ticket mode, its plugins, the board's install and host programs, the chairman's path, and `prompt:session` (HEY-91), by the start of their paths. */
 export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel", "src/host/host-pnpm.ts", "src/sessions/prompt-session"] as const;
 
@@ -41,7 +41,7 @@ const startsWithOneOf = (prefixes: readonly string[]) => (path: string): boolean
 const isRowMode = startsWithOneOf(ROW_MODE);
 
 /** One edge of each side that stays, as `[imported, importer]`. */
-const CONTROL_EDGES = [["src/work-gate/vocabulary.ts", "src/work-gate/reads.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
+const CONTROL_EDGES = [["src/work-gate/vocabulary.ts", "src/work-gate/causes/rows-offer.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
 
 /** THE CONTROL: a graph with no edges has no cycle and no seam, so `importers` and `forward` must each hold {@link CONTROL_EDGES}. */
 function assertTheGraphHoldsEdges({ importers, forward }: Graphs): void {
@@ -88,10 +88,6 @@ test("the ticket side reaches row mode only through a listed seam, and every lis
   const { unlisted, cut } = seamDrift(edges, Object.keys(KNOWN_SEAMS));
   assert.deepEqual(unlisted, [], "new seams from the ticket side into row mode: move what they take out of row mode (ADR 0019), and do not list them");
   assert.deepEqual(cut, [], "these seams are cut: take their lines out of KNOWN_SEAMS");
-});
-
-test("a change to a program row mode spawns still selects the launch-guard pin, which reads it by a computed path", () => {
-  assert.ok(filesReaching(importers, sources, { changed: ["src/commands/row-file-cli.ts"] }).has("src/unpark-satisfied/owned-worktree.test.ts"));
 });
 
 test("a change to ticket mode's settings does not reach the row-mode modules that read worktrees", () => {

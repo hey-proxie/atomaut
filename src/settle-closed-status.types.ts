@@ -7,9 +7,6 @@ export type SettleOutcome = { settled: boolean, refused: Refusal[] };
 /** One item of the board as the board read reports it. */
 export type BoardItem = import("./board/board-status-health.types.ts").BoardItem;
 
-/** A closed row that still needs its Status settled: its number and the Status it holds now. */
-export type SettleableRow = { number: number, status: string | null };
-
 /** Whether a run's refusals are only degraded, and the ones that still fail it. */
 export type UnsettledVerdict = { degraded: boolean; other: Refusal[]; };
 
@@ -35,24 +32,6 @@ export type SettleStatusDependencies = {
 
 /** A Status read that either gave the Status, or failed with its reason. */
 export type StatusRead = { status: string | null; } | { failure: string; };
-
-/** Settles one row's Status, given the Status the caller already holds. */
-export type SettleRow = (rowNumber: number, heldStatus: string | null) => SettleOutcome;
-
-/** The callbacks that the board-wide settle pass is made with. */
-export type SettleBoardDependencies = {
-  settle: SettleRow;
-  log?: LogLine;
-};
-
-/** The rows a settle pass issued a move for, and the refusals of the ones that did not settle. */
-export type AttemptedAndUnsettled = { attempted: number[]; unsettled: Refusal[]; };
-
-/** The closed rows of the board split by whether they still hold a live Status or none. */
-export type ClosedRowsToSettle = { atLiveStatus: SettleableRow[]; withNoStatus: SettleableRow[]; };
-
-/** What a failed board or floor read means for the run: whether it is degraded, and the line it logs. */
-export type ReadRefusal = { degraded: boolean; line: string; };
 
 /** The inputs of the settle of one row's Status, once its current Status is read. */
 export type SettleFromStatusInput = { rowNumber: number; status: string | null; moveStatus: MoveStatus; log: LogLine; prefix: string; };

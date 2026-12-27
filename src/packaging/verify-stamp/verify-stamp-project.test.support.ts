@@ -1,7 +1,7 @@
 /**
  * The project the verify-stamp tests open from, twice: a real one (a git repository, a linked worktree and a `verify.mjs` run as a process) and
- * one held in memory, whose `git` and `spawn` answer as the real ones do. `verify-stamp-project.e2e.test.ts` runs one list of cases against both.
- * The author's tree is a linked worktree, as the gate meets it: the stamp lives in git's per-worktree file, and the gate reads one it did not write.
+ * one held in memory, whose `spawn` answers as the real one does. `verify-stamp-project.e2e.test.ts` runs one list of cases against both.
+ * The author's tree is a linked worktree, because the stamp lives in git's per-worktree file.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -87,7 +87,7 @@ function realTree(checkout: string, author: string): StampProject {
   };
   const stampFile = () => inAuthor("rev-parse", "--path-format=absolute", "--git-path", "verify-stamp.json");
   const stamp = (head: string, over: StampOver = {}) => writeFileSync(stampFile(), JSON.stringify(stampOf(head, over)));
-  return { checkout, author, commit, head: () => inAuthor("rev-parse", "HEAD"), stamp, git: realGit, read: (given) => readVerifyStamp(given) };
+  return { checkout, author, commit, head: () => inAuthor("rev-parse", "HEAD"), stamp, read: (given) => readVerifyStamp(given) };
 }
 
 /**
@@ -126,14 +126,8 @@ function memoryTree(memory: Memory, checkout: string, author: string): StampProj
   return {
     checkout, author, head, commit,
     stamp: (at, over = {}) => { memory.stamps.set(author, stampOf(at, over)); },
-    git: (commandArguments) => memoryGit(memory, checkout, commandArguments),
     read: (given) => readVerifyStamp({ ...given, spawn: (command, cwd) => memoryVerify(memory, { command, cwd }) }),
   };
-}
-
-function memoryGit({ heads }: Memory, checkout: string, commandArguments: string[]): string {
-  if (commandArguments.join("\0") !== ["-C", checkout, "worktree", "list", "--porcelain"].join("\0")) throw new Error(`the in-memory git does not know: git ${commandArguments.join(" ")}`);
-  return [...heads].map(([directory, head]) => `worktree ${directory}\nHEAD ${head}\n`).join("\n");
 }
 
 const CHECK_COMMAND = /^node verify\.mjs --check --draft-body=(\S+)$/;

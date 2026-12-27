@@ -8,7 +8,7 @@ import type { QueueEjection } from "../plugins/contracts/code-host-rows.ts";
 import type { ArmedAsk, ArmRefusal, ArmVerdict, EjectionRead } from "./pr-armed-state.types.ts";
 
 /**
- * The rule for whether a pull request is armed lives in `plugins/github/rows/pulls/armed-state.ts`, behind the code host's `rows`, because it is GitHub's language. These names are kept so `arm-pr.ts`, `auto-arm-sweep.ts`, `approved-unqueued.ts` and `queue-table.ts` ask one definition; `auto-arm-sweep.ts` re-exports `armedFromApi` because `work-gate.ts` reads it from there.
+ * The rule for whether a pull request is armed lives in `plugins/github/rows/pulls/armed-state.ts`, behind the code host's `rows`, because it is GitHub's language. These names are kept so `arm-pr.ts`, `auto-arm-sweep.ts` and `approved-unqueued.ts` ask one definition; `auto-arm-sweep.ts` re-exports `armedFromApi` because `work-gate.ts` reads it from there.
  */
 export const { armedQueryArgs: armedQueryArguments, armedFromApi, armedReason, ejectionQueryArgs: ejectionQueryArguments, queueEjectionOf } = delegates("armedQueryArgs", "armedFromApi", "armedReason", "ejectionQueryArgs", "queueEjectionOf");
 
@@ -36,15 +36,6 @@ export function ejectionVerdict(ask: ArmedAsk): ArmVerdict {
   return { kind: "ejected", why: `the merge queue EJECTED it for failed checks${removedAt ? ` at ${removedAt}` : ""} `
     + "and nothing has been pushed to its head since. Arming it again without a push re-enters the queue and fails the "
     + "same way (and makes the entries behind it rebuild); the remedy is a push to the head" };
-}
-
-/**
- * Whether a person holds the pull request `ask` names, for a write that readies it without arming it. `cannot-ask` is a refusal, as for {@link ejectionVerdict}.
- * @param ask the pull request, with the caller's own `run` when it has one
- */
-export function personHoldVerdict(ask: ArmedAsk): ArmVerdict {
-  const read = readEjectionOr(ask);
-  return "kind" in read ? read : heldVerdict(ask.number, read.ejection);
 }
 
 /**

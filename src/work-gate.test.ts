@@ -4,7 +4,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OPEN_ROWS_LIMIT, readWithFirstWaveTogether } from "./work-gate/reads/read-memo-and-exit.ts";
+import { OPEN_ROWS_LIMIT } from "./work-gate/reads/read-memo-and-exit/open-rows-reads.ts";
+import { readWithFirstWaveTogether } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { connectionOfSelected, readsRowsByLabel } from "./packaging/row-state/rows-by-label-fixtures.ts";

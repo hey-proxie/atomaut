@@ -37,12 +37,14 @@ export class BoardMemory {
     this.startedAt = startedAt;
   }
 
-  /** Whether a read starts at `at`: none is under way and the last one began an hour ago or more. A read that starts is marked as under way. */
-  begin(at: number): boolean {
-    const isDue = this.lastRead === undefined || at - this.lastRead >= READ_EVERY_MS;
-    if (!isDue || this.running) return false;
+  /** Whether a read is due at `at`: none is under way and the last one began an hour ago or more. */
+  isReadDue(at: number): boolean {
+    return !this.running && (this.lastRead === undefined || at - this.lastRead >= READ_EVERY_MS);
+  }
+
+  /** A read is under way. It is called in the same turn as {@link isReadDue}, with no `await` between, so two refreshes never both start one. */
+  begin(): void {
     this.running = true;
-    return true;
   }
 
   /** The read that began at `at` is over. */
@@ -83,7 +85,9 @@ const memoryOf = (context: PoolContext, at: number): BoardMemory => {
 export async function syncFleetBoxes(context: PoolContext, reads: FleetBoxReads = { fleetStatus: context.deps.fleetStatus, say: log }): Promise<void> {
   const at = context.now();
   const memory = memoryOf(context, at);
-  if (memory.begin(at)) await readOnce({ context, reads, memory, at });
+  if (!memory.isReadDue(at)) return;
+  memory.begin();
+  await readOnce({ context, reads, memory, at });
 }
 
 /** One read of `read`, which ends the read under way on its board however the read ends. */

@@ -1,7 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { isSettledGreenOf, unrequiredRedOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
-import { clearedByOf, checkMarkersOf } from "./review-gate.ts";
 import { forgetActivation } from "../plugins/active.ts";
 
 afterEach(() => forgetActivation());
@@ -10,22 +9,6 @@ const NOW = Date.parse("2026-10-16T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
 const red = (name: string) => ({ name, status: "COMPLETED", conclusion: "FAILURE", completedAt: new Date(NOW - 3 * HOUR).toISOString() });
 const green = (name: string) => ({ name, status: "COMPLETED", conclusion: "SUCCESS", completedAt: new Date(NOW - 3 * HOUR).toISOString() });
-
-test("a marker naming an act the gate does not know (`edit`) is no marker", () => {
-  assert.equal(clearedByOf("Cleared-by: edit"), null);
-  assert.equal(clearedByOf("Please wait.\nCleared-by: review"), "review");
-  assert.equal(clearedByOf("A line that quotes Cleared-by: review inside a sentence"), null);
-  assert.equal(clearedByOf(null), null);
-});
-
-test("the marker is read from each check's newest run only", () => {
-  const markers = checkMarkersOf([
-    { id: 10, name: "gate", summary: "Cleared-by: review" },
-    { id: 11, name: "gate", summary: "re-run without the marker" },
-    { id: 12, name: "changeset", summary: "Cleared-by: human" },
-  ]);
-  assert.deepEqual(markers, { changeset: "human" });
-});
 
 const LAB_144 = { statusCheckRollup: [green("gate"), green("refusalOwners"), green("checks (own)"), red("checks (cross-repo)")] };
 const LAB_REQUIRED = ["gate", "refusalOwners", "checks (own)"];

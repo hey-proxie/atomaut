@@ -8,7 +8,6 @@ import { engineerBrief } from "../../wake/session-endings.ts";
 import { engineerBriefAbsolute } from "../../wake/pull-request-spawn-orders.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
 import { CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
-import { idleNudgePrompt, WAIT_FIELDS } from "../../claims/idle-claimant.ts";
 import type { SpawnedOrderOptions } from "./wake-order-shape.test.types.ts";
 
 const bytes = (text: string) => Buffer.byteLength(text);
@@ -19,20 +18,6 @@ const NUDGE_BOUND = 700;
 const ISO_DATE = /\b20\d\d-\d\d-\d\d\b/;
 const THREE_PARAGRAPHS = ["Work autonomously", "ENDING YOUR TURN WITH A QUESTION", "IF IT IS GENUINELY NOT YOURS"];
 const followUp = (text: string) => addressed({ session: "worker-3390", prompt: text }, "worker-3390", { followUp: true });
-
-const NUDGE = followUp(idleNudgePrompt({ row: 3390, branch: "agent/an-order-to-a-3444", idleMinutes: 50, releaseMinutes: 120, canRelease: true }));
-
-const QUOTED_INCIDENTS = ["#1908's last blocker closed", "twelve sessions waited correctly"];
-const STILL_STAND = "first order and its brief still stand";
-
-test("#3444 (1) the claim-stalled nudge is within the bound, still names every field a wait can be put in, and carries no incident", () => {
-  const spellings = Object.values(WAIT_FIELDS).filter((f) => f.on === "row").map((f) => f.spelling);
-  assert.ok(spellings.length >= 5, "the list is the substance, and it is not empty");
-  for (const spelling of spellings) assert.ok(NUDGE.includes(spelling), `the nudge still spells ${spelling}`);
-  assert.ok(bytes(NUDGE) <= NUDGE_BOUND, `${bytes(NUDGE)} bytes (was 1,144)`);
-  assert.doesNotMatch(NUDGE, ISO_DATE);
-  for (const gone of [...QUOTED_INCIDENTS, STILL_STAND]) assert.ok(!NUDGE.includes(gone), gone);
-});
 
 test("#3444 (1) CONTROL: the bound and the scan can fail -- the text this row replaced is over the one and inside the other", () => {
   const before = ("#3390 IS YOURS AND IS NO LONGER BLOCKED. That is why this exists: on 2026-09-22 #1908's last blocker closed at 21:26:02Z, the next tick said "
@@ -108,9 +93,4 @@ test("#3444 (3) a cleared standing seat's and a reviewer's first order is byte-f
   for (const key of Object.keys(GOLDEN) as (keyof typeof GOLDEN)[]) {
     assertCutGolden(now, key);
   }
-});
-
-test("#3444 (4) a transcript that opens on a follow-up is attributed by `sessionOf`, and one that opens on nothing is not", () => {
-  assert.equal(sessionOf(NUDGE), "worker-3390");
-  assert.equal(sessionOf("Your blocker #3384 closed; continue #3390."), null, "CONTROL: the shortest honest order, with no name, is NOT attributed");
 });

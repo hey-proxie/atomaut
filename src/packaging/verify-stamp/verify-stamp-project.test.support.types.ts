@@ -13,7 +13,6 @@ export type StampProject = {
   commit: (message: string) => string;
   head: () => string;
   stamp: (head: string, over?: StampOver) => void;
-  git: (commandArguments: string[]) => string;
   read: (given: { dir: string, body: string }) => VerifyReading;
 };
 

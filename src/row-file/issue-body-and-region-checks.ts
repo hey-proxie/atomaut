@@ -104,13 +104,13 @@ export const statedRepository = (body: string): string | undefined => STATED_REP
  * @param deps.code the project's code repositories, each with its key and repo
  * @param deps.trackerRepo the tracker's repository, named in the refusal
  * @param deps.checkoutOf where a repository's clone is, or null when none is declared
- * @param deps.hasTopLevel whether origin/main has the directory at its root, or null when git cannot say
+ * @param deps.topLevelState whether origin/main has the directory at its root, or null when git cannot say
  * @param deps.present whether a clone is on this disk
  * @param deps.act the command the refusal names: `promote` when a backlog row is promoted to Ready
  */
 export function absentRegionTopDirectoryReason(body: string, { code = homeProjectDeclaration().code, trackerRepo: trackerRepository = homeProjectDeclaration().repo,
-  checkoutOf = checkoutOfKey, hasTopLevel = repositoryHasTopLevelDirectory, present = existsSync, act = "file --ready" }: AbsentRegionTopDirectoryDependencies = {}): string | null {
-  const reads = { code, trackerRepo: trackerRepository, checkoutOf, hasTopLevel, present, act };
+  checkoutOf = checkoutOfKey, topLevelState = repositoryHasTopLevelDirectory, present = existsSync, act = "file --ready" }: AbsentRegionTopDirectoryDependencies = {}): string | null {
+  const reads = { code, trackerRepo: trackerRepository, checkoutOf, topLevelState, present, act };
   for (const token of regionPathTokens(body)) {
     const reason = absentTopDirectoryOfToken(token, reads);
     if (reason !== null) return reason;
@@ -132,7 +132,7 @@ function absentTopDirectoryOfToken(token: string, reads: TopDirectoryReads): str
   const checkout = reads.checkoutOf(key);
   if (checkout === null || !reads.present(checkout) || !path.includes("/")) return null;
   const top = path.split("/", 1)[0];
-  const has = reads.hasTopLevel(checkout, top);
+  const has = reads.topLevelState(checkout, top);
   if (has === null) return unreadableTopDirectoryReason({ token, top, repo: repository }, reads.act);
   return has ? null : missingTopDirectoryReason({ token, top, repo: repository }, reads);
 }
@@ -148,10 +148,10 @@ function missingTopDirectoryReason({ token, top, repo }: TopDirectoryEntry, read
     + `top-level \`${top}/\`. The tracker is ${reads.trackerRepo}. ${where} (#855).`;
 }
 
-function whereTopDirectoryIs({ top, repo }: Omit<TopDirectoryEntry, "token">, { code, checkoutOf, hasTopLevel }: TopDirectoryReads): string {
+function whereTopDirectoryIs({ top, repo }: Omit<TopDirectoryEntry, "token">, { code, checkoutOf, topLevelState }: TopDirectoryReads): string {
   const holders = code.filter((other) => other.key !== repo.key).filter((other) => {
     const found = checkoutOf(other.key);
-    return found !== null && hasTopLevel(found, top) === true;
+    return found !== null && topLevelState(found, top) === true;
   }).map((other) => other.repo);
   return holders.length === 0
     ? `No declared repository has \`${top}/\`, so the path is wrong, not in another repository.`

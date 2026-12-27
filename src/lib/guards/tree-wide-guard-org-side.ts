@@ -1,5 +1,5 @@
 /**
- * This file is kept apart because `work-gate/tick.ts` must load in a tree with NO node_modules, and `../tree-wide-guard.ts` re-exports the toolchain's marker, a bare specifier.
+ * This file is kept apart because its importers must load in a tree with NO node_modules, and `../tree-wide-guard.ts` re-exports the toolchain's marker, a bare specifier.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

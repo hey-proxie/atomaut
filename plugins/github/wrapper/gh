@@ -925,30 +925,22 @@ case "$1 $2" in
     ;;
 esac
 
-# --- #4898: A RATE LIMIT NEVER STOPS A SESSION -- A REFUSED WRITE IS HELD, AND THE GATE MAKES IT AFTER THE RESET -------------
+# --- A WRITE REFUSED FOR A RATE LIMIT SAYS WHEN TO TRY AGAIN ------------------------------------------------------------------
 #
-# 2026-10-10: `pr:open` was refused with `GraphQL: API rate limit already exceeded` after every check had passed, and the worker stopped and
-# asked a human to rerun it. A write GitHub refuses for a rate limit has changed nothing there, so it is safe to make again; this holds it.
+# GitHub refused it and changed nothing, so it is safe to make again. `gh`'s own words and exit status are passed on, and one line after them
+# says the write was not sent and the time to run it again. Nothing is kept and nothing is sent later: the caller still holds the command.
 #
-#   - ONLY A WRITE (`call_class` below says which): a read's answer is wanted now, and a refused read passes through as it always did.
-#   - THE REFUSAL is recognised in `gh`'s stderr (`rate_limit_kind`: primary, secondary). `src/gh-ledger.ts` `refusalKind` holds the same two
-#     phrase lists for the retry's own answer, and `gh-ledger.test.ts` feeds both the same fixtures.
+#   - ONLY A WRITE (`call_class` below says which): a refused read passes through as it always did.
+#   - THE REFUSAL is recognised in `gh`'s stderr (`rate_limit_kind`: primary, secondary).
 #   - THE RESET is a REAL call's `X-Ratelimit-Reset` (a probe that GitHub answers for nothing while the pool is empty), never `rate_limit`,
 #     which has reported a full pool during an outage (#1967); no usable header is an hour, the longest a primary pool waits. A secondary
-#     limit names no reset here, so it is two minutes (`A11Y_GH_QUEUE_SECONDARY_SECONDS`) and the gate backs off if it is refused again.
+#     limit names no reset here, so it is two minutes (`A11Y_GH_SECONDARY_WAIT_SECONDS`).
+#   - `A11Y_GH_QUEUE=off` skips it, for a call that never ends (`event listen`): keeping its stderr to read would hide it until the end.
 #   - (#1518) AN HOURLY REFUSAL WITH CALLS LEFT IS SECONDARY: `pool_probe` reads the refused pool's `x-ratelimit-remaining` off the same probe that
-#     gives its reset. A pool with calls left refused a per-minute limit, not its hour; a pool at zero is primary, as before. `refusalKind` in
-#     `src/gh-ledger.ts` takes the same reading.
+#     gives its reset. A pool with calls left refused a per-minute limit, not its hour; a pool at zero is primary, as before.
 #   - (#1518) EVERY REAL CALL IS PACED per installation (the role's App, or `account`): at most `A11Y_GH_PACE_INFLIGHT` (8) in flight and
 #     `A11Y_GH_PACE_PER_MINUTE` (120) starts in a rolling minute, across processes, under `A11Y_GH_PACE_DIR/<role>`. These sit under GitHub's
 #     documented secondary limits (100 concurrent requests; 900 REST and 2,000 GraphQL points a minute, a write costing 5 points).
-#   - THE CALL is kept in `$GH_CONFIG_DIR/refused-queue` (`A11Y_GH_QUEUE_DIR`): its arguments NUL-separated, its stdin, a copy of every
-#     body file it names (the caller's scratch file is gone by the retry) and the directory it ran in. `gh-ledger.ts` reads it.
-#   - THE EXIT STATUS IS 75, `EX_TEMPFAIL`, and the line on stderr says "QUEUED, NOT SENT": not 0, because the write has not happened and
-#     a caller that reads 0 would go on to read it back; not 1, because 1 is "retry the same command", which makes a second copy.
-#     `pr:open` reads 75 and attaches its arm and label as follow-ups (`A11Y_GH_QUEUED_TO` names the file it learns the entry from).
-#   - NOT QUEUED: a call the GATE is retrying (`A11Y_GH_QUEUE_RETRY`), which reports to the gate, and a call whose stderr is a terminal.
-#   - `A11Y_GH_QUEUE=off` skips all of it. A queue that cannot be written leaves the call exactly as it was: the refusal, exit status and all.
 rate_limit_kind() { # stderr-file: sets `refusal` to primary or secondary, or fails
   refusal=
   if grep -qiE 'secondary rate limit|abuse detection|submitted too quickly' "$1" 2>/dev/null; then refusal=secondary
@@ -1047,9 +1039,9 @@ probe_headers() { # a real call whose response headers are wanted, bounded and p
 
 # Sets `reset_at` (epoch seconds) for a refusal of kind `$1`. The reset is the refused pool's own, which `pool_probe` read; with no usable header
 # it is an hour, and a secondary limit names none, so it is two minutes.
-queue_reset_at() {
+refusal_reset_at() {
   now_s=$(date +%s)
-  reset_at=$((now_s + ${A11Y_GH_QUEUE_SECONDARY_SECONDS:-120}))
+  reset_at=$((now_s + ${A11Y_GH_SECONDARY_WAIT_SECONDS:-120}))
   [ "$1" = primary ] || return 0
   stamp=$pool_stamp
   case "$stamp" in
@@ -1060,63 +1052,11 @@ queue_reset_at() {
   esac
 }
 
-# Sets `copied` to the path to put in the queued arguments for `$1`: a copy inside the queue (named by argument number `$2`) when `$1` is a
-# readable file, else `$1` itself. Not a command substitution: that would strip a trailing newline from an argument that is no file.
-queue_copy() {
-  copied=$1
-  if [ -f "$1" ] && [ -r "$1" ] && cp "$1" "$q_dir/$q_id.file$2" 2>/dev/null; then copied=$q_dir/$q_id.file$2; fi
-}
-
-# `$1` the kind, `$2` the pool, then the call's arguments. Writes the entry, the `.meta` LAST and renamed into place, so a reader never
-# meets half of one; sets `q_dir` and `q_id`. Fails, leaving nothing behind, when any part cannot be written.
-queue_call() {
-  q_kind=$1; q_res=$2; shift 2
-  q_dir=${A11Y_GH_QUEUE_DIR:-$GH_CONFIG_DIR/refused-queue}
-  mkdir -p "$q_dir" 2>/dev/null || return 1
-  q_id=$(date +%s)-$$
-  : > "$q_dir/$q_id.argv" || return 1
-  q_i=0; q_prev=
-  for a; do
-    q_i=$((q_i + 1))
-    # the `-i` the wrapper itself put after `graphql` (`pool_i`) is not the caller's argument, and a held call is made again as the caller made it
-    if [ "$pool_i" = 1 ] && [ "$q_i" = 3 ] && [ "$a" = -i ]; then q_prev=; continue; fi
-    case "$a" in
-      *=@*) queue_copy "${a#*=@}" "$q_i"; arg=${a%%=@*}=@$copied ;;
-      --body-file=*|--input=*) queue_copy "${a#*=}" "$q_i"; arg=${a%%=*}=$copied ;;
-      *) case "$q_prev" in --body-file|-F|--input) queue_copy "$a" "$q_i"; arg=$copied ;; *) arg=$a ;; esac ;;
-    esac
-    printf '%s\0' "$arg" >> "$q_dir/$q_id.argv" || { rm -f "${q_dir:?}/${q_id:?}".*; return 1; }
-    q_prev=$a
-  done
-  if [ -n "$stdin_copy" ]; then cp "$stdin_copy" "$q_dir/$q_id.stdin" 2>/dev/null || { rm -f "${q_dir:?}/${q_id:?}".*; return 1; }; fi
-  {
-    printf 'queuedAt\t%s\n' "$now_s"
-    printf 'resetAt\t%s\n' "$reset_at"
-    printf 'attempts\t0\n'
-    printf 'kind\t%s\n' "$q_kind"
-    printf 'resource\t%s\n' "$q_res"
-    printf 'cwd\t%s\n' "$(printf %s "$PWD" | tr '\t\n' '  ')"
-    printf 'workspace\t%s\n' "${HERDR_WORKSPACE_ID:--}"
-    printf 'session\t%s\n' "$(session_id | sed 's/^$/-/')"
-  } > "$q_dir/$q_id.meta.tmp" 2>/dev/null && mv "$q_dir/$q_id.meta.tmp" "$q_dir/$q_id.meta" 2>/dev/null || { rm -f "${q_dir:?}/${q_id:?}".*; return 1; }
-}
-
-# The whole step, for a call that has just been refused: succeeds, having said so on stderr, when the call is held. The call's arguments.
-queue_refused() {
-  queue_reset_at "$refusal"
-  if grep -qi 'graphql' "$errcopy" 2>/dev/null; then q_pool=graphql; else q_pool=core; fi
-  queue_call "$refusal" "$q_pool" "$@" || return 1
+# Says on stderr that the call just refused was not sent, and when to make it again.
+say_not_sent() {
+  refusal_reset_at "$refusal"
   at=$(date -u -d "@$reset_at" +%H:%M:%SZ 2>/dev/null || date -u -r "$reset_at" +%H:%M:%SZ 2>/dev/null || echo "epoch $reset_at")
-  printf 'gh: QUEUED, NOT SENT: GitHub refused this call for a %s rate limit and it changed nothing. It is held as %s in %s and the gate makes it after %s. Exit 75 means held, not failed: do not repeat the command and do not ask a human; carry on.\n' \
-    "$refusal" "$q_id" "$q_dir" "$at" >&2
-  [ -n "${A11Y_GH_QUEUED_TO:-}" ] && printf '%s\t%s\t%s\n' "$q_dir" "$q_id" "$reset_at" > "$A11Y_GH_QUEUED_TO" 2>/dev/null
-  # a subshell, so the settings cannot outlive the line
-  (
-    LEDGER_RESOURCE=queue
-    LEDGER_CALLER="queued $q_id until $at: $refusal rate limit on $q_pool"
-    ledger_record 0 "" "$1" "$2"
-  ) 2>/dev/null || :
-  return 0
+  printf 'gh: NOT SENT: GitHub refused this call for a %s rate limit and it changed nothing. Run the same command again after %s.\n' "$refusal" "$at" >&2
 }
 
 call_class "$@"
@@ -1179,18 +1119,9 @@ fi
 # even for `<&0` (measured: the piped body vanished), so stdin is carried on fd 3. A closed stdin is tested first because a
 # failing `exec` redirection ends the shell.
 if (exec 3<&0) 2>/dev/null; then exec 3<&0; else exec 3</dev/null; fi
-# #4898: a write's stderr is kept to be read for a rate-limit refusal, and echoed back unchanged after the call; a stdin the call names (`-`)
-# is kept too, since gh-real consumes it and the queued retry needs it again.
-queue_on=0; stdin_copy=
-if [ "$class" = write ] && [ "${A11Y_GH_QUEUE:-}" != off ] && [ -z "${A11Y_GH_QUEUE_RETRY:-}" ] && [ ! -t 2 ]; then
-  errcopy=$(mktemp "${TMPDIR:-/tmp}/gh-err.XXXXXX" 2>/dev/null) && queue_on=1 || errcopy=
-fi
-if [ "$queue_on" = 1 ]; then
-  for a; do [ "$a" = - ] && { stdin_copy=$(mktemp "${TMPDIR:-/tmp}/gh-in.XXXXXX" 2>/dev/null) || stdin_copy=; break; }; done
-  if [ -n "$stdin_copy" ]; then
-    if cat <&3 > "$stdin_copy" 2>/dev/null; then exec 3<&-; exec 3< "$stdin_copy"; else stdin_copy=; fi
-  fi
-fi
+# a write's stderr is kept (unless it is a terminal, which a prompt needs) to be read for a rate-limit refusal, and echoed back unchanged after the call
+watch_refusal=0
+if [ "$class" = write ] && [ "${A11Y_GH_QUEUE:-}" != off ] && [ ! -t 2 ]; then errcopy=$(mktemp "${TMPDIR:-/tmp}/gh-err.XXXXXX" 2>/dev/null) && watch_refusal=1 || errcopy=; fi
 # (agent-org#1510) A `project item-list` is priced off the debug head `GH_DEBUG=api` makes gh-real print, so its response headers reach its stderr and `pool_debug`
 # reads the pool's counter off them. The wrapper sets `GH_DEBUG=api` for the child alone (and unsets it below) only when the caller had not set it; a caller who
 # set `api` keeps its own head on stderr, and `pool_debug` reads the counter off it without taking it out. (#1517) A manager's allowed `pr list` or `issue list`
@@ -1222,13 +1153,10 @@ pace_release
 [ -n "$copy" ] && cat "$copy"
 [ -n "$errcopy" ] && cat "$errcopy" >&2
 ledger_record "$status" "$copy" "$ledger_a" "$ledger_b" 2>/dev/null || :
-if [ "$queue_on" = 1 ] && [ "$status" -ne 0 ] && rate_limit_kind "$errcopy"; then
-  queue_refused "$@" && status=75
-fi
+if [ "$watch_refusal" = 1 ] && [ "$status" -ne 0 ] && rate_limit_kind "$errcopy"; then say_not_sent; fi
 [ "$cache_on" = 1 ] && [ -n "$copy" ] && [ "$status" -eq 0 ] && read_cache_store "$gen0" "$copy"
 [ "$class" = write ] && [ "${A11Y_GH_READ_CACHE:-}" != off ] && drop_read_cache "$@"
 [ -n "$copy" ] && rm -f "${copy:?}"
 [ -n "$errcopy" ] && rm -f "${errcopy:?}"
-[ -n "$stdin_copy" ] && rm -f "${stdin_copy:?}"
 [ -n "$attr_dir" ] && rm -rf "${attr_dir:?}"
 exit "$status"

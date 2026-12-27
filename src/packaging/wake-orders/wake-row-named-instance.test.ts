@@ -17,15 +17,12 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliver } from "../../wake/fyi-queue.ts";
-import { spawnableRole, spareLabelForRow, engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
+import { spawnableRole, engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
 import { withSpareInstances } from "../../wake/exit-and-limits.ts";
 import { isSpareRole } from "../../wake/merge-queue-wait.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { rowOfOrder } from "../../wake/release-line-and-seats.ts";
 import { registerSpawn } from "../../wake/fyi-delivery-and-limits.ts";
-import { isLiveSession, familyNumber, unknownSessionLabels } from "../../pulls/arm-pr-program.ts";
-import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
-import { labelAfterCreate } from "../../pulls/pr-open.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -70,16 +67,6 @@ test("#2469 (1): the name does not depend on WHICH counter numbers are busy -- i
   }
 });
 
-test("#2469 (1): the pure naming -- row in, address out, and none where the family could not recognise it", () => {
-  assert.equal(spareLabelForRow({ row: 2469 }), "worker-2469");
-  assert.equal(spareLabelForRow({ row: 4 }), "worker-4", "the family's own `from` is a valid row");
-  assert.equal(spareLabelForRow({ row: 3 }), null, "worker-3 is below the family, so no reader would route to it");
-  assert.equal(spareLabelForRow({ row: null }), null, "no row, no name");
-  assert.equal(spareLabelForRow({ row: 2469, families: [] }), null, "no declared family, no name");
-  assert.equal(familyNumber("worker-2469"), 2469);
-  assert.ok(isLiveSession("worker-2469"));
-});
-
 test("#2469 (1): an order that names no row gets a refusal that says so, and starts nothing", () => {
   const unrowed = { ...orderFor(1), causeKey: "engineers/ready-row-unclaimed/none" };
   assert.equal(rowOfOrder(unrowed), null, "the fixture really is unparseable");
@@ -89,29 +76,6 @@ test("#2469 (1): an order that names no row gets a refusal that says so, and sta
   deliver([unrowed], { agents: STANDING_BUSY, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(herdr.said("workspace create"), []);
 });
-
-test("#2469 ACCEPTANCE (5b): every reader of a family name gives the same answer at 2407 as at 9, and refuses what is outside", () => {
-  const big = "worker-2407";
-  assert.equal(familyNumber(big), 2407, "familyNumber: any canonical integer from `from`");
-  assert.equal(isLiveSession(big), true, "isLiveSession: arm-pr's live check, unknownSessionLabels, laneReason, pr-open's owner");
-  assert.deepEqual(unknownSessionLabels([`session:${big}`]), [], "unknownSessionLabels does not report it");
-  assert.ok(String(laneReason(["ready", `lane:${big}`], "worker-5")).includes(`${big}'s lane`), "laneReason reserves the row for it");
-  assert.equal(runnerReason(["ready", `runner:${big}`], big), null, "runnerReason compares strings and reads no roster");
-  assert.deepEqual(labelAfterCreate("create", ["--head", "agent/x-2407"], { owner: big, branch: null }),
-    [["fake-label", `session:${big}`, "", "--head", "agent/x-2407"]], "pr-open labels a PR from its tree (the label step the code host builds for `session:<name>`; its real argument list is plugins/github/rows/pulls/pullwork-rows.test.ts)");
-  assert.equal(isSpareRole(big), true, "isSpareRole: the router's pool and row-claim's second-row refusal");
-  assert.deepEqual(withSpareInstances([], agents({ "worker-9": "idle", [big]: "idle", "worker-10": "idle" })),
-    ["worker-9", "worker-10", big], "withSpareInstances orders NUMERICALLY, so a four-digit name sorts last, not first");
-  for (const outside of ["worker-3", "worker-02407", "worker-2407x", "worker-capture-2407"]) {
-    assertOutsideTheFamily(outside);
-  }
-});
-
-function assertOutsideTheFamily(name: string) {
-  assert.equal(isLiveSession(name), false, name);
-  assert.equal(isSpareRole(name), false, name);
-  assert.equal(familyNumber(name), null, name);
-}
 
 test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and an order naming it is still delivered", () => {
   const running = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "idle" });
@@ -132,7 +96,6 @@ test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and 
 
 const T0 = Date.UTC(2026, 8, 25, 12, 0, 0);
 const HOUR = 3_600_000;
-
 
 test("#2469 ACCEPTANCE (4): a taken address is refused with the reason, for every status but the one route already offers", () => {
   for (const status of ["working", "blocked", "unknown"]) {
@@ -176,7 +139,6 @@ function recordingHerdr() {
   };
   return { run, said: (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb)) };
 }
-
 
 test("#2469 (4b): a drained address is not spawned into either, and an IDLE holder is offered the order instead", () => {
   const got = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER, drained: ["worker-2469"] }) as SpawnRefusalOutcome;

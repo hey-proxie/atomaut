@@ -17,9 +17,7 @@ import ts from "typescript";
 import { TRACKER } from "./github-adapter.ts";
 import { loadedCodeHost, forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
-import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
 import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -103,11 +101,6 @@ test("#484 no file under src/ticket-port spawns `gh` or imports an adapter: the 
 /** The tracker's CLI, kept out of a call-shaped literal so this file is not itself charged for spawning it (the fixtures below are the only place it is named). */
 const GH = "gh";
 
-/** A run that must not be made: the fake code host acts on its own state. */
-const refusingRun = (): string => {
-  throw new Error("the fake code host acts on its own state: no gh is run");
-};
-
 test("#484 NEGATIVE CONTROL: the source test reports a port file that spawns `gh` or imports its adapter", () => {
   const spawning = [
     ["execFileSync of gh", `import { execFileSync } from "node:child_process";\nexport const read = () => execFileSync(${JSON.stringify(GH)}, ["issue", "list"]);\n`, ["imports node:child_process", "calls execFileSync()", 'names the command "gh"']],
@@ -174,15 +167,29 @@ function membersNamedDirectly(source: string, accessors: string): string[] {
 
 /**
  * A11-499: operations the rows contract still declares, though core no longer calls them: their only callers were row-mode work-gate paths A11-499 removed
- * (`fileReviewGatedHuman` and `chairman-ask-orders.ts`), the row-mode tick (`writeHeartbeatVariable` and `conditionalProbeOf`), and the work gate (every other one). The contract keeps them, with its plugin, fakes and conformance suite, until ADR 0019 step 7
+ * (`fileReviewGatedHuman` and `chairman-ask-orders.ts`), the row-mode tick (`writeHeartbeatVariable` and `conditionalProbeOf`), the resend of refused writes (`answeringRunnerWith`), and the work gate (every other one). The contract keeps them, with its plugin, fakes and conformance suite, until ADR 0019 step 7
  * removes `rows`; a delegate with no caller would be dead code, so they are named here instead. An entry that a file of src reaches again, or that the
  * rows no longer have, fails below, so the list cannot outlive its reason.
+ * The first fifteen lost their last caller with `queue:table`, `org-retro`, `board:settle` and the other unused commands.
  */
 const KEPT_FOR_THE_CONTRACT = [
+  "readRequiredContexts", "firstCommentTimeStartingWith", "readRestJson", "rowSnapshotOf", "openRowLabelsOf", "openPullsNamingRowsOf",
+  "stockTimelineEventsOf", "closedRowPageOf", "mainCommitLoginsSince", "mergedPullsSince", "checkoutWorkflowRunsOf", "openPullRowsOf",
+  "pullQueueStatesOf", "checkRunBriefsOf", "apiBudgetOf",
   "briefChairmanOnPull", "commentBodiesOfRow", "writeHeartbeatVariable", "conditionalProbeOf",
   "corePoolProbe", "commentActivityOf", "rowTimelineOf", "rowStateAndNewestComment", "rowForPromotion", "issueEventsPage",
   "closedPullsPage", "tagExistsOn", "ensureLabel", "addLabelToRowByApi", "markPullReady", "releaseRunsOf",
   "releaseJobsOf", "changesetNamesOf", "trunkRunsOf", "annotationsOfCheckRun", "originPullOfCommit", "graphqlPoolProbeArgs",
+  "boardFiledRow", "conditionalGetArgs", "pullViewArgs", "openIncidentsOf", "outsideArmListArgs", "jobLogOf", "closedIncidentsOf",
+  "createIncident", "closeIncident", "readyPullRequest", "unlabeledEventsOf", "labeledEventTimesOf", "newestCommentsOf", "removeLabelFromRow",
+  "setRowBody", "fileLabelledRow", "mainTipOf", "pullsOfBranch", "newestMergedPulls", "pullFileNamesOf", "commitShasOf", "failingCheckNamesAt",
+  "checkRunSummariesAt", "mergeGroupRunsOf", "jobsOfMergeGroupRun", "actionsJobOf", "labelNamesWithPrefix", "closedClaimedRowsOf",
+  "recentlyClosedRowsOf", "closedRowsCarryingLabels", "labelEventsOf", "teamRepositoriesTextOf", "lastMergeTextOf", "pullsListedIn",
+  "roadmapFactsOf", "commentAuthorOf", "headedCommentIdsText", "orgCommentsSinceOf", "issuesSinceOf", "labeledEventsOfRow",
+  "rowLabelsAndStateOf", "mergedClosersOf", "closedAtOf", "jobOfCheckUrl", "jobFailedStepOf", "jobLogTextOf", "changedFilesPageOf",
+  "pullMergedAtOf", "openPullBehindBy", "updatePullBranch", "fileSharedFailureRow", "sharedFailureRowsOf", "closedClassRowsOf",
+  "closedRowsTitledOf", "publishedReleasesOf", "pathCommitsPageOf", "commitFilesOf", "commitPullsOf",
+  "answeringRunnerWith",
 ];
 
 test("A11-160 the delegates and the code host's `rows` cover each other: an operation nobody delegates to, or a delegate to none, fails", () => {
@@ -203,27 +210,4 @@ test("A11-160 a code host without `rows` refuses a row-mode program by name", ()
     assert.equal(loadedCodeHost().rows, undefined, "the host that was asked is the one with none");
   });
   assert.ok(rows().ticketAdapter, "CONTROL: with the substitute gone the host file's code host serves them");
-});
-
-test("#484 consumer: readRowsOffBoard reads the tracker only through the port, and its facts are unchanged (on the fake code host's rows)", () => {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  const created = "2026-09-26T08:00:00.000Z";
-  world.rows.set(1, fakeRow(world, 1, { title: "row 1", createdAt: created, onBoard: true }));
-  world.rows.set(2, fakeRow(world, 2, { title: "row 2", createdAt: created, onBoard: false }));
-  world.rows.set(3, fakeRow(world, 3, { title: "row 3", createdAt: created, state: "CLOSED" }));
-  world.budget = { account: "a11ign-ai-leads", resource: "graphql", remaining: 4000, limit: 5000, resetAt: "2026-10-10T13:00:00Z" };
-  const pools: unknown[] = [];
-  withCodeHost(host, () => {
-    const facts = readRowsOffBoard(refusingRun, pools as never);
-    assert.deepEqual(facts, [
-      { number: 1, title: "row 1", createdMs: Date.parse(created), onBoard: true },
-      { number: 2, title: "row 2", createdMs: Date.parse(created), onBoard: false },
-    ], "the open rows, each with whether it is on the board; a closed row is not asked about");
-    assert.deepEqual(pools, [world.budget], "the budget the tracker named reached the tick");
-    world.budget = null;
-    pools.length = 0;
-    readRowsOffBoard(refusingRun, pools as never);
-    assert.deepEqual(pools, [], "CONTROL: a tracker that names none tells the tick none");
-  });
 });

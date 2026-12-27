@@ -1,0 +1,111 @@
+// @ts-check
+/**
+ * The board's figures for who holds the host's cores and memory and what waits for them (HEY-496), from what the budget already holds. PURE.
+ *
+ * A lease's `--name` is free text that workers put ticket keys in, so it is cleaned before it is a label, and the names of one figure are capped.
+ */
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
+import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
+import { runCores } from "../jobserver/run-cores.ts";
+import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { isWaitingForCores } from "../jobserver/waiting.ts";
+import type { BudgetReads, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
+
+/** The most values of `name` that one figure keeps, {@link OTHER} included; the 0 of a name that has gone comes on top. */
+export const MAX_NAMES = 20;
+/** What the names past {@link MAX_NAMES} are added up under. */
+export const OTHER = "other";
+/** What a name that was nothing but keys and numbers is sent as. */
+export const UNNAMED = "unnamed";
+
+const MAX_NAME_LENGTH = 40;
+const MS_PER_SECOND = 1000;
+
+/** The names of `samples` whose last value is above 0: each is owed a 0 once it is gone. PURE. */
+export function sentNames(samples: readonly Sample[]): SentNames {
+  const named = samples.filter(({ labels, value }) => labels.name !== undefined && value > 0);
+  return new Map(Map.groupBy(named, ({ labels }) => labels.__name__!).entries().map(([figure, own]) => [figure, own.map(({ labels }) => labels.name!)]));
+}
+
+/** The cores, memory and waits of `reads`, made with `sample`. PURE. */
+export function budgetSamples(sample: MakeSample, reads: BudgetReads): Sample[] {
+  const { host, waits } = reads;
+  const forCores = waits.filter(isWaitingForCores);
+  return [
+    ...hostSamples(sample, host),
+    ...namedFigures(reads, forCores).flatMap((figure) => namedSamples(sample, figure, reads.earlier.get(figure.name) ?? [])),
+    sample("atomaut_commands_waiting_otherwise", waits.length - forCores.length),
+  ];
+}
+
+/** What the host has and has free, made with `sample`, or nothing for a `host` that cannot be read: an estimate must not look like a reading. PURE. */
+function hostSamples(sample: MakeSample, host: HostView | undefined): Sample[] {
+  if (host === undefined || "unavailable" in host.sample) return [];
+  const { sample: read, ledger, runs = 0 } = host;
+  const held = runCores(ledger, read, runs);
+  return [
+    sample("atomaut_cores_total", read.cores),
+    sample("atomaut_cores_free", freeTokens(ledger, read, held)),
+    sample("atomaut_cores_runs", held),
+    sample("atomaut_cores_services", serviceTokens(unleasedServices(ledger, read.services))),
+    sample("atomaut_memory_free_bytes", freeMemory(ledger, read)),
+  ];
+}
+
+/** The figures with a `name`, each with the values it adds up and how: the leases of the `host`, named by the ticket key prefixes `teams`, and the asks `forCores`. PURE. */
+function namedFigures({ host, teams }: BudgetReads, forCores: readonly WaitingAsk[]): NamedFigure[] {
+  const leases = (host?.ledger ?? []).map((lease) => ({ name: cleanedName(lease.name, teams), jobs: lease.jobs, memoryBytes: lease.memoryBytes }));
+  const asks = forCores.map((ask) => ({ name: cleanedName(ask.name, teams), seconds: ask.waitedMs / MS_PER_SECOND }));
+  return [
+    { name: "atomaut_cores_leased", values: leases.map(({ name, jobs }) => ({ name, value: jobs })), add: sum },
+    { name: "atomaut_memory_leased_bytes", values: leases.map(({ name, memoryBytes }) => ({ name, value: memoryBytes })), add: sum },
+    { name: "atomaut_core_waits", values: asks.map(({ name }) => ({ name, value: 1 })), add: sum },
+    { name: "atomaut_core_wait_longest_seconds", values: asks.map(({ name, seconds }) => ({ name, value: seconds })), add: longest },
+  ];
+}
+
+const sum = (one: number, other: number): number => one + other;
+
+const longest = (one: number, other: number): number => Math.max(one, other);
+
+/**
+ * The lease name `name` as a label: the parts of it that are no number and no ticket key, or a piece of one, of the `teams` or any other. PURE.
+ * @param name the `--name` of a lease or of an ask
+ * @param teams the team prefixes of the tickets on the queue, in lower case
+ */
+export function cleanedName(name: string, teams: ReadonlySet<string>): string {
+  const parts = name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const kept = parts.filter((part) => part !== "" && !isKeyPiece(part, teams));
+  return kept.join("-").slice(0, MAX_NAME_LENGTH) || UNNAMED;
+}
+
+/** Whether `part` of a name is a number, a ticket key, or a prefix of one of the `teams`. */
+function isKeyPiece(part: string, teams: ReadonlySet<string>): boolean {
+  if (/^(?:\d+|\p{L}+\d{2,})$/u.test(part)) return true;
+  return teams.values().some((team) => part === team || (part.startsWith(team) && /^\d/.test(part.slice(team.length))));
+}
+
+/** One sample of `figure` for each name, made with `sample`, and a 0 for each of the `earlier` names that is gone. PURE. */
+function namedSamples(sample: MakeSample, figure: NamedFigure, earlier: readonly string[]): Sample[] {
+  const values = capped(totals(figure.values, figure.add), figure.add);
+  const gone = earlier.filter((name) => !values.has(name)).map((name): [string, number] => [name, 0]);
+  return [...values, ...gone].map(([name, value]) => sample(figure.name, value, { name }));
+}
+
+/** The `values` of each name, put together by `add`. PURE. */
+function totals(values: readonly Named[], add: NamedFigure["add"]): Map<string, number> {
+  const all = new Map<string, number>();
+  for (const { name, value } of values) all.set(name, all.has(name) ? add(all.get(name)!, value) : value);
+  return all;
+}
+
+/** `all` with at most {@link MAX_NAMES} names: the largest are kept, and the rest put together by `add` under {@link OTHER}. PURE. */
+function capped(all: ReadonlyMap<string, number>, add: NamedFigure["add"]): ReadonlyMap<string, number> {
+  if (all.size <= MAX_NAMES) return all;
+  const largest = [...all].filter(([name]) => name !== OTHER).toSorted(([, one], [, other]) => other - one);
+  const kept = new Map(largest.slice(0, MAX_NAMES - 1));
+  const rest = [...all].filter(([name]) => !kept.has(name)).map(([, value]) => ({ name: OTHER, value }));
+  return new Map([...kept, ...totals(rest, add)]);
+}

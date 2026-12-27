@@ -32,6 +32,3 @@ export type ExecReply = { exec: Exec; calls: string[][] };
 
 /** The port a test stubs, with the log of what it wrote. */
 export type StubPortResult = { port: TicketPort; log: PortLog };
-
-/** The source texts an untouched-check reads. */
-export type UntouchedSources = { wake: string; runnerRule: string; workGate: string; acceptance: string };

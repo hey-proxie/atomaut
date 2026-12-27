@@ -11,73 +11,13 @@
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { answeringProgramsSync, standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { scriptSays } from "../../lib/stand-ins/script-answered.test.support.ts";
-import { main as prHold } from "../../pulls/pr-hold.ts";
-import { WAIT_FIELDS, WAIT_MARKER, waitItemOf, staleWaits, liftableHolds } from "../../holds/wait-condition.ts";
-import { liftResolvedHolds } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { WAIT_FIELDS } from "../../holds/wait-condition.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import type { Fact, HeldPr, LiftOptions, NegativeCase, ReleaseState } from "./gate-lifts-resolved-holds.types.ts";
 
 after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));
 afterEach(() => forgetActivation());
-
-const HOUR_MS = 3_600_000;
-const NOW = Date.parse("2026-10-03T16:00:00Z");
-const ISO = (ms: number) => new Date(ms).toISOString();
-
-const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
-const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS };
-
-const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - 3 * HOUR_MS), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
-
-function assertRearmOnlyWhereMarked(after: ReleaseState): void {
-  const stale = ["3155", "3156"].flatMap((n) => staleOf(heldPr(["hold:ceo"], ["closed #3220"], { number: Number(n) }), { "#3220": resolved("closed") }));
-  assert.equal(stale.length, 2);
-  const remaining = liftResolvedHolds(stale, { now: NOW, log: () => {} });
-  assert.deepEqual(remaining, [], `both released; calls: ${after.calls.join(" | ")}`);
-  assert.deepEqual(after.prs["3155"], { labels: [], armed: true }, "the PR that carried rearm-on-release is re-armed and the marker is spent");
-  assert.deepEqual(after.prs["3156"], { labels: [], armed: false }, "the PR that did not is left unarmed: putting auto-merge on it would arm something nobody armed");
-}
-
-/**
- * A pull request held by `labels`, declaring `waits` in its hold marker (or none).
- * @param labels the hold labels the pull request carries
- * @param waits the `Waiting-for` lines its hold marker declares, empty for none
- * @param extra fields merged over the pull request, such as its repo key
- */
-function heldPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
-  return { number: 3155, labels: labels.map((name) => ({ name })), body: "", comments: waits.length > 0 ? [marker(waits.map((w) => `Waiting-for: ${w}`).join("\n"))] : [],
-    updatedAt: ISO(NOW - 2 * HOUR_MS), ...extra };
-}
-
-/**
- * The gate's lift over `raw`, with a release that records who it was asked to release and answers `ok`.
- * @param raw the pull request or row as the code host reads it
- * @param facts the referenced items, keyed by their `#number`
- * @param options which kind of item `raw` is, and the answer the release gives
- * @param options.kind `pr` for a pull request, `row` for a board row
- * @param options.ok what the release answers; `false` makes it fail
- */
-function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { kind = "pr", ok = true }: LiftOptions = {}) {
-  const asked: [number, string][] = [];
-  const said: string[] = [];
-  const remaining = liftResolvedHolds(staleOf(raw, facts, kind), { now: NOW, release: (n: number, s: string) => { asked.push([n, s]); return ok; }, log: (line: string) => { said.push(line); } });
-  return { asked, said, remaining };
-}
-
-/**
- * What the gate would find stale for `raw`, with `facts` as the referenced items.
- * @param raw the pull request or row to read its waits from
- * @param facts the referenced items, keyed by their `#number`
- * @param kind whether `raw` is a pull request or a row
- */
-function staleOf(raw: Record<string, unknown>, facts: Record<string, Fact>, kind: "pr" | "row" = "pr") {
-  const item = waitItemOf(raw, kind);
-  return staleWaits({ items: [item], facts: { items: facts }, now: NOW });
-}
 
 const VERDICT: Record<string, [verdict: "gate lifts" | "a session lifts", reason: string]> = {
   "hold:*": ["gate lifts", "removing the label IS the whole remedy once the declared merged/closed condition is true, and `pr-hold.ts --release` re-arms what the hold disarmed"],
@@ -95,113 +35,4 @@ test("every wait field kind that does not clear itself has a verdict and a reaso
     assert.ok(VERDICT[kind][1].length > 20, `${kind} states why`);
   }
   assert.deepEqual(needing.filter((k) => VERDICT[k][0] === "gate lifts"), ["hold:*"], "exactly one kind is lifted by the gate");
-});
-
-for (const kind of Object.keys(VERDICT)) {
-  test(`the verdict for \`${kind}\` is what the gate DOES on a pull request whose condition is true`, () => {
-    const label = kind === "hold:*" ? "hold:ceo" : (kind === "blocked" || kind === "parked" ? kind : "answer:ceo");
-    const { asked, remaining } = lift(heldPr([label], ["merged #3278"]), { "#3278": resolved("merged") });
-    assert.equal(asked.length > 0, VERDICT[kind][0] === "gate lifts", `${label}: ${VERDICT[kind][1]}`);
-    assert.equal(remaining.length, VERDICT[kind][0] === "gate lifts" ? 0 : 1, "what the gate does not lift is still ordered to a session");
-  });
-}
-
-test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #3220` with #3220 closed is released BY THE GATE, once, for the session whose label it is", () => {
-  const { asked, said, remaining } = lift(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
-  assert.deepEqual(asked, [[3155, "ceo"]]);
-  assert.deepEqual(remaining, [], "nothing is left to order a session");
-  assert.match(said.join(""), /DID lift-hold pr-3155 \(ceo\)/);
-});
-
-test("`merged` and `closed` both lift; every holder of a multiply held pull request is released", () => {
-  assert.deepEqual(lift(heldPr(["hold:ceo"], ["merged #3278"]), { "#3278": resolved("merged") }).asked, [[3155, "ceo"]]);
-  const two = lift(heldPr(["hold:ceo", "hold:orchestrator"], ["closed #3220"]), { "#3220": resolved("closed") });
-  assert.deepEqual(two.asked, [[3155, "ceo"], [3155, "orchestrator"]]);
-  assert.deepEqual(two.remaining, []);
-});
-
-test("a release that FAILS leaves the stale wait ordered to its setter, and says nothing was lifted", () => {
-  const failed = lift(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") }, { ok: false });
-  assert.equal(failed.remaining.length, 1);
-  assert.equal(failed.remaining[0].setter, "ceo");
-  assert.equal(failed.said.join(""), "", "no DID line for a lift that did not happen");
-});
-
-const NEGATIVES: NegativeCase[] = [
-  { name: "no Waiting-for: line at all", raw: heldPr(["hold:ceo"], []), facts: {} },
-  { name: "`Waiting-for: manual`", raw: heldPr(["hold:ceo"], ["manual"]), facts: {} },
-  { name: "a referent absent from the facts (unreadable)", raw: heldPr(["hold:ceo"], ["closed #404"]), facts: { "#3220": resolved("closed") } },
-  { name: "a referent still open", raw: heldPr(["hold:ceo"], ["closed #3220"]), facts: { "#3220": OPEN } },
-  { name: "`merged` on a referent that closed UNMERGED", raw: heldPr(["hold:ceo"], ["merged #3220"]), facts: { "#3220": resolved("closed") } },
-  { name: "a line outside the grammar", raw: heldPr(["hold:ceo"], ["soon"]), facts: {} },
-  { name: "an `answer:*` label whose condition is true", raw: heldPr(["answer:ceo"], ["closed #3220"]), facts: { "#3220": resolved("closed") } },
-  { name: "a `blocked` label whose condition is true", raw: heldPr(["blocked"], ["closed #3220"]), facts: { "#3220": resolved("closed") } },
-  { name: "a hold beside an `answer:*` (the answer is not the gate's to give)", raw: heldPr(["hold:ceo", "answer:ceo"], ["closed #3220"]), facts: { "#3220": resolved("closed") } },
-  { name: "one true wait and one still open (the hold may be waiting for that one)", raw: heldPr(["hold:ceo"], ["closed #3220", "closed #3221"]), facts: { "#3220": resolved("closed"), "#3221": OPEN } },
-  { name: "a label condition, which is not a merged/closed one", raw: heldPr(["hold:ceo"], ["unlabelled needs:chairman #7"]), facts: { "#7": OPEN } },
-  { name: "a ROW carrying hold:* (`pr-hold.ts` releases pull requests)", raw: heldPr(["hold:ceo"], ["closed #3220"]), facts: { "#3220": resolved("closed") }, kind: "row" },
-  { name: "a pull request of a repository the project does NOT declare (`pr-hold.ts` refuses its key, #3479)", raw: heldPr(["hold:ceo"], ["closed #3220"], { repoKey: "other/repo" }), facts: { "#3220": resolved("closed") } },
-];
-
-for (const { name, raw, facts, kind } of NEGATIVES) {
-  test(`NEGATIVE CONTROL, no lift: ${name}`, () => {
-    const stale = staleOf(raw, facts, kind);
-    const { asked } = lift(raw, facts, { kind });
-    assert.deepEqual(asked, [], "the gate released nothing");
-    assert.deepEqual(liftableHolds(stale, NOW).lifts, []);
-    assert.equal(liftableHolds(stale, NOW).remaining.length, stale.length, "every stale wait there is still goes to a session, exactly as before");
-  });
-}
-
-/** The release's own child, `node pr-hold.ts`, run here over a `gh` that answers from `state`. */
-const holdPrograms = (state: ReleaseState): StandIn => ({ file, args }) => {
-  if (file === "gh") return fakeGh(state, args);
-  return file === "node" && args[0].endsWith("pr-hold-cli.ts") ? scriptSays(args, prHold) : undefined;
-};
-
-/**
- * A `gh` asked `commandArguments`: answered from `state`, and its changes written back to it.
- * @param state the fake release world, answered from and written back to
- * @param commandArguments the arguments the `gh` was called with
- */
-function fakeGh(state: ReleaseState, commandArguments: string[]) {
-  const number = commandArguments.find((argument) => /^\d+$/.test(argument))!;
-  state.calls.push(commandArguments.join(" "));
-  const pr = state.prs[number]!;
-  if (commandArguments[0] === "pr" && commandArguments[1] === "view") return { stdout: viewOf(pr, commandArguments[commandArguments.indexOf("--json") + 1]) };
-  const changed = changedBy(pr, commandArguments);
-  if (changed === null) return { status: 1, stderr: `fake gh: unexpected ${commandArguments.join(" ")}` };
-  Object.assign(state.prs, { [number]: changed });
-  return {};
-}
-
-const viewOf = (pr: HeldPr, json: string) =>
-  JSON.stringify(json === "labels" ? { labels: pr.labels.map((name) => ({ name })) } : { autoMergeRequest: pr.armed ? { enabledAt: "now" } : null, state: "OPEN" });
-
-/**
- * `pr` after the edit or merge that `commandArguments` ask for, or `null` for a call this `gh` does not know.
- * @param pr the pull request before the call
- * @param commandArguments the arguments the `gh` was called with
- */
-function changedBy(pr: HeldPr, commandArguments: string[]): HeldPr | null {
-  if (commandArguments[0] !== "pr") return null;
-  if (commandArguments[1] === "edit") return { ...pr, labels: relabelled(pr.labels, commandArguments) };
-  return commandArguments[1] === "merge" ? armedBy(pr, commandArguments) : null;
-}
-
-function armedBy(pr: HeldPr, commandArguments: string[]): HeldPr | null {
-  if (commandArguments.includes("--auto")) return { ...pr, armed: true };
-  return commandArguments.includes("--disable-auto") ? { ...pr, armed: false } : null;
-}
-
-function relabelled(labels: string[], commandArguments: string[]): string[] {
-  const flag = (name: string) => (commandArguments.includes(name) ? commandArguments[commandArguments.indexOf(name) + 1] : undefined);
-  const added = flag("--add-label");
-  const kept = labels.filter((label) => label !== flag("--remove-label"));
-  return added === undefined ? kept : [...kept, added];
-}
-
-test("THROUGH THE HOLD MODULE'S RELEASE: a pull request that carried `rearm-on-release` is re-armed in the same act, and one that did not is left unarmed", () => {
-  const state: ReleaseState = { calls: [], prs: { 3155: { labels: ["hold:ceo", "rearm-on-release"], armed: false }, 3156: { labels: ["hold:ceo"], armed: false } } };
-  answeringProgramsSync(holdPrograms(state), () => assertRearmOnlyWhereMarked(state));
 });

@@ -15,9 +15,3 @@ export type HoldStands = (pr: any) => boolean;
 
 /** The options of the broken-checks reading: the caller's test for a hold that stands. */
 export type BrokenChecksOptions = { holdStands?: HoldStands; };
-
-/** What a waiting pull request carries: the edges it waits on, and the head they are for. */
-export type WaitingOn = { edges?: number[]; head?: string; };
-
-/** A pull request as the waiting reading reads it: its head, and what it waits on. */
-export type WaitingPr = { headRefOid?: string; waitingOn?: WaitingOn; };

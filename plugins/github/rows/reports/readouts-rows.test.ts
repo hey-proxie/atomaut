@@ -57,7 +57,7 @@ test("the releases are the newest `window` that are not drafts, asked with `--me
   assert.deepEqual(publishedReleasesOf({ repo: "a/b", window: 10, run }), [{ tag: "v1", at: "2026-10-01T00:00:00Z" }]);
   assert.deepEqual(asked, [["api", "--method", "GET", "repos/a/b/releases", "-f", "per_page=10", "--jq", "[.[] | select(.draft | not) | {tag: .tag_name, at: .published_at}]"]]);
   assert.throws(() => publishedReleasesOf({ repo: "a/b", window: 10, run: () => "<html>rate limited</html>" }), SyntaxError);
-  assert.throws(() => publishedReleasesOf({ repo: "a/b", window: 10, run: () => "{}" }), /^Error: a\/b releases did not answer a list$/);
+  assert.throws(() => publishedReleasesOf({ repo: "a/b", window: 10, run: () => "{}" }), /^TypeError: a\/b releases did not answer a list$/);
 });
 
 test("a page of the commits of `main` under a path asks the path, the page, the page size and `since` last when one is named, and projects sha, time and parent count", () => {
@@ -69,7 +69,7 @@ test("a page of the commits of `main` under a path asks the path, the page, the 
     ["api", "--method", "GET", "repos/a/b/commits", "-f", "sha=main", "-f", "path=src/", "-f", "per_page=100", "-f", "page=2", "-f", "since=2026-10-06T05:28:37Z", "--jq", jq],
     ["api", "--method", "GET", "repos/a/b/commits", "-f", "sha=main", "-f", "path=src/", "-f", "per_page=100", "-f", "page=1", "--jq", jq],
   ]);
-  assert.throws(() => pathCommitsPageOf({ repo: "a/b", path: "src/", page: 1, perPage: 100, since: null, run: () => "{}" }), /^Error: a\/b commits under src\/ did not answer a list$/);
+  assert.throws(() => pathCommitsPageOf({ repo: "a/b", path: "src/", page: 1, perPage: 100, since: null, run: () => "{}" }), /^TypeError: a\/b commits under src\/ did not answer a list$/);
 });
 
 test("the files and the pull requests of one commit are two projections of `commits/<sha>`; each must be a list and names the commit when it is not", () => {
@@ -79,8 +79,8 @@ test("the files and the pull requests of one commit are two projections of `comm
   const pulls = recording([{ number: 25, body: "no changeset" }]);
   assert.deepEqual(commitPullsOf({ repo: "a/b", sha: "abc", run: pulls.run }), [{ number: 25, body: "no changeset" }]);
   assert.deepEqual(pulls.asked, [["api", "repos/a/b/commits/abc/pulls", "--jq", "[.[] | {number, body}]"]]);
-  assert.throws(() => commitFilesOf({ repo: "a/b", sha: "abc", run: () => "{}" }), /^Error: a\/b commit abc did not answer a list$/);
-  assert.throws(() => commitPullsOf({ repo: "a/b", sha: "abc", run: () => "{}" }), /^Error: a\/b pulls of abc did not answer a list$/);
+  assert.throws(() => commitFilesOf({ repo: "a/b", sha: "abc", run: () => "{}" }), /^TypeError: a\/b commit abc did not answer a list$/);
+  assert.throws(() => commitPullsOf({ repo: "a/b", sha: "abc", run: () => "{}" }), /^TypeError: a\/b pulls of abc did not answer a list$/);
 });
 
 test("a pull request's depth facts are its counts as numbers and its title and body as text, from one `pulls/<n>` read; an absent count is NaN and an absent text is empty", () => {

@@ -1,29 +1,21 @@
 /**
  * The lint checks content, not the presence of sections, because Haiku's runs failed on missing detail more often than Sonnet's.
  */
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  MAX_FILES, SPEC_LINT_FLAG, SPEC_REVIEW_LABEL, SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE, UNDERSPECIFIED_DAILY_LIMIT, UNNAMED_FIELD,
-  bashParses, executablesOf, fieldOf, lintRowBody, lintSpec, parseSpec, reviewSpec, specBlocksOf, isSpecLintFlagOn,
-  specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf, underspecifiedLines, underspecifiedReading, underspecifiedStops,
+  MAX_FILES, SPEC_LINT_FLAG, SPEC_REVIEW_LABEL, SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE,
+  bashParses, executablesOf, lintRowBody, lintSpec, parseSpec, reviewSpec, specBlocksOf, isSpecLintFlagOn,
+  specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf,
   isExecutableOnPath, machineDependencies,
 } from "./spec-lint.ts";
 import type { FieldFindings, LintDependencies, RuleFindings } from "./spec-lint.types.ts";
 import type { SpecValue } from "../spec-lint/spec-block-parser.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { buildReport, readAll } from "../org-retro/journal-stats-and-verdicts.ts";
-import { readUnderspecified } from "../org-retro/retro-window-and-journal-patterns.ts";
-import { renderReport } from "../org-retro.ts";
 import { testEach } from "../lib/test-each.ts";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-
-afterEach(() => forgetActivation());
 
 const GOOD = [
   "files:",
@@ -42,7 +34,7 @@ const GOOD = [
   "  - wiring the lint into row-file",
 ].join("\n");
 
-const PRESENT = new Set(["atomaut:src/specs/spec-lint.ts", "atomaut:src/org-retro.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
+const PRESENT = new Set(["atomaut:src/specs/spec-lint.ts", "atomaut:src/row-file.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
 const EXECUTABLES = new Set(["bash", "npx", "node", "pnpm"]);
 const dependencies = (over: Partial<LintDependencies> = {}): LintDependencies => ({
   fileExists: (path) => PRESENT.has(path),
@@ -352,108 +344,3 @@ test("`reviewSpec` asks once with the question and the spec, returns the verdict
   assert.equal(down.warn, false);
   assert.match(down.reason, /could not be asked \(503 from the provider\)/);
 });
-
-const NOW = Date.parse("2026-10-11T18:00:00Z");
-/**
- * The window: a stop said before `since` is not counted, and the code host is asked for comments from `since`.
- */
-const WINDOW = { since: NOW - 24 * 60 * 60 * 1000, until: NOW };
-const comment = (body: string, at = "2026-10-11T12:00:00Z", row = 6001) => ({ body, created_at: at, issue_url: `https://api.github.com/repos/a11ign/a11ign/issues/${row}` });
-
-const FIELD_TOKENS = [
-  { name: "a backticked path normalises to its field", token: "`tests.cases[2].then`", field: "tests.cases" },
-  { name: "a capitalised name normalises to the spec vocabulary", token: "Files", field: "files" },
-  { name: "a field name passes through", token: "out_of_scope", field: "out_of_scope" },
-  { name: "a bare section name passes through", token: "tests", field: "tests" },
-  { name: "anything else is unnamed", token: "the vibes", field: UNNAMED_FIELD },
-];
-
-testEach("a field token is normalised to the spec vocabulary, and anything else is `unnamed`", FIELD_TOKENS, (c) => {
-  assert.equal(fieldOf(c.token), c.field);
-});
-
-test("stops are the `Underspecified:` lines inside the window, one per named field, with the row they were said on", () => {
-  const stops = underspecifiedStops([
-    comment("done thinking\nUnderspecified: files, `tests.cases[1].then`\nmore"),
-    comment("**Underspecified:** run", "2026-10-11T13:00:00Z", 6002),
-    comment("Underspecified:", "2026-10-11T14:00:00Z", 6003),
-    comment("Underspecified: files", "2026-10-09T12:00:00Z", 6004),
-    comment("no stop here"),
-    null,
-  ], WINDOW);
-  assert.deepEqual(stops.map(({ row, field }) => [row, field]), [[6001, "files"], [6001, "tests.cases"], [6002, "run"], [6003, UNNAMED_FIELD]]);
-});
-
-test("the retro's own report line is not read back as a stop", () => {
-  assert.deepEqual(underspecifiedStops([comment("- Underspecified stops by field: files 3 (3 in all)")], WINDOW), []);
-});
-
-const repeatedStops = (field: string, n: number) => Array.from({ length: n }, () => ({ at: NOW, row: null, field }));
-
-test("a field is over the limit above two a day, not at two", () => {
-  assert.equal(UNDERSPECIFIED_DAILY_LIMIT, 2);
-  assert.deepEqual(underspecifiedReading([...repeatedStops("files", 3), ...repeatedStops("run", 2)]).overLimit, ["files"]);
-  assert.deepEqual(underspecifiedReading(repeatedStops("run", 2)).overLimit, []);
-  assert.deepEqual(underspecifiedReading([]), { status: "read", total: 0, byField: {}, overLimit: [] });
-});
-
-test("the lines say `unknown` for a refused read, `none` for none, and the counts and the class-row offer otherwise", () => {
-  assert.deepEqual(underspecifiedLines(null), ["- Underspecified stops by field: unknown (the row comments could not be read)"]);
-  assert.deepEqual(underspecifiedLines(underspecifiedReading([])), ["- Underspecified stops by field: none in the 24 hours"]);
-  const lines = underspecifiedLines(underspecifiedReading(["files", "files", "files", "run"].map((field) => ({ at: NOW, row: 1, field }))));
-  assert.equal(lines[0], "- Underspecified stops by field: files 3, run 1 (4 in all)");
-  assert.match(lines[1], /`files` is above 2 a day \(3\): file a `ready` class row to tighten the lint or the spec writer's prompt/);
-  assert.equal(lines.length, 2);
-});
-
-const emptyReads = { merged: null, openPrs: null, journal: null, ledger: null, turns: null, handFixes: null };
-
-test("the retro prints \"Underspecified stops by field\" on its next run, `unknown` when nothing was read", () => {
-  const unread = renderReport(buildReport(emptyReads, NOW));
-  assert.match(unread, /^- Underspecified stops by field: unknown \(the row comments could not be read\)$/m);
-  const reading = underspecifiedReading(underspecifiedStops([comment("Underspecified: files"), comment("Underspecified: files", "2026-10-11T13:00:00Z", 6002),
-    comment("Underspecified: files", "2026-10-11T14:00:00Z", 6003)], WINDOW));
-  const text = renderReport(buildReport({ ...emptyReads, underspecified: reading }, NOW));
-  assert.match(text, /^- Underspecified stops by field: files 3 \(3 in all\)$/m);
-  assert.match(text, /`files` is above 2 a day/);
-});
-
-const said = (id: number, body: string, createdAt: string) => ({ id, body, createdAt });
-
-test("the live read asks each declared tracker for its comments once, and ONE refused list makes the whole reading `null`", () => {
-  const declaration = { repo: "a11ign/a11ign", tracker: [{ repo: "a11ign/a11ign" }, { repo: "a11ign/agent-org" }] } as unknown as Parameters<typeof readUnderspecified>[0]["declaration"];
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  world.rows.set(6001, fakeRow(world, 6001, { comments: [said(1, "Underspecified: run", "2026-10-11T12:00:00Z"), said(2, "Underspecified: files", "2026-10-10T17:00:00Z")] }));
-  substituteCodeHost(host);
-  assert.deepEqual(readUnderspecified({ now: NOW, declaration }), { status: "read", total: 2, byField: { run: 2 }, overLimit: [] }, "the one stop inside the window, said on the one row, counted once per tracker");
-  assert.deepEqual(world.calls.filter((call) => call.startsWith("commentsSince")), ["commentsSince a11ign/a11ign", "commentsSince a11ign/agent-org"], "each declared tracker was asked once");
-  world.failures.set("commentsSince a11ign/agent-org", new Error("HTTP 502"));
-  assert.equal(readUnderspecified({ now: NOW, declaration }), null, "one tracker's list refused is `unknown`, never a count of the other's");
-  world.failures.delete("commentsSince a11ign/agent-org");
-  assert.notEqual(readUnderspecified({ now: NOW, declaration }), null, "CONTROL: with the list back, the reading is made");
-});
-
-test("`readAll` carries the read into the report's inputs through its seam", () => {
-  const seen: number[] = [];
-  const stateDirectory = mkdtempSync(join(tmpdir(), "spec-lint-state-"));
-  try {
-    const inputs = readAll({
-      now: NOW, stateDir: stateDirectory,
-      readMergedRepositories: () => [], readHandFixes: () => ({ status: "unknown" }) as never, readUnwaited: () => null as never, readUntiered: () => null as never,
-      readDoraReport: () => null, readAgentListing: () => null, readIdleHours: () => null, readOpenRowIncidents: () => null, readInertOptionReading: () => null,
-      readDenials: () => null, readSharedRows: () => null, readOpenPrs: () => null, readUnderspecifiedStops: (at) => {
-        seen.push(at);
-        return underspecifiedReading([]);
-      },
-    });
-    assertSeamCarriedRead(seen, inputs);
-  } finally {
-    rmSync(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-function assertSeamCarriedRead(seen: number[], inputs: ReturnType<typeof readAll>) {
-  assert.deepEqual(seen, [NOW]);
-  assert.deepEqual(inputs.underspecified, { status: "read", total: 0, byField: {}, overLimit: [] });
-}

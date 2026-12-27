@@ -11,13 +11,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { rowKind, productRegionsOf, recordEngineerStarts } from "../../work-gate/causes/rows-offer.ts";
+import { rowKind, productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
 import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { RecordedStartKind, ToolingSettings } from "./product-share-adopter-facing.types.ts";
+import type { ToolingSettings } from "./product-share-adopter-facing.types.ts";
 
 const CODE = [
   { key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "documents", repo: "a11ign/documents" },
@@ -61,22 +58,6 @@ test("a Region with ONE entry under an adopter-facing repository stays product, 
 test("an explicit adopterFacing: true reads exactly as the key absent", () => {
   assert.deepEqual(productRegionsOf({ code: CODE, dora: dora({ adopterFacing: true }) }), productRegionsOf(UNDECLARED));
 });
-
-test("a start on a tooling row is RECORDED as org, so it no longer counts toward the floor", () => {
-  const stateDirectory = mkdtempSync(join(tmpdir(), "product-share-adopter-"));
-  try {
-    assertClaimedStartKinds(stateDirectory);
-  } finally {
-    rmSync(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-function assertClaimedStartKinds(stateDirectory: string) {
-  const claimed = { number: 7, labels: [{ name: "in-progress" }, { name: "session:worker-7" }], body: "## Region\n\n```\ntoolchain:src/js-to-ts.ts\n```\n" };
-  const kinds = (declaration: typeof DECLARED, name: string) => recordEngineerStarts([claimed], { stateDir: join(stateDirectory, name), declaration, now: 1, log: () => undefined }).map((s: RecordedStartKind) => s.kind);
-  assert.deepEqual(kinds(DECLARED, "declared"), ["org"]);
-  assert.deepEqual(kinds(UNDECLARED, "undeclared"), ["product"], "(control) the key absent: the same start was product");
-}
 
 test("the share and #4378's milestone rule agree on every entry, because the share's `productRegionsOf` is the only place that reads the key", () => {
   const entries = [...TOOLING_ENTRIES, "packages/judge/src/score.ts", "documents:src/parse.ts", "atomaut:src/work-gate.ts", "docs/x.md"];

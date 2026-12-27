@@ -18,36 +18,36 @@ const LATENCY_FLOOR_NOTE = "**The row listing is at its cap, so a claim on a row
 
 /**
  * The report picks no number itself: nobody has evidence for one, and a cap chosen before the readings exist is an invented figure.
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flow(factSet: any, lines: string[]) {
+export function flow(editionFacts: any, lines: string[]) {
   lines.push("", "## Queue flow", "**This report sets no threshold and proposes no ceiling.** It prints three readings so a ceiling on "
     + "open rows, if one is ever ruled, is ruled by `ceo` from two weeks of them and not from a feeling.", "");
-  flowPerDay(factSet, lines);
-  flowLatency(factSet, lines);
-  flowAges(factSet, lines);
+  flowPerDay(editionFacts, lines);
+  flowLatency(editionFacts, lines);
+  flowAges(editionFacts, lines);
 }
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flowAges(factSet: any, lines: string[]) {
-  const { ages, now } = factSet.flow;
+export function flowAges(editionFacts: any, lines: string[]) {
+  const { ages, now } = editionFacts.flow;
   lines.push(`### Age of open rows — from \`createdAt\` to ${new Date(now).toISOString()}`, "Meta rows excluded, as in the Queue section, so the three groups sum to its **Open** count.");
-  if (factSet.flow.capped) lines.push(AGES_FLOOR_NOTE);
+  if (editionFacts.flow.capped) lines.push(AGES_FLOOR_NOTE);
   lines.push("", `| group | under ${YOUNG_DAYS} days | ${YOUNG_DAYS} to ${AGING_DAYS} days | over ${AGING_DAYS} days |`, "|---|---|---|---|");
   for (const [name, a] of Object.entries(ages) as [string, any][]) lines.push(`| ${name} | ${a.young} | ${a.aging} | ${a.old} |`);
   lines.push("");
 }
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flowLatency(factSet: any, lines: string[]) {
-  const { latency, capped } = factSet.flow;
+export function flowLatency(editionFacts: any, lines: string[]) {
+  const { latency, capped } = editionFacts.flow;
   lines.push(`### Ready-to-claim latency — claims that began in the last ${FLOW_DAYS} days`, latencyStatement(latency));
   if (capped && latency.status === "read") lines.push(LATENCY_FLOOR_NOTE);
   lines.push("");
@@ -96,14 +96,14 @@ function duration(ms: number) {
 }
 
 /**
- * @param factSet the facts `facts` gathers for the edition
+ * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flowPerDay(factSet: any, lines: string[]) {
-  const { perDay, listed, capped, source } = factSet.flow;
+export function flowPerDay(editionFacts: any, lines: string[]) {
+  const { perDay, listed, capped, source } = editionFacts.flow;
   lines.push(`### Filed and closed per day — last ${FLOW_DAYS} London days, today partial`,
     `Read from ${source}, which returned **${listed}** rows. `
-    + (capped ? capNote(factSet.flow) : "That listing is complete, so neither column is a floor for that reason.")
+    + (capped ? capNote(editionFacts.flow) : "That listing is complete, so neither column is a floor for that reason.")
     + " **Closed counts every close** (sweeps and not-planned included) by each row's latest `closedAt`, "
     + "so it is not engineer throughput.", "");
   perDayTable(perDay, lines);

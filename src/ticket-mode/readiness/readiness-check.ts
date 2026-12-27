@@ -7,7 +7,7 @@ import { LOW_READINESS } from "./readiness.ts";
 import type { CheckedTicket, CheckPaths, CheckResult, GroupMeans, LinkMeasures, LinkScore, PublicResult, ScoredTicket, TicketHistory } from "./readiness-check.types.ts";
 
 /** The most tickets one set may hold (A11-429, grill Q4: at most 10 tickets per eval set). */
-export const MAX_SET = 10;
+export const MAX_SET_SIZE = 10;
 
 /** The fewest tickets each side of the comparison needs (scored low, and scored at or above {@link LOW_READINESS}): below it, one ticket decides the means, and no link can be told from chance. */
 export const MIN_PER_GROUP = 3;
@@ -48,11 +48,11 @@ export function historiesOf(records: readonly OutcomeRecord[], runLog: Readonly<
 }
 
 /**
- * The set: the {@link MAX_SET} tickets whose first recorded run started first, oldest first. A run whose id carries no start sorts last. The oldest are picked because they have had the longest to gather rounds, never by how their runs went. PURE.
+ * The set: the {@link MAX_SET_SIZE} tickets whose first recorded run started first, oldest first. A run whose id carries no start sorts last. The oldest are picked because they have had the longest to gather rounds, never by how their runs went. PURE.
  * @param records the outcome records, one line for each run
  * @param max how many tickets the set holds at most
  */
-export function pickSet(records: readonly OutcomeRecord[], max: number = MAX_SET): string[] {
+export function pickSet(records: readonly OutcomeRecord[], max: number = MAX_SET_SIZE): string[] {
   const first = new Map<string, number>();
   for (const { ticket, run } of records) first.set(ticket, Math.min(first.get(ticket) ?? Infinity, startOf(run) ?? Infinity));
   return [...first].toSorted(([a, at], [b, bt]) => at - bt || a.localeCompare(b)).slice(0, max).map(([ticket]) => ticket);

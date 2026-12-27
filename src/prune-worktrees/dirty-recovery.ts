@@ -99,7 +99,7 @@ function ignoredUntracked(untracked: string[], { ignoreAuthority, git }: Ignored
 }
 
 function ignoredInto({ path, ignorable, ignoreAuthority, git }: IgnoredIntoRequest): boolean | "unknown" {
-  const ignored = ignoreAuthority === null ? false : git.isIgnoredBy(ignoreAuthority, path);
+  const ignored = ignoreAuthority === null ? false : git.ignoredState(ignoreAuthority, path);
   if (ignored === true) ignorable.push(path);
   return ignored;
 }

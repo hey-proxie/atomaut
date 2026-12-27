@@ -46,7 +46,7 @@ export const WITH_TOKEN = { history: true, token: true, fleet: true, corpus: tru
  */
 export const BOARD_DOCUMENT = "packages/agent-org/src/board/board-document.ts";
 
-export const SETTLE_SCRIPT = "packages/agent-org/src/settle-closed-rows.ts";
+export const AUDIT_SCRIPT = "packages/agent-org/src/queue/ready-label-audit.ts";
 
 export const GLOB_RUNNER = "node packages/guards/src/assert-glob-not-empty.mjs";
 
@@ -59,7 +59,7 @@ export const FIXTURE_SCRIPTS: Record<string, string> = {
   "test:all": `${GLOB_RUNNER} "packages/*/src/**/*.test.ts" --min=2 --run --runner=rstest`,
   "test:python": "if [ -x .venv/bin/pytest ]; then .venv/bin/pytest packages/*/tests -q; fi",
   "test:changed": "node scripts/test-changed.mjs",
-  "board:settle": `node ${SETTLE_SCRIPT}`,
+  "ready:audit": `node ${AUDIT_SCRIPT}`,
 };
 
 /**
@@ -180,7 +180,7 @@ export function labFixtureFiles(): Record<string, string> {
 export function boardFixtureFiles(): Record<string, string> {
   return {
     [BOARD_DOCUMENT]: syntheticBoardDocument(),
-    [SETTLE_SCRIPT]: `import { execFileSync } from "node:child_process";\nexecFileSync("${spell("g", "h")}", ["issue", "list"]);\n`,
+    [AUDIT_SCRIPT]: `import { execFileSync } from "node:child_process";\nexecFileSync("${spell("g", "h")}", ["issue", "list"]);\n`,
     [BOARD_STYLE_FIXTURE]: [`import { test } from "node:test";`,
       spell("import { resolveChromeBinary } fr", `om "../../../agent-org/src/board/board-document.ts";`),
       `test("finds a browser", () => { resolveChromeBinary(); });`, ""].join("\n"),

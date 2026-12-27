@@ -28,7 +28,7 @@ const dependencies: AbsentDependencies & CheckoutSeam = {
   code: CODE,
   trackerRepo: "a11ign/agent-org",
   checkoutOf: (key: string) => (key === "" ? "primary" : `clone:${key}`),
-  hasTopLevel: (checkout: string, top: string): boolean | null => (TREES[checkout] === undefined ? null : TREES[checkout].includes(top)),
+  topLevelState: (checkout: string, top: string): boolean | null => (TREES[checkout] === undefined ? null : TREES[checkout].includes(top)),
   present: () => true,
 };
 
@@ -59,5 +59,5 @@ test("a keyed entry whose clone is not declared on this host is not checked", ()
 });
 
 test("an unreadable origin/main is refused at promotion, never read as a pass", () => {
-  assert.match(String(promote("```\nsrc/x.ts\n```", { hasTopLevel: () => null })), /REFUSING to promote -- could not read origin\/main/);
+  assert.match(String(promote("```\nsrc/x.ts\n```", { topLevelState: () => null })), /REFUSING to promote -- could not read origin\/main/);
 });

@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
+import { isArmedPull, forkStateOf, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 import { recording } from "./recording-run.test.support.ts";
 import assert from "node:assert/strict";
 
@@ -62,11 +62,11 @@ test("a candidate that cannot be read whole THROWS, whichever of the five reads 
 
 test("#1573: whether the head is in a fork is true, false or null, and only a boolean is a reading", () => {
   const view = recording({ isCrossRepository: false });
-  assert.equal(isCrossRepositoryPull({ repo: REPO, number: "7", run: view.run }), false);
+  assert.equal(forkStateOf({ repo: REPO, number: "7", run: view.run }), false);
   assert.deepEqual(view.asked, [["pr", "view", "7", "--repo", REPO, "--json", "isCrossRepository"]]);
-  assert.equal(isCrossRepositoryPull({ repo: REPO, number: "7", run: recording({ isCrossRepository: true }).run }), true);
-  assert.equal(isCrossRepositoryPull({ repo: REPO, number: "7", run: recording({}).run }), null, "an answer with no field is unread, which a caller treats as a fork");
-  assert.equal(isCrossRepositoryPull({ repo: REPO, number: "7", run: refusingRun() }), null, "a refused read is unread");
+  assert.equal(forkStateOf({ repo: REPO, number: "7", run: recording({ isCrossRepository: true }).run }), true);
+  assert.equal(forkStateOf({ repo: REPO, number: "7", run: recording({}).run }), null, "an answer with no field is unread, which a caller treats as a fork");
+  assert.equal(forkStateOf({ repo: REPO, number: "7", run: refusingRun() }), null, "a refused read is unread");
 });
 
 test("#1573: the outside home's list is `pr list` of the open pull requests with the policy fields, at most the limit", () => {

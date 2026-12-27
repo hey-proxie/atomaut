@@ -328,8 +328,7 @@ function endGrillSettled(context: PoolContext, run: WriterRun): void {
  */
 async function writeGrillAnswers(context: PoolContext, run: WriterRun, { key, fresh, needed, answers }: GrillAnswers): Promise<void> {
   const { now, source } = context;
-  // eslint-disable-next-line unicorn/prefer-string-raw -- String.raw would make \s a whitespace class; this template reads \s as s, and the pattern is kept as it stands
-  const missing = needed.filter((section) => !new RegExp(`^## ${section}\\s*$`, "m").test(answers));
+  const missing = needed.filter((section) => !new RegExp(String.raw`^## ${section}\s*$`, "m").test(answers));
   if (missing.length > 0) return endWriter(context, run, `${DECISIONS_FILE} has no ${missing.map((section) => `## ${section}`).join(" or ")} section, which ${key} still needs`);
   if (!isStillGrilledText(context, run.id, fresh.description)) return endWriter(context, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
   if (source.updateTicketText === undefined) return endWriter(context, run, `this tracker cannot edit ${key}'s text`);

@@ -1,10 +1,5 @@
 /**
- * #3533: THE ORG KNOWS WHICH `agent-org` EVERY RUNNER RUNS, AND WHETHER IT IS THE NEWEST. The measured failure: the host ran `v0.22.0` while a11ign's repository still resolved `0.7.8`, and a
- * detector that compares only the tool checkout printed agreement. So the cases below are the ones a checkout-only reading gets wrong, and the emptiness in (1) and (3) is read against (2), which
- * differs from (3) only in the newest tag's AGE.
- *
- * Numbers refer to the row's Acceptance list.
- * `org-health.ts` resolves the project it serves at import, so the host file is set before the tool is imported (the `../../org-health` imports below), and `host-units.ts` runs in a child because it calls `git log --all`, which would add a history requirement to importing it.
+ * `host-units.ts` resolves the project it serves at import, so it runs in a child that is given a host file of its own. The comparison itself is tested in `tool-version-agreement.test.ts`.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -27,8 +22,6 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const library = await import("../../lib/versions/tool-version-agreement-program.ts");
 const { NOT_FOUND } = await import("../../lib/test-runs/runner-comparison.ts");
-const { SIGNALS } = await import("../../org-health/thresholds.ts");
-const { toolVersionReading } = await import("../../org-health/board-truth-and-access-readings.ts");
 const { agreement, agreementReport } = library;
 
 const MINUTE = 60_000;
@@ -56,14 +49,8 @@ const ci = (): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main
 const read = (runners: Fact[]) =>
   agreement({ now: NOW, tags: TAGS, newestCutAt: NEWEST_OLD, runners, cycleMs: CYCLE });
 
-test("(6) host:check and org-health print the same reading for the same facts -- both call the one module", () => {
+test("(6) host:check prints a signalled reading as a finding and an unread one as a note", () => {
   const result = read([tool("v0.21.3"), worktree("/home/agent/repos/wt-1127", "0.7.8"), ci()]);
-  const reading = toolVersionReading({ agreement: { result } });
-  assert.equal(reading.status, "tripped");
-  assert.equal(reading.signal, SIGNALS.TOOL_VERSION);
-  assert.equal(reading.discriminator, `${SIGNALS.TOOL_VERSION}@v0.22.0`);
-  for (const runner of ["tool checkout /host/atomaut", "/home/agent/repos/wt-1127"]) assert.ok(reading.detail.includes(runner), `the tick names ${runner}`);
-
   const script = join(SCRATCH, "findings.mjs");
   writeFileSync(script, `const { toolVersionNotes } = await import(process.argv[2]);
 const { toolVersionFindings } = await import(process.argv[3]);
@@ -80,11 +67,6 @@ process.stdout.write(JSON.stringify(readings.map((reading) => ({ findings: toolV
   assert.equal(host.findings.length, 1);
   assert.equal(host.findings[0].detail, agreementReport(result, NOW));
   assert.deepEqual(host.notes, [], "a signalled reading is a finding, not a note");
-
   assert.deepEqual(calmHost.findings, [], "no signal, no finding");
   assert.equal(calmHost.notes[0].detail, agreementReport(calm, NOW), "an unread or unknown runner is still PRINTED, as a note");
-  assert.equal(toolVersionReading({ agreement: { result: calm } }).status, "unknown", "and the tick says it could not read it, never `clear`");
-  const single = read([tool("v0.22.0")]);
-  assert.equal(toolVersionReading({ agreement: { result: single } }).status, "clear");
-  assert.equal(toolVersionReading({ agreement: null }).status, "unknown");
 });

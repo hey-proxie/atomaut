@@ -67,7 +67,7 @@ function askRepository(git: WorktreeGit): void {
   git.branchMergeStatus("b");
   git.equivalentOnMain("b");
   git.commitsAhead("b");
-  git.isIgnoredBy("/authority", "p");
+  git.ignoredState("/authority", "p");
 }
 
 function askTree(git: WorktreeGit): void {
@@ -76,7 +76,7 @@ function askTree(git: WorktreeGit): void {
   git.changedFileCount("/tree");
   git.lineChanges("/tree");
   git.gitDirOf("/tree");
-  git.hasBranch("/tree");
+  git.branchState("/tree");
   git.headSha("/tree");
 }
 
@@ -96,15 +96,15 @@ function actOn(git: WorktreeGit): void {
 test("a read whose git fails answers that it could not ask, never an empty answer", () => {
   const git = cliWorktreeGit("/repo", fakeRunner({ fails: () => 128 }).run);
   assert.deepEqual([git.mainLine(), git.statusOf("/t"), git.changedFileCount("/t"), git.lineChanges("/t")], [null, "unknown", "unknown", "unknown"]);
-  assert.deepEqual([git.equivalentOnMain("b"), git.commitsAhead("b"), git.isIgnoredBy("/a", "p")], ["unknown", "unknown", "unknown"]);
-  assert.deepEqual([git.gitDirOf("/t"), git.hasBranch("/t"), git.headSha("/t"), git.headMergeStatus("/t")], ["unknown", "unknown", "unknown", "unknown"]);
+  assert.deepEqual([git.equivalentOnMain("b"), git.commitsAhead("b"), git.ignoredState("/a", "p")], ["unknown", "unknown", "unknown"]);
+  assert.deepEqual([git.gitDirOf("/t"), git.branchState("/t"), git.headSha("/t"), git.headMergeStatus("/t")], ["unknown", "unknown", "unknown", "unknown"]);
   assert.equal(git.equalsCommit("/t", "c"), false);
   assert.throws(() => git.worktrees());
 });
 
 test("a git directory, a branch state or a commit that comes back empty is unknown, so its tree is kept", () => {
   const git = cliWorktreeGit("/repo", fakeRunner({ prints: () => "\n" }).run);
-  assert.deepEqual([git.gitDirOf("/t"), git.hasBranch("/t"), git.headSha("/t")], ["unknown", "unknown", "unknown"]);
+  assert.deepEqual([git.gitDirOf("/t"), git.branchState("/t"), git.headSha("/t")], ["unknown", "unknown", "unknown"]);
 });
 
 test("the adapter parses what git prints into facts", () => {
@@ -120,7 +120,7 @@ test("the adapter parses what git prints into facts", () => {
   const git = cliWorktreeGit("/repo", fakeRunner({ prints: (command) => answers[command] }).run);
   assert.deepEqual(git.mainLine(), new Set(["one", "two"]));
   assert.deepEqual(git.equivalentOnMain("b"), [true, false]);
-  assert.deepEqual([git.commitsAhead("b"), git.changedFileCount("/t"), git.hasBranch("/t")], [3, 1, false]);
+  assert.deepEqual([git.commitsAhead("b"), git.changedFileCount("/t"), git.branchState("/t")], [3, 1, false]);
   assert.deepEqual(git.lineChanges("/t"), { insertions: 4, deletions: 2 });
   assert.deepEqual(git.statusOf("/t"), [
     { path: "a", untracked: false, intentToAdd: false }, { path: "b b", untracked: true, intentToAdd: false }, { path: "c", untracked: false, intentToAdd: true },

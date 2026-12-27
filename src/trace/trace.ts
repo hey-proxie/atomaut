@@ -30,7 +30,7 @@ import type { GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, Ingest
 import { parseArguments } from "./trace-arguments.ts";
 import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
 import { NOT_HELD, ingestLines, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
-import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit, tickHealthFooter } from "./reports/trace-tables.ts";
+import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
 import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
 export { budgetLine, budgetedGh, githubSummary, httpStatusOf, meteredGhApi, splitHttp } from "./github-reads/github-budget.ts";
@@ -39,7 +39,7 @@ export { ingestDeferrals } from "./ingest/store-ingest.ts";
 export { parseArguments } from "./trace-arguments.ts";
 export { isAggregate, isMap, isWakeCache, parseAggregateArguments as parseAggregateArgs, parseMapArguments as parseMapArgs, parseWakeCacheArguments as parseWakeCacheArgs, parseWeek } from "./trace-arguments.ts";
 export { NOT_HELD, render, waterfallsOf } from "./reports/trace-row-report.ts";
-export { renderOutcomeSplit, tickHealthFooter } from "./reports/trace-tables.ts";
+export { renderOutcomeSplit } from "./reports/trace-tables.ts";
 export { SETTLE_AFTER_MS, servedWakeEvents, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
 
 const BYTES_PER_KB = 1024;
@@ -305,7 +305,7 @@ async function mainAggregate() {
   const result = aggregate({ events: store.events, pulls, rowRepo, now, since, held, readings, unreadable: [...new Set([...ingested.failed, ...unreadable])], unreadRows, openRows: openRows ?? undefined, moves, pullPaths, trackerOf });
   const skipped = skippedInstances > 0 ? [`spare-cycles: ${skippedInstances} unparseable line${skippedInstances === 1 ? "" : "s"} skipped, not read as instances (agent-org#1122)`] : [];
   if (json) for (const line of skipped) console.error(line);
-  console.log(json ? JSON.stringify(result, null, 2) : renderAggregate(result, { ingestFooter: ["", ...ingestLines(ingested), githubSummary({ github, budget, unread: unreadRows.length }), ...(note ? [note] : []), ...skipped, ...tickHealthFooter(cache, now), NOT_HELD] }));
+  console.log(json ? JSON.stringify(result, null, 2) : renderAggregate(result, { ingestFooter: ["", ...ingestLines(ingested), githubSummary({ github, budget, unread: unreadRows.length }), ...(note ? [note] : []), ...skipped, NOT_HELD] }));
 }
 
 /**

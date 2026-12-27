@@ -6,12 +6,6 @@ export type RepositoryKey = string | undefined;
 /** A pull request or row in one repository, by its number. */
 export type RepositorySubject = { repoKey?: RepositoryKey; number: number | string; };
 
-/** A pull request or row that names its repository by key and by its repository name. */
-export type RepositoryIdentitySubject = { repoKey?: RepositoryKey; repo?: string; };
-
-/** The fields that name a pull request's repository in a record built from it: none for the primary project, otherwise the key and the repository. */
-export type RepositoryIdentity = { repoKey?: string; repo?: string; };
-
 /** A reviewer instance: its repository key (empty for the primary project), and its number. */
 export type ReviewerInstance = { key: string; number: number; };
 

@@ -4,18 +4,6 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { TestLogSummary } from "./parent-recheck-summary.types.ts";
 
 /**
- * The identity a `not ok` line names, stripped of the number that can differ between two runs of the SAME
- * test -- #1359. The parent and the push are different commits, potentially with tests added or removed
- * between them, so raw `node:test` numbering is not a safe key for "is this the same test". `"not ok 722
- * - the README's quickstart workflow is one a stranger can actually paste"` becomes `"the README's
- * quickstart workflow is one a stranger can actually paste"`.
- * @param notOkLine the `not ok` line, with its number
- */
-export function testIdentity(notOkLine: string): string {
-  return notOkLine.replace(/^not ok \d+\s*-?\s*/, "").trim();
-}
-
-/**
  * Prints the failing subtests, then the `RECHECK_RESULT` line that the workflow captures to decide `result=fail` or `result=unknown`, so that line's text must not change.
  */
 export function main() {

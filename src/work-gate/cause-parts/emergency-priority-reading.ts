@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { hostConfigPath } from "../../host/host-config.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
 import type { GhRun } from "../index.types.ts";
 import type { EmergencyBlockReading, EmergencyPriorityOption, EmergencyReading, EmergencyVerdict, IncidentItem, VerdictOfBodyInput } from "./emergency-priority-reading.types.ts";
@@ -91,22 +92,6 @@ function listOf(block: Record<string, unknown>, key: "setters" | "incidentKeys",
 }
 
 /**
- * THE EXPIRY: an incident that closed takes the label off the row it was on. A refused write is said and retried next tick, the incident still being closed.
- * @param expired the rows whose incident closed, with the incident's key
- * @param run runs a tracker command and returns its text
- */
-export function removeExpiredEmergencyLabels(expired: EmergencyReading["expired"], run: GhRun): void {
-  for (const { number, incident } of expired) {
-    try {
-      codeHostRows().removeLabelFromRow({ number, label: EMERGENCY_PRIORITY_LABEL, run });
-      sayEmergency(`${incident} is closed: removed \`${EMERGENCY_PRIORITY_LABEL}\` from #${number}`);
-    } catch (error: any) {
-      sayEmergency(`${incident} is closed but the label could not be removed from #${number} (${String(error?.message ?? error).split("\n", 1)[0]}); it is not honoured meanwhile`);
-    }
-  }
-}
-
-/**
  * WHICH ROWS' `priority:emergency` IS HONOURED THIS TICK. Reads only the rows that carry the label, and nothing at all when the option is off. Each is judged on its own and an
  * unreadable one is `unread` (not honoured, not expired) and said, so one refused read costs that row one tick and no other row anything.
  * @param rows the Ready rows and the claimed ones
@@ -168,7 +153,7 @@ function emergencyVerdict(row: any, option: EmergencyPriorityOption, run: GhRun)
 function verdictOfBody({ number, actor, body, option, run }: VerdictOfBodyInput): EmergencyVerdict {
   const link = incidentRefOf(body);
   if (link === null) return { kind: "ignored", number, actor, why: "no-incident-link", detail: "its body has no `Incident: <ref>` line naming the incident it fixes" };
-  const incident = link.startsWith("#") ? `${repositoryNow()}${link}` : link;
+  const incident = link.startsWith("#") ? `${REPO}${link}` : link;
   const item = readIncidentItem(link, run);
   if (!item.open) return { kind: "expired", number, incident };
   if (!isOrgBlockingIncident(item, option.incidentKeys)) {

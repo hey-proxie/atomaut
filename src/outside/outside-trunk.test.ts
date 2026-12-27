@@ -10,9 +10,8 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { recordRouteOutcomesOnHost } from "../work-gate/route-outcome-pass.ts";
 import { INTERVAL_MS, MAX_SHAS_PER_RUN, OUTSIDE_TRUNK_SWITCH, STATE_PATH_ENV, commitChecks, exitCodeOf, isOutsideTrunkOn, liveDependencies, outsideTrunk, windowMinutes } from "./outside-trunk.ts";
-import type { Check, Clock, ListingOptions, Outcome, OutsideTrunkDependencies, OutsideTrunkState, RestoreEnvironment, RestoreLog, RigOptions } from "./outside-trunk.types.ts";
+import type { Check, Clock, Outcome, OutsideTrunkDependencies, OutsideTrunkState, RestoreEnvironment, RestoreLog, RigOptions } from "./outside-trunk.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -267,21 +266,4 @@ test("11. WIRING: every script the checks name exists beside the module and is a
   }
   assert.equal(COMMANDS["outside-trunk"], "commands/outside/outside-trunk-cli.ts");
   assert.equal(OUTSIDE_TRUNK_SWITCH, "outside.trunk");
-});
-
-const assertHomeGetsSwitches = (switches: OutsideTrunkDependencies["switches"], options: ListingOptions): void => {
-  const handed: unknown[] = [];
-  let reads = 0;
-  const result = recordRouteOutcomesOnHost({ listed: options.listed, gh: () => { throw new Error("gh was asked"); }, readSwitchesOf: () => { reads++; return switches; }, outside: (given) => { handed.push(given); } });
-  assert.equal(reads, 1, "the switches are read once and shared");
-  assert.deepEqual(handed, [switches], "the home got the very switches that were read");
-  assert.deepEqual(result, { written: [], owed: 0 });
-};
-
-test("12. THE GATE'S CALL IS MADE: the host pass hands the home the switches it read, once per tick, on and off alike, and a listing it did not complete does not stop it", () => {
-  for (const switches of [{ [OUTSIDE_TRUNK_SWITCH]: true }, {}]) {
-    for (const options of [{ listed: true }, { listed: false }]) assertHomeGetsSwitches(switches, options);
-  }
-  const failed = recordRouteOutcomesOnHost({ listed: true, gh: () => "", readSwitchesOf: () => ON, outside: () => { throw new Error("the home blew up"); } });
-  assert.deepEqual(failed, { written: [], owed: 0 }, "CONTROL: a home that throws is caught by the pass's own guard and the tick goes on");
 });

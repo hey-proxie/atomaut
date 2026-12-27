@@ -1,4 +1,3 @@
-import type { BlockingRecord } from "../../index.types.ts";
 import type { SpareFamily } from "../../pulls/arm-pr-program.ts";
 
 /**
@@ -24,9 +23,9 @@ export type FollowUpFields = { orderId?: string; cause?: string; };
 /** The order an address is made for: its session, its text, and its title, cause key and cause, when it has them. */
 export type AddressedOrder = { session: string; prompt: string; title?: string; causeKey?: string; cause?: string; };
 
-/** What `addressed` is given beyond the order: the spawned row, the follow-up and window facts, the gate's count and the host's facts. */
+/** What `addressed` is given beyond the order: the spawned row, the follow-up and window facts, and the host's facts. */
 export type AddressedOptions = LaunchFacts & {
-  spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord; now?: number; model?: string;
+  spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; model?: string;
   families?: readonly SpareFamily[]; briefRole?: string;
 };
 

@@ -1,5 +1,5 @@
-/** A panel of the dashboard, with its queries and its no-value text. */
-export type Panel = Readonly<{ title: string; targets?: readonly { expr: string }[]; fieldConfig?: { defaults: { noValue?: string } } }>;
+/** A panel of the dashboard, with its place, its queries, its no-value text and its value mappings. */
+export type Panel = Readonly<{ type: string; title: string; gridPos: { y: number; h: number }; targets?: readonly { expr: string }[]; fieldConfig?: { defaults: { noValue?: string; mappings?: readonly { options: Record<string, { text: string }> }[] } } }>;
 
 /** The part of the dashboard file the test reads: its uid, title and panels. */
 export type DashboardFile = { uid: string; title: string; panels: Panel[] };

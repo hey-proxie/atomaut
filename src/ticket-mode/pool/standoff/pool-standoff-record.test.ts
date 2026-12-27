@@ -1,5 +1,4 @@
 import { test } from "node:test";
-import { verdictAtHead, verdictBearers } from "../../../review/review-verdict.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { heldBy, isRereviewRecorded } from "./pool-standoff.ts";
@@ -23,22 +22,6 @@ test("A11-290: a re-review the door refused is logged as 'rereview: still not co
   assert.equal(host.comments.posted[0].url, url);
   assert.match(host.comments.posted[0].comment, /^rereview: still not convinced at `h1`\n/);
   assert.ok(host.comments.posted[0].comment.includes(REASONS), "the comment carries the reasons as the re-reviewer wrote them");
-});
-
-test("A11-290: the result is recorded once, however many sweeps follow, and the board's own comment starts no re-review and is no verdict", async () => {
-  const { host, reviewer, pool, pull, url, startRereview, refuseRereview } = await standoffRun();
-  await startRereview("Not a defect in this diff.");
-  await refuseRereview();
-  for (let sweep = 0; sweep < 3; sweep += 1) {
-    clock.ms += 10 * MINUTE;
-    await pool.reviewNewHeads();
-  }
-  assert.equal(host.comments.posted.length, 1, "one comment for one re-review");
-  pull.replies = [...pull.replies, { author: "worker-bot", at: clock.ms, url: `${url}#c`, text: host.comments.posted[0].comment }];
-  await pool.reviewNewHeads();
-  assert.equal(reviewer.started.length, 2, "the record answers nothing");
-  const bearers = verdictBearers({ comments: [{ body: host.comments.posted[0].comment, createdAt: "2026-10-26T10:00:00Z", author: { login: "worker-bot" } }], reviews: [] });
-  assert.equal(verdictAtHead({ comments: bearers, head: HEAD, prAuthor: null }).verdict, null, "and the gate reads it as no verdict");
 });
 
 test("A11-290: a re-review whose reviewer is still working, wrote nothing since it began, or wrote no file records nothing", async () => {

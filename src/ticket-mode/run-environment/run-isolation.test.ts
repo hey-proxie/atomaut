@@ -427,3 +427,15 @@ test("HEY-487: a run whose memory folder cannot be made is started without any o
   assert.deepEqual(["ATOMAUT_MEMORY_FOLDER", "ATOMAUT_SESSION_TMPDIR", "NODE_OPTIONS"].filter((name) => Object.keys(environment).includes(name)), []);
   assert.ok(environment.TMPDIR);
 });
+
+test("HEY-494: the sweep removes an ended run's links, to a folder outside and to nothing, and follows neither", async () => {
+  const base = temporaryDirectory("run-isolation-");
+  const outside = temporaryDirectory("run-isolation-outside-");
+  writeFileSync(join(outside, "kept"), "");
+  mkdirSync(join(base, "run-t-A11-1"));
+  symlinkSync(outside, join(base, "run-t-A11-1", "playwright_chromiumdev_profile-x"));
+  symlinkSync(join(outside, "gone"), join(base, "run-t-A11-1", "git-fixture-x"));
+  await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now: Date.now() + SWEEP_GRACE_MS + 1 }));
+  assert.deepEqual(readdirSync(base), []);
+  assert.deepEqual(readdirSync(outside), ["kept"]);
+});

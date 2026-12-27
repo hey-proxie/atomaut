@@ -10,7 +10,7 @@
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS, behindByCount, supersedingGateVerdict, supersededLine, examinePr, neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../../queue/queue-stalled-program.ts";
+import { stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS, supersedingGateVerdict, supersededLine, examinePr, neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../../queue/queue-stalled-program.ts";
 import { newestConclusion } from "../../ci/newest-check-run.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { GateRunLink } from "./queue-stalled.types.ts";
@@ -129,16 +129,6 @@ test("mergeTreeConflict: the tree-oid line itself is never reported as a conflic
   const { files } = mergeTreeConflict("origin/main", "deadbeef", () => ({ status: 1, stdout }));
   assert.ok(!files.includes("43bb45c033083196df4059b2d6b668f60c140698"), "the tree oid must never be read as a path");
   assert.deepEqual(files, ["scripts/one.mjs"]);
-});
-
-test("behindByCount: reads the real rev-list --count output", () => {
-  const behind = behindByCount("origin/main", "deadbeef", () => ({ status: 0, stdout: "14\n" }));
-  assert.equal(behind, 14);
-});
-
-test("behindByCount: a failed git call reports 0, never a negative or NaN count", () => {
-  const behind = behindByCount("origin/main", "deadbeef", () => ({ status: 128, stdout: "" }));
-  assert.equal(behind, 0);
 });
 
 test("neverScheduledVerdict: ACCEPTANCE -- open, not draft, past the threshold, zero check runs -- flagged", () => {

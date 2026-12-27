@@ -1,45 +1,21 @@
 /**
- * Keep this in its own file: `closes-mismatch-check.ts` is imported by the work gate's reads, and this file imports the merge guard, so putting both in one file made an import cycle that left `work-gate/reads.ts` asking for its own budget before it was initialised.
+ * Keep this in its own file: this file imports the merge guard, so a file that the guard's own imports reach, such as `closes-mismatch-check.ts`, cannot hold it without an import cycle.
  */
-import { readFileSync } from "node:fs";
 import { acceptanceSourceOf } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { readSwitches } from "./decision-provider.ts";
-import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { sourceLine } from "../specs/acceptance-file.ts";
 import { APPROVALS_UNREAD, lookup, lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
 import { mergeSafetyVerdict, lookupTestsFirstFacts } from "../merge-guard/safety-verdict.ts";
 import { approvalFactsOf } from "../ticket-port/approval-reads.ts";
 import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "../ticket-port/deliberate-refusal-reads.ts";
 import { ORG_LOGINS } from "../messaging/sources/readers.ts";
-import type {
-  AcceptanceFacts, ClaimedFacts, DeliberateRefusal, GhPull, HeadOf, LabelLike, PullFacts, RefusalSwitchesOptions, RunCommand, SafetyVerdict, VerdictCall, VerdictNeed,
-} from "./deliberate-refusal.types.ts";
+import type { AcceptanceFacts, ClaimedFacts, DeliberateRefusal, GhPull, HeadOf, LabelLike, PullFacts, RunCommand, SafetyVerdict, VerdictCall, VerdictNeed } from "./deliberate-refusal.types.ts";
 import {
   closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor,
 } from "../closes-mismatch-check-program.ts";
 import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
 import { factOf } from "../lib/unreadable.ts";
 
-/**
- * The key in a project's `.agent-org/decisions.json` that lets agent-org ask, from outside the project, what its `deliberateRefusals` job asks.
- * Absent is off; on is shadow mode, where the verdict is recorded and blocks nothing.
- */
-export const OUTSIDE_REFUSALS_FLAG = "outside.refusals";
-
-/**
- * Is the outside home of the deliberate refusals switched on for the project whose `decisions.json` is at `switchesPath`? Only the literal `true` is on.
- * @param switchesPath the project's `decisions.json`
- * @param options the seams the switches are read through, each defaulted
- * @param options.read the file reader, the real one unless a test swaps it
- * @param options.diagnostic where a file that cannot be used is reported
- * @param options.state the process-wide state, used when a caller passes none, so the key is read once per process
- */
-export function outsideRefusalsOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: RefusalSwitchesOptions = {}): boolean {
-  return (readSwitches(switchesPath, { diagnostic, state, read }) as Record<string, boolean | undefined>)[OUTSIDE_REFUSALS_FLAG] === true;
-}
-
 export type { DeliberateRefusal, DeliberateRefusalReads } from "./deliberate-refusal.types.ts";
-
 
 const tipOf = (repository: string, run: RunCommand, branch: string): string | null =>
   lookup(() => {

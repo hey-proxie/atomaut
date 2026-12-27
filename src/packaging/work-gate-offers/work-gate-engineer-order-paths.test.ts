@@ -8,8 +8,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAUNCH_PLACEHOLDER } from "../../work-gate/vocabulary.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../../failures/cause-declaration.ts";
-import { profileFor } from "../../worker-profile.ts";
 import { addressed, launchAdvice, HOST_REPOS, PRIMARY_CHECKOUT } from "../../wake/fyi-queue.ts";
 import { engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
 import { engineerBrief } from "../../wake/session-endings.ts";
@@ -103,13 +101,4 @@ test("#2405 an order that carries no placeholder is delivered unchanged (only th
   const order = { session: "reviewer", prompt: "Review PR #12 at abc." };
   assert.match(addressed(order, "reviewer", { exists: () => false }), /\n\nReview PR #12 at abc\.\n\n/);
   assert.doesNotMatch(addressed(order, "reviewer", { exists: () => false }), /worktree/);
-});
-
-test("#2845 the cause is declared everywhere a cause is: CAUSES, JUDGMENT (never START), and a PROFILE", () => {
-  assert.ok(CAUSES.includes("ready-row-unclaimable"));
-  assert.ok(JUDGMENT_CAUSES.includes("ready-row-unclaimable"), "durable, so wake's expiry does not re-ask it");
-  assert.ok(!START_CAUSES.includes("ready-row-unclaimable"), "it starts no work, so a drain does not withhold it");
-  const profile = profileFor("ready-row-unclaimable");
-  assert.ok("model" in profile, "a refused lookup would carry `refusal`, not a profile");
-  assert.equal(profile.model, "sonnet");
 });

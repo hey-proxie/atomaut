@@ -10,9 +10,8 @@
  *
  * NOT A RUNG: the body's prose. #134's body names the row in a sentence after `Closes: none`, and a sentence is not a field.
  */
-import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import type { Claim, OwnablePr, OwnerSourceOf, UnresolvedOwnerOptions } from "./pr-ownership.types.ts";
+import type { Claim, OwnablePr } from "./pr-ownership.types.ts";
 
 /** The rungs, in the order they are tried; `ownsPr` returns the first that matched. */
 export const RUNGS = Object.freeze(["branch", "row-suffix", "title", "session-label"]);
@@ -53,23 +52,4 @@ function isTitleEndingWithReference(title: string, reference: string): boolean {
   if (!bare.endsWith(reference)) return false;
   const before = bare.slice(0, bare.length - reference.length).slice(-1);
   return before === "" || !REFERENCE_CHAR.test(before);
-}
-
-/**
- * `owner-unresolved` events (#4450): a pull request the owner ladder could name nobody for (its `ceo` rung). `sourceOf` is the ladder (`ownerOfPr`), handed in so this stays a leaf.
- * THE REF IS THE PULL REQUEST (`<repo>#<n>`), so one that stays unowned is one event however many ticks see it.
- * agent-org#1271: a pull request the ladder could not look up because the open rows were not read (`ownerRowsUnread`, set by `withClosingRowOwners`) is
- * left out and counted on `say`: a refused read is not the ladder failing to name an owner, and a tick that read nothing must not file one.
- * @param prs the pull requests the owner ladder was run over
- * @param sourceOf the ladder (`ownerOfPr`) that names a pull request's owner, handed in so this stays a leaf
- * @param options the repository of a pull request that carries no `repo`, and where the count of the pull requests left out goes
- * @param options.homeRepo the repository of a pull request that carries no `repo`
- * @param options.say where the count of the pull requests left out goes (stderr, like the other recorders)
- */
-export function unresolvedOwnerEvents(prs: any[], sourceOf: OwnerSourceOf, options: UnresolvedOwnerOptions): FailureEvent[] {
-  const { homeRepo, say = (line) => process.stderr.write(`${line}\n`) } = options;
-  const unowned = prs.filter((pr) => sourceOf(pr).source === "ceo");
-  const unread = unowned.filter((pr) => pr?.ownerRowsUnread === true).length;
-  if (unread > 0) say(`owner-unresolved: ${unread} pull request(s) not recorded, the open rows were not read this tick`);
-  return unowned.filter((pr) => pr?.ownerRowsUnread !== true).map((pr) => ({ classKey: "owner-unresolved", ref: `${pr?.repo || homeRepo}#${pr?.number}` }));
 }

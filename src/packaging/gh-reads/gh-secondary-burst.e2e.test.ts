@@ -3,18 +3,14 @@
  *
  * The filer's reading: 26 refusals `API rate limit exceeded for installation ID 170075049` in 20:10Z to 20:19Z, while the pools read healthy, and
  * `plugins/github/wrapper/gh` and `gh-ledger.ts` both filed them as PRIMARY. Three claims, each with its positive control beside it:
- *   (a) the same refusal text is SECONDARY in the wrapper's queue and in `refusalKind` when the pool reads calls left, and PRIMARY when it reads zero;
+ *   (a) the same refusal text is SECONDARY to the wrapper when the pool reads calls left, and PRIMARY when it reads zero;
  *   (b) 40 calls from three producers at once never have more than `A11Y_GH_PACE_INFLIGHT` (2) in flight, nor more than `A11Y_GH_PACE_PER_MINUTE`
  *       (4) starts in one window (1 s here, `A11Y_GH_PACE_WINDOW_MS`, 60 s by default). The control is the same calls with the bound lifted, and it overlaps.
  *       The starts are read from the wrapper's own record of its admissions, not from the stub's clock: a stub starts a little after its admission,
  *       by a lag that a loaded host makes longer than the window. The record is in monotonic milliseconds where `/proc/uptime` is available, with an epoch
  *       milliseconds fallback whose `%N` handling works with uutils `date` (A11-424);
  *   (c) a read refused for a secondary limit is not asked again that tick, and the next tick asks: that is the code host's `readUnlessRefused` (#1523), so its case is the plugin's (`plugins/github/rows/row-lifecycle/rows-by-label-refusal.test.ts`);
- *   (d) a queued call the gate RETRIES and sees refused again is filed as the refused pool reads now (`retryDue`, through `attemptCall`): secondary
- *       with calls left, primary at zero, and the pool is read once for an hourly phrase only;
- *   (d) to (g) start nothing and are in `gh-secondary-burst.test.ts`; the control of (b) is in `gh-secondary-burst-unpaced.e2e.test.ts`, since one file may start at most 50 programs.
- *   (e) the retry's reader (`poolLeftOfQueued`, run through `spawnQueued`) sends the wrapper's probe as the entry's own account, and reads the pool it answers, or nothing;
- *   (f) the gate's own tick (`ghQueueTick`) takes that reader by default: a queued call refused again on the tick is secondary with calls left, primary at zero.
+ * The control of (b) is in `gh-secondary-burst-unpaced.e2e.test.ts`, since one file may start at most 50 programs.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +18,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { QUEUE_DIR, readQueue, refusalKind } from "../../gh-ledger/retry-queue.ts";
 import { poolProbeAnswer as probeOf } from "../row-state/rows-by-label-fixtures.ts";
 import { CALLS, CLOCK_SLACK_MS, HAS_PROC_UPTIME, IN_FLIGHT, PER_WINDOW, WINDOW_MS, WRAPPER, accountConfig, currentPaceClockMs, pacedRun, peakInFlight, wrapperEnvironment } from "./gh-secondary-burst.test.support.ts";
 import type { RefusingHostInput, StartsAfterOptions } from "./gh-secondary-burst.types.ts";
@@ -49,27 +44,14 @@ function refusingHost({ headers }: RefusingHostInput) {
   writeFileSync(stub, ["#!/bin/sh", `if [ "$2" = -i ]; then cat "${root}/headers"; exit 0; fi`, String.raw`printf '%s\n' '${INSTALLATION_REFUSAL}' >&2`, "exit 1", ""].join("\n"), { mode: 0o755 });
   const environment = wrapperEnvironment(root, cfg, stub);
   const run = () => spawnSync("sh", [WRAPPER, "issue", "comment", "1", "--body", "x"], { encoding: "utf8", env: environment, input: "", cwd: root });
-  return { run, queue: join(cfg, QUEUE_DIR) };
+  return { run };
 }
 
-test("(a) an installation refused while its pool has calls left is SECONDARY, in the wrapper's queue and in refusalKind", () => {
-  const host = refusingHost({ headers: head(4560) });
-  const result = host.run();
-  assert.equal(result.status, 75, `a refused write is queued (exit 75), read ${result.status}: ${result.stderr}`);
-  const [call] = readQueue(host.queue);
-  assert.equal(call.kind, "secondary", "the wrapper's queue files it as secondary");
-  assert.equal(refusalKind(INSTALLATION_REFUSAL, 4560), "secondary", "refusalKind reads the same reading as secondary");
-  const wait = call.resetAtS - Math.floor(Date.now() / 1000);
-  assert.ok(wait >= 115 && wait <= 125, `a secondary limit waits two minutes, read ${wait} s`);
-});
-
-test("(a) POSITIVE CONTROL: the same text with the pool at zero stays PRIMARY, in both places", () => {
-  const host = refusingHost({ headers: head(0) });
-  assert.equal(host.run().status, 75);
-  const [call] = readQueue(host.queue);
-  assert.equal(call.kind, "primary", "a pool at zero is the hourly limit: primary");
-  assert.equal(refusalKind(INSTALLATION_REFUSAL, 0), "primary");
-  assert.equal(refusalKind(INSTALLATION_REFUSAL), "primary", "with no reading the phrase is still primary, as before");
+test("(a) an installation refused while its pool has calls left is SECONDARY, and one refused at zero stays PRIMARY", () => {
+  const withCallsLeft = refusingHost({ headers: head(4560) }).run();
+  assert.equal(withCallsLeft.status, 1);
+  assert.match(withCallsLeft.stderr, /NOT SENT: GitHub refused this call for a secondary rate limit/);
+  assert.match(refusingHost({ headers: head(0) }).run().stderr, /NOT SENT: GitHub refused this call for a primary rate limit/);
 });
 
 /**

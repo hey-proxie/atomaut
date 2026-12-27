@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { ghWithin, readPrs } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { ghWithin } from "../../work-gate/reads/read-memo-and-exit/gh-spawn.ts";
 import type { GhRefusal, StubBody, ThrowingCall } from "./work-gate-gh-timeout.e2e.types.ts";
 
 const BOUND_MS = 400;
@@ -60,16 +60,6 @@ test("(1) THE CONTROL: a `gh` that never returns ends at the bound, throws the t
     assert.equal(told.length, 1, told.join("|"));
     assert.match(told[0], /^GH CUT in [^:]+: `gh pr list` ran past 0\.4 s and was killed\./);
     assert.ok(!told[0].includes("--json"), "only the two words that name the call, never its arguments");
-  });
-});
-
-test("(2) the other lanes' reads are intact: a reader whose `gh` hung answers `null` and the next read is made as ever", () => {
-  withStubGh(() => {
-    const told: string[] = [];
-    const run = ghWithin(BOUND_MS, { log: (line) => { told.push(line); } });
-    assert.equal(readPrs({ run }), null, "the lane whose `gh` hung is a refused read");
-    assert.deepEqual(JSON.parse(run(["api", "repos/o/r/labels"])), [{ name: "ready" }], "the next lane's read is made and answered");
-    assert.equal(told.length, 1, "one cut told, and the answered read tells nothing");
   });
 });
 

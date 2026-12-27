@@ -10,7 +10,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BATCH_OUTER_GRACE_MS, GH_READ_TIMEOUT_MS } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { BATCH_OUTER_GRACE_MS } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
+import { GH_READ_TIMEOUT_MS } from "../../work-gate/reads/read-memo-and-exit/gh-spawn.ts";
 
 test("the batch's default bound is the one a single `gh` gets, and the worker's wait is longer than it", () => {
   assert.equal(GH_READ_TIMEOUT_MS, 30_000);

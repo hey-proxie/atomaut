@@ -40,21 +40,21 @@ contract(arrange, [
     assert.deepEqual(git.lineChanges(facts.dirty), { insertions: 1, deletions: 0 });
     assert.equal(git.lineChanges(facts.missing), "unknown");
   }],
-  ["isIgnoredBy() answers yes, no, and that it could not ask", ({ git, root }, facts) => {
-    assert.equal(git.isIgnoredBy(root, "node_modules"), true);
-    assert.equal(git.isIgnoredBy(root, "new.txt"), false);
-    assert.equal(git.isIgnoredBy(facts.missing, "node_modules"), "unknown");
-    assert.equal(git.isIgnoredBy(root, "../../../etc/passwd"), "unknown");
+  ["ignoredState() answers yes, no, and that it could not ask", ({ git, root }, facts) => {
+    assert.equal(git.ignoredState(root, "node_modules"), true);
+    assert.equal(git.ignoredState(root, "new.txt"), false);
+    assert.equal(git.ignoredState(facts.missing, "node_modules"), "unknown");
+    assert.equal(git.ignoredState(root, "../../../etc/passwd"), "unknown");
   }],
   ["gitDirOf() is the private git directory, whose index moves with git activity", ({ git }, facts) => {
     const gitDirectory = git.gitDirOf(facts.clean);
     assert.equal(existsSync(join(gitDirectory, "index")), true);
     assert.equal(git.gitDirOf(facts.missing), "unknown");
   }],
-  ["hasBranch() tells a branch from a detached HEAD", ({ git }, facts) => {
-    assert.equal(git.hasBranch(facts.clean), true);
-    assert.equal(git.hasBranch(facts.detached), false);
-    assert.equal(git.hasBranch(facts.missing), "unknown");
+  ["branchState() tells a branch from a detached HEAD", ({ git }, facts) => {
+    assert.equal(git.branchState(facts.clean), true);
+    assert.equal(git.branchState(facts.detached), false);
+    assert.equal(git.branchState(facts.missing), "unknown");
   }],
   ["headSha() and commitOfHead() name the commit a tree is at", ({ git }, facts) => {
     const main = git.commitOfRef("refs/remotes/origin/main");

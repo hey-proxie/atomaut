@@ -3,7 +3,6 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { worktreeAtHead } from "../../specs/verify-stamp.ts";
 import { BODY, memoryProject, realProject } from "./verify-stamp-project.test.support.ts";
 import type { StampProject } from "./verify-stamp-project.test.support.types.ts";
 
@@ -22,16 +21,14 @@ function answers(project: StampProject) {
   const stale = read();
   project.stamp(second, { steps: { ts: "fail", agentOrg: "" } });
   const red = read();
-  const trees = [second, "f".repeat(40)].map((head) => worktreeAtHead({ checkout: project.checkout, head, git: project.git }) === project.author);
-  const named = JSON.stringify({ none, green, otherBody, stale, red, trees });
+  const named = JSON.stringify({ none, green, otherBody, stale, red });
   return JSON.parse(named.replaceAll(first.slice(0, 9), "<first>").replaceAll(second.slice(0, 9), "<second>"));
 }
 
-test("CONTRACT: the in-memory project answers the verify check and the worktree list as a real one does", () => {
+test("CONTRACT: the in-memory project answers the verify check as a real one does", () => {
   const real = answers(realProject());
   assert.deepEqual(answers(memoryProject()), real);
   assert.equal(real.green.state, "green");
   assert.deepEqual(real.stale.reasons, ["the stamp is for head <first>, this is <second>"]);
   assert.deepEqual(real.red.reasons, ["step ts: fail", "step agentOrg: did not run"]);
-  assert.deepEqual(real.trees, [true, false]);
 });

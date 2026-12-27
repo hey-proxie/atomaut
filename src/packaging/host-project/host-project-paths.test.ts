@@ -95,8 +95,8 @@ const TODAYS_TEXT = {
  * The sha-256 of the wrapper as installed at `~/.local/bin/gh`, with its two programs at the paths they had.
  * The GitHub plugin renders the template, and the two programs it runs moved to `plugins/github/`, so the test puts them back before hashing.
  */
-const TODAYS_GH_WRAPPER = "5a4cae6cfc07a0e2bb163344bfbf71f198e10a47d9a5fd4ef2344930c67932ae";
-const TODAYS_LEADS_LIST = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5d3a743770a2";
+const TODAYS_GH_WRAPPER = "c1b7ff86d7bfbd67b8b79e2ba94928e6babf29f488727eff0215ea5197041f44";
+const TODAYS_LEADS_LIST_HASH = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5d3a743770a2";
 
 test("#2620: the two tool units, the wrapper and the leads list render to TODAY'S text for the recorded a11ign values", () => {
   assert.equal(Object.keys(TODAYS_TEXT).length, 4, "POSITIVE CONTROL: four units (two services, two timers), not a subset");
@@ -108,7 +108,7 @@ test("#2620: the two tool units, the wrapper and the leads list render to TODAY'
   assert.ok(rendered.includes("/packages/agent-org/plugins/github/app-token.ts") && rendered.includes("/packages/agent-org/plugins/github/author-flag.ts"), "POSITIVE CONTROL: the two moved programs are named where they now are");
   const asItWas = rendered.replace("/packages/agent-org/plugins/github/app-token.ts", "/packages/agent-org/src/app-token.ts").replace("/packages/agent-org/plugins/github/author-flag.ts", "/packages/agent-org/src/gh-author-fallback.ts");
   assert.equal(sha256(asItWas), TODAYS_GH_WRAPPER, "the wrapper installed at ~/.local/bin/gh, with its two programs at the paths they had");
-  assert.equal(sha256(leadsListText(rendering)), TODAYS_LEADS_LIST, "the leads list installed at ~/leads/workspaces.txt");
+  assert.equal(sha256(leadsListText(rendering)), TODAYS_LEADS_LIST_HASH, "the leads list installed at ~/leads/workspaces.txt");
 });
 
 test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had", () => {

@@ -6,11 +6,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { DUPLICATE_SIMILARITY } from "./board/board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
 import { parseHostConfig } from "./host/host-config.ts";
 import { freshState } from "./routes/triage-provider.ts";
 import type { FakeRequest, FetchInit, Open, Says, SaysOf } from "./duplicate-row.types.ts";
 import { appendDistinctFrom, candidatesFor, CANDIDATE_OVERLAP, distinctFromOf, DISTINCT_FROM_FLAG, duplicateRowCheck, MAX_CANDIDATES } from "./duplicate-row.ts";
+import { similarity, wordsOf } from "./board-truth-audit/duplicate-questions.ts";
 import { withFiledBy } from "./row-file/issue-body-and-region-checks.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -25,7 +26,6 @@ const KEY_PATH = "/fake/key";
 const HOST = JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] } });
 const host = (triage?: unknown) => parseHostConfig(triage === undefined ? HOST : JSON.stringify({ ...JSON.parse(HOST), triage }));
 const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
-
 
 async function assertRefusalLogged(refused: ReturnType<typeof rig>): Promise<void> {
   const check = await duplicateRowCheck(refused.input);
@@ -232,4 +232,10 @@ test("the way out is recorded on the new row and never reaches `gh` as a flag", 
   const filed = withFiledBy(argv, "worker-1", body);
   assert.ok(filed.every((argument) => !argument.startsWith(DISTINCT_FROM_FLAG)));
   assert.ok(filed[filed.indexOf("--body") + 1].includes("Distinct-from: #4535"));
+});
+
+test("two titles are compared by the share of words they have in common", () => {
+  assert.equal(similarity(wordsOf("The gate reads rows"), wordsOf("the GATE reads rows")), 1, "case is not a difference");
+  assert.equal(similarity(wordsOf("gate reads"), wordsOf("gate writes")), 1 / 3);
+  assert.equal(similarity(wordsOf("gate"), wordsOf("wake")), 0);
 });

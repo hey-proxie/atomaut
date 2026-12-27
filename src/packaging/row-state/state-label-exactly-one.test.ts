@@ -13,7 +13,6 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { BoardOptions, NumberedRow, Restore, Thunk } from "./state-label-exactly-one.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "state-label-"));
@@ -26,22 +25,15 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { STATE_LABELS, FILING_GRACE_MS, stateLabelFindings, rowsBeingFiled } = await import("../../claims/claim-labels.ts");
+const { STATE_LABELS, FILING_GRACE_MS, stateLabelFindings } = await import("../../claims/claim-labels.ts");
 const { declineRow, claimRecordComment } = await import("../../row-claim-program.ts");
-const { BACKLOG_LABEL, BLOCKED_LABEL } = await import("../../project/project-vocabulary.ts");
-const { PARKED_LABEL } = await import("../../work-gate/vocabulary.ts");
+const { BACKLOG_LABEL } = await import("../../project/project-vocabulary.ts");
 const { reportStateLabels, CHECKS, invisibleRows } = await import("../../queue/ready-label-audit.ts");
 const { labelRefusal, boardingFor } = await import("../../row-file/title-kind-and-label-refusals.ts");
 
 afterEach(() => forgetActivation());
 
 const row = (number: number, labels: string[], state?: string) => ({ number, labels, ...(state ? { state } : {}) });
-
-test("STATE_LABELS is the six names, and the spellings the vocabulary and the gate declare agree with them", () => {
-  assert.deepEqual([...STATE_LABELS].toSorted(compareCodeUnits), ["backlog", "blocked", "epic", "in-progress", "parked", "ready"]);
-  assert.ok(STATE_LABELS.includes(BACKLOG_LABEL) && STATE_LABELS.includes(BLOCKED_LABEL) && STATE_LABELS.includes(PARKED_LABEL),
-    "the leaf cannot read `.agent-org/project.json`, so it is pinned here that its literals are the declared ones");
-});
 
 test("each shape the timelines show is a finding, one case each, with the kind and the held states", () => {
   const found = stateLabelFindings([
@@ -105,13 +97,6 @@ test("a caller that gives no `now` excuses nothing (row-claim's one-row re-read)
   assert.equal(stateLabelFindings([aged(6, ["meta"], 13)]).length, 1);
   assert.deepEqual(stateLabelFindings([aged(7, ["meta"], -8)], { now: NOW }), [], "createdAt 8 s AFTER now");
   assert.equal(stateLabelFindings([aged(8, ["meta"], -3600)], { now: NOW }).length, 1, "CONTROL: an hour in the future is a bad read, judged");
-});
-
-test("`rowsBeingFiled` names exactly the rows the grace excused, so a reader can count them", () => {
-  const rows = [aged(10, ["meta"], 13), aged(11, ["meta"], 600), aged(12, ["ready"], 13), aged(13, ["backlog", "epic"], 13),
-    { ...aged(14, ["meta"], 13), state: "CLOSED" }, dated(15, ["meta"])];
-  assert.deepEqual(rowsBeingFiled(rows, { now: NOW }), [10], "no state AND young AND open: the old, the stated, the two-state, the closed and the undated are not");
-  assert.deepEqual(stateLabelFindings(rows, { now: NOW }).map((f) => f.number), [11, 13, 15], "and the findings are the complement");
 });
 
 const noGh = (command: string): string => { throw new Error(`a decline reached \`${command}\` through its run: GitHub is the code host's`); };

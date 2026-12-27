@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { isHeld, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
+import { boardHoldOn, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";
 
 const REPO = "hey-proxie/atomaut";
@@ -117,7 +117,7 @@ test("HEY-305: a record that cannot be read places and lifts nothing, and holds 
   writeHolds(board.stateDir, {});
   writeFileSync(mergeHoldsPath(board.stateDir), "not json");
   assert.deepEqual(await board.pass(), []);
-  assert.equal(isHeld(board.stateDir, URL), null);
+  assert.deepEqual(boardHoldOn(board.stateDir, URL), { unreadable: "the record of held pull requests cannot be read" });
 });
 
 test("HEY-305: the pool's pass holds the pull request of a queued round", async () => {

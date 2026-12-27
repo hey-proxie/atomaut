@@ -1,7 +1,6 @@
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { KEY, BRANCH, FOLDER, TREE, CHANGED, ACCEPTANCE_FILE, ACCEPTANCE, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
-import { QUEUED_EXIT as EXIT_QUEUED } from "../../gh-ledger/retry-queue.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS, type TicketSource } from "../ticket-source/source.ts";
@@ -11,7 +10,7 @@ import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import type { NamedReport } from "./pr-open-ticket.types.ts";
 import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../../pulls/pr-open.ts";
+import { main, runFromCli, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 
@@ -324,17 +323,6 @@ test("A11-92: the run's context carries the tracker's keywords, and the defaults
   assert.deepEqual(withKeywords.keywords, named);
   const withoutKeywords = await context({ assigned: async () => [], download: async () => [], read });
   assert.deepEqual(withoutKeywords.keywords, DEFAULT_KEYWORDS, "a source without keywords is read by the defaults");
-});
-
-test("A11-74: a create that is held without an arm says nothing about an arm, because none was held with it", () => {
-  const said: string[] = [];
-  const held = { dir: "/q", id: "1790000000-42", resetAt: Date.parse("2026-10-10T23:15:07Z") / 1000 };
-  const code = sendToGitHub("create", ["--body", BODY, "--title", "t"], {
-    run: () => { throw Object.assign(new Error("gh queued"), { status: EXIT_QUEUED }); }, git: () => "abc1234", err: (line) => { said.push(line); },
-    owner: () => null, arm: false, queued: () => held, attach: () => {},
-  });
-  assert.equal(code, EXIT_QUEUED);
-  assert.doesNotMatch(said.join(""), /arm and the session label/, "no arm and no label travel with the held create");
 });
 
 test("A11-74: a ticket run whose host file cannot be read is refused by the CLI before anything is sent", async () => {

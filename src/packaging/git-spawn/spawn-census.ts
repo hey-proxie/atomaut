@@ -92,9 +92,6 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
     'passes the string "git" to `onlyResolves()`, a local predicate standing in for the injected '
     + "`commandExists` seam -- the file imports node:test, node:assert/strict and the module under test, "
     + "and has no node:child_process import at all (the project's own #446, trunk red 2026-09-08T08:00:30Z)",
-  "src/work-gate/causes/pr-reviews.ts":
-    '`readWorktreeStamps(run = defaultSpawn)` passes `"git"` to an INJECTED `run`; the default is `defaultSpawn` from `../reads.ts`, which spawns with `sandboxGitEnvironment()` '
-    + "-- the file imports no node:child_process, so nothing here can spawn (a11ign#5152, split out of work-gate.ts together with the helper it was classified through)",
   "src/row-claim-program.ts":
     '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
@@ -125,9 +122,6 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
   "src/wake/release-line-and-seats/kept-trees-and-claim-target.ts":
     '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
     + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
-  "src/work-gate/reads.ts":
-    '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
-    + "with `sandboxGitEnvironment()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
   "src/prune-worktrees/worktree-git-cli.ts":
     "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/git/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
 };
@@ -142,7 +136,6 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
 export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/break-check/limited-run.ts": "the command is the test command a repository's `scripts/tests-reaching.ts` names, in its bubblewrap sandbox, or the systemd launcher around it, given the environment `runner.ts` scrubbed with `sandboxGitEnvironment()`; neither is git",
   "src/ticket-mode/reviewer-gate/claude-reviewer-shell.e2e.test.ts": "the command is the reviewer's shell script, `claude-reviewer-shell.sh`, given an environment of its own with no `GIT_*`; the other start is the literal bwrap",
-  "src/trace/headless-pilot/headless-pilot-processes.e2e.test.ts": "the four starts are listed in the file: a stand-in `claude` twice, and `bash -c 'test -f ...'` twice",
   "src/update-tool-program.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; the git calls go through `gitIn`",
   "src/monitoring/install-program.ts": "`seams.run` is called only with the literals \"docker\", \"sh\", \"ssh-keygen\" and \"systemctl\", `seams.output` with \"ssh\", \"ssh-keygen\" and \"ip\", and the Vector binary the installer has just put at `<dir>/vector.new`; none is git",
   "src/monitoring/refresh.ts": "the default of `RefreshSeams.run` is called only with the literal \"systemctl\" and the Vector binary the installer put at `<dir>/vector`; neither is git",
@@ -158,7 +151,6 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/install/programs/plugin-install.ts": "`runProgram` is called only with the literals \"claude\" (plugin marketplace and install) and \"gh\" (repo view): every deps.run call in plugin-install.ts names one of them",
   "src/install/service/command-runs.ts": "the seam's default is only called with the literals launchctl, systemctl, systemd-analyze or tailscale",
   "src/messaging/asks/ask-ceo-program.ts": "pnpmCliInvocation returns process.execPath, a PATH file named pnpm, or corepack, and throws otherwise; never git",
-  "src/host/node-strips-types.ts": "every binary is a PATH entry or an Exec program whose basename is node",
   "src/review/review-trust.ts": "the command is the pr-review-verdict file under the reviewer bin directory; the env var sets only the directory, not the basename",
   "src/ticket-mode/capture-command.ts": "`spawn`'s command is always process.execPath (node), running this checkout's own src/bin.ts with ticket:serve or ticket:ui; never git",
   "src/ticket-mode/jobserver/budget-host.ts": "`budget run` runs the caller's own command with the caller's own environment, as a shell would; scrubbing `GIT_*` would change what the caller asked for",

@@ -3,9 +3,6 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineryValues } from "../../org-health.ts";
-import { accountAuthoringTimes } from "../../gh/gh-author-fallback.ts";
-import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
 import { parseLine } from "../../gh-ledger/parse-ledger.ts";
 import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import { ACCOUNT } from "./gh-author-fallback.test.support.ts";
@@ -20,7 +17,6 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../../plugins/github/author-flag-program.ts";
 
 import { LEAF, MINT_401, LEDGER_NOW, WRAPPER } from "./gh-author-fallback.test.support.ts";
-import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 function assertRefused(sandbox: ReturnType<typeof canaryHost>, arguments_: string[]): void {
   const call = sandbox.run({}, ...arguments_);
@@ -148,11 +144,4 @@ test("#1666 NEGATIVE CONTROL: a switch written OFF is the same as an absent one"
   const call = sandbox.run({}, "pr", "merge", "955");
   assert.deepEqual([call.status, call.stdout], [0, "token=none args=pr merge 955\n"], "the merge falls back: the switch is off");
   assert.equal(sandbox.mints(), 1);
-});
-
-test("#1666: the wrapper's OFF-switch authoring call is the one the signal counts: the account's line is in the ledger the signal reads", () => {
-  const times = accountAuthoringTimes([{ home: "workers", lines: createWithSwitchOff().lines }], ["workers"]);
-  assert.equal(times.length, 1, "POSITIVE CONTROL: the fallen-back authoring call is counted, so the signal would trip on it");
-  const values = machineryValues({ facts: { ...QUIET_CANARY_FACTS, authorFallbacks: times }, since: times[0] - 1, now: times[0] + 60_000, memo: {} });
-  assert.equal(values.values[MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK], 1);
 });

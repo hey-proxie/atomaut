@@ -11,15 +11,3 @@ export type FailedRunOutput = {stdout?: string};
 
 /** The GraphQL pool, read from the `rateLimit` field of an answer the caller was sending anyway. */
 export type GraphqlPoolReading = { account: string | null; resource: string; remaining: number; limit: number; resetAt: string | null; };
-
-/** The inputs of {@link poolDiagnosis}: how the probe is run and what it sends. */
-export type PoolDiagnosisOptions = { run: CommandRunner; probe: readonly string[]; };
-
-/** Who a probe named, and the pool it read: the login, the user ID, the pool, and the calls made. */
-export type PoolDiagnosis = { login: string | null; userId: string | null; pool: Pool | null; calls: number; };
-
-/** The parts of a `gh` answer that may name an account: GraphQL's `data.viewer.login`, or REST's `login`. */
-export type LoginBody = { data?: { viewer?: { login?: unknown } }; login?: unknown };
-
-/** The facts a refusal line states: the account, its user ID, and the pool the probe read. */
-export type RefusalFacts = { login: string | null; userId: string | null; pool: Pool | null; };

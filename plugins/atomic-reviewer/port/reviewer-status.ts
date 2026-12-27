@@ -1,6 +1,7 @@
 /**
  * How the port reads a seat's reviewer from herdr: whether it is live, whether its turn has ended (confirmed over time), whether its pane shows progress, and whether it is working.
  */
+import type { Unreadable } from "../../../src/lib/unreadable.types.ts";
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { ReviewerProgress, ReviewerRef, ReviewerSettled } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { paneProgress, showsWorkingRow } from "../progress.ts";
@@ -102,8 +103,9 @@ async function readProgress(context: Context, { label, head }: SeatLabelHead, ho
   return { ...seen, ...(restartable ? { limited: true as const } : {}), ...(isIdle ? { idle: true as const } : {}) };
 }
 
-/** Whether herdr, asked through `context`, says the seat `label` is working, or null when it lists nothing it can read. */
-export async function isSeatWorking(context: Context, label: string): Promise<boolean | null> {
+/** Whether herdr, asked through `context`, says the seat `label` is working, or that herdr lists nothing it can read. */
+export async function seatWork(context: Context, label: string): Promise<boolean | Unreadable> {
   const agents = await listedOf(context);
-  return agents?.some((agent) => agent.label === label && agent.status === "working") ?? null;
+  if (agents === null) return { unreadable: `herdr did not list the ${boardOf(context).session} session` };
+  return agents.some((agent) => agent.label === label && agent.status === "working");
 }

@@ -48,19 +48,20 @@ export function answeringProgramsSync<T>(standIn: StandIn, run: SyncCodeUnderTes
 /**
  * {@link answeringPrograms} for a whole test file: answers from now until the returned function is called, which also fails the file for a program nobody answered.
  * @param standIn what each program says
+ * @param started the programs, by name, that are started all the same
  */
-export function standInForFile(standIn: StandIn): Restore {
-  const standing = stand(standIn);
+export function standInForFile(standIn: StandIn, started: readonly string[] = []): Restore {
+  const standing = stand(standIn, started);
   return () => {
     standing.restore();
     standing.refuseUnanswered();
   };
 }
 
-function stand(standIn: StandIn): Standing {
+function stand(standIn: StandIn, started: readonly string[] = []): Standing {
   standInFront();
   const unanswered: string[] = [];
-  const restore = answerProgramStarts(replacements((file, arguments_, options) => answered(standIn, unanswered, askedOf(file, arguments_, options))));
+  const restore = answerProgramStarts(replacements((file, arguments_, options) => answered(standIn, unanswered, askedOf(file, arguments_, options))), started);
   return { restore, refuseUnanswered: () => refuse(unanswered) };
 }
 

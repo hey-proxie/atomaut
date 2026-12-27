@@ -17,7 +17,7 @@ export const LONGEST_VALUE = 4096;
 const MOST_VARIABLES = 64;
 const VARIABLE = /\$(?:\{(\w+)\}|(\w+))/;
 const UNREADABLE = /[$`]/;
-const BRACE_LIST = /(?<!\$)\{([^{}]*,[^{}]*)\}/;
+const BRACE_ALTERNATIVES = /(?<!\$)\{([^{}]*,[^{}]*)\}/;
 const ASSIGNMENT = /^(\w+)=([\s\S]*)$/;
 const DECLARING: ReadonlySet<string> = new Set(["export", "local", "declare", "typeset", "readonly"]);
 
@@ -43,13 +43,13 @@ function every(words: readonly string[], filling: Filling): readonly string[] | 
 /** `word` with its braces written out (`a/{b,c}` is `a/b` and `a/c`), or undefined when that makes too many words to judge. PURE. */
 export function braced(word: string): string[] | undefined {
   let words = [word];
-  while (words.length <= MOST_VALUES && words.some((each) => BRACE_LIST.test(each))) words = words.flatMap((each) => bracedOnce(each));
+  while (words.length <= MOST_VALUES && words.some((each) => BRACE_ALTERNATIVES.test(each))) words = words.flatMap((each) => bracedOnce(each));
   return words.length <= MOST_VALUES ? words : undefined;
 }
 
 /** `word` with its first brace list written out, or `word` alone when it holds none. */
 function bracedOnce(word: string): string[] {
-  const match = BRACE_LIST.exec(word);
+  const match = BRACE_ALTERNATIVES.exec(word);
   if (match === null) return [word];
   return match[1].split(",").map((choice) => `${word.slice(0, match.index)}${choice}${word.slice(match.index + match[0].length)}`);
 }

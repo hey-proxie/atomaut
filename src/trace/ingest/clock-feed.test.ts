@@ -1,7 +1,7 @@
 /**
  * The trace store's clock for a pull request and a row, read by the real reader over the REST shapes GitHub gives (`issues/{n}`, `issues/{n}/timeline`): when it was born,
- * since when its clock runs and when it stopped. The weekly report's `median open-to-merge` and the backlog age read the same GitHub fields by another path, and are held
- * equal to the store's here, so the day one of them reads another field this goes RED naming both numbers.
+ * since when its clock runs and when it stopped. The weekly report's `median open-to-merge` reads the same GitHub fields by another path, and is held
+ * equal to the store's here, so the day it reads another field this goes RED naming both numbers.
  *
  * POSITIVE CONTROLS, each RED against its mutation: `same` is RED with both numbers when they differ; and the feed ignores everything but the store's records.
  */
@@ -30,8 +30,6 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 process.chdir(PROJECT);
 
 const { claimRecordComment } = await import("../../row-claim-program.ts");
-const { mergedStats, median } = await import("../../org-retro/retro-window-and-journal-patterns.ts");
-const { agedBacklogOrders } = await import("../../work-gate/causes/rows-backlog.ts");
 
 const REPO = "a11ign/a11ign";
 const MINUTE_MS = 60_000;
@@ -147,22 +145,8 @@ test("a record of another repository with the same number dates nothing here, an
   assert.deepEqual(clockFeedOf([], { repo: REPO, kind: "row", number: 1 }), { bornAt: null, since: null, stoppedAt: null });
 });
 
-test("#928's `median open-to-merge` (`org-retro.ts` `mergedStats`) is the median of the store's wall-clock for the same pull requests", () => {
+test("the store's wall-clock of the three merged pull requests is 30, 60 and 80 minutes", () => {
   const mergedPrs = ITEMS.filter((i) => i.kind === "pr" && !isOpen(i));
-  const read = mergedStats(mergedPrs.map((i) => ({ number: i.number, createdAt: iso(i.createdAt), mergedAt: iso(i.closedAt) })), { since: ago(1000), until: NOW });
-  assert.equal(read.count, 3, "POSITIVE CONTROL: three merged pull requests, so there is a median to compare");
-  const fromStore = median(mergedPrs.map((i) => openMsOf(storeClock(i), NOW) / MINUTE_MS));
-  same(read.medianMinutes, fromStore, "median open-to-merge (minutes)");
-  assert.equal(read.medianMinutes, 60, "the middle of 30, 60 and 80");
-});
-
-test("#928's `HAS BEEN IN BACKLOG` age (`agedBacklogOrders`) states the same age when the row's filing time is the store's", () => {
-  const item = ITEMS.find((i) => i.number === 9101);
-  const row = { number: item.number, createdAt: iso(item.createdAt), title: "t", repoKey: null };
-  const fromGate = agedBacklogOrders([row], NOW);
-  assert.equal(fromGate.length, 1, "POSITIVE CONTROL: a 30-hour row is named, so there is a figure to compare");
-  const filed = storeClock(item).bornAt;
-  assert.equal(filed, item.createdAt, "the store's `filed` record is the row's `createdAt`");
-  const fromStore = agedBacklogOrders([{ ...row, createdAt: iso(filed) }], NOW);
-  assert.equal(fromGate[0].prompt, fromStore[0].prompt);
+  const minutes = mergedPrs.map((i) => (openMsOf(storeClock(i), NOW) ?? NaN) / MINUTE_MS);
+  assert.deepEqual(minutes.toSorted((a, b) => a - b), [30, 60, 80]);
 });
