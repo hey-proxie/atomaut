@@ -344,6 +344,15 @@ testEach("HEY-487: one line under Pressure names the programs that force the sav
   assert.equal(lines[lines.findIndex((each) => each.startsWith("Pressure:")) + 1], line);
 });
 
-test("HEY-487: a calm disk has no Disk line", async () => {
+test("HEY-487: a calm disk, and a board with no pressure, have no Disk line", async () => {
   assert.doesNotMatch(await textOf(ROUTES), /^Disk:/m);
+  const text = await textOf({ ...ROUTES, "GET /api/host": { ...HOST, pressure: undefined } });
+  assert.match(text, /^Pressure: not read/m);
+  assert.doesNotMatch(text, /^Disk:/m);
+});
+
+test("HEY-487: a long reason that wchan cannot be read is cut at 80 characters", async () => {
+  const text = await textOf(withSaves({ unreadable: "x".repeat(200) }));
+  const line = text.split("\n").find((each) => each.startsWith("Disk:"))!;
+  assert.match(line, /wchan: x{77,80}[^x]{0,3}\)$/);
 });

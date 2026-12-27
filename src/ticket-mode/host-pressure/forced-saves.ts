@@ -31,7 +31,7 @@ const NODE_MAIN_THREAD = "MainThread";
 const GONE = new Set(["ENOENT", "ESRCH"]);
 
 /** This machine's reads. */
-const liveForcedSaveSeams = (): ForcedSaveSeams => ({
+export const liveForcedSaveSeams = (): ForcedSaveSeams => ({
   list: (directory) => readdir(directory),
   read: (path) => readFile(path, "utf8"),
   ownerOf: async (path) => {

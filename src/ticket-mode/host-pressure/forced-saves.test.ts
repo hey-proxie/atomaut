@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { ForcedSaves } from "./forced-saves.ts";
+import { ForcedSaves, liveForcedSaveSeams } from "./forced-saves.ts";
 import type { CountedSaves, ForcedSaveSeams, MadeUpProcess } from "./forced-saves.types.ts";
 import { hostSample } from "./samples.test.support.ts";
 
@@ -20,7 +20,10 @@ function madeUp(processes: Readonly<Record<string, MadeUpProcess>>, refused?: st
   const seams: ForcedSaveSeams = {
     procRoot: "/proc", uid: UID,
     list: async (directory) => {
-      if (directory !== "/proc") return processAt(directory).threads.map((_, index) => String(index));
+      if (directory !== "/proc") {
+        assert.match(directory, /^\/proc\/\d+\/task$/);
+        return processAt(directory).threads.map((_, index) => String(index));
+      }
       counted.scans += 1;
       return [...Object.keys(processes), "self", "meminfo"];
     },
@@ -159,6 +162,37 @@ testEach("a Node program, whose main thread is renamed, is named by the file it 
   const { seams } = madeUp({ 10: { comm: "MainThread", cgroup: "0::/a.service\n", threads: [WAIT], cmdline } });
   const saves = await scanned(seams);
   assert.deepEqual(saves.read(), { waiting: 1, programs: [{ program, threads: 1, runs: [{ run: null, threads: 1 }] }] });
+});
+
+test("waiting threads that one scan saw are told although another scan could not read", async () => {
+  const { seams } = madeUp({ 10: BROWSER(1, 2) });
+  const { list } = seams;
+  let isRefused = true;
+  const saves = new ForcedSaves({ ...seams, list: async (directory) => {
+    if (isRefused) throw missing("EACCES");
+    return list(directory);
+  } });
+  await saves.onSample(pressed(0));
+  isRefused = false;
+  await saves.onSample(pressed(5_000));
+  assert.equal(waitingOf(saves), 2);
+});
+
+test("a failure with no code is said in its own words", async () => {
+  const { seams } = madeUp({});
+  const saves = await scanned({ ...seams, list: async () => {
+    throw new Error("boom");
+  } });
+  assert.deepEqual(saves.read(), { unreadable: "Error: boom" });
+});
+
+test("the live seams read this process as its own user's", { skip: process.platform !== "linux" && "it needs /proc" }, async () => {
+  const seams = liveForcedSaveSeams();
+  const own = `${seams.procRoot}/${process.pid}`;
+  assert.equal(seams.uid, process.getuid!());
+  assert.equal(await seams.ownerOf(own), seams.uid);
+  const threads = await seams.list(`${own}/task`);
+  assert.ok(threads.includes(String(process.pid)), threads.join(" "));
 });
 
 test("the live reads find this machine's /proc", { skip: process.platform !== "linux" && "it needs /proc" }, async () => {

@@ -185,7 +185,7 @@ function pressureLine({ pressure }: HostRead): string {
 
 /** What forces the disk's saves, as the host's `pressure` says it (HEY-487), on one line; nothing on a calm disk and from a board that does not say. PURE. */
 function diskLine({ pressure }: HostRead): string[] {
-  const saves = pressure === undefined || "unavailable" in pressure ? undefined : pressure.forcedSaves;
+  const saves = pressure !== undefined && "forcedSaves" in pressure ? pressure.forcedSaves : undefined;
   if (saves === undefined) return [];
   if ("unreadable" in saves) return [`Disk: what waits for a forced save cannot be read (/proc wchan: ${oneLine(saves.unreadable, 80)})`];
   const [first, ...others] = saves.programs;

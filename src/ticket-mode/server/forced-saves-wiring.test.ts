@@ -1,11 +1,16 @@
 /** HEY-487: the board's 5 s look reaches the scan of the forced saves, and `/api/host` reads what the scan saw */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PressureFigures } from "../board-routes/host-route.types.ts";
+import { ForcedSaves } from "../host-pressure/forced-saves.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
+import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
+import { closedAfter, socketStateDirectory } from "../jobserver/desk.test.support.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import { pressureReaderOf } from "./instance.ts";
-import { afterLook } from "./pressure-guard.ts";
-import type { LookedOn } from "./pressure-guard.types.ts";
+import { afterLook, pressureGuardOf } from "./pressure-guard.ts";
+import type { BoardRead, LookedOn, PressureGuardGiven } from "./pressure-guard.types.ts";
 
 const nothing = async (): Promise<void> => {};
 
@@ -33,4 +38,28 @@ test("the pressure the board serves holds what the scan saw, and nothing of it o
   assert.deepEqual((pressure() as PressureFigures).forcedSaves, saves);
   read = undefined;
   assert.equal("forcedSaves" in pressure(), false);
+});
+
+/** Notes each scanner a look is handed to, in place of its scan, until the test ends. */
+function scannersLookedAt(): ForcedSaves[] {
+  const scanners: ForcedSaves[] = [];
+  const scan = ForcedSaves.prototype.onSample;
+  ForcedSaves.prototype.onSample = async function note(this: ForcedSaves) {
+    scanners.push(this);
+  };
+  closedAfter(async () => {
+    ForcedSaves.prototype.onSample = scan;
+  });
+  return scanners;
+}
+
+test("a look of the guard's jobserver reaches the scan the guard hands out", async () => {
+  process.env[RUNS_CGROUP_ENV] = temporaryDirectory("forced-saves-slice-");
+  const scanners = scannersLookedAt();
+  const load = { look: async () => [], noteSetAside: () => {} } as unknown as PressureGuardGiven["load"];
+  const board = (() => ({ pool: {} })) as unknown as BoardRead;
+  const guard = pressureGuardOf(socketStateDirectory(), board, { keys: () => ({ queue: emptyQueue(1), clones: [], plans: false }), fleetCommand: () => [], load });
+  closedAfter(() => guard.jobserver.close());
+  await guard.jobserver.tick();
+  assert.deepEqual(scanners, [guard.forcedSaves]);
 });
