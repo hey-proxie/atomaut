@@ -2,7 +2,9 @@ The throwaway board instance that `request-thread-load.test.ts` and the load scr
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/loop-load/loop-load-stand-ins.test.ts src/ticket-mode/request-threads/request-thread-load.test.ts src/ticket-mode/board-server/server-host-file.e2e.test.ts src/plugins/boundary.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/request-threads/request-thread-load.test.ts src/ticket-mode/board-server/server-host-file.e2e.test.ts src/plugins/boundary.test.ts
 ```
+
+`src/ticket-mode/loop-load/loop-load-stand-ins.test.ts` is not in the block: it needs git history, which the acceptance job does not have. CI's `suite` job runs it.
 
 no-release: only the load script's throwaway host, its tests and a CI workflow's paths change.
