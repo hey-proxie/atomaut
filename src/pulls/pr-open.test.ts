@@ -8,15 +8,11 @@
 
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { armAfterCreate, checkRegion, draftRefusal, EXIT_NOTHING_SENT, EXIT_QUEUED, labelAfterCreate, main, readQueuedEntry, sendToGitHub } from "./pr-open.ts";
+import { armAfterCreate, checkRegion, draftRefusal, EXIT_NOTHING_SENT, labelAfterCreate, main, sendToGitHub } from "./pr-open.ts";
 import { REPO } from "../project/project-identity.ts";
-import { QUEUED_EXIT } from "../gh-ledger/retry-queue.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { AskedRun, AttachedQueued, OpenPullsOf, Pull, SendOver } from "./pr-open.types.ts";
+import type { AskedRun, OpenPullsOf, Pull } from "./pr-open.types.ts";
 
 /**
  * The body of a draft check, with one line of the Draft-because part.
@@ -27,119 +23,31 @@ const draftBodyWith = (line: string) => `## Acceptance\n\ntrue\n\nCloses #1\n${l
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
-const HELD = { dir: "/q", id: "1790000000-42", resetAt: Date.parse("2026-10-10T23:15:07Z") / 1000 };
-const refusedWith = (status: number | undefined) => () => { throw Object.assign(new Error("gh refused"), { status }); };
-
-const send = (mode: string, rest: string[], over: SendOver = {}) => {
+test("a create GitHub refuses for a rate limit is exit 1, nothing sent, with the cause, and nothing after it is attempted", () => {
   const said: string[] = [];
   const ran: string[][] = [];
-  const attached: AttachedQueued[] = [];
-  const code = sendToGitHub(mode, rest, {
-    run: (a) => { ran.push(a); refusedWith("status" in over ? over.status : QUEUED_EXIT)(); },
-    git: (a) => (a.includes("--abbrev-ref") ? "agent/x" : "abc1234"), err: (line) => { said.push(line); },
-    owner: () => "ceo", labelExists: () => true, queued: () => HELD,
-    attach: (entry, steps) => { attached.push({ entry, steps }); }, ...over,
+  const code = sendToGitHub("create", ["--head", "agent/x", "--title", "t", "--body", "b"], {
+    run: (argv) => { ran.push(argv); throw new Error("GraphQL: API rate limit already exceeded"); },
+    git: () => "abc1234", err: (line) => { said.push(line); }, owner: () => "ceo", labelExists: () => true,
   });
-  return { code, said: said.join(""), ran, attached };
-};
-
-test("#4898: a create the wrapper HELD returns the queued code, says QUEUED NOT FAILED, and does not tell the author to retry or ask", () => {
-  const outcome = send("create", ["--head", "agent/x", "--title", "t", "--body", "b"]);
-  assert.equal(outcome.code, EXIT_QUEUED);
-  assert.equal(EXIT_QUEUED, QUEUED_EXIT, "the code the wrapper exits and the code this CLI exits are one number");
-  assert.notEqual(outcome.code, EXIT_NOTHING_SENT, "a held call is not 'nothing sent': a caller reading 1 would send it again");
-  assert.match(outcome.said, /QUEUED, NOT FAILED/);
-  assert.match(outcome.said, /1790000000-42 after 23:15:07Z/, "the entry and the time it is made");
-  assert.match(outcome.said, /Do NOT rerun pr-open/);
-  assert.match(outcome.said, /do not ask a human/);
-  assert.doesNotMatch(outcome.said, /retry the same command|nothing was sent, so/i);
-  assert.deepEqual(outcome.ran.map((a) => a[1]), ["create"], "only the create was attempted: the arm of a PR that does not exist yet is never run now");
+  assert.equal(code, EXIT_NOTHING_SENT);
+  assert.match(said.join(""), /API rate limit already exceeded/);
+  assert.deepEqual(ran.map((argv) => argv[1]), ["create"], "neither the arm nor the label of a pull request that does not exist");
 });
 
-test("#4898: the arm and the owner label are ATTACHED to the held entry, in order, and only for a create", () => {
-  const outcome = send("create", ["--head", "agent/x", "--title", "t", "--body", "b"]);
-  assert.equal(outcome.attached.length, 1);
-  assert.deepEqual(outcome.attached[0].entry, HELD);
-  const heads = outcome.attached[0].steps.map((s) => s[0]);
-  assert.deepEqual(heads, ["fake-arm", "fake-label"], "arm first, then the session label");
-  assert.ok(outcome.attached[0].steps[1].includes("session:ceo"));
-  assert.ok(outcome.attached[0].steps[0].includes("--head"), "the arm is built from the arguments the author gave");
-  assert.doesNotMatch(outcome.said, /NOT ATTACHED/);
-
-  const draft = send("create", ["--draft", "--head", "agent/x"]);
-  assert.deepEqual(draft.attached[0].steps.map((s) => s[0]), ["fake-label"], "a draft is not armed, but is still labelled");
-
-  const missing = send("create", ["--draft", "--head", "agent/x"], { labelExists: () => false });
-  assert.deepEqual(missing.attached[0].steps.map((s) => s[0]), ["fake-label-create", "fake-label"], "a label the repository lacks is created first");
-  assert.deepEqual(missing.attached[0].steps[0], ["fake-label-create", "session:ceo", "The session that owns the pull request (pr:open)", ""], "with the name, the description and no repository");
-  const aimed = send("create", ["--draft", "--head", "agent/x", "--repo", "a11ign/second-half"], { labelExists: (name, repository) => repository === undefined || name === "" });
-  assert.equal(aimed.attached[0].steps[0][3], "a11ign/second-half", "the repository is asked about and created in is the one the author named");
-
-  const edit = send("edit", ["12", "--body", "b"]);
-  assert.equal(edit.code, EXIT_QUEUED);
-  assert.deepEqual(edit.attached, [], "an edit has nothing to follow it");
-});
-
-test("#4898: follow-ups that cannot travel with the entry are SAID, with the one thing left to do by hand", () => {
-  const lost = send("create", ["--head", "agent/x"], { queued: () => null });
-  assert.equal(lost.code, EXIT_QUEUED);
-  assert.match(lost.said, /NOT ATTACHED: the entry the wrapper held could not be found/);
-  assert.match(lost.said, /arm and label it by hand/);
-  assert.deepEqual(lost.attached, []);
-
-  const broken = send("create", ["--head", "agent/x"], { attach: () => { throw new Error("ENOSPC"); } });
-  assert.equal(broken.code, EXIT_QUEUED, "the call is still held; only its follow-ups are lost");
-  assert.match(broken.said, /NOT ATTACHED: .*ENOSPC/);
-});
-
-test("#4898: POSITIVE CONTROL -- any other failure of the create is still exit 1, nothing sent, with the cause, and attaches nothing", () => {
-  for (const status of [1, 4, undefined]) assertOtherFailureSendsNothing(status);
-});
-
-function assertOtherFailureSendsNothing(status: number | undefined): void {
-  const outcome = send("create", ["--head", "agent/x"], { status });
-  assert.equal(outcome.code, EXIT_NOTHING_SENT, `status ${status}`);
-  assert.doesNotMatch(outcome.said, /QUEUED/);
-  assert.match(outcome.said, /gh refused/);
-  assert.deepEqual(outcome.attached, []);
-}
-
-test("#4898: the queued entry the wrapper leaves is read back; no file, or a torn one, is 'not held' and never a guess", () => {
-  const directory = temporaryDirectory("pr-open-queued-");
-  const good = join(directory, "good");
-  writeFileSync(good, "/home/agent/workers/gh/refused-queue\t1790000000-42\t1790003600\n");
-  assert.deepEqual(readQueuedEntry(good), { dir: "/home/agent/workers/gh/refused-queue", id: "1790000000-42", resetAt: 1790003600 });
-  assert.equal(existsSync(good), false, "reading consumes it, so the next call cannot read this one's entry");
-  assert.equal(readQueuedEntry(good), null);
-  assert.equal(readQueuedEntry(join(directory, "absent")), null);
-  const torn = join(directory, "torn");
-  writeFileSync(torn, "/home/agent/workers/gh/refused-queue\t1790000000-42\tsoon\n");
-  assert.equal(readQueuedEntry(torn), null);
-});
-
-test("#4898 THROUGH THE DEFAULT `run`: the code host's runner is asked for the terminal and the two variables the wrapper reads, and a held call is reported held with the entry the wrapper left", () => {
+test("THROUGH THE DEFAULT `run`: the code host's runner is asked for the terminal and the variable the wrapper refuses a create without", () => {
   const asked: AskedRun[] = [];
   const base = createFakeCodeHost();
-  const directory = temporaryDirectory("pr-open-queued-run-");
-  const host = { ...base, rows: { ...base.rows!, runnerWith: (request: any) => (arguments_: readonly string[]) => {
+  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (arguments_: readonly string[]) => {
     asked.push({ request, args: arguments_ });
-    writeFileSync(request.env.A11Y_GH_QUEUED_TO, `${directory}\t9-9\t1790003600\n`);
-    throw Object.assign(new Error("held"), { status: QUEUED_EXIT });
-  } } };
-  substituteCodeHost(host);
-  const said: string[] = [];
-  const attached: string[][][] = [];
-  const code = sendToGitHub("create", ["--draft", "--head", "agent/x"], { git: () => "x", err: (line) => { said.push(line); }, owner: () => null,
-    attach: (_entry, steps) => { attached.push(steps); } });
-  assert.equal(code, EXIT_QUEUED);
-  assert.match(said.join(""), /QUEUED, NOT FAILED.*as 9-9 after/s);
+    throw new Error("refused");
+  } } });
+  const code = sendToGitHub("create", ["--draft", "--head", "agent/x"], { git: () => "x", err: () => {}, owner: () => null });
+  assert.equal(code, EXIT_NOTHING_SENT);
   assert.equal(asked.length, 1, "the create was made once and not repeated");
-  const [call] = asked;
-  assert.deepEqual(call?.args, ["fake-pull-write", "create", "--draft", "--head", "agent/x"]);
-  assert.equal(call?.request?.inherit, true, "the author sees what gh says");
-  assert.equal(call?.request?.env?.A11Y_PR_OPEN, "1", "the variable the wrapper refuses a create without");
-  assert.match(call?.request?.env?.A11Y_GH_QUEUED_TO ?? "", /pr-open-queued-/, "the file the wrapper leaves its entry in");
-  assert.equal(existsSync(call?.request?.env?.A11Y_GH_QUEUED_TO ?? ""), false, "read back, and so consumed");
+  assert.deepEqual(asked[0].args, ["fake-pull-write", "create", "--draft", "--head", "agent/x"]);
+  assert.equal(asked[0].request?.inherit, true, "the author sees what gh says");
+  assert.equal(asked[0].request?.env?.A11Y_PR_OPEN, "1");
 });
 
 /**
