@@ -76,6 +76,9 @@ function isStandingOff(context: PoolContext, began: Began): boolean {
 /** What the pool remembers the re-review of `head` of `url` that started at `since` under, once its verdict is another's to post. PURE. */
 const handedKey = ({ url, head, since }: Began): string => `${url}@${head}#handed-over@${since}`;
 
+/** Whether, by the pool `context`, the verdict of the re-review `began` is another's to post: the door dropped it as a repeat of the standing question, or refused it (HEY-466). */
+export const isHandedOverSince = (context: PoolContext, began: Began): boolean => context.refusedHeads.has(handedKey(began));
+
 /** What the re-review `began` of `on`, whose head has the look `look`, still owes. */
 function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
   const { url, head, since } = began;

@@ -90,7 +90,7 @@ function isLook(value: unknown): value is Look {
   return value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
     && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
     && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && isReadableRefusal(value as Look)
-    && isReadableRereview(value as Look) && ((value as Look).seat === undefined || typeof (value as Look).seat === "string");
+    && isReadableRereview(value as Look) && isReadableAnswer(value as Look) && ((value as Look).seat === undefined || typeof (value as Look).seat === "string");
 }
 
 function isRefusal(value: unknown): value is StartRefusal {
@@ -143,6 +143,10 @@ const isReadableRereview = ({ rereview, startedAt }: Look): boolean =>
 /** Whether what a look keeps of a verdict the door would not post reads as one: the question `asked` and when (`askedAt`), and the commit of the block it was refused over (`refusedOver`). PURE. */
 const isReadableRefusal = ({ asked, askedAt, refusedOver }: Look): boolean =>
   [asked, refusedOver].every((text) => text === undefined || typeof text === "string") && (askedAt === undefined || Number.isFinite(askedAt));
+
+/** Whether what a look keeps of a person's answer reads as one: when it was first seen (`answeredAt`), and the kept ask it was given to (`answeredAsk`). PURE. */
+const isReadableAnswer = ({ answeredAt, answeredAsk }: Look): boolean =>
+  (answeredAt === undefined || Number.isFinite(answeredAt)) && (answeredAsk === undefined || (typeof answeredAsk?.text === "string" && Number.isFinite(answeredAsk.at)));
 
 /** When the reviewer a look is of was started: later than the look's own time, `at`, for a re-review that stands in for an earlier one and keeps its look, which `startedAt` says (HEY-145). PURE. */
 export const startOfLook = ({ at, startedAt = at }: Look): number => startedAt;

@@ -209,7 +209,7 @@ function recordedStartOf(context: PoolContext, { url, head, kind, adopted }: Rec
   const decisions = heldBy(context, url) === undefined ? {} : { decisions: kind.brief.decisions ?? "", plan: kind.brief.planDecisions ?? "" };
   const stoodIn = kind.standsIn === true ? earlierLook : undefined;
   const look = stoodIn === undefined ? freshLook(context.now(), kind, decisions) : standInLook(stoodIn, context.now());
-  looks.set(key, briefedLook(look, adopted ? undefined : decisions.decisions));
+  looks.set(key, briefedLook(withAnsweredAsk(look, earlierLook), adopted ? undefined : decisions.decisions));
   return { recordedBefore, earlierLook };
 }
 
@@ -269,11 +269,17 @@ function freshLook(at: number, kind: StartKind, decisions: Pick<Look, "decisions
   return { at, body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(rereview === undefined ? {} : { rereview }) };
 }
 
+/** `look`, keeping the ask `earlier` held when what answered summons this start, so a start that ends with no verdict leaves the question standing (HEY-466). PURE. */
+function withAnsweredAsk(look: Look, earlier: Look | undefined): Look {
+  if (earlier?.asked === undefined || look.rereview === undefined) return look;
+  return { ...look, answeredAsk: { text: earlier.asked, at: earlier.askedAt ?? earlier.at } };
+}
+
 /** `look` with the Decisions its reviewer was started with, `briefed`, where this start knows them (HEY-325). PURE. */
 const briefedLook = (look: Look, briefed: string | undefined): Look => (briefed === undefined ? look : { ...look, briefed });
 
 /** The look of a re-review started at `startedAt` that stands in for the one `look` is of: that one's, so what its brief did not tell is still new (HEY-145), less the question the door would not post. PURE. */
-const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(look, "asked", "askedAt", "refusedOver", "briefed"), startedAt });
+const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(look, "asked", "askedAt", "answeredAt", "refusedOver", "briefed"), startedAt });
 
 /** The keys the peaks of a reviewer of `url` on the board of `context` are kept under (HEY-143): its ticket's kind when a run holds the pull request, else its repository's. */
 function reviewerKeys(context: PoolContext, url: string): string[] {

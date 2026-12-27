@@ -35,6 +35,9 @@ export type Askable = Readonly<{ decision: string; ticket: Ticket; sources: read
 export type Eligible = Askable | Readonly<{ parked: string }>;
 
 /** The pool's reads of pull requests, by address, as a note is written from them. */
+/** The reads a note would be written from, and the call that writes it again. */
+export type NoteFrom = Readonly<{ reads: PoolContext["pullReads"]; again: Reask }>;
+
 export type Reads = Map<string, NonNullable<ReturnType<PoolContext["pullReads"]["get"]>>>;
 
 /** Whether the verdict of a read is left out of the note for now. */

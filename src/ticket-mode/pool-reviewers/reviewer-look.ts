@@ -20,10 +20,11 @@ import { recordSendBacks } from "../paperwork/gate.ts";
 import { isHeld } from "../paperwork/holds.ts";
 import { missList } from "../paperwork/list.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import { restartRefusalsOf, reviewLabel, rememberReviewers, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain, paperworkHoldOf, isStillBlockedAt } from "./reviewer-start-attempts.ts";
-import { repliesAfter, startedOf, isAnswered, sayOnce } from "./rereview-starts.ts";
-import { unpostedOf, keepRefusedAsk, closeEndedReviewer, keptAskAnswer, isAwaitingAnswer } from "./unposted-verdicts.ts";
+import { restartRefusalsOf, reviewLabel, rememberReviewers, startWith, firstReviewKind, reviewerWait, startAgain, paperworkHoldOf, isStillBlockedAt } from "./reviewer-start-attempts.ts";
+import { repliesAfter, startedOf, sayOnce } from "./rereview-starts.ts";
+import { unpostedOf, keepRefusedAsk, closeEndedReviewer, isAwaitingAnswer } from "./unposted-verdicts.ts";
 import { recordReviewBeside } from "./review-token-record.ts";
+import { judgeQuestion, owedPartOf } from "./pool-answered-question.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
@@ -204,17 +205,15 @@ function whyUnreviewed(on: ReviewedHead, refused: string | null): Pick<PullRead,
 }
 
 /**
- * The decision a person owes on the head of `state`, as a part of the pool's read (HEY-82): the reviewer's `needs a decision` verdict ({@link decisionAskedOf}), until the ticket's Decisions have changed since the reviewer's last look, which is the
- * person's answer (for a verdict the door refused, a session's answer to the ask is one too, HEY-146), or a re-review has the question open. Nothing for a head with no such verdict. `context` is the pool, `url` the pull request, and `reviewing` whether a reviewer is live for the head of `state`.
+ * The decision asked over the head of `state`, as a part of the pool's read (HEY-82): the reviewer's `needs a decision` verdict ({@link decisionAskedOf}), and what a person owes on it now ({@link judgeQuestion}, HEY-466). Nothing for a head with no such verdict.
+ * `context` is the pool, `url` the pull request, and `reviewing` whether a reviewer is live for the head of `state`.
  */
 function decisionOwed(context: PoolContext, { url, state, reviewing }: ReviewingAt): DecisionPart {
-  const key = `${url}@${state.head}`;
-  const asked = decisionAskedOf(context, url, state);
-  const askedAgain = reviewing && context.reviewerRereviewed.has(key);
-  if (asked === null || askedAgain) return {};
-  const look = context.reviewerMemory.looks.get(key);
-  const answer = look?.asked === asked ? keptAskAnswer(context, url, look) : { decided: decisionsChangeSince(look, heldBy(context, url)), session: [] };
-  return isAnswered(answer) ? {} : { decision: asked };
+  const question = decisionAskedOf(context, url, state);
+  if (question === null) return {};
+  const isLive = reviewing && context.reviewerRereviewed.has(`${url}@${state.head}`);
+  const standing = judgeQuestion(context, { url, head: state.head, question, isLive });
+  return { question, ...owedPartOf(question, standing) };
 }
 
 /**

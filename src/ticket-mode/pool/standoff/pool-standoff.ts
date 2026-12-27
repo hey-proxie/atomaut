@@ -9,7 +9,10 @@ import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import { planDecisions } from "../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
-import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock } from "../../reviewer-port/reviewer-port.ts";
+import { decisionVerdict, earlierBlock, isReviewPostedSince, reviewVerdict, standingBlock } from "../../reviewer-port/reviewer-port.ts";
+import { startOfLook } from "../../reviewer-port/reviewer-memory-file.ts";
+import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
+import type { Question } from "../../decisions/answered-question.types.ts";
 import type { ReviewerPort, ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { decisionsWithoutAutomatic } from "../../auto-answers/entry.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
@@ -251,11 +254,18 @@ function verdictWrittenSince(file: string, since: number): RefusedVerdict | null
  * The verdict that asks a person to decide of the pull request at `url` and the head of `state` (HEY-82), as the pool `context` knows it, or null: the reviewer's `needs a decision` review posted there, or the one the door would not post (a second review at an equal patch), as
  * the head's look kept it. An approval of the head ends the question.
  */
-export function decisionAskedOf(context: PoolContext, url: string, state: ReviewState): string | null {
+export function decisionAskedOf(context: PoolContext, url: string, state: ReviewState): Question | null {
   const { head, reviews } = state;
-  const posted = decisionVerdict(reviews, head)?.body;
-  if (posted !== undefined) return posted;
-  return reviewVerdict(reviews, head) === "convinced" ? null : context.reviewerMemory.looks.get(`${url}@${head}`)?.asked ?? null;
+  const posted = decisionVerdict(reviews, head);
+  if (posted?.body !== undefined) return { text: posted.body, at: posted.at };
+  return reviewVerdict(reviews, head) === "convinced" ? null : keptQuestionOf(context.reviewerMemory.looks.get(`${url}@${head}`), reviews, head);
+}
+
+/** The question the `look` of `head` keeps for a verdict the door would not post: the ask itself, or one a person's answer summoned a start over, with none of the `reviews` posted at the head since (HEY-466). */
+function keptQuestionOf(look: Look | undefined, reviews: ReviewState["reviews"], head: string): Question | null {
+  if (look?.asked !== undefined) return { text: look.asked, at: look.askedAt ?? look.at };
+  const answered = look?.answeredAsk;
+  return look === undefined || answered === undefined || isReviewPostedSince(reviews, head, startOfLook(look)) ? null : answered;
 }
 
 /**

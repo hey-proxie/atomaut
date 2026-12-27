@@ -25,7 +25,7 @@ import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { answerQuestion } from "./answer-question.ts";
 import { AUTOMATIC_WHO, automaticAnswersIn, decisionsWithoutAutomatic } from "./entry.ts";
 import { readVerdictForAnswer } from "./verdict.ts";
-import type { Accepted, Answering, Ask, Asked, Askable, Attempt, Eligible, Found, HeldBack, Memory, Parking, Reads, Reask, Verdict } from "./review-answer.types.ts";
+import type { Accepted, Answering, Ask, Asked, Askable, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads, Verdict } from "./review-answer.types.ts";
 
 /** The longest a card is held for an answered verdict while no re-review looks at its head. */
 const REREVIEW_HOLD_MS = 60 * 60_000;
@@ -45,20 +45,22 @@ const MEMORY = new WeakMap<PoolContext, Map<string, Memory>>();
  *
  * @param context the pool
  * @param entry the run whose note is written
- * @param again writes the note again, once the answerer has let go of it
+ * @param from where the note would be written from
+ * @param from.reads the pull requests as they are judged now
+ * @param from.again writes the note again, once the answerer has let go of it
  */
-export function askBeforeNote(context: PoolContext, entry: Entry, again: Reask): PoolContext["pullReads"] {
-  const reads = new Map(context.pullReads);
+export function askBeforeNote(context: PoolContext, entry: Entry, { reads: judged, again }: NoteFrom): PoolContext["pullReads"] {
+  const reads = new Map(judged);
   for (const { url } of openPulls(entry)) {
     withoutHeld(reads, url, (read) => isHeld(context, entry, { url, head: read.head, body: read.decision, again }));
   }
   return reads;
 }
 
-/** Takes the verdict out of the read of `url` in `reads` when `isHeldBack` says so. */
+/** Takes the verdict out of the read of `url` in `reads` when `isHeldBack` says so. A late one stays: a person has answered it already, so there is nothing to ask a model (HEY-466). */
 function withoutHeld(reads: Reads, url: string, isHeldBack: HeldBack): void {
   const read = reads.get(url);
-  if (read?.decision === undefined || !isHeldBack({ head: read.head, decision: read.decision })) return;
+  if (read?.decision === undefined || read.late !== undefined || !isHeldBack({ head: read.head, decision: read.decision })) return;
   reads.set(url, { ...read, decision: undefined });
 }
 
