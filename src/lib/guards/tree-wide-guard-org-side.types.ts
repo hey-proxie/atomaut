@@ -1,4 +1,3 @@
-import type { OrgSideVerdict } from "../../specs/acceptance-commands.types.ts";
 
 /** What one run of the tree-wide guards says: whether they passed, the lines to show, how many ran, and whether the run timed out. */
 export type GuardRun = { ok: boolean; lines: string[]; ran: number; timedOut: boolean; };
@@ -35,20 +34,3 @@ export type GuardCommand = { command: string; args: string[] };
 
 /** The result and whether it timed out, for the line that says why a run had nothing to read. */
 export type GuardExitAsk = { result: GuardSpawnResult; timedOut: boolean };
-
-/** One entry of a pull request's check rollup: the check's name and conclusion. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's rollup gives conclusion null while a CheckRun has not finished (plugins/github/pulls/pull-snapshot.ts:61 asks for it) and leaves it out on a StatusContext (pull-snapshot.ts:62)
-export type CheckRollupEntry = { name?: string; conclusion?: string | null; };
-
-/** The organisation-side verdict of the guards, as the acceptance commands name it. */
-export type GuardVerdict = OrgSideVerdict;
-
-/** The shadow run of the org-side guards: off, or on with the verdict, the job's verdict, and whether they agree. */
-export type ShadowGuards =
-  | { on: false; }
-  | { on: true; blocks: false; verdict: GuardVerdict; job: "pass" | "fail" | null; agreement: "agree" | "disagree" | "not-compared"; };
-
-/** The options of a shadow verdict: the switches, the job's verdict, and how a pull request's verdict is read. */
-export type ShadowGuardsOptions<PR> = {
-  switches: Readonly<Record<string, unknown>> | undefined; job: "pass" | "fail" | null; verdictOf: (pr: PR) => GuardVerdict;
-};

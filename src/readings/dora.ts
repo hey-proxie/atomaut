@@ -13,7 +13,7 @@ import { utcDate, fixesOf, oldestCommit, timeToRestore, changeFailure, leadTime,
 import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
-import type { AncestryField, ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
+import type { ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
 import type { Repository, Release, MergedPr, Readers } from "../dora/index.types.ts";
 export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "../dora/reading-rules.ts";
 export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
@@ -365,7 +365,7 @@ function repositoryLines(reading: RepositoryReading): string[] {
   if (reading.status === "unknown") return [`- ${reading.repo}: ${UNKNOWN} -- ${reading.reason}. Not 0: nothing was measured.`];
   const age = reading.oldestUnreleasedMinutes === null ? "" : `; oldest unreleased merge is ${duration(reading.oldestUnreleasedMinutes)} old`;
   const lines = [reading.status === "no release yet" ? `- ${reading.repo}: no release yet${age}` : `- ${reading.repo}:`];
-  const ancestry = (reading as AncestryField).ancestry;
+  const ancestry = reading.ancestry;
   if (typeof ancestry === "string" && ancestry.startsWith("github compare")) lines.push(`  Ancestry read from ${ancestry}`);
   return [...lines, ...PRINTED.map((metric) => metricLine(reading, metric))];
 }

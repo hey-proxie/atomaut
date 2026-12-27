@@ -7,9 +7,8 @@ import { join } from "node:path";
 import { blankComments } from "../blank-comments.ts";
 import { sandboxGitEnvironment } from "../git-environment.ts";
 import { pnpmCliInvocation } from "../npm-cli-executable.ts";
-import { isBrokenRed } from "../../pulls/red-pr.ts";
 import { compareCodeUnits } from "../code-unit-order.ts";
-import type { CheckRollupEntry, EnvironmentRecord, GuardCommand, GuardExitAsk, GuardInvocationAsk, GuardListingSeams, GuardReading, GuardRun, GuardRunOutcome, GuardRunSeams, GuardRunnerOutput, GuardSpawn, ShadowGuards, ShadowGuardsOptions } from "./tree-wide-guard-org-side.types.ts";
+import type { EnvironmentRecord, GuardCommand, GuardExitAsk, GuardInvocationAsk, GuardListingSeams, GuardReading, GuardRun, GuardRunOutcome, GuardRunSeams, GuardRunnerOutput, GuardSpawn } from "./tree-wide-guard-org-side.types.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
  *  specifier spelled in a comment is not a declaration. */
@@ -124,45 +123,4 @@ function nodeTestReading({ text, all, settled, files }: GuardRunnerOutput): Guar
   const ok = settled && failed === 0 && ran >= 1 && ranNothing.length === 0;
   if (settled && failed === 0 && !ok) lines.push(`FAIL: ${ranNothing.length === 0 ? "no test ran" : `${ranNothing.join(", ")} ran nothing`}: a guard that ran nothing is not a pass`);
   return { ok, ran, lines };
-}
-
-/**
- * agent-org#1580 (the epic "agent-org stands alone", a11ign#928): THE OUTSIDE HOME OF a11ign's `guardSweep` JOB, SHIPPED OFF, AND SHADOW WHEN ON.
- *
- * The flag is `outside.guards` in the project's `.agent-org/decisions.json`; the caller reads it with `decision-provider.ts`'s `readSwitches` (absent = off) and hands the
- * record here, so this file imports no reader that reaches `gh` (it must still load with no `node_modules`). OFF: `verdictOf` is never called, so nothing is checked out,
- * discovered or run. ON: the verdict it returns (`treeWideGuardVerdict` in the caller) is RECORDED beside the job's, and `blocks` is the literal `false`: a shadow verdict
- * arms nothing and holds nothing, and `guardSweep` stays in `gate`'s `needs`. Revert is the flag set `false`.
- *
- * THE FIRST READ (a11ign#928 section 3 named the commands, not their equivalence): the discovery and the run above ARE the job's (`declareTreeWideGuard()` is its own
- * membership), so the receiver of every guard still marked in a project is this home, by the marker, and the tool names no project file. The sorting of the population
- * into org-only, product and dead is the project's to do on the guards it marks (a11ign#5615 is the switch row); a guard it unmarks is no longer in this population.
- */
-export const OUTSIDE_GUARDS_FLAG = "outside.guards";
-export const isOutsideGuardsOn = (switches: Readonly<Record<string, unknown>> | undefined): boolean => switches?.[OUTSIDE_GUARDS_FLAG] === true;
-
-/**
- * The a11ign `guardSweep` job's verdict on a head (see `namedJobOf`).
- * @param rollup the head's check rollup, narrowed to the newest run per name
- */
-export const guardSweepJobOf = (rollup: CheckRollupEntry[] | null): "pass" | "fail" | null => namedJobOf(rollup, "guardSweep");
-
-/** A named a11ign job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed` says the check is red,
- *  and `null` for everything else (absent, still running, skipped, cancelled), which the comparison reads as not-compared, never as agreement. agent-org#1579: the one reader of a job's verdict, shared by the shadows.
- * Red is `isBrokenRed`'s to say, asked of this one check alone so another check's failure is not the job's.
- * @param rollup the head's check rollup, narrowed to the newest run per name
- * @param job the name of the job to read, matched as the last part of a check's name
- */
-export function namedJobOf(rollup: CheckRollupEntry[] | null, job: string): "pass" | "fail" | null {
-  const run = (rollup ?? []).find((check) => new RegExp(String.raw`(^|[\s/])${job}$`).test(String(check?.name ?? "")));
-  if (run === undefined) return null;
-  if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
-  return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
-}
-
-export function shadowGuardsVerdict<PR>(pr: PR, { switches, job, verdictOf }: ShadowGuardsOptions<PR>): ShadowGuards {
-  if (!isOutsideGuardsOn(switches)) return { on: false };
-  const verdict = verdictOf(pr);
-  const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
-  return { on: true, blocks: false, verdict, job, agreement };
 }
