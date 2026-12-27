@@ -3,8 +3,9 @@
  * @module
  */
 import { join } from "node:path";
-import { claimName, clashOf, judged, titleOf } from "./dashboard-rules.ts";
-import type { Changes, Claims, DashboardName, Holdings, Plan, RepositorySlots, Sides, Slot } from "./project-dashboards.types.ts";
+import { withMarks } from "./annotations.ts";
+import { claimName, clashOf, judged, judgedInstalled, titleOf } from "./dashboard-rules.ts";
+import type { Changes, Claims, DashboardName, Holdings, Plan, RepositorySlots, Sides, Slot, Taken } from "./project-dashboards.types.ts";
 
 const GONE = "it is gone from the repository";
 const UNNAMED = "its repository is not in tickets.monitoring.dashboards";
@@ -59,28 +60,35 @@ function keepUnread(plan: Plan, slot: Slot, why: string): void {
 
 /** Takes `text`, fetched for `slot`, into `plan`, or refuses it and keeps the installed one. */
 function takeText(plan: Plan, slot: Slot, text: string): void {
-  const taken = standing(plan.claims, slot.name, text);
+  const taken = standing(plan.claims, slot, text);
   if (typeof taken === "string") {
     plan.changes.refusals.push(`${slot.repository} grafana/${slot.name} is refused: ${taken}`);
     return keepInstalled(plan, slot);
   }
   claim(plan.claims, slot, taken);
-  if (text !== slot.installed) plan.changes.writes.push({ path: slot.path, text, line: writtenLine(slot, taken) });
+  writeMarked(plan, slot, { text, dashboard: taken });
 }
 
-/** What the file `name` holding `text` is known by when it can be taken beside what `claims` holds, else why it cannot. */
-function standing(claims: Claims, name: string, text: string): DashboardName | string {
-  const judgement = judged(name, text);
+/** Puts into `plan` the write of `text` into `slot` with the deploy and restart marks, unless that is what is installed; its line names `dashboard`. */
+function writeMarked(plan: Plan, slot: Slot, { text, dashboard }: Taken): void {
+  const marked = withMarks(text);
+  if (marked !== slot.installed) plan.changes.writes.push({ path: slot.path, text: marked, line: writtenLine(slot, dashboard) });
+}
+
+/** What `text`, the file `name` of a slot, is known by when it can be taken beside what `claims` holds, else why it cannot. The `installed` text of the slot is not judged by its size again. */
+function standing(claims: Claims, { name, installed }: Slot, text: string): DashboardName | string {
+  const judgement = text === installed ? judgedInstalled(text) : judged(name, text);
   if ("refused" in judgement) return judgement.refused;
   return clashOf(claims, judgement) ?? judgement;
 }
 
-/** Keeps in `plan` the installed version of `slot`, unless a file that comes before it now has its uid or title. */
+/** Keeps in `plan` the installed version of `slot`, giving it the marks it lacks, unless a file that comes before it now has its uid or title. */
 function keepInstalled(plan: Plan, slot: Slot): void {
   if (slot.installed === undefined) return;
-  const kept = standing(plan.claims, slot.name, slot.installed);
+  const kept = standing(plan.claims, slot, slot.installed);
   if (typeof kept === "string") return removeSlot(plan, slot, kept);
   claim(plan.claims, slot, kept);
+  writeMarked(plan, slot, { text: slot.installed, dashboard: kept });
 }
 
 function removeSlot(plan: Plan, slot: Slot, why: string): void {

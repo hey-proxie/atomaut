@@ -6,14 +6,17 @@ import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
+import { marksFor } from "./annotations.ts";
 import { refreshDashboards } from "./refresh-dashboards.ts";
-import type { DashboardCode, Act, DashboardName, World } from "./project-dashboards.types.ts";
+import type { DashboardCode, Act, DashboardName, Marked, World } from "./project-dashboards.types.ts";
 
 const SHOP = "example/shop";
 const BLOG = "example/blog";
 const RELEASE = join(MONITORING_DIR, "grafana/dashboards");
 
-const dashboard = (uid: string, title: string, more: Record<string, unknown> = {}): string => JSON.stringify({ uid, title, panels: [], ...more });
+/** A dashboard of `uid` and `title` with `more`, which already holds both marks, so that it is installed byte for byte. */
+const dashboard = (uid: string, title: string, more: Record<string, unknown> = {}): string => JSON.stringify({ uid, title, panels: [], annotations: { list: [{ name: "Deploys" }, { name: "Restarts" }] }, ...more });
+const unmarked = (uid: string, title: string, more: Record<string, unknown> = {}): string => JSON.stringify({ uid, title, panels: [], ...more });
 
 
 const OWN = JSON.parse(readFileSync(join(RELEASE, "hosts-and-failures.json"), "utf8")) as DashboardName;
@@ -228,3 +231,57 @@ function without(path: string, act: Act): void {
   act();
   writeFileSync(path, text);
 }
+
+test("a project's file has the deploy and restart marks for all hosts once installed, and keeps one of the same name it holds", () => {
+  const { run, read } = store();
+  const own = { name: "Deploys", expr: "vector(1)" };
+  run({ [SHOP]: { "plain.json": unmarked("plain", "Plain"), "marked.json": dashboard("marked", "Marked", { annotations: { list: [own] } }) } });
+  const marksOf = (name: string) => (JSON.parse(read(SHOP, name)!) as Marked).annotations.list;
+  assert.deepEqual(marksOf("plain.json"), marksFor(""));
+  assert.deepEqual(marksOf("marked.json"), [own, marksFor("")[1]]);
+  assert.match(marksFor("")[0]!.expr, /atomaut_deployed_at_seconds\[1h\]/);
+});
+
+test("a file that already holds both marks is installed as it is", () => {
+  const { run, read } = store();
+  const both = dashboard("marked", "Marked", { annotations: { list: [{ name: "Deploys" }, { name: "Restarts" }] } });
+  run({ [SHOP]: { "marked.json": both } });
+  assert.equal(read(SHOP, "marked.json"), both);
+});
+
+test("an installed file with no marks gets them while its repository cannot be read, or its new version is refused", () => {
+  for (const later of ["refused", { "plain.json": "{" }] as const) assertMarkedWhileKept(later);
+});
+
+/** A file installed without marks has them after a refresh from `later`, which cannot give a new one. */
+function assertMarkedWhileKept(later: World[string]): void {
+  const { run, path, read } = store();
+  const plain = unmarked("plain", "Plain");
+  run({ [SHOP]: { "plain.json": plain } });
+  writeFileSync(path(SHOP, "plain.json"), plain);
+  assert.equal(run({ [SHOP]: later }).said.filter((line) => line.startsWith("replaced")).length, 1);
+  assert.match(read(SHOP, "plain.json")!, /atomaut_deployed_at_seconds/);
+}
+
+test("a clash still refuses and fails the step while the repository of the installed file cannot be read", () => {
+  const { run } = store();
+  run({ [SHOP]: {}, [BLOG]: { "x.json": dashboard("x", "Shared") } });
+  const { failure } = run({ [SHOP]: { "x.json": dashboard("x", "Mine") }, [BLOG]: "refused" });
+  assert.match(failure, new RegExp(`${BLOG} grafana/x.json is refused: its uid "x" is used by`));
+});
+
+test("an installed file that its marks took past 1 MB stays when its repository cannot be read", () => {
+  const { run, read } = store();
+  const nearly = unmarked("big", "Big", { pad: "x".repeat(999_900) });
+  run({ [SHOP]: { "big.json": nearly } });
+  const installed = read(SHOP, "big.json");
+  assert.ok(Buffer.byteLength(installed!) > 1_000_000);
+  assert.equal(run({ [SHOP]: "refused" }).failure, "");
+  assert.equal(read(SHOP, "big.json"), installed);
+});
+
+test("adding the marks keeps what else the file says of its annotations", () => {
+  const { run, read } = store();
+  run({ [SHOP]: { "plain.json": unmarked("plain", "Plain", { annotations: { enable: true } }) } });
+  assert.equal((JSON.parse(read(SHOP, "plain.json")!) as Marked).annotations.enable, true);
+});

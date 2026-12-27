@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The board's figures, sent once a minute to `tickets.monitoring.metrics` (HEY-338). They are read from what the board already holds: no tracker, code host or herdr is asked. With no `metrics` nothing is done.
+ * The board's figures, sent once a minute to `tickets.monitoring.metrics` (HEY-338). They are read from what the board already holds: no tracker, code host or herdr is asked. With them go those of "How work flows" (HEY-497). With no `metrics` nothing is done.
  */
 import { availableParallelism, hostname, loadavg } from "node:os";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
@@ -11,6 +11,8 @@ import { PREFLIGHT_FAILING } from "../pool-start/pool-start.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { sentNames } from "./budget-figures.ts";
 import { boardFigures } from "./figures.ts";
+import { flowFigures } from "./flow-figures.ts";
+import { flowReadsOf } from "./flow-reads.ts";
 import type { FigureReads, SentNames } from "./figures.types.ts";
 
 /** The boards whose last send failed, so a failure is logged once until one gets through. */
@@ -48,7 +50,8 @@ async function trySend(context: PoolContext, metrics: string): Promise<void> {
  * @param metrics the store to send to
  */
 async function send(context: PoolContext, metrics: string): Promise<void> {
-  const samples = boardFigures(hostname(), readsOf(context));
+  const host = hostname();
+  const samples = [...boardFigures(host, readsOf(context)), ...flowFigures(host, flowReadsOf(context))];
   await sendSamples(metrics, samples, context.now());
   lastNames.set(context, sentNames(samples));
   unsent.delete(context);
