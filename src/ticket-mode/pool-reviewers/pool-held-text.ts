@@ -22,7 +22,7 @@ export async function refreshTicketText(context: PoolContext, key: string): Prom
  */
 function moveCopy(context: PoolContext, key: string, text: TrackerText): void {
   const held = context.store.get().entries.find((entry) => entry.ticket.key === key);
-  if (held !== undefined && held.ticket.description !== text.description) update(context, (queue) => ticketTextRead(queue, key, text));
+  if (held !== undefined && held.ticket.description !== text.description) update(context, (queue) => ticketTextRead(queue, key, { ...text, updatedAt: text.updatedAt ?? null }));
 }
 
 /**

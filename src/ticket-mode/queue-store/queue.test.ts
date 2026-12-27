@@ -129,7 +129,7 @@ test("a ticket of a batch leaves it when it starts alone, when its plan is attac
   assert.deepEqual({ phase: first.phase, batch: first.batch, plan: first.plan, planned: first.planned, plannedRepo: first.plannedRepo, blockers: first.blockers },
     { phase: "queued", batch: undefined, plan: undefined, planned: true, plannedRepo: "nbl-ui-netbox", blockers: undefined });
   assert.deepEqual(unreadBlockerKeys(done), ["A"], "its blockers are read again, since its batch's order was just recorded");
-  assert.equal(batchPlanDone(queue, "B", { repo: null }).entries[1].plannedRepo, null, "a ticket the planner named no repository for records none");
+  assert.equal(batchPlanDone(queue, "B", { repo: null }).entries[1].plannedRepo, undefined, "a ticket the planner named no repository for records none");
   const retried = retry(finish(queue, "B", { outcome: { kind: "crashed", reason: "gone" }, now: 3 }), "B", { now: 4 }).entries.find((entry) => entry.ticket.key === "B")!;
   assert.deepEqual([retried.batch, retried.plan], [undefined, planChoice], "a retried ticket of a batch is planned again, alone");
 });

@@ -55,10 +55,10 @@ export type Ticket = Readonly<{
   parent: string | null;
   /**
    * The summary of its project as the tracker holds it, where a repository's address is written (`github.com/<owner>/<repo>`, see `project-repository.ts`).
-   * Absent from a ticket stored on the queue before it was read, and from a source that does not read projects, which leaves every run to name its own.
+   * Absent when the project has no summary, from a ticket stored on the queue before it was read, and from a source that does not read projects, which leaves every run to name its own.
+   * A tracker of 1.17 or before answers `null` for no summary, which the board reads as absent (1.18).
    */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker's answer: null when the project has no summary (plugins/linear/ticket-fields.ts:45, plugins/github-issues/issues.ts:97), and absent on a ticket stored on the queue before it was read (the queue file written by an older version)
-  projectSummary?: string | null;
+  projectSummary?: string;
   /**
    * The keys of its sub-issues that are still open: not completed, canceled or a duplicate. A ticket with one is a PARENT, an epic with nothing
    * of its own to build, so it is never queued itself: the board offers to queue these instead (A11-76). Read in the same request as the
@@ -78,11 +78,10 @@ export type Ticket = Readonly<{
    */
   labels?: readonly TicketLabel[];
   /**
-   * The person the ticket is assigned to, or `null` for a ticket nobody has been given. The Pick view's Assignee filter reads it. Absent from a
-   * ticket stored on the queue before it was read, and from a source that does not read assignees, which leaves the Pick view with no Assignee row.
+   * The person the ticket is assigned to. The Pick view's Assignee filter reads it. Absent from a ticket nobody has been given, from a ticket stored on
+   * the queue before it was read, and from a source that does not read assignees. A tracker of 1.17 or before answers `null` for nobody, which the board reads as absent (1.18).
    */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker's answer: null when nobody is assigned (plugins/linear/ticket-fields.ts:46, plugins/github-issues/issues.ts:99), and absent on a ticket stored on the queue before it was read (the queue file written by an older version)
-  assignee?: Assignee | null;
+  assignee?: Assignee;
 }>;
 
 /** A person in the tracker, as a ticket names them: the id that tells two people with one name apart, and the name shown. */

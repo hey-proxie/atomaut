@@ -79,17 +79,15 @@ test("A11-77: a blocker the planner said to wait on to merge is never stacked on
 
 test("A11-116: a run is planned for its planner's repository, else its project's, and a planner's null falls back to the project's", () => {
   assert.equal(repositoryOf({ plannedRepo: "control", projectRepo: "agent-org" }), "control", "the planner names another: it wins");
-  assert.equal(repositoryOf({ plannedRepo: null, projectRepo: "agent-org" }), "agent-org", "the planner names none: the project's is the default");
-  assert.equal(repositoryOf({ projectRepo: "agent-org" }), "agent-org", "a ticket planned alone has the project's");
-  assert.equal(repositoryOf({ projectRepo: null }), null, "a project with no repository leaves the worker to choose");
-  assert.equal(repositoryOf({}), null);
+  assert.equal(repositoryOf({ projectRepo: "agent-org" }), "agent-org", "the planner names none, or the ticket is planned alone: the project's is the default");
+  assert.equal(repositoryOf({}), null, "a project with no repository leaves the worker to choose");
 });
 
 test("A11-116: a run's row names the repository it works in, from its worktrees, its planner, or its project, and the worker chooses only when none names one", () => {
   assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "running", repos: ["agent-org"], projectRepo: "control" }), "agent-org", "the worktrees it made say most");
   assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued", plannedRepo: "control", projectRepo: "agent-org" }), "control (planned)");
-  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued", plannedRepo: null, projectRepo: "agent-org" }), "agent-org (from its project)", "a planner's null is the project's");
-  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued", projectRepo: null }), "the worker chooses the repo", "a project with no repository");
+  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued", projectRepo: "agent-org" }), "agent-org (from its project)", "a planner's null is the project's");
+  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued" }), "the worker chooses the repo", "a project with no repository");
   assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "finished" }), "choosing a repo");
 });
 
@@ -132,7 +130,7 @@ test("HEY-184: a blocker whose branch is pushed with no pull request is waited f
   assert.deepEqual(waitsOn(stacked, [stacked]), [], "its branch is pushed: nothing holds it");
   assert.equal(runStatus(stacked, [stacked]), "queued");
   assert.equal(stackNote(stackedOn(stacked, [stacked])), "Stacked on NBF-1 (branch `nbf-1-fit`, no pull request yet)");
-  const planned = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "agent-org", projectRepo: null, blockers: [pushed], stackBase: { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: head } });
+  const planned = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "agent-org", blockers: [pushed], stackBase: { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: head } });
   assert.equal(runStatus(planned, [planned]), "queued", "a planned repository is enough, with no project default");
 });
 
@@ -154,7 +152,7 @@ test("A11-116: a blocker not pushed, or in a run with no repository, holds the r
   assert.equal(releasedNote({ ...canceled, phase: "running" }), null, "a run that started says nothing of the blockers it no longer waits for");
   const both = waitingFor({ ...stackable, state: "canceled" }, { blockers: [{ ...stackable, state: "canceled" }, { ...stackable, key: "NBF-2", branch: "nbf-2" }] as never });
   assert.deepEqual([waitNote(both, [both]), releasedNote(both)], ["Waits for NBF-2 to push its branch", "Not waiting on NBF-1: it was canceled, so it will never finish"], "a canceled blocker beside a live one: the card says both");
-  const noRepository = waitingFor({ ...stackable, head: "b".repeat(40) }, { projectRepo: null });
+  const noRepository = waitingFor({ ...stackable, head: "b".repeat(40) }, { projectRepo: undefined });
   assert.equal(waitNote(noRepository, [noRepository]), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
   const merged = waitingFor({ ...stackable, pulls: { "https://github.com/acme/agent-org/pull/3": "merged" } }, { blockersDeclared: { "https://github.com/acme/agent-org/pull/3": { kind: "none" } } });
   assert.equal(waitNote(merged, [merged]), null, "its pull requests merged: nothing holds the run, though the tracker has NBF-1 In Progress (A11-154)");

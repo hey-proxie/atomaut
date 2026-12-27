@@ -11,6 +11,7 @@ import { messageOf } from "../pool/pool-state.ts";
 import { isUntold, loadAnswers, saveAnswers } from "./session-answers.ts";
 import type { AnswerRecord } from "./session-answers.types.ts";
 import type { HandOver, WakingRun } from "./told-answers.types.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 /**
  * Marks the answers the worker of `run` has not been told as handed over now. A record that cannot be read or written refuses a wake that carries an answer, which could otherwise be handed over twice;
@@ -62,5 +63,15 @@ const recordId = ({ key, ask, at }: AnswerRecord): string => JSON.stringify([key
 export function setToldAt(path: string, answers: readonly AnswerRecord[], toldAt: number | null): void {
   if (answers.length === 0) return;
   const marked = new Set(answers.map(recordId));
-  saveAnswers(path, { answers: loadAnswers(path).answers.map((answer) => (marked.has(recordId(answer)) ? { ...answer, toldAt } : answer)) });
+  saveAnswers(path, { answers: loadAnswers(path).answers.map((answer) => (marked.has(recordId(answer)) ? withToldAt(answer, toldAt) : answer)) });
+}
+
+/**
+ * `answer` handed over at `toldAt`, or untold again when that is null.
+ * @param answer the recorded answer
+ * @param toldAt when it was handed over, or null
+ */
+function withToldAt(answer: AnswerRecord, toldAt: number | null): AnswerRecord {
+  const rest = withoutKeys(answer, "toldAt", "isUntold");
+  return toldAt === null ? { ...rest, isUntold: true } : { ...rest, toldAt };
 }

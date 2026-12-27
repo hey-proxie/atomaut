@@ -42,8 +42,8 @@ export const pageOf = (issues: Connection): ScopePage => ({ tickets: issues.node
 export function toTicket(node: IssueNode): Ticket {
   return Object.freeze({
     key: node.identifier, title: node.title, description: node.description ?? "", updatedAt: node.updatedAt, ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }), url: node.url, branch: node.branchName,
-    status: node.state.name, statusType: node.state.type, statusOrder: node.state.position, team: node.team.key, project: node.project?.name ?? null, projectSummary: node.project?.summary ?? null, priority: node.priority,
-    assignee: node.assignee ?? null, parent: node.parent?.identifier ?? null,
+    status: node.state.name, statusType: node.state.type, statusOrder: node.state.position, team: node.team.key, project: node.project?.name ?? null, projectSummary: node.project?.summary ?? undefined, priority: node.priority,
+    assignee: node.assignee ?? undefined, parent: node.parent?.identifier ?? null,
     children: (node.children?.nodes ?? []).map(({ identifier }) => identifier),
     uploads: uploadsIn(node).map(({ title }) => title),
     labels: (node.labels?.nodes ?? []).map(({ name, parent }): TicketLabel => Object.freeze({ name, group: parent?.name ?? null })),

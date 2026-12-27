@@ -132,13 +132,13 @@ test("#2470 (7b) the respawn's claim ADOPTS the kept tree: nothing is created, n
 test("#2470 (7b) a worktree stamped by a DIFFERENT session -- or by nobody, or on another branch -- is STILL REFUSED (the #1432 guard stays)", () => {
   const reason = (over: ReasonOver) => worktreeTargetReason(
     { branch: BRANCH, worktree: WT, issueNumber: 2416, adopt: "worker-7" },
-    { exists: () => over.exists ?? true, owner: () => (over.owner === undefined ? "worker-7" : over.owner),
-      run: (() => { if (over.head === null) throw new Error("detached"); return `${over.head ?? BRANCH}\n`; }) as never });
+    { exists: () => over.exists ?? true, owner: over.owner ?? (() => "worker-7"),
+      run: (() => `${(over.head ?? (() => BRANCH))()}\n`) as never });
   assert.equal(reason({}), null, "CONTROL: the previous holder's own tree, on its branch, is adopted");
-  assert.match(String(reason({ owner: "worker-9" })), /stamped by `worker-9`, not `worker-7`/);
-  assert.match(String(reason({ owner: null })), /UNSTAMPED/);
-  assert.match(String(reason({ head: "agent/other-1" })), /not --branch=agent\/one-instance-one-row-2407/);
-  assert.match(String(reason({ head: null })), /no branch \(detached\)/);
+  assert.match(String(reason({ owner: () => "worker-9" })), /stamped by `worker-9`, not `worker-7`/);
+  assert.match(String(reason({ owner: () => null })), /UNSTAMPED/);
+  assert.match(String(reason({ head: () => "agent/other-1" })), /not --branch=agent\/one-instance-one-row-2407/);
+  assert.match(String(reason({ head: () => { throw new Error("detached"); } })), /no branch \(detached\)/);
   assert.match(String(reason({ exists: false })), /does not exist -- there is nothing to adopt/);
   const plain = worktreeTargetReason({ branch: BRANCH, worktree: WT, issueNumber: 2416 },
     { exists: () => true, owner: () => "worker-7", run: (() => "") as never });
@@ -152,19 +152,20 @@ test("#2470 (7b) `--adopt` is refused without both --branch and --worktree, and 
   assert.equal(worktreeFlagsReason({}), null, "and a claim naming neither is unchanged");
 });
 
+const rule = (over: RuleOver = {}) => implicitAdoptSession({
+  worktree: WT, mySession: "worker-2623",
+  exists: () => over.exists ?? true,
+  owner: over.owner ?? (() => "worker-2623"),
+  predecessorGone: over.gone ?? (() => true),
+});
+
 test("#2748 `implicitAdoptSession` -- the ruling: fires ONLY for the claimant's own tree AND a CONFIRMED-gone predecessor", () => {
-  const rule = (over: RuleOver = {}) => implicitAdoptSession({
-    worktree: WT, mySession: "worker-2623",
-    exists: () => over.exists ?? true,
-    owner: () => (over.owner === undefined ? "worker-2623" : over.owner),
-    predecessorGone: () => (over.gone === undefined ? true : over.gone),
-  });
   assert.equal(rule(), "worker-2623", "CONTROL: the claimant's own stamped tree, predecessor confirmed gone -- implicit adopt fires");
   assert.equal(rule({ exists: false }), undefined, "no tree, nothing to adopt");
-  assert.equal(rule({ owner: "worker-9" }), undefined, "a DIFFERENT session's tree is never auto-adopted -- #1432 stays");
-  assert.equal(rule({ owner: null }), undefined, "an UNSTAMPED tree is never auto-adopted either");
-  assert.equal(rule({ gone: false }), undefined, "predecessor confirmed STILL ALIVE -- refuses (a genuine collision, not a stale stamp)");
-  assert.equal(rule({ gone: null }), undefined,
+  assert.equal(rule({ owner: () => "worker-9" }), undefined, "a DIFFERENT session's tree is never auto-adopted -- #1432 stays");
+  assert.equal(rule({ owner: () => null }), undefined, "an UNSTAMPED tree is never auto-adopted either");
+  assert.equal(rule({ gone: () => false }), undefined, "predecessor confirmed STILL ALIVE -- refuses (a genuine collision, not a stale stamp)");
+  assert.equal(rule({ gone: () => null }), undefined,
     "Done-when 2: liveness CANNOT be confirmed (herdr read unavailable / #2747 not yet wired in) -- the refusal stays");
 });
 

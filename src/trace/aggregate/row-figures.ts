@@ -65,7 +65,7 @@ function toolReadOfTurns(turns: TraceEvent[]) {
 function addHeldRead(accumulator: ToolReadSum, turn: TraceEvent, toolRead: Exclude<TraceEvent["toolRead"], undefined>) {
   accumulator.heldTurns += 1;
   accumulator.heldTokens += turn.tokens ? allTokens(turn.tokens) : 0;
-  if (toolRead === null) return;
+  if (toolRead === "none") return;
   if (toolRead.tokens === null) accumulator.notDerivable += 1;
   else if (toolRead.tool === "mixed") accumulator.mixed += toolRead.tokens;
   else accumulator.byTool[toolRead.tool] += toolRead.tokens;

@@ -34,7 +34,7 @@ test("A11-550: an address in no clone of this host is refused, one outside the t
 test("A11-550: a ticket with no repositories yet is held to the clones of this host alone, so a worker's first pull request is not refused for a worktree the board has not seen", () => {
   assert.deepEqual(splitOpened([REAL, TOOLCHAIN], [], cloneOf).kept, [REAL, TOOLCHAIN]);
   assert.deepEqual(splitOpened([FIXTURE], [], cloneOf).refused.map(({ pull }) => pull), [FIXTURE]);
-  assert.deepEqual(repositoriesOfTicket({ repos: ["agent-org"], plannedRepo: "toolchain", projectRepo: null }), ["agent-org", "toolchain"]);
+  assert.deepEqual(repositoriesOfTicket({ repos: ["agent-org"], plannedRepo: "toolchain", projectRepo: undefined }), ["agent-org", "toolchain"]);
   assert.deepEqual(repositoriesOfTicket({ repos: [], plannedRepo: undefined, projectRepo: "agent-org" }), ["agent-org"]);
   assert.deepEqual(repositoriesOfTicket({ repos: ["agent-org"], plannedRepo: "agent-org", projectRepo: "agent-org" }), ["agent-org"]);
 });

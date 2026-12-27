@@ -71,7 +71,7 @@ function turnsByRun(events: TraceEvent[], { since = -Infinity, until = Infinity 
 const isMeasured = (turns: TraceEvent[]) => turns.some((turn) => turn.toolCall !== undefined) && !turns.some(isUnnamed);
 
 /** Whether `turn` has a tool time, or no record of whether it had one, and names no call. */
-const isUnnamed = (turn: TraceEvent) => turn.toolCall === undefined && turn.toolMs !== null;
+const isUnnamed = (turn: TraceEvent) => turn.toolCall === undefined && turn.toolMs !== "none";
 
 /** @param runs the turns of each measured run */
 function kindFigures(runs: TraceEvent[][]): CheckTime["kinds"] {
@@ -92,10 +92,10 @@ function figuresOf(perRun: number[]): Figures {
 function timeIn(turns: TraceEvent[], wanted: readonly CheckKind[]): number {
   const kinds: readonly (CheckKind | null)[] = wanted;
   const ofKind = turns.filter((turn) => kinds.includes(kindOfTurn(turn)));
-  return ofKind.reduce((sum, turn) => sum + (turn.toolMs ?? 0), 0);
+  return ofKind.reduce((sum, turn) => sum + (typeof turn.toolMs === "number" ? turn.toolMs : 0), 0);
 }
 
-const kindOfTurn = (turn: TraceEvent): CheckKind | null => (turn.toolCall?.commands ?? []).map(checkKindOf).find((kind) => kind !== null) ?? null;
+const kindOfTurn = (turn: TraceEvent): CheckKind | null => (typeof turn.toolCall === "object" ? turn.toolCall.commands : []).map(checkKindOf).find((kind) => kind !== null) ?? null;
 
 /** `report` as printed text, under the window from `since` to `until` it was read over. */
 export function renderCheckTime(report: CheckTime, { since, until }: Window = {}): string {

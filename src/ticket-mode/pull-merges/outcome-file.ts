@@ -12,6 +12,7 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { ClosedTimes, EndedPull, SettledPulls } from "./outcome-file.types.ts";
+import { readOrNull } from "../../lib/unreadable.ts";
 
 /**
  * The pull requests of `entry` that have ended, once EVERY pull request it holds has merged or closed and what the file records of each is known: a merged one's `merged` event in `events` holds its commit (null when the host did not say), and a
@@ -42,7 +43,7 @@ const closedOf = (url: string, closedTimes: ClosedTimes): EndedPull | null => (c
  */
 function mergedOf(url: string, events: readonly RunEvent[]): EndedPull | null {
   const event = events.find((each) => each.kind === "merged" && each.url === url);
-  return event?.kind === "merged" && event.commit !== undefined ? { merged: { url, commit: event.commit, at: event.mergedAt ?? null } } : null;
+  return event?.kind === "merged" && event.commit !== undefined ? { merged: { url, commit: readOrNull(event.commit), at: event.mergedAt ?? null } } : null;
 }
 
 /**

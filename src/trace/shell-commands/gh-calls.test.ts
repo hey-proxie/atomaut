@@ -92,9 +92,9 @@ test("KEYED: each call is one gh-ledger record on the session its line names, th
   assert.equal(first.cost, 3, "the cost the response carried is held: a reader that drops the field fails here");
   assert.deepEqual([first.account, first.resource, first.exit, first.command, first.workspace, first.sessionId], [WORKERS, "graphql", 0, "issue view", "w1AX", T9001]);
   const second = find(all, "2026-10-04T10:05:10Z");
-  assert.deepEqual([second.session, second.row, second.cost], ["worker-9002", 9002, null], "keyed to the SECOND session: a reader that keys every call to the first turn is on row 9001");
+  assert.deepEqual([second.session, second.row, second.cost], ["worker-9002", 9002, undefined], "keyed to the SECOND session: a reader that keys every call to the first turn is on row 9001");
   const outside = find(all, "2026-10-04T10:20:00Z");
-  assert.deepEqual([outside.row, outside.session, outside.keyedBy, outside.unkeyed], [null, "gh-ledger", null, "no-turn"], "the session is named and no later turn of it is held: HELD, not dropped, and retried on a later run");
+  assert.deepEqual([outside.row, outside.session, outside.keyedBy, outside.unkeyed], [null, "gh-ledger", "none", "no-turn"], "the session is named and no later turn of it is held: HELD, not dropped, and retried on a later run");
 });
 
 test("KEYED: a second at which TWO sessions were running a tool keys each call to the session its line names (the case the time rule left `ambiguous`)", () => {
@@ -194,7 +194,7 @@ test("INGEST: a call whose turn had not been read is keyed on a LATER run, once;
   store.hold(TURNS);
   const later = run(NOW, [ledgers.workers]);
   assert.deepEqual([later.rekeyed, later.added], [1, 0], "only the call a turn now follows is corrected");
-  assert.deepEqual(store.events.filter((event) => event.kind === "gh_call").toSorted((a, b) => a.at - b.at).map((event) => [event.row, event.keyedBy]), [[9001, "session"], [null, null]]);
+  assert.deepEqual(store.events.filter((event) => event.kind === "gh_call").toSorted((a, b) => a.at - b.at).map((event) => [event.row, event.keyedBy]), [[9001, "session"], [null, "none"]]);
   assert.equal(run(NOW, [ledgers.workers]).rekeyed, 0, "a keyed call is not asked again");
 });
 

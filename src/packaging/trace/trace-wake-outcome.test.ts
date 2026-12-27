@@ -86,28 +86,28 @@ test("a wake that wrote and escalated is `wrote`: the outcome says it wrote some
 
 test("a wake whose ledger cannot be read is `null`, not `no-op`", () => {
   const events = [wake("w", 0), turn("w", 1), call("w", 1, { command: "issue view" }), closer];
-  assert.equal(outcomeOf(events, "w", { readable: isNeverReadable })?.outcome, null, "an hour the store does not hold whole");
+  assert.equal(outcomeOf(events, "w", { readable: isNeverReadable })?.outcome, "untold", "an hour the store does not hold whole");
   const sends = sendsOfLogs([`${JSON.stringify({ session: "orchestrator", sender: "ceo", sentAt: minute(1) })}\n`]);
-  assert.equal(outcomeOf(events, "w", { readable: isNeverReadable, sends })?.outcome, null, "a send is no proof it did not also write, in a ledger with a hole");
+  assert.equal(outcomeOf(events, "w", { readable: isNeverReadable, sends })?.outcome, "untold", "a send is no proof it did not also write, in a ledger with a hole");
   assert.equal(outcomeOf([...events, call("w", 1, { command: "pr review" })], "w", { readable: isNeverReadable })?.outcome, "wrote");
   assert.equal(outcomeOf([wake("w", 0), call("w", 1, { command: "issue view" }), closer], "w")?.outcome, undefined, "a wake with no turn in the store has no window to read: left absent");
 });
 
 test("a window that cannot rule out a write is `null`: a call the ledger keeps two words of, a turn stored before `repoWrite`, a send of an unnamed sender", () => {
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, { command: "api graphql" }), closer], "w")?.outcome, null, "`gh api` may be a mutation");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { repoWrite: undefined }), closer], "w")?.outcome, null, "stored before the reader: absent says nothing");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { transcript: undefined }), closer], "w")?.outcome, null, "no transcript id, no ledger lines to join");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, { command: "issue comment", exit: 1 }), closer], "w")?.outcome, null, "a write that failed is not told");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, { command: "api graphql" }), closer], "w")?.outcome, "untold", "`gh api` may be a mutation");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { repoWrite: undefined }), closer], "w")?.outcome, "untold", "stored before the reader: absent says nothing");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { transcript: undefined }), closer], "w")?.outcome, "untold", "no transcript id, no ledger lines to join");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), call("w", 1, { command: "issue comment", exit: 1 }), closer], "w")?.outcome, "untold", "a write that failed is not told");
   const unnamed = sendsOfLogs([`${JSON.stringify({ id: "handoff/ceo/2", session: "ceo", prompt: attributed("who?", null), queuedAt: minute(1) })}\n`]);
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), closer], "w", { sends: unnamed })?.outcome, null, "it may be this session's escalation");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1), closer], "w", { sends: unnamed })?.outcome, "untold", "it may be this session's escalation");
 });
 
 test("a window whose turns issued `gh` commands and whose ledger holds no call of the session is `null`: the ledger did not record it (the 2026-10-09 04:21 writes)", () => {
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: 2 }), closer], "w")?.outcome, null, "two `gh` commands, no ledger line: not a no-op");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: 2 }), closer], "w")?.outcome, "untold", "two `gh` commands, no ledger line: not a no-op");
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: 2 }), call("w", 1, { command: "issue view" }), closer], "w")?.outcome, "no-op", "the ledger recorded the session in the window");
   assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: 0 }), closer], "w")?.outcome, "no-op", "no `gh` command in the text and no line: nothing is missing");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: undefined }), closer], "w")?.outcome, null, "stored before the reader: absent says nothing");
-  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: 2 }), call("w", 400, { command: "issue view" }), closer], "w")?.outcome, null, "a call of another window does not vouch for this one");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: undefined }), closer], "w")?.outcome, "untold", "stored before the reader: absent says nothing");
+  assert.equal(outcomeOf([wake("w", 0), turn("w", 1, { ghCommands: 2 }), call("w", 400, { command: "issue view" }), closer], "w")?.outcome, "untold", "a call of another window does not vouch for this one");
 });
 
 test("a turn's `ghCommands`: a `gh` at the start of a command, in a pipeline, in a substitution, not a word in a path or a body", () => {
@@ -233,7 +233,7 @@ test("settling: a batch is written once the oldest wake is old enough, a wake in
   assert.equal(wakes.a.outcome, "no-op");
   assert.equal(wakes.a.runId, "run-a");
   assert.equal(wakes.a2.outcome, "no-op", "hour 12 is whole: a call-less wake in it is a told no-op");
-  assert.equal(wakes.b.outcome, null, "hour 13 is short one ledger line in the store");
+  assert.equal(wakes.b.outcome, "untold", "hour 13 is short one ledger line in the store");
   assert.equal(wakes.b.runId, "run-b");
   assert.equal(wakes.b2.outcome, undefined, "no turn in the store: nothing to read");
   assert.deepEqual([done.settled, done.noOp, done.unknown, done.failed], [3, 2, 1, []]);
@@ -253,7 +253,7 @@ test("settling: the production readability scan ends for the final wake of a ses
   const wakes = hostFiles.read();
   assert.equal(wakes.z.outcome, "no-op", "a final wake in a whole hour is told, with the same scan the ingest runs");
   assert.equal(wakes.z.runId, "run-z");
-  assert.equal(wakes.n.outcome, null, "a wake whose start is not a time is never read as a whole hour");
+  assert.equal(wakes.n.outcome, "untold", "a wake whose start is not a time is never read as a whole hour");
   assert.deepEqual(done.failed, []);
 });
 

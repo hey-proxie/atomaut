@@ -10,9 +10,18 @@ import { dirname, join } from "node:path";
 import { isSamePull } from "../board-view/pull-url.ts";
 import type { QueueWatch } from "./queue-removal.types.ts";
 import type { FollowedLook, FollowedPull } from "./store.types.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 
 /** The file's name in the board's state directory. */
 export const FOLLOWED_FILE = "followed-pulls.json";
+
+/** Why a removal names no failed job: they could not be read. */
+export const JOBS_UNREAD = "the failed jobs of the removal's run could not be read";
+
+/** The `value` of `key`, read: failed jobs that could not be read are `null` in the file, as the release before this one reads it, and a failed read by name in memory. */
+const asRead = (key: string, value: unknown): unknown => (key === "failed" && value === null ? { unreadable: JOBS_UNREAD } : value);
+
+const asWritten = (key: string, value: unknown): unknown => (key === "failed" && isUnreadable(value) ? null : value);
 
 /**
  * Whether the pull request at `url` is followed in `stateDirectory`.
@@ -28,7 +37,7 @@ export const isFollowedPull = (stateDirectory: string, url: string): boolean => 
 export function loadFollowed(stateDirectory: string): readonly FollowedPull[] {
   const path = join(stateDirectory, FOLLOWED_FILE);
   if (!existsSync(path)) return [];
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"), asRead);
   if (!Array.isArray(parsed) || !parsed.every(isFollowed)) throw new Error(`${path} is not a record of the followed pull requests`);
   return parsed;
 }
@@ -90,6 +99,6 @@ export function keepQueue(stateDirectory: string, url: string, queue: QueueWatch
 function save(stateDirectory: string, pulls: readonly FollowedPull[]): void {
   const path = join(stateDirectory, FOLLOWED_FILE);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.next`, `${JSON.stringify(pulls, null, 2)}\n`);
+  writeFileSync(`${path}.next`, `${JSON.stringify(pulls, asWritten, 2)}\n`);
   renameSync(`${path}.next`, path);
 }

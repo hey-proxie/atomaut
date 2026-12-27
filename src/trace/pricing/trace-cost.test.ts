@@ -5,6 +5,7 @@ import { render, waterfallsOf } from "../trace.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { ROW_REPO, at, readPm, usage } from "../trace-fixture.ts";
 import type { EventSubject, OutputPriceAct, OutputRow, PriceEntry, StoredTurnOptions } from "./trace-cost.types.ts";
+import { storedFormOf } from "../store/stored-form.ts";
 
 test("COST: the price table reproduces Claude Code's own cost_usd on the Haiku request it was checked against; Sonnet 5.5 is the page's rate, not the client's", () => {
   const haikuTokens = tokensOf(usage({ input: 10, output: 43, read: 12548, write1h: 9289 }));
@@ -104,7 +105,7 @@ test("PRODUCT-MANAGER: a turn that WROTE to a row is on that row, whatever its w
 });
 
 const storedTurn = ({ id, model, costUsd, extra = {} }: StoredTurnOptions): TraceEvent => ({ id, kind: "turn", source: "transcript", at: at("2026-10-04T11:00:00Z"), session: "reviewer-9100", row: null, pr: 9100, repo: null, cause: null, causeKey: null,
-  wakeId: null, model, tokens: { input: 1000, output: 500, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, costUsd, wallClockMs: null, ...extra });
+  wakeId: null, model, tokens: { input: 1000, output: 500, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, costUsd: costUsd ?? undefined, ...extra });
 
 test("REPRICED: repriceEvents prices from PRICES now, never from the line, and leaves a model with no price null and every other event alone", () => {
   const late = storedTurn({ id: "turn:late", model: "claude-sonnet-5", costUsd: null });
@@ -115,10 +116,10 @@ test("REPRICED: repriceEvents prices from PRICES now, never from the line, and l
   const [repricedLate, repricedWrong, repricedCodex, repricedSynthetic, repricedWake] = repriceEvents([late, wrong, codex, synthetic, wake]);
   assert.equal(repricedLate.costUsd, (1000 * 2 + 500 * 10) / 1e6, "priced since: the Sonnet 5 row did not exist when this line was written");
   assert.equal(repricedWrong.costUsd, repricedLate.costUsd, "the stored 99 is not trusted over PRICES");
-  assert.equal(repricedCodex.costUsd, null, "no Codex rate is sourced: null, never 0");
-  assert.equal(repricedSynthetic.costUsd, null);
+  assert.equal(storedFormOf(repricedCodex).costUsd, null, "no Codex rate is sourced: null, never 0");
+  assert.equal(storedFormOf(repricedSynthetic).costUsd, null);
   assert.equal(repricedWake, wake, "not a turn: returned as it came");
-  assert.equal(late.costUsd, null, "the input is not mutated: the store stays as it was written");
+  assert.equal(late.costUsd, undefined, "the input is not mutated: the store stays as it was written");
   const same = storedTurn({ id: "turn:same", model: "claude-sonnet-5", costUsd: repricedLate.costUsd });
   assert.equal(repriceEvents([same])[0], same, "a turn already at PRICES is the same object");
 });

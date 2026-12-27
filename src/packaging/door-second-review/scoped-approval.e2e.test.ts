@@ -19,7 +19,7 @@ test("3087: a code owner's scoped APPROVED at the head, which does not open as a
 });
 
 function assertPostsWithoutVerdict(state: Review["state"], body: Review["body"]): void {
-  const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt({ commit: AFTER_MERGE_OF_MAIN, state, when: "2026-10-02T21:57:19Z", body })] });
+  const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [{ ...reviewAt({ commit: AFTER_MERGE_OF_MAIN, state, when: "2026-10-02T21:57:19Z" }), body }] });
   assert.equal(status, 0, `${state} ${JSON.stringify(body)}: ${stderr}`);
   assert.equal(posted(calls).length, 1, state);
 }
