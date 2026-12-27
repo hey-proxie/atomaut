@@ -340,7 +340,8 @@ testEach("no mark is left after a run, finished or killed (HEY-461)", [
   const repository_ = repository();
   repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
   execute(repository_.root, planAt(repository_), { ...outcome, refusedIn: repository_.root });
-  assert.equal(existsSync(markPathOf(join(reuseDirectory(repository_.root), `summary-${process.pid}.json`))), false);
+  const summaryPath = join(reuseDirectory(repository_.root), `summary-${process.pid}.json`);
+  assert.equal(existsSync(markPathOf(summaryPath)), false);
 });
 
 test("a report an earlier process left at the path this run was given is not read as this run's", () => {
