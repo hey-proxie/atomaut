@@ -38,6 +38,12 @@ test("a file that ran no test is red, whether the runner reports the file itself
   for (const events of [[], [itself], [suite]]) assert.deepEqual(found(events), ["a.host.test.ts: no test ran"]);
 });
 
+test("only the runner's own entry for the file is left out: a test at nesting 0 whose name is the end of the file's path and holds .test.", () => {
+  const realOnes = [passed("src/a.host.test.ts", { nesting: 1 }), passed("src/b.host.test.ts"), passed("ts"), passed("")];
+  for (const real of realOnes) assert.deepEqual(found([real]), []);
+  assert.deepEqual(found([passed("one", { todo: false })]), []);
+});
+
 const CLEAN: Listings = { units: [], dockerObjects: [], journal: "" };
 const line = (entry: Record<string, string>): string => `${JSON.stringify(entry)}\n`;
 
@@ -50,6 +56,7 @@ test("a clean host has no leftover: an inactive unit, another's unit, another pr
     { USER_UNIT: "agent-org-run-HEYTEST_1-cmd-2.scope", PRIORITY: "3", MESSAGE: "oom" },
     { USER_UNIT: "atomaut-ui.service", PRIORITY: "3", MESSAGE: "not ours" },
     { USER_UNIT: "heytest.service", MESSAGE: "no priority" },
+    { USER_UNIT: "heytest.service", PRIORITY: "4", MESSAGE: "a warning" },
     { MESSAGE: "no unit", PRIORITY: "3" },
   ];
   const journal = entries.map(line).join("");
@@ -92,8 +99,8 @@ test("the reporter writes one line for each test's end and none for another even
   const events = (async function* () {
     yield { type: "test:diagnostic", data: {} };
     yield { type: "test:pass", data: { name: "one", nesting: 1, skip: "why", details: { type: "test" } } };
-    yield { type: "test:fail", data: { name: "two" } };
+    yield { type: "test:fail", data: { name: "two", todo: true } };
   })();
   const lines = await Array.fromAsync(report(events));
-  assert.deepEqual(lines.map((text) => JSON.parse(text)), [{ outcome: "test:pass", name: "one", nesting: 1, skip: "why", type: "test" }, { outcome: "test:fail", name: "two", nesting: 0 }]);
+  assert.deepEqual(lines.map((text) => JSON.parse(text)), [{ outcome: "test:pass", name: "one", nesting: 1, skip: "why", type: "test" }, { outcome: "test:fail", name: "two", nesting: 0, todo: true }]);
 });
