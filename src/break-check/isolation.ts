@@ -21,6 +21,8 @@ const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bin
 const SANDBOX_HOME = "/tmp/home";
 /** Newer pnpm checks the install before `exec`, finds another store under the run's `HOME` and installs again, which needs the network and writes into the copy. pnpm 12 reads the first name (HEY-111) and pnpm 10 the second. */
 const NO_INSTALL_CHECK = ["pnpm_config_verify_deps_before_run=false", "npm_config_verify_deps_before_run=false"];
+/** With no sandbox a copy has the network, and corepack would fetch a version it lacks into the person's own cache. */
+const NO_FETCH = "COREPACK_ENABLE_NETWORK=0";
 /** The changed files whose tests are not to be run with a fault where there is no sandbox: they install, update and manage this host, or start programs. */
 const ACTS_ON_HOST = /^src\/(install\/|update|host-units)/;
 const STARTS_PROGRAMS = /\bchild_process\b/;
@@ -48,7 +50,7 @@ export async function isolationOf({ directory, root, job, isSandboxed, folder, l
 export function closedEnvironment(environment: NodeJS.ProcessEnv, home: string, temporary: string): string[] {
   const named = Object.keys(environment).filter((name) => TOOL_PREFIX.test(name) && NAMES_A_PATH.test(environment[name]!));
   const unset = [...WAYS_OUT, ...named].flatMap((name) => ["-u", name]);
-  return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`, `COREPACK_HOME=${corepackFolderOf(environment)}`, ...NO_INSTALL_CHECK];
+  return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`, `COREPACK_HOME=${corepackFolderOf(environment)}`, NO_FETCH, ...NO_INSTALL_CHECK];
 }
 
 /** The folder corepack keeps what it fetched in, for a process with `environment`, by corepack's own order: its `COREPACK_HOME`, else under `XDG_CACHE_HOME`, else under `HOME`. */

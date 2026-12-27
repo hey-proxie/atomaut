@@ -9,10 +9,14 @@ import { canSandbox } from "./isolation.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const VERSION = "99.0.0";
-restoreAfterEach("HOME", "COREPACK_HOME", "XDG_CACHE_HOME", "COREPACK_ENABLE_NETWORK");
+restoreAfterEach("HOME", "COREPACK_HOME", "XDG_CACHE_HOME");
 
 /** A made-up pnpm: its `exec` runs what follows, but only when it was told not to check the install, as a newer pnpm would reinstall. */
 const PNPM = `const { spawnSync } = require("node:child_process");
+if (process.env.COREPACK_ENABLE_NETWORK !== "0") {
+  console.log("corepack may fetch");
+  process.exit(1);
+}
 if (process.env.pnpm_config_verify_deps_before_run !== "false" || process.env.npm_config_verify_deps_before_run !== "false") {
   console.log("the install was checked");
   process.exit(1);
@@ -56,8 +60,7 @@ test("HEY-505: in the sandbox, which has no network, pnpm from the cache runs an
   await assertTried(canSandbox);
 });
 
-test("HEY-505: with no sandbox, and corepack told to fetch nothing, pnpm from the cache runs and the faults are tried", async () => {
+test("HEY-505: with no sandbox too, corepack fetches nothing, and pnpm from the cache runs and the faults are tried", async () => {
   movedHome();
-  process.env.COREPACK_ENABLE_NETWORK = "0";
   await assertTried(async () => false);
 });

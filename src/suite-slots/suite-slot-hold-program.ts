@@ -126,8 +126,9 @@ async function lowerPriorityOrFree(ionice: string, holder: ChildProcess): Promis
   }
 }
 
-/** End `holder` and wait until it has exited, which is when the kernel has freed its slot. */
+/** End `holder` and wait until it has exited, which is when the kernel has freed its slot. One that has ended already sends no other `exit`. */
 async function endHolder(holder: ChildProcess): Promise<void> {
+  if (holder.exitCode !== null || holder.signalCode !== null) return;
   holder.ref();
   const exited = once(holder, "exit");
   holder.kill("SIGKILL");

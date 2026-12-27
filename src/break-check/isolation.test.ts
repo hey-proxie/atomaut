@@ -9,7 +9,7 @@ test("HEY-439: only the tool's variables that name a path are taken out, with th
   const environment = { ATOMAUT_HOST: "/h/host.json", AGENT_ORG_HOME: "~/o", ATOMAUT_TICKET: "HEY-1", OTHER_HOME: "/h", HOME: "/h" };
   const ways = ["-u", "DBUS_SESSION_BUS_ADDRESS", "-u", "XDG_RUNTIME_DIR", "-u", "SSH_AUTH_SOCK"];
   assert.deepEqual(closedEnvironment(environment, "/home", "/tmp"), [...ways, "-u", "ATOMAUT_HOST", "-u", "AGENT_ORG_HOME", "HOME=/home", "TMPDIR=/tmp",
-    "COREPACK_HOME=/h/.cache/node/corepack", "pnpm_config_verify_deps_before_run=false", "npm_config_verify_deps_before_run=false"]);
+    "COREPACK_HOME=/h/.cache/node/corepack", "COREPACK_ENABLE_NETWORK=0", "pnpm_config_verify_deps_before_run=false", "npm_config_verify_deps_before_run=false"]);
 });
 
 const folderOf = (environment: NodeJS.ProcessEnv): string | undefined => closedEnvironment(environment, "/home", "/tmp").find((change) => change.startsWith("COREPACK_HOME="));
