@@ -16,6 +16,7 @@
 import { IO_FULL_MARK } from "./io-full-mark.ts";
 export {IO_FULL_MARK} from "./io-full-mark.ts";
 import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
+import { IO_SOME_MARK } from "./io-some-mark.ts";
 export { CPU_SOME_MARK } from "./cpu-some-mark.ts";
 import { FULL_SHARE, percentOf, PROCESSOR_WINDOW_MS } from "./processor-use.ts";
 import { heldUnits } from "./runnable.ts";
@@ -41,7 +42,7 @@ const PRESSURE_MARKS: readonly Mark[] = [
 const BUSY_MARKS: readonly Mark[] = [
   { name: "memory some", on: "memory", of: ({ psi }) => psi.memory.some.avg10, atLeast: 2 },
   { name: "cpu some", on: "cpu", of: (sample) => cpuStall(sample), atLeast: CPU_SOME_MARK },
-  { name: "io some", on: "io", of: ({ psi }) => psi.io.some.avg10, atLeast: 20 },
+  { name: "io some", on: "io", of: ({ psi }) => psi.io.some.avg10, atLeast: IO_SOME_MARK },
 ];
 
 /** Whether `sample` has less memory available than {@link LOW_AVAILABLE_SHARE} of it. PURE. */
