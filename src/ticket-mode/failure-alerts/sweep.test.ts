@@ -11,6 +11,8 @@ import type { Alert } from "./grafana.types.ts";
 import type { BoardDependenciesHolder, ClosableServer, ListeningAddress, StandInState } from "./sweep.types.ts";
 import { syncFailureAlerts, UNREAD_AFTER_MS } from "./sweep.ts";
 import { loopHoldRecord } from "../loop-holds/record.ts";
+import { writeRequest } from "./remote-write.ts";
+import { hostname } from "node:os";
 import type { MonitoringSettings } from "../settings/monitoring-settings.types.ts";
 import assert from "node:assert/strict";
 
@@ -159,13 +161,19 @@ test("HEY-340: the alert of a unit an update removed is no item, and the others 
 
 test("HEY-490: the board thread's holds of the last hour are sent with the counts once the thread is watched", async () => {
   const store = await standIn();
-  const { ctx } = board({ grafana: null, tokenFile: null, logs: null, metrics: store.url });
+  const { ctx, clock } = board({ grafana: null, tokenFile: null, logs: null, metrics: store.url });
   await syncFailureAlerts(ctx);
   assert.doesNotMatch(store.state.requests[0]?.body.toString("latin1") ?? "", /atomaut_loop/);
   loopHoldRecord.watch();
   loopHoldRecord.add({ ms: 4_256, running: "spin" });
   await syncFailureAlerts(ctx);
-  const body = store.state.requests[1]?.body.toString("latin1") ?? "";
-  assert.match(body, /atomaut_loop_holds_last_hour/);
-  assert.match(body, /atomaut_loop_hold_longest_ms_last_hour/);
+  const body = store.state.requests[1]!.body;
+  assert.ok(body.includes(seriesOf("atomaut_loop_holds_last_hour", 1, clock.at)), "the count, by host");
+  assert.ok(body.includes(seriesOf("atomaut_loop_hold_longest_ms_last_hour", 4_256, clock.at)), "the longest hold, by host");
 });
+
+/** The series `name` of this host with `value` at `at`, as a remote-write request holds it: what follows the request's length and its literal's tag. */
+function seriesOf(name: string, value: number, at: number): Buffer {
+  const request = writeRequest([{ labels: { __name__: name, host: hostname() }, value }], at);
+  return request.subarray(request.findIndex((byte) => byte < 128) + 4);
+}

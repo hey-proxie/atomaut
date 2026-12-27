@@ -64,9 +64,9 @@ test("the line says the length, the processor time and what ran in the held stre
   const { said, tick, made } = madeWatcher();
   await tick();
   made.profile = profileOf([["spin", 9_000], ["lstatSync > found", 4_256], ["spin", 1]]);
-  made.cpuUs += 31_400;
+  made.cpuUs += 4_000_000;
   await tick(4_156);
-  assert.deepEqual(said, ["test: the board thread was held 4256 ms (cpu 31 ms), in lstatSync at src/found.ts:105 < src/gather.ts:142 level=info\n"]);
+  assert.deepEqual(said, ["test: the board thread was held 4256 ms (cpu 4000 ms), in lstatSync at src/found.ts:105 < src/gather.ts:142 level=info\n"]);
 });
 
 test("the held stretch is placed by when the profile was asked for, not by when it came", async () => {
@@ -100,6 +100,7 @@ test("the profile starts again every ten minutes, and what the restart takes is 
   while (made.at < RESTART_MS - TICK_MS) await tick();
   assert.equal(made.stops, 0, "not yet ten minutes on");
   await tick();
+  assert.equal(made.at - made.takesMs, RESTART_MS, "at ten minutes and no later");
   assert.deepEqual([made.stops, made.starts], [1, 2]);
   await tick();
   assert.deepEqual([made.stops, said.length, record.figures()?.lastHour], [1, 0, 0]);
@@ -110,7 +111,7 @@ test("a profiler that fails still has its holds counted and said", async () => {
   made.isProfilerBroken = true;
   await tick(1_500);
   assert.match(said[0] ?? "", /in a task the profiler gave no profile of level=info/);
-  assert.equal(record.figures()?.lastHour, 1);
+  assert.deepEqual([record.figures()?.lastHour, record.figures()?.longestMs], [1, 1_500]);
   assert.equal(made.starts, 2);
 });
 
@@ -128,4 +129,10 @@ test("a throw while a hold is said does not leave a tick rejected, and the next 
   await tick(1_500);
   assert.equal(said.length, 1);
   assert.equal(record.figures()?.lastHour, 1);
+});
+
+test("a look that comes while the last one is still reading the profile reads none", async () => {
+  const { made, tick } = madeWatcher();
+  await Promise.all([tick(1_500), tick(1_500)]);
+  assert.equal(made.stops, 1);
 });

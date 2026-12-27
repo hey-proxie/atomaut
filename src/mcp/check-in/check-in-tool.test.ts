@@ -362,7 +362,7 @@ const healthHolding = (loopHolds: object) => ({ ...healthOf({}), figures: { ...h
 
 test("HEY-490: the host part says how often the board thread was held and the longest, with its call and nearest frame", async () => {
   const said = async (loopHolds: object) => textOf({ ...ROUTES, "GET /api/health": healthHolding(loopHolds) });
-  assert.match(await said({ lastHour: 4, longestMs: 4_256, longestIn: "lstatSync at src/a.ts:105 < src/b.ts:142" }),
+  assert.match(await said({ lastHour: 4, longestMs: 4_251, longestIn: "lstatSync at src/a.ts:105 < src/b.ts:142" }),
     /\nHost: .*(\n.*)*\nBoard thread: held over 1 s 4 times in the last hour, the longest 4\.3 s in lstatSync at src\/a\.ts:105\n/);
   assert.match(await said({ lastHour: 1, longestMs: 1_200, longestIn: "no JavaScript frame" }), /\nBoard thread: held over 1 s 1 time in the last hour, the longest 1\.2 s in no JavaScript frame\n/);
   assert.match(await said({ lastHour: 0, longestMs: 0, longestIn: null }), /\nBoard thread: no hold over 1 s in the last hour\n/);

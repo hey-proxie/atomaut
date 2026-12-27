@@ -7,13 +7,16 @@ import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { inspectorSampler } from "./sampler.ts";
 import type { ProbeAnswer, ProbeOptions } from "./watcher.e2e.types.ts";
+
+/** The module at `path`, as a probe imports it. */
+const moduleAt = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
 
 /** A probe that holds its thread for over a second as `hold` says, `atOnce` or once its profile has run a while, then writes what the watcher said and counted. */
 function probeHolding(hold: readonly string[], { atOnce = false }: ProbeOptions = {}): ProbeAnswer {
   const directory = realpathSync(temporaryDirectory("loop-hold-"));
   const probe = join(directory, "probe.mjs");
-  const moduleAt = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   writeFileSync(probe, [
     "import { readFileSync } from \"node:fs\";",
     "import { execFileSync, spawn } from \"node:child_process\";",
@@ -91,4 +94,32 @@ test("HEY-490: a hold made as soon as the watcher starts is named, since the pro
     "readTheSettings();",
   ], { atOnce: true });
   assert.match(held.longestIn, /^readTheSettings at probe\.mjs:\d+/);
+});
+
+test("HEY-490: the profile samples the thread every 10 ms, so that a minute of it stays small", async () => {
+  const sampler = inspectorSampler();
+  await sampler.start();
+  const until = Date.now() + 400;
+  while (Date.now() < until);
+  const { samples = [] } = await sampler.stop();
+  assert.ok(samples.length > 0 && samples.length < 150, String(samples.length));
+});
+
+test("HEY-490: with nothing given in their place, the line goes to standard error and names the paths from the checkout", () => {
+  const directory = temporaryDirectory("loop-hold-default-");
+  const probe = join(directory, "probe.mjs");
+  writeFileSync(probe, [
+    `const { startHoldWatcher } = await import(${moduleAt("./watcher.ts")});`,
+    `const { createHoldRecord } = await import(${moduleAt("./record.ts")});`,
+    "startHoldWatcher({ name: \"probe\", record: createHoldRecord() });",
+    "function readTheSettings() {",
+    "  const until = Date.now() + 1400;",
+    "  while (Date.now() < until);",
+    "}",
+    "readTheSettings();",
+    "await new Promise((resolve) => setTimeout(resolve, 300));",
+    "",
+  ].join("\n"));
+  const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
+  assert.match(run.stderr, /probe: the board thread was held \d+ ms .* in readTheSettings at .*probe\.mjs:\d+.* level=info\n/);
 });

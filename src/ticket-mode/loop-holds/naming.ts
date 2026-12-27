@@ -12,7 +12,7 @@ export const NO_FRAME = "no JavaScript frame";
 /** How many frames of ours a name has. */
 const FRAMES = 3;
 /** V8's own entries, which are no function. */
-const NOT_A_FUNCTION: ReadonlySet<string> = new Set(["(root)", "(program)", "(garbage collector)", "(idle)"]);
+const NOT_A_FUNCTION: ReadonlySet<string> = new Set(["(root)", "(program)", "(garbage collector)"]);
 /** The modules that only pass a call on, which are never the caller: the ledger's wrapper of each synchronous spawn, and the modules the ledger itself steps over, as the URLs of this checkout's own files. */
 const PASSES_ON: ReadonlySet<string> = new Set([...SEAMS, "src/ticket-mode/instance-health/blocking-ledger.ts"].map((path) => new URL(`../../../${path}`, import.meta.url).href));
 /** The watcher's own folder. A sample taken in it, with no other frame of ours, ends a gap the watcher did not sample: a stopped process, or the profiler starting. */
