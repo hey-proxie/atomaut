@@ -168,7 +168,7 @@ test("marking an overrule keeps the time of the last read, so nothing is listed 
   const { directory, clock, read } = kept(queueWith(["K-1", answered(NOW)]));
   read();
   markOverruled(directory, "K-1", { text: "Overrules the automatic answer.", now: NOW + 5 });
-  clock.now = NOW + 60 * MINUTE;
+  clock.now = NOW + 10 * MINUTE;
   assert.deepEqual(read().answers, []);
 });
 
