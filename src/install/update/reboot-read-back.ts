@@ -1,10 +1,9 @@
 // @ts-check
 /**
- * What the read-back after a drained reboot reads, one line per thing, by the mode of the host (HEY-344): a tickets-mode host has no tick, standing seats or trace pages, and has a board.
+ * What the read-back after a drained reboot reads, one line per thing, by the mode of the host (HEY-344): a tickets-mode host has no standing seats or trace pages, and has a board.
  */
 import { absentSeats } from "../../agents/herdr-agents.ts";
 import { describe } from "../../host/hang-settings.ts";
-import { rebootUnits } from "./reboot-drain.ts";
 import type { CommandFailure, ReadBackDependencies, Reading, RunCommand } from "./reboot-read-back.types.ts";
 import type { RebootHost } from "./reboot-drain.types.ts";
 
@@ -30,7 +29,7 @@ async function hostLines(dependencies: ReadBackDependencies): Promise<string[]> 
   const found = hostOf(dependencies);
   if (typeof found === "string") return [found];
   if (found.mode === "tickets") return [attempt("board", () => activeState(dependencies.run, BOARD_SERVICE))];
-  return orgLines(dependencies, rebootUnits(found.prefix));
+  return orgLines(dependencies);
 }
 
 /**
@@ -58,22 +57,16 @@ function printedBy(cause: unknown): string {
 }
 
 /**
- * The lines only an org of standing sessions has: the tick, the seats and the trace pages.
+ * The lines only an org of standing sessions has: the seats and the trace pages.
  * @param dependencies the readings to take
- * @param units the host's unit names
  */
-async function orgLines(dependencies: ReadBackDependencies, units: ReturnType<typeof rebootUnits>): Promise<string[]> {
+async function orgLines(dependencies: ReadBackDependencies): Promise<string[]> {
   const trace = await tracePagesLine(dependencies);
-  return [attempt("work tick", () => tickState(dependencies, units)), attempt("standing seats", () => seatState(dependencies)), trace];
+  return [attempt("standing seats", () => seatState(dependencies)), trace];
 }
 
 async function tracePagesLine({ tracePages }: ReadBackDependencies): Promise<string> {
   try { return `- trace pages: ${await tracePages()}`; } catch (error) { return `- trace pages: NOT READ (${describe(error)})`; }
-}
-
-function tickState({ run }: ReadBackDependencies, units: ReturnType<typeof rebootUnits>): string {
-  const isFired = Number(run(["systemctl", "--user", "show", units.tickService, "-p", "ExecMainStartTimestampMonotonic", "--value"]).trim()) > 0;
-  return `${isFired ? "fired since boot" : "has NOT fired since boot"}; timer ${activeState(run, units.tickTimer)}`;
 }
 
 function seatState(dependencies: ReadBackDependencies): string {

@@ -3,7 +3,7 @@
  *
  * On 2026-10-11 18:05:24Z the host went down with no shutdown lines. Afterwards the primary checkout's `project.json` was 0 bytes (every tick crashed
  * `ProjectDeclarationRefusal`), the tool checkout's `.git` had 16 empty files, and every agent pane was dead. The chairman repaired it by hand in about
- * 20 minutes; this module is that repair, run by `a11ign-crash-recover.service` before the work-tick timer.
+ * 20 minutes; this module is that repair, run by `a11ign-crash-recover.service` when the host starts.
  *
  * THE ORDER IS THE DESIGN: files first, because everything below reads `project.json`; git second; panes third, because a resumed seat reads the files;
  * `reset-failed` fourth, so the tick units failed by the broken files start again; the announcement last, so it lists what was actually repaired.

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { standInForFile } from "../stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement-program.ts";
+import { agreement, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement-program.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../../install/tool-copy/tool-versions.ts";
 import type { RunnerFact } from "../test-runs/runner-comparison.types.ts";
 import type { InstalledLink } from "./tool-version-agreement-installed.types.ts";
@@ -105,15 +105,14 @@ test("a host with no current still reads its tool checkout", () => {
   assert.match(runners[0].runner, /^tool checkout /);
 });
 
-test("the installed cycle is the tag lag and two update intervals", () => {
+test("the release cycle is the tag lag and two update intervals", () => {
   assert.equal(UPDATE_INTERVAL_SECONDS, 600, "the interval auto-update is scheduled by");
-  assert.equal(installedReleaseCycleMs(), (TAG_LAG_MINUTES + (2 * UPDATE_INTERVAL_SECONDS) / 60) * MINUTE);
-  assert.equal(installedReleaseCycleMs(), 29 * MINUTE);
-  assert.ok(installedReleaseCycleMs() > releaseCycleMs("[Timer]\nOnUnitActiveSec=2min\n"), "longer than the work-tick path's cycle");
+  assert.equal(releaseCycleMs(), (TAG_LAG_MINUTES + (2 * UPDATE_INTERVAL_SECONDS) / 60) * MINUTE);
+  assert.equal(releaseCycleMs(), 29 * MINUTE);
 });
 
-test("readFacts uses the installed cycle on a current host and the work-tick's cycle on a checkout host", () => {
+test("readFacts uses the one release cycle on a current host and on a checkout host", () => {
   const { link, checkout } = install("v0.300.0");
   assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: link }).cycleMs, 29 * MINUTE);
-  assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: false }).cycleMs, 13 * MINUTE);
+  assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: false }).cycleMs, 29 * MINUTE);
 });

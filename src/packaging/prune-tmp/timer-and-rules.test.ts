@@ -32,7 +32,7 @@ test("#3849: installed as the tool, the janitor runs prune-tmp.ts from the tool,
   const rendered = shipped("tmp-prune.service.in")
     .replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
   assert.match(rendered, /^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/prune-tmp\.ts --apply --timer$/m, "POSITIVE CONTROL: the shipped form is the one the tool form rewrites");
-  const installed = toolForm("tmp-prune.service.in", rendered, { tool: "/tool", checkout: "/project", beforeTicks: [] });
+  const installed = toolForm("tmp-prune.service.in", rendered, { tool: "/tool", checkout: "/project" });
   assert.match(installed, /^WorkingDirectory=\/tool$/m);
   assert.match(installed, /^Environment=ATOMAUT_HOST=\/project\/\.agent-org\/host\.json$/m);
   assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/prune-tmp\.ts --apply --timer$/m);

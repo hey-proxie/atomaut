@@ -3,27 +3,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { GATE, GATE_BUDGET_MS, WAKE_ROOM_MS, gateBudgetLine, wholeOrderLines } from "../../work-tick-program.ts";
+import { GATE, GATE_BUDGET_MS, gateBudgetLine, wholeOrderLines } from "../../work-tick-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { tickHere } from "../../work-tick-cost/tick-in-process.test.support.ts";
-
-const SRC = fileURLToPath(new URL("../..", import.meta.url));
-/**
- * The unit's TimeoutStartSec is the wall clock the gate budget must leave room under: one slow read otherwise spent the whole timeout and the tick was killed with no line saying which read it was in.
- */
-const UNIT = join(SRC, "..", "host", "work-tick.service.in");
-
-test("#1080 (a): the gate's budget leaves the unit's TimeoutStartSec room for the wake step", () => {
-  const line = readFileSync(UNIT, "utf8").split("\n").find((text) => text.startsWith("TimeoutStartSec=")) ?? "";
-  const unitMs = Number(line.slice("TimeoutStartSec=".length)) * 1000;
-  assert.ok(unitMs > 0, `the unit declares a start timeout: ${line}`);
-  assert.ok(GATE_BUDGET_MS > 0);
-  assert.ok(GATE_BUDGET_MS * 2 <= unitMs, "the gate's budget is well under the unit's timeout");
-  assert.ok(GATE_BUDGET_MS + WAKE_ROOM_MS <= unitMs, "the budget and the room for wake fit inside the unit's timeout");
-});
 
 test("#1080 (positive control): an in-budget gate reaches wake unchanged, and no budget line is written", () => {
   const order = JSON.stringify({ order: "a" });

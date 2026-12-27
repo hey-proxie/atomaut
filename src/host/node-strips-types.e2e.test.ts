@@ -38,7 +38,7 @@ test("POSITIVE CONTROL for the discovery: the shipped templates are rendered, an
   assert.ok(units.length > 0, "the shipped units were found");
   const named = unitNodeBinaries(units);
   const hostNode = named.find((n) => n.binary.endsWith("/.local/bin/node"));
-  assert.ok(hostNode?.callers.some((c) => c.endsWith("work-tick.service")), `work-tick names %h/.local/bin/node; found ${JSON.stringify(named)}`);
+  assert.ok(hostNode?.callers.some((c) => c.endsWith("trace-ingest.service")), `trace-ingest names %h/.local/bin/node; found ${JSON.stringify(named)}`);
   assert.ok(named.every((n) => n.binary !== "/usr/bin/node"), `no shipped unit names the distro node, which cannot strip types: ${JSON.stringify(named)}`);
 });
 

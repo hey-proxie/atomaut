@@ -6,11 +6,10 @@
 import type { RefusableCall, ProjectDirectories, ProjectsBody } from "./host-tool-install.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { REPO_ROOT, SHIPPED_DIR, TOOL_UPDATE_EXEC, shippedUnitText, workTickToolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
   from "../../host/host-config.ts";
@@ -19,22 +18,6 @@ import { keptClaimsPath } from "../../wake/ci-class-and-spares.ts";
 import { reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-
-/**
- * The digest of the `work-tick` unit the host runs today, which `host-project-paths.test.ts` pins too.
- * It moved when the unit started declaring `CPUWeight=400`.
- */
-const TODAYS_WORK_TICK_SHA = "1b1e446961eda27b22f54163c9c52370119a722b5093d3aebb396661551be6f9";
-
-/** Strips `tool` and `stateDir` from a11ign's host, so the plain template text can be rendered for it. */
-const plainA11ignHost = (() => {
-  const plain: Record<string, unknown> = { ...homeHostConfig() };
-  delete plain.tool;
-  delete plain.stateDir;
-  return Object.freeze(plain);
-})() as never;
 
 /**
  * A host that is nothing like a11ign's: a different account, prefix, home, state directory and project set.
@@ -67,7 +50,7 @@ function refusalOrNull(function_: RefusableCall): HostConfigRefusal | null {
 
 /** The fixture's `units.prefix` is `fixture-`, so no `a11ign-*` unit is shipped there and the rendered text is empty. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
-  : "the fixture's units.prefix is fixture-, so no a11ign-* unit is shipped there: these subtests render a11ign-work-tick.service and its siblings, which only the a11ign checkout ships";
+  : "the fixture's units.prefix is fixture-, so no a11ign-* unit is shipped there: these subtests render a11ign-worktree-prune.service and its siblings, which only the a11ign checkout ships";
 
 test("#2793: `tool` and `stateDir` are read when present, and the KEY IS ABSENT when they are not", () => {
   const without = parse(acmeHost());
@@ -121,7 +104,7 @@ test("#2793: a project's `beforeTick` is read, ABSENT is null, and a malformed o
 });
 
 /**
- * Two project checkouts on disk, each with a declaration, the first asking for a command before each tick.
+ * Two project checkouts on disk, each with a declaration.
  * @param function_ the test body, given the two checkouts and the tool path
  */
 function withProjects<T>(function_: ProjectsBody<T>): T {
@@ -136,9 +119,9 @@ function withProjects<T>(function_: ProjectsBody<T>): T {
 
 function declareProjects(root: string) {
   const directories = { widgets: join(root, "repos/widgets"), gadgets: join(root, "repos/gadgets"), tool: join(root, "tools/agent-org") };
-  for (const [name, beforeTick] of [["widgets", 'npm run widgets:update'], ["gadgets", undefined]] as const) {
+  for (const name of ["widgets", "gadgets"] as const) {
     mkdirSync(join(directories[name], ".agent-org"), { recursive: true });
-    writeFileSync(join(directories[name], ".agent-org/project.json"), JSON.stringify({ schema: 1, ...(beforeTick ? { beforeTick } : {}) }));
+    writeFileSync(join(directories[name], ".agent-org/project.json"), JSON.stringify({ schema: 1 }));
   }
   return directories;
 }
@@ -146,115 +129,62 @@ function declareProjects(root: string) {
 const hostAt = (directories: ProjectDirectories, extra: Record<string, unknown>) => parse(acmeHost({
   projects: [{ id: "widgets", checkout: directories.widgets }, { id: "gadgets", checkout: directories.gadgets }], ...extra,
 }));
-const workTickOf = (host: ReturnType<typeof parse>) => shippedUnitText("acme-work-tick.service", { host, units: ACME_UNITS }) ?? "";
+const pruneOf = (host: ReturnType<typeof parse>) => shippedUnitText("acme-worktree-prune.service", { host, units: ACME_UNITS }) ?? "";
 
-/**
- * The lines of `a` that are not lines of `b`, comments left out: what a form ADDED, in order.
- * @param a the text whose lines are kept
- * @param b the text whose lines are left out
- */
-const linesOnlyIn = (a: string, b: string) => a.split("\n").filter((line) => line !== "" && !line.startsWith("#") && !b.split("\n").includes(line));
-
-test("#2793: with NO `tool` the work-tick unit is today's text BYTE FOR BYTE -- a11ign's, and any host's", { skip: SKIP_FIXTURE }, () => {
-  assert.equal(Object.hasOwn(plainA11ignHost as object, "tool"), false, "POSITIVE CONTROL: the host asked here names no tool, so this is the plain render");
-  assert.equal(Object.hasOwn(plainA11ignHost as object, "stateDir"), false, "and no stateDir");
-  assert.equal(sha256(shippedUnitText("a11ign-work-tick.service", { host: plainA11ignHost }) ?? ""), TODAYS_WORK_TICK_SHA, "the unit's plain render, unchanged");
+test("#2793: with NO `tool` a service is the plain rendering of its template", () => {
   withProjects((directories) => {
     const host = hostAt(directories, {});
-    const template = readFileSync(join(SHIPPED_DIR, "work-tick.service.in"), "utf8");
-    assert.equal(workTickOf(host), renderTemplate(template, templateValues(host, ACME_UNITS), "work-tick"),
-      "a host without `tool` gets the plain render of the template, which is what it got before this row");
+    const template = readFileSync(join(SHIPPED_DIR, "worktree-prune.service.in"), "utf8");
+    assert.equal(pruneOf(host), renderTemplate(template, templateValues(host, ACME_UNITS), "worktree-prune"));
+    assert.notEqual(pruneOf(hostAt(directories, { tool: directories.tool })), pruneOf(host), "POSITIVE CONTROL: with a tool the text differs");
   });
 });
 
-test("#2793 + #2974: with `tool` set, THREE lines are decision 3's, ONE is the host variable the tool needs, and the rest is today's", () => {
-  withProjects((directories) => {
-    const plain = workTickOf(hostAt(directories, {}));
-    const installed = workTickOf(hostAt(directories, { tool: directories.tool }));
-    assert.notEqual(installed, plain, "POSITIVE CONTROL: the two renderings differ, so `equal` above is not one text compared to itself");
-    assert.deepEqual(linesOnlyIn(plain, installed), [
-      "WorkingDirectory=" + directories.widgets,
-      "ExecStartPre=-%h/.local/bin/pnpm run primary:update",
-      "ExecStart=%h/.local/bin/node --import=./packages/agent-org/src/lib/crash-exit.ts packages/agent-org/src/work-tick.ts",
-    ], "the three lines that leave");
-    assert.deepEqual(linesOnlyIn(installed, plain), [
-      "WorkingDirectory=" + directories.tool,
-      `Environment=ATOMAUT_HOST=${directories.widgets}/.agent-org/host.json`,
-      "ExecStartPre=-" + TOOL_UPDATE_EXEC,
-      `ExecStartPre=-/usr/bin/env -C ${directories.widgets} npm run widgets:update`,
-      "ExecStart=%h/.local/bin/node --import=./src/lib/crash-exit.ts src/work-tick.ts",
-    ], "the tool's path, then the tool update and THEN the declared beforeTick, then the shorter ExecStart");
-    const order = installed.split("\n").filter((line) => line.startsWith("ExecStartPre="));
-    assert.deepEqual(order, ["ExecStartPre=-" + TOOL_UPDATE_EXEC, `ExecStartPre=-/usr/bin/env -C ${directories.widgets} npm run widgets:update`],
-      "the gadgets project declares none, so it adds no line: only a declared beforeTick runs");
-  });
-});
-
-test("HEY-2: settings kept APART from the checkout -- the beforeTick is read from the settings folder and runs in the checkout, and the board's report units read the declaration there", () => {
+test("HEY-2: settings kept APART from the checkout -- the board's report units read the declaration there, and name the host file the installer read", () => {
   withProjects((directories) => {
     const settings = join(directories.tool, "..", "..", "settings", "widgets");
     mkdirSync(join(settings, ".agent-org"), { recursive: true });
-    writeFileSync(join(settings, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "npm run settings:update", code: [{ key: "", repo: "acme/widgets" }] }));
+    writeFileSync(join(settings, ".agent-org/project.json"), JSON.stringify({ schema: 1, code: [{ key: "", repo: "acme/widgets" }] }));
     rmSync(join(directories.widgets, ".agent-org"), { recursive: true });
     const host = parse(acmeHost({ projects: [{ id: "widgets", checkout: directories.widgets, settings }, { id: "gadgets", checkout: directories.gadgets }], tool: directories.tool }));
-    const installed = workTickOf(host);
-    assert.deepEqual(installed.split("\n").filter((line) => line.startsWith("ExecStartPre=")),
-      ["ExecStartPre=-" + TOOL_UPDATE_EXEC, `ExecStartPre=-/usr/bin/env -C ${directories.widgets} npm run settings:update`],
-      "the settings folder's beforeTick, run in the checkout it moves (the checkout holds no `.agent-org/` at all)");
     const hostFile = "/home/acme/.agent-org/host.json";
     const environment = { ...process.env, ATOMAUT_HOST: hostFile };
     const board = shippedUnitText("acme-board-report.service", { host, units: ACME_UNITS, env: environment }) ?? "";
     assert.match(board, new RegExp(String.raw`^Environment=ATOMAUT_PROJECT=${settings}/\.agent-org/project\.json$`, "m"), "the dispatcher reads the declaration in the settings folder");
     assert.match(board, /^Environment=GH_REPO=acme\/widgets$/m, "and the repository it names from there");
-    const tick = shippedUnitText("acme-work-tick.service", { host, units: ACME_UNITS, env: environment }) ?? "";
-    assert.equal(tick.match(/^Environment=ATOMAUT_HOST=.*$/gm)?.join("\n"), `Environment=ATOMAUT_HOST=${hostFile}`,
+    assert.equal(board.match(/^Environment=ATOMAUT_HOST=.*$/gm)?.join("\n"), `Environment=ATOMAUT_HOST=${hostFile}`,
       "the units name the host file the installer read, never one in the repository, which holds none");
   });
 });
 
-test("#2793: the tool update the rendered ExecStartPre names EXISTS, at the path it names relative to the tool's `src/`", () => {
-  const script = /node --import=\.\/src\/lib\/crash-exit\.ts (src\/update-tool\.ts)$/.exec(TOOL_UPDATE_EXEC)?.[1];
-  assert.equal(script, "src/update-tool.ts", "POSITIVE CONTROL: the command names a script, so the existence check below is of something");
-  assert.ok(existsSync(join(SHIPPED_DIR, "..", script ?? "")), "the monorepo keeps the tool's `src/` at packages/agent-org/src");
-});
+/** The worktree prune's rendered `text` as it is installed from a tool checkout. */
+const inToolForm = (text: string) => toolForm("worktree-prune.service.in", text, { tool: "/srv/acme/tools/agent-org", checkout: "/srv/acme/repos/widgets" });
 
 test("#2793: a template edited out from under the tool form REFUSES, and never installs a unit still in the old form", () => {
-  const template = readFileSync(join(SHIPPED_DIR, "work-tick.service.in"), "utf8");
-  const parsedHost = parse(acmeHost());
-  const rendered = renderTemplate(template, templateValues(parsedHost, ACME_UNITS), "work-tick");
-  assert.match(workTickToolForm(rendered, "/srv/acme/tools/agent-org", []), /^WorkingDirectory=\/srv\/acme\/tools\/agent-org$/m,
-    "POSITIVE CONTROL: the intact text is transformed");
-  const noStart = rendered.replace(/^ExecStart=.*$/m, "");
-  assert.equal(refusal(() => workTickToolForm(noStart, "/srv/acme/tools/agent-org", [])).name, "HostConfigRefusal", "an anchor that matches nothing");
-  const twoPre = rendered.replace(/^ExecStartPre=.*$/m, (line) => `${line}\n${line}`);
-  assert.equal(refusal(() => workTickToolForm(twoPre, "/srv/acme/tools/agent-org", [])).name, "HostConfigRefusal", "an anchor that matches twice");
+  const template = readFileSync(join(SHIPPED_DIR, "worktree-prune.service.in"), "utf8");
+  const values = templateValues(parse(acmeHost()), ACME_UNITS);
+  const rendered = renderTemplate(template, values, "worktree-prune");
+  assert.match(inToolForm(rendered), /^WorkingDirectory=\/srv\/acme\/tools\/agent-org$/m, "POSITIVE CONTROL: the intact text is transformed");
+  const noStart = rendered.replace(/^ExecStart=.*pnpm.*$/m, "");
+  assert.equal(refusal(() => inToolForm(noStart)).name, "HostConfigRefusal", "an anchor that matches nothing");
+  const twoStarts = rendered.replace(/^ExecStart=.*pnpm.*$/m, (line) => `${line}\n${line}`);
+  assert.equal(refusal(() => inToolForm(twoStarts)).name, "HostConfigRefusal", "an anchor that matches twice");
 });
 
-test("#2793: a project whose declaration cannot be read, or holds a bad beforeTick, refuses the render", () => {
+test("#2793: a primary project whose declaration is missing or is not JSON refuses the render, naming the file", () => {
   withProjects((directories) => {
-    writeFileSync(join(directories.gadgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "npm run x | tee y" }));
-    assert.equal((refusal(() => workTickOf(hostAt(directories, { tool: directories.tool }))) as any).field, "beforeTick");
-    rmSync(join(directories.gadgets, ".agent-org/project.json"));
-    assert.equal((refusal(() => workTickOf(hostAt(directories, { tool: directories.tool }))) as any).field, "(file)",
-      "an unreadable declaration is a refusal, not a skipped project whose checkout would go stale unseen");
+    const host = hostAt(directories, { tool: directories.tool });
+    const declaration = join(directories.widgets, ".agent-org/project.json");
+    assert.notEqual(pruneOf(host), "", "POSITIVE CONTROL: with its declaration it renders");
+    writeFileSync(declaration, "{not json");
+    assert.equal((refusal(() => pruneOf(host)) as any).field, "(file)");
+    rmSync(declaration);
+    assert.equal((refusal(() => pruneOf(host)) as any).field, "(file)");
   });
 });
 
-test("#3464: a tool command in a beforeTick is for the host's PRIMARY project only, since the tool resolves its project from the host, not from where it runs", () => {
-  withProjects((directories) => {
-    writeFileSync(join(directories.widgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "atomaut primary:update" }));
-    assert.match(workTickOf(hostAt(directories, { tool: directories.tool })), new RegExp(String.raw`^ExecStartPre=-/usr/bin/env -C ${directories.widgets} %h/\.local/bin/node ${directories.tool}/src/update-primary\.ts$`, "m"),
-      "POSITIVE CONTROL: the primary (widgets) may declare one, and it renders");
-    writeFileSync(join(directories.gadgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "atomaut primary:update" }));
-    assert.equal((refusal(() => workTickOf(hostAt(directories, { tool: directories.tool }))) as any).field, "beforeTick", "a second project would have the PRIMARY moved instead of itself");
-    writeFileSync(join(directories.gadgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "atomaut\tprimary:update" }));
-    assert.equal((refusal(() => workTickOf(hostAt(directories, { tool: directories.tool }))) as any).field, "beforeTick",
-      "a TAB between the words is the same command, so the foreign project is refused for it too and not let through as 'the project's own'");
-  });
-});
-
-/** The services the tool ships and a11ign installs (the work-tick, the worktree prune, the board report). */
-const TOOL_SERVICES = ["work-tick", "worktree-prune", "board-report"] as const;
+/** The services the tool ships and a11ign installs (the worktree prune, the board report). */
+const TOOL_SERVICES = ["worktree-prune", "board-report"] as const;
 const serviceOf = (host: ReturnType<typeof parse>, name: string) => shippedUnitText(`acme-${name}.service`, { host, units: ACME_UNITS }) ?? "";
 const nonComment = (text: string) => text.split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
 
@@ -274,8 +204,8 @@ test("#2974: with `tool` set, every shipped service runs from the tool's checkou
     const plainHost = hostAt(directories, {});
     const toolHost = hostAt(directories, { tool: directories.tool });
     for (const name of TOOL_SERVICES) assertServiceRunsFromTool({ name, dirs: directories, plainHost, toolHost });
-    assert.ok(nonComment(serviceOf(plainHost, "work-tick")).some((line) => line.includes("packages/agent-org")),
-      "POSITIVE CONTROL: the plain work-tick DOES name the path, so an empty filter above means the tool form removed it");
+    assert.ok(nonComment(serviceOf(plainHost, "board-report")).some((line) => line.includes("packages/agent-org")),
+      "POSITIVE CONTROL: the plain board report DOES name the path, so an empty filter above means the tool form removed it");
   });
 });
 
@@ -289,8 +219,8 @@ test("#2974: the prune and the board report take their project from the checkout
     assert.ok(report.includes("ExecStart=/usr/bin/bash plugins/github/host/board-report-dispatch.sh"));
     assert.ok(report.includes(`Environment=ATOMAUT_PROJECT=${directories.widgets}/.agent-org/project.json`),
       "the dispatcher reads the project's declaration from $ATOMAUT_PROJECT, which its default would otherwise look for in the tool's directory");
-    const timer = shippedUnitText("acme-work-tick.timer", { host: toolHost, units: ACME_UNITS });
-    assert.equal(timer, shippedUnitText("acme-work-tick.timer", { host: hostAt(directories, {}), units: ACME_UNITS }), "a timer names no path of its own, so the tool form leaves it alone");
+    const timer = shippedUnitText("acme-worktree-prune.timer", { host: toolHost, units: ACME_UNITS });
+    assert.equal(timer, shippedUnitText("acme-worktree-prune.timer", { host: hostAt(directories, {}), units: ACME_UNITS }), "a timer names no path of its own, so the tool form leaves it alone");
   });
 });
 
@@ -324,12 +254,12 @@ test("#2974: a repository that is not owner/name is refused naming the field, be
   withProjects((directories) => {
     for (const bad of ["acme", "acme/widgets extra", "acme/widgets\nExecStartPre=/bin/false", "", 7]) {
       declareRepository(directories.widgets, bad);
-      assert.equal((refusal(() => workTickOf(hostAt(directories, { tool: directories.tool }))) as any).field, "code[0].repo", `${JSON.stringify(bad)} must be refused`);
+      assert.equal((refusal(() => pruneOf(hostAt(directories, { tool: directories.tool }))) as any).field, "code[0].repo", `${JSON.stringify(bad)} must be refused`);
     }
   });
 });
 
-test("#2974: a11ign's own declaration puts `GH_REPO=a11ign/a11ign` on all four services it installs from the tool", { skip: SKIP_FIXTURE }, () => {
+test("#2974: a11ign's own declaration puts `GH_REPO=a11ign/a11ign` on every service it installs from the tool", { skip: SKIP_FIXTURE }, () => {
   const toolHost = { ...homeHostConfig(), projects: [{ id: homeHostConfig().primary, checkout: REPO_ROOT.replace(/\/$/, "") }], tool: "/home/agent/repos/agent-org" } as never;
   for (const name of TOOL_SERVICES) {
     const lines = nonComment(shippedUnitText(`a11ign-${name}.service`, { host: toolHost }) ?? "");
@@ -337,11 +267,10 @@ test("#2974: a11ign's own declaration puts `GH_REPO=a11ign/a11ign` on all four s
   }
 });
 
-test("#2974: the gh-identity check still SEES a unit in tool form -- the population does not lose its work-tick", { skip: SKIP_FIXTURE }, () => {
+test("#2974: the gh-identity check still SEES a unit in tool form -- the population does not lose its prune", { skip: SKIP_FIXTURE }, () => {
   const toolHost = { ...homeHostConfig(), projects: [{ id: homeHostConfig().primary, checkout: REPO_ROOT.replace(/\/$/, "") }], tool: "/home/agent/repos/agent-org" } as never;
   const spending = unitsSpendingGh({ host: toolHost }).map((u) => u.unit);
-  assert.ok(spending.includes("a11ign-work-tick.service"), `the tick is in the population: ${spending.join(", ")}`);
-  assert.ok(spending.includes("a11ign-worktree-prune.service"), `and so is the prune: ${spending.join(", ")}`);
+  assert.ok(spending.includes("a11ign-worktree-prune.service"), `the prune is in the population: ${spending.join(", ")}`);
   assert.deepEqual(identityDrift({ host: toolHost }), [], "and every one of them still declares whose account it spends");
 });
 
@@ -363,5 +292,4 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
 
 test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, never a11ign's directory", () => {
   assert.equal((refusal(() => stateFilePath(parse(acmeHost()), "wake-ledger")) as any).field, "stateDir");
-  assert.equal((refusal(() => stateFilePath(plainA11ignHost, "wake-ledger")) as any).field, "stateDir", "and the run's own host with its stateDir taken out");
 });

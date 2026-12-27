@@ -80,7 +80,7 @@ test("#2782: the prune's API spend is ONE claim read per removable tree, declare
   assert.equal(spending.declared, true, "and it declares which account");
   const service = shippedText("a11ign-worktree-prune.service");
   assert.ok(accountOf(service), "control: the line is found in the prune unit at all, so the comparison below is not undefined === undefined");
-  assert.equal(accountOf(service), accountOf(shippedText("a11ign-work-tick.service")));
+  assert.equal(accountOf(service), accountOf(shippedText("a11ign-board-report.service")));
 });
 
 test("#2000: the prune timer is a CALENDAR timer, so `Persistent=` is not inert", () => {
@@ -131,7 +131,6 @@ test("#2000: which shipped timers run their service at `host:install`, and which
     "a11ign-tmp-prune.timer",
     "a11ign-trace-ingest.timer",
     "a11ign-trace-publish.timer",
-    "a11ign-work-tick.timer",
     "a11ign-worktree-prune.timer",
   ], "`Requires=` in a timer's [Unit] is an ordinary start dependency, so `enable --now` on the timer "
     + "starts the service too -- once, at install time, whether or not the timer was already running. "

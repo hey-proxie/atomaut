@@ -47,3 +47,6 @@ export type TemplateRefusalSeams = Partial<Pick<ShippedDependencies, "declaredKe
 
 /** Why a template is refused by name, or `null` when it is shipped. */
 export type TemplateRefusal = (name: string) => string | null;
+
+/** The part of a project's declaration that names its repositories, as written: any of it may be missing or of another type. */
+export type RepositoryDeclaration = { code?: readonly { repo?: unknown }[] };

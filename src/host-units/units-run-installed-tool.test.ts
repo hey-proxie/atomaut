@@ -7,8 +7,7 @@
  *  1. A service's `WorkingDirectory` is the `current` link when this machine has an installed tool, and host.json's `tool` (today's bytes) when it has none.
  *  2. The launcher's `@@tool@@` and a service's `WorkingDirectory` name the same path, in both cases.
  *  3. A host that names no `tool` keeps its plain rendering, whether or not a `current` link exists.
- *  4. The work-tick unit run from `current` has no `update-tool` step (a version folder is not a git checkout) and keeps each project's `beforeTick`; run from a checkout it keeps the step.
- *  5. A `current` unit with no `ATOMAUT_HOST` is still a "WOULD NOT START" finding.
+ *  4. A `current` unit with no `ATOMAUT_HOST` is still a "WOULD NOT START" finding.
  *
  * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
  */
@@ -17,8 +16,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import "../packaging/host-units-project.ts";
-import { SHIPPED_DIR, TOOL_UPDATE_EXEC, shippedScriptText, shippedUnitText, withoutWorkTickUpdate } from "./shipped-unit-texts-and-declarations.ts";
-import { HostConfigRefusal, parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
+import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
+import { parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
 import { unitsWithoutHostEnvironment, workingDirectoryOf } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
@@ -46,9 +45,9 @@ function rig(tool: string | null = CHECKOUT_TOOL) {
 /** An org host that is nothing like a11ign's, with two projects whose checkouts are under `root`, and `tool` as given (none for null). */
 function acmeHost(root: string, tool: string | null) {
   const [widgets, gadgets] = [join(root, "repos/widgets"), join(root, "repos/gadgets")];
-  for (const [directory, beforeTick] of [[widgets, "npm run widgets:update"], [gadgets, undefined]] as const) {
+  for (const directory of [widgets, gadgets]) {
     mkdirSync(join(directory, ".agent-org"), { recursive: true });
-    writeFileSync(join(directory, ".agent-org/project.json"), JSON.stringify({ schema: 1, ...(beforeTick ? { beforeTick } : {}) }));
+    writeFileSync(join(directory, ".agent-org/project.json"), JSON.stringify({ schema: 1 }));
   }
   return parseHostConfig(JSON.stringify({
     schema: 1, home: join(root, "home"), binDir: join(root, "bin"), primary: "widgets",
@@ -61,18 +60,18 @@ function acmeHost(root: string, tool: string | null) {
 /** The directory the `launcher` text execs: `exec node '<tool>/src/bin.ts'`. */
 const launcherTool = (launcher: string): string | undefined => /exec node '(.*)\/src\/bin\.ts'/.exec(launcher)?.[1];
 
-/** The services a host with an `acme-` prefix installs from the tool, other than the work tick, whose own form is asserted separately. */
+/** The services a host with an `acme-` prefix installs from the tool. */
 const SERVICES = ["worktree-prune.service", "tmp-prune.service", "compile-cache-prune.service", "trace-publish-serve.service", "otel-receiver.service", "kernel-reboot.service"];
 
 test("HEY-110: a service's WorkingDirectory is the installed tool's current link", () => {
   const { unit, current, installTool } = rig();
   installTool();
-  for (const name of [...SERVICES, "work-tick.service"]) assert.equal(workingDirectoryOf(unit(name)), current, `${name} runs the installed tool`);
+  for (const name of SERVICES) assert.equal(workingDirectoryOf(unit(name)), current, `${name} runs the installed tool`);
 });
 
 test("HEY-110: with no installed tool a service renders host.json's tool", () => {
   const { unit } = rig();
-  for (const name of [...SERVICES, "work-tick.service"]) assert.equal(workingDirectoryOf(unit(name)), CHECKOUT_TOOL, `${name} runs host.json's tool`);
+  for (const name of SERVICES) assert.equal(workingDirectoryOf(unit(name)), CHECKOUT_TOOL, `${name} runs host.json's tool`);
 });
 
 test("HEY-110: the launcher's @@tool@@ and a service's WorkingDirectory are the same path, with an installed tool and without", () => {
@@ -92,27 +91,6 @@ test("HEY-110: a host that names no tool keeps its plain rendering, with an inst
   installTool();
   assert.equal(unit("worktree-prune.service"), plain, "and a `current` link on the machine does not change it: the services of such a host run the project's checkout");
   assert.equal(shippedScriptText("atomaut", { host, units: UNITS, env }) !== null, true, "the launcher is not this rule's");
-});
-
-/** The `ExecStartPre=` lines of the unit `text`. */
-const preSteps = (text: string): string[] => text.split("\n").filter((line) => line.startsWith("ExecStartPre="));
-
-test("HEY-110: the work-tick unit run from current has no update-tool step and keeps each project's beforeTick; run from a checkout it keeps the step", () => {
-  const { unit, root, installTool } = rig();
-  const widgets = join(root, "repos/widgets");
-  assert.deepEqual(preSteps(unit("work-tick.service")), [`ExecStartPre=-${TOOL_UPDATE_EXEC}`, `ExecStartPre=-/usr/bin/env -C ${widgets} npm run widgets:update`], "a checkout: the update, then the beforeTick");
-  installTool();
-  const fromCurrent = unit("work-tick.service");
-  assert.deepEqual(preSteps(fromCurrent), [`ExecStartPre=-/usr/bin/env -C ${widgets} npm run widgets:update`], "current: the beforeTick only");
-  assert.equal(fromCurrent.includes("update-tool"), false, "no word of an update of a version folder");
-});
-
-test("HEY-110: a work-tick unit whose update step cannot be placed exactly once refuses, and never stays in the checkout's form", () => {
-  const { unit } = rig();
-  const text = unit("work-tick.service");
-  assert.equal(text.includes(`ExecStartPre=-${TOOL_UPDATE_EXEC}`), true, "POSITIVE CONTROL: the step is there to remove");
-  assert.throws(() => withoutWorkTickUpdate(text.replace(`ExecStartPre=-${TOOL_UPDATE_EXEC}`, "")), HostConfigRefusal);
-  assert.throws(() => withoutWorkTickUpdate(`${text}${text}`), HostConfigRefusal);
 });
 
 test("HEY-110: a unit that runs current with no ATOMAUT_HOST is a finding, and one that names it is not", () => {

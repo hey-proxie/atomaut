@@ -73,7 +73,7 @@ test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge 
   cpSync(join(HOME_CHECKOUT, ".agent-org"), join(root, ".agent-org"), { recursive: true });
   cpSync(toolFile("host"), join(root, "packages/agent-org/host"), { recursive: true });
   const copy = copyToolAndProject(entry, closure, root);
-  assert.ok(existsSync(join(root, "packages/agent-org/host/work-tick.service.in")) && existsSync(join(root, ".agent-org/project.json")),
+  assert.ok(existsSync(join(root, "packages/agent-org/host/worktree-prune.service.in")) && existsSync(join(root, ".agent-org/project.json")),
     "the control: both directories really came across whole");
   assert.ok(!existsSync(join(root, "node_modules")), "the tree really has none -- the premise");
   const entryUrl = pathToFileURL(copy.entry).href;

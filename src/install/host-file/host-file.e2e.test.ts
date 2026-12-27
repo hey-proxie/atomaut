@@ -51,7 +51,7 @@ function installedHome({ leftover }: LeftoverChoice) {
   const home = temporaryDirectory("host-file-units-");
   const project = join(home, "project", ".agent-org", "host.json");
   writeHostFile(project, { stateDir: join(home, "unit-state"), port: UNIT_PORT });
-  write(join(home, ".config", "systemd", "user", "acme-work-tick.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);
+  write(join(home, ".config", "systemd", "user", "acme-worktree-prune.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);
   if (leftover) writeHostFile(join(home, ".atomaut", "host.json"), { stateDir: join(home, "leftover-state"), port: LEFTOVER_PORT });
   return home;
 }
