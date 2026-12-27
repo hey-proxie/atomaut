@@ -1,10 +1,11 @@
 /**
  * A unit the auto-update service removed leaves no failure behind (HEY-340). Grafana's "stays failed" alert ends at the unit's next start or success, and a removed unit has neither, so it would stand until the unit's
- * lines age out. The board asks the log store which units that service's update removed, and leaves their alerts out.
+ * lines age out. The board asks the log store which units that service's update removed, and leaves their alerts out. It does the same for the units each host's board says are gone from it (HEY-454).
  * @module
  */
 import { log, messageOf } from "../pool/pool-state.ts";
-import {lastFailures, removals} from "../units-down/store.ts";
+import { goneUnitsOf } from "../units-down/gone-units.ts";
+import { goneLines, lastFailures, removals } from "../units-down/store.ts";
 import type { UnitAt } from "../units-down/store.types.ts";
 import { isName } from "./errors.ts";
 import type { Alert } from "./grafana.types.ts";
@@ -21,7 +22,7 @@ const isUnitFailed = ({ labels }: Alert): boolean => labels.kind === "unit-faile
 const keyOf = ({ host, unit }: UnitKey): string => `${host} ${unit}`;
 
 /**
- * `alerts` without the `unit-failed` ones of a unit that its host's update removed, and that has not failed since. All of them stand when there is no store, or it does not answer.
+ * `alerts` without the `unit-failed` ones of a unit that its host's update removed, or its host's board says is gone, and that has not failed since. All of them stand when there is no store, or it does not answer.
  * @param alerts the firing alerts
  * @param ask the store, the time and the board
  * @param ask.logs the log store's address, or null
@@ -54,9 +55,10 @@ function noteUnread({ logs, board }: Ask, error: unknown): void {
   unread.add(board);
 }
 
-/** The host and unit of each of `units` that the store at `logs` says was removed since `sinceMs`, with no failure after its newest removal. */
+/** The host and unit of each of `units` that the store at `logs` says was removed, or is gone from its host, since `sinceMs`, with no failure after the newest time it says so. */
 async function goneUnits(logs: string, units: readonly string[], sinceMs: number): Promise<ReadonlySet<string>> {
-  const removed = newestByUnit(await removals(logs, units, sinceMs));
+  const [updated, said] = await Promise.all([removals(logs, units, sinceMs), goneLines(logs, sinceMs)]);
+  const removed = newestByUnit([...updated, ...goneUnitsOf(said).filter(({ unit }) => units.includes(unit))]);
   if (removed.size === 0) return new Set();
   const failed = newestByUnit(await lastFailures(logs, units, sinceMs));
   return new Set([...removed].filter(([key, at]) => (failed.get(key) ?? 0) <= at).map(([key]) => key));

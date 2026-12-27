@@ -14,7 +14,10 @@ export type ClosableServer = { close: () => void };
 export type RemovalLine = Readonly<{ host: string; unit: string; at: string }>;
 
 /** The rows a stand-in log store answers with: the removals and the last failures it holds. */
-export type StoreRows = { removed?: readonly RemovalLine[]; failed?: readonly RemovalLine[] };
+export type StoreRows = { removed?: readonly RemovalLine[]; failed?: readonly RemovalLine[]; said?: readonly SaidLine[] };
+
+/** A line of a host's board as the stand-in log store holds it. */
+export type SaidLine = Readonly<{ host: string; at: string; message: string }>;
 
 /** The address a stand-in server listens on, as Node reports it. */
 export type ListenPort = { port: number };

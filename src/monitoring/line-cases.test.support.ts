@@ -116,6 +116,7 @@ const LAST_LOUD: readonly [string, string][] = [
 
 /** The real lines of HEY-364 that filled the error panels and are no error. */
 const QUIET: readonly [string, string][] = [
+  [INSTANCE, "ticket:serve: A11-942's plan: the board refused it (A11-942: the plan has no `## Ticket decisions` section), sent back to its planner (1 of 2) level=info"],
   [RUN_SCOPE, "Creating Scriptblock text (1 of 1): Set-StrictMode -Version Latest; throw 'failed'"],
   [RUN_SCOPE, "NamedPipeIPC_ServerListenerError: an error has occurred in the named pipe listener"],
   [INSTANCE, "change hints: GitHub event subscriptions are not enabled for this account (HTTP 403), so hey-proxie/atomaut is polled, and asked again once a day level=info"],
@@ -164,6 +165,8 @@ const ANSIBLE_INVOKED = 'ansible-ansible.legacy.command Invoked with cmd=set -eu
 /** Ansible's recap of one host (HEY-426), with how many of its tasks found it `unreachable` and how many `failed`. */
 const recap = (unreachable: number, failed: number): string => `localhost                  : ok=21   changed=1    unreachable=${unreachable}    failed=${failed}    skipped=0    rescued=0    ignored=0`;
 const FLEET_FOLLOW = "a11ign-fleet-cli-follow.service";
+const WORKTREE_PRUNE = "atomaut-worktree-prune.service";
+const FAILED_BRANCH = "admin/hey-454-fixmonitoring-a-plan-sent-back-and-a-failed";
 
 /** Lines that say "error" or "denied" and are no failure, as `[unit, line]`. */
 export const NOT_ERRORS: readonly [string, string][] = [
@@ -191,6 +194,8 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [FLEET_FOLLOW, recap(0, 0)],
   [VECTOR, LAST_CURSOR],
   [TERMINAL, PANE_GONE],
+  [WORKTREE_PRUNE, `    ${FAILED_BRANCH} -- 14 tracked file(s), +198 -126; its branch adds no commit origin/main lacks -- the uncommitted change is ALL the work there is`],
+  ...['its branch is "admin/fix-the-error"', "kept (/srv/refused/worktree)", "log: path=/var/log/exception.log rotated", "read 'docs/cannot.md'", "moved `./denied` aside"].map((line): [string, string] => ["a.service", line]),
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -230,6 +235,16 @@ export const STILL_ERRORS: readonly [string, string][] = [
   [TERMINAL, `${PANE_GONE}: connection refused`],
   [TERMINAL, `cannot reconnect: ${PANE_GONE}`],
   ["b.service", PANE_GONE],
+  [WORKTREE_PRUNE, `${FAILED_BRANCH} -- its worktree could not be read`],
+  [WORKTREE_PRUNE, `error: ${FAILED_BRANCH} is not a commit`],
+  ["a.service", "read /srv/data: input/output error"],
+  ["a.service", "Error:/srv/data is gone"],
+  ["monitoring-tunnel.service", "monitoring-tunnel.service: Main process exited, code=exited, status=1/FAILURE"],
+  ["a.service", "a.service: Control process exited, code=exited, status=200/CHDIR, result=1/EXCEPTION"],
+  ["a.service", "[ERROR/MainProcess] boom"],
+  ["a.service", "Tests: 3 failed/10 run"],
+  ["a.service", "the read/write failed"],
+  ["a.service", "result: passed/failed = 1/2"],
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";

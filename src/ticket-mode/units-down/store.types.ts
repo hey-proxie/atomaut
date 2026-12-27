@@ -9,3 +9,6 @@ export type UnitAt = Readonly<{ host: string; unit: string; at: number }>;
 
 /** The unit, its host and since when it has been failed, which its own last line is read for. */
 export type StoredLineOf = Readonly<{ host: string; unit: string; since: number }>;
+
+/** Which lines of each host's board are asked for: how each starts, as a pattern, how many, and since when. */
+export type NewestLines = Readonly<{ start: string; count: number; sinceMs: number }>;

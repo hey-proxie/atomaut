@@ -10,6 +10,7 @@ import { realExecAsync } from "../../plugins/real-seams.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
 import { stateCall } from "../board-routes/host-route.ts";
 import { log } from "../pool/pool-state.ts";
+import { UNIT_FAILED_MESSAGE_ID } from "./gone-units.ts";
 import type { UnitsDownSeams } from "./own-host.types.ts";
 
 const JOURNAL_MS = 10_000;
@@ -18,7 +19,7 @@ const JOURNAL_MS = 10_000;
 export function liveUnitsDownSeams(): UnitsDownSeams {
   return {
     host: hostname(), platform: process.platform, uid: process.getuid?.() ?? -1, installedDir: join(homedir(), ".config", "systemd", "user"),
-    prefix: liveHostAlertReads().unitPrefix ?? "", systemctl: (arguments_) => stateCall("systemctl", arguments_), journal, read, portHost: procPortHost(), say: log,
+    prefix: liveHostAlertReads().unitPrefix ?? "", systemctl: (arguments_) => stateCall("systemctl", arguments_), journal, read, failures: (sinceMs) => failedSince(sinceMs, realExecAsync), portHost: procPortHost(), say: log,
   };
 }
 
@@ -27,6 +28,18 @@ async function journal(unit: string): Promise<string> {
   const arguments_ = ["--user", `_SYSTEMD_USER_UNIT=${unit}`, "-n", "1", "-o", "cat", "--quiet", "--no-pager"];
   const { status, stdout, stderr } = await realExecAsync("journalctl", arguments_, { timeoutMs: JOURNAL_MS });
   if (status !== 0) throw new Error(stderr.trim());
+  return stdout;
+}
+
+/**
+ * The journal's entries for the user units systemd marked failed since `sinceMs`. THROWS when `journalctl` does not answer: an unread journal must not read as one with no failure.
+ * @param sinceMs how far back to read
+ * @param run what starts `journalctl`
+ */
+export async function failedSince(sinceMs: number, run: typeof realExecAsync): Promise<string> {
+  const arguments_ = ["--user", `MESSAGE_ID=${UNIT_FAILED_MESSAGE_ID}`, `--since=@${Math.floor(sinceMs / 1000)}`, "-o", "json", "--output-fields=USER_UNIT", "--quiet", "--no-pager"];
+  const { status, stdout, stderr } = await run("journalctl", arguments_, { timeoutMs: JOURNAL_MS });
+  if (status !== 0) throw new Error(`journalctl exited ${status}: ${stderr.trim()}`);
   return stdout;
 }
 

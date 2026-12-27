@@ -10,6 +10,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { CALL_SERVICES } from "../outside-calls/call-outcomes.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { downTarget } from "../units-down/items.ts";
+import { sayGoneUnits } from "../units-down/gone-units.ts";
 import { unitItems } from "../units-down/sync.ts";
 import { alertSignals, firingAlerts } from "./grafana.ts";
 import { withoutRemovedUnits } from "./removed-units.ts";
@@ -27,12 +28,12 @@ const unreadSince = new WeakMap<Board, number>();
 const unsent = new WeakSet<Board>();
 
 /**
- * Write the board's alert items and failed units, and send its counts.
+ * Write the board's alert items and failed units, say which of its host's failed units are gone, and send its counts.
  * @param context the board
  */
 export async function syncFailureAlerts(context: Board): Promise<void> {
   const { monitoring } = context.settings;
-  await Promise.all([syncItems(context, monitoring), sendCounts(context, monitoring)]);
+  await Promise.all([syncItems(context, monitoring), sayGoneUnits(context), sendCounts(context, monitoring)]);
 }
 
 /** Write the items of `context`'s board, with the stack `monitoring` names. One failure is one item: an alert that says a unit listed as failed has failed is left out. */

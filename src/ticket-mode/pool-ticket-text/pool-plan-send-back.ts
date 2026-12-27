@@ -4,6 +4,7 @@
  */
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -206,7 +207,7 @@ async function sendToPlanner(context: PoolContext, round: Round): Promise<string
   if (refused !== null) return logUnsentRound(round, refused);
   if (!isSameRun(context, round.entry)) return logStoppedRound(round);
   closeRound(context, round);
-  log(`${whoOf(round)}'s plan: the board refused it (${namedRefusals(round.refusals)}), sent back to its planner (${round.shown} of ${MAX_SEND_BACKS})`);
+  log(levelLine(`${whoOf(round)}'s plan: the board refused it (${namedRefusals(round.refusals)}), sent back to its planner (${round.shown} of ${MAX_SEND_BACKS})`, "info"));
   return null;
 }
 

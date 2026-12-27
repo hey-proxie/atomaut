@@ -1,3 +1,7 @@
+import type { planning } from "./pool-plan-send-back-fixture.ts";
+import type { QueueStore } from "../pool/pool.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { parseTicketSettings } from "../settings/settings.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
@@ -24,3 +28,29 @@ export type ReleaseWaiter = () => void;
 
 /** What the send-back tests read from the count file of a run: how many rounds, how many After-merge rounds, and each refusal. */
 export type SentBackFile = { count: number; afterMerge: number; refusals: string[] };
+
+/** Where a send-back test's planning run lives. */
+export type PlanningPlace = Readonly<{ root: string; directory: string; ctxFolder: string; isBatch: boolean; settings: ReturnType<typeof parseTicketSettings> }>;
+
+/** The stand-in herdr of a send-back test: its synchronous run, the calls it took, the panes' statuses, and what the test switches. */
+export type PlanningHerdr = Readonly<{
+  status: Map<string, string>;
+  run: (commandArguments: string[]) => string;
+  calls: readonly (readonly string[])[];
+  seen: { status: Map<string, string>; herdrRefuses: { on: boolean }; heldPrompts: { on: boolean; waiting: ReleaseWaiter[]; release: () => void } };
+}>;
+
+/** A planning run as the support file's `planning` makes it. */
+export type Planning = Awaited<ReturnType<typeof planning>>;
+
+/** Whether a send-back test's tickets plan as one batch, and whether their fresh planners are used. */
+export type PlanningShape = Readonly<{ isBatch: boolean; isSpent?: boolean }>;
+
+/** What a send-back test's pool is made of. */
+export type PlanningPoolParts = Readonly<{ place: PlanningPlace; source: TicketSource; herdr: PlanningHerdr; isAsync: boolean; clock: { now: number } }>;
+
+/** What a send-back test writes plans with: the run's place, the panes' statuses and the pool's next pass. */
+export type PlanWriterParts = Readonly<{ place: PlanningPlace; status: Map<string, string>; tick: () => Promise<void> }>;
+
+/** What a send-back test reads a run from. */
+export type ReaderParts = Readonly<{ place: PlanningPlace; store: QueueStore; calls: readonly (readonly string[])[] }>;

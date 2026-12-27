@@ -187,7 +187,7 @@ test("HEY-330: the line is written at the first refresh, at each change and ever
   await sync();
   assert.equal(made.state.said.length, 3);
   assert.equal(made.state.said[2], "units down: []");
-  const errorWords = /match\(line, r'\(\?i\)(\(error\|.*?)'\)/.exec(readFileSync(join(MONITORING_DIR, "vector", "vector.yaml.in"), "utf8"))?.[1] ?? "";
+  const errorWords = /match\(words, r'\(\?i\)(\(error\|.*?)'\)/.exec(readFileSync(join(MONITORING_DIR, "vector", "vector.yaml.in"), "utf8"))?.[1] ?? "";
   assert.match("it failed", new RegExp(errorWords, "i"), "POSITIVE CONTROL: the pattern is Vector's");
   for (const line of made.state.said) assert.doesNotMatch(line, new RegExp(errorWords, "i"));
 });
@@ -257,6 +257,7 @@ test("HEY-330: the line one board writes gives the same item on the board that r
   const { sync } = board(machine("ai-server").seams, logs.reading);
   assert.deepEqual(await sync(), [itsItem], "its own line in the store is left out");
   assert.match(logs.state.queries[0] ?? "", /^unit:="atomaut-instance\.service" _msg:~"\^ticket:serve: units down: /);
+  assert.match(logs.state.queries[0] ?? "", /\| first 1 by \(_time desc\) partition by \(host\)$/);
   logs.state.lines = [row("agents", "units down: []")];
   assert.deepEqual(await sync(), []);
 });
