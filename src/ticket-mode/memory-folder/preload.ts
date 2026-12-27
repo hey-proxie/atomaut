@@ -1,6 +1,6 @@
 /**
- * HEY-487: the preload every Node process of a session loads through NODE_OPTIONS (ADR 0037). It makes browser profiles in the session's memory folder under /dev/shm instead of the drive, and leaves
- * everything else where it was asked for. Each failure of the memory path means the drive: it never throws in place of mkdtemp and never makes the memory folder.
+ * HEY-487: the preload every Node process of a session loads through NODE_OPTIONS (ADR 0037). It makes browser profiles, and the folders a test runner's processes make, in the session's memory folder
+ * under /dev/shm instead of the drive, and leaves everything else where it was asked for. Each failure of the memory path means the drive: it never throws in place of mkdtemp and never makes the memory folder.
  *
  * THIS FILE RUNS ONLY AS ITS INSTALLED COPY: `installPreload` strips its types and writes it as CommonJS, which whatever Node a repository runs can load. So it has `require` and `module.exports`, `import type` alone,
  * no import outside Node and no new syntax or method. A Node with no `fs.statfsSync` (before 18.15) keeps to the drive.
@@ -15,6 +15,12 @@ const moduleApi: ModuleApi = require("module");
 
 /** The names Playwright gives a browser's profile. */
 const BROWSER_PROFILES = ["playwright_chromiumdev_profile-", "playwright_firefoxdev_profile-", "playwright_webkitdev_profile-"];
+
+/** A test runner sets one of these in its processes, and their children inherit it: what is made there is a test's, and small (git fixtures). */
+const TEST_RUNNER_MARKS = ["VITEST", "RSTEST", "JEST_WORKER_ID", "NODE_TEST_CONTEXT", "TEST_WORKER_INDEX"];
+
+/** Playwright's folder of videos and traces, which is large: it stays on the drive under a test runner too. */
+const TEST_ARTIFACTS = "playwright-artifacts-";
 
 /** The file the board writes in a memory folder that is over its share. */
 const FULL_MARKER = ".full";
@@ -222,15 +228,17 @@ function movedPrefix(prefix: unknown, environment: Place["environment"]): string
   const cut = prefix.lastIndexOf(path.sep);
   const isInTemporary = cut !== -1 && path.resolve(prefix.slice(0, cut) || path.sep) === path.resolve(temporary);
   const name = prefix.slice(cut + 1);
-  return isInTemporary && isBrowserProfile(name) ? folder + path.sep + name : null;
+  return isInTemporary && isThrownAway(name, environment) ? folder + path.sep + name : null;
 }
 
 /**
- * Is a folder of this name a browser's profile?
+ * Is a folder of this name small and thrown away: a browser's profile, or a test's?
  * @param name the folder's name
+ * @param environment the session's variables
  */
-function isBrowserProfile(name: string): boolean {
-  return BROWSER_PROFILES.some((start) => name.startsWith(start));
+function isThrownAway(name: string, environment: Place["environment"]): boolean {
+  if (BROWSER_PROFILES.some((start) => name.startsWith(start))) return true;
+  return TEST_RUNNER_MARKS.some((mark) => environment[mark] !== undefined) && !name.startsWith(TEST_ARTIFACTS);
 }
 
 /**

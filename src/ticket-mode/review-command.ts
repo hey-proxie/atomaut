@@ -6,6 +6,8 @@
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { herdrRun } from "../agents/herdr-agents.ts";
 import { privateBase } from "../test-host/private-temporary.ts";
+import { memoryPlaceOf } from "./memory-folder/place.ts";
+import type { ActivationSeams } from "./server/instance.types.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import type { Catalog } from "../plugins/manifest.types.ts";
@@ -47,9 +49,18 @@ async function reviewFromSettings({ url, head }: ReviewCommandArguments): Promis
   return reviewOnDemand({ url, head, port: chosen.reviewer, readState: () => read, started: memory.started, record: recordStartTo(path, memory) });
 }
 
-async function activateForReview(settings: TicketSettings, memory: ReviewerMemory) {
-  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase() });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), blocks: ["codeHost", "reviewer"] });
+/**
+ * The code host and the reviewer, activated for one `ticket:review`: the reviewer it starts gets the `TMPDIR` and the memory folder (HEY-487) a board's does.
+ * @param settings the board's settings
+ * @param memory the pool's memory of its reviewers
+ * @param seams what activates the plugins and what the memory place is read through, both the machine's unless a test gives others
+ * @param seams.activate activates the plugins
+ * @param seams.memoryHost what the memory place is read through
+ */
+export async function activateForReview(settings: TicketSettings, memory: ReviewerMemory, { activate = activatePlugins, memoryHost }: ActivationSeams = {}) {
+  const memoryFolders = memoryPlaceOf({ stateDir: settings.stateDir, say: (line) => process.stderr.write(`${line}\n`), seams: memoryHost?.place });
+  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase(), memoryFolders });
+  const active = await activate(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), blocks: ["codeHost", "reviewer"] });
   activated(active);
   return active;
 }

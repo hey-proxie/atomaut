@@ -25,7 +25,7 @@ export type InvocationProfile = { kind: string; model: string; effort: string; }
 export type InvocationResult = { args: string[]; profile: InvocationProfile; } | ReviewRefusal;
 
 /** The order a reviewer's start is read from, with the review depth and model it may ask for. */
-export type StartOrder = { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; searchHook?: ReviewerSearchHook; };
+export type StartOrder = { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; searchHook?: ReviewerSearchHook; memoryFolder?: string | undefined; };
 
 /** The cause of an order a spawn is made for. */
 export type CauseOrder = { cause: string; };

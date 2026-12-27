@@ -5,6 +5,8 @@
  * The synchronous forms stay: row mode (`wake.ts`) still starts its reviewers through them.
  */
 
+import { runTemporaryName } from "../../test-host/session-temporary.ts";
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import { reviewTreeLocation, reviewRefsOf, reviewRepositoryRootOf } from "./review-checkout.ts";
 import { giveRootPackages, ownStoreArguments } from "./own-packages.ts";
 import { REAL_LINK_FS, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
@@ -337,6 +339,7 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
  * @param options.env the environment the reviewer's pane is given
  * @param options.cwd the folder the reviewer starts in
  * @param options.tmpBase the folder the pane's scratch files go in
+ * @param options.memoryFolders the memory folders' place (HEY-487), of which an inside reviewer gets one
  * @param options.registry the reviewer entries the config holds, by session
  * @param options.codexConfig reads the Codex config, or null when there is none
  * @param options.token mints the reviewer's token in a tree; answers why it could not be made, or null when it is in the tree
@@ -344,22 +347,43 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
  * @param options.searchHook gives the reviewer its refusal of a wide search (HEY-482); none when absent
  */
 export async function spawnReviewerAsync(order: SpawnOrder, agents: WorkspaceAgent[],
-  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, claudeReady = prepareClaudeReviewer, searchHook }: SpawnReviewerOptions): Promise<SpawnAnswer> {
+  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, memoryFolders, claudeReady = prepareClaudeReviewer, searchHook }: SpawnReviewerOptions): Promise<SpawnAnswer> {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
   const unready = order.engine === "claude" ? await claudeReady(cwd) : null;
   if (unready !== null) return { refusal: `no reviewer spawn for "${start.session}": ${unready}` };
-  return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, codexConfig, token, searchHook });
+  return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, memoryFolders, codexConfig, token, searchHook });
 }
 
-async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, codexConfig, token, searchHook }: PaneSpawn): Promise<SpawnAnswer> {
+async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, memoryFolders, codexConfig, token, searchHook }: PaneSpawn): Promise<SpawnAnswer> {
   const minted = token === undefined || order.trust === OUTSIDE ? null : await token(cwd);
   if (minted !== null) return mintedRefusal(session, minted);
   const claude = order.engine === "claude" ? claudeReviewerEnvironment({ checkout: cwd, hidden: order.hidden }) : {};
-  const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase });
+  const memory = writableMemory(order.trust, memoryFolders);
+  const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase, ...(memory === undefined ? {} : { memory }) });
   if ("refusal" in pane) return pane;
   const hook = await searchHook?.({ engine: order.engine ?? "codex", checkout: cwd, session });
-  return startPaneAgentAsync({ order: { ...order, searchHook: hook }, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
+  return startPaneAgentAsync({ order: { ...order, searchHook: hook, memoryFolder: madeMemoryFolder(memory, session) }, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
+}
+
+/**
+ * The place of a reviewer's memory folder: none for an outside one, whose sandbox writes nothing.
+ * @param trust whether the pull request is inside the org or outside it
+ * @param place the memory folders' place
+ */
+function writableMemory(trust: SpawnOrder["trust"], place: MemoryFolderPlace | undefined): MemoryFolderPlace | undefined {
+  return trust === OUTSIDE ? undefined : place;
+}
+
+/**
+ * The memory folder the pane of `session` was given, or undefined when it has none.
+ * @param place the memory folders' place, for a reviewer that gets one
+ * @param session the reviewer's session, which names its folder
+ */
+function madeMemoryFolder(place: MemoryFolderPlace | undefined, session: string): string | undefined {
+  if (place === undefined) return undefined;
+  const folder = join(place.base, runTemporaryName(session));
+  return existsSync(folder) ? folder : undefined;
 }
 
 async function startPaneAgentAsync({ order, session, run, codexConfig, pane, workspace }: PaneAgent): Promise<SpawnAnswer> {

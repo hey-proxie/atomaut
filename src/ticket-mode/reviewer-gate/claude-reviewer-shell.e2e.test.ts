@@ -1,9 +1,9 @@
 /** HEY-397: the sandbox each shell command of a Claude reviewer runs in (ADR 0031). Skipped where `bwrap` cannot make a sandbox, as on a runner whose kernel refuses user namespaces. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { join, basename } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CLAUDE_REVIEWER_SHELL } from "./claude-reviewer.ts";
 
@@ -66,4 +66,18 @@ test("a command that reads input nobody gives ends at once (HEY-430)", { skip },
   const code = await new Promise((resolve) => child.on("close", resolve));
   clearTimeout(limit);
   assert.deepEqual([code, stdout], [0, "after\n"]);
+});
+
+test("HEY-487: a command writes the reviewer's memory folder, and sees nothing else of the host's /dev/shm", { skip: skip || (existsSync("/dev/shm") ? false : "no /dev/shm here") }, () => {
+  const { run } = laid();
+  const base = temporaryDirectory("atomaut-test-", "/dev/shm");
+  after(() => rmSync(base, { recursive: true, force: true }));
+  const folder = join(base, "run-t-reviewer-1");
+  mkdirSync(folder);
+  mkdirSync(join(base, "run-t-HEY-1"));
+  const wrote = run(`echo kept > ${folder}/made; ls /dev/shm; ls ${base}`, { ATOMAUT_MEMORY_FOLDER: folder });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  assert.equal(readFileSync(join(folder, "made"), "utf8"), "kept\n");
+  assert.equal(wrote.stdout, `${basename(base)}\nrun-t-reviewer-1\n`);
+  assert.notEqual(run(`echo no > ${folder}/refused`).status, 0, "with no folder named, none is there to write");
 });

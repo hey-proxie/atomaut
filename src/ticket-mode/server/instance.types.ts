@@ -1,3 +1,4 @@
+import type { activatePlugins } from "../../plugins/active.ts";
 import type { BoardLoad } from "../board-load/board-load.ts";
 import type { startBoardThread } from "../board-thread.ts";
 import type { PressureRead } from "../board-routes/host-route.types.ts";
@@ -29,6 +30,12 @@ export type Instance = Readonly<{ settings: TicketSettings; health: Health; boar
 
 /** What a stand-in gives for the host's shared memory: what the memory folders' place is read through, and how big an entry of a folder is. */
 export type MemoryHost = Readonly<{ place: MemoryPlaceSeams; bytesUnder: LimitSeams["bytesUnder"] }>;
+
+/** What the board remembers of its reviewers: the head each was started for, and those seen. */
+export type ReviewersSeen = Readonly<{ heads: Map<string, string>; seen: Map<string, number> }>;
+
+/** What activates the board's plugins and what its reviewers' memory place is read through, where a test gives them. */
+export type ActivationSeams = Readonly<{ activate?: typeof activatePlugins; memoryHost?: MemoryHost }>;
 
 /** What the board is made with besides its settings and plugins: its load, the figures `/api/health` serves, what is set later, the board once made, and a stand-in for the host's shared memory where a test gives one. */
 export type Around = Readonly<{ load: BoardLoad; served: Served; live: Live; board: () => Board; memoryHost?: MemoryHost }>;
