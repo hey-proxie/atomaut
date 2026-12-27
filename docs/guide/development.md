@@ -45,7 +45,7 @@ Every fault is tried against the nearest tests before any is tried against farth
 | `NO TEST` | no test reaches the file |
 | `NOT RUN` | no test ran to a verdict: none that reaches the file passes without the fault, the time ended, the run failed before a test started or a test file did not load, or the host stopped or paused it |
 
-It exits 0 whatever it finds, because it blocks nothing. The one exception that says nothing of the faults is exit 3, below.
+It exits 0 whatever it finds, because it blocks nothing; a command that cannot run is the exception (exit 3, below).
 
 ### In any repository (HEY-489)
 
