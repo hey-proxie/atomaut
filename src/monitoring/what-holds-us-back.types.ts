@@ -2,7 +2,7 @@
 export type Panel = Readonly<{ type: string; title: string; gridPos: { y: number; h: number }; targets?: readonly { expr: string }[]; fieldConfig?: { defaults: { noValue?: string; mappings?: readonly { options: Record<string, { text: string }> }[] } } }>;
 
 /** The part of the dashboard file the test reads: its uid, title and panels. */
-export type DashboardFile = { uid: string; title: string; panels: Panel[] };
+export type DashboardFile = { uid: string; title: string; panels: Panel[]; annotations?: { list: readonly { expr: string }[] }; links?: readonly { title: string; url: string }[] };
 
 /** The settings Vector's host source is given: the collectors, the disk and the filesystem to leave out or keep. */
 export type HostSource = Readonly<{ collectors: string[]; disk?: { devices: { excludes: string[] } }; filesystem: { devices?: { includes: string[] }; mountpoints: { includes?: string[]; excludes?: string[] } } }>;

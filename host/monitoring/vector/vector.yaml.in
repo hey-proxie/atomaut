@@ -1,4 +1,4 @@
-# Vector on one host: the journal to VictoriaLogs, and load, processor, memory, pressure, drives and temperature to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
+# Vector on one host: the journal to VictoriaLogs, and load, processor, memory, pressure, drives, temperature and the boot time to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
 # Rendered by `src/monitoring/install.ts`, which fills in the checkpoint folder, the condition built from secret-patterns.json and the two ports.
 # A sink acknowledges, so the journal checkpoint moves only past lines the store took: while the store is away the lines wait in the journal, not in a buffer on disk.
 data_dir: "@DATA_DIR@"
@@ -11,7 +11,7 @@ sources:
     since_now: true
   host:
     type: host_metrics
-    collectors: [cpu, disk, load, memory, filesystem, temperature]
+    collectors: [cpu, disk, load, memory, filesystem, temperature, host]
     scrape_interval_secs: 30
     # Whole drives only: a partition or a mapped volume counts each write again.
     disk:

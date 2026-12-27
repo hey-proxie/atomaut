@@ -10,6 +10,7 @@ import type { MergedPull, MergedPullsWindow } from "../../plugins/contracts/code
 import { appendSendBack } from "../paperwork/send-backs.ts";
 import { isNews, newsPath, shownNews } from "./news.ts";
 import { retroRoute } from "./route.ts";
+import { readOwnSources } from "./sources.ts";
 import type { Answered, RefusedCase } from "./route.test.types.ts";
 import type { NewsItem } from "./news.types.ts";
 import type { Tally } from "./figures.types.ts";
@@ -249,4 +250,12 @@ test("HEY-440: at most three items are shown, the newest to qualify first", () =
   shownNews(stateDirectory, whole([item("a")]), NOW);
   const four = ["a", "b", "c", "d"].map(item);
   assert.deepEqual(shownNews(stateDirectory, whole(four), NOW + 1), ["b", "c", "d"]);
+});
+
+test("HEY-497: the board's own sources are read with no code host, each of them, and none is named as not read", async () => {
+  const stateDirectory = temporaryDirectory("own-sources-");
+  mkdirSync(dirname(newsPath(stateDirectory)), { recursive: true });
+  const sources = await readOwnSources({ stateDir: stateDirectory, repositories: [APP] });
+  assert.deepEqual([sources.record, sources.outcomes, sources.sendBacks, sources.waitDays, sources.stalls], [{ begun: null, events: [] }, [], [], null, []]);
+  assert.deepEqual([sources.pulls, sources.removals, sources.pullsBeforeRead, sources.repositories, sources.notRead], [null, [], false, [APP], []]);
 });
