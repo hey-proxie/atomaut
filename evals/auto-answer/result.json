@@ -1,69 +1,448 @@
 {
-  "ranAt": "2026-11-16T07:54:41.968Z",
-  "sha": "a63f1e9aa",
+  "ranAt": "2026-12-27T05:55:59.646Z",
+  "sha": "a894ca29b",
   "model": "haiku",
   "judgeModel": "sonnet",
   "threshold": 0.9,
   "capped": false,
-  "score": {
-    "cases": 10,
-    "tried": 10,
-    "answered": 0,
-    "agreed": 0,
-    "agreement": null,
-    "meetsBar": false
+  "kinds": {
+    "run": {
+      "score": {
+        "cases": 57,
+        "tried": 0,
+        "answered": 0,
+        "agreed": 0,
+        "agreement": null,
+        "meetsBar": false
+      },
+      "verdict": "No agreement to read: the answerer answered none of 0 tried, from 57 past questions. The key stays off: the bar needs 20 answered at 95%."
+    },
+    "review": {
+      "score": {
+        "cases": 12,
+        "tried": 6,
+        "answered": 0,
+        "agreed": 0,
+        "agreement": null,
+        "meetsBar": false
+      },
+      "verdict": "No agreement to read: the answerer answered none of 6 tried, from 12 past questions. The key stays off: the bar needs 20 answered at 95%."
+    }
   },
-  "verdict": "No agreement to read: the answerer answered none of 10 tried, from 10 past questions. The key stays off: the bar needs 20 answered at 95%.",
   "results": [
     {
-      "ticket": "A11-166",
-      "askedAt": "2026-10-21T21:06:30.431Z",
+      "ticket": "HEY-93",
+      "askedAt": "2026-12-15T02:03:39.000Z",
+      "kind": "review",
       "result": "parked"
     },
     {
-      "ticket": "A11-160",
-      "askedAt": "2026-10-23T16:33:05.336Z",
+      "ticket": "HEY-78",
+      "askedAt": "2026-12-15T01:32:30.000Z",
+      "kind": "review",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-92",
+      "askedAt": "2026-12-15T11:39:11.000Z",
+      "kind": "review",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-48",
+      "askedAt": "2026-12-17T12:59:03.000Z",
+      "kind": "review",
       "result": "parked"
     },
     {
-      "ticket": "A11-198",
-      "askedAt": "2026-10-24T18:32:43.746Z",
+      "ticket": "HEY-235",
+      "askedAt": "2026-12-21T12:25:52.000Z",
+      "kind": "review",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-263",
+      "askedAt": "2026-12-22T13:56:20.000Z",
+      "kind": "review",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-309",
+      "askedAt": "2026-12-23T04:07:53.000Z",
+      "kind": "review",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-278",
+      "askedAt": "2026-12-23T06:57:05.000Z",
+      "kind": "review",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-333",
+      "askedAt": "2026-12-23T09:56:49.000Z",
+      "kind": "review",
       "result": "parked"
     },
     {
-      "ticket": "A11-218",
-      "askedAt": "2026-10-25T08:56:40.534Z",
+      "ticket": "HEY-420",
+      "askedAt": "2026-12-26T02:44:57.000Z",
+      "kind": "review",
       "result": "parked"
     },
     {
-      "ticket": "A11-248",
-      "askedAt": "2026-10-25T09:45",
+      "ticket": "HEY-433",
+      "askedAt": "2026-12-26T09:12:53.000Z",
+      "kind": "review",
       "result": "parked"
     },
     {
-      "ticket": "A11-229",
-      "askedAt": "2026-10-25T10:23",
+      "ticket": "HEY-448",
+      "askedAt": "2026-12-26T20:42:05.000Z",
+      "kind": "review",
       "result": "parked"
     },
     {
-      "ticket": "A11-253",
-      "askedAt": "2026-10-25T11:48:24.743Z",
-      "result": "parked"
+      "ticket": "HEY-78",
+      "askedAt": "2026-12-15T02:01:59.632Z",
+      "kind": "run",
+      "result": "not-tried"
     },
     {
-      "ticket": "A11-247",
-      "askedAt": "2026-10-25T12:04:54.412Z",
-      "result": "parked"
+      "ticket": "HEY-93",
+      "askedAt": "2026-12-15T06:37:49.949Z",
+      "kind": "run",
+      "result": "not-tried"
     },
     {
-      "ticket": "A11-246",
-      "askedAt": "2026-10-25T12:37:20.034Z",
-      "result": "parked"
+      "ticket": "HEY-15",
+      "askedAt": "2026-12-15T06:45:52.599Z",
+      "kind": "run",
+      "result": "not-tried"
     },
     {
-      "ticket": "A11-266",
-      "askedAt": "2026-10-25T14:52",
-      "result": "parked"
+      "ticket": "HEY-118",
+      "askedAt": "2026-12-15T17:26:29.585Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-122",
+      "askedAt": "2026-12-15T23:31:26.922Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-123",
+      "askedAt": "2026-12-16T00:41:23.920Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-125",
+      "askedAt": "2026-12-16T00:53:35.734Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-134",
+      "askedAt": "2026-12-16T03:00:11.635Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-135",
+      "askedAt": "2026-12-16T03:00:12.690Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-139",
+      "askedAt": "2026-12-16T04:15:54.900Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-33",
+      "askedAt": "2026-12-16T07:20:44.907Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-42",
+      "askedAt": "2026-12-16T08:42:21.723Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-143",
+      "askedAt": "2026-12-16T12:53:19.825Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-143",
+      "askedAt": "2026-12-16T12:53:19.825Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-143",
+      "askedAt": "2026-12-16T14:09:41.245Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-62",
+      "askedAt": "2026-12-17T12:54:31.726Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-193",
+      "askedAt": "2026-12-19T00:34:36.586Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-208",
+      "askedAt": "2026-12-19T03:59:22.150Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-236",
+      "askedAt": "2026-12-21T02:05:46.929Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-251",
+      "askedAt": "2026-12-22T00:13:16.501Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-267",
+      "askedAt": "2026-12-22T15:26:18.155Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-280",
+      "askedAt": "2026-12-22T17:33:05.963Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-280",
+      "askedAt": "2026-12-22T17:33:05.963Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-280",
+      "askedAt": "2026-12-22T17:33:05.963Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-278",
+      "askedAt": "2026-12-22T20:31:42.779Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-289",
+      "askedAt": "2026-12-22T22:03:27.783Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-306",
+      "askedAt": "2026-12-23T02:31:44.802Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-289",
+      "askedAt": "2026-12-23T03:07:00.008Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-326",
+      "askedAt": "2026-12-23T05:58:06.615Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-278",
+      "askedAt": "2026-12-23T06:40:05.928Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-295",
+      "askedAt": "2026-12-23T07:12:01.388Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-278",
+      "askedAt": "2026-12-23T07:22:04.581Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-323",
+      "askedAt": "2026-12-23T07:48:11.000Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-330",
+      "askedAt": "2026-12-23T07:59:23.295Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-330",
+      "askedAt": "2026-12-23T07:59:23.295Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-331",
+      "askedAt": "2026-12-23T08:25:14.039Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-342",
+      "askedAt": "2026-12-23T13:51:23.284Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-267",
+      "askedAt": "2026-12-23T14:22:15.946Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-348",
+      "askedAt": "2026-12-24T08:40:06.358Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-356",
+      "askedAt": "2026-12-24T12:04:29.755Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-369",
+      "askedAt": "2026-12-24T23:44:51.449Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-369",
+      "askedAt": "2026-12-24T23:44:51.449Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-396",
+      "askedAt": "2026-12-25T07:32:34.075Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-396",
+      "askedAt": "2026-12-25T07:44:47.840Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-401",
+      "askedAt": "2026-12-25T11:26:39.123Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-402",
+      "askedAt": "2026-12-25T11:51:53.678Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-403",
+      "askedAt": "2026-12-25T15:17:00.473Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-403",
+      "askedAt": "2026-12-25T15:57:05.842Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-412",
+      "askedAt": "2026-12-25T22:14:23.684Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-416",
+      "askedAt": "2026-12-26T01:54:16.577Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-430",
+      "askedAt": "2026-12-26T05:20:05.973Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-430",
+      "askedAt": "2026-12-26T06:20:48.607Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-379",
+      "askedAt": "2026-12-26T07:15:04.335Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-435",
+      "askedAt": "2026-12-26T12:35:56.999Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-452",
+      "askedAt": "2026-12-26T22:49:37.896Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-457",
+      "askedAt": "2026-12-27T01:10:15.311Z",
+      "kind": "run",
+      "result": "not-tried"
+    },
+    {
+      "ticket": "HEY-52",
+      "askedAt": "2026-12-27T05:26:40.477Z",
+      "kind": "run",
+      "result": "not-tried"
     }
   ]
 }

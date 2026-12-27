@@ -46,6 +46,7 @@ export class Hold {
   #quiet = 0;
   #baselined = false;
   #newestStart = 0;
+  #frozen: ReadonlySet<string> = new Set();
   readonly #counting: Counting;
   #previous: ReadonlyMap<string, RunProcess> = new Map();
 
@@ -99,10 +100,12 @@ export class Hold {
   /**
    * Take a look at a held host: `starts` wait, and what `processes` have moved or used since the last look is added up.
    *
-   * @param processes the processes of the runs that are not frozen
+   * @param processes the processes of all runs, frozen ones included: a run left out here would be taken for newly born when it is seen again
    * @param starts how many starts wait on the host
+   * @param frozen the units of the frozen runs: a parent among them has reaped nothing yet, so what its ended children added is owed until it is thawed
    */
-  record(processes: readonly RunProcess[], starts: number): void {
+  record(processes: readonly RunProcess[], starts: number, frozen: ReadonlySet<string> = new Set()): void {
+    this.#frozen = frozen;
     this.#quiet = 0;
     this.#starts = starts;
     this.#recordKnown(this.#rekeyed(processes));
@@ -169,10 +172,15 @@ export class Hold {
     const key = keyOf(process);
     const tally = this.#tallies.get(key) ?? this.#open(key, process);
     if (tally.process.unread !== process.unread) tally.process = process;
-    if (isUnknown(process, this.#resource)) tally.owed += reaped;
+    if (isUnknown(process, this.#resource) || this.#isYetToReap(process, tally.owed + reaped)) tally.owed += reaped;
     else this.#add(tally, this.#counting.of(process), reaped);
     this.#keepTicks(tally, process);
     tally.guarded = guarded.has(key);
+  }
+
+  /** Whether `process` is frozen with `amount` of its ended children's still to come into its figure. */
+  #isYetToReap(process: RunProcess, amount: number): boolean {
+    return amount > 0 && this.#frozen.has(process.unit);
   }
 
   /** Add to `tally` what `reading` is above its last one, without the `reaped` amounts its ended children added. A first reading is the baseline. */
@@ -190,7 +198,7 @@ export class Hold {
 
   /**
    * A tally under `key` for `process`, first seen. After the first look, its figure counts from nothing when it can be read. Its CPU ticks do so only when it was born since the last look, that is, started after all of that look: an
-   * older one, as of a thawed run, has its ticks taken from here.
+   * older one, as one that look could not read, has its ticks taken from here.
    */
   #open(key: string, process: RunProcess): Tally {
     const isAfterFirstLook = this.#baselined;

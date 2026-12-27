@@ -33,7 +33,7 @@ const AGENT_OWNED = `- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: the board'
  * The refusal a plan gives for a line of the ticket with no runner in the plan.
  * @param line the ticket line
  */
-const missing = (line: string) => `the ticket's After-merge line "${line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\` or \`person\`)`;
+const missing = (line: string) => `the ticket's After-merge line "${line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\`, \`ticket\` or \`person\`)`;
 /** A plan section with the `OWNERLESS` line, observed as `observe`, with the extra fields `extra`. */
 const section = (observe: string, extra: string) => planWith(`${AGENT_OWNED}\n- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n${extra}  - Evidence: the pull request that passed it\n`);
 /** The observe spec a plan's section gives for `observe`, or the refusal it draws. */
@@ -75,7 +75,7 @@ test("A11-302: a line that names the chairman's session is given the runner boar
 
 /** Each section that is refused, with what the refusal says. */
 const REFUSED: readonly (readonly [bullets: string, says: RegExp])[] = [
-  [`- \`${OWNED}\`\n  - Runner: release manager\n  - Evidence: x`, /"Chairman session: .*" has the runner "release manager", which is not `board`, `agent` or `person`$/],
+  [`- \`${OWNED}\`\n  - Runner: release manager\n  - Evidence: x`, /"Chairman session: .*" has the runner "release manager", which is not `board`, `agent`, `ticket` or `person`$/],
   [`- \`${OWNED}\`\n  - Runner: person\n  - Escalation: urgent\n  - Evidence: x`, /names the escalation item "urgent", which is not on the list \(outward, access, discard, frozen, legal, reserved, contradicts\)$/],
   [`- \`${OWNED}\`\n  - Runner: person\n  - Evidence: x`, /is the person's and names no escalation item: a check the person would run that is not on the list is an `agent` check$/],
   [`- \`${OWNED}\`\n  - Runner: agent\n  - Escalation: legal\n  - Evidence: x`, /is the agent's and names an escalation item, which only a `person` runner does$/],
@@ -139,8 +139,8 @@ test("A11-277: a line the board moved names who runs it, so it needs no section 
   assert.equal(afterMergeChecksRefusal([NO_SECTION], moved, []), null);
 });
 
-test("A11-302: the planner's rule names the section, its fields, the three runners, the twelve observe specs, and refuses the session", () => {
-  for (const words of [AFTER_MERGE_CHECKS_HEADING, "`- Runner: board`, `agent` or `person`", "- Escalation: <id>", "- Observe: <spec>", "- Pass: absent | present", "- Window: <30m | 6h | 7d>", "- Evidence:",
+test("A11-302: the planner's rule names the section, its fields, the four runners, the twelve observe specs, and refuses the session", () => {
+  for (const words of [AFTER_MERGE_CHECKS_HEADING, "`- Runner: board`, `agent`, `ticket` or `person`", "- Escalation: <id>", "- Observe: <spec>", "- Pass: absent | present", "- Window: <30m | 6h | 7d>", "- Evidence:",
     "sweep-ticket [<repo>:<package>]", "review <pull request URL>", "queue-merge <owner/repo>", "wake [fleetJob|ciRun|pullRequest|ticket]",
     "run-log <event kind> [<text>]", "merge-queue <owner/repo> [<failed job>]", "ci-history <owner/repo> <workflow> [<branch>]", "doctor <host> <check>", "release-assets <owner/repo> <asset> [<count>]", "stack-merge <owner/repo>", "`ci-total`", "`loop-hour`",
     "(`run-log`, `merge-queue`, `ci-history`, `doctor`, `release-assets`, `stack-merge`, `ci-total`, `loop-hour`)"]) {
@@ -221,8 +221,8 @@ test("A11-288: the evidence refusal names the length it found and the bound", ()
 });
 
 test("A11-302: both planner briefs carry the section's exact format and its worked examples", () => {
-  for (const words of ["- `<the After-merge line, copied verbatim from the ticket>`", "  - Runner: board | agent | person", "  - Evidence: <one line, at most 200 characters", "  - Escalation: <id>", "  - Observe: <spec>", "  - Pass: absent | present", "  - Window: <30m | 6h | 7d>",
-    "A worked example of a `board` check, and of an `agent` check:", "  - Runner: board\n  - Observe: run-log finished \"lost in a restart\"\n  - Pass: absent\n  - Window: 7d", "  - Runner: agent\n  - Evidence: open the settings page on the host and put the new field's label",
+  for (const words of ["- `<the After-merge line, copied verbatim from the ticket>`", "  - Runner: board | agent | ticket | person", "  - Evidence: <one line, at most 200 characters", "  - Escalation: <id>", "  - Observe: <spec>", "  - Pass: absent | present", "  - Window: <30m | 6h | 7d>",
+    "A worked example of a `board` check, of an `agent` check that only reads, and of a `ticket` check, which needs work first:", "  - Runner: board\n  - Observe: run-log finished \"lost in a restart\"\n  - Pass: absent\n  - Window: 7d", "  - Runner: agent\n  - Evidence: open the settings page on the host and put the new field's label",
     "`session` is not a runner, and no field names the chairman's session"]) {
     assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), words);
   }
@@ -235,13 +235,14 @@ test("A11-302: both planner briefs carry the section's exact format and its work
 
 test("A11-302: the brief's worked examples, written into a plan outside their fence, are a section the board takes, and each is a runner the board records", () => {
   const example = AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1)!.split("\n```", 1)[0];
-  const lines = ["For a week after release, no run is lost in a restart.", "The next release's settings page shows the new field."];
+  const lines = ["For a week after release, no run is lost in a restart.", "The next release's settings page shows the new field.", "Two recordings of the start page on the new release show no blank frame."];
   const ticket = ["Fix it.", "", "## Done-when", "", "### After merge", "", ...lines.map((line) => `* ${line}`), ""].join("\n");
   const plan = `# Plan\n\n${example}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
   const read = plannedChecks([plan]);
   assert.deepEqual(read, { checks: [
     { line: lines[0], runner: "board", observe: { kind: "run-log", event: "finished", match: "lost in a restart", pass: "absent", windowMs: 7 * 24 * 60 * 60_000 }, evidence: "the run log of every ticket, quoted if a run was lost" },
     { line: lines[1], runner: "agent", evidence: "open the settings page on the host and put the new field's label, as the page shows it, in your evidence line" },
+    { line: lines[2], runner: "ticket", ticket: "Record the start page twice on the new release", evidence: "the two recordings, each named with its release, and whether either shows a blank frame" },
   ] });
   assert.equal(afterMergeChecksRefusal([plan], ticket, []), null);
   assert.deepEqual(plannedChecks([`# Plan\n\n${AFTER_MERGE_CHECKS_FORMAT}\n`]), { checks: [] }, "the fenced skeleton and example in plan prose are no checks");
@@ -280,4 +281,67 @@ test("HEY-354: the planner is told a verifier run posts nothing and only its one
   const example = /  - Runner: agent\n  - Evidence: (.*)/.exec(AFTER_MERGE_CHECKS_FORMAT)?.[1] ?? "";
   assert.ok(example.endsWith("in your evidence line"), example);
   assert.doesNotMatch(example, /screenshot|comment/);
+});
+
+const TRIAL = "two captures of each reader are recorded by a verifier run on a trial of the release";
+const trialRefusal = (bullets: string) => afterMergeChecksRefusal([planWith(bullets)], ticket(TRIAL), []) ?? "";
+const agentBullet = (line: string, extra = "") => `- \`${line}\`\n  - Runner: agent\n${extra}  - Evidence: the two files`;
+
+test("HEY-470: an agent line that needs work is refused naming the word, and passes with `Reads:` or as a `ticket`", () => {
+  assert.match(trialRefusal(agentBullet(TRIAL)), /would run as a verifier's, which only reads, and says "captures": give it `Runner: ticket`.*`Reads:`/);
+  assert.equal(trialRefusal(agentBullet(TRIAL, "  - Reads: the files step 2 attached; the run makes none\n")), "");
+  assert.equal(trialRefusal(`- \`${TRIAL}\`\n  - Runner: ticket\n  - Ticket: Capture each reader\n  - Evidence: the two files`), "");
+  const switching = agentBullet(OWNED).replace("the two files", "switch the box, then look");
+  const plans = [planWith(switching), planWith(`- \`${OWNERLESS}\`\n  - Runner: agent\n  - Evidence: x`)];
+  assert.match(afterMergeChecksRefusal(plans, TICKET, []) ?? "", /says "switch"/, "a word in the Evidence alone");
+});
+
+test("HEY-470: the last bullet of a line decides the words rule", () => {
+  assert.equal(trialRefusal(`${agentBullet(TRIAL)}\n- \`${TRIAL}\`\n  - Runner: ticket\n  - Ticket: Capture each reader\n  - Evidence: the two files`), "");
+});
+
+test("HEY-470: a line the section does not list, with a named owner or moved, is held to the words rule too", () => {
+  const owned = "The release manager: switch the second box.";
+  assert.match(afterMergeChecksRefusal([NO_SECTION], ticket(owned), []) ?? "", /says "switch"/);
+  const move = { line: "A capture shows no blank frame.", reason: "release" as const, who: "a verifier run" };
+  assert.match(afterMergeChecksRefusal([NO_SECTION], "## Done-when\n\n### Before merge\n\n* A capture shows no blank frame.\n", [move]) ?? "", /says "capture"/);
+});
+
+test("HEY-470: an unlisted `The board:` line that names work is refused and told to be listed in the plan, and listed as the board's it is accepted", () => {
+  const line = "The board: switch the second box.";
+  const unlisted = afterMergeChecksRefusal([NO_SECTION], ticket(line), []) ?? "";
+  assert.match(unlisted, /"The board: switch the second box\." would run as a verifier's/);
+  assert.match(unlisted, /list it in the plan's `## After-merge checks` section with who does it and how/);
+  const listed = planWith(`- \`${line}\`\n  - Runner: board\n  - Observe: run-log merged\n  - Pass: present\n  - Window: 7d\n  - Evidence: the journal line that names the box`);
+  assert.equal(afterMergeChecksRefusal([listed], ticket(line), []), null);
+});
+
+test("HEY-470: `Ticket:` and `Reads:` are refused where they do not belong, and a `ticket` check needs a title of one line", () => {
+  const bullet = (runner: string, fields: string) => plannedChecks([planWith(`- \`${OWNED}\`\n  - Runner: ${runner}\n${fields}  - Evidence: x`)]);
+  const refusalOf = (runner: string, fields: string) => { const read = bullet(runner, fields); return "refusal" in read ? read.refusal : ""; };
+  assert.match(refusalOf("agent", "  - Ticket: Do it\n"), /is the agent's and names a `Ticket:`, which only a `ticket` runner does/);
+  assert.match(refusalOf("ticket", "  - Ticket: Do it\n  - Reads: x\n"), /names `Reads:`, which only an `agent` runner does/);
+  assert.match(refusalOf("agent", "  - Reads:\n"), /needs its `Reads:` on one line/);
+  assert.match(refusalOf("agent", "  - Reads: the log\n    and more\n"), /needs its `Reads:` on one line/);
+  for (const title of ["", "  - Ticket:\n", `  - Ticket: ${"x".repeat(81)}\n`, "  - Ticket: Do it\n    and more\n"]) assert.match(refusalOf("ticket", title), /needs `Ticket:`, the title of the work on one line of at most 80 characters/, title);
+  assert.match(refusalOf("ticket", "  - Ticket: Do it\n  - Window: 7d\n"), /names what the board observes/);
+  assert.deepEqual(bullet("ticket", "  - Ticket: Do it\n"), { checks: [{ line: OWNED, runner: "ticket", evidence: "x", ticket: "Do it" }] });
+});
+
+test("HEY-470: a plan attached before, with an agent line that matches, keeps its evidence; a ticket line seeds a check with its work", () => {
+  const old = planWith(agentBullet(TRIAL));
+  assert.equal(plannedChecksLeniently([old])[0].evidence, "the two files");
+  const plan = planWith(`- \`${TRIAL}\`\n  - Runner: ticket\n  - Ticket: Capture each reader\n  - Evidence: e`);
+  const run = { ticket: { key: "A-1" }, finishedAt: 5, afterMerge: afterMergeLines(ticket(TRIAL)) };
+  const planned = plannedChecksLeniently([plan]);
+  const seeded = seedChecks({ checks: {} }, [run], { now: 9, planned: new Map([["A-1", planned]]) });
+  assert.deepEqual([seeded.checks["A-1#1"].runner, seeded.checks["A-1#1"].work], ["ticket", { title: "Capture each reader", from: "plan" }]);
+});
+
+test("HEY-470: both planner briefs name an example of each kind, and the step case, and the examples are a section the board takes", () => {
+  const ticket = { key: "A11-1", title: "t", description: "d", url: "https://linear.app/x/A11-1", branch: "a11-1", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 };
+  const single = planBriefText({ ticket, ticketDir: "/t/A11-1", planDir: "/t/A11-1/plan", attachments: [], clones: {}, run: "x" } as unknown as Parameters<typeof planBriefText>[0]);
+  const batch = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/r", planDir: "/r/plan", clones: {}, run: "x" } as unknown as Parameters<typeof batchPlanBriefText>[0]);
+  for (const brief of [single, batch]) for (const words of ["  - Runner: board\n  - Observe:", "  - Runner: agent\n  - Evidence:", "  - Runner: ticket\n  - Ticket: Record the start page twice on the new release", "a step of this ticket", "Reads: the recordings step 2 attaches"]) assert.ok(brief.includes(words), words);
+  for (const words of ["- Ticket: <title of the work, one line, at most 80 characters>", "- Reads: <what the run reads, and why nothing has to change first>", "`Ticket:` and `Reads:` only when they apply"]) assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), words);
 });

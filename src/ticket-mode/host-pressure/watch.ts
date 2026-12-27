@@ -16,6 +16,8 @@
  * A LOOP IS STOPPED WITH WHAT RUNS BELOW IT (HEY-381): when no one process moved the bytes but the successive children of one did, or the board already stopped a command below it in this hold, that parent gets SIGTERM first, so it
  * starts no more, then each process below it. Otherwise the one command is stopped alone. `Hold.choose` says which it is.
  *
+ * A FROZEN RUN IS READ AND NOT ACTED ON (HEY-464): its processes are recorded at each look, so a thawed one adds only what is new, and no command of it is named or stopped while it is frozen.
+ *
  * A STALL THE BOARD CAUSES ITSELF IS NO HOLD (HEY-274): nothing waits for it, and no run's command is stopped for it. `board-load` lists it.
  *
  * BEFORE ANY OF THAT, AT 20 s, AND WHETHER OR NOT A START WAITS, the run that reads most of a pressed disk is told (HEY-326, `read-notice.ts`). Nothing is stopped for that.
@@ -119,22 +121,17 @@ export class PressureWatch {
   /** Take a look at a host that holds starts, `sample` on `resource`: add up what the processes did, and name or stop at the windows. */
   async #holdLook(sample: HostSample, resource: HoldResource): Promise<void> {
     const hold = this.#hold ?? this.#begin(sample.at, resource);
-    const processes = await this.#readProcesses(sample);
-    hold.record(processes, this.#seams.held());
+    const processes = await this.#seams.processes(sample.scopes.map(({ scope }) => scope));
+    const frozen = new Set(this.#seams.frozen());
+    hold.record(processes, this.#seams.held(), frozen);
     const elapsed = sample.at - hold.since;
-    if (elapsed >= this.#options.nameAfterMs) this.#name(hold, processes, sample.at);
+    if (elapsed >= this.#options.nameAfterMs) this.#name(hold, processes.filter(({ unit }) => !frozen.has(unit)), sample.at);
     if (elapsed >= this.#options.stopAfterMs) await this.#stop(hold, sample.at);
   }
 
   #begin(at: number, resource: HoldResource): Hold {
     this.#hold = new Hold(at, resource);
     return this.#hold;
-  }
-
-  /** The processes of the runs of `sample` that are not frozen: a frozen run is quiet because it is frozen. */
-  #readProcesses(sample: HostSample): Promise<readonly RunProcess[]> {
-    const frozen = new Set(this.#seams.frozen());
-    return this.#seams.processes(sample.scopes.filter(({ unit }) => !frozen.has(unit)).map(({ scope }) => scope));
   }
 
   /** Name the cause of `hold` in a signal, at `now`, from `processes`: the run with at least half of all runs' total, and its heaviest command, or that no run is. */

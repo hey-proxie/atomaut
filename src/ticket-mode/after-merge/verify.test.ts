@@ -18,7 +18,7 @@ test("A11-302: a verifier run's outcome is passed, failed or superseded with one
   assert.deepEqual(verifyOutcomeOf({ kind: "passed", evidence: "  the doctor shows 0.5.0  " }), { kind: "passed", evidence: "the doctor shows 0.5.0" });
   assert.deepEqual(verifyOutcomeOf({ kind: "failed", evidence: "still 0.4.1" }), { kind: "failed", evidence: "still 0.4.1" });
   assert.deepEqual(verifyOutcomeOf({ kind: "superseded", evidence: "that machine is retired" }), { kind: "superseded", evidence: "that machine is retired" });
-  assert.match(String(verifyOutcomeOf({ kind: "created" })), /ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "created"/);
+  assert.match(String(verifyOutcomeOf({ kind: "created" })), /ends on "passed", "failed", "superseded", "cannot-run-here", "read-again" or "needs-work", not "created"/);
   assert.match(String(verifyOutcomeOf({ kind: "passed" })), /gives no evidence/);
   assert.match(String(verifyOutcomeOf({ kind: "passed", evidence: "one\ntwo" })), /evidence must be one line/);
   const longEvidence = "x".repeat(301);
@@ -194,7 +194,7 @@ test("HEY-220: a verifier run may end read-again, naming the ISO time to read th
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: 1_800_000_000_000, evidence: "3 of 7 days" })), /names no `readAgainAt`/);
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27T00:00:00Z" })), /gives no evidence/);
   const brief = verifierBriefSections(check("A11-314#1", { runner: "agent" }), "/d");
-  assert.ok(brief.includes("Then end on one of five outcomes") && brief.includes('"readAgainAt": "2026-12-27T00:00:00Z"') && brief.includes("Never `passed` on part of the data"), "the brief offers the outcome with its shape");
+  assert.ok(brief.includes("Then end on one of six outcomes") && brief.includes('"readAgainAt": "2026-12-27T00:00:00Z"') && brief.includes("Never `passed` on part of the data"), "the brief offers the outcome with its shape");
 });
 
 test("HEY-328: the brief says the run has 60 minutes from its start, and how a check that cannot finish in them ends", () => {
@@ -202,4 +202,23 @@ test("HEY-328: the brief says the run has 60 minutes from its start, and how a c
   assert.ok(brief.includes("You have 60 minutes from your start"));
   assert.ok(brief.includes('A check that cannot finish in that time, with time left to write your outcome, ends `cannot-run-here` with `needs: "longer-verifier-run"`: end so without starting the wait.'));
   assert.deepEqual(verifyOutcomeOf({ kind: "cannot-run-here", needs: "longer-verifier-run", evidence: "the line asks for a 2-hour watch" }), { kind: "cannot-run-here", needs: "longer-verifier-run", evidence: "the line asks for a 2-hour watch" });
+});
+
+test("HEY-470: a verifier run may end needs-work, naming the work in one line of at most 80 characters", () => {
+  const evidence = "no recording of this release exists yet";
+  assert.deepEqual(verifyOutcomeOf({ kind: "needs-work", ticket: " Record the start page twice ", evidence }), { kind: "needs-work", ticket: "Record the start page twice", evidence });
+  for (const ticket of [undefined, "", "a\nb", "x".repeat(81)]) assert.match(String(verifyOutcomeOf({ kind: "needs-work", ticket, evidence })), /names no `ticket`: the title of the work on one line of at most 80 characters/, JSON.stringify(ticket));
+});
+
+test("HEY-470: the verifier's brief names an example that only reads and one that needs work", () => {
+  const brief = verifierBriefSections(check("A11-1#1", { runner: "agent" }), "/d");
+  for (const words of ["\"the doctor on this host shows one version\" only reads", "\"Two recordings of the start page on the new release show no blank frame\", with no recording made yet, needs work", "{ \"kind\": \"needs-work\", \"ticket\": ", "that is `needs-work`", "one of six outcomes"]) assert.ok(brief.includes(words), words);
+  assert.ok(!brief.includes("Work other checks already wait on") && !brief.includes("was done by"));
+});
+
+test("HEY-470: the brief lists the titles of open work and names the ticket that did this check's work", () => {
+  const done = check("A11-1#1", { runner: "agent", work: { title: "Record it", from: "plan", doneBy: "HEY-9" } });
+  const brief = verifierBriefSections(done, "/d", ["Capture each reader"]);
+  assert.match(brief, /The work this check needed \(Record it\) was done by HEY-9: read that ticket and the result it records first\. A second `needs-work` closes the check failed\./);
+  assert.match(brief, /give `needs-work` exactly that title, so they share its ticket:\n\n- Capture each reader\n/);
 });

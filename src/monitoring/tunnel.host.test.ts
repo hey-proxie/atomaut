@@ -1,6 +1,6 @@
 /**
  * The monitoring tunnel (HEY-295) against throwaway sshds of this user's own on 127.0.0.x: the real scripts, ssh settings and `authorized_keys` line. A loop stands in for systemd, and a sender
- * for Vector. Run with ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd: CI does not run it. It takes about 5 minutes, and it searches 127.0.0.0/24 only.
+ * for Vector. Run with ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd: CI runs it where a change reaches it, and each night. It takes about 5 minutes, and it searches 127.0.0.0/24 only.
  */
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";

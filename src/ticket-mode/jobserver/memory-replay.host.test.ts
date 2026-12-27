@@ -93,7 +93,7 @@ const held = (directory: string): number => Number(readFileSync(join(directory, 
 /** The reading under the lease the jobserver on `client` gives it: its stand-in of the jobs it was cut to, in `slice`, named with `stamp`, told to `context`. */
 async function startReading(context: TestContext, { client, slice, stamp }: ReadingOn) {
   const scope = `agent-org-run-HOSTTEST_1-${stamp}.scope`;
-  const answer = await client.acquire({ pid: process.pid, name: "replay-reading", jobs: READERS, memoryBytes: READERS * READER_BYTES, scope }, () => {});
+  const answer = await client.acquire({ pid: process.pid, name: "replay-reading", jobs: READERS, minJobs: 1, memoryBytes: READERS * READER_BYTES, scope }, () => {});
   assert.ok(answer.ok, answer.ok ? "" : answer.reason);
   const { jobs } = answer.lease;
   context.diagnostic(`reading: ${jobs} of ${READERS} jobs, ${gigabytes(answer.lease.memoryBytes)}, with ${gigabytes(available())} available`);

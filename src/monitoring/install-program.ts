@@ -25,7 +25,7 @@ export const PROJECT = "atomaut-monitoring";
 export const VECTOR_VERSION = "0.64.0";
 
 /** The release archives of Vector, with the SHA-256 its release lists for each. */
-const VECTOR_ARCHIVES: Partial<Record<NodeJS.Architecture, VectorArchive>> = {
+export const VECTOR_ARCHIVES: Partial<Record<NodeJS.Architecture, VectorArchive>> = {
   x64: { target: "x86_64-unknown-linux-musl", sha256: "1f686cb0a3765cf1603e6520805b8101760307a21d0fe5acc503777e8fda57a3" },
   arm64: { target: "aarch64-unknown-linux-musl", sha256: "3be6f8185d735d74013403620b11c8abc1af2fa7c7ebf0da4081dc2438922982" },
 };

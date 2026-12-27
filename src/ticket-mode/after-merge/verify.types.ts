@@ -7,7 +7,7 @@ import type { PlannedCheck } from "./checks.types.ts";
  * a routing problem: it closes nothing, fails nothing and files no ticket of its own. A `read-again` says the data does not cover enough yet: it closes nothing either, and names when to look again (`readAgainAt`, in milliseconds).
  * The outcome is closed through the same route a person's close uses, so one set of rules governs every close.
  */
-export type VerifyOutcome = Readonly<{ kind: "passed" | "failed" | "superseded"; evidence: string } | { kind: "cannot-run-here"; needs: string; evidence: string } | { kind: "read-again"; readAgainAt: number; evidence: string }>;
+export type VerifyOutcome = Readonly<{ kind: "passed" | "failed" | "superseded"; evidence: string } | { kind: "cannot-run-here"; needs: string; evidence: string } | { kind: "read-again"; readAgainAt: number; evidence: string } | { kind: "needs-work"; ticket: string; evidence: string }>;
 
 /** A verifier run's outcome that asks to be read again, with the time to read it at. */
 export type ReadAgainOutcome = Extract<VerifyOutcome, { kind: "read-again" }>;

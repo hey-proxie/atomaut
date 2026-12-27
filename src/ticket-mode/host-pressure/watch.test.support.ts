@@ -4,14 +4,27 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample } from "./sample.types.ts";
-import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
+import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { PressureWatch } from "./watch.ts";
-import type { StopTold, Grow, MadeUpState, MadeUpDone } from "./watch.types.ts";
+import type { StopTold, Grow, MadeUpState, MadeUpDone, Undo, Successive, Act } from "./watch.types.ts";
 
 export const FIRST = "agent-org-run-HEY_1";
 export const SECOND = "agent-org-run-HEY_2";
 export const LOOK_MS = 5_000;
 export const MB = 1024 ** 2;
+export const MINUTE_LOOKS = 12;
+export const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io: stall(90, 86) } };
+export const CPU_SOME: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(95), io: stall() } };
+
+/**
+ * The first run's reader reads 300 MB at each look, and the other run's reader is idle: what the host holds, and what to call before each look to grow it.
+ *
+ * @param host the made-up host the processes are put on
+ */
+export function heavyA(host: ReturnType<typeof rig>): Undo {
+  host.put(...pane(FIRST, 10, { command: "ugrep -rli foresay .", diskBytes: 5 * GB }), ...pane(SECOND, 20));
+  return () => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
+}
 
 /**
  * A run's pane: its shell (the parent is outside the scope), its agent, a tool's shell and a command below it, which `reader` says more of. The pids are `first` to `first + 3` and the run is `unit`.
@@ -33,29 +46,6 @@ export const pane = (unit: string, first: number, reader: Partial<RunProcess> = 
 export function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProcess>): RunProcess {
   const isBudget = made.budget === true;
   return { started: 1000 + made.pid, command: `cmd-${made.pid}`, argv: [], readBytes: 0, diskBytes: 0, cpuTicks: 0, reapedTicks: 0, scope: isBudget ? `${made.unit}-cmd-1.scope` : `${made.unit}-1.scope`, budget: isBudget, ...made };
-}
-
-/**
- * End the process `pid` and have its parent reap it: the kernel adds what it moved on the disk to the parent's figure.
- *
- * @param host the made-up host the process is on
- */
-export function reap(host: ReturnType<typeof rig>, pid = 13): void {
-  const { ppid, diskBytes } = host.table.get(pid)!;
-  host.table.delete(pid);
-  move(host, ppid, diskBytes);
-}
-
-/**
- * Add `by` to what the process `pid` of the made-up host has moved on the disk.
- *
- * @param host the made-up host the process is on
- * @param pid the process
- * @param by the bytes it moves
- */
-export function move(host: ReturnType<typeof rig>, pid: number, by: number): void {
-  const each = host.table.get(pid)!;
-  host.table.set(pid, { ...each, diskBytes: each.diskBytes + by });
 }
 
 /** A watch over a made-up host: the processes it reads, the starts held, the frozen runs, and what it signalled, logged, told and wrote. */
@@ -110,4 +100,120 @@ function looksOf(watch: PressureWatch, table: ReadonlyMap<number, RunProcess>) {
     for (let done = 0; done < count; done += 1) { grow(); await look(over); }
   };
   return { look, looks };
+}
+
+/**
+ * A first run whose tool's shell (pid 12) has nothing below it yet, beside an idle second run.
+ *
+ * @param host the made-up host the runs are put on
+ */
+export function bareShell(host: ReturnType<typeof rig>): void {
+  host.put(...pane(FIRST, 10).slice(0, 3), ...pane(SECOND, 20));
+}
+
+/** How many looks each reader of a loop lives. */
+const READER_LOOKS = 24;
+
+/**
+ * The growth of a shell whose readers follow one another, each reading 300 MB a look and then reaped into it. The first reader is pid 100.
+ *
+ * @param host the made-up host the shell is on
+ */
+export function oneAfterAnother(host: ReturnType<typeof rig>): Grow {
+  return successive({
+    start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 12, unit: FIRST, command: `sha256sum big${100 + nth}` })),
+    work: (nth) => move(host, 100 + nth, 300 * MB),
+    end: (nth) => reap(host, 100 + nth),
+  });
+}
+
+/**
+ * End the process `pid` and have its parent reap it: the kernel adds what it moved on the disk to the parent's figure.
+ *
+ * @param host the made-up host the process is on
+ */
+export function reap(host: ReturnType<typeof rig>, pid = 13): void {
+  const { ppid, diskBytes } = host.table.get(pid)!;
+  host.table.delete(pid);
+  move(host, ppid, diskBytes);
+}
+
+/**
+ * Add `by` to what the process `pid` of the made-up host has moved on the disk.
+ *
+ * @param host the made-up host the process is on
+ * @param pid the process
+ * @param by the bytes it moves
+ */
+export function move(host: ReturnType<typeof rig>, pid: number, by: number): void {
+  const each = host.table.get(pid)!;
+  host.table.set(pid, { ...each, diskBytes: each.diskBytes + by });
+}
+
+/** The pid of the `nth` wrapper that `make` starts; its reader has the next one. */
+const shellOf = (nth: number): number => 100 + 2 * nth;
+
+/**
+ * The growth of `make` (pid 13) that runs one `sh` after another, each with a reader below it; both end together.
+ *
+ * @param host the made-up host `make` is on
+ */
+export function wrappedOneAfterAnother(host: ReturnType<typeof rig>): Grow {
+  const end = (nth: number): void => {
+    reap(host, shellOf(nth) + 1);
+    reap(host, shellOf(nth));
+  };
+  return successive({
+    start: (nth) => host.put(proc({ pid: shellOf(nth), ppid: 13, unit: FIRST, command: "sh" }), proc({ pid: shellOf(nth) + 1, ppid: shellOf(nth), unit: FIRST })),
+    work: (nth) => move(host, shellOf(nth) + 1, 300 * MB),
+    end,
+  });
+}
+
+/**
+ * The growth of a shell whose children follow one another, each using 450 CPU ticks a look, which the kernel keeps apart from the shell's.
+ *
+ * @param host the made-up host the shell is on
+ */
+export function burnersOneAfterAnother(host: ReturnType<typeof rig>): Grow {
+  return successive({
+    start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 12, unit: FIRST })),
+    work: (nth) => host.put({ ...host.table.get(100 + nth)!, cpuTicks: host.table.get(100 + nth)!.cpuTicks + 450 }),
+    end: (nth) => void host.table.delete(100 + nth),
+  });
+}
+
+/**
+ * Looks at a shell that starts one child after another, each living {@link READER_LOOKS} looks: `start` puts the child of the next number, `work` is what it does at a look, `end` takes it off.
+ *
+ * @param child the child's start, its work at one look and its end, each by its number from 0
+ */
+export function successive(child: Successive): Grow {
+  let looks = 0;
+  return () => {
+    const nth = Math.floor(looks / READER_LOOKS);
+    if (looks % READER_LOOKS === 0) follow(child, nth);
+    child.work(nth);
+    looks += 1;
+  };
+}
+
+/** Put the `child` of the number `nth` in the place of the one before it. */
+function follow(child: Successive, nth: number): void {
+  if (nth > 0) child.end(nth - 1);
+  child.start(nth);
+}
+
+/**
+ * Do `act` while the run of `unit` is frozen, then thaw it.
+ *
+ * @param host the made-up host
+ * @param unit the run to freeze
+ * @param act the looks taken while it is frozen
+ */
+export async function whileFrozen(host: ReturnType<typeof rig>, unit: string, act: Act): Promise<void> {
+  const { state } = host;
+  state.frozen = [unit];
+  await act();
+  state.frozen = [];
 }

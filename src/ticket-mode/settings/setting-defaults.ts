@@ -3,12 +3,12 @@ import type { IdleFillSettings, OperatorSettings } from "./index.types.ts";
 
 /**
  * Whether the answerer is on when `tickets.autoAnswer` is absent (A11-438). It turns on only by evidence: true only when the stored replay of past answered questions (`evals/auto-answer/result.json`) meets the bar
- * (`auto-answer-replay.ts`), and a test holds the two together.
+ * (`auto-answer-replay.ts`) for runs' own questions, and a test holds the two together.
  */
 export const IS_AUTO_ANSWER_ON_BY_DEFAULT = false;
 
 /**
- * Whether a reviewer's `needs a decision` is tried when `tickets.autoAnswerReviews` is absent (HEY-52). Off until its own replay, apart from a run's questions, meets the bar.
+ * Whether a reviewer's `needs a decision` is tried when `tickets.autoAnswerReviews` is absent (HEY-52). It turns on only by evidence, as {@link IS_AUTO_ANSWER_ON_BY_DEFAULT} does: true only when the reviewers' asks of the stored replay meet the bar by themselves.
  */
 export const IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT = false;
 

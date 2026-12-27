@@ -212,3 +212,12 @@ test("A11-361: the pool bar does not count an agent check scheduled for a due ti
   );
   assert.deepEqual(staleOrgChecks(file, now).map(({ id }) => id), ["A11-1#3", "A11-1#4"], "scheduled and parked-with-a-ticket are waiting; unfiled and past due are stale");
 });
+
+test("HEY-470: a check waiting on its work ticket is not counted stale; one with no ticket asked for, or given back after it, is", () => {
+  const work = { title: "Record it", from: "plan" as const };
+  const file = fileOf(
+    record("A11-1#1", { listedAt: 0, runner: "ticket", work: { ...work, request: "f1" } }), record("A11-1#2", { listedAt: 0, runner: "ticket", work }),
+    record("A11-1#3", { listedAt: 0, runner: "agent", work: { ...work, request: "f1", doneBy: "HEY-9" } }),
+  );
+  assert.deepEqual(staleOrgChecks(file, 10 * DAY).map(({ id }) => id), ["A11-1#2", "A11-1#3"]);
+});

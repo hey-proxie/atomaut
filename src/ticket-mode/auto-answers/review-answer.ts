@@ -17,24 +17,19 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { recordAnswer, recordAutoAnswer } from "../queue/queue-answer.ts";
 import { SETTLED, find, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { plain } from "../round-limits/standoff-dispute.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { Source, Decided } from "../decisions/auto-answer.types.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { answerQuestion } from "./answer-question.ts";
-import { AUTOMATIC_WHO, automaticAnswersIn, decisionsWithoutAutomatic } from "./entry.ts";
+import { AUTOMATIC_WHO, automaticAnswersIn } from "./entry.ts";
+import { compared, isAccepting, isTicketDecision, planDecisionIn, reviewQuestion } from "./review-gate.ts";
 import { readVerdictForAnswer } from "./verdict.ts";
-import type { Accepted, Answering, Ask, Asked, Askable, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads, Verdict } from "./review-answer.types.ts";
+import type { Verdict } from "./review-gate.types.ts";
+import type { Accepted, Answering, Ask, Asked, Askable, Attempt, Eligible, Found, HeldBack, Memory, NoteFrom, Parking, Reads } from "./review-answer.types.ts";
 
 /** The longest a card is held for an answered verdict while no re-review looks at its head. */
 const REREVIEW_HOLD_MS = 60 * 60_000;
-
-/** What the model answered must open with for the departure to be accepted. */
-const ACCEPTS = /^\W*yes\b/i;
-
-/** The shortest quoted span that can name a decision: a shorter one is in any text. */
-const SPAN_MIN_CHARS = 25;
 
 /** What the pool remembers of the verdicts it has tried, by `url@head`: a restart forgets them, and the run's note and record stand for them then. */
 const MEMORY = new WeakMap<PoolContext, Map<string, Memory>>();
@@ -160,13 +155,13 @@ async function tryVerdict(answering: Answering): Promise<void> {
   if ("parked" in eligible) return void park(answering, eligible.parked);
   const decided = await askModel(answering, eligible);
   if ("parked" in decided) return void park(answering, decided.parked);
-  if (!ACCEPTS.test(decided.answered.answer)) return void park(answering, "the answerer did not accept the departure");
+  if (!isAccepting(decided.answered.answer)) return void park(answering, "the answerer did not accept the departure");
   await record(answering, eligible, decided.answered);
 }
 
 async function askModel({ context, ask }: Answering, { decision, ticket, sources }: Askable): Promise<Decided> {
   const { threshold = 1, model = "haiku" } = context.settings.autoAnswer ?? {};
-  const question = questionOf(decision, ask.verdict.reading2);
+  const question = reviewQuestion(decision, ask.verdict.reading2);
   return answerQuestion({ question, ticket: ticket.description, sources, ask: context.deps.answerer ?? askClaude, threshold, model });
 }
 
@@ -212,17 +207,7 @@ async function foundOnTicket(answering: Answering): Promise<Found> {
  */
 function planDecisionQuoted(context: PoolContext, entry: Entry, verdict: Verdict): string | null {
   const plan = planDecisions(context, entry.ticket.key);
-  if (plan === null || isPlanUnreadable(plan)) return null;
-  const lines = plan.split("\n");
-  return verdict.quoted.find((span) => isHeldByALine(lines, span)) ?? null;
-}
-
-/** `text` as a quote of a decision is compared: list marks, emphasis, the kind of apostrophe, case, spacing and a closing stop aside. PURE. */
-const compared = (text: string): string => plain(text.replaceAll(/[‘’]/g, "'")).replace(/[.;:]+$/, "");
-
-function isHeldByALine(lines: readonly string[], span: string): boolean {
-  const wanted = compared(span);
-  return wanted.length >= SPAN_MIN_CHARS && lines.some((line) => compared(line).includes(wanted));
+  return plan === null || isPlanUnreadable(plan) ? null : planDecisionIn(plan, verdict);
 }
 
 /**
@@ -233,26 +218,10 @@ function isHeldByALine(lines: readonly string[], span: string): boolean {
  */
 function barredByTicket(ticket: Ticket, asked: Asked): string | null {
   const { url, head, decision } = asked;
-  if (isHeldByALine((decisionsWithoutAutomatic(ticket.description) ?? "").split("\n"), decision)) return "it quotes a line of the ticket's own Decisions";
+  if (isTicketDecision(ticket.description, decision)) return "it quotes a line of the ticket's own Decisions";
   const answered = automaticAnswersIn(ticket.description);
   if (answered.includes(`${url} at \`${head.slice(0, 8)}\``)) return "this head has had an automatic answer";
   return compared(answered.replaceAll("\n", " ")).includes(compared(decision)) ? "this decision has had an automatic answer" : null;
-}
-
-/**
- * What the model is asked. Its own words name nothing of the never list, which reads the whole question. PURE.
- *
- * @param decision the plan decision departed from
- * @param reading2 what the reviewer recommends recording
- */
-function questionOf(decision: string, reading2: string): string {
-  return [
-    "A reviewer found that a pull request departs from this decision of the ticket's plan, and asks whether the departure is accepted.",
-    `The plan decision: "${decision}"`,
-    `What the reviewer recommends recording: ${reading2}`,
-    "Answer \"yes\" ONLY if the evidence in the reviewer's verdict and the pull request's description shows that the premise of the plan decision is false, AND accepting the departure goes against no line of the ticket's Acceptance, Done-when or Decisions. Otherwise answer \"no\".",
-    "A plan decision is not a person's decision, so departing from it is not by itself `contradicts`.",
-  ].join("\n");
 }
 
 /**

@@ -1,5 +1,5 @@
 /**
- * The alert rules over a replay of the ticket's 24 hours, in a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI has no store.
+ * The alert rules over a replay of the ticket's 24 hours, in a throwaway store started from the installed files. Run with ATOMAUT_HOST_TESTS=1 on a host with Docker: CI runs it where a change reaches it, and each night.
  * It takes about 4 minutes, most of them waiting for Grafana's one-minute evaluations. The data source is downloaded from grafana.com, as on a real install.
  */
 import { test } from "node:test";

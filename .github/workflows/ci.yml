@@ -651,6 +651,66 @@ jobs:
           FILES: ${{ steps.chosen.outputs.files }}
         run: node scripts/slow-core/slow-core.ts --files "$FILES"
 
+  # THE HOST TESTS (HEY-474): the `*.host.test.ts` files a change reaches, on a runner of their own, since they make real units, fill memory and get processes killed. Like `slow-core` it has no
+  # job-level `if:`: a draft, a merge queue or a push run does nothing and succeeds, and `host-tests.yml` runs every file each night. `scripts/host-tests/` holds the groups and the choice.
+  host-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [services, memory, alerts, shipping]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: A draft, a merge queue or a push run runs no host test
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft
+        run: echo "a draft is tested when it is ready for review, and a merge queue or push run has no pull request's change to choose from"
+      - uses: actions/checkout@v7
+        id: checkout
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+        with:
+          node-version: 24.21.0
+      - name: Which host test files of this group does the change reach?
+        id: chosen
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          node scripts/host-tests/host-tests.ts --group "$GROUP" --base HEAD^1 --choose-only > "$RUNNER_TEMP/host-test-files"
+          cat "$RUNNER_TEMP/host-test-files"
+          files=$(paste -sd, "$RUNNER_TEMP/host-test-files")
+          [ -n "$files" ] || echo "the change reaches no host test file of this group"
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        if: steps.chosen.outputs.files
+        with:
+          version: 10.34.5
+      - name: Install from the lockfile
+        if: steps.chosen.outputs.files
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Make the runner able to run the group
+        if: steps.chosen.outputs.files
+        env:
+          GROUP: ${{ matrix.group }}
+        run: scripts/host-tests/prepare-runner.sh "$GROUP"
+      - name: The host tests the change reaches, then what they left behind
+        if: steps.chosen.outputs.files
+        env:
+          GROUP: ${{ matrix.group }}
+          FILES: ${{ steps.chosen.outputs.files }}
+        run: systemd-run --user --scope --quiet -- node scripts/host-tests/host-tests.ts --group "$GROUP" --files "$FILES"
+
   # THE ONE CONTEXT `main` REQUIRES (a11ign/a11ign#3986), and the only way `typecheck` is required without an admin's act. `typecheck` is a job of its own so a type error does not wait
   # for the suite, but a job nobody requires is advisory: `rules/branches/main` listed `gate` alone and whether classic protection listed `typecheck` is admin-only to read, so the
   # repository-settings table read it CANNOT_TELL. Requiring it by a `needs:` on `gate` puts it where any token reads it, and keeps the name every other reader
@@ -659,14 +719,14 @@ jobs:
   # `if: always() && !cancelled()` IS THE POINT, not decoration: with the default `success()` a failing `typecheck` SKIPS `gate`, and a skipped required check counts as passing, so a type
   # error would merge. The same form as a11ign/a11ign's own `gate`. Unlike that one, `skipped` is accepted in ONE place: `changeset` on a `push`, where it carries an `if:` that is
   # false by design (a push has no pull request; a11ign/a11ign#4139), and `ui` on a draft pull request, which waits for `ready_for_review` (A11-363 review). Everywhere else a skip means a job that did not run for a reason nobody wrote, so on `pull_request` and
-  # `merge_group` the only green is `success` from all nine, and `suite`, `typecheck`, `lint` and `ui` must be `success` on a push too.
+  # `merge_group` the only green is `success` from all ten, and `suite`, `typecheck`, `lint` and `ui` must be `success` on a push too.
   gate:
-    needs: [suite, typecheck, lint, ui, changeset, release-dry-run, release-age, test-titles, slow-core]
+    needs: [suite, typecheck, lint, ui, changeset, release-dry-run, release-age, test-titles, slow-core, host-tests]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: The suite, the typecheck, the lint, the UI, the changeset check, the release dry run, the release-age hold, the test-titles check and the slow-core check all succeeded
+      - name: The suite, the typecheck, the lint, the UI, the changeset check, the release dry run, the release-age hold, the test-titles check, the slow-core check and the host tests all succeeded
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
@@ -675,6 +735,6 @@ jobs:
           if [ "$EVENT" = "push" ] && [ "$changeset" = "skipped" ]; then changeset="success"; fi
           ui="${{ needs.ui.result }}"
           if [ "$EVENT" = "pull_request" ] && [ "$DRAFT" = "true" ] && [ "$ui" = "skipped" ]; then ui="success"; fi
-          for result in "${{ needs.suite.result }}" "${{ needs.typecheck.result }}" "${{ needs.lint.result }}" "$ui" "$changeset" "${{ needs.release-dry-run.result }}" "${{ needs.release-age.result }}" "${{ needs.test-titles.result }}" "${{ needs.slow-core.result }}"; do
+          for result in "${{ needs.suite.result }}" "${{ needs.typecheck.result }}" "${{ needs.lint.result }}" "$ui" "$changeset" "${{ needs.release-dry-run.result }}" "${{ needs.release-age.result }}" "${{ needs.test-titles.result }}" "${{ needs.slow-core.result }}" "${{ needs.host-tests.result }}"; do
             [ "$result" = "success" ] || { echo "::error::a job reported '$result', not success"; exit 1; }
           done

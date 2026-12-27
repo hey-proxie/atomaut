@@ -5,6 +5,7 @@ import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { capabilityOf, CAPABILITY_CHARS } from "./capability.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";
+import { workTitleOf, WORK_TITLE_CHARS } from "./work.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { MigrationEntry, VerifyOutcome } from "./verify.types.ts";
@@ -35,10 +36,10 @@ export const CHECK_RUN_MODES: readonly string[] = ["verify", "migrate"];
  */
 export const isCheckRun = (mode: string): boolean => CHECK_RUN_MODES.includes(mode);
 
-const VERIFY_KINDS: readonly unknown[] = ["passed", "failed", "superseded", "cannot-run-here", "read-again"] satisfies readonly VerifyOutcome["kind"][];
+const VERIFY_KINDS: readonly unknown[] = ["passed", "failed", "superseded", "cannot-run-here", "read-again", "needs-work"] satisfies readonly VerifyOutcome["kind"][];
 
 /**
- * Whether a verifier run's outcome kind is one of the five it may end on.
+ * Whether a verifier run's outcome kind is one of the six it may end on.
  * @param kind the outcome kind the run wrote
  */
 const isVerifyKind = (kind: unknown): kind is VerifyOutcome["kind"] => VERIFY_KINDS.includes(kind);
@@ -55,14 +56,21 @@ export const verifierRequest = (check: Pick<CheckRecord, "id" | "line">): string
  */
 export function verifyOutcomeOf(outcome: Readonly<Record<string, unknown>>): VerifyOutcome | string {
   const { kind, evidence } = outcome;
-  if (!isVerifyKind(kind)) return `a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not ${JSON.stringify(kind)}`;
+  if (!isVerifyKind(kind)) return `a verifier run ends on "passed", "failed", "superseded", "cannot-run-here", "read-again" or "needs-work", not ${JSON.stringify(kind)}`;
   if (typeof evidence !== "string") return `its ${kind} outcome gives no evidence: one line saying what was seen, why the check is superseded, or what this host lacks`;
   const refusal = evidenceRefusal(evidence);
   if (refusal !== null) return `its evidence is refused: ${refusal}`;
   if (kind === "read-again") return readAgainOutcome(outcome.readAgainAt, evidence.trim());
+  if (kind === "needs-work") return needsWorkOutcome(outcome.ticket, evidence.trim());
   if (kind !== "cannot-run-here") return { kind, evidence: evidence.trim() };
   const needs = capabilityOf(outcome.needs);
   return needs === null ? `its cannot-run-here outcome names no \`needs\`: the one thing this host lacks, in lower case words joined by hyphens (at most ${CAPABILITY_CHARS} characters), such as "chairman-mac" or "board-key"` : { kind, needs, evidence: evidence.trim() };
+}
+
+/** A `needs-work` outcome: the title of the work as the run wrote it in `ticket`, with what has to be made or switched first as its `evidence`, or why it is not one. PURE. */
+function needsWorkOutcome(ticket: unknown, evidence: string): VerifyOutcome | string {
+  const title = workTitleOf(ticket);
+  return title === null ? `its needs-work outcome names no \`ticket\`: the title of the work on one line of at most ${WORK_TITLE_CHARS} characters, as in { "kind": "needs-work", "ticket": "Record the start page twice on the new release", "evidence": "no recording of this release exists yet" }` : { kind: "needs-work", ticket: title, evidence };
 }
 
 /** An ISO 8601 date or date and time (`2026-12-27`, `2026-12-27T00:00:00Z`, `2026-12-27T00:00+01:00`): what `Date.parse` alone would also stretch to "12/27/2026" or "Dec 27". */
@@ -78,10 +86,11 @@ function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string
  * The check a verifier run is for, as its brief quotes it: the ticket, the line, the plan's `Evidence:` and when the check was listed. PURE.
  * @param check the check the run is for
  * @param directory the folder the run writes its outcome file in
+ * @param openWork the titles of the work other open checks wait on
  */
-export function verifierBriefSections(check: CheckRecord, directory: string): string {
+export function verifierBriefSections(check: CheckRecord, directory: string, openWork: readonly string[] = []): string {
   const spec = check.evidence ?? "one line saying what you saw, and where";
-  return verifierIntroOf(check) + checkBlockOf(check, spec) + whatToDoOf(check) + lookAroundSection() + outcomeOptionsSection() + outcomeFileHeadingOf(directory) + outcomeFileExampleSection();
+  return verifierIntroOf(check) + checkBlockOf(check, spec) + whatToDoOf(check) + lookAroundSection() + outcomeOptionsSection() + workSection(check, openWork) + outcomeFileHeadingOf(directory) + outcomeFileExampleSection();
 }
 
 function verifierIntroOf(check: CheckRecord): string {
@@ -132,14 +141,22 @@ To see what a page left open on the board showed through an update, run \`atomau
 
 function outcomeOptionsSection(): string {
   return `
-Then end on one of five outcomes:
+Then end on one of six outcomes:
 
 - \`passed\`: you saw what the line says is true. The evidence is one line of at most 300 characters saying what you saw and where.
 - \`failed\`: you looked, and the line does not hold. The evidence is one line saying what you saw instead. Only a check you really ran can fail.
-- \`cannot-run-here\`: the check needs something this machine does not have (the chairman's Mac, a publishing machine, the board key, ...). Name it in \`needs\`: one thing, in lower case words joined by hyphens. The board routes the check to a runner that has it, or files one ticket for that missing thing; this is not a failure and files no ticket for this check. It is not for data that is only too young: that is \`read-again\`.
+- \`cannot-run-here\`: the check needs something this machine does not have (the chairman's Mac, a publishing machine, the board key, ...). Name it in \`needs\`: one thing, in lower case words joined by hyphens. The board routes the check to a runner that has it, or files one ticket for that missing thing; this is not a failure and files no ticket for this check. It is not for data that is only too young: that is \`read-again\`. Nor for something someone has to make, switch, capture or deploy first: that is \`needs-work\`.
 - \`read-again\`: the line can only be answered over more data than there is yet (it asks for 7 days and the log covers 3). Give \`readAgainAt\`, the ISO time by which there will be enough, and the evidence: what you saw and how much it covers. Never \`passed\` on part of the data. The board reads it again then, at least an hour and at most 7 days on, and after ${MAX_READS_AGAIN} reads again closes the check failed.
 - \`superseded\`: the check no longer applies (a machine is retired or frozen, the thing it checks was replaced). The evidence is the reason, in one line.
+- \`needs-work\`: someone has to make, switch, capture or deploy something before the line can be read, and you only read. Name the work in \`ticket\`, a title on one line of at most ${WORK_TITLE_CHARS} characters; the evidence is what has to be made or switched first. The board files one ticket for that work and gives the check to a verifier run again once it is done. For example, "the doctor on this host shows one version" only reads: run the doctor and judge it. "Two recordings of the start page on the new release show no blank frame", with no recording made yet, needs work.
 `;
+}
+
+/** What a brief adds for `check` about the work already done for it, and about `openWork`, the titles of the work other checks wait on. */
+function workSection(check: CheckRecord, openWork: readonly string[]): string {
+  const done = check.work?.doneBy === undefined ? "" : `\nThe work this check needed (${check.work.title}) was done by ${check.work.doneBy}: read that ticket and the result it records first. A second \`needs-work\` closes the check failed.\n`;
+  if (openWork.length === 0) return done;
+  return `${done}\nWork other checks already wait on. When one of these would also answer your line, give \`needs-work\` exactly that title, so they share its ticket:\n\n${openWork.map((title) => `- ${title}`).join("\n")}\n`;
 }
 
 function outcomeFileHeadingOf(directory: string): string {
@@ -158,6 +175,7 @@ function outcomeFileExampleSection(): string {
 { "kind": "superseded", "evidence": "that machine is no longer in use, so its onboarding is not run" }
 { "kind": "cannot-run-here", "needs": "chairman-mac", "evidence": "the check opens the app on the chairman's Mac, and this host has no Mac" }
 { "kind": "read-again", "readAgainAt": "2026-12-27T00:00:00Z", "evidence": "the run log covers 3 of the 7 days the line asks for (from 2026-12-17)" }
+{ "kind": "needs-work", "ticket": "Record the start page twice on the new release", "evidence": "no recording of this release exists yet, and making one changes the host" }
 \`\`\`
 
 The evidence is one line, with no line break.`;

@@ -59,7 +59,7 @@ function board(queue: Queue, port = 4747) {
 test("A11-275: the session's answer is recorded for the run's declaration, and finds it again by ticket, ask and the declaration's time", async () => {
   const { answer, answers, dir } = board(queueWith(["A11-1"], waiting()));
   assert.deepEqual(await answer("A11-1", { ask: ASK, result: "  installed 0.312.0\n" }), [200, { key: "A11-1", ask: ASK, result: "installed 0.312.0", run: "at-work" }]);
-  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "installed 0.312.0", answeredAt: 9_000, toldAt: null }]);
+  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "installed 0.312.0", answeredAt: 9_000, toldAt: null, escalation: "" }]);
   assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT, since: AT }), "installed 0.312.0");
   assert.equal(resultOf(answers(), ["A11-1"], { ask: ASK, at: AT + 1, since: AT + 1 }), null, "an answer given before this run started does not finish its wait");
   assert.equal(resultOf(answers(), ["A11-1"], { ask: `${ASK}!`, at: AT, since: AT }), null);
@@ -116,7 +116,7 @@ test("HEY-282: an ask sent with needs_attention's words in front is recorded as 
   const sent = { ask: `${SESSION_ASK_PREFIX}${ASK}`, result: "ok" };
   assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok", run: "at-work" }]);
   assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok", run: "at-work" }]);
-  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "ok", answeredAt: 9_000, toldAt: null }]);
+  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "ok", answeredAt: 9_000, toldAt: null, escalation: "" }]);
 });
 
 test("HEY-282: an ask declared with those words is matched as it is", async () => {
@@ -194,4 +194,10 @@ test("A11-275: the answer route answers only to the board's key", async () => {
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
   }
+});
+
+test("HEY-52: an answer keeps the escalation item its ask named, and reads back with it", async () => {
+  const { answer, answers } = board(queueWith(["A11-1"], waiting({ waits: [{ kind: "session", ask: "another" }, { kind: "session", ask: ASK, escalation: "outward" }] })));
+  await answer("A11-1", { ask: ASK, result: "ok" });
+  assert.equal(answers().answers[0].escalation, "outward");
 });
