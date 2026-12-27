@@ -119,3 +119,13 @@ test("stop ends the ticks", () => {
   watcher.stop();
   assert.equal(made.isStopped, true);
 });
+
+test("a throw while a hold is said does not leave a tick rejected, and the next hold is still seen", async () => {
+  const { said, record, tick, made } = madeWatcher();
+  Object.assign(made, { profile: { nodes: null } });
+  await tick(1_500);
+  made.profile = profileOf([["spin", 1_600]]);
+  await tick(1_500);
+  assert.equal(said.length, 1);
+  assert.equal(record.figures()?.lastHour, 1);
+});

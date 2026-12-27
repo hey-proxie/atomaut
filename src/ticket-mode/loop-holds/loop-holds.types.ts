@@ -32,7 +32,7 @@ export type ThreadCpu = Readonly<{ user: number; system: number }>;
 export type Look = Readonly<{ at: number; cpu: ThreadCpu }>;
 
 /** A clock, in ms. */
-export type EpochClock = () => number;
+export type Clock = () => number;
 
 /** What a repeated look runs. */
 export type Tick = () => Promise<void>;
@@ -45,8 +45,8 @@ export type WatcherDependencies = Readonly<{
   name: string;
   record: HoldRecord;
   sampler?: Sampler;
-  now?: EpochClock;
-  wall?: EpochClock;
+  now?: Clock;
+  wall?: Clock;
   cpu?: CpuReader;
   repeat?: (run: Tick, ms: number) => StopTicks;
   err?: (line: string) => void;

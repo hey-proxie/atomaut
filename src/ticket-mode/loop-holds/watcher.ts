@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * Names what holds this thread (HEY-490). A timer finds a hold by its lateness, since Node's delay histogram gives no time for one, and Node's sampled CPU profile says what ran in it. The line is said at most once a
- * minute, and every hold is counted.
+ * Names what holds this thread (HEY-490). A repeated look finds a hold by how long it has been since the last one, since Node's delay histogram gives no time for one, and Node's sampled CPU profile says how long the
+ * thread was busy in that time and what ran. The line is said at most once a minute, and every hold is counted.
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,28 +60,43 @@ class Watcher {
     this.#profileSince = this.#last.at;
   }
 
-  /** One look. What the look itself takes, reading and restarting the profile, is not counted as a hold. */
+  /** One look, unless the last is still being read. It never rejects: measuring is not worth ending the board for. */
   async tick(): Promise<void> {
     if (this.#isBusy) return;
-    this.#isBusy = true;
+    await this.#attendBusy();
+  }
+
+  async #attendBusy(): Promise<void> {
+    try {
+      this.#isBusy = true;
+      await this.#attend();
+    } catch {
+      // This hold goes unsaid; the next look starts from this one.
+    } finally {
+      this.#isBusy = false;
+    }
+  }
+
+  /** What one look does. What it takes itself, reading and restarting the profile, is not counted as a hold. */
+  async #attend(): Promise<void> {
+    const last = this.#last;
     const look = this.#look();
-    const sinceMs = look.at - this.#last.at;
-    const isHeld = sinceMs > HELD_OVER_MS;
+    this.#last = look;
+    const isHeld = look.at - last.at > HELD_OVER_MS;
     const isStale = look.at - this.#profileSince >= RESTART_MS;
-    if (isHeld) await this.#held(look);
+    if (isHeld) await this.#held(last, look);
     else if (isStale) await this.#restart();
-    this.#last = isHeld || isStale ? this.#look() : look;
-    this.#isBusy = false;
+    if (isHeld || isStale) this.#last = this.#look();
   }
 
   #look(): Look {
     return { at: this.parts.now(), cpu: this.parts.cpu() };
   }
 
-  /** A `look` this long after the last may end a hold. The timer alone cannot tell how much of its own 100 ms the thread was busy for, so the profile says how much was idle. */
-  async #held(look: Look): Promise<void> {
-    const cpuMs = (look.cpu.user + look.cpu.system - this.#last.cpu.user - this.#last.cpu.system) / US_PER_MS;
-    const stretch = { since: this.#last.at, until: look.at, askedAt: this.parts.now() };
+  /** A `look` this long after the `last` may end a hold. The timer alone cannot tell how much of its own 100 ms the thread was busy for, so the profile says how much was idle. */
+  async #held(last: Look, look: Look): Promise<void> {
+    const cpuMs = (look.cpu.user + look.cpu.system - last.cpu.user - last.cpu.system) / US_PER_MS;
+    const stretch = { since: last.at, until: look.at, askedAt: this.parts.now() };
     const profile = await this.#restart();
     const hold = this.#holdIn(profile, stretch);
     if (hold.ms <= HELD_OVER_MS) return;

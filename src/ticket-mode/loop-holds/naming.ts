@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { SEAMS } from "../instance-health/blocking-ledger.ts";
 import type { CallTimes, CpuProfile, Gap, NamedStack, ProfileNode, ProfileStretch, ProfileTree, TimeOf, TimesByFrames } from "./loop-holds.types.ts";
 
-/** What is said of a hold no JavaScript frame was sampled in: V8's own work, such as collecting garbage. */
+/** What is said of a hold no JavaScript frame was sampled in: V8's own work, such as collecting garbage, or a gap only the watcher's own sample ends. */
 export const NO_FRAME = "no JavaScript frame";
 /** How many frames of ours a name has. */
 const FRAMES = 3;
