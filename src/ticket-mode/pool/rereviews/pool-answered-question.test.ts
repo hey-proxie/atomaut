@@ -9,6 +9,7 @@ import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { recordAnswer } from "../../queue/queue-answer.ts";
 import { readReviewerMemory, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { judgeQuestion } from "../../pool-reviewers/pool-answered-question.ts";
 import { decisionAskedOf } from "../standoff/pool-standoff.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
@@ -374,4 +375,14 @@ test("HEY-466: one more line under Decisions the reviewer already read is an ans
   await run.decide(`${DECIDED}\n- And the limit is 400 KB.`);
   await watch(run);
   assert.equal(run.entry().handedBack, undefined);
+});
+
+test("HEY-466: a head with no look, where no first-seen time could be kept, does not wait on a session's answer", () => {
+  const stateDir = temporaryDirectory("answered-no-look-");
+  const file = sessionAnswersPath(stateDir);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ answers: [{ key: "NBF-1", ask: "Which reading?", at: 0, result: "The second.", answeredAt: 9 }] }));
+  const entry = { ticket: { key: "NBF-1", description: "" }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: URL }] } };
+  const context = { reviewerMemory: { looks: new Map() }, store: { get: () => ({ entries: [entry] }) }, settings: { stateDir }, now: () => 10 } as unknown as PoolContext;
+  assert.deepEqual(judgeQuestion(context, { url: URL, head: HEAD, question: { text: "Q", at: 5 }, isLive: false }), { state: "owed" });
 });
