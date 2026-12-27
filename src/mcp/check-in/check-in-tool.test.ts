@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
+import { oneLine } from "../cap.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board/board-cases.test.support.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
@@ -354,5 +355,5 @@ test("HEY-487: a calm disk, and a board with no pressure, have no Disk line", as
 test("HEY-487: a long reason that wchan cannot be read is cut at 80 characters", async () => {
   const text = await textOf(withSaves({ unreadable: "x".repeat(200) }));
   const line = text.split("\n").find((each) => each.startsWith("Disk:"))!;
-  assert.match(line, /wchan: x{77,80}[^x]{0,3}\)$/);
+  assert.equal(line, `Disk: what waits for a forced save cannot be read (/proc wchan: ${oneLine("x".repeat(200), 80)})`);
 });
