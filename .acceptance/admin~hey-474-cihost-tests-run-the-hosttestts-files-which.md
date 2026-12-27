@@ -2,6 +2,5 @@ CI runs the `*.host.test.ts` files: a pull request runs those its change reaches
 
 Acceptance:
 ```bash
-set -euo pipefail
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/host-tests src/packaging/ci-workflow/ci-changeset-on-push src/monitoring/silence-rule.test.ts
 ```
