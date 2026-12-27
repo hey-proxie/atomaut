@@ -113,4 +113,4 @@ function createdIn(text: string): ReadonlyMap<number, CreatedJob> {
 }
 
 const createdOf = ({ created_at: created, labels }: ListedJobLabels): CreatedJob =>
-  ({ createdAt: typeof created === "string" ? created : null, labels: Array.isArray(labels) ? labels.map(String) : [] });
+  ({ ...(typeof created === "string" ? { createdAt: created } : {}), labels: Array.isArray(labels) ? labels.map(String) : [] });

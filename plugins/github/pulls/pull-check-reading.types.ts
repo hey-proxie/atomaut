@@ -1,8 +1,6 @@
-/** A check run or a commit status of a head commit, as GitHub's rollup answers it, with the fields the board reads. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's rollup gives a CheckRun conclusion and startedAt (null until set) but a StatusContext has neither key (pull-snapshot.ts CHECK_FIELDS asks each type its own fields)
-export type Check = { __typename?: string; name?: string; context?: string; status?: string; conclusion?: string | null; state?: string; startedAt?: string | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's rollup gives a CheckRun completedAt and detailsUrl (null until set) but a StatusContext has neither key (pull-snapshot.ts CHECK_FIELDS asks each type its own fields)
-  completedAt?: string | null; createdAt?: string; detailsUrl?: string | null; isRequired?: boolean };
+/** A check run or a commit status of a head commit, with the fields the board reads: GitHub's rollup answer, the fields it gives as `null` left out (`checksFrom`). */
+export type Check = { __typename?: string; name?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string;
+  completedAt?: string; createdAt?: string; detailsUrl?: string; isRequired?: boolean };
 
 /** The checks that are not red, split into the ones that passed and the ones that have not. */
 export type SettledChecks = { passing: string[]; pending: string[] };

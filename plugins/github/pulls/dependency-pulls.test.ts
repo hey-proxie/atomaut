@@ -40,3 +40,8 @@ test("A11-365: the list is the snapshot's, so it asks for no pull request by num
   await openDependencyPulls("o/r", snapshots);
   assert.deepEqual(snapshots.reads.pulls, []);
 });
+
+test("an author GitHub gives as null is no author, as one it leaves out: neither is the bot", async () => {
+  const read = await openDependencyPulls("o/r", snapshotsOf({ "o/r": [listed(11, { author: null }), listed(12, { author: undefined })] }));
+  assert.deepEqual(read, []);
+});

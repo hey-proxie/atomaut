@@ -1,4 +1,5 @@
-import type { QueueEjection } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { HoldEvent, QueueEjection } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import { presentFields } from "../../present-fields.ts";
 import type { ArmedNode, ArmedNodeArguments, ArmedQueryRequest, PullTimeline } from "./armed-state.types.ts";
 
 /**
@@ -100,7 +101,7 @@ export function queueEjectionOf(pr: PullTimeline | null): QueueEjection | null {
   if (!Array.isArray(nodes)) return null;
   const events: any = pr?.holdEvents?.nodes;
   const ejection = ejectionIn(pr, nodes);
-  return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events } } : ejection;
+  return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events: events.map((event) => presentFields<HoldEvent>(event)) } } : ejection;
 }
 
 /** PURE. The ejection alone, from the queue and push events `nodes` of `pr`. */

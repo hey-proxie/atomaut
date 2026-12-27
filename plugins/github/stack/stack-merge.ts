@@ -1,4 +1,5 @@
 import { GhFailure } from "../gh.ts";
+import { presentFields } from "../present-fields.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import { armedNodeOf, armedQueryArguments } from "../rows/pulls/armed-state.ts";
@@ -79,7 +80,7 @@ function orCouldNotAsk<T>(read: Reading<T>): T | null {
 
 /** The pull request's own answer `text`, read as a {@link PullOpening}. */
 function openingOf(text: string): PullOpening {
-  const answer: PullAnswer = JSON.parse(text);
+  const answer = presentFields<PullAnswer>(JSON.parse(text));
   const base = answer.base?.ref;
   const defaultBranch = answer.base?.repo?.default_branch;
   const head = answer.head?.sha;
