@@ -3,9 +3,8 @@
 import type { Json } from "../board-routes/local-http.types.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { checkNow } from "./check-now.ts";
-import { log } from "../pool/pool-state.ts";
-import { isBadName } from "../pool/pool-answer.ts";
-import { WHO_CHARS } from "../decisions/answer-decision.ts";
+import { log } from "../pool/journal-entry.ts";
+import { isBadName, WHO_CHARS } from "../decisions/answer-decision.ts";
 import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts } from "./checks.ts";
 import type { CheckRecord, CheckResult, ChecksFile } from "./checks.ts";
 import type { AfterMergeQueueView, AfterMergeTicketView, PostponedCheck, PostponedRecord, ActRequest, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition, CloseRequest } from "./route.types.ts";
