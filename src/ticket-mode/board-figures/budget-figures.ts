@@ -43,8 +43,8 @@ export function budgetSamples(sample: MakeSample, reads: BudgetReads): Sample[] 
 /** What the host has and has free, made with `sample`, or nothing for a `host` that cannot be read: an estimate must not look like a reading. PURE. */
 function hostSamples(sample: MakeSample, host: HostView | undefined): Sample[] {
   if (host === undefined || "unavailable" in host.sample) return [];
-  const { sample: read, ledger, runs } = host;
-  const held = runCores(ledger, read, runs ?? 0);
+  const { sample: read, ledger, runs = 0 } = host;
+  const held = runCores(ledger, read, runs);
   return [
     sample("atomaut_cores_total", read.cores),
     sample("atomaut_cores_free", freeTokens(ledger, read, held)),
