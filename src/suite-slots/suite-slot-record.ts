@@ -254,7 +254,7 @@ export function isSlotLocked(directory: string, index: number): boolean {
 }
 
 /**
- * Whether `line` of `/proc/locks` is a `flock` on the file `stat` gives as `dev` and `ino`. PURE.
+ * Whether `line` of `/proc/locks` is a `flock` on the file `stat` gives as `ino` on `device`. PURE.
  */
 export function isLockOn(line: string, { dev: device, ino }: SlotFile): boolean {
   const [, major, minor, inode] = FLOCK_LINE.exec(line) ?? [];
