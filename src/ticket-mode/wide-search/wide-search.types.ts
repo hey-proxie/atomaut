@@ -1,4 +1,3 @@
-import type { ShellCommand } from "../shell-reading/shell-script.types.ts";
 import type { Follower } from "../shell-reading/git-commands.types.ts";
 import type { Filling, Variables } from "./shell-values.types.ts";
 
@@ -51,7 +50,7 @@ export type Adding = Readonly<{ takes: ValueOptions; add: (name: string, value: 
 export type CommandReader = Follower["command"];
 
 /** What one command line is judged with, and what was found in each search of it so far. */
-export type Judging = Readonly<{ host: SearchHost; cwd: readonly string[] | undefined; variables: Variables; judged: SearchJudgment[]; lost: ShellCommand[] }>;
+export type Judging = Readonly<{ host: SearchHost; cwd: readonly string[] | undefined; shells: Variables[]; judged: SearchJudgment[] }>;
 
 /** Whether a command is given something to read: a pipe, a redirect or a heredoc. */
 export type IsGiven = () => boolean;

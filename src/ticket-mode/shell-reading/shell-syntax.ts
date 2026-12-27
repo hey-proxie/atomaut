@@ -84,6 +84,8 @@ class Reader {
     else if (first === "\n") this.newline(builder);
     else if (first === "|" && next !== "||") builder.pipe();
     else if (next === "||") builder.orElse();
+    else if (next === "&&") builder.andThen();
+    else if (first === "&") builder.background();
     else if (/[;&|]/.test(first)) builder.separate();
   }
 

@@ -4,6 +4,7 @@
  * @module
  */
 import { isAbsolute, resolve } from "node:path";
+import { CONDITIONAL } from "../shell-reading/shell-directory.ts";
 import { OPENERS } from "../shell-reading/shell-handoffs.ts";
 import type { ShellCommand } from "../shell-reading/shell-script.types.ts";
 import type { Filling } from "./shell-values.types.ts";
@@ -18,8 +19,6 @@ const VARIABLE = /\$(?:\{(\w+)\}|(\w+))/;
 const UNREADABLE = /[$`]/;
 const BRACE_LIST = /(?<!\$)\{([^{}]*,[^{}]*)\}/;
 const ASSIGNMENT = /^(\w+)=([\s\S]*)$/;
-/** The words that open a command which may not run. */
-export const CONDITIONAL: ReadonlySet<string> = new Set(["then", "else", "elif"]);
 const DECLARING: ReadonlySet<string> = new Set(["export", "local", "declare", "typeset", "readonly"]);
 
 /** Set in the variables of `filling` what the command of `commandWords` assigns for the commands after it: bare assignments, `export` and its like, a `for` loop's words and what `read` is given. One that may not run (after `then` or a `||`, its `alternative`) leaves its variables unread. */

@@ -10,9 +10,10 @@ import type { ShellCommand } from "../shell-reading/shell-script.types.ts";
 import { baseName, programAt } from "../shell-reading/shell-handoffs.ts";
 import { hasGlob, isGuarded, wideFolder } from "./guarded-paths.ts";
 import { searchOf } from "./search-programs.ts";
-import { assign, braced, CONDITIONAL, filled, under } from "./shell-values.ts";
+import { assign, braced, filled, under } from "./shell-values.ts";
 import type { CommandReader, IsGiven, Judged, Judging, Search, SearchCall, SearchHost, SearchJudgment, SearchRoots, Upstream, WideSearch } from "./wide-search.types.ts";
-import type { Filling } from "./shell-values.types.ts";
+import type { Filling, Variables } from "./shell-values.types.ts";
+import type { Follower } from "../shell-reading/git-commands.types.ts";
 
 /** The tools the rule judges. */
 export const SEARCH_TOOLS: ReadonlySet<string> = new Set(["Bash", "Grep", "Glob"]);
@@ -83,8 +84,8 @@ function toolPaths({ input, cwd }: SearchCall, host: SearchHost): readonly strin
 }
 
 function judgeCommand(command: string, cwd: string | undefined, host: SearchHost): SearchJudgment {
-  const judging: Judging = { host, cwd: cwd === undefined ? undefined : [cwd], variables: new Map(), judged: [], lost: [] };
-  followCommands(command, { command: commandReader(judging), script: () => {}, gaveUp: () => {} });
+  const judging: Judging = { host, cwd: cwd === undefined ? undefined : [cwd], shells: [new Map()], judged: [] };
+  followCommands(command, { command: commandReader(judging), script: () => {}, gaveUp: () => {}, ...variableScopes(judging) });
   return totalOf(judging.judged);
 }
 
@@ -95,11 +96,24 @@ function totalOf(judged: readonly SearchJudgment[]): SearchJudgment {
   return { found: judged.find(({ found }) => found !== undefined)?.found, unread };
 }
 
+/** What keeps in `shells` the variables of each shell of its own apart, and leaves them unread after a call of a function, which may set any of them. */
+function variableScopes({ shells }: Judging): Pick<Follower, "enter" | "leave" | "called"> {
+  return {
+    enter: () => void shells.push(new Map(shells.at(-1))),
+    leave: () => void shells.pop(),
+    called: () => forgetAll(shells.at(-1) as Variables),
+  };
+}
+
+function forgetAll(variables: Variables): void {
+  const names = variables.keys().toArray();
+  for (const name of names) variables.set(name, undefined);
+}
+
 /** What reads each command of a line into `judging`: what it assigns, then the search it makes. One handed to another machine reads that machine's disk, so it is left. */
 function commandReader(judging: Judging): CommandReader {
   return (shell, upstream, place) => {
     if (place.remote) return;
-    noteDirectory(shell, judging);
     const filling = fillingAt(place.moves, judging);
     assign(shell, filling);
     judging.judged.push(...judgedSearch(shell, upstream, { filling, host: judging.host }));
@@ -113,21 +127,11 @@ function judgedSearch(shell: ShellCommand, upstream: Upstream, { filling, host }
   return search === undefined || search.shallow ? [] : [judgeRoots(search, filling, host)];
 }
 
-function noteDirectory(shell: ShellCommand, { lost }: Judging): void {
-  if (isLosingDirectory(shell)) lost.push(shell);
-}
-
-/** Whether the directory after the command of `words`, `alternative` when it follows a `||`, cannot be told: `popd` returns to one the reader does not keep, and a `cd` that may not run leaves either of two. */
-function isLosingDirectory({ words, alternative }: ShellCommand): boolean {
-  const isMove = words.some((word) => word === "cd" || word === "pushd");
-  return words.includes("popd") || (words[0] === "pushd" && words.length === 1) || (isMove && (alternative === true || CONDITIONAL.has(words[0])));
-}
-
-/** What a command's words are filled in from, by the `host`, `cwd`, `variables` of the line and the commands that `lost` its directory, once the `cd`s of `moves` are made; its directory is undefined once one cannot be read. */
-function fillingAt(moves: readonly string[], { host, cwd, variables, lost }: Judging): Filling {
-  let filling: Filling = { home: host.roots.home, cwd, variables };
+/** What a command's words are filled in from, by the `host`, the `cwd` and the variables in `shells` of the shell it runs in, once the `cd`s of `moves` are made; its directory is undefined once one cannot be read. */
+function fillingAt(moves: readonly string[], { host, cwd, shells }: Judging): Filling {
+  let filling: Filling = { home: host.roots.home, cwd, variables: shells.at(-1) as Variables };
   for (const move of moves) filling = { ...filling, cwd: move.startsWith("-") ? undefined : under(filling.cwd, filled(move, filling)) };
-  return lost.length > 0 ? { ...filling, cwd: undefined } : filling;
+  return filling;
 }
 
 /** The search the `words` of a command make, run through the tool's `budget run` and `process start`; `isGiven` says whether the command is given something to read. */

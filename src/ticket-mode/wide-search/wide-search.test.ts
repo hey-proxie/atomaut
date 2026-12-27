@@ -105,6 +105,27 @@ test("HEY-482: where the shell may not be where the text reads, a relative root 
   assertRefused(["cd /srv/trees; true || rg x", "cd /srv/trees || exit 1; rg x", "rg x src || rg x ~", "if true; then rg x /srv/trees; fi", "popd; rg x /srv/trees"]);
 });
 
+test("HEY-482: a cd in a pipeline, a subshell, a substitution or a background job moves nothing after it", () => {
+  assertAllowed([
+    "cd /srv/trees | cat; rg x", "ls | cd /srv/trees; rg x", "ls | cd /srv/trees | cat; rg x", "(cd /srv/trees); rg x", "echo $(cd /srv/trees); rg x", "bash -c 'cd /srv/trees'; rg x", "{ cd /srv/trees; } | cat; rg x", "ls | { cd /srv/trees; }; rg x",
+    "ls | while read d; do cd /srv/trees; done; rg x", "for d in a; do cd /srv/trees; done | cat; rg x", "cd /srv/trees & rg x", "{ cd /srv/trees; } & rg x", "(D=~); rg x $D", "D=~ | cat; rg x $D", "echo $(D=~); rg x $D",
+  ]);
+  assertRefused(["cd /srv/trees; rg x", "cd /srv/trees; ls | rg x src /srv/trees", "(cd /srv/trees; rg x)", "cd /srv/trees | cat; rg x /srv/trees", "{ cd /srv/trees; rg x; } | cat", "ls | { cd /srv/trees; rg x .; }", "{ cd /srv/trees; }; rg x", "echo $(cd /srv/trees; rg x)", "ls & cd /srv/trees; rg x", "D=~; (true); rg x $D"]);
+});
+
+test("HEY-482: a function's cd moves nothing until the function is called, and then the directory is one that cannot be read", () => {
+  assertAllowed([
+    "f() { cd /srv/trees; }; rg x", "function f { cd /srv/trees; }; rg x", "function f() { ls; cd /srv/trees; }; rg x", "f() {\n  cd /srv/trees\n}\nrg x", "f() (cd /srv/trees); f; rg x", "f() { cd /srv/trees; }; f; rg x",
+    "f() { cd /srv/trees; }; g() { f; }; g; rg x", "f() { cd src; }; cd /srv/trees; f; rg x", "f() { D=src; }; D=~; f; rg x $D", "f() { D=~; }; D=src; rg x $D", "function f { ls; cd /srv/trees; }; rg x", "function f { cd src; }; cd /srv/trees; f; rg x", "f() { cd src; }; g() { f; }; cd /srv/trees; g; rg x",
+  ]);
+  assertRefused(["f() { cd /srv/trees; }; f; rg x /srv/trees", "f() { cd src; }; f; cd /srv/trees; rg x", "f() { cd src; }; (f); cd /srv/trees; true; rg x", "cd /srv/trees; f() { cd src; }; (f); rg x", "cd /srv/trees; f() { echo; }; f; rg x", "f() { rg x /srv/trees; }", "true; true; true; { cd /srv/trees; }; rg x", "cd /srv/trees; (f() { cd src; }); f; rg x"]);
+});
+
+test("HEY-482: a cd after && holds through its list, and what follows the list is unread", () => {
+  assertAllowed(["false && cd /srv/trees; rg x", "test -d x && cd /srv/trees || exit 1\nrg x"]);
+  assertRefused(["true && cd /srv/trees && rg x", "test -d x && cd /srv/trees; rg x /srv/trees", "cd /srv/trees && ls; rg x", "(false && cd src); cd /srv/trees; rg x", "cd /srv/trees; (false && cd src); rg x", "true && cd /srv/trees || exit 1 && rg x", "true && cd /srv/trees && ls | grep -r held", "(ls) & cd /srv/trees; rg x"]);
+});
+
 test("HEY-482: a search inside a container reads the container's disk", () => {
   assertAllowed(["docker exec box sh -c 'du -sh /'", "docker run --rm img bash -c 'find / -name x'", "podman run img sh -c 'grep -r x /'", "kubectl exec p -- sh -c 'find / -name x'", "docker compose exec web sh -lc 'ls -R /'",
     "echo 'find / -name x' | docker exec -i box sh", "docker exec -i box bash <<EOF\nfind /\nEOF"]);
