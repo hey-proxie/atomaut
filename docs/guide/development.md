@@ -18,6 +18,18 @@ be read but not run.
 
 The tests of the review door, of auto-arm and of the reviewer's verdict script run `jq` (nine test files, found by `skipUnlessProgram("jq", ...)`). Off CI they skip with a reason that names it when `jq` is not on `PATH`, and on CI they fail instead, so a host without `jq` stays green while those tests do not run there. `atomaut doctor` prints a `test programs` warning on such a host (HEY-238); install `jq` with the system's package manager to run them locally.
 
+## Host tests
+
+The `*.host.test.ts` and `*.host.e2e.test.ts` files need a real machine: systemd's user manager, Docker, Vector or sshd. The suite skips them. CI runs them on a throwaway `ubuntu-24.04` runner (`scripts/host-tests/`): a pull request runs the files its change reaches (job `host-tests` of `ci.yml`, which `gate` needs), and `host-tests.yml` runs all of them each night on `main`. There a skipped test is a failure, and so is a unit, a compose project or a journal error left behind.
+
+To run one by hand, on Linux:
+
+```bash
+ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/jobserver/command-cap.host.test.ts
+```
+
+The file's header says what it needs. The two files of the `memory` group (`ramp`, `memory-replay`) fill the machine's memory: run them only on a machine nobody uses. A new host test goes in a group of `scripts/host-tests/groups.ts`.
+
 ## Break check: what no test notices
 
 `atomaut break-check [--base origin/main]` (HEY-439) makes small faults in the lines a branch adds or changes, one at a time, runs the tests that reach the file, and prints a Markdown table of the faults that no test caught, for a pull request's body. A worker's brief asks it to run this before it opens the pull request and to put the table under `## Break check`; it holds nothing back. The faults are: a condition inverted; an early `return`, `throw` or `continue` dropped; one operand of `&&`, `||` or `??` dropped; the last argument of a call dropped; a parameter or destructured default made to apply always; a boolean flipped or a number moved by one; and one member of an array or property of an object dropped. In a `*.test.ts` file only conditions outside a test's body are broken. A change of only types or comments, and a file moved as git sees it, give none, and then nothing is run.

@@ -1,5 +1,5 @@
 /**
- * The "a host sends no numbers" rule (HEY-295): what its file says, and, with ATOMAUT_HOST_TESTS=1 on a host with Docker, what Grafana raises from it over a throwaway store.
+ * The "a host sends no numbers" rule (HEY-295): what its file says. What Grafana raises from it is in `silence-rule.host.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,10 +8,6 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { MONITORING_DIR } from "./journal.ts";
 import type { RuleGroupsFile } from "./silence-rule.types.ts";
-import { WAIT_MS, firesExactly, firingAlerts, skip, startStore } from "./store-fixture.ts";
-import type { Store } from "./store-fixture.types.ts";
-
-const MINUTE_MS = 60_000;
 
 const file = readFileSync(join(MONITORING_DIR, "grafana/provisioning/alerting/host-silent.yaml"), "utf8");
 const [rule] = (parse(file) as RuleGroupsFile).groups[0]?.rules ?? [];
@@ -22,19 +18,4 @@ test("the rule fires for a host whose numbers are over 600 s old, looking 7 days
   assert.deepEqual(rule.labels, { rule: "host-silent", unit: "monitoring-tunnel", kind: "host-silent" });
   assert.deepEqual([rule.noDataState, rule.execErrState], ["OK", "Error"]);
   assert.equal(rule.annotations.summary, "No numbers from {{ $labels.host }} for 10 minutes: its tunnel, its Vector or the host is down");
-});
-
-/** Gives `store` one load figure of each host, as old as `minutesAgo` says. */
-async function lastSeen(store: Store, minutesAgo: Record<string, number>): Promise<void> {
-  const lines = Object.entries(minutesAgo).map(([host, minutes]) => `host_load1{host="${host}"} 1 ${Date.now() - minutes * MINUTE_MS}`);
-  const response = await fetch(`${store.metrics}/api/v1/import/prometheus`, { method: "POST", body: lines.join("\n") });
-  assert.equal(response.status, 204);
-}
-
-test("a host last seen 11 minutes ago is an alert, and one seen a minute ago is not", { skip, timeout: 3 * WAIT_MS }, async () => {
-  const store = await startStore();
-  await lastSeen(store, { gone: 11, sending: 1 });
-  await firesExactly(store, ["host-silent gone monitoring-tunnel host-silent"]);
-  const [alert] = await firingAlerts(store);
-  assert.equal(alert?.annotations.summary, "No numbers from gone for 10 minutes: its tunnel, its Vector or the host is down");
 });

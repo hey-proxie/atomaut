@@ -1,0 +1,49 @@
+name: host-tests
+
+# Every host test, each night, on `main` (HEY-474): it catches what no diff shows, such as a new runner image. A pull request runs the files it reaches in `ci.yml`'s `host-tests`.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  npm_config_fetch_retries: 5
+
+jobs:
+  host-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [services, memory, alerts, shipping]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.5
+      - name: Install from the lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Make the runner able to run the group
+        env:
+          GROUP: ${{ matrix.group }}
+        run: scripts/host-tests/prepare-runner.sh "$GROUP"
+      - name: Every host test of the group, then what they left behind
+        env:
+          GROUP: ${{ matrix.group }}
+        run: systemd-run --user --scope --quiet -- node scripts/host-tests/host-tests.ts --group "$GROUP" --all
