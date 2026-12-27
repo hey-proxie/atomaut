@@ -13,7 +13,7 @@ import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { isWaitingForCores } from "../jobserver/waiting.ts";
 import type { BudgetReads, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
 
-/** The most values of `name` that one figure has in one send, {@link OTHER} included. */
+/** The most values of `name` that one figure keeps, {@link OTHER} included; the 0 of a name that has gone comes on top. */
 export const MAX_NAMES = 20;
 /** What the names past {@link MAX_NAMES} are added up under. */
 export const OTHER = "other";
