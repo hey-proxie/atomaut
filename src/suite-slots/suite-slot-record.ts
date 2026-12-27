@@ -251,6 +251,11 @@ export function isSlotLocked(directory: string, index: number): boolean {
   return textOf("/proc/locks").split("\n").some((line) => isLockOn(line, file));
 }
 
+/** Whether slot `index` of `directory` has a lock file, which a `flock` can wait on. */
+export function hasLockFile(directory: string, index: number): boolean {
+  return statOf(lockFileOf(directory, index)) !== undefined;
+}
+
 /**
  * Whether `line` of `/proc/locks` is a `flock` on the file `stat` gives as `ino` on `device`. PURE.
  */

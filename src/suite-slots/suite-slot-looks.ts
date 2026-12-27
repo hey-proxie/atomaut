@@ -4,10 +4,12 @@
  * its lock and starts nothing, and the slot is tried again once that has ended.
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import type { ChildProcess } from "node:child_process";
-import { isSlotLocked, lockFileOf } from "./suite-slot-record.ts";
+import { hasLockFile, isSlotLocked, lockFileOf } from "./suite-slot-record.ts";
 import type { LooksOptions, Take } from "./suite-slot-looks.types.ts";
+
+/** The shell becomes the `flock`, `$0`, which waits for the lock of `$1` and runs nothing of its own after it. */
+const WAIT_SCRIPT = 'exec "$0" --no-fork "$1" true';
 
 /** The looks of one run's wait, at the slots of one folder. */
 export class SlotLooks {
@@ -45,9 +47,8 @@ export class SlotLooks {
   /** One `flock` that ends when the lock of slot `index`, if it has a lock file, is free. Its `--no-fork` makes it the only process, so that ending it leaves none behind. */
   #waitOn(index: number): void {
     const { directory, flock } = this.#options;
-    const lockFile = lockFileOf(directory, index);
-    if (!existsSync(lockFile)) return;
-    const waiter = spawn(flock, ["--no-fork", lockFile, "true"], { stdio: "ignore" });
+    if (!hasLockFile(directory, index)) return;
+    const waiter = spawn("/bin/sh", ["-c", WAIT_SCRIPT, flock, lockFileOf(directory, index)], { stdio: "ignore" });
     waiter.on("error", () => {});
     waiter.unref();
     this.#waiters.set(index, waiter);
