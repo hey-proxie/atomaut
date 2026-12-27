@@ -184,7 +184,6 @@ async function refusedForNoProcess() {
   await made.pool.tick();
   made.status.set(NAME, "working");
   const shell = { ended: false };
-  const process = made.host.processes[SHELL]!;
   const read = (path: string): string => {
     if (shell.ended && path === `/proc/${SHELL}/cgroup`) throw new Error("ENOENT");
     return made.host.seams.read(path);
@@ -194,7 +193,7 @@ async function refusedForNoProcess() {
     const said = await logged(() => pool.keepRunsCapped());
     return said.filter((line) => line.includes("run scope not made"));
   };
-  return { shell, process, sweep };
+  return { shell, sweep };
 }
 
 /** `herdr`, naming {@link SHELL} as every pane's shell and listing no pane of its own to raise. */

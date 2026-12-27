@@ -404,7 +404,7 @@ export async function relateOrRetry(state: PassState, finding: PendingFinding, t
 }
 
 /**
- * Relate the run's ticket of `finding` to `to`, and record `to` as the finding's ticket, so nothing is filed for it. A relation the tracker refuses is said and tried again later: answers whether it was made.
+ * Relate the run's ticket of `finding` to `to`, and record `to` as the finding's ticket, so nothing is filed for it. A relation the tracker refuses is said and tried again later, but one for an archived ticket is taken as made (HEY-465): answers whether there is nothing left to try.
  * @param state the pass
  * @param finding the finding's id, and its run's ticket key
  * @param to the ticket that covers the finding
