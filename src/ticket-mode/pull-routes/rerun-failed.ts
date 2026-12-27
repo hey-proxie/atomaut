@@ -4,6 +4,8 @@
  * cannot tell, as the board's own reruns read it, and is not asked.
  */
 import { firstLine } from "../decisions/decision-route.ts";
+import { factOf, isUnreadable } from "../../lib/unreadable.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { GoingWhy, RerunAsk, RerunClaim, RerunCodeHost, RerunOutcome } from "./rerun-failed.types.ts";
 
 /**
@@ -21,17 +23,19 @@ export async function rerunFailed(codeHost: RerunCodeHost, ask: RerunAsk, canCla
 async function goingAt(codeHost: RerunCodeHost, ask: RerunAsk): Promise<GoingWhy | null> {
   const answer = await runsGoingAt(codeHost, ask);
   if (answer === undefined) return null;
-  if (answer === null) return (pull) => `the code host could not say whether a run of the failing checks' workflow is still going at ${pull}'s head, and a rerun would cancel it`;
+  if (isUnreadable(answer)) return (pull) => `the code host could not say whether a run of the failing checks' workflow is still going at ${pull}'s head, and a rerun would cancel it`;
   return answer ? (pull) => `a run of the failing checks' workflow is still going at ${pull}'s head, and a rerun would cancel it` : null;
 }
 
-/** Whether `codeHost` says a run behind `ask`'s addresses is still going at its head: undefined when the host has no such read, null when it cannot say or throws. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the code host's optional runsInProgress gives undefined when it has no such read (not asked, goingAt returns no sentence) and null when the read fails or throws (asked, not readable: runsGoingAt's catch), and goingAt tells them apart
-async function runsGoingAt(codeHost: RerunCodeHost, ask: RerunAsk): Promise<boolean | null | undefined> {
+/** What a rerun cannot be ruled out by: whether a run of the failing checks' workflow is still going at the head. */
+const RUNS_UNREAD = "whether a run of the failing checks' workflow is still going at the head";
+
+/** Whether `codeHost` says a run behind `ask`'s addresses is still going at its head: undefined when the host has no such read, an Unreadable when it cannot say or throws. */
+async function runsGoingAt(codeHost: RerunCodeHost, ask: RerunAsk): Promise<boolean | Unreadable | undefined> {
   try {
-    return await codeHost.runsInProgress?.(ask.addresses, ask.head);
+    return factOf(await codeHost.runsInProgress?.(ask.addresses, ask.head), RUNS_UNREAD);
   } catch {
-    return null;
+    return { unreadable: RUNS_UNREAD };
   }
 }
 

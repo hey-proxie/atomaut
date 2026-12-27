@@ -16,6 +16,7 @@ import { isPersonHeld } from "../merge-holds/person.ts";
 import { markedHeads } from "../board-view/not-merging.ts";
 import { finishedNow } from "./run-state.ts";
 import { mergeFlowOf } from "./merge-flow.ts";
+import { readOrNull } from "../../lib/unreadable.ts";
 import type { RecordWithoutRoundInput, KeepPassInput, FollowUpdateInput, HasUrl } from "./feedback-records.types.ts";
 import type { UrlRead } from "./index.types.ts";
 
@@ -111,7 +112,7 @@ async function recordHeads(context: PoolContext, entry: Entry, readable: readonl
   const key = entry.ticket.key;
   followUpdatesFromMain(context, entry, readable);
   const reads = Object.fromEntries(unheld(context, readable).map(({ url, read }) => [url, read]));
-  const marked = await markedHeads(rememberedHeadsOf(context, readable), reads, { before: entry.pullHeads, now: context.now(), flowOf: async (repository) => (await mergeFlowOf(context, repository)) ?? null });
+  const marked = await markedHeads(rememberedHeadsOf(context, readable), reads, { before: entry.pullHeads, now: context.now(), flowOf: async (repository) => readOrNull(await mergeFlowOf(context, repository)) ?? null });
   const heads = stampedBlocks(withMergeableForBlocked(marked, entry), entry.pullHeads, context.now());
   if (JSON.stringify(heads) !== JSON.stringify(entry.pullHeads ?? {})) update(context, (queue) => recordPullHeads(queue, key, { heads, now: context.now() }));
   const open = readable.filter(({ read }) => read.state === "open");

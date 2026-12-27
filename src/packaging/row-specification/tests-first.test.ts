@@ -10,6 +10,7 @@ import type { ClaimRefusal, TestsFirstRequest, TestsFirstSetting } from "./tests
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 
 const ROW = 5109;
 const TEST_PATH = "src/packaging/row-specification/tests-first.test.ts";
@@ -168,9 +169,9 @@ test("the lookup asks nothing when the flag is off, when the PR closes no row; a
   assert.equal(lookupTestsFirstFacts(PR, { enabled: true, repo: "a11ign/agent-org" }), undefined, "an unmarked row is exempt");
 });
 
-test("a lookup that could not be read is null, never undefined and never an empty approval", () => {
+test("a lookup that could not be read is unreadable, never undefined and never an empty approval", () => {
   codeHostReading(new Error("simulated outage"));
-  assert.equal(lookupTestsFirstFacts(PR, { enabled: true, repo: "a11ign/agent-org" }), null);
+  assert.ok(isUnreadable(lookupTestsFirstFacts(PR, { enabled: true, repo: "a11ign/agent-org" })));
 });
 
 test("the rows a PR closes come from its own `Closes` line, in either repository form", () => {
@@ -193,7 +194,7 @@ test("`mergeReadiness` refuses an edited test, passes it once approved, and says
   assert.match(edited.reasons.join("\n"), /TESTS-FIRST/);
   assert.equal(mergeReadiness({ ...ready, testsFirst: facts({ changedSinceFirst: [TEST_PATH], approvedBy: ["reviewer-7"] }) }).code, 0);
   assert.equal(mergeReadiness({ ...ready, testsFirst: facts() }).code, 0, "named tests left alone");
-  assert.equal(mergeReadiness({ ...ready, testsFirst: null }).code, 2, "unread is not clear");
+  assert.equal(mergeReadiness({ ...ready, testsFirst: { unreadable: "the tests" } }).code, 2, "unread is not clear");
 });
 
 test("the REQUIRED gate (`mergeSafetyVerdict`) enforces it too, because that is the check that can stop an armed merge", () => {
@@ -201,7 +202,7 @@ test("the REQUIRED gate (`mergeSafetyVerdict`) enforces it too, because that is 
   assert.equal(mergeSafetyVerdict({ pr, branchTip: HEAD }).code, 0, "BASELINE: no facts, no refusal");
   assert.equal(mergeSafetyVerdict({ pr, branchTip: HEAD, testsFirst: facts({ changedSinceFirst: [TEST_PATH] }) }).code, 1);
   assert.equal(mergeSafetyVerdict({ pr, branchTip: HEAD, testsFirst: facts({ changedSinceFirst: [TEST_PATH], approvedBy: ["r"] }) }).code, 0);
-  assert.equal(mergeSafetyVerdict({ pr, branchTip: HEAD, testsFirst: null }).code, 2);
+  assert.equal(mergeSafetyVerdict({ pr, branchTip: HEAD, testsFirst: { unreadable: "the tests" } }).code, 2);
   assert.equal(mergeSafetyVerdict({ pr: { ...pr, state: "closed" }, branchTip: HEAD, testsFirst: facts({ changedSinceFirst: [TEST_PATH] }) }).code, 0,
     "a closed PR cannot merge, so refusing it protects nothing (#690)");
 });

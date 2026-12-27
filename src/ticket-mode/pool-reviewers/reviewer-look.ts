@@ -419,17 +419,16 @@ async function stoppedDialog(on: ReviewedHead, ref: ReviewerRef): Promise<StuckD
   const { ctx: context, url } = on;
   const before = context.pullReads.get(url);
   const seen = await readDialogOf(on.reviewer, ref);
-  if (seen === null || seen === undefined) return null;
+  if (seen === null) return null;
   if ("unread" in seen) return unreadDialog({ ctx: context, url, ref, before, why: seen.unread });
   if ("answered" in seen) return answeredDialog(url, ref.head, seen.answered);
   sayOnce(context, `${url}@${ref.head}#dialog:${seen.stuck}`, `${url}: the reviewer stopped on a dialog it cannot answer: "${seen.stuck}"; its text: ${redactForLog(seen.text ?? seen.stuck)}`);
   return { first: seen.stuck, restart: seen.trust !== true };
 }
 
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the reviewer port's optional unblock gives undefined when the port has no unblock (not asked) and null when it cannot unblock (asked and refused), and the reader in reviewer-look.ts tells them apart
-async function readDialogOf(reviewer: ReviewerPort, ref: ReviewerRef): Promise<ReviewerDialog | null | undefined> {
+async function readDialogOf(reviewer: ReviewerPort, ref: ReviewerRef): Promise<ReviewerDialog | null> {
   try {
-    return await reviewer.unblock?.(ref);
+    return (await reviewer.unblock?.(ref)) ?? null;
   } catch (error) {
     return { unread: messageOf(error) };
   }

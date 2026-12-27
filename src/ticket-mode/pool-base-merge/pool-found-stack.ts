@@ -16,6 +16,7 @@ import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import { log } from "../pool/pool-state.ts";
 import { mergeFlowOf } from "../pool-watch/pool-watch.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { isRestackedNote, memberNamedBy } from "../stacked-pulls/stack-restack.ts";
@@ -79,7 +80,7 @@ async function isStackBase(context: PoolContext, url: string, branch: string): P
   if (branch === "main") return false;
   if (doesHoldBranch(context.store.get(), branch)) return true;
   const flow = await mergeFlowOf(context, repositoryOf(url));
-  const defaultBranch = flow?.defaultBranch;
+  const defaultBranch = flow === undefined || isUnreadable(flow) ? undefined : flow.defaultBranch;
   return defaultBranch !== undefined && defaultBranch !== branch;
 }
 

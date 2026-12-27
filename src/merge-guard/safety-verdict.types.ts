@@ -1,11 +1,11 @@
 import type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import type { ApprovalFacts } from "./approval-head-rule.ts";
 import type { GhRunner } from "./index.types.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 
 export type VerdictFacts = {
   pr: VerdictPr; branchTip: string | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the reads from GitHub give null when they failed (merge-guard.ts passes prLabels, approvals and testsFirst that way) and the callers that do not ask leave the key out (away-moves.ts, moved-signals.ts), which is a fact of its own
-  prLabels?: string[] | null; approvals?: ApprovalFacts | null; testsFirst?: TestsFirstFacts | null;
+  prLabels?: string[] | Unreadable; approvals?: ApprovalFacts | Unreadable; testsFirst?: TestsFirstFacts | Unreadable;
 };
 
 /** The pull request the merge-safety verdict reads: its head OID, its number when the read named one, and its state. */
