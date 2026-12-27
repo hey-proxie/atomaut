@@ -35,3 +35,6 @@ export type RefusalRule = (words: string, times: number) => boolean;
 
 /** Where the collector is installed, and what a refresh runs through: each defaults to the live installation. */
 export type RefreshRulesOptions = Readonly<{ place?: Place; seams?: RefreshSeams }>;
+
+/** What a test finds after a refresh of an old dashboard: what the file holds and what was said. */
+export type Refreshed = Readonly<{ dashboard: string; said: string[] }>;
