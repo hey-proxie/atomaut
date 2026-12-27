@@ -25,3 +25,14 @@ test("HEY-469: a code host that reads releases wrongly fails that check", async 
     return assert.rejects(async () => check.run({ host, probe: { repository: "owner/repo" } } as never));
   }));
 });
+
+test("HEY-469: the check asks of a commit no repository holds, in the missing repository and in the probe's", async () => {
+  const asked: (readonly string[])[] = [];
+  const host = createFakeCodeHost();
+  host.readReleasesHolding = async (repository, commits) => {
+    asked.push(commits);
+    return repository.startsWith("no-such") ? null : { publishes: false, held: [], unread: [] };
+  };
+  await OPTIONAL_OPERATION_CHECKS[RELEASES_CHECK]!.run({ host, probe: { repository: "owner/repo" } } as never);
+  assert.deepEqual(asked, [["0".repeat(40)], ["0".repeat(40)]]);
+});

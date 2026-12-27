@@ -202,9 +202,9 @@ test("HEY-469: a merge into the tool's own repository with no commit is not aske
 });
 
 test("HEY-469: a host that reads releases and no pull request says nothing of a merge with no commit", async () => {
-  const { context, calls } = world();
+  const { context, calls, missed } = world();
   const released = await releaseReading({ ...context, codeHost: { readReleasesHolding: context.codeHost.readReleasesHolding } }, [merge(1)]);
-  assert.deepEqual([released(merge(1)), calls], [undefined, []]);
+  assert.deepEqual([released(merge(1)), calls, missed], [undefined, [], []]);
 });
 
 test("HEY-469: a failed read after an unread commit says nothing of either", async () => {
@@ -253,4 +253,30 @@ test("HEY-469: a merge with no commit, in a repository that publishes releases, 
   board.answer = { publishes: true, held: [], unread: [] };
   const released = await releaseReading({ ...context, codeHost: { readReleasesHolding: context.codeHost.readReleasesHolding } }, [merge(1, "a"), merge(2)]);
   assert.deepEqual([released(merge(1, "a")), released(merge(2))], [false, undefined]);
+});
+
+test("HEY-469: an answer that joins what an earlier read left unsaid keeps its own unread commits and when it was asked", async () => {
+  const { board, calls, read } = world();
+  board.at += OTHER_REPOSITORY_GRACE_MS;
+  board.answer = null;
+  await read(merge(1, "a"));
+  board.answer = { publishes: true, held: [], unread: ["b"] };
+  board.at += 60_000;
+  const released = await read(merge(1, "a"), merge(2, "b"));
+  assert.deepEqual([released(merge(1, "a")), released(merge(2, "b"))], [undefined, undefined]);
+  board.at += 30_000;
+  await read(merge(2, "b"), merge(3, "c", board.at));
+  assert.equal(calls.length, 2);
+  board.at += 30_000;
+  await read(merge(2, "b"));
+  assert.equal(calls.length, 2);
+});
+
+test("HEY-469: a merge the code host answers with no commit for is not asked about again within the minute", async () => {
+  const { board, calls, read } = world();
+  board.said = { state: "MERGED", mergeCommit: null } as unknown as PullMerge;
+  await read(merge(1));
+  board.at += 30_000;
+  await read(merge(1));
+  assert.deepEqual(calls, ["merge 1"]);
 });
