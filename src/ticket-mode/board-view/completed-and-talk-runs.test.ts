@@ -82,7 +82,7 @@ test("A11-302: the After-merge checks list is the person's own: the open checks 
     ["A11-150", [planned("The release manager: a live check", "outward")]],
     ["A11-145", [planned("the laptop run shows 3 of 3. The chairman, after merge.", "legal"), planned("a second check", "access")]],
   ]) });
-  assert.deepEqual(afterMergeChecks(seeded), [
+  assert.deepEqual(afterMergeChecks(seeded, 10_000), [
     { id: "A11-150#1", key: "A11-150", url: null, line: "The release manager: a live check", runner: "person", listedAt: 1_000, state: "open", owner: "The release manager", followUpText: null, needsYou: "outward-facing", overdue: false },
     { id: "A11-145#1", key: "A11-145", url, line: "the laptop run shows 3 of 3. The chairman, after merge.", runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false },
     { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2_000, state: "open", owner: "run by the person", followUpText: null, needsYou: "money, access or security", overdue: false },
@@ -93,18 +93,18 @@ test("A11-302: the After-merge checks list is the person's own: the open checks 
     return closed.file;
   };
   const failed = close(close(seeded, "A11-150#1", "passed"), "A11-145#2", "failed");
-  assert.deepEqual(afterMergeChecks(failed).map(({ id, state }) => [id, state]), [["A11-145#1", "open"], ["A11-145#2", "failed"]], "a passed check leaves; a failed one stays until its follow-up is decided");
-  assert.match(afterMergeChecks(failed)[1].followUpText ?? "", /^Follow-up to A11-145: its after-merge check failed\./);
+  assert.deepEqual(afterMergeChecks(failed, 10_000).map(({ id, state }) => [id, state]), [["A11-145#1", "open"], ["A11-145#2", "failed"]], "a passed check leaves; a failed one stays until its follow-up is decided");
+  assert.match(afterMergeChecks(failed, 10_000)[1].followUpText ?? "", /^Follow-up to A11-145: its after-merge check failed\./);
   const decided = decideFollowUp(failed, "A11-145#2", null);
   assert.ok(decided.ok);
-  assert.deepEqual(afterMergeChecks(decided.file).map(({ id }) => id), ["A11-145#1"], "a decided follow-up takes the failed check off the list");
-  assert.deepEqual(afterMergeChecks(emptyChecks()), []);
+  assert.deepEqual(afterMergeChecks(decided.file, 10_000).map(({ id }) => id), ["A11-145#1"], "a decided follow-up takes the failed check off the list");
+  assert.deepEqual(afterMergeChecks(emptyChecks(), 10_000), []);
 });
 
 test("A11-302: a failure the person (or, before A11-302, their session) closed with no follow-up stays on the person's list, and one the org closed does not", () => {
   const base = { id: "A11-1#1", key: "A11-1", url: null, line: "x", owner: null, runner: "agent" as const, listedAt: 1, state: "failed" as const, result: "seen", closedAt: 2 };
   const file: ChecksFile = { checks: Object.fromEntries([{ ...base, closedBy: "session" as const, runner: "session" as const }, { ...base, id: "A11-2#1", closedBy: "person" as const }, { ...base, id: "A11-3#1", closedBy: "agent" as const }, { ...base, id: "A11-4#1", closedBy: "board" as const }].map((one) => [one.id, one])) };
-  assert.deepEqual(afterMergeChecks(file).map(({ id }) => id), ["A11-1#1", "A11-2#1"]);
+  assert.deepEqual(afterMergeChecks(file, 10_000).map(({ id }) => id), ["A11-1#1", "A11-2#1"]);
 });
 
 test("A11-302: the person's list shows no board or agent check, however old, and a ticket's checks of every runner are its Run detail's", () => {
@@ -113,7 +113,7 @@ test("A11-302: the person's list shows no board or agent check, however old, and
     { line: "one", runner: "board" as const, observe: { kind: "wake" as const }, evidence: "x" }, { line: "two", runner: "agent" as const, evidence: "x" }, { line: "three", runner: "person" as const, escalation: "legal", evidence: "x" },
   ]]]) });
   const file: ChecksFile = { checks: { ...seeded.checks, "A11-145#5": { ...seeded.checks["A11-145#1"], id: "A11-145#5", runner: "session" } } };
-  assert.deepEqual(afterMergeChecks(file).map(({ id }) => id), ["A11-145#3"], "only the one that waits on the person for an item of the list");
+  assert.deepEqual(afterMergeChecks(file, 10_000).map(({ id }) => id), ["A11-145#3"], "only the one that waits on the person for an item of the list");
   assert.deepEqual(ticketChecks(file, "A11-145").map(({ id, runner, state, watching }) => [id, runner, state, watching]), [
     ["A11-145#1", "board", "open", "the board waking a run on its declared wait"], ["A11-145#2", "agent", "open", null], ["A11-145#3", "person", "open", null], ["A11-145#4", "agent", "open", null], ["A11-145#5", "session", "open", "the board waking a run on its declared wait"],
   ], "the Run detail lists every check of the ticket, whoever runs it");

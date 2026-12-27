@@ -119,13 +119,13 @@ test("A11-497: a blocker the planner broke holds nothing and the card says why, 
 test("HEY-25: a row of the person's list whose line names no owner says who runs it", () => {
   const base = { key: "A11-1", url: null, line: "x", owner: null, listedAt: 1, state: "failed" as const, result: "seen", closedAt: 2, closedBy: "person" as const };
   const file: ChecksFile = { checks: Object.fromEntries((["agent", "board", "session"] as const).map((runner, at) => [`A11-1#${at}`, { ...base, id: `A11-1#${at}`, runner, listedAt: at }])) };
-  assert.deepEqual(afterMergeChecks(file).map(({ owner }) => owner), ["run by an agent", "run by the board", "run by the session (retired)"]);
+  assert.deepEqual(afterMergeChecks(file, 10_000).map(({ owner }) => owner), ["run by an agent", "run by the board", "run by the session (retired)"]);
 });
 
 test("HEY-121: an open person check stored with owner Runner says it is run by the person, and the record is unchanged", () => {
   const record = { id: "A11-1#1", key: "A11-1", url: null, line: "Runner: person. Check the log.", owner: "Runner", runner: "person" as const, escalation: "legal", listedAt: 1, state: "open" as const };
   const file: ChecksFile = { checks: { "A11-1#1": record } };
-  assert.deepEqual(afterMergeChecks(file).map(({ owner }) => owner), ["run by the person"]);
+  assert.deepEqual(afterMergeChecks(file, 10_000).map(({ owner }) => owner), ["run by the person"]);
   assert.equal(file.checks["A11-1#1"].owner, "Runner", "the stored check is not rewritten");
 });
 
