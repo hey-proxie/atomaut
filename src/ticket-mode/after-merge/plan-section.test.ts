@@ -334,4 +334,5 @@ test("HEY-470: both planner briefs name an example of each kind, and the step ca
   const single = planBriefText({ ticket, ticketDir: "/t/A11-1", planDir: "/t/A11-1/plan", attachments: [], clones: {}, run: "x" } as unknown as Parameters<typeof planBriefText>[0]);
   const batch = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/r", planDir: "/r/plan", clones: {}, run: "x" } as unknown as Parameters<typeof batchPlanBriefText>[0]);
   for (const brief of [single, batch]) for (const words of ["  - Runner: board\n  - Observe:", "  - Runner: agent\n  - Evidence:", "  - Runner: ticket\n  - Ticket: Record the start page twice on the new release", "a step of this ticket", "Reads: the recordings step 2 attaches"]) assert.ok(brief.includes(words), words);
+  for (const words of ["- Ticket: <title of the work, one line, at most 80 characters>", "- Reads: <what the run reads, and why nothing has to change first>", "`Ticket:` and `Reads:` only when they apply"]) assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), words);
 });

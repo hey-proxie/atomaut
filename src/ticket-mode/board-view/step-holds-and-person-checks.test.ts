@@ -4,6 +4,7 @@ import { type ViewEntry } from "./view-types-and-filters.ts";
 import { footprintOf, overlapWait } from "./overlap-hold.ts";
 import { runStatus, waitsOn, waitNote, releasedNote } from "./pull-status-and-notes.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
+import { runnerPhrase } from "../after-merge/checks.ts";
 import { type ChecksFile } from "../after-merge/checks.ts";
 import { pulled, holderOf, waitingOn } from "./view-entries-fixture.ts";
 
@@ -132,4 +133,13 @@ test("HEY-25: a ticket's checks carry why no run holds them", () => {
   const base = { key: "A11-1", url: null, line: "x", owner: null, listedAt: 1, state: "open" as const, runner: "agent" as const };
   const file: ChecksFile = { checks: { "A11-1#1": { ...base, id: "A11-1#1", waitingFor: "release" }, "A11-1#2": { ...base, id: "A11-1#2" } } };
   assert.deepEqual(ticketChecks(file, "A11-1").map(({ waitingFor }) => waitingFor), ["release", undefined]);
+});
+
+/** A check `id` waiting on its work, holding what `work` adds. */
+const awaiting = (id: string, work: Record<string, unknown>) => ({ id, key: "A11-1", url: null, line: "l", owner: null, runner: "ticket" as const, listedAt: 1, state: "open" as const, work: { title: "Record it", why: "not shown", from: "plan" as const, ...work } });
+
+test("HEY-470: Run detail holds a check's work: its title, and the request, tickets and finished ticket it has", () => {
+  const file = { checks: { "A11-1#1": awaiting("A11-1#1", {}), "A11-1#2": awaiting("A11-1#2", { request: "f1", tickets: ["N-1"], doneBy: "N-1" }) } };
+  assert.deepEqual(ticketChecks(file, "A11-1").map(({ work }) => work), [{ title: "Record it" }, { title: "Record it", request: "f1", tickets: ["N-1"], doneBy: "N-1" }]);
+  assert.equal(runnerPhrase("ticket"), "answered by a follow-up ticket");
 });

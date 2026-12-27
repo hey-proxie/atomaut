@@ -14,6 +14,8 @@ import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Heard, WorldGiven } from "./pool-check-work.types.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
+import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
+import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
 
 const HOUR = 60 * 60_000;
@@ -26,6 +28,15 @@ const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
   id, key: id.split("#", 1)[0], url: null, line: "Two recordings show no blank frame.", owner: null, runner: "agent", evidence: "the two recordings", listedAt: 1_000, state: "open", ...over,
 });
 const planned = (id: string, title = TITLE): CheckRecord => check(id, { runner: "ticket", work: { title, from: "plan" } });
+
+/** A board whose one check's verifier run has ended on `outcome`. */
+async function verdictOn(outcome: Record<string, unknown>) {
+  const board = world([check("A-1#1")]);
+  await board.sweep();
+  await board.tick();
+  await board.answers(board.verifiers()[0].id, outcome);
+  return board;
+}
 
 /** A pool over fakes with a ticket writer and a checks file holding `checks`, every one of whose changes is installed. `writer`, `states`, `queueWritten` and `plan` change the world (`WorldGiven`). */
 function world(checks: readonly CheckRecord[], { writer = true, states = new Map(), queueWritten, plan }: WorldGiven = {}) {
@@ -56,7 +67,7 @@ function world(checks: readonly CheckRecord[], { writer = true, states = new Map
     await tick();
   };
   const endWithKeys = (id: string, keys: readonly string[], failure?: string) => made.store.set(writerEnded(made.store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: null, inPick: null })), ...(failure === undefined ? {} : { failure }) }, now: clock.at }));
-  return { ...made, pool, clock, reads, queued, path, writers, quick, verifiers, sweep, tick, answers, endWithKeys, checks: () => loadChecks(path).checks };
+  return { ...made, source, pool, clock, reads, queued, path, writers, quick, verifiers, sweep, tick, answers, endWithKeys, checks: () => loadChecks(path).checks };
 }
 
 test("HEY-470: a planned line that needs work gives one follow-up request at merge, queued to be planned, and no verifier run", async () => {
@@ -242,4 +253,68 @@ test("HEY-470: a request that filed nothing, and a ticket filed and not queued, 
   await unqueued.sweep();
   assert.equal(said.filter((line) => line.includes("not queued, so queue it: the queue is full")).length, 1, said.join("\n"));
   restore();
+});
+
+test("HEY-470: a retry run that ends records its tickets on the check, and a request that ends with none records nothing", async () => {
+  const board = world([planned("A-1#1")], { queueWritten: "none" });
+  await board.sweep();
+  await board.tick();
+  const [first] = board.quick();
+  await board.answers(first.id, { kind: "needs-human", reason: "it could not decide" });
+  assert.equal(board.checks()["A-1#1"].work?.tickets, undefined);
+  await board.tick();
+  const retry = board.quick().find(({ id }) => id !== first.id)!;
+  assert.equal(retry.retryOf?.id, first.id);
+  writeFileSync(join(writerDirectory(board.settings, retry.id), CREATED_FILE), `${JSON.stringify({ identifier: "NBF-8" })}\n`);
+  await board.answers(retry.id, { kind: "created", created: ["NBF-8"] });
+  assert.deepEqual(board.checks()["A-1#1"].work?.tickets, ["NBF-8"]);
+});
+
+test("HEY-470: a request still running, or whose ticket was queued, is not said to be stuck", async () => {
+  const { said, restore } = heardOnStderr();
+  const board = world([planned("A-1#1")]);
+  await board.sweep();
+  await board.sweep();
+  const { id } = board.quick()[0];
+  board.store.set(writerEnded(board.store.get(), id, { ended: { tickets: [{ key: "N-3", url: null, inPick: null }], afterWriting: { queued: 1 } }, now: START }));
+  await board.sweep();
+  restore();
+  assert.deepEqual(said.filter((line) => line.includes("After-merge check needs")), []);
+});
+
+test("HEY-470: what stops a work ticket being asked for, or followed, is said once and changes nothing", async () => {
+  const { said, restore } = heardOnStderr();
+  const unwritten = world([planned("A-1#1")], { writer: false });
+  await unwritten.sweep();
+  await unwritten.sweep();
+  const blind = world([planned("B-1#1")]);
+  await blind.sweep();
+  blind.endWithKeys(blind.quick()[0].id, ["N-4"]);
+  delete blind.source.stateTypes;
+  await blind.sweep();
+  await blind.sweep();
+  restore();
+  assert.equal(said.filter((line) => line.includes("A-1#1: its After-merge line needs work, and this machine names no tickets.writer")).length, 1, said.join(""));
+  assert.equal(said.filter((line) => line.includes("this tracker cannot say where a ticket stands")).length, 1, said.join(""));
+  assert.equal(blind.checks()["B-1#1"].state, "open");
+});
+
+test("HEY-470: no work ticket is asked for while every writer place a person does not keep is taken", async () => {
+  const board = world([planned("A-1#1")]);
+  for (let place = 0; place < MAX_WRITER_RUNS - PLACES_KEPT_FOR_PEOPLE; place += 1) board.store.set(queueWriter(board.store.get(), { ...RETRY_FIELDS, id: `busy-${place}`, request: `other work ${place}` }, START));
+  await board.sweep();
+  assert.equal(board.checks()["A-1#1"].work?.request, undefined);
+});
+
+test("HEY-470: a verifier's other verdicts that close nothing still park the check, or set when it is read again", async () => {
+  const board = await verdictOn({ kind: "cannot-run-here", needs: "chairman-mac", evidence: "this host has no Mac" });
+  const parked = board.checks()["A-1#1"];
+  assert.deepEqual([parked.state, parked.needs?.capability, parked.needs?.why], ["open", "chairman-mac", "this host has no Mac"]);
+  await board.sweep();
+  const [request] = board.quick();
+  assert.ok(request.request.includes("chairman-mac"), request.request);
+  assert.equal(board.checks()["A-1#1"].needs?.request, request.id);
+  const again = await verdictOn({ kind: "read-again", readAgainAt: new Date(START + 48 * HOUR).toISOString(), evidence: "3 of 7 days" });
+  const later = again.checks()["A-1#1"];
+  assert.deepEqual([later.state, later.dueAt], ["open", START + 48 * HOUR]);
 });

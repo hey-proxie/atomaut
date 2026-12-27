@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EVIDENCE_CHARS } from "./checks.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { forgetWorkRequests, openWorkTitles, recordWorkRequest, recordWorkTickets, sendToWork, settleWork, shareWork, unfiledWork, workRequest, workTitleOf, awaitingWork, WORK_TITLE_CHARS } from "./work.ts";
 import type { WaitingGiven } from "./work.types.ts";
@@ -82,4 +83,26 @@ test("HEY-470: the work's request carries each check's line, evidence and what w
   assert.ok(text.startsWith(`Work an After-merge check needs: ${TITLE}.\n`));
   for (const words of ["Write exactly one ticket.", "- A-1#1: Two recordings show no blank frame.\n  Evidence: the two recordings", "- B-1#1: Another line.\n  What the verifier said was missing: no recording yet", "Related: A-1.", "Related: B-1."]) assert.ok(text.includes(words), words);
   assert.ok(!text.startsWith("Follow-up to"));
+});
+
+test("HEY-470: only an open `ticket` check waits on work, and an unknown check is not sent to any", () => {
+  const back = check("A-1#1", { runner: "agent", work: { title: TITLE, from: "plan", doneBy: "N-1" } });
+  const bare = check("B-1#1", { runner: "ticket" });
+  const file = fileOf(back, bare);
+  assert.deepEqual(awaitingWork(file), []);
+  assert.equal(sendToWork(file, "Z-1#1", { title: TITLE, why: "w", now: 9 }), file);
+  const untried = fileOf(check("C-1#1"));
+  assert.equal(sendToWork(untried, "C-1#1", { title: TITLE, why: "w", now: 9 }).checks["C-1#1"].verifier?.tries, 0);
+});
+
+test("HEY-470: a check that shares or finishes work keeps its title, and the board's close says when and no longer than the record keeps", () => {
+  const both = fileOf(waiting("A-1#1", { work: { request: "f1", tickets: ["N-1"] } }), waiting("B-1#1", { listedAt: 2 }));
+  const shared = shareWork(both).checks["B-1#1"].work;
+  assert.deepEqual([shared?.title, shared?.from, shared?.request, shared?.tickets], [TITLE, "plan", "f1", ["N-1"]]);
+  const filed = fileOf(waiting("A-1#1", { work: { tickets: ["N-1"] } }));
+  const done = settleWork(filed, new Map([["N-1", "completed"]]), 9).checks["A-1#1"];
+  assert.deepEqual([done.work?.title, done.work?.doneBy], [TITLE, "N-1"]);
+  assert.equal(settleWork(filed, new Map([["N-1", "canceled"]]), 9).checks["A-1#1"].closedAt, 9);
+  const long = sendToWork(fileOf(check("A-1#1", { work: { title: TITLE, from: "plan", doneBy: "A-2" } })), "A-1#1", { title: TITLE, why: "y".repeat(400), now: 9 }).checks["A-1#1"];
+  assert.deepEqual([long.state, long.closedAt, long.result?.length], ["failed", 9, EVIDENCE_CHARS]);
 });
