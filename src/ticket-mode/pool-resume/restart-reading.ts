@@ -65,12 +65,12 @@ export function readRestartOwed(context: PoolContext): RestartRead | Promise<Res
   const bootId = reads.bootId();
   const herdrStartedAt = reads.herdrStart();
   if (!isPromise(bootId) && !isPromise(herdrStartedAt)) return recordRestart({ ctx: context, bootId, herdrStartedAt });
-  return recordOnceRead(context, Promise.all([bootId, herdrStartedAt]));
+  return recordOnceRead(context, bootId, herdrStartedAt);
 }
 
-/** Records the restart of `context` once its boot id and herdr's start are `read`. */
-async function recordOnceRead(context: PoolContext, read: Promise<[Awaited<ReturnType<RestartReads["bootId"]>>, Awaited<ReturnType<RestartReads["herdrStart"]>>]>): Promise<RestartRead> {
-  const [bootId, herdrStartedAt] = await read;
+/** Records the restart of `context` once its boot id `booting` and herdr's start `starting` are read. */
+async function recordOnceRead(context: PoolContext, booting: ReturnType<RestartReads["bootId"]>, starting: ReturnType<RestartReads["herdrStart"]>): Promise<RestartRead> {
+  const [bootId, herdrStartedAt] = await Promise.all([booting, starting]);
   return recordRestart({ ctx: context, bootId, herdrStartedAt });
 }
 

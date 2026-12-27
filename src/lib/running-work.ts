@@ -18,12 +18,25 @@ export function holdWhileRunning<Key, Held extends Promise<unknown>, Work extend
 }
 
 /**
- * Runs `then` as soon as `work` has ended, however it ended: before anything that awaits `work` afterwards goes on, so a slot it frees is free for them. A failure of `work` is left to whoever awaits it.
+ * Runs `then` as soon as `work` has ended, however it ended: before anything that awaits `work` afterwards goes on, so a slot it frees is free for them. A failure of `work` is left to whoever awaits it, so work nobody awaits ends with {@link endingWith} instead.
  * @param work the work under way
  * @param then what its end sets free
  */
 export function onceEnded(work: Promise<unknown>, then: EndHandler): void {
   void work.then(then, then);
+}
+
+/**
+ * Settles as `work` does, once `then` has run. Work nobody waits for ends with this one, so an unexpected failure still comes out as an unhandled rejection and is not lost.
+ * @param work the work under way
+ * @param then what its end sets free
+ */
+export async function endingWith<T>(work: Promise<T>, then: EndHandler): Promise<T> {
+  try {
+    return await work;
+  } finally {
+    await then();
+  }
 }
 
 /**

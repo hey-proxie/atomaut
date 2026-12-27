@@ -1,7 +1,7 @@
 // @ts-check
 /** The board thread is the queue's one writer: the request thread forwards each write here whole. */
 import { attemptAsync } from "../lib/attempt.ts";
-import { onceEnded } from "../lib/running-work.ts";
+import { endingWith } from "../lib/running-work.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
 import { budgetCard } from "./budget-waits/card.ts";
@@ -113,8 +113,7 @@ class BoardThread {
 
   private refreshTerminal(): void {
     if (this.refreshing !== null) return;
-    this.refreshing = this.readTerminal();
-    onceEnded(this.refreshing, () => { this.refreshing = null; });
+    this.refreshing = endingWith(this.readTerminal(), () => { this.refreshing = null; });
   }
 
   /** Reads the terminal's address and posts it. A failed read posts nothing. */

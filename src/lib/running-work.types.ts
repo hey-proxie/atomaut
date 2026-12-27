@@ -8,7 +8,7 @@ export type RunningWork<Key, Work> = {
 };
 
 /** What the end of some work sets free. */
-export type EndHandler = () => void;
+export type EndHandler = () => Promise<void> | void;
 
 /** Starts some work and gives back its promise. */
 export type WorkStart<T> = () => Promise<T>;

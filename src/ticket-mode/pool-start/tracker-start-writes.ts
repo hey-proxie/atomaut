@@ -2,7 +2,7 @@
  * The tracker writes a run makes as it starts, which nothing waits on: the claim, the move to the working state, and the put-back of a ticket the tracker's own integration completed while the run was partial.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import { holdWhileRunning } from "../../lib/running-work.ts";
+import { endingWith } from "../../lib/running-work.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordMove } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletionComment, recordCompletedByPerson, recordReopenFailure, recordReopened } from "../queue/queue-next-step.ts";
@@ -89,7 +89,10 @@ function moveTicketToWorkingState(context: PoolContext, key: string): void {
   const move = source.moveToWorkingState?.bind(source);
   if (workingState === null || move === undefined) return;
   const pending = startMove({ ctx: context, key, workingState, move });
-  void holdWhileRunning(pendingMoves, key, pending);
+  pendingMoves.set(key, pending);
+  void endingWith(pending, () => {
+    if (pendingMoves.get(key) === pending) pendingMoves.delete(key);
+  });
 }
 
 async function startMove({ ctx: context, key, workingState, move }: StartMove): Promise<void> {

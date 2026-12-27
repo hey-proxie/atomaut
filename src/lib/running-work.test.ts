@@ -1,7 +1,7 @@
 /** Work started and not waited for: what its end sets free, and in which order. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { holdWhileRunning, onceEnded, startAfter } from "./running-work.ts";
+import { endingWith, holdWhileRunning, onceEnded, startAfter } from "./running-work.ts";
 
 const FAILURE = new Error("the work failed");
 
@@ -31,6 +31,14 @@ test("what follows work runs once, on either outcome", async () => {
   onceEnded(failed, () => { ends.push("failed"); });
   await assert.rejects(failed, FAILURE);
   assert.deepEqual(ends, ["succeeded", "failed"]);
+});
+
+test("work that ends with a step gives its own answer or failure, after the step ran", async () => {
+  const steps: string[] = [];
+  const step = (): void => { steps.push("step"); };
+  assert.equal(await endingWith(Promise.resolve("done"), step), "done");
+  await assert.rejects(endingWith(Promise.reject(FAILURE), step), FAILURE);
+  assert.deepEqual(steps, ["step", "step"]);
 });
 
 test("work that waits its turn starts after the earlier work ended, and a failure before it does not stop it", async () => {

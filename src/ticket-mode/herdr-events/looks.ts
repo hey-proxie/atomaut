@@ -5,7 +5,7 @@
  * A LOOK RUNS IN TWO PLACES ONLY. Between passes it holds the pass's `busy`, as a pass does, and a pass asked for meanwhile runs when it ends. While a pass waits for runs to open it runs beside the starts, and the pass does not end
  * before it does. At any other point of a pass it waits for the next of these two moments, because the rest of a pass stops, moves and restarts runs.
  */
-import { onceEnded, startAfter } from "../../lib/running-work.ts";
+import { endingWith, startAfter } from "../../lib/running-work.ts";
 import { homedir } from "node:os";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { herdrSocket } from "../../install/terminal.ts";
@@ -80,15 +80,7 @@ export class Looks {
   private besideNow<T>(starts: Promise<T>): Promise<T> {
     this.starting += 1;
     this.resume();
-    return this.untilEnded(starts);
-  }
-
-  private async untilEnded<T>(starts: Promise<T>): Promise<T> {
-    try {
-      return await starts;
-    } finally {
-      await this.startsEnded();
-    }
+    return endingWith(starts, () => this.startsEnded());
   }
 
   private async startsEnded(): Promise<void> {
@@ -115,8 +107,7 @@ export class Looks {
     if (seams === undefined) return;
     if (seams.pass.busy && this.starting === 0) return void (this.waiting = true);
     this.lastAt = performance.now();
-    this.running = this.run(seams);
-    onceEnded(this.running, () => this.ran());
+    this.running = endingWith(this.run(seams), () => this.ran());
   }
 
   private ran(): void {

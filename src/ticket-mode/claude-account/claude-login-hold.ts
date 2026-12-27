@@ -9,7 +9,7 @@
  * THE READS ARE MADE BESIDE THE PASS, NOT IN IT, as the host's alerts are: the tick does not wait for a command. `fill()` waits for one, within `context.readMs`, only when a start is due and the last read is old. A read that cannot
  * be made or parsed changes nothing and is said once: a flaky command is not proof the login is gone.
  */
-import { onceEnded } from "../../lib/running-work.ts";
+import { endingWith } from "../../lib/running-work.ts";
 import { hostname } from "node:os";
 import { withinTime } from "../../install/time-limit.ts";
 import { readKept, forgetIfLost } from "../../lib/state-files/kept-writes.ts";
@@ -56,8 +56,7 @@ function startRead(context: PoolContext): Promise<void> | null {
   const reads = context.deps.claudeLoginReads;
   const state = context.claudeLogin;
   if (reads === undefined || state.pending !== null || !isReadDue(context)) return null;
-  state.pending = readLogin(context, reads);
-  onceEnded(state.pending, () => { state.pending = null; });
+  state.pending = endingWith(readLogin(context, reads), () => { state.pending = null; });
   return state.pending;
 }
 

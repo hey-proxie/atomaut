@@ -1,5 +1,5 @@
 // @ts-check
-import { onceEnded } from "../../lib/running-work.ts";
+import { endingWith } from "../../lib/running-work.ts";
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "../queue/queue-start-reads.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
@@ -131,7 +131,7 @@ function readBeside(context: PoolContext, beside: BesideRead): void {
   for (const each of beside.held) reading.add(each);
   const mine = readThenWake(reading, beside);
   pending.add(mine);
-  onceEnded(mine, () => { pending.delete(mine); });
+  void endingWith(mine, () => { pending.delete(mine); });
 }
 
 /** Makes the read of `beside`, frees what it holds in `reading`, and wakes the pool. A failure of either is logged. */
