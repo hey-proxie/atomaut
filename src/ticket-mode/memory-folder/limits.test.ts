@@ -123,3 +123,15 @@ test("HEY-487: a folder over the ceiling is removed from a base in shared memory
   await new MemoryLimits(base, { bytesUnder: async () => 3 * GIB, say: () => {} }).onSample();
   assert.deepEqual(readdirSync(join(base, "run-t-HEY-1")), []);
 });
+
+test("HEY-494: removing an over-size entry follows no link out of the memory folder", async () => {
+  const outside = temporaryDirectory("memory-outside-");
+  writeFileSync(join(outside, "kept"), "");
+  const run = held({ folder: 2 * GIB, link: 1.5 * GIB });
+  rmSync(join(run.folder, "link"), { recursive: true });
+  symlinkSync(outside, join(run.folder, "link"));
+  symlinkSync(outside, join(run.folder, "folder", "inner", "link"));
+  await run.limits.onSample();
+  assert.deepEqual(readdirSync(run.folder), []);
+  assert.deepEqual(readdirSync(outside), ["kept"]);
+});

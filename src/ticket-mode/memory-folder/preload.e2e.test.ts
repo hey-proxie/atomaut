@@ -66,14 +66,78 @@ test("HEY-487: a Chromium opened through playwright-core keeps its profile in th
   const ran = run(`
     import { createRequire } from "node:module";
     import { readdirSync, readFileSync } from "node:fs";
+    import { basename, join } from "node:path";
     const { chromium } = createRequire(${JSON.stringify(join(ROOT, "package.json"))})("playwright-core");
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ args: ["--remote-debugging-port=0"] });
     const lines = readdirSync("/proc").filter((pid) => /^[0-9]+$/.test(pid)).map((pid) => { try { return readFileSync("/proc/" + pid + "/cmdline", "utf8"); } catch { return ""; } });
-    console.log(lines.map((line) => line.split(String.fromCharCode(0)).find((part) => part.startsWith("--user-data-dir="))?.slice("--user-data-dir=".length)).find((path) => path?.startsWith(process.env.ATOMAUT_MEMORY_FOLDER)));
+    const profile = lines.map((line) => line.split(String.fromCharCode(0)).find((part) => part.startsWith("--user-data-dir="))?.slice("--user-data-dir=".length)).find((path) => path?.startsWith(process.env.ATOMAUT_MEMORY_FOLDER));
+    console.log(profile);
+    const listed = readdirSync(process.env.TMPDIR).filter((name) => name.startsWith("playwright_chromiumdev_profile-"));
+    console.log(listed.join() === basename(profile) && readFileSync(join(process.env.TMPDIR, listed[0], "DevToolsActivePort"), "utf8").includes("/devtools/browser/"));
     await browser.close();
   `);
   assert.equal(ran.status, 0, ran.stderr);
   assert.ok(ran.stdout.startsWith(`${folder}/playwright_chromiumdev_profile-`), `${ran.stdout}${ran.stderr}`);
+  assert.match(ran.stdout, /\ntrue\n$/, `the DevTools port is read through TMPDIR: ${ran.stdout}${ran.stderr}`);
+  assert.deepEqual(readdirSync(folder), []);
+});
+
+/** Each form of mkdtemp by name, as a script's `forms`: what it answers for `prefix`, and what removes it where the form is disposable. */
+const EVERY_FORM = `
+  import fs from "node:fs";
+  import { tmpdir } from "node:os";
+  import { basename, dirname, join } from "node:path";
+  const prefix = join(tmpdir(), "playwright_chromiumdev_profile-");
+  const forms = {
+    sync: async () => ({ path: fs.mkdtempSync(prefix) }),
+    disposableSync: async () => { const made = fs.mkdtempDisposableSync(prefix); return { path: made.path, remove: () => made[Symbol.dispose]() }; },
+    callback: () => new Promise((resolve, reject) => fs.mkdtemp(prefix, (error, path) => (error ? reject(error) : resolve({ path })))),
+    promise: async () => ({ path: await fs.promises.mkdtemp(prefix) }),
+    disposable: async () => { const made = await fs.promises.mkdtempDisposable(prefix); return { path: made.path, remove: () => made[Symbol.asyncDispose]() }; },
+  };
+`;
+
+test("HEY-494: what each form makes is found by listing TMPDIR, read through the link, and a disposed one leaves neither", { skip }, () => {
+  const { folder, temporary, run } = session();
+  const ran = run(`${EVERY_FORM}
+    const read = {};
+    for (const [name, make] of Object.entries(forms)) {
+      const made = await make();
+      fs.writeFileSync(join(made.path, "DevToolsActivePort"), name);
+      const found = fs.readdirSync(tmpdir()).find((entry) => entry === basename(made.path));
+      read[name] = [dirname(made.path), fs.readFileSync(join(tmpdir(), found, "DevToolsActivePort"), "utf8")];
+      if (made.remove) {
+        await made.remove();
+        read[name].push(fs.existsSync(made.path), fs.readdirSync(tmpdir()).includes(found));
+      }
+    }
+    console.log(JSON.stringify(read));
+  `);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(JSON.parse(ran.stdout), {
+    sync: [folder, "sync"],
+    disposableSync: [folder, "disposableSync", false, false],
+    callback: [folder, "callback"],
+    promise: [folder, "promise"],
+    disposable: [folder, "disposable", false, false],
+  });
+  assert.equal(readdirSync(temporary).length, 3, "the links of the three plain forms");
+});
+
+test("HEY-494: when the link fails in a real Node, every form makes its folder in TMPDIR and nothing stays in memory", { skip }, () => {
+  const { folder, temporary, run } = session();
+  const ran = run(`${EVERY_FORM}
+    const refused = () => Object.assign(new Error("EPERM: no links here"), { code: "EPERM" });
+    fs.symlinkSync = () => { throw refused(); };
+    fs.symlink = (to, at, done) => done(refused());
+    fs.promises.symlink = async () => { throw refused(); };
+    const made = [];
+    for (const make of Object.values(forms)) made.push((await make()).path);
+    console.log(JSON.stringify(made.map((path) => [dirname(path), fs.lstatSync(path).isDirectory()])));
+  `);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(JSON.parse(ran.stdout), Array.from({ length: 5 }, () => [temporary, true]));
+  assert.match(ran.stderr, /is on the drive, not in memory: EPERM: no links here/);
   assert.deepEqual(readdirSync(folder), []);
 });
 
