@@ -2,11 +2,13 @@
  * What keeps a run of the tests from acting on this host (HEY-439). A fault can break the very code that keeps a test inside its own folder, so a run does not rely on that code.
  * Where bubblewrap can make one, a run is in a sandbox: everything is read-only but its copy and a temporary folder of its own, it has no network, and `/run`, where the sockets of the user's manager
  * and of other programs are, is empty. Everywhere it gets a stand-in that refuses to start a unit, and no variable that leads out: not the manager's, not the ssh agent's, and none of the tool's that
- * names a path.
+ * names a path. It is also told where the person's corepack cache and pnpm home are, which its own `HOME` would hide, and to fetch no package manager and not to check the install (HEY-505), so that `pnpm` runs with no network.
  */
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { attemptAsync } from "../lib/attempt.ts";
 import type { Fault, Isolated } from "./index.types.ts";
@@ -18,6 +20,10 @@ const STAND_IN = '#!/bin/sh\necho "atomaut break-check: a run of the tests start
 const RUNNABLE = 0o755;
 const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"];
 const SANDBOX_HOME = "/tmp/home";
+/** Newer pnpm checks the install before `exec`, finds another store under the run's `HOME` and installs again, which needs the network and writes into the copy. pnpm 12 reads the first name (HEY-111) and pnpm 10 the second. */
+const NO_INSTALL_CHECK = ["pnpm_config_verify_deps_before_run=false", "npm_config_verify_deps_before_run=false"];
+/** With no sandbox a copy has the network, and corepack would fetch a version it lacks into the person's own cache. */
+const NO_FETCH = "COREPACK_ENABLE_NETWORK=0";
 /** The changed files whose tests are not to be run with a fault where there is no sandbox: they install, update and manage this host, or start programs. */
 const ACTS_ON_HOST = /^src\/(install\/|update|host-units)/;
 const STARTS_PROGRAMS = /\bchild_process\b/;
@@ -45,7 +51,25 @@ export async function isolationOf({ directory, root, job, isSandboxed, folder, l
 export function closedEnvironment(environment: NodeJS.ProcessEnv, home: string, temporary: string): string[] {
   const named = Object.keys(environment).filter((name) => TOOL_PREFIX.test(name) && NAMES_A_PATH.test(environment[name]!));
   const unset = [...WAYS_OUT, ...named].flatMap((name) => ["-u", name]);
-  return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`];
+  return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`, `COREPACK_HOME=${corepackFolderOf(environment)}`, ...pnpmHomesOf(environment).map((folder) => `PNPM_HOME=${folder}`), NO_FETCH, ...NO_INSTALL_CHECK];
+}
+
+/** The folder corepack keeps what it fetched in, for a process with `environment`, by corepack's own order: its `COREPACK_HOME`, else under `XDG_CACHE_HOME`, else under `HOME`. */
+function corepackFolderOf(environment: NodeJS.ProcessEnv): string {
+  const { COREPACK_HOME, XDG_CACHE_HOME, HOME = homedir() } = environment;
+  const cache = XDG_CACHE_HOME ?? join(HOME, ".cache");
+  return resolve(COREPACK_HOME ?? join(cache, "node", "corepack"));
+}
+
+/**
+ * The folder a `pnpm` that corepack does not run keeps the versions it switched to in, for a process with `environment`, by pnpm's own order: its `PNPM_HOME`, else under `XDG_DATA_HOME`, else under `HOME`.
+ * None where that folder is not there: a run could not make it.
+ */
+function pnpmHomesOf(environment: NodeJS.ProcessEnv): string[] {
+  const { PNPM_HOME, XDG_DATA_HOME, HOME = homedir() } = environment;
+  const data = process.platform === "darwin" ? join(HOME, "Library") : join(HOME, ".local", "share");
+  const folder = resolve(PNPM_HOME ?? join(XDG_DATA_HOME ?? data, "pnpm"));
+  return existsSync(folder) ? [folder] : [];
 }
 
 async function standInsIn(directory: string): Promise<string> {
@@ -57,11 +81,11 @@ async function standInsIn(directory: string): Promise<string> {
   return standIns;
 }
 
-/** The sandbox of job `job`: its copy and its folder under `directory` can be written; what the copy links to, as `linked` names it in the checkout at `root`, can be read, even under `/tmp`. It starts in `folder`. */
+/** The sandbox of job `job`: its copy and its folder under `directory` can be written; what the copy links to, as `linked` names it in the checkout at `root`, the corepack cache and the pnpm home can be read, even under `/tmp`. It starts in `folder`. */
 function sandboxOf({ directory, root, job, folder, linked }: Readonly<Omit<Isolated, "isSandboxed">>): string[] {
   const copy = join(directory, `copy-${job}`);
   const links = [...linked.packages, ...linked.paths].map((path) => join(root, path));
-  const readable = [...links, join(directory, "stand-ins")].flatMap((path) => ["--ro-bind-try", path, path]);
+  const readable = [...links, join(directory, "stand-ins"), corepackFolderOf(process.env), ...pnpmHomesOf(process.env)].flatMap((path) => ["--ro-bind-try", path, path]);
   const writable = [copy, join(directory, `job-${job}`)].flatMap((path) => ["--bind", path, path]);
   return ["bwrap", ...CLOSED, "--dir", SANDBOX_HOME, ...readable, ...writable, "--chdir", join(copy, folder), "--"];
 }

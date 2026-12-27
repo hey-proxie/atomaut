@@ -8,7 +8,7 @@ import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-di
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
 import { isolationOf, unsafeWithoutSandbox } from "./isolation.ts";
-import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Run, ScopeName, Selection, Tried, TrialResults, Trying } from "./index.types.ts";
+import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Reported, Run, ScopeName, Selection, Tried, TrialResults, Trying } from "./index.types.ts";
 import { openJournal } from "./journal.ts";
 import { scopeProperties } from "./limited-run.ts";
 import { isOwnForm } from "./options.ts";
@@ -22,6 +22,8 @@ import { runTrials } from "./trials.ts";
 const MS_PER_MINUTE = 60_000;
 const MOST_OUTPUT = 64 * 1024 * 1024;
 const SIGNALLED_EXIT = 130;
+/** The command given after `--` failed or ran no test with no fault, so none was tried. */
+const BROKEN_COMMAND_EXIT = 3;
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const JOURNALS = "break-check";
 const OUTSIDE_SELECTION = "it is outside this repository's test selection: give the test command after `--`";
@@ -31,11 +33,12 @@ export async function trialsOf(dependencies: BreakCheckDependencies, plan: Plan)
   const stop = new AbortController();
   const stopping = (): void => stop.abort();
   for (const signal of SIGNALS) process.on(signal, stopping);
-  const report = await tryInCopies(dependencies, plan, stop.signal);
+  const { report, isBroken } = await tryInCopies(dependencies, plan, stop.signal);
   for (const signal of SIGNALS) process.off(signal, stopping);
   if (stop.signal.aborted && !isOwnForm(plan.options)) return SIGNALLED_EXIT;
   dependencies.print(report);
-  return stop.signal.aborted ? SIGNALLED_EXIT : 0;
+  if (stop.signal.aborted) return SIGNALLED_EXIT;
+  return isBroken ? BROKEN_COMMAND_EXIT : 0;
 }
 
 /** The report of `tried`, faults that are all settled, with the `options` and `notes` of the checkout they are of. */
@@ -73,7 +76,7 @@ async function journalOf({ environment }: BreakCheckDependencies, found: Found, 
 /** The path `selector` and what it says, so that an edit to one outside the checkout starts afresh too. */
 const selectorText = async (selector: string | null): Promise<string | null> => (selector === null ? null : `${selector}\n${await readFile(selector, "utf8")}`);
 
-async function tryInCopies(dependencies: BreakCheckDependencies, plan: Plan, stop: AbortSignal): Promise<string> {
+async function tryInCopies(dependencies: BreakCheckDependencies, plan: Plan, stop: AbortSignal): Promise<Reported> {
   const isSandboxed = await dependencies.canSandbox();
   const unsafe = isSandboxed ? [] : await unsafeWithoutSandbox(plan.root, plan.faults);
   const faults = plan.faults.filter((fault) => !unsafe.includes(fault.file));
@@ -82,7 +85,8 @@ async function tryInCopies(dependencies: BreakCheckDependencies, plan: Plan, sto
   const results = await triedIn({ ...prepared, plan: { ...prepared.plan, faults: within }, isSandboxed }, stop);
   const notes = [...plan.notes, ...unsandboxedNotes(unsafe), ...notesOf(prepared.scopeName, within, prepared.selection)];
   const stopped = stop.aborted && isOwnForm(plan.options) ? [stoppedWords({ done: results.tried.length, total: faults.length, isFresh: plan.options.isFresh })] : [];
-  return reportOf({ ...results, isEveryRow: plan.options.faultsFile !== null }, plan.options.memoryBytes, [...notes, ...stopped]);
+  const report = reportOf({ ...results, isEveryRow: plan.options.faultsFile !== null }, plan.options.memoryBytes, [...notes, ...stopped]);
+  return { report, isBroken: results.broken !== undefined };
 }
 
 /** What `plan` is tried with over `dependencies`: the selection, the scopes, and one job where there are none. */
@@ -176,7 +180,7 @@ async function triedInCopies(trial: CopyTrial, { directory, stop, onSettled }: T
   const run = await runnerIn(trial, { directory, copies, signal: endingAt(deadline, stop) });
   const now = (): number => (stop.aborted ? Infinity : Date.now());
   const faults = plan.faults.filter((fault) => fault.unrunnable !== undefined || selection.files[fault.file] !== undefined);
-  return runTrials({ faults, tests: selection.files, jobs: plan.jobs, deadline, now, run, onSettled });
+  return runTrials({ faults, tests: selection.files, isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run, onSettled });
 }
 
 /** What aborts at `deadline`, or when `stop` does. */
