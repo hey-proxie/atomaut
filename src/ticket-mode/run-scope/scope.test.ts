@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
+import type { IsLoaded } from "./scope.types.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
 const SCOPE = "agent-org-run-HEY_141-100.scope";
@@ -72,6 +73,17 @@ test("HEY-143: a cap that cannot be lifted is said, and what was left outside st
   const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr() }, { refuse: (commandArguments) => (commandArguments.includes("SetUnitProperties") ? "Access denied" : undefined) });
   assert.equal(await scopeShell(host.seams, RUN), "a memory cap of an earlier release may still be on the run's scope (Access denied)");
   assert.equal(host.processes[11]!.cgroup.endsWith("/agent-org-run-HEY_141-7.scope"), true);
+});
+
+/** What is said of a shell in a run's scope whose cap lift is refused, when the manager answers `isLoaded`. */
+async function saidOfRefusedLift(isLoaded: IsLoaded): Promise<string | null> {
+  const host = fakeHost({ 10: { cgroup: "/a/agent-org-run-HEY_141-7.scope", score: 500, children: [] } }, { refuse: () => "Access denied", isLoaded });
+  return scopeShell(host.seams, RUN);
+}
+
+test("HEY-486: a cap that cannot be lifted off a scope that is gone is not said; one whose load state cannot be read is", async () => {
+  assert.equal(await saidOfRefusedLift(async (unit) => unit !== "agent-org-run-HEY_141-7.scope"), null);
+  assert.equal(await saidOfRefusedLift(async () => { throw new Error("Failed to connect to bus"); }), "a memory cap of an earlier release may still be on the run's scope (Access denied)");
 });
 
 test("HEY-141: a capping cut short is finished: what still runs in herdr's cgroup joins the shell's scope", async () => {

@@ -1,10 +1,14 @@
 import type { Failure } from "./forget-failed-scopes.types.ts";
 import type { UnitSeams } from "../ticket-process/machine.types.ts";
 
+/** Whether the user manager still has `unit` loaded; rejects when it cannot be asked. */
+export type IsLoaded = (unit: string) => Promise<boolean>;
+
 /** What scoping a run reads and does on the machine. `live.ts` gives the machine's own; a test gives fakes. */
 export type ScopeSeams = Readonly<{
   /** `busctl` with `commandArguments`; rejects with what it said. */
   busctl: (commandArguments: readonly string[]) => Promise<void>;
+  isLoaded: IsLoaded;
   /** A file's text; throws when it cannot be read. */
   read: (path: string) => string;
   /** A directory's entries; throws when it cannot be read. */
@@ -18,6 +22,9 @@ export type ScopeSeams = Readonly<{
   /** The units of the tickets' own processes (HEY-261). A host that has no such read stops none. */
   processes?: UnitSeams;
 }>;
+
+/** What a stop of a scope did: `gone` is a scope that had ended before the manager was asked. */
+export type ScopeStop = "stopped" | "gone";
 
 /** One scope of the runs' slice: its unit name, how many processes it holds, and, where the machine reads them, the herdr sessions their environments name and their command names (HEY-292). */
 export type SliceScope = Readonly<{ name: string; processes: number; sessions?: readonly string[]; commands?: readonly string[]; failed?: Failure }>;

@@ -13,4 +13,4 @@ export type LineSink = (line: string) => void;
 export type OwnedBrowser = Readonly<{ run: string | null }>;
 
 /** A made-up board for the browser tests: its processes, their command lines, and which reads fail. */
-export type BrowserBoardSetup = Readonly<{ procs: ProcInfo[]; cmdlines?: Record<number, string>; listFails?: boolean; panesFail?: boolean }>;
+export type BrowserBoardSetup = Readonly<{ procs: ProcInfo[]; cmdlines?: Record<number, string>; listFails?: boolean; panesFail?: boolean; refuse?: string; gone?: boolean }>;

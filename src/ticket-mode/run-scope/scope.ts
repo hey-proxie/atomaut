@@ -6,9 +6,10 @@
  * THE SHELL IS MOVED, THE AGENT COMMAND IS NOT WRAPPED, because herdr's `agent start --kind claude` runs a fixed executable. A process born after the move is born in the scope and inherits
  * its scope and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
  */
+import { attemptAsync } from "../../lib/attempt.ts";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service/service-memory.ts";
-import type { Move, PidTake, ReadOnce, RunShell, ScopeSeams } from "./scope.types.ts";
+import type { Move, PidTake, ReadOnce, RunShell, ScopeSeams, ScopeStop } from "./scope.types.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
@@ -56,12 +57,13 @@ async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number):
   return stillCapped ?? stayed;
 }
 
-/** Lift, over the `seams` of the move, the memory caps of its `scope`. Returns why one may still stand, or null. */
+/** Lift, over the `seams` of the move, the memory caps of its `scope`. Returns why one may still stand, or null: none stands on a scope that is gone. */
 async function liftCaps({ seams, scope }: Move): Promise<string | null> {
   try {
     await seams.busctl(liftCapsArguments(scope));
     return null;
   } catch (error) {
+    if (await isScopeGone(seams, scope)) return null;
     return `a memory cap of an earlier release may still be on the run's scope (${reasonOf(error)})`;
   }
 }
@@ -210,8 +212,25 @@ function raiseScore(seams: ScopeSeams, pid: number): void {
 /** The cgroup `seams` reads `pid` in, or null. */
 export const cgroupOf = (seams: ScopeSeams, pid: number): string | null => orElse(() => /^0::(.*)$/m.exec(seams.read(`/proc/${pid}/cgroup`))?.[1] ?? null, null);
 
-/** Stop `scope` through the manager that `seams` call, as stopping a unit does: SIGTERM to what it holds, and SIGKILL after the scope's own timeout. THROWS when the manager refuses. */
-export const stopScope = (seams: ScopeSeams, scope: string): Promise<void> => seams.busctl([...MANAGER, "StopUnit", "ss", scope, "replace"]);
+/** Stop `scope` through the manager that `seams` call, as stopping a unit does: SIGTERM to what it holds, and SIGKILL after the scope's own timeout. A scope that is gone is answered so. THROWS when the manager refuses. */
+export async function stopScope(seams: ScopeSeams, scope: string): Promise<ScopeStop> {
+  try {
+    await seams.busctl([...MANAGER, "StopUnit", "ss", scope, "replace"]);
+    return "stopped";
+  } catch (error) {
+    if (await isScopeGone(seams, scope)) return "gone";
+    throw error;
+  }
+}
+
+/**
+ * Whether `scope`, a call on which has just failed, is gone, so that the failure is no refusal (HEY-484): only when the manager that `seams` ask answers that the unit is not loaded, never by the failure's text.
+ * False when the manager cannot be asked.
+ */
+export async function isScopeGone(seams: Pick<ScopeSeams, "isLoaded">, scope: string): Promise<boolean> {
+  const loaded = await attemptAsync(() => seams.isLoaded(scope));
+  return loaded.ok && !loaded.value;
+}
 
 /** Whether `cgroup` is a run's scope already. PURE. */
 const isRunScope = (cgroup: string): boolean => /\/agent-org-run-[^/]*\.scope$/.test(cgroup);
