@@ -8,9 +8,8 @@
  * all; whether it is safe on Windows is `lib/npm-cli-executable.ts`'s question.
  *
  * ONE FILE IS NAMED IN `ALLOWED`: `src/install/programs/pnpm.ts` (A11-185), whose last runner for the pinned pnpm is `npm exec`, because a Homebrew Node ships no corepack and
- * every npm has `exec`. It carries the `STAYS npm` comment. Before that none was named, and the list held one, `src/lib/isolation-gate.ts`, whose CONSUMER half installs the packed tarballs with npm into a
- * directory that is not a workspace, because that is the install a user gets: npm was the point there, and the file carried a one-line
- * `STAYS npm` comment, pinned here. That file is the toolchain's since a11ign/agent-org#522 and no longer in this tree to be scanned; the table
+ * every npm has `exec`. Before that none was named, and the list held one, `src/lib/isolation-gate.ts`, whose CONSUMER half installs the packed tarballs with npm into a
+ * directory that is not a workspace, because that is the install a user gets: npm was the point there. That file is the toolchain's since a11ign/agent-org#522 and no longer in this tree to be scanned; the table
  * and its checks stay, so a future exemption is a decision made here. The primary-update script was carried as named debt until a11ign/a11ign#3108
  * spelled its build `pnpm`.
  *
@@ -26,13 +25,10 @@ import type { Hit, SpawnShape } from "./no-npm-spawn.types.ts";
 import type { ToolFile } from "../tool-copy/tool-source.types.ts";
 import assert from "node:assert/strict";
 
-/** The named files that keep npm, and why. The reason is for a reader; the test pins the FILE NAMES. */
+/** The named files that keep npm, and why. The reason is written here, beside the exemption it explains; the test pins the FILE NAMES. */
 const ALLOWED: Record<string, string> = {
   "src/install/programs/pnpm.ts": "the pinned pnpm runs through npm itself when no corepack sits beside node or on PATH (Homebrew Node, Node 25 and later): npm is the point, found through npmCliScriptCandidates",
 };
-
-/** Every comment in an allowlisted file that says why, matched by this exact opening. */
-const STAYS_MARKER = /\/\/ STAYS npm\b/;
 
 /**
  * Callee and literal, in the two shapes a spawn of the old tool takes in this tree:
@@ -137,10 +133,4 @@ test("positive control: the walk is not empty, and finds the spawn that IS exemp
 
 test("there is ONE exempt file, so a new one is a decision made here and not a convenience", () => {
   assert.deepEqual(Object.keys(ALLOWED), ["src/install/programs/pnpm.ts"]);
-});
-
-test("the allowlisted file says in a `STAYS npm` comment why it does", () => {
-  const sources = scannedSources();
-  for (const path of Object.keys(ALLOWED)) assert.match(sources[path], STAYS_MARKER, `${path} keeps npm without saying why`);
-  assert.doesNotMatch("// stays a normal comment", STAYS_MARKER, "the marker is not satisfied by any comment");
 });
