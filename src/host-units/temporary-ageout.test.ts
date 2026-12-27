@@ -1,6 +1,8 @@
 /**
  * HEY-478: the pair that runs the private temporary folder's age-out rule. Every directory is a temp one this file builds, and `systemctl` is a function that remembers what it was told.
  */
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// requires: history
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
