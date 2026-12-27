@@ -8,8 +8,8 @@ import { log } from "../pool/journal-entry.ts";
 import { isBadName, WHO_CHARS } from "../decisions/answer-decision.ts";
 import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts } from "./checks.ts";
 import type { CheckRecord, CheckResult, ChecksFile } from "./checks.ts";
-import type { Transition } from "./checks.types.ts";
-import type { AfterMergeQueueView, AfterMergeTicketView, PostponedCheck, PostponedRecord, ActRequest, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition, CloseRequest } from "./route.types.ts";
+import type { CloseRequest, Transition } from "./checks.types.ts";
+import type { AfterMergeQueueView, AfterMergeTicketView, PostponedCheck, PostponedRecord, ActRequest, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition } from "./route.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
 /** `GET /api/after-merge/audit` (A11-302): whether any open check is still on the retired runner or is an org check past three days outside its window: the runnable form of the ticket's After-merge line. */

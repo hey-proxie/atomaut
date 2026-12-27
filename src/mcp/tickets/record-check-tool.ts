@@ -19,11 +19,11 @@ export function recordCheckTools(dependencies: ActionDependencies): Tool[] {
     inputSchema: objectSchema({ id: CHECK_ID_SCHEMA, result: { type: "string", enum: RESULTS, description: "what the check showed" },
       evidence: { type: "string", description: `one line, at most ${EVIDENCE_CHARS} characters, saying what was seen` }, who: { type: "string", description: "who ran the check, recorded on it and in the board's log" }, confirm: CONFIRM_SCHEMA }, ["id", "result", "evidence", "confirm"]),
     description: "Record the result of an After-merge check that a person ran by hand: a person's check, or a parked agent check that no verifier run will take. The board closes it as its page does. "
-      + `Evidence is required, one line of at most ${EVIDENCE_CHARS} characters. The board refuses a closed check, a board check, a ticket check and an agent's check a verifier run can take. Needs confirm: true.` }, (arguments_) => record(dependencies.board, arguments_))];
+      + `Evidence is required, one line of at most ${EVIDENCE_CHARS} characters. The board refuses a closed check, a board check, a ticket check and an agent's check a verifier run can take. Needs confirm: true.` }, (arguments_) => recordResult(dependencies.board, arguments_))];
 }
 
 /** `record_check(id, result, evidence, who?, confirm)`: the `board` closes the check; `arguments_` are the call's. */
-async function record(board: BoardClient, arguments_: Arguments): Promise<ToolAnswer> {
+async function recordResult(board: BoardClient, arguments_: Arguments): Promise<ToolAnswer> {
   const { id, path } = checkArgument(arguments_);
   const result = resultArgument(arguments_);
   const evidence = textArgument(arguments_, "evidence");

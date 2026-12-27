@@ -1,8 +1,8 @@
 // @ts-check
 import type { Json } from "../board-routes/local-http.types.ts";
 import type { AfterMergeCheck, TicketCheck } from "../queue-view/board-view.types.ts";
-import type { CheckRecord, CheckResult, ChecksFile, Runner } from "./checks.ts";
-import type { Transition } from "./checks.types.ts";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
+import type { CloseRequest, Transition } from "./checks.types.ts";
 import type { WaitsFor } from "./wait-event.types.ts";
 
 /** What the routes need of the board: where its state is, and its clock. */
@@ -16,9 +16,6 @@ export type CheckRouteRequest = { method: string; path: string; body: Json };
 
 /** A change to the checks in a file, which answers the transition to write back. */
 export type CheckTransition = (file: ChecksFile) => Transition;
-
-/** What a close request asks: the result, the evidence in one line, who closes the check, and their name when the request gives one. */
-export type CloseRequest = { result: CheckResult; evidence: string; by: Exclude<Runner, "ticket">; who?: string };
 
 /** What `GET /api/queue` carries of the After-merge checks: the person's list (`afterMergeChecks`), the org's count for the pool bar (`afterMergeOrg`), or, when the file cannot be read, `afterMergeUnreadable` and neither: the sweep logs why and writes nothing over it. */
 export type AfterMergeQueueView = Readonly<{ afterMergeChecks?: AfterMergeCheck[]; afterMergeOrg?: Readonly<{ open: number; stale: number }>; afterMergeUnreadable?: string; afterMergePostponed?: PostponedCheck[] }>;
