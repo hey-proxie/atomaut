@@ -23,7 +23,7 @@ test("A11-286: a pull request whose merge found a real conflict gives the confli
   const expected = [LINE, "Merging main into it conflicted in src/a.ts, src/b.ts.", COMMAND].join("\n");
   assert.equal(feedbackSince([{ url: URL, read: read() }], 0, found), expected);
   assert.equal(conflictLines([{ url: URL, read: read() }], found), expected);
-  const unlisted = merges({ head: HEAD, step: "round", files: null });
+  const unlisted = merges({ head: HEAD, step: "round" });
   assert.equal(conflictLines([{ url: URL, read: read() }], unlisted), [LINE, "Merging main into it conflicted, and the board could not list the files.", COMMAND].join("\n"));
 });
 
