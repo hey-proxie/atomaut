@@ -37,7 +37,7 @@ async function inside(trial: Trial): Promise<void> {
 
 /** Starts the tree's board of `trial` on the state, arms the delay once it answers, and gives the preload's last report after `seconds`. */
 async function measure(trial: Trial): Promise<Report> {
-  const { env } = throwaway({ dir: trial.work, port: PORT, uiPort: UI_PORT, hold: { kind: "sleep" }, boardHold: null, quiet: false });
+  const { env } = await throwaway({ dir: trial.work, port: PORT, uiPort: UI_PORT, hold: { kind: "sleep" }, boardHold: null, quiet: false });
   await writeState(trial.tree, trial.work);
   return watched(trial, env);
 }
