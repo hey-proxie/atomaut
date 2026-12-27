@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { openPane } from "../agents/herdr-agents.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -14,7 +14,7 @@ import type { ReviewClaimEntry } from "../plugins/contracts/code-host.types.ts";
 import type { ReviewerOpensCase, SpawnRecord } from "./session-temporary.types.ts";
 import { BASE_ENV } from "./private-temporary.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
-import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-temporary.ts";
+import { privateTemporaryEnvironment, runTemporaryDirectory, makeMemoryFolder } from "./session-temporary.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
@@ -194,4 +194,7 @@ test("HEY-487: a pane is given its memory folder beside its TMPDIR, keeps the NO
   assert.equal(without.env.TMPDIR, join(base, "run-t-reviewer-8"));
   assert.equal("ATOMAUT_MEMORY_FOLDER" in without.env, false);
   assert.match(without.memoryRefusal ?? "", /^[^\n]*(EEXIST|ENOTDIR|not this user's)[^\n]*$/);
+  const link = join(temporaryDirectory("session-memory-"), "a-link");
+  symlinkSync(temporaryDirectory("session-memory-"), link);
+  assert.match(makeMemoryFolder(link, "run-t-x") ?? "", /is not this user's directory/);
 });

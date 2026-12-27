@@ -1,8 +1,8 @@
 /** HEY-487: a run's share of memory and its ceiling, with the sizes injected. */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bytesUnder, FULL_MARKER, liveLimitSeams, MemoryLimits, RUN_CEILING_BYTES, RUN_SHARE_BYTES } from "./limits.ts";
@@ -107,4 +107,19 @@ test("HEY-487: the live sizes are the blocks a file takes, and its lines go wher
   assert.equal(await seams.bytesUnder(file), statSync(file).blocks * 512);
   seams.say("a line");
   assert.deepEqual(said, ["a line"]);
+});
+
+test("HEY-487: a file with a run folder's name is no run", async () => {
+  const run = held({ a: 1 });
+  writeFileSync(join(run.base, "run-t-a-file"), "");
+  await run.limits.onSample();
+  assert.deepEqual(run.said, []);
+});
+
+test("HEY-487: a folder over the ceiling is removed from a base in shared memory, outside the temporary folders", { skip: !existsSync("/dev/shm") }, async () => {
+  const base = temporaryDirectory("atomaut-test-", "/dev/shm");
+  after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, "run-t-HEY-1", "large"), { recursive: true });
+  await new MemoryLimits(base, { bytesUnder: async () => 3 * GIB, say: () => {} }).onSample();
+  assert.deepEqual(readdirSync(join(base, "run-t-HEY-1")), []);
 });

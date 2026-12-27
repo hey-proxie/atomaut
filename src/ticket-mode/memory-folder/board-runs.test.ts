@@ -25,7 +25,7 @@ test("HEY-487: the board's instance makes the memory folders' place, gives it to
   assert.match(instance, /guardedBy\(settings, around, memory\?\.base\)/);
   assert.match(instance, /fleetCommand: settings\.fleetCommand, memory \}/);
   assert.match(instance, /load, memoryBase,/);
-  assert.match(instance, /\{ memory: inputs\.memory \}/);
+  assert.match(instance, /inputs\.memory === undefined \? \{\} : \{ memory: inputs\.memory \}/);
   assert.match(moduleSource("ticket-mode/server/pressure-guard.ts"), /memoryLimitsOf\(named\.memoryBase\)/);
   assert.match(moduleSource("ticket-mode/server/pressure-guard.ts"), /new MemoryLimits\(base, liveLimitSeams\(log\)\)/);
 });

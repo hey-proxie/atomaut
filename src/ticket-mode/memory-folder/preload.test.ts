@@ -137,3 +137,9 @@ test("HEY-487: the sentence of a fall back ends with the error's message, in eve
   now.target.mkdtempSync(PROFILE);
   assert.match(now.said[0]!, error);
 });
+
+test("HEY-487: a folder that is not moved is made without a word, however short the room", () => {
+  const { target, said } = installed({ reads: { ...ROOMY, freeShare: () => 0 } });
+  assert.equal(target.mkdtempSync("/tmp/run-t-HEY-1/kept-"), "/tmp/run-t-HEY-1/kept-x");
+  assert.deepEqual(said, []);
+});
