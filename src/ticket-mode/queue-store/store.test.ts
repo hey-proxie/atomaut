@@ -1,4 +1,8 @@
 import { test } from "node:test";
+import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { startBackgroundWrites, stopBackgroundWrites, writeKept } from "../../lib/state-files/kept-writes.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import assert from "node:assert/strict";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { copyOf, queueOf, withFields } from "./queue-fixture.ts";
@@ -175,4 +179,13 @@ test("HEY-274: a write is answered once what waits is saved; it is refused when 
   await assert.rejects(onceSaved(store, Promise.resolve("answer")), /ENOSPC/);
   const refused = Promise.reject(new Error("no such run"));
   await assert.rejects(onceSaved(store, refused), /no such run/);
+});
+
+test("HEY-490: a write request whose state file is then not written is refused", async () => {
+  const directory = temporaryDirectory("store-kept-");
+  writeFileSync(join(directory, "file"), "");
+  startBackgroundWrites(() => undefined);
+  void writeKept(join(directory, "file", "a.json"), "one");
+  await assert.rejects(onceSaved({ flush: () => undefined }, Promise.resolve("answer")), /ENOTDIR|EEXIST/);
+  stopBackgroundWrites();
 });
