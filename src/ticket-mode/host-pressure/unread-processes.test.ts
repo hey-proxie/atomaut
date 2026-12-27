@@ -70,7 +70,7 @@ test("HEY-460: an unread process born during the hold is at work from its first 
   const host = rig();
   host.put(...pane(SECOND, 20));
   await host.looks(1, () => {}, IO_FULL);
-  host.put(proc({ pid: 24, ppid: 22, unit: SECOND, unread: true, cpuTicks: 3 }));
+  host.put(proc({ pid: 24, ppid: 22, unit: SECOND, unread: true, cpuTicks: 1 }));
   await host.looks(5 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL);
   assert.match(reasonOf(host), /may not read what 1 process of HEY-2 did/);
 });
@@ -137,6 +137,31 @@ test("HEY-460: what a child moved before it ended is not counted again on a pare
   set(host, 12, { unread: undefined, diskBytes: 9 * GB });
   await host.looks(5 * MINUTE_LOOKS - 1, () => move(host, 23, MB), IO_FULL);
   assert.equal(host.signals()[0]!.key, "HEY-2");
+  await host.looks(1, () => move(host, 12, GB), IO_FULL);
+  assert.match(reasonOf(host), /\(pid 12\) moved 1\.0 GB/, "the 9 GB its child had moved is taken off once, not again");
+});
+
+test("HEY-460: a process only ever seen with its stat refused takes its first reading as its baseline, of its bytes and of its ticks", async () => {
+  const host = hiddenA({ unread: undefined });
+  const readable = host.table.get(13)!;
+  hideStat(host);
+  await host.looks(2, () => {}, IO_FULL);
+  host.put({ ...readable, diskBytes: 50 * GB, cpuTicks: 500 });
+  await host.looks(5 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL);
+  assert.equal(host.signals()[0]!.key, "HEY-2");
+  set(host, 13, { unread: true });
+  await host.looks(5 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL);
+  assert.deepEqual(host.sent, ["SIGTERM 23"], "it has been idle since it was first read");
+});
+
+test("HEY-460: an unread wrapper above a stopped command is not what is stopped next", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { unread: true }), proc({ pid: 14, ppid: 13, unit: FIRST, command: "dd" }));
+  await host.looks(10 * MINUTE_LOOKS + 1, () => move(host, 14, 300 * MB), IO_FULL);
+  host.table.delete(14);
+  host.put(proc({ pid: 15, ppid: 13, unit: FIRST, command: "dd again" }));
+  await host.looks(11 * MINUTE_LOOKS, () => move(host, 15, 300 * MB), IO_FULL);
+  assert.deepEqual(host.sent.filter((each) => each.startsWith("SIGTERM")), ["SIGTERM 14", "SIGTERM 12", "SIGTERM 13", "SIGTERM 15"], "the tool's shell with what runs below it, not the wrapper first");
 });
 
 test("HEY-460: a CPU hold counts an unread process's ticks, names its run, and stops neither it nor a lighter command of that run", async () => {

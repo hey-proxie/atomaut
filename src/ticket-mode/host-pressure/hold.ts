@@ -130,14 +130,12 @@ export class Hold {
     return known;
   }
 
-  /** Move what is kept of `process` under its pid alone, among the `previous` look's processes and the tallies, to its key, now that its start time is known. */
+  /** Move the tally kept of `process` under its pid alone to its key, now that its start time is known, and take that entry out of the `previous` look's processes, so it does not count as ended. */
   #moveUnstarted(previous: Map<string, RunProcess>, process: RunProcess): void {
     const unstarted = keyOf({ pid: process.pid, started: 0 });
     if (process.started === 0 || !previous.has(unstarted)) return;
-    const key = keyOf(process);
-    previous.set(key, previous.get(unstarted)!);
     previous.delete(unstarted);
-    this.#tallies.set(key, this.#tallies.get(unstarted)!);
+    this.#tallies.set(keyOf(process), this.#tallies.get(unstarted)!);
     this.#tallies.delete(unstarted);
   }
 
