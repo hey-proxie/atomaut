@@ -74,4 +74,4 @@ export type Annotated = Readonly<{ annotations?: Readonly<{ list?: unknown }> }>
 export type Taken = Readonly<{ text: string; dashboard: DashboardName }>;
 
 /** An installed dashboard as a test reads its marks. */
-export type Marked = Readonly<{ annotations: Readonly<{ list: readonly unknown[] }> }>;
+export type Marked = Readonly<{ annotations: Readonly<{ list: readonly unknown[]; enable?: boolean }> }>;

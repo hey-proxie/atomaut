@@ -279,3 +279,9 @@ test("an installed file that its marks took past 1 MB stays when its repository 
   assert.equal(run({ [SHOP]: "refused" }).failure, "");
   assert.equal(read(SHOP, "big.json"), installed);
 });
+
+test("adding the marks keeps what else the file says of its annotations", () => {
+  const { run, read } = store();
+  run({ [SHOP]: { "plain.json": unmarked("plain", "Plain", { annotations: { enable: true } }) } });
+  assert.equal((JSON.parse(read(SHOP, "plain.json")!) as Marked).annotations.enable, true);
+});

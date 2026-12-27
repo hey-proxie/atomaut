@@ -65,3 +65,17 @@ test("no ticket key, title or pull request number is sent", () => {
   const written = JSON.stringify(figures());
   assert.doesNotMatch(written, /T-1|#\d|pull\//);
 });
+
+test("each window that counts is sent with its labels, its use as check_in rounds it and its reset in seconds", () => {
+  const reading = { at: PERIOD.until, fiveHour: { usedPercent: 33.6, resetsAt: PERIOD.until + HOUR }, week: { usedPercent: 61, resetsAt: PERIOD.until + 2 * HOUR } };
+  const sent = figures({ limits: { limits: { kind: "read", ...reading }, fallback: false, pace: { fiveHour: "lasts", week: "lasts" } } });
+  assert.deepEqual(valuesOf(sent, "atomaut_allowance_used_percent"), ["codex five_hour = 34", "codex week = 61"]);
+  assert.deepEqual(valuesOf(sent, "atomaut_allowance_resets_at_seconds"), [`codex five_hour = ${(PERIOD.until + HOUR) / 1000}`, `codex week = ${(PERIOD.until + 2 * HOUR) / 1000}`]);
+});
+
+test("only removals for failed checks count as failed checks", () => {
+  const { tallies } = answerOf();
+  const others = [{ section: "queue", name: "manual" }, { section: "reason", name: "failed_checks" }].map((each) => ({ ...each, count: 1, runs: [`${APP}#7`], before: null }));
+  const github = { ...answerOf(), tallies: [...tallies, ...others] as never };
+  assert.ok(valuesOf(figures({ github }), "atomaut_pulls_7d").includes(`${APP} failed_checks = 1`));
+});

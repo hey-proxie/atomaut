@@ -20,12 +20,12 @@ const LIMITS_EVERY_MS = 5 * 60_000;
 
 const KEPT = new WeakMap<PoolContext, FlowKept>();
 
-/** What is kept for the board of `context` now; each part that is due is then read again, which this does not wait for. */
-export function flowReadsOf(context: PoolContext): FlowReads {
+/** What is kept for the board of `context` now; each part that is due is then read again, which this does not wait for. The deploy is that of the code at `toolRoot`, the running code's when none is given. */
+export function flowReadsOf(context: PoolContext, toolRoot?: string): FlowReads {
   const kept = keptFor(context);
   const { own, repositories, limits, deploy } = kept;
   const reads = { own, repositories, limits, deploy: deploy?.found ?? null, github: keptAnswer(context.settings.stateDir), now: context.now() };
-  refreshDue(context, kept);
+  refreshDue(context, kept, toolRoot);
   return reads;
 }
 
@@ -40,10 +40,10 @@ function keptFor(context: PoolContext): FlowKept {
   return kept;
 }
 
-function refreshDue(context: PoolContext, kept: FlowKept): void {
+function refreshDue(context: PoolContext, kept: FlowKept, toolRoot: string | undefined): void {
   if (isDue(context, kept, { part: "the stage times", every: STAGES_EVERY_MS })) inBackground(kept, "the stage times", () => readStages(context, kept));
   if (isDue(context, kept, { part: "Codex's limits", every: LIMITS_EVERY_MS })) inBackground(kept, "Codex's limits", () => readLimits(context, kept));
-  if (kept.deploy === null && isDue(context, kept, { part: "the deploy time", every: 0 })) inBackground(kept, "the deploy time", () => readDeploy(kept));
+  if (kept.deploy === null && isDue(context, kept, { part: "the deploy time", every: 0 })) inBackground(kept, "the deploy time", () => readDeploy(kept, toolRoot));
 }
 
 /** Whether `part` was last begun `every` ms ago or more on the clock of `context`, or never, by what `begun` notes; a part that is due is noted as begun now. */
@@ -94,8 +94,8 @@ async function readLimits({ settings }: PoolContext, kept: FlowKept): Promise<vo
   Object.assign(kept, { limits });
 }
 
-/** Puts into `kept` what the deploy of the running release is. */
-async function readDeploy(kept: FlowKept): Promise<void> {
-  const found = await deployOf();
+/** Puts into `kept` what the deploy of the release at `toolRoot` is. */
+async function readDeploy(kept: FlowKept, toolRoot: string | undefined): Promise<void> {
+  const found = await deployOf(toolRoot);
   Object.assign(kept, { deploy: { found } });
 }

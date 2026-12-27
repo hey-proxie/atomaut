@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
 import { readCodexHistory } from "./codex-limits.ts";
-import { paceOf, windowCounts, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
+import { paceOf, spentWindows, windowCounts, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
 import { limitsSaid } from "./limit-words.ts";
 import type { ReviewLimits, SentCase, SessionFile, StatedCase } from "./limit-words.types.ts";
 import { keptForAMinute, readReviewLimits } from "./review-limits.ts";
@@ -148,3 +148,9 @@ function isStatedAsCurrent(line: string, { limits, key, at }: StatedCase): boole
   if (!line.includes(`% of the ${WINDOW_NAMES[key]} limit used`) || line.startsWith("Codex limits: not known now")) return false;
   return !line.includes("spent until") || limits[key].usedPercent > 97 || at - limits.at <= 3 * HOUR;
 }
+
+test("HEY-497: a window is neither spent nor sent at the moment it resets", () => {
+  const spent = reading(0, 99, 99);
+  assert.deepEqual(spentWindows({ kind: "read", ...spent }, FIVE_HOUR_RESET).map(({ name }) => name), ["weekly"]);
+  assert.equal(windowCounts(spent, "fiveHour", FIVE_HOUR_RESET), false);
+});

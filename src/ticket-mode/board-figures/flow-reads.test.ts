@@ -1,6 +1,6 @@
 /** HEY-497: what "How work flows" is read from is read beside the minute's send, when it is due, and a part that fails costs only itself */
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -8,6 +8,7 @@ import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { retroEventsPath } from "../retro-figures/record.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { flowFigures } from "./flow-figures.ts";
 import { valuesOf } from "./flow-figures.test.support.ts";
 import { flowReadsOf, flowReadsSettled } from "./flow-reads.ts";
@@ -63,7 +64,7 @@ test("a part that fails costs only itself, and is logged once until it works aga
   rmSync(pool.path);
   mkdirSync(join(pool.context.settings.stateDir, "tickets", "retro-events.jsonl"), { recursive: true });
   const lines = await logged(async () => { await read(pool); clock.now += HOUR; await read(pool); });
-  assert.deepEqual(lines.filter((line) => line.startsWith("monitoring:")), []);
+  assert.deepEqual(lines.filter((line) => line.includes("monitoring:")), []);
   assert.ok(flowReadsOf(pool.context).own?.notes.some((note) => note.startsWith("the record of runs: not read")));
 });
 
@@ -71,6 +72,63 @@ test("a part that fails costs only itself, and is logged once until it works aga
 async function read({ context }: ReturnType<typeof board>): Promise<void> {
   flowReadsOf(context);
   await flowReadsSettled(context);
+}
+
+test("the board's own stages come from all of its files: runs, outcomes, waits on files, send-backs and stalls", async () => {
+  const pool = board({ now: NOW });
+  pool.queuedFor(5);
+  writeOwnFiles(pool.context.settings.stateDir);
+  await read(pool);
+  const { own, deploy } = flowReadsOf(pool.context);
+  assert.deepEqual(own!.notes.filter((note) => note.includes("not read")), []);
+  assert.deepEqual(own!.time.flatMap(({ figures }) => figures.map(({ name }) => name)).toSorted((one, two) => one.localeCompare(two)), ["building", "queued", "waiting on files"]);
+  assert.deepEqual(own!.tallies.filter(({ section }) => section === "sent-back" || section === "warning").map(({ name }) => name).toSorted((one, two) => one.localeCompare(two)), ["review", "stall"]);
+  assert.equal(deploy, null);
+});
+
+test("a repository of the board's clones is named, so it has 0 sent back", async () => {
+  await loadReviewerGate();
+  const clone = temporaryDirectory("clone-");
+  const made = poolFixture({ now: () => NOW, clones: { shop: clone } });
+  const context = newPoolContext(made.store, made.deps({ originRun: async () => ({ status: 0, stdout: "https://github.com/a11ign/shop.git" }) }));
+  flowReadsOf(context);
+  await flowReadsSettled(context);
+  const sent = flowFigures("h", flowReadsOf(context));
+  assert.ok(valuesOf(sent, "atomaut_pulls_7d").includes("a11ign/shop sent_back = 0"));
+});
+
+test("a deploy time that cannot be read is logged once, asked again, and then kept", async () => {
+  const pool = board({ now: NOW });
+  const tool = temporaryDirectory("tool-");
+  const root = join(tool, "versions", "v1.2.3");
+  const ask = () => readDeployOf(pool, root);
+  const lines = await logged(async () => { await ask(); await ask(); });
+  assert.equal(lines.filter((line) => line.includes("monitoring: the deploy time could not be read")).length, 1);
+  const said = lines.join("\n");
+  assert.doesNotMatch(said, /\n\s+at /);
+  mkdirSync(root, { recursive: true });
+  symlinkSync(join("versions", "v1.2.3"), join(tool, "current"), "dir");
+  await ask();
+  assert.equal(flowReadsOf(pool.context, root).deploy?.version, "v1.2.3");
+  rmSync(join(tool, "current"));
+  assert.deepEqual(await logged(ask), []);
+  assert.equal(flowReadsOf(pool.context, root).deploy?.version, "v1.2.3");
+});
+
+/** Asks for the reads of the board of `context` with the code at `root`, and waits for what that began. */
+async function readDeployOf({ context }: ReturnType<typeof board>, root: string): Promise<void> {
+  flowReadsOf(context, root);
+  await flowReadsSettled(context);
+}
+
+/** Writes an outcome, a wait on files, a send-back and a stall of T-1 under `stateDirectory`. */
+function writeOwnFiles(stateDirectory: string): void {
+  const file = (name: string, text: string) => writeFileSync(join(stateDirectory, "tickets", name), text);
+  const [from, to] = [NOW - HOUR, NOW - HOUR / 2];
+  file("outcomes.jsonl", `${JSON.stringify({ v: 1, run: "T-1@1", ticket: "T-1", at: to, model: "opus", effort: "high", repos: ["app"], labels: [], rounds: [{ startedAt: from, endedAt: to, outcome: "ready-pr" }], final: "ready-pr", needsYou: 0, wallMs: 0, tokens: {} })}\n`);
+  file("wait-days.json", JSON.stringify({ since: "2026-12-01", days: { "2026-12-27": { waits: { "T-1>T-9": { key: "T-1", on: "T-9", kind: "files", since: from, seen: to, merged: false } } } } }));
+  file("send-backs.jsonl", `${JSON.stringify({ url: "https://github.com/a11ign/app/pull/1", kind: "review", at: to, head: "h" })}\n`);
+  file("stall-spans.json", JSON.stringify({ since: from, covered: [], open: {}, spans: [{ id: "T-1", label: "start", since: from, until: to }] }));
 }
 
 /** A board on `clock` whose record of runs holds a ticket queued for `minutes`, with the Codex reviewer. */
