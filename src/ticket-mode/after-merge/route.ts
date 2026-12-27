@@ -3,10 +3,12 @@
 import type { Json } from "../board-routes/local-http.types.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { checkNow } from "./check-now.ts";
+import { personCloseRefusal } from "./person-close.ts";
 import { log } from "../pool/journal-entry.ts";
 import { isBadName, WHO_CHARS } from "../decisions/answer-decision.ts";
 import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts } from "./checks.ts";
 import type { CheckRecord, CheckResult, ChecksFile } from "./checks.ts";
+import type { Transition } from "./checks.types.ts";
 import type { AfterMergeQueueView, AfterMergeTicketView, PostponedCheck, PostponedRecord, ActRequest, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition, CloseRequest } from "./route.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
@@ -48,7 +50,17 @@ export function afterMergeRoute(board: CheckRouteBoard, request: CheckRouteReque
  */
 function closeAnswer(path: string, id: string, { body, now }: ActRequest): [number, unknown] {
   const close = closeOf(body);
-  return answerOf(path, (checks) => closeCheck(checks, id, { request: close, now }));
+  const answer = answerOf(path, (checks) => refusedOfPerson(checks, id, close) ?? closeCheck(checks, id, { request: close, now }));
+  if (answer[0] === 200 && close.who !== undefined) log(`the After-merge check ${id} is closed ${close.result}, by ${close.who}`);
+  return answer;
+}
+
+/** The refusal of a close `by` a person of the open check `id` in `checks` that is not a person's, or null: {@link closeCheck} answers every other close, an unknown or closed check among them. PURE. */
+function refusedOfPerson(checks: ChecksFile, id: string, { by }: CloseRequest): Transition | null {
+  const check = checks.checks[id];
+  if (by !== "person" || check?.state !== "open") return null;
+  const error = personCloseRefusal(check);
+  return error === null ? null : { ok: false, status: 409, error };
 }
 
 function followUpAnswer(path: string, id: string, body: Json): [number, unknown] {
@@ -109,7 +121,9 @@ function closeOf(body: Json): CloseRequest {
   if (!RESULTS.has(body.result)) throw new Error("result must be passed, failed or superseded");
   if (typeof body.evidence !== "string") throw new TypeError("evidence must be one line saying what was seen, or why the check is superseded");
   if (!ROUTE_CLOSERS.has(body.by)) throw new Error("by must be agent or person: the person's session runs no check, and the board closes its own");
-  return { result: body.result as CheckResult, evidence: body.evidence, by: body.by as CloseRequest["by"] };
+  const { who } = body;
+  if (!isAbsentOrName(who)) throw new Error(`who is one line of at most ${WHO_CHARS} characters`);
+  return { result: body.result as CheckResult, evidence: body.evidence, by: body.by as CloseRequest["by"], ...(who === undefined ? {} : { who }) };
 }
 
 /**

@@ -1,0 +1,117 @@
+/** module: HEY-491 -- `record_check`, over the board's real After-merge route */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { EVIDENCE_CHARS, type CheckRecord } from "../../ticket-mode/after-merge/checks.ts";
+import { afterMergeQueueView, afterMergeRoute } from "../../ticket-mode/after-merge/route.ts";
+import { afterMergeChecksPath, loadChecks, saveChecks } from "../../ticket-mode/after-merge/store.ts";
+import { WHO_CHARS } from "../../ticket-mode/decisions/answer-decision.ts";
+import { fakeBoard } from "../board/fake-board.test.support.ts";
+import { recordCheckTools } from "./record-check-tool.ts";
+
+const NOW = 9_000;
+const ID = "HEY-467#1";
+const PATH = ["", "api", "after-merge", "HEY-467", "1"].join("/");
+const PERSON: Partial<CheckRecord> = { runner: "person", escalation: "legal" };
+/** `HEY-467#1` as the ticket names it: an agent's check, parked because no runner has what it needs. */
+const PARKED: Partial<CheckRecord> = { runner: "agent", needs: { capability: "agents-host", why: "needs the host" } };
+
+/** The real route over a state directory holding the one check `over` makes, and the tool that posts to it. */
+function board(over: Partial<CheckRecord> = PERSON) {
+  const stateDirectory = temporaryDirectory("record-check-");
+  const file = afterMergeChecksPath(stateDirectory);
+  saveChecks(file, { checks: { [ID]: { id: ID, key: "HEY-467", url: null, line: "The owner picks the licence.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over } } });
+  const route = { stateDir: stateDirectory, now: () => NOW };
+  const client = fakeBoard({ [`POST ${PATH}`]: (body) => afterMergeRoute(route, { method: "POST", path: PATH, body })! });
+  const call = (arguments_: Record<string, unknown>) => recordCheckTools({ board: client })[0].call(arguments_);
+  const page = (body: Record<string, unknown>) => afterMergeRoute(route, { method: "POST", path: PATH, body });
+  return { call, page, calls: client.calls, stored: () => loadChecks(file).checks[ID], view: () => afterMergeQueueView(stateDirectory, NOW).afterMergeChecks };
+}
+
+const asked = { id: ID, result: "passed", evidence: "the licence is chosen", confirm: true };
+
+testEach("HEY-491: record_check closes a check as the page's close does", [
+  { name: "a person's check, passed", over: PERSON, result: "passed" },
+  { name: "a person's check, failed", over: PERSON, result: "failed" },
+  { name: "a parked agent check, passed", over: PARKED, result: "passed" },
+  { name: "a parked agent check, failed", over: PARKED, result: "failed" },
+], async ({ over, result }) => {
+  const tool = board(over);
+  const page = board(over);
+  const answer = await tool.call({ ...asked, result });
+  page.page({ result, evidence: asked.evidence, by: "person" });
+  assert.equal(answer.isError, undefined, answer.text);
+  assert.deepEqual(tool.calls, [{ method: "POST", path: PATH, body: { result, evidence: asked.evidence, by: "person" } }]);
+  assert.deepEqual([tool.stored().state, tool.stored().closedBy, tool.stored().closedAt], [result, "person", NOW]);
+  assert.deepEqual(tool.stored(), page.stored());
+  assert.deepEqual(tool.view(), page.view());
+});
+
+test("HEY-491: a passed check leaves the person's list; a failed one stays on it with its follow-up, which the answer says", async () => {
+  const passed = board();
+  const answered = await passed.call(asked);
+  assert.equal(answered.text, `${ID} is passed, closed by a person: the licence is chosen`);
+  assert.deepEqual(passed.view(), []);
+  const failed = board();
+  const { text } = await failed.call({ ...asked, result: "failed" });
+  const [row] = failed.view()!;
+  assert.deepEqual([row.id, row.state], [ID, "failed"]);
+  assert.equal(text, `${ID} is failed, closed by a person: the licence is chosen\nIt stays on the board's page until its follow-up is decided there. The follow-up's text:\n${row.followUpText}`);
+});
+
+test("HEY-491: who is sent, kept on the check, and left out when not given", async () => {
+  const named = board();
+  await named.call({ ...asked, who: "Dana" });
+  assert.equal(named.stored().closedWho, "Dana");
+  const unnamed = board();
+  await unnamed.call(asked);
+  assert.ok(!("closedWho" in unnamed.stored()));
+});
+
+testEach("HEY-491: record_check answers the route's refusal and changes nothing", [
+  { name: "a closed check", over: { ...PERSON, state: "passed", closedBy: "agent", result: "seen" }, args: {}, words: `${ID} is already passed, closed by a verifier run: seen` },
+  { name: "a board check", over: { runner: "board" }, args: {}, words: `${ID} is the board's check, which the board watches itself` },
+  { name: "an agent check", over: { runner: "agent" }, args: {}, words: `${ID} is an agent's check, which a verifier run closes` },
+  { name: "a routed agent check", over: { runner: "agent", needs: { capability: "agents-host", why: "x", routedTo: "mac" } }, args: {}, words: `${ID} is an agent's check, which a verifier run closes` },
+  { name: "a ticket check", over: { runner: "ticket" }, args: {}, words: `${ID} waits for the follow-up ticket that does its work` },
+  { name: "evidence too long", over: PERSON, args: { evidence: "x".repeat(EVIDENCE_CHARS + 1) }, words: `evidence must be at most ${EVIDENCE_CHARS} characters` },
+  { name: "evidence on two lines", over: PERSON, args: { evidence: "one\ntwo" }, words: "evidence must be one line" },
+  { name: "a who of two lines", over: PERSON, args: { who: "a\nb" }, words: `who is one line of at most ${WHO_CHARS} characters` },
+] as const, async ({ over, args, words }) => {
+  const made = board(over as Partial<CheckRecord>);
+  const before = made.stored();
+  const answer = await made.call({ ...asked, ...args });
+  assert.equal(answer.isError, true);
+  assert.equal(answer.text, words);
+  assert.deepEqual(made.stored(), before);
+});
+
+test("HEY-491: an unknown check is refused with the route's words", async () => {
+  const path = ["", "api", "after-merge", "HEY-9", "1"].join("/");
+  const route = { stateDir: temporaryDirectory("record-check-"), now: () => NOW };
+  const client = fakeBoard({ [`POST ${path}`]: (body) => afterMergeRoute(route, { method: "POST", path, body })! });
+  const answer = await recordCheckTools({ board: client })[0].call({ ...asked, id: "HEY-9#1" });
+  assert.deepEqual([answer.isError, answer.text], [true, "no After-merge check HEY-9#1"]);
+});
+
+testEach("HEY-491: record_check sends nothing", [
+  { name: "without confirm", args: { confirm: undefined }, words: /needs confirm: true/ },
+  { name: "with confirm false", args: { confirm: false }, words: /needs confirm: true/ },
+  { name: "without evidence", args: { evidence: undefined }, words: /evidence must be a non-empty string/ },
+  { name: "with blank evidence", args: { evidence: "  " }, words: /evidence must be a non-empty string/ },
+  { name: "for superseded", args: { result: "superseded" }, words: /result must be passed or failed/ },
+  { name: "without a result", args: { result: undefined }, words: /result must be passed or failed/ },
+  { name: "for a ticket's key", args: { id: "HEY-467" }, words: /id must be a check's id/ },
+], async ({ args, words }) => {
+  const made = board();
+  const answer = await made.call({ ...asked, ...args });
+  assert.equal(answer.isError, true);
+  assert.match(answer.text, words);
+  assert.deepEqual(made.calls, []);
+});
+
+test("HEY-491: the tool's description says the route's own limit on evidence", () => {
+  const [tool] = recordCheckTools({ board: fakeBoard({}) });
+  assert.ok(tool.description.includes(`one line of at most ${EVIDENCE_CHARS} characters`));
+});

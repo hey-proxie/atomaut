@@ -113,6 +113,7 @@ export const SESSION_WAIT_SENTENCE = "An ask that only the person's session can 
   + "While the ask is open the board keeps your pull request out of the merge queue; if the ask does not concern that pull request (an after-merge step, say), add `\"holdsMerge\": false` beside `session`. "
   + "If you are woken at `until` with the ask unanswered, declare it again with a new `until`; never stop on it. "
   + "A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one. "
+  + "An ask whose result closes an After-merge check names `record_check(id, result, evidence, confirm: true)` of the board's MCP server, never a POST to `/api/after-merge`. "
   + "A run whose outcomes include no `working` (a plan, say) declares nothing: it names the ask in its plan or pull request body, as a command for the person's session to run, and goes on. "
   + "New tickets are never a session ask: to have tickets written, write `writer-request.json` in your ticket's folder (an array of at most 3 `{ \"request\": \"...\" }`), and the board hands each to the ticket writer within the daily cap; never ask the person or the session to call `/api/writer` or `write_tickets`.";
 
