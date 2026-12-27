@@ -97,6 +97,7 @@ export const WARNINGS: readonly [string, string][] = [
   [DOCKER, docker("warning")],
   ["a.service", "the fetch failed, trying again level=warn"],
   ["a.service", "the fetch failed, trying again level=warning"],
+  [OWN_INSTANCE, "ticket:serve: GitHub is not answering: 10 calls in a row failed, so it is asked again every 30 seconds until it answers level=warn"],
 ];
 
 /** For each rule of HEY-372, a failure of the same unit that stays an error. */
@@ -135,6 +136,7 @@ const QUIET: readonly [string, string][] = [
   [TERMINAL, TERMINAL_FAILED],
   [TERMINAL, TERMINAL_RECOVERED],
   [NETWORKD, 'Interface "br-1bf58d0625df" not found.'],
+  [INSTANCE, "ticket:serve: GitHub answers again, after 1 minute 0 seconds; 20 reads waited level=info"],
   [NETWORKD, `ERROR:Failed to get interface "veth073023a" status: Command '['/usr/bin/networkctl', 'status', '--', 'veth073023a']' returned non-zero exit status 1.`],
   ["atomaut-instance.service", "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch (cut off by the board's stop) level=info"],
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
@@ -155,6 +157,8 @@ const LOUD: readonly [string, string][] = [
   ["kernel", socketDenied("cupsd", "bwrap")],
   [DOCKER, docker("error")],
   [NETWORKD, 'Interface "eth0" not found.'],
+  [INSTANCE, "ticket:serve: GitHub has not answered for 10 minutes 0 seconds, so meanwhile: the CI that pushes cost is not counted level=error"],
+  [INSTANCE, "ticket:serve: the log of the job at https://github.com/o/r/actions/runs/1/job/2 could not be read: gh: Not Found (HTTP 404)"],
   [INSTANCE, "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch"],
   [INSTANCE, "HEY-349: ejected from the merge queue: ui: the rerun did not pass (https://github.com/hey-proxie/atomaut/pull/2705) level=error"],
   ["a11ign-chairman-listen.service", "no good poll for 5 minutes, so messages are not heard: TypeError: fetch failed level=error"],

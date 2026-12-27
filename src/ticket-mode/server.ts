@@ -47,6 +47,7 @@ import type { BoardDependencies } from "./server/board-types.types.ts";
 import type { Instance } from "./server/instance.types.ts";
 import { markBoardStopping } from "./pool/board-stop.ts";
 import { log } from "./pool/pool-state.ts";
+import { startOutageLines } from "./repeated-reads/board-reads.ts";
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
 export { hasKey } from "./read-routes.ts";
 export type { ConfigView, SavedChoice, WritersView } from "./read-routes.ts";
@@ -73,6 +74,7 @@ export async function serve(): Promise<void> {
   const load = new BoardLoad(liveUsageSeams());
   const health = startHealth("ticket:serve", load);
   const settings = await settingsAtStart();
+  startOutageLines();
   const instance = await makeInstance(settings, { load, health });
   await startStoppable(instance);
   await openSession(instance.board.pool);

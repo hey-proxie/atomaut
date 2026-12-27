@@ -18,6 +18,9 @@ const logArguments = (job: JobAddress): string[] => ["api", `repos/${job.repo}/a
 /** Whether `error` is GitHub refusing the read, which no later read changes: an HTTP 4xx other than 429. PURE. */
 const isRefusal = (error: unknown): boolean => /HTTP 4(?!29)\d\d/.test(wholeMessage(error));
 
+/** Whether `error` is the outside client's breaker holding the read off, which the outage's own lines cover (HEY-503). Told by its name, as a plugin imports only types from core. PURE. */
+const isHeldOff = (error: unknown): boolean => (error as Error)?.name === "ServiceUnavailable";
+
 /**
  * What is logged of a log that could not be read.
  * @param detailsUrl the address the check reports for its job
@@ -64,7 +67,7 @@ export function jobOfDetails(detailsUrl: string): JobDetails | null {
 }
 
 /**
- * {@link readCheckLog} without holding the process still. A read GitHub gave no answer to is told to `onNoAnswer`, when one is given, and not logged.
+ * {@link readCheckLog} without holding the process still. A read GitHub gave no answer to is told to `onNoAnswer`, when one is given, and not logged; nor is one the breaker held off.
  * @param detailsUrl the address the check reports for its job
  * @param gh runs `gh` and resolves with what it printed
  * @param sinks who is told of a read that failed
@@ -75,6 +78,7 @@ export async function readCheckLogAsync(detailsUrl: string, gh: AsyncGh, { log, 
   const job = jobOfDetails(detailsUrl);
   return job === null ? null : readJobLogAsync(job, gh, (error) => {
     if (onNoAnswer !== undefined && !isRefusal(error)) return onNoAnswer(wholeMessage(error));
+    if (isHeldOff(error)) return;
     log(unreadable(detailsUrl, error));
   });
 }

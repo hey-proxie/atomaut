@@ -7,9 +7,12 @@ import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import { JournalTally } from "../../monitoring/own-journal/tally.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { GitHubOutageLines } from "../outside-calls/outage-lines.ts";
+import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { releaseReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import { readsOf } from "./board-reads.ts";
 import type { Plan, Said } from "./repeated-reads-fixture.types.ts";
 
 const SECOND = 1000;
@@ -35,6 +38,13 @@ test("HEY-448: a 15-minute outage writes one error that names what is not done, 
   assert.equal(text.split("GitHub has not answered").length - 1, 1, text);
 });
 
+test("HEY-503: with the breaker's outage on, three sweeps' reads repeated for 11 minutes write one error that says what is not done, and one end line", async () => {
+  const made = await outage({ lasting: 11 * MINUTE, every: MINUTE, breakerFailures: 1 });
+  const errors = errorsOf(made.lines);
+  assert.deepEqual(errors, ["GitHub has not answered for 10 minutes 0 seconds, so meanwhile: the CI that pushes cost is not counted; reviewers of merged or closed pull requests are kept level=error"]);
+  assert.deepEqual(made.lines.map(({ line }) => line).filter((line) => line.includes("answers again")), ["GitHub answers again, after 12 minutes 0 seconds; 72 reads waited level=info"]);
+});
+
 /** What `check_in` says of the errors when the store holds `lines` of the board's unit, at the time of its `clock`. */
 async function checkIn({ lines, clock }: Awaited<ReturnType<typeof outage>>): Promise<string> {
   const tally = new JournalTally({ sinceMs: START - MINUTE }, "box", () => clock.at);
@@ -45,9 +55,9 @@ async function checkIn({ lines, clock }: Awaited<ReturnType<typeof outage>>): Pr
   return text;
 }
 
-/** An outage swept every `every` ms for `lasting` ms, then one sweep once GitHub answers. */
-async function outage({ lasting, every }: Plan) {
-  const made = board();
+/** An outage swept every `every` ms for `lasting` ms, then one sweep once GitHub answers, over a client whose breaker opens after `breakerFailures`. */
+async function outage({ lasting, every, breakerFailures }: Plan) {
+  const made = board(breakerFailures);
   for (let at = 0; at <= lasting; at += every) {
     await made.sweep();
     made.advance(every);
@@ -56,25 +66,33 @@ async function outage({ lasting, every }: Plan) {
   return made;
 }
 
-/** A board with three live runs of two repositories each and one reviewer, over a code host that answers only while it is up. */
-function board() {
+/** A board with three live runs of two repositories each and one reviewer, over a code host that answers only while it is up, through a client whose breaker opens after `breakerFailures`. */
+function board(breakerFailures = Infinity) {
   const clock = { at: START };
   const github = { isUp: false };
   const calls = createCallLedger(() => clock.at);
-  const answer = <Read>(read: Read): Promise<Read | null> => {
-    calls.observe("github", !github.isUp);
-    return Promise.resolve(github.isUp ? read : null);
+  const lines: Said[] = [];
+  const outages = new GitHubOutageLines({ now: () => clock.at });
+  const client = createOutsideClient({ now: () => clock.at, ledger: calls, sleep: async () => {}, breakerFailures, retryWaitsMs: [], outages });
+  const ask = (): Promise<void> => (github.isUp ? Promise.resolve() : Promise.reject(new TypeError("fetch failed")));
+  const answer = async <Read>(read: Read): Promise<Read | null> => {
+    try {
+      await client.call("github", ask);
+      return read;
+    } catch {
+      return null;
+    }
   };
   let queue = { entries: ["A-1", "A-2", "A-3"].map((key) => ({ ticket: { key, branch: key.toLowerCase() }, phase: "running", repos: REPOSITORIES })), max: 3, paused: false };
   const context = {
-    now: () => clock.at, calls,
+    now: () => clock.at, calls, outages,
     store: { get: () => queue, set: (next: typeof queue) => { queue = next; } },
     settings: { stateDir: temporaryDirectory("repeated-reads-"), clones: {}, ciBudgetMinutes: 0 },
     codeHost: { readBranchCi: () => answer([]), readPullState: () => answer("OPEN") },
     reviewer: { listedPulls: () => Promise.resolve([PULL]) },
     closing: new Map(), reviewerStarted: new Set(), reviewerRereviewed: new Set(), reviewerReposts: new Map(), reviewerMemory: { carried: new Map() },
   } as unknown as PoolContext;
-  const lines: Said[] = [];
+  outages.start({ log: (line) => { lines.push({ line, at: clock.at }); }, undone: () => readsOf(context).undoneOf("github") });
   const sweep = async (): Promise<void> => {
     const said = await captureStderr(async () => {
       await watchCiSpend(context);

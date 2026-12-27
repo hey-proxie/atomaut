@@ -1,3 +1,4 @@
+import type { BreakerState, OutageLines } from "./outage-lines.types.ts";
 import type { CallService, CallLedger } from "./call-outcomes.types.ts";
 import type { PersonWrites } from "./person-writes.types.ts";
 import { type ServiceUnavailable } from "./outside-client.ts";
@@ -51,14 +52,16 @@ export type OutsideClientDependencies = Readonly<{
   breakerOpenMs?: number;
   outageCountedOnceMs?: number;
   writes?: PersonWrites;
+  /** Told what each breaker says, for the lines of an outage (HEY-503). */
+  outages?: OutageLines;
 }>;
 
 /** A breaker that stops calls to a service after too many failures in a row. */
 export type Breaker = Readonly<{
   /** The refusal for a call at this moment, or null when the call may be made. */
-  refusal: () => ServiceUnavailable | null;
+  refusal: (isWrite: boolean) => ServiceUnavailable | null;
   /** Notes an attempt: a failure a retry could get past adds to the failures in a row, and anything else (an answer, or a refusal, which is the service answering) clears them. */
-  note: (kind: FailureKind | null) => void;
+  note: (kind: FailureKind | null) => BreakerState;
 }>;
 
 /** The record of an outage of a service that is being counted once. */
@@ -76,6 +79,7 @@ export type Tried<T> = Readonly<{ value?: T; failure: unknown; kind: FailureKind
 
 /** What a call needs from its client: ledger, clock, waits and breakers. */
 export type CallEnvironment = Readonly<{
+  outages: OutageLines | undefined;
   ledger: CallLedger;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -125,7 +129,7 @@ export type BreakerOf = (service: OutsideService) => Breaker;
 export type OutageOf = (service: OutsideService) => Outage;
 
 /** What an attempt is checked against before it may start. */
-export type AdmissionCheck = { writes: PersonWrites; service: OutsideService; breaker: Breaker };
+export type AdmissionCheck = { writes: PersonWrites; service: OutsideService; breaker: Breaker; isWrite: boolean };
 
 /** Whether an attempt may be made, and whether it is a probe through an open breaker. */
 export type Admission = { refusal: ServiceUnavailable | null; probe: boolean };

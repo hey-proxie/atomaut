@@ -43,6 +43,21 @@ test("HEY-413: while the board stops, a message of several lines is one line tha
   });
 });
 
+test("HEY-503: a line that quotes a refused read states info; a 404, a refused write and a stated error stay as they are", async () => {
+  const read = "GitHub is unavailable: 12 calls in a row failed, so it is not asked again until 2026-12-27T18:58:08.000Z";
+  const line = await written(`CI could not be read:\n${read}`);
+  assert.equal(line, `ticket:serve: CI could not be read: ${read} level=info\n`);
+  assert.equal(levelOf(line), "info");
+  for (const message of ["CI could not be read: gh: Not Found (HTTP 404)", "CI was not rerun: GitHub is unavailable: 12 calls in a row failed, so this write was not made", `CI could not be read: ${read} level=error`]) await assertKeptAsAnError(message);
+});
+
+/** `log` writes `message` as it is, and the monitoring counts it an error. */
+async function assertKeptAsAnError(message: string): Promise<void> {
+  const kept = await written(message);
+  assert.equal(kept, `ticket:serve: ${message}\n`);
+  assert.equal(levelOf(kept), "error");
+}
+
 const hasSecret = (line: string): boolean => compiledPatterns(secretPatterns()).some(([, pattern]) => pattern.test(line));
 
 test("HEY-413: a line of a message that holds a secret is withheld, so joining neither sends it nor loses the rest", async () => {

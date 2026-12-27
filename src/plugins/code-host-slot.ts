@@ -1,4 +1,5 @@
 // @ts-check
+import { quietRefusedRead } from "../ticket-mode/outside-calls/outage-lines.ts";
 import { readFileSync } from "node:fs";
 import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -157,6 +158,6 @@ export function loadedCodeHost(environment: NodeJS.ProcessEnv = process.env): Co
  * @param options.recordCalls whether the fetch records its calls, when set
  */
 export function lightPluginDependencies({ env: environment, stateDir, pick, clones = {}, review, recordCalls }: LightPluginDependenciesOptions): Omit<PluginDependencies, "reviewing" | "messaging" | "publishing"> {
-  return { env: environment, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${line}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...(recordCalls === true ? { recordCalls } : {}), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
+  return { env: environment, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${quietRefusedRead(line)}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...(recordCalls === true ? { recordCalls } : {}), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
     probe: realProbe, rows: coreRowsHelpers, place: realPlace };
 }
