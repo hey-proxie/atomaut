@@ -1,4 +1,5 @@
 // @ts-check
+import { receivingCodeHost } from "./code-host-answers.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
 import { trackerAnswersRead } from "./tracker-answers.ts";
 import { isActive } from "../ticket-mode/providers/providers.ts";
@@ -70,7 +71,7 @@ function activeOf({ providers, loaded, blocks }: LoadedForBlocks): Active {
   return {
     loaded,
     tracker: () => trackerAnswersRead(implementationOf<TicketSource>({ providers, loaded, concern: "tracker", label: "tracker" })),
-    codeHost: () => implementationOf<CodeHost>({ providers, loaded, concern: "codeHost", label: "code host" }),
+    codeHost: () => receivingCodeHost(implementationOf<CodeHost>({ providers, loaded, concern: "codeHost", label: "code host" })),
     exposure: () => exposureOf({ providers, loaded, blocks }),
     publisher: () => optionalImplementationOf<Publisher>({ providers, loaded, block: "publish", blocks, label: "publisher" }),
     reviewer: () => optionalImplementationOf<Reviewer>({ providers, loaded, block: "reviewer", blocks, label: "reviewer" }),

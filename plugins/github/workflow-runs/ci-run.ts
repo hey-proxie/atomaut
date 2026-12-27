@@ -1,6 +1,7 @@
 import type { CiJob, CiRun, RunArtifact } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { withUnacquiredFacts } from "./unacquired-jobs.ts";
+import { presentFields } from "../present-fields.ts";
 import type { ListedJob } from "./unacquired-jobs.types.ts";
 import type { ListedArtifact, ListedArtifactEntry, ListedCiJob, ListedJobSteps, RunAddress, RunArtifactsAsk } from "./ci-run.types.ts";
 
@@ -40,7 +41,7 @@ function runIn(text: string): CiRun | null {
   if (typeof url !== "string" || typeof name !== "string" || !["queued", "in_progress", "completed"].includes(known)) return null;
   const concluded = typeof conclusion === "string" && conclusion !== "" ? conclusion : null;
   if ((known === "completed") !== (concluded !== null)) return null;
-  const attempt = Number.isSafeInteger(answer.attempt) ? { attempt: answer.attempt, startedAt: timeOf(answer.startedAt) } : {};
+  const attempt = Number.isSafeInteger(answer.attempt) ? { attempt: answer.attempt, ...presentFields<Pick<CiRun, "startedAt">>({ startedAt: timeOf(answer.startedAt) }) } : {};
   const listedJobs = Array.isArray(answer.jobs) ? { jobList: answer.jobs.map(jobOf) } : {};
   const headSha = typeof answer.headSha === "string" && answer.headSha !== "" ? { headSha: answer.headSha } : {};
   return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs), ...attempt, ...listedJobs, ...headSha };
@@ -61,7 +62,8 @@ const timeOf = (value: unknown): string | null => (typeof value === "string" && 
 function jobOf(job: ListedCiJob | null): CiJob {
   const status = job?.status === "queued" || job?.status === "in_progress" || job?.status === "completed" ? job.status : "waiting";
   const conclusion = typeof job?.conclusion === "string" && job.conclusion !== "" ? job.conclusion : null;
-  return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt), completedAt: timeOf(job?.completedAt), ...listedOf(job) };
+  const completed = presentFields<Pick<CiJob, "completedAt">>({ completedAt: timeOf(job?.completedAt) });
+  return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt), ...completed, ...listedOf(job) };
 }
 
 /**

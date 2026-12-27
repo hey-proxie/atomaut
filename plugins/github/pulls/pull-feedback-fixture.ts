@@ -22,8 +22,7 @@ export const ms = (minute: number) => Date.parse(at(minute));
 
 export const pullWith = ({ state = "OPEN", reviews = [] as unknown[], comments = [] as unknown[], threads = [] as unknown[], checks = [] as unknown[], mergeable = "MERGEABLE",
   mergeStateStatus = "CLEAN", base = "main", files = [] as string[], head = undefined as string | undefined,
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- pull-feedback.test.ts passes null (no review required) and undefined (not said), which reviewDecisionOf tells apart
-  reviewDecision = undefined as string | null | undefined, body = undefined as string | undefined, autoMergeRequest = undefined as AutoMergeSpec } = {}) => ({
+  reviewDecision = undefined as string | undefined, body = undefined as string | undefined, autoMergeRequest = undefined as AutoMergeSpec | undefined } = {}) => ({
   state, headRefOid: head, reviewDecision, body, autoMergeRequest, mergeable, mergeStateStatus, baseRefName: base, files: { nodes: files.map((path) => ({ path })), pageInfo: { hasNextPage: false, endCursor: null } },
   reviews: { nodes: reviews }, comments: { nodes: comments }, reviewThreads: { nodes: threads.map((c) => ({ comments: { nodes: [c] } })) },
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] },
@@ -191,7 +190,7 @@ export const verdictFeedback = (reviews: unknown[]) => feedbackWith({ head: "h2"
  * @param reviewDecision the review decision the query answers
  */
 export const reviewDecisionOf = async (reviewDecision: string | null) => {
-  const feedback = await feedbackWith({ reviewDecision });
+  const feedback = await feedbackOfPull({ ...pullWith(), reviewDecision });
   return feedback?.reviewDecision;
 };
 
@@ -274,4 +273,4 @@ export const forkFeedback = (pull: Record<string, unknown>) => feedbackOfPull(pu
  * The auto-merge state the feedback reads of a pull request, read by the workers' account.
  * @param autoMergeRequest the auto-merge request the query answers, or null when it is off
  */
-export const armedFeedback = (autoMergeRequest: AutoMergeSpec) => feedbackWith({ autoMergeRequest }, "worker-bot");
+export const armedFeedback = (autoMergeRequest: AutoMergeSpec | null) => feedbackOfPull({ ...pullWith(), autoMergeRequest }, "worker-bot");

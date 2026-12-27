@@ -1,5 +1,6 @@
 import type { DeclaredBuildRow, IssueReadArguments, PullClosingArguments, ReferencedRow, RepositoryName, TypenameRead } from "./closing-pull-reads.types.ts";
 import type { BuildRowRead, DeclaredRow, MergedPullClosing, MergedPullRows } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
+import { presentFields } from "../../present-fields.ts";
 
 const labelNames = (node: ReferencedRow): string[] => (node.labels?.nodes ?? []).map((label) => label.name);
 
@@ -15,6 +16,9 @@ const declaredOf = (node: ReferencedRow): DeclaredRow => ({ number: node.number,
  */
 const buildOf = (node: ReferencedRow): BuildRowRead | null => (typeof node.title === "string" ? { number: node.number, title: node.title, body: node.body ?? "", labels: labelNames(node),
   milestone: node.milestone?.title ?? null, parent: node.parent?.number ?? null } : null);
+
+/** A row as GitHub `answered` it, the fields it has none of left out, or null for a number that is no issue. */
+const answeredRowOf = (answered: object | null): ReferencedRow | null => (answered === null ? null : presentFields<ReferencedRow>(answered));
 
 const split = (repository: string): RepositoryName => {
   const [owner, name] = repository.split("/", 2);
@@ -38,7 +42,7 @@ export function mergedPullClosingOf({ repo, number, run }: PullClosingArguments)
     + `labels(first:20){nodes{name}} timelineItems(itemTypes:[REOPENED_EVENT],last:1){nodes{`
     + `... on ReopenedEvent{createdAt}}}}}}}}`;
   const pr = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.pullRequest"]));
-  const nodes: ReferencedRow[] = pr.merged === true ? pr.closingIssuesReferences.nodes : [];
+  const nodes: ReferencedRow[] = pr.merged === true ? pr.closingIssuesReferences.nodes.map((node: object) => presentFields<ReferencedRow>(node)) : [];
   return { merged: pr.merged === true, baseRefName: pr.baseRefName ?? null, mergedAt: pr.mergedAt ?? null, headRefName: pr.headRefName ?? null, body: pr.body ?? "", mergeSha: pr.mergeCommit?.oid ?? null,
     closing: nodes.map((node) => ({ ...declaredOf(node), repo: node.repository?.nameWithOwner ?? null })) };
 }
@@ -58,7 +62,7 @@ export function closingRowsOfMergedPull({ repo, number, run }: IssueReadArgument
     + `labels(first:20){nodes{name}} timelineItems(itemTypes:[REOPENED_EVENT],last:1){nodes{`
     + `... on ReopenedEvent{createdAt}}}}}}}}`;
   const pr = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.pullRequest"]));
-  const nodes: ReferencedRow[] = pr.closingIssuesReferences.nodes;
+  const nodes: ReferencedRow[] = pr.closingIssuesReferences.nodes.map((node: object) => presentFields<ReferencedRow>(node));
   return { mergedAt: pr.mergedAt ?? null, headRefName: pr.headRefName ?? null, body: pr.body ?? "", mergeSha: pr.mergeCommit?.oid ?? null, rows: nodes.map((node) => ({ ...declaredOf(node), build: buildOf(node) })) };
 }
 
@@ -74,7 +78,7 @@ export function declaredRowOf({ repo, number, run }: IssueReadArguments): Declar
   const query = `{repository(owner:"${owner}",name:"${name}"){issue(number:${number}){number state `
     + `labels(first:20){nodes{name}} timelineItems(itemTypes:[REOPENED_EVENT],last:1){nodes{`
     + `... on ReopenedEvent{createdAt}}}}}}`;
-  const issue: ReferencedRow | null = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.issue"]));
+  const issue = answeredRowOf(JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.issue"])));
   return issue === null ? null : declaredOf(issue);
 }
 
@@ -89,7 +93,7 @@ export function declaredBuildRowOf({ repo, number, run }: IssueReadArguments): D
   const { owner, name } = split(repo);
   const query = `{repository(owner:"${owner}",name:"${name}"){issue(number:${number}){number state title body milestone{title} parent{number} `
     + `labels(first:20){nodes{name}} timelineItems(itemTypes:[REOPENED_EVENT],last:1){nodes{... on ReopenedEvent{createdAt}}}}}}`;
-  const issue: ReferencedRow | null = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.issue"]));
+  const issue = answeredRowOf(JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.issue"])));
   return issue === null ? null : { row: declaredOf(issue), build: buildOf(issue) };
 }
 
@@ -114,6 +118,6 @@ export function isPullRequestNumber({ repo, number, run }: IssueReadArguments): 
 export function buildRowOf({ repo, number, run }: IssueReadArguments): BuildRowRead | null {
   const { owner, name } = split(repo);
   const query = `{repository(owner:"${owner}",name:"${name}"){issue(number:${number}){number title body labels(first:30){nodes{name}} milestone{title} parent{number}}}}`;
-  const issue: ReferencedRow | null = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.issue"]));
+  const issue = answeredRowOf(JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.issue"])));
   return issue === null ? null : { number: issue.number, title: issue.title as string, body: issue.body ?? "", labels: labelNames(issue), milestone: issue.milestone?.title ?? null, parent: issue.parent?.number ?? null };
 }

@@ -29,12 +29,12 @@ export function settleStep(entry: ViewEntry, states: Readonly<Record<string, Pul
  * and GitHub's review decision is approved or needs none, `changes-requested` when a verdict is there and either asks for changes, and `none` otherwise, which is also a branch whose decision still asks for a review. GitHub's decision
  * follows the pull request and not the commit (A11-340): it stays `changes-requested` after a push to a head nobody has reviewed, so it says nothing of a head without a verdict. PURE.
  * @param read the code host's read of the head's review
- * @param read.verdictAtHead the newest verdict at the head, null for none
+ * @param read.verdictAtHead the newest verdict at the head, `none` for none
  * @param read.reviewDecision the code host's review decision for the pull request
  */
 export function reviewAtHead(read: Pick<PullFeedback, "verdictAtHead" | "reviewDecision">): PullHead["review"] {
   if (read.verdictAtHead === undefined || read.reviewDecision === undefined) return undefined;
-  if (read.verdictAtHead === null) return "none";
+  if (read.verdictAtHead === "none") return "none";
   if (read.reviewDecision === "changes-requested" || read.verdictAtHead === "changes-requested") return "changes-requested";
   const isApprovedAtHead = read.verdictAtHead === "approved" && (read.reviewDecision === "approved" || read.reviewDecision === null);
   return isApprovedAtHead ? "approved" : "none";

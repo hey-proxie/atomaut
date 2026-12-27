@@ -2,7 +2,8 @@
 import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
-import { HOLD_WINDOW, rollupOf } from "./pull-snapshot.ts";
+import { rollupOf } from "./pull-snapshot.ts";
+import { presentFields } from "../present-fields.ts";
 import { isApproved, uncheckedSinceOf } from "./unqueued/head-checks.ts";
 import { lastRemovalOf } from "./unqueued/removal.ts";
 import type { PullNode, PullSnapshots, RepositorySnapshot } from "./pull-snapshot.types.ts";
@@ -179,16 +180,15 @@ export function labelsOf(node: PullNode): Readonly<LabelList> {
 
 /** The events of `node` a person's hold is read from (contract 4.15), as the host gave them, or none at all when it gave no list: an absent list is not "nobody holds it". PURE. */
 function holdEventsOf(node: PullNode): Pick<PullRecord, "holdEvents"> {
-  return Array.isArray((node.holdEvents as NodesLike)?.nodes) ? { holdEvents: nodesOf(node.holdEvents) as unknown as PullRecord["holdEvents"] } : {};
+  return Array.isArray((node.holdEvents as NodesLike)?.nodes) ? { holdEvents: nodesOf(node.holdEvents).map((event) => presentFields<NonNullable<PullRecord["holdEvents"]>[number]>(event)) } : {};
 }
 
-/** The merge queue's last removal of `node` (contract 5.6), read from the hold events: null when they hold none, and no field when the host gave no list of them or a full window of them holds none (an older removal may lie before it). PURE. */
+/** The merge queue's last removal of `node` (contract 5.6), read from the hold events: no field when they hold none, or when the host gave no list of them. PURE. */
 function queueRemovalOf(node: PullNode): Pick<PullRecord, "queueRemoval"> {
   const { holdEvents } = holdEventsOf(node);
   if (holdEvents === undefined) return {};
   const last = lastRemovalOf(holdEvents as unknown as Record<string, any>[]);
-  if (last !== null) return { queueRemoval: { ...last.removal, groupCommit: textOrNull(last.event.beforeCommit?.oid) } };
-  return holdEvents.length < HOLD_WINDOW ? { queueRemoval: null } : {};
+  return last === null ? {} : { queueRemoval: { ...last.removal, groupCommit: textOrNull(last.event.beforeCommit?.oid) } };
 }
 
 /** Since when the head of `node` has had no check run (contract 5.6), for an approved pull request outside the merge queue; no field otherwise. PURE. */

@@ -85,12 +85,12 @@ function isRerunUnderWay({ list, feedback, run }: BodyFacts): boolean {
   return reran.every(({ name }) => list.follows.includes(name) || list.checks.some(({ job }) => job === name));
 }
 
-/** How the failed body `jobs` of the `run` stand against the last edit, made at `editedAt` (null for never), at the time `now`. */
-function editedRedOf({ run, now }: BodyFacts, jobs: readonly BodyJob[], editedAt: number | null): BodyRed {
+/** How the failed body `jobs` of the `run` stand against the last edit, made at `editedAt`, at the time `now`. */
+function editedRedOf({ run, now }: BodyFacts, jobs: readonly BodyJob[], editedAt: number | "never"): BodyRed {
   const ends = jobs.map(({ job }) => timeOf(job.completedAt));
   if (ends.includes(null)) return OTHER_RED;
-  const since = jobs.filter((_, at) => editedAt === null || editedAt <= ends[at]!);
-  if (editedAt === null || since.length > 0) return { state: "unedited", checks: since.map(({ check }) => check) };
+  const since = jobs.filter((_, at) => editedAt === "never" || editedAt <= ends[at]!);
+  if (editedAt === "never" || since.length > 0) return { state: "unedited", checks: since.map(({ check }) => check) };
   const checks = jobs.map(({ check }) => check);
   if (run.status !== "completed") return { state: "waiting", checks };
   const runEnd = Math.max(...(run.jobList ?? []).map((job) => timeOf(job.completedAt) ?? 0));

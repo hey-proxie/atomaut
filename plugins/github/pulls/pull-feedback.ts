@@ -3,13 +3,14 @@ import { isWrittenByNamed } from "../account-match.ts";
 import type { AsyncGh, Gh, PullAddressParts } from "../index.types.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf } from "./pull-snapshot.ts";
 import type { PullSnapshots } from "./pull-snapshot.types.ts";
-import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time } from "./pull-check-reading.ts";
+import { cancelledChecks, cancelledRequired, checksFrom, failingChecks, pendingRequired, runningChecks, time } from "./pull-check-reading.ts";
 import type { Check } from "./pull-check-reading.types.ts";
+import { presentFields } from "../present-fields.ts";
 import type { AuthorPredicate, ChangedFiles, CheckRollup, Comment, CommentNode, CommentReviewFeedback, FeedbackAsk, FeedbackItem, FeedbackWithoutFiles, FilesPage, FlowRequiresReading, ForcePush, Login, PullFeedbackAsk, QueueFeedback, Reading, Review, ReviewDecisionFeedback, ReviewNode, ReviewThreadNode } from "./pull-feedback.types.ts";
 import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
 export type { Check } from "./pull-check-reading.types.ts";
 export type { FailingCheck, PullFeedback } from "../../../src/plugins/contracts/code-host.ts";
-export { cancelledRequired, failingChecks, runningChecks, settledChecks } from "./pull-check-reading.ts";
+export { cancelledRequired, checksFrom, failingChecks, runningChecks, settledChecks } from "./pull-check-reading.ts";
 export { MAX_FILE_PAGES } from "./pull-snapshot.ts";
 
 
@@ -171,7 +172,7 @@ const accountOf = (login: string): string => login.replace(/\[bot\]$/, "");
 
 /**
  * The review comment at the head (contract 4.2): the newest conversation comment by an account a matcher names whose body, trimmed, starts with that matcher's text, posted or LAST EDITED after the head arrived. A CI review
- * often posts a placeholder and edits it in place when it finishes, so the later of the two times is the comment's. Left out when no matcher is given, or when the answer does not say when the head arrived; null when none is there.
+ * often posts a placeholder and edits it in place when it finishes, so the later of the two times is the comment's. Left out when no matcher is given, when the answer does not say when the head arrived, or when none is there.
  * @param pr the pull request's node as the query answers it
  * @param matchers the matchers that name a review comment
  */
@@ -180,7 +181,8 @@ export function commentReviewFeedback(pr: Record<string, any>, matchers: readonl
   if (head === null || matchers.length === 0) return {};
   const arrived = headArrivedAt(pr, head);
   if (arrived === null) return {};
-  return { commentReviewAtHead: newestReviewOf(pr, matchers, arrived) };
+  const newest = newestReviewOf(pr, matchers, arrived);
+  return newest === null ? {} : { commentReviewAtHead: newest };
 }
 
 /**
@@ -221,8 +223,8 @@ function isReviewComment(login: string, body: string, matchers: readonly ReviewC
 export function headArrivedAt(pr: Record<string, any>, head: string): number | null {
   const commit = pr.commits?.nodes?.at(-1)?.commit;
   const committed = commit?.oid === head ? time(commit.committedDate) : null;
-  const nodes: readonly (ForcePush)[] = Array.isArray(pr.timelineItems?.nodes) ? pr.timelineItems.nodes : [];
-  const forcePushes = nodes.flatMap((node) => (node?.__typename === "HeadRefForcePushedEvent" && node.afterCommit?.oid === head ? [time(node.createdAt)] : []));
+  const nodes: readonly (ForcePush | null)[] = Array.isArray(pr.timelineItems?.nodes) ? pr.timelineItems.nodes.map((node: unknown) => presentFields<ForcePush | null>(node)) : [];
+  const forcePushes = nodes.flatMap((node) => (node?.__typename === "HeadRefForcePushedEvent" && node.afterCommit?.oid === head ? [time(node.createdAt ?? null)] : []));
   return latestOf([committed, ...forcePushes]);
 }
 
@@ -233,7 +235,7 @@ export function headArrivedAt(pr: Record<string, any>, head: string): number | n
  */
 function reviewAfter(comment: Comment, arrived: number): CommentReview | null {
   const login = comment.author?.login;
-  const at = latestOf([time(comment.createdAt), time(comment.lastEditedAt)]);
+  const at = latestOf([time(comment.createdAt ?? null), time(comment.lastEditedAt)]);
   const isReadable = typeof login === "string" && typeof comment.body === "string";
   if (!isReadable || at === null || at <= arrived) return null;
   return { author: login, at, url: typeof comment.url === "string" ? comment.url : "" };
@@ -279,7 +281,8 @@ export function queueOf(pr: Record<string, any>): PullQueue | undefined {
  * @param flowRequires the checks the repository's flow requires where GitHub names none
  */
 function feedbackOf(pr: Record<string, any>, ask: FeedbackAsk, flowRequires: readonly string[]): FeedbackWithoutFiles {
-  const { checks: contexts, cut: rollupCut } = rollupOf(pr) as CheckRollup;
+  const { checks: answered, cut: rollupCut } = rollupOf(pr) as CheckRollup;
+  const contexts = checksFrom(answered);
   const red = failingChecks(contexts, ask.policy, flowRequires);
   const reading: Reading = { pr, ask, others: othersOf(ask), head: typeof pr.headRefOid === "string" ? pr.headRefOid : null, contexts, rollupCut, red, flowRequires };
   return { ...activityOf(reading), ...pullStateOf(reading), ...reviewOf(reading), ...waitOf(reading) };
@@ -326,7 +329,7 @@ function reviewOf(reading: Reading): Pick<PullFeedback, "head" | "approvedAtHead
     approvedAtHead: isApprovedAtHeadOf(pr, head, reading.others),
     base: typeof pr.baseRefName === "string" ? pr.baseRefName : null,
     ...reviewDecisionOf(pr),
-    verdictAtHead: verdictAtHeadOf(pr, head, reading.ask.self),
+    verdictAtHead: verdictAtHeadOf(pr, head, reading.ask.self) ?? "none",
   };
 }
 
@@ -337,7 +340,7 @@ function waitOf(reading: Reading): Pick<PullFeedback, "pendingRequired" | "runni
     running: runningChecks(contexts, new Set([...requiredNamesOf(pr.baseRef), ...flowRequires])),
     cancelled: cancelledChecks(contexts, ask.policy),
     body: typeof pr.body === "string" ? pr.body : "",
-    ...(pr.lastEditedAt === undefined ? {} : { bodyEditedAt: time(pr.lastEditedAt) }),
+    ...(pr.lastEditedAt === undefined ? {} : { bodyEditedAt: time(pr.lastEditedAt) ?? "never" }),
     ...(pr.isCrossRepository === true ? { fromFork: true } : {}),
     ...queueFeedback(pr),
   };
@@ -363,10 +366,10 @@ const isNewerTime = (at: number | null, than: number | null): boolean => at !== 
 /** The feedback items of `pr`: the reviews that ask for something and the conversation comments of the authors `isOtherAuthor` lets, each with its time and its author's login. */
 function feedbackItems(pr: Record<string, any>, isOtherAuthor: AuthorPredicate): FeedbackItem[] {
   const reviews = (pr.reviews?.nodes ?? []).filter((r: ReviewNode) => FEEDBACK_REVIEWS.has(r.state) && isOtherAuthor(r.author))
-    .map((r: ReviewNode) => ({ at: time(r.submittedAt), author: r.author?.login ?? "" }));
+    .map((r: ReviewNode) => ({ at: time(r.submittedAt ?? null), author: r.author?.login ?? "" }));
   const comments = [...(pr.comments?.nodes ?? []), ...(pr.reviewThreads?.nodes ?? []).flatMap((t: ReviewThreadNode) => t.comments?.nodes ?? [])]
     .filter((c: CommentNode) => isOtherAuthor(c.author))
-    .map((c: CommentNode) => ({ at: time(c.createdAt), author: c.author?.login ?? "" }));
+    .map((c: CommentNode) => ({ at: time(c.createdAt ?? null), author: c.author?.login ?? "" }));
   return [...reviews, ...comments];
 }
 
@@ -397,7 +400,7 @@ function verdictAtHeadOf(pr: Record<string, any>, head: string | null, self: str
  * @param isCounted whether an author's review counts
  */
 function verdictAt(reviews: readonly Review[], head: string, isCounted: AuthorPredicate): "approved" | "changes-requested" | null {
-  const at = (review: Review): number => time(review.submittedAt) ?? 0;
+  const at = (review: Review): number => time(review.submittedAt ?? null) ?? 0;
   const ruling = reviews.filter((review) => isVerdictOn(review, head, isCounted));
   let newest: Review | null = null;
   for (const review of ruling) if (newest === null || at(review) >= at(newest)) newest = review;

@@ -166,8 +166,7 @@ export type OpenPullNode = { number: number | string; isDraft?: boolean } & NonN
 export type QueueEjection = { ejected: boolean; removedAt: string | null; holdEvents?: HoldEvents };
 
 /** One event of a pull request's timeline that a person's hold is read from (HEY-305), as the code host names it. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's timeline event answer: actor is null for a deleted account, and actor and commit are left out on the event types whose GraphQL fragment does not select them (plugins/github/pulls/pull-snapshot.ts:48-52, read by pull-record.ts:182)
-export type HoldEvent = Readonly<{ __typename: string; createdAt?: string; reason?: string; actor?: { login?: string } | null; state?: string; commit?: { oid?: string } | null }>;
+export type HoldEvent = Readonly<{ __typename: string; createdAt?: string; reason?: string; actor?: { login?: string }; state?: string; commit?: { oid?: string } }>;
 
 /** The head of a pull request and the events its person's hold is read from, oldest first. Absent from a code host that reads none. */
 export type HoldEvents = Readonly<{ head: string; events: readonly HoldEvent[] }>;

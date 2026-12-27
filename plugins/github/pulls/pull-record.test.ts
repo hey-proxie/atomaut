@@ -121,8 +121,8 @@ test("HEY-396: the record says the queue's last removal from the hold events, wi
   const said = { at: "2026-12-25T06:12:23Z", reason: "failed_checks", by: null, headMoved: false, groupCommit: HEAD };
   assert.deepEqual(await removalIn(removal), said);
   assert.deepEqual(await removalIn(removal, { __typename: "PullRequestCommit" }), { ...said, headMoved: true });
-  assert.equal(await removalIn({ ...removal, reason: "merged" }), null, "the merge is no removal");
-  assert.equal(await removalIn({ __typename: "PullRequestCommit" }), null);
+  assert.equal(await removalIn({ ...removal, reason: "merged" }), undefined, "the merge is no removal");
+  assert.equal(await removalIn({ __typename: "PullRequestCommit" }), undefined);
   const untold = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40)] }), corePolicy());
   assert.ok(untold !== null && !("queueRemoval" in untold), "a node with no list of events says nothing of the queue");
 });

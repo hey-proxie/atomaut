@@ -11,8 +11,7 @@ export type DeclaredIdentitiesOptions = { host?: HostConfig | Unreadable; config
 export type WorkersAppLoginOptions = { host?: HostConfig | Unreadable; };
 
 /** The fields of a pull request that decide its trust: whether it comes from a fork, and its author. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives `author: null` for a deleted account, and a query that does not select the field leaves it out
-export type TrustedPullRequest = { isCrossRepository?: unknown; author?: { login?: unknown; } | null; };
+export type TrustedPullRequest = { isCrossRepository?: unknown; author?: { login?: unknown; }; };
 
 /** The way the verdict door is run: the script, its arguments, and the environment it is given. */
 export type DoorRun = (file: string, arguments_: string[], environment: Record<string, string>) => void;

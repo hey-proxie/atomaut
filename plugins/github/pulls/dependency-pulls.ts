@@ -1,6 +1,7 @@
 import type { PullNode, PullSnapshots } from "./pull-snapshot.types.ts";
 import type { ListedPull } from "./dependency-pulls.types.ts";
 import type { DependencyPull } from "../../../src/plugins/contracts/code-host.types.ts";
+import { presentFields } from "../present-fields.ts";
 
 /** The account the contract names (`DEPENDENCY_PULL_AUTHOR`); a plugin imports core's types only, so the type holds it to the contract's spelling. */
 const DEPENDENCY_PULL_AUTHOR: DependencyPull["author"] = "dependabot[bot]";
@@ -31,7 +32,7 @@ const textOf = (value: unknown): string | null => (typeof value === "string" ? v
 export async function openDependencyPulls(repository: string, snapshots: PullSnapshots): Promise<readonly DependencyPull[] | null> {
   const snapshot = await snapshots.snapshot(repository);
   if (snapshot === null || !snapshot.complete) return null;
-  const pulls = snapshot.pulls.values().filter((node: PullNode) => isDependencyBotPull(node)).map(dependencyPullOf).toArray();
+  const pulls = snapshot.pulls.values().map((node: PullNode) => presentFields<ListedPull>(node)).filter(isDependencyBotPull).map(dependencyPullOf).toArray();
   return pulls.includes(null) ? null : (pulls as DependencyPull[]);
 }
 

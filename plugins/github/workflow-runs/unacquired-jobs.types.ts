@@ -2,7 +2,7 @@
 export type ListedJob = Readonly<{ databaseId?: unknown; steps?: unknown }> | null;
 
 /** What a job was created with: when, and the labels it asked a runner to have. */
-export type CreatedJob = Readonly<{ createdAt: string | null; labels: readonly string[] }>;
+export type CreatedJob = Readonly<{ createdAt?: string; labels: readonly string[] }>;
 
 /** The run whose jobs are read: its repository, id and the jobs as listed. */
 export type UnstartedAsk = Readonly<{ repository: string; runId: number; listed: readonly ListedJob[] }>;
