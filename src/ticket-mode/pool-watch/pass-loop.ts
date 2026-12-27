@@ -73,6 +73,7 @@ async function keepHost(context: PoolContext): Promise<void> {
   if (reseating !== null) await reseating;
   const checking = reconcileExposure(context);
   if (checking !== null) await checking;
+  if (isBoardStopping()) return;
   refreshHostAlerts(context);
   refreshClaudeLogin(context);
   keepLiaisonSeat(context);
