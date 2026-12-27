@@ -20,3 +20,10 @@ test("HEY-473: the detail is not written over a later start, nor where there is 
   writeKill(directory, START, "killed: it would not end");
   assert.deepEqual(readState(directory), stateWith({ begun: START + 1 }));
 });
+
+test("HEY-473: a stop by the board, which writes no state, still gets the detail of a kill", () => {
+  const directory = temporaryDirectory("ticket-process-record-");
+  writeState(directory, stateWith({ status: "running" }));
+  writeKill(directory, START, "killed: it would not end");
+  assert.deepEqual(readState(directory), stateWith({ status: "running", detail: "killed: it would not end" }));
+});
