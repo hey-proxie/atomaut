@@ -93,7 +93,7 @@ export function didSaveRun(arguments_: SaveRunInput): boolean {
   removeReport(arguments_.summaryPath);
   if (report === null || didTreeChangeDuring(arguments_.root, arguments_.reuse)) return false;
   const isFailureInFilesOnly = !isRefused && report.failed > 0;
-  return didWriteRecord(arguments_.root, arguments_.reuse, arguments_.exitStatus === 0 || isOnlyFilesFailed ? report.passed : []);
+  return didWriteRecord(arguments_.root, arguments_.reuse, isFailureInFilesOnly || arguments_.exitStatus === 0 ? report.passed : []);
 }
 
 /** Whether a file the run in `root` hashed before it ran (the `hashes` of `reuse`) has other content now. */

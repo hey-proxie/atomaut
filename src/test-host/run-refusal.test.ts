@@ -1,5 +1,5 @@
 /**
- * What the mark of a refused run does with no report asked for, and with one that cannot be written beside (HEY-461). Real guards write it in the end-to-end tests of each.
+ * What marking a refused run does with no report asked for, and when the mark cannot be written (HEY-461). Real guards write it in the end-to-end tests of each.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
