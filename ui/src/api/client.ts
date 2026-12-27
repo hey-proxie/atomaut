@@ -1,11 +1,14 @@
 import { mutate } from "./mutate.ts";
+import type { QueueEntryView as ServedEntryView } from "../../../src/ticket-mode/server.ts";
+import { followUpRead } from "../../../src/ticket-mode/after-merge/follow-up.ts";
+import { withoutNulls } from "../../../src/lib/received.ts";
 import { send } from "./request.ts";
 import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ParkRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
 import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.types.ts";
-import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, SecretRequest, SettingsSave, StoredAck, WriterRequest } from "./client.types.ts";
+import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, Receive, Refused, SecretRequest, SettingsSave, StoredAck, WriterRequest } from "./client.types.ts";
 import type { Target } from "./request.types.ts";
 
 /**
@@ -75,7 +78,7 @@ function queueReads(target: Target) {
     parents: read<Ticket[]>("/api/parents"),
     pick: read<PickView>("/api/pick"),
     queue: read<QueueView>("/api/queue"),
-    queueEntry: (key: string) => read<QueueEntryView>(keyed(key)),
+    queueEntry: (key: string) => receivedAs(read<ServedEntryView>(keyed(key)), entryViewReceived),
     writer: read<WritersView>("/api/writer"),
     interventions: read<InterventionsView>("/api/interventions"),
     flakes: read<FlakesView>("/api/flakes"),
@@ -97,7 +100,7 @@ function reviewReads(target: Target) {
 function statusReads(target: Target) {
   const read = <T>(path: string) => readAt<T>(target, path);
   return {
-    health: read<HealthView>("/api/health"),
+    health: receivedAs(read<HealthView>("/api/health"), (health) => withoutNulls(health, ["eventSources"])),
     plugins: read<PluginsAnswer>("/api/plugins"),
     pluginsCheckedAgain: read<PluginsAnswer>("/api/plugins?check"),
   };
@@ -154,6 +157,24 @@ function settingsWrites(target: Target) {
 function readAt<T>(at: Target, path: string): Read<T> {
   return Object.assign((signal?: AbortSignal) => send<T>(at, { method: "GET", path, signal }), { path });
 }
+
+/** `read` with each good answer's data turned by `receive` into how the page holds it, whichever version of an instance wrote it. */
+function receivedAs<From, To>(read: Read<From>, receive: Receive<From, To>): Read<To> {
+  const received = async (signal?: AbortSignal) => {
+    const answer = await read(signal);
+    return answer.ok ? { ...answer, data: receive(answer.data) } : refusalReceived(answer, receive);
+  };
+  return Object.assign(received, { path: read.path });
+}
+
+/** A `refusal` with `lastKnown`, the data it last knew, when it carries it, turned by `receive` as a good answer's is. */
+function refusalReceived<From, To>({ lastKnown, ...refusal }: Refused<From>, receive: Receive<From, To>): Refused<To> {
+  return lastKnown === undefined ? refusal : { ...refusal, lastKnown: { ...lastKnown, data: receive(lastKnown.data) } };
+}
+
+/** A run's page: its `view`, and each of its `afterMergeChecks` with a follow-up written as null held as none. PURE. */
+const entryViewReceived = ({ afterMergeChecks, ...view }: ServedEntryView): QueueEntryView =>
+  (afterMergeChecks === undefined ? view : { ...view, afterMergeChecks: afterMergeChecks.map(followUpRead) });
 
 function pagePath(which: "assignee" | "project", value: string, after: string | null): string {
   return `/api/tickets?${new URLSearchParams({ [which]: value, ...(after === null ? {} : { after }) })}`;

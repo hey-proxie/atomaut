@@ -23,7 +23,7 @@ export function EventSources() {
 function Rows({ read }: EventSourceRowsProps) {
   if (read.state === "loading") return <Sentence>Reading the event sources…</Sentence>;
   const rows = read.data?.eventSources;
-  if (rows === undefined || rows === null) return <Sentence>The event sources could not be read.</Sentence>;
+  if (!rows) return <Sentence>The event sources could not be read.</Sentence>;
   if (rows.length === 0) return <Sentence>No repositories are set up on this machine.</Sentence>;
   return rows.map((row) => <Row key={row.repository} row={row} />);
 }

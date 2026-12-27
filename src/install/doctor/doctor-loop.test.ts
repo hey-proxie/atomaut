@@ -9,7 +9,7 @@ const NOW = Date.UTC(2026, 11, 16, 15, 0);
 const PATH = "/state/loop-minutes.jsonl";
 
 /** A minute that ended `ago` minutes before {@link NOW}, quiet and with a run live unless `over` says otherwise. */
-const minute = (ago: number, over: Partial<LoopMinute> = {}): LoopMinute => ({ at: NOW - ago * MINUTE, p99Ms: 5, live: 1, reads: {}, ...over });
+const minute = (ago: number, over: Partial<LoopMinute> = {}): LoopMinute => ({ at: NOW - ago * MINUTE, p99Ms: 5, live: 1, reads: {}, boardHourP99Ms: null, ...over });
 const rowsOf = (...minutes: LoopMinute[]) => loopRows(minutes.map((each) => `${JSON.stringify(each)}\n`).join(""), NOW, PATH);
 const row = (name: string, ...minutes: LoopMinute[]) => rowsOf(...minutes).find((each) => each.name === name);
 const times = (ms: number, count: number): number[] => Array.from({ length: count }, () => ms);

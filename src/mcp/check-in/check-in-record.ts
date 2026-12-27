@@ -87,7 +87,7 @@ function askerKey(ask: WaitingAsk, entries: readonly ViewEntry[]): string {
 function attentionOf(reads: CheckInReads, now: number): Attention | null {
   const { queue, asks, health, signals, filings } = reads;
   if (queue.value === null || asks.value === null) return null;
-  const items = attentionItems({ asks: asks.value.asks, queue: queue.value, health: health.value, signals: signals.value?.signals ?? null, filings: filings.value }, now);
+  const items = attentionItems({ asks: asks.value.asks, queue: queue.value, health: health.value, signals: signals.value?.signals, filings: filings.value ?? undefined }, now);
   return { items, counts: countsOf(items) };
 }
 

@@ -40,7 +40,7 @@ function useMoveToHandoff({ latest, pending, ready, done, setShown }: MoveToHand
   useEffect(() => {
     if (pending === null || !ready) return;
     const move = moveToHandoff(latest.current, pending);
-    setShown((before) => ({ handoff: pending, moved: move.moved, ticksBefore: before?.ticksBefore ?? move.ticksBefore }));
+    setShown((before) => ({ handoff: pending, isDrawn: false, project: null, moved: move.moved, ticksBefore: before?.ticksBefore ?? move.ticksBefore }));
     done();
   }, [pending, ready, done]);
 }
@@ -60,8 +60,8 @@ function moveToHandoff(view: Latest, handoff: Handoff): MoveResult {
 function useStayOnHandoff({ shown, setShown, project, scope, selected }: StayOnHandoffProps): void {
   useEffect(() => {
     if (shown === null) return;
-    if (shown.project === undefined) {
-      setShown({ ...shown, project });
+    if (!shown.isDrawn) {
+      setShown({ ...shown, isDrawn: true, project });
       return;
     }
     const same = project === shown.project && scope === ANYONE && selected.size === 1 && selected.has(shown.handoff.key);
