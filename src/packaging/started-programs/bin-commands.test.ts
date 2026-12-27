@@ -134,6 +134,12 @@ test("HEY-455: `edit` after the first argument is a value, so `pr:open` still cr
   assert.deepEqual(plan.run.args, ["create", "--title", "edit", "--body-file", "b.md"]);
 });
 
+test("HEY-455: the modes that are read are the table's the caller of `planInvocation` hands it", () => {
+  const plan = planInvocation(["pr:open", "swap"], { modes: { "pr:open": ["swap"] } });
+  assert.ok("run" in plan);
+  assert.deepEqual(plan.run.args, ["swap"]);
+});
+
 for (const [what, argv, pattern] of [
   ["an unknown name", ["no-such-command"], /`no-such-command` is not a command/],
   ["no name at all", [], /no command given, and there is no default one/],
