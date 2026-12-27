@@ -19,6 +19,12 @@ const PANE_OOM_SCORE = 500;
 const MOVE_TRY_MS = 50;
 const MOVE_TRIES = 40;
 
+/** What `busctl` says when the pid it was given names no process any more. */
+const NO_SUCH_PROCESS = "No such process";
+
+/** What {@link scopeShell} says of a shell that had ended before the manager was asked for its scope: nothing went wrong, so the log says it as info (HEY-465). */
+export const PROCESS_ENDED_FIRST = "run scope not made (its process ended first); there is nothing to put in a scope";
+
 const MANAGER = ["--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager"] as const;
 
 /** systemd's `infinity` for a memory limit: the largest 64-bit number, written out because a JavaScript number cannot hold it. */
@@ -66,12 +72,19 @@ export function liftCapsArguments(scope: string): string[] {
 /** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what stayed out of a scope, or null. */
 async function fillScope(move: Move, shellPid: number): Promise<string | null> {
   const refused = await makeScope(move, shellPid);
-  if (refused !== null) {
-    await raiseTree(move.seams, shellPid);
-    return `run scope not made (${refused}); the run is not in a scope`;
-  }
+  if (refused !== null) return leftOutside(move.seams, shellPid, refused);
   raiseScore(move.seams, shellPid);
   return takeInto(move, shellPid);
+}
+
+/** Whether the scope was `refused` because the shell `shellPid` had ended. Both must hold: `seams` reads no cgroup for a live shell on a host with no `/proc`, and a live one can be refused for another reason. */
+const hasEnded = (seams: ScopeSeams, shellPid: number, refused: string): boolean => refused.includes(NO_SUCH_PROCESS) && cgroupOf(seams, shellPid) === null;
+
+/** Raise the score, through `seams`, of the shell `shellPid` and what runs under it, whose scope was `refused`. Returns what to say of it. */
+async function leftOutside(seams: ScopeSeams, shellPid: number, refused: string): Promise<string> {
+  if (hasEnded(seams, shellPid, refused)) return PROCESS_ENDED_FIRST;
+  await raiseTree(seams, shellPid);
+  return `run scope not made (${refused}); the run is not in a scope`;
 }
 
 /** Move what runs under `shellPid` into the scope of `move`. Returns what stayed out of it, or null. */

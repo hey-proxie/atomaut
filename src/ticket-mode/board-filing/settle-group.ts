@@ -7,6 +7,8 @@
  */
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
+import type { TicketArchived } from "../../plugins/contracts/tracker.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { readChoice } from "../read-routes.ts";
 import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
@@ -29,7 +31,7 @@ import { membersOf, severityField } from "./pending.ts";
 import type { Filing, HeldPending, Pending, PendingFinding, PendingGroup, PendingRequest } from "./pending.types.ts";
 import type { ErrorBody } from "./route.types.ts";
 import { commentFoundOnce, coveringOf } from "./same-defect.ts";
-import type { Covered, FiledRecord, FiledTicket, PlacedGroup, RelatedFinding, TicketGroup } from "./settle-group.types.ts";
+import type { Covered, FiledRecord, FiledTicket, PlacedGroup, Refusal, RelatedFinding, TicketArchivedFlag, TicketGroup } from "./settle-group.types.ts";
 import { queueAsked } from "./writer-requests.ts";
 import type { AgentQueue } from "./writer-requests.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
@@ -402,7 +404,7 @@ export async function relateOrRetry(state: PassState, finding: PendingFinding, t
 }
 
 /**
- * Relate the run's ticket of `finding` to `to`, and record `to` as the finding's ticket, so nothing is filed for it. A relation the tracker refuses is said and tried again later: answers whether it was made.
+ * Relate the run's ticket of `finding` to `to`, and record `to` as the finding's ticket, so nothing is filed for it. A relation the tracker refuses is said and tried again later, but one for an archived ticket is taken as made (HEY-465): answers whether there is nothing left to try.
  * @param state the pass
  * @param finding the finding's id, and its run's ticket key
  * @param to the ticket that covers the finding
@@ -427,7 +429,7 @@ async function isLinkedTo(state: PassState, from: string, to: string): Promise<b
 }
 
 /**
- * Relate `from` to `to` on a tracker that can, answering whether it was done. A refusal is said.
+ * Relate `from` to `to` on a tracker that can, answering whether it was done. A refusal is said. One for an archived ticket counts as done (HEY-465): no later try can make the link, so it is said once, as info.
  * @param state the pass
  * @param from the ticket the relation is made on
  * @param to the other ticket
@@ -437,7 +439,25 @@ async function isLinkedOrSaid(state: PassState, from: string, to: string): Promi
     await state.ctx.source.link!(from, to, "related");
     return true;
   } catch (error) {
-    state.say(`board filing: ${from} could not be related to ${to}: ${messageOf(error)}`);
-    return false;
+    return isRefusalOfNoUse(state, { from, to, error });
   }
 }
+
+/**
+ * Say why the tracker refused to relate the two tickets of `refusal`, and answer whether trying again is of no use.
+ * @param state the pass
+ * @param refusal the tickets, and what the tracker threw
+ * @param refusal.from the ticket the relation is made on
+ * @param refusal.to the other ticket
+ * @param refusal.error what the tracker threw
+ */
+function isRefusalOfNoUse(state: PassState, { from, to, error }: Refusal): boolean {
+  const isArchived = isTicketArchived(error);
+  state.say(isArchived
+    ? levelLine(`board filing: ${from} is not related to ${to}: one of them is archived, so the tracker takes no link`, "info")
+    : levelLine(`board filing: ${from} could not be related to ${to}: ${messageOf(error)}`, "error"));
+  return isArchived;
+}
+
+/** Whether `error` carries the tracker's marker of an archived ticket (tracker contract, `TicketArchived`). PURE. */
+const isTicketArchived = (error: unknown): error is TicketArchived => Error.isError(error) && (error as TicketArchivedFlag).ticketArchived === true;

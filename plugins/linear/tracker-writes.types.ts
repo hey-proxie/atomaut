@@ -86,3 +86,6 @@ export type IdentifiedRequest = { query: string; variables: { id?: string; input
 
 /** A GraphQL request read for its query text alone. */
 export type QueryText = { query: string };
+
+/** What a refused link's error may carry to say a ticket of it is archived. */
+export type TicketArchivedError = { ticketArchived?: unknown };
