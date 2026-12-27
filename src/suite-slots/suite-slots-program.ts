@@ -14,7 +14,8 @@
  * **THE LOCK TRAVELS WITH THE COMMAND AND NOT WITH THIS PROCESS.** The command is `exec`ed by a shell that took the lock on its own fd (`HOLDER_SCRIPT`), so the process holding the lock IS
  * the suite, a signal this module forwards reaches the suite, and killing this wrapper's parent does not free a slot a suite is still using.
  *
- * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender polls every `WAIT_POLL_MS`, prints once at the start which slots are
+ * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender looks every `WAIT_POLL_MS` in `/proc/locks`, starting
+ * no program until a slot is shown free (HEY-506: a full host must not be given two programs a second by every waiter), prints once at the start which slots are
  * held, by what and for how long, and then every `WAIT_REPORT_MS`. It is not FIFO: whoever polls first after a release takes the slot, which is fair enough at two slots and a
  * minute-scale suite, and a queue would need a second piece of state a killed waiter could leave behind.
  *
@@ -48,7 +49,7 @@ import { EndOnSignal } from "./suite-slot-end.ts";
 import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
 import { waitReport } from "./suite-slot-wait-report.ts";
-import { labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { isSlotLocked, labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
 import { IDLE_MS } from "./idle-holder.ts";
 import { endAtCeiling } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
@@ -256,7 +257,7 @@ async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
   const interrupted = tries.interrupts.received();
   if (interrupted !== null) return signalStatus(interrupted);
   for (let index = 0; index < tries.slots; index += 1) {
-    const taken = await trySlotInTurn(tries, index);
+    const taken = isSlotLocked(tries.slotDir, index) ? null : await trySlotInTurn(tries, index);
     if (taken !== null) return taken;
   }
   tries.wait.say();

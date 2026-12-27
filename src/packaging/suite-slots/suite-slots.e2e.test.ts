@@ -5,7 +5,7 @@
  * The `comm` field of `/proc/<pid>/stat` may hold spaces, so the stat line is split after its last `)`.
  * The slot directory must not move with a sandbox's variables, because a private directory is a private limit.
  * The entry points (the command line, `SLOT_ENV`, the default directory from a sandbox) and the priority a command gets, are in `suite-slots-entry.e2e.test.ts`.
- * A file may start 50 programs: a slot run here is two (its holder and the watcher behind it), and each try of a waiter one, so a waiter polls slowly.
+ * A file may start 50 programs: a slot run here is two (its holder and the watcher behind it); a waiter's look at held slots starts none.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -23,7 +23,7 @@ const scratch = mkdtempSync(join(tmpdir(), "suite-slots-e2e-"));
 after(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
-/** How often a waiter tries the slots again: each try starts a shell for each slot. */
+/** How often a waiter looks at the slots again. */
 const WAIT_POLL = 300;
 /** The poll of the case that asserts a waiter speaks once, so that it polls more than once while that case looks. */
 const ONCE_POLL = 150;

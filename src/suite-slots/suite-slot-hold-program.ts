@@ -15,7 +15,7 @@ import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import { slotLease } from "./parked-lease.ts";
 import type { SlotLease } from "./parked-lease.types.ts";
-import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG, IDLE_ENDS_LOG } from "./suite-slot-record.ts";
+import { HOLDER_NAME, isSlotLocked, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG, IDLE_ENDS_LOG } from "./suite-slot-record.ts";
 import type { FreeSlot, Hold, HoldRequest, LowRun, SlotReportOptions, TakenSlot, WaitSay } from "./suite-slot-hold.types.ts";
 import { CONFLICT_EXIT, END_GRACE_MS, IDLE_MS, isInsideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments } from "./suite-slots-program.ts";
 
@@ -140,7 +140,7 @@ async function takeFreeSlotAfter(say: WaitSay, hold: Hold): Promise<FreeSlot | n
 /** Try each slot of `hold` once: the one taken, or null when all are held. */
 async function takeFreeSlot(hold: Hold): Promise<FreeSlot | null> {
   for (let index = 0; index < SLOT_COUNT; index += 1) {
-    const holder = await startHolder(hold, index);
+    const holder = isSlotLocked(hold.slotDir, index) ? null : await startHolder(hold, index);
     if (holder) return { index, holder };
   }
   return null;

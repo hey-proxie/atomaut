@@ -9,7 +9,7 @@ import { appendFileSync, readdirSync, readFileSync, rmSync, statSync, writeFileS
 import { rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { runUnitIn, ticketOfUnit } from "./run-of-process.ts";
-import type { AcquiredRun, Holder, LiveProcess, Overrun, UnslottedRun, WaitRecord, Waiting } from "./suite-slot-record.types.ts";
+import type { AcquiredRun, Holder, LiveProcess, Overrun, SlotFile, UnslottedRun, WaitRecord, Waiting } from "./suite-slot-record.types.ts";
 
 /** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
 export const SLOT_ENV = "ATOMAUT_SUITE_SLOT";
@@ -35,7 +35,7 @@ const STAT_PPID = 1;
 const STAT_NICE = 16;
 const STAT_START = 19;
 /** A `flock` line of `/proc/locks`, with the inode of the locked file captured. */
-const FLOCK_LINE = /\bFLOCK\b.*\s[0-9a-f]+:[0-9a-f]+:(\d+)\s/;
+const FLOCK_LINE = /\bFLOCK\b.*\s([0-9a-f]+):([0-9a-f]+):(\d+)\s/;
 /** The script a `node` process runs when it is a test run or a typecheck. */
 const RSTEST_SCRIPT = /\/rstest(\.js)?$/;
 const TSC_SCRIPT = /\/tsc$/;
@@ -243,14 +243,43 @@ export function lockedSlots(directory: string, indexes: number[]): number {
   return inodes.filter((inode) => inode !== undefined && locked.has(inode)).length;
 }
 
+/**
+ * Whether `/proc/locks` shows the lock of slot `index` in `directory` as held. A run that waits looks so, because it starts no program (HEY-506); it starts one only to take a slot
+ * not shown held. The device is matched with the inode, so that a lock on another filesystem is never read as this slot's, which would leave a free slot untried.
+ */
+export function isSlotLocked(directory: string, index: number): boolean {
+  const file = statOf(lockFileOf(directory, index));
+  if (file === undefined) return false;
+  return textOf("/proc/locks").split("\n").some((line) => isLockOn(line, file));
+}
+
+/**
+ * Whether `line` of `/proc/locks` is a `flock` on the file `stat` gives as `dev` and `ino`. PURE.
+ */
+export function isLockOn(line: string, { dev: device, ino }: SlotFile): boolean {
+  const [, major, minor, inode] = FLOCK_LINE.exec(line) ?? [];
+  if (inode !== ino.toString()) return false;
+  return Number.parseInt(major!, 16) === majorOf(device) && Number.parseInt(minor!, 16) === minorOf(device);
+}
+
+/** The major half of `device`, a Linux device number as `stat` gives it. */
+const majorOf = (device: number): number => Math.floor(device / 0x100) % 0x1000;
+
+/** The minor half of `device`. */
+const minorOf = (device: number): number => (device % 0x100) + (Math.floor(device / 0x100000) * 0x100);
+
 /** The inodes that `locks`, the text of `/proc/locks`, shows a `flock` on. PURE. */
 export function lockedInodes(locks: string): Set<string | undefined> {
   const lines = locks.split("\n");
-  return new Set(lines.map((line) => FLOCK_LINE.exec(line)?.[1]));
+  return new Set(lines.map((line) => FLOCK_LINE.exec(line)?.[3]));
 }
 
 function inodeOf(path: string): string | undefined {
-  return statSync(path, { throwIfNoEntry: false })?.ino.toString();
+  return statOf(path)?.ino.toString();
+}
+
+function statOf(path: string): SlotFile | undefined {
+  return statSync(path, { throwIfNoEntry: false });
 }
 
 /**

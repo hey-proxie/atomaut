@@ -1,72 +1,61 @@
-/** HEY-244: the waiter and holder records against real processes and the kernel's lock. */
+/**
+ * A RUN THAT WAITS FOR A SLOT STARTS NO PROGRAM WHILE BOTH ARE HELD (HEY-506): a host that is already full must not be given a program a slot on every look. Each case
+ * counts the calls of `flock` through one that notes them, over a private slot directory.
+ */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { holdersIn, waitersIn, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
-import { runUnderSlot, SLOT_ENV, SLOT_DIR_ENV, waitReport } from "../../suite-slots/suite-slots-program.ts";
-import type { Condition } from "./suite-slot-hold.types.ts";
+import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
+import { lockedSlots, lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import { runUnderSlot, SLOT_DIR_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import type { FullHost } from "./suite-slot-waiting.test.types.ts";
+
+/** How many times a waiting run looks before a slot is freed for it. */
+const LOOKS = 5;
 
 const scratch = temporaryDirectoryForFile("suite-waiting-");
+const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];
-after(() => { for (const child of started) child.kill("SIGKILL"); });
-/** A process that holds the lock of `file` itself (`exec` keeps the descriptor), so that killing it frees the slot. */
-const holdLock = (file: string): ChildProcess => spawn("sh", ["-c", 'exec 9>>"$0"; flock --nonblock 9 && exec sleep 60', file], { stdio: "ignore" });
-const fresh = (() => {
-  let counter = 0;
-  return (): string => {
-    counter += 1;
-    const directory = join(scratch, `d-${counter}`);
-    mkdirSync(directory, { recursive: true });
-    return directory;
+after(() => killAll(started, scratch));
+
+/** Both slots of a private directory held as a slot's own holder holds one, the `flock` that took the lock ended, and a `flock` first on the `PATH` of `env` that notes each call of it. */
+async function fullHost(): Promise<FullHost> {
+  const directory = fresh("slots");
+  const tools = fresh("tools");
+  const noted = join(tools, "calls");
+  writeFileSync(noted, "");
+  const real = spawnSync("/bin/sh", ["-c", "command -v flock"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(tools, "flock"), `#!/bin/sh\necho call >> '${noted}'\nexec '${real}' "$@"\n`);
+  chmodSync(join(tools, "flock"), 0o755);
+  const lockers = [0, 1].map((index) => spawn("sh", ["-c", `exec 9>>"$0"; '${real}' 9 && exec sleep 60`, lockFileOf(directory, index)], { stdio: "ignore" }));
+  started.push(...lockers);
+  await until("both slots to be locked", () => lockedSlots(directory, [0, 1]) === 2);
+  const environment_ = { ...environment(directory), PATH: `${tools}:${process.env.PATH}` };
+  return { directory, env: environment_, calls: () => readFileSync(noted, "utf8").split("\n").filter(Boolean).length, free: () => void lockers[0]!.kill("SIGKILL") };
+}
+
+test("a command that waits for a slot starts one program to take it, however often it looked", async () => {
+  const host = await fullHost();
+  let looks = 0;
+  const sleep = async (): Promise<void> => {
+    looks += 1;
+    if (looks === LOOKS) host.free();
+    await new Promise((done) => setTimeout(done, 20));
   };
-})();
-const waitingFiles = (directory: string): string[] => readdirSync(directory).filter((name) => name.startsWith(WAITING_PREFIX));
-const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
-const until = async (what: string, isHeld: Condition): Promise<void> => {
-  const stop = Date.now() + 10_000;
-  while (!isHeld()) {
-    assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
-    await pause(10);
-  }
-};
-
-test("a record of a waiter that is gone is skipped, and the next waiter deletes it; so is one whose pid a later process took", async () => {
-  const directory = fresh();
-  const gone = spawn("true", [], { stdio: "ignore" });
-  await new Promise((done) => gone.on("close", done));
-  writeFileSync(join(directory, `${WAITING_PREFIX}${gone.pid}`), "1\t77\tticket HEY-1 · x\n");
-  writeFileSync(join(directory, `${WAITING_PREFIX}${process.pid}`), "1\t0\tticket HEY-2 · reused pid\n");
-  assert.deepEqual(waitersIn(directory), [], "neither is read");
-  waitReport({ slotDir: directory, slots: 2, write: () => {}, reportMs: 60_000, now: () => 5, label: "ticket HEY-3 · y" }).say();
-  assert.deepEqual(waitingFiles(directory), [`${WAITING_PREFIX}${process.pid}`], "the dead waiter's record is deleted, and this process's is its own");
-  assert.deepEqual(waitersIn(directory).map(({ label }) => label), ["ticket HEY-3 · y"]);
+  assert.equal(await runUnderSlot({ command: "true", env: host.env, dir: host.directory, sleep, write: () => {}, output: "ignore" }), 0);
+  assert.ok(looks >= LOOKS);
+  assert.equal(host.calls(), 1);
 });
 
-test("a run of runUnderSlot that waits for both slots is listed as a waiter while it waits, and not once it has run", async () => {
-  const directory = fresh();
-  const environment = { ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-235", [SLOT_DIR_ENV]: directory };
-  for (const slot of [0, 1]) {
-    const holder = holdLock(join(directory, `slot-${slot}.lock`));
-    started.push(holder);
-  }
-  await until("both slots to be held", () => holdersIn(directory, 2).length === 2);
-  const run = runUnderSlot({ command: "true", dir: directory, env: environment, pollMs: 15, reportMs: 0, write: () => {}, output: "ignore" });
-  await until("the waiter's record", () => waitersIn(directory).length === 1);
-  assert.match(waitersIn(directory)[0].label, /^ticket HEY-235 · true$/);
-  for (const child of started) child.kill("SIGKILL");
-  assert.equal(await run, 0);
-  assert.deepEqual(waitersIn(directory), []);
-});
-
-test("a holder counts only while its lock is held: a record in an unlocked slot is no holder", async () => {
-  const directory = fresh();
-  writeFileSync(join(directory, "slot-0.lock"), "4242\t1000\tticket HEY-227 · check:changed\n");
-  assert.deepEqual(holdersIn(directory, 2), []);
-  const locked = holdLock(join(directory, "slot-0.lock"));
-  started.push(locked);
-  await until("the lock", () => holdersIn(directory, 2).length === 1);
-  assert.deepEqual(holdersIn(directory, 2), [{ slot: 0, pid: 4242, since: 1000, label: "ticket HEY-227 · check:changed" }]);
+test("a suite that waits for a slot starts one program to take it, however often it looked", async () => {
+  const host = await fullHost();
+  const environment_: Record<string, string | undefined> = { ...host.env, [SLOT_DIR_ENV]: host.directory };
+  const waiting = (): void => void setTimeout(host.free, 200);
+  await holdSuiteSlot({ label: "waits", env: environment_, dir: host.directory, pollMs: 20, write: (text) => { if (text.includes("waiting for one")) waiting(); } });
+  assert.equal(host.calls(), 1);
 });
