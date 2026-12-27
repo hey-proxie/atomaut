@@ -34,7 +34,7 @@ function quotedEntry(line: string): string | null {
 }
 
 function isQuotedPath(path: string): boolean {
-  if (isPlainPath(path) || !/[/.]/.test(path) || path.includes("*")) return false;
+  if (isPlainPath(path) || !/[/.]/.test(path) || path.includes("*") || path.startsWith("/")) return false;
   return isPathText(path) && path.split("/").every((segment) => segment !== "." && segment !== "..");
 }
 

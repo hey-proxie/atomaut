@@ -121,7 +121,7 @@ export function absentRegionTopDirectoryReason(body: string, { code = homeProjec
 type TopDirectoryReads = Required<NonNullable<Parameters<typeof absentRegionTopDirectoryReason>[1]>>;
 
 /**
- * Reads one Region entry against its repository's clone. A clone that is not on this disk is skipped, as an undeclared one is, because the CI runner has no clone to read.
+ * Reads one Region entry against its repository's clone. A clone that is not on this disk is skipped, as an undeclared one is, because the CI runner has no clone to read. A file at the root, which a backticked entry can be, names no directory.
  * @param token the Region entry, keyed or bare
  * @param reads the readers the check is given
  */
@@ -131,6 +131,7 @@ function absentTopDirectoryOfToken(token: string, reads: TopDirectoryReads): str
   if (repository === undefined) return null;
   const checkout = reads.checkoutOf(key);
   if (checkout === null || !reads.present(checkout)) return null;
+  if (!path.includes("/")) return null;
   const top = path.split("/", 1)[0];
   const has = reads.hasTopLevel(checkout, top);
   if (has === null) return unreadableTopDirectoryReason({ token, top, repo: repository }, reads.act);

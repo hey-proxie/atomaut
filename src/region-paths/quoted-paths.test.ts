@@ -22,7 +22,7 @@ test("HEY-462: a quoted line is read in a fence or out of it, with a bullet or a
 
 test("HEY-462: a command, a line with no key, a glob, a dot segment and a plain path are not quoted entries", () => {
   const lines = [
-    "`git diff src/a.ts`", "`docs/My File.md`", "`atomaut:docs/* File.md`", "`atomaut:docs/../My File.md`", "`atomaut:./My File.md`",
+    "`git diff src/a.ts`", "`docs/My File.md`", "`atomaut:docs/* File.md`", "`atomaut:docs/../My File.md`", "`atomaut:./My File.md`", "`https://example.com/x?a=1`",
     "`atomaut:src/a.ts`", "`atomaut:run -x a.ts`", "`atomaut:test the thing`", "`atomaut:café`", "the fix is in `atomaut:docs/My File.md` today",
   ];
   assert.deepEqual(quotedSection(lines.join("\n")), { entries: [], rest: lines.join("\n") });
