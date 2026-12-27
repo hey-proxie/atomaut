@@ -16,6 +16,7 @@ import { after, describe, test } from "node:test";
 
 import { runUnderSlot, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
+import { labelWithTicket } from "../../suite-slots/suite-slot-record.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slots-e2e-"));
@@ -83,8 +84,8 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
     assert.equal(existsSync(started), false, "the third suite has not started while both slots are held");
     assert.equal(messages.length, 1, "it said so ONCE at the start, not on every poll");
     assert.match(messages[0], /all 2 slots/);
-    assert.match(messages[0], /slot 0: pid \d+, `no ticket · a`/);
-    assert.match(messages[0], /slot 1: pid \d+, `no ticket · b`/);
+    assert.match(messages[0], new RegExp(`slot 0: pid \\d+, \`${labelWithTicket("a", {})}\``));
+    assert.match(messages[0], new RegExp(`slot 1: pid \\d+, \`${labelWithTicket("b", {})}\``));
     holderA.release();
     assert.equal(await third, 7, "the waiter ran in the freed slot and the command's own status came back");
     assert.equal(existsSync(started), true);
@@ -96,7 +97,7 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
     const directory = fresh("killed");
     const [holderA, holderB] = [await hold(directory, "a"), await hold(directory, "b")];
     const [pid, , label] = readFileSync(join(directory, "slot-0.lock"), "utf8").trim().split("\t", 3);
-    const [killed, kept] = label === "no ticket · a" ? [holderA, holderB] : [holderB, holderA];
+    const [killed, kept] = label === labelWithTicket("a", {}) ? [holderA, holderB] : [holderB, holderA];
     const third = runUnderSlot({ command: "true", dir: directory, env: environment(), ...quick });
     await new Promise((done) => setTimeout(done, 150));
     process.kill(Number(pid), "SIGKILL");

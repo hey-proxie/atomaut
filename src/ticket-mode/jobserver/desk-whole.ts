@@ -1,6 +1,6 @@
 // @ts-check
 /** What a command is given as a whole, whatever jobs it could have (HEY-434, HEY-467): a `single` process takes its whole peak, and a command whose total was learnt is given it on any number of free cores. PURE. */
-import { isTakingLearntTotal, learntTotal, totalBooking } from "./booking.ts";
+import { isElasticAsk, isTakingLearntTotal, learntTotal, totalBooking } from "./booking.ts";
 import { BYTES_PER_GB, heldToHost, singleBytes } from "./budget.ts";
 import type { Sizing } from "./desk.types.ts";
 import type { Ask, Budget, Wanted } from "./index.types.ts";
@@ -33,4 +33,17 @@ function singleBooking(ask: Ask, sizing: Sizing): Pick<Wanted, "memoryBytes" | "
 function learntBooking(total: number, { budget, look }: Sizing): Pick<Wanted, "memoryBytes"> {
   const held = heldToHost(total, look.sample);
   return { memoryBytes: look.ledger.length === 0 ? loneBytes(held, budget) : held };
+}
+
+/** `ask` as the desk reads it: a `single` one is one job whatever `--jobs` it named (HEY-434), listed by the memory it names when it names one. PURE. */
+export function asOneProcess(ask: Ask): Ask {
+  if (ask.single !== true) return ask;
+  return { ...ask, jobs: ask.memoryBytes === undefined ? 1 : undefined, minJobs: undefined };
+}
+
+/** The least `ask` could ever be given, which decides whether the host could give it at all: the `--min-jobs` it named, else its jobs, and the memory it named for each of them. An elastic ask starts on what is free. PURE. */
+export function narrowest(ask: Ask): Wanted {
+  const { jobs, minJobs, memoryBytes = 0 } = ask;
+  if (jobs === undefined) return { jobs: 0, memoryBytes };
+  return { jobs: isElasticAsk(ask) ? 0 : (minJobs ?? jobs), memoryBytes: (memoryBytes / jobs) * (minJobs ?? 1) };
 }

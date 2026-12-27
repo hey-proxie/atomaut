@@ -152,6 +152,8 @@ A lease's `--name` is free text, so it is cleaned before it is sent: lower-cased
 
 The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state}`, `atomaut_tickets_queued`, `atomaut_tickets_held{reason}`, `atomaut_cores_total`, `atomaut_cores_free`, `atomaut_cores_runs`, `atomaut_cores_services`, `atomaut_cores_leased{name}`, `atomaut_memory_free_bytes`, `atomaut_memory_leased_bytes{name}`, `atomaut_core_waits{name}`, `atomaut_core_wait_longest_seconds{name}`, `atomaut_commands_waiting_otherwise`, `atomaut_tickets_waiting_on_tickets`, `atomaut_tickets_waiting_outside` and `atomaut_bottleneck`, each with the label `host`. No ticket key, title or description is sent.
 
+The suite slots are sent on the same minute (HEY-506), each with the label `host`: `atomaut_suite_slots_total`, `atomaut_suite_slots_held`, `atomaut_suite_slot_waits` (runs that wait for one), and, with the label `slot`, `atomaut_suite_slot_held_seconds` and `atomaut_suite_slot_holder_cores` (the cores the holder's processes used since the last send; a holder seen for the first time has none). A free slot reads 0 in both. A run ended for holding a slot and doing nothing is logged at `level=error`, with or without a metrics store, naming its ticket, command and slot.
+
 ## Alerts
 
 Grafana checks six rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.

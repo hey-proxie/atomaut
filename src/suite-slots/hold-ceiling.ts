@@ -3,6 +3,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
+import { endedIdle, IDLE_FUNCTIONS, IDLE_MS, idleArguments } from "./idle-holder.ts";
 import { signalEach } from "./suite-slot-end.ts";
 import { OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
@@ -13,7 +14,7 @@ export type { Start } from "./hold-ceiling.types.ts";
 const MS_PER_SECOND = 1000;
 
 /**
- * As `sh`, until the process `caller` is gone: and when it has held its slot for `ceiling` seconds, record it, say `message`, send it `SIGTERM`, and after `grace` seconds, or as
+ * As `sh`, until the process `caller` is gone: and when it has held its slot for `ceiling` seconds, or has stood idle ({@link IDLE_FUNCTIONS}, HEY-506), record it, say why, send it `SIGTERM`, and after `grace` seconds, or as
  * soon as it is gone, `SIGKILL` it and everything it started. A caller that has died and has not been reaped (state `Z`) is gone too, though `kill -0` still finds it.
  *
  * The ending runs in a subshell, which keeps fd 9 (the lock of `HOLD_SCRIPT`): a caller that exits on `SIGTERM` kills its holder from its exit handler, and the subshell still
@@ -23,7 +24,9 @@ const MS_PER_SECOND = 1000;
  *
  * Positional, as {@link watchArguments} gives them.
  */
-export const WATCH_SCRIPT = `caller="$1"; since="$2"; label="$3"; ceiling="$4"; grace="$5"; log="$6"; slot="$7"; message="$8"
+export const WATCH_SCRIPT = `caller="$1"; since="$2"; label="$3"; ceiling="$4"; grace="$5"; log="$6"; slot="$7"; message="$8"; idle="$9"; look="\${10}"; limit="\${11}"; idle_message="\${12}"
+dir=\${log%/*}
+${IDLE_FUNCTIONS}
 now() { read -r up _ < /proc/uptime; up=\${up%.*}; }
 alive() { read -r stat 2>/dev/null < "/proc/$1/stat" || return 1; case "\${stat##*) }" in Z*|X*) return 1 ;; esac; }
 pause() { sleep 1 9>&- 2>/dev/null; }
@@ -36,6 +39,7 @@ descendants() {
   done
 }
 end_caller() {
+  log="$1"; message="$2"
   held=$(( $(date +%s%3N) - since ))
   printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$caller" "$held" "$slot" "$label" >> "$log"
   (printf '%s\\n' "$message" >&2) 9>&- &
@@ -50,15 +54,19 @@ end_caller() {
   if alive "$caller"; then tree="$caller $(descendants "$caller") $tree"; fi
   kill -KILL $tree 2>/dev/null
 }
-now; stop_at=$((up + ceiling))
+now; stop_at=$((up + ceiling)); base=; last=0; looked=$up; next_look=$up
 while alive "$caller"; do
   now
-  if [ "$up" -gt "$stop_at" ]; then end_caller & wait $!; break; fi
+  if [ "$up" -gt "$stop_at" ]; then end_caller "$log" "$message" & wait $!; break; fi
+  if [ "$up" -ge "$next_look" ]; then
+    next_look=$((up + look))
+    if stands_idle; then end_caller "$dir/idle-ends.log" "$idle_message" & wait $!; break; fi
+  fi
   pause
 done`;
 
 /**
- * End the command of `run`, and everything it started, when it has held its slot too long, saying so with `write`. The answer is called once the command has closed: it ends what is
+ * End the command of `run`, and everything it started, when it has held its slot too long, saying so with `write`; an idle command is ended by the watch behind it. The answer is called once the command has closed: it ends what is
  * left of the tree, and says whether the run was ended.
  *
  * A {@link WATCH_SCRIPT} of its own stands behind this timer, writing to `output`, because the command keeps the lock when this process is killed, and the timer goes with this process.
@@ -72,7 +80,7 @@ export function endAtCeiling(run: Watched, { output, write, start = spawn }: Cei
     clearTimeout(ceiling);
     backstop.kill("SIGKILL");
     killRest?.();
-    return killRest !== null;
+    return killRest !== null || endedIdle(run);
   };
 }
 
@@ -107,5 +115,6 @@ export function overrunMessage(run: Pick<Watched, "slot" | "maxHoldMs" | "label"
 export function watchArguments(run: Watched): string[] {
   const seconds = (ms: number): string => String(Math.ceil(ms / MS_PER_SECOND));
   const log = join(run.slotDir, OVERRUNS_LOG);
-  return [String(run.pid), String(run.since), run.label, seconds(run.maxHoldMs), seconds(run.graceMs), log, String(run.slot), overrunMessage(run)];
+  const idle = idleArguments({ slot: run.slot, idleMs: run.idleMs ?? IDLE_MS, label: run.label });
+  return [String(run.pid), String(run.since), run.label, seconds(run.maxHoldMs), seconds(run.graceMs), log, String(run.slot), overrunMessage(run), ...idle];
 }

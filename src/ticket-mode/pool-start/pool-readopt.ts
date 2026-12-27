@@ -2,6 +2,7 @@
 
 import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { publishBoardFigures } from "../board-figures/publish.ts";
+import { publishSuiteSlotFigures } from "../suite-slot-figures/publish.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
@@ -94,11 +95,11 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
  * The runs' scopes and OOM scores, checked again while the instance of `context` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
  * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score, and the scopes a finished run left are ended (`end-left-scopes.ts`, HEY-244). The tickets' own
  * processes are looked after first (HEY-261), since that needs no answer of herdr's.
- * The board's figures (HEY-338) are sent on this minute too, with or without run scopes, and beside the caps, so a slow store delays none.
+ * The board's figures (HEY-338) and those of the suite slots (HEY-506) are sent on this minute too, with or without run scopes, and beside the caps, so a slow store delays none.
  * @param context the pool whose herdr agents are read
  */
 export async function keepRunsCapped(context: PoolContext): Promise<void> {
-  await Promise.all([publishBoardFigures(context), capRuns(context)]);
+  await Promise.all([publishBoardFigures(context), publishSuiteSlotFigures(context), capRuns(context)]);
 }
 
 /**

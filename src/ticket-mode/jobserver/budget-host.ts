@@ -6,8 +6,10 @@ import { constants } from "node:os";
 import { attempt } from "../../lib/attempt.ts";
 import { liveCheckoutReads } from "./command-key.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
+import { clearLeaseWait, recordLeaseWait } from "../../suite-slots/suite-slot-record.ts";
+import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { liveShareSeams } from "./share-seams.ts";
-import type { CommandDependencies } from "./index.types.ts";
+import type { CommandDependencies, LeaseAnswered } from "./index.types.ts";
 import { sliceOf } from "./command-cap.ts";
 import type { ExitCallback, SignalForward, StopForwarding } from "./budget-host.types.ts";
 
@@ -22,12 +24,19 @@ export function liveDependencies(environment: NodeJS.ProcessEnv = process.env): 
     env: environment, pid: process.pid, now: Date.now,
     out: (line) => void process.stdout.write(`${line}\n`),
     ...liveShareSeams(environment, () => hostSettingsOf(environment).stateDir),
-    canScope,
+    canScope, leaseWait: () => namedLeaseWait(environment),
     cgroup: ownCgroup, sliceMemoryEvents,
     ...liveCheckoutReads,
     systemctl: userManager,
     run: runCommand,
   };
+}
+
+/** Record in the suite-slot folder of `environment` that this process waits for a lease; the answer says the wait is over. */
+async function namedLeaseWait(environment: NodeJS.ProcessEnv): Promise<LeaseAnswered> {
+  const directory = slotDirectory(environment);
+  await recordLeaseWait(directory, process.pid);
+  return () => clearLeaseWait(directory, process.pid);
 }
 
 /** Whether `systemd-run` starts a scope here with `properties`. */
