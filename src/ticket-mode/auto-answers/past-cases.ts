@@ -110,10 +110,10 @@ function answerInDecisions(description: string, { url, at }: Asked): PastAnswer 
   return found === undefined || isStatedBefore(found, at) ? null : found;
 }
 
-/** Whether the entry, its `answer` on its `day`, states a time of the day of `at` that is before `at`: it was decided before the reviewer asked. PURE. */
+/** Whether the entry, its `answer` on its `day`, states a time that is before `at`: it was decided before the reviewer asked, which only an entry of the review's own day can be. PURE. */
 function isStatedBefore({ answer, day }: PastAnswer, at: number): boolean {
   const stated = CLOCK.exec(answer);
-  return stated !== null && day === dayOf(at) && Date.parse(`${day}T${stated[1]}:${stated[2]}:00Z`) < at;
+  return stated !== null && Date.parse(`${day}T${stated[1]}:${stated[2]}:00Z`) < at;
 }
 
 /**
