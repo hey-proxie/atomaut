@@ -1,9 +1,6 @@
 /**
- * `packages/agent-org/src/wake.ts`, #2323: a SPAWNED engineer is ended when its row closes, and it acts as the
- * workers account. Its own file, and not a block in `wake.test.ts`, for #2280's reason: that file spawns `route`,
- * which reaches `gh`, so the token-less acceptance job refused it and verified nothing. Every fact the teardown
- * reads -- herdr, GitHub, git -- is injected here, so the row's declared Acceptance is a command the job can RUN.
- * The `work-tick` process that calls the teardown is in `wake-spare-teardown.e2e.test.ts`, and the `wake` entry and the real `git` are in `wake-spare-teardown-process.e2e.test.ts`.
+ * A spawned engineer's record (#2323): what its cycles say, that its spawn is registered, and that it acts as the workers' account.
+ * Every fact is injected, so this file starts no program; the `wake` entry is in `wake-spare-teardown-process.e2e.test.ts`.
  * A line that counts carries `rows`, with exactly one row in it.
  */
 import { test } from "node:test";

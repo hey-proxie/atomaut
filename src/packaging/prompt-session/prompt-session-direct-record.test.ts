@@ -238,3 +238,12 @@ test("recordDirectDelivery reports whether it wrote", () => {
       sender: "a", cleared: false })).value, true);
   });
 });
+
+test("a queued order says what will deliver it: the chat listener for the liaison, and nothing by itself for any other seat", () => {
+  const busy = [{ label: "liaison", status: "blocked" }, { label: "product-manager", status: "working" }];
+  inLedgerDirectory((queue) => {
+    const saidFor = (label: string) => quietly(() => promptOrQueue({ run: accepting, label, text: ORDER, agents: busy, path: queue, stance: STANCE.DECISION, sender: "worker-tooling" })).err;
+    assert.match(saidFor("liaison"), /the chat listener tries "liaison" again every minute/);
+    assert.match(saidFor("product-manager"), /it waits for "product-manager" until `atomaut work:wake` is run/);
+  });
+});

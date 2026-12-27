@@ -181,7 +181,7 @@ const datedIn = (orders: Order[]) => orders.filter((o) => ISO_DATE.test(o.prompt
 test("#3444 (5) THE POPULATION: every builder rendered from a fixture produced an order, and not one carries a date literal in its text", () => {
   const empty = Object.entries(RENDERED).filter(([, orders]) => orders.length === 0).map(([name]) => name);
   assert.deepEqual(empty, [], "a builder that rendered nothing was scanned for nothing: its fixture is wrong, not clean");
-  assert.ok(Object.keys(RENDERED).length >= 15, "the scan covers each cause that carried a dated incident");
+  assert.ok(Object.keys(RENDERED).length >= 14, "the scan covers each cause that carried a dated incident");
   const dated = Object.entries(RENDERED).map(([name, orders]) => [name, datedIn(orders).length]).filter(([, n]) => n !== 0);
   assert.deepEqual(dated, []);
 });

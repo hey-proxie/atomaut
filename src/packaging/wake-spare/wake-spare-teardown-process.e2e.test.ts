@@ -1,6 +1,5 @@
 /**
- * #2323, THE TWO THINGS ONLY REAL PROCESSES SHOW: the `wake` entry registers what it spawns, and a spare's worktrees are read from git.
- * The teardown's decisions are unit-tested in `wake-spare-teardown.test.ts`.
+ * #2323, what only a real process shows: the `wake` entry registers what it spawns.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
