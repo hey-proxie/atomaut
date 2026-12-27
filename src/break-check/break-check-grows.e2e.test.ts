@@ -60,7 +60,7 @@ const runsIn = (noted: string): string[] =>
 /** What `budget run` starts for break-check: break-check in this process in `cwd`, with the environment it is given, telling `print` and calling `beforeAsk` before each ask of the board over `dependencies`. */
 const breakCheckIn = ({ cwd, print, dependencies, beforeAsk }: Inside): CommandDependencies["run"] =>
   async (argv, environment) => {
-    process.env[SHARE_ENV] = environment[SHARE_ENV];
+    if (environment[SHARE_ENV] !== undefined) process.env[SHARE_ENV] = environment[SHARE_ENV];
     const inner = { ...process.env, ...environment };
     const ask = askerOver({ ...dependencies, env: inner });
     let count = 0;
