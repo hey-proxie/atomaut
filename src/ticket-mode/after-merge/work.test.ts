@@ -106,3 +106,10 @@ test("HEY-470: a check that shares or finishes work keeps its title, and the boa
   const long = sendToWork(fileOf(check("A-1#1", { work: { title: TITLE, from: "plan", doneBy: "A-2" } })), "A-1#1", { title: TITLE, why: "y".repeat(400), now: 9 }).checks["A-1#1"];
   assert.deepEqual([long.state, long.closedAt, long.result?.length], ["failed", 9, EVIDENCE_CHARS]);
 });
+
+test("HEY-470: a check with no ticket yet is not settled, and one that filed its own request keeps it", () => {
+  const unfiled = fileOf(waiting("A-1#1"));
+  assert.equal(settleWork(unfiled, new Map(), 9), unfiled);
+  const own = fileOf(waiting("A-1#1", { work: { request: "f1" } }), waiting("B-1#1", { listedAt: 2, work: { request: "f2" } }));
+  assert.equal(shareWork(own), own);
+});
