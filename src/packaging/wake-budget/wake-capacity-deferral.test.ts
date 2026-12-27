@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { finishTick } from "../../wake.ts";
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { spentSeen } from "../../wake/exit-and-limits.ts";
-import { idleStats } from "../../org-retro/journal-stats-and-verdicts.ts";
 import { splitRefusals, refusalReport } from "../../wake/merge-queue-wait.ts";
 import { CAPACITY_WAIT_LIMIT_MS } from "../../wake/session-endings.ts";
 import type { TemporaryDirectoryBody } from "./wake-capacity-deferral.types.ts";
@@ -135,21 +134,6 @@ test("#3814 POSITIVE CONTROL: the same line with a seat idle, a `; no spawn:` ta
   assert.deepEqual(faults, faulty);
 });
 
-
-const tickMessages = (...messages: string[]) => ["Starting a11ign-work-tick.service - tick", ...messages];
-
-test("#3266 DONE-WHEN 3: `idleStats` counts a `ready-row-unclaimed` offer in both forms, so the idle-minutes figure is the same on the same journal", () => {
-  const old = idleStats([
-    ...tickMessages("UNDELIVERED engineers/ready-row-unclaimed/1: no engineer is idle ()"),
-    ...tickMessages("UNDELIVERED ceo/x/1: \"ceo\" is working"),
-  ].map((message, at) => ({ at, message })));
-  const now = idleStats([
-    ...tickMessages("DEFERRED engineers/ready-row-unclaimed/1: no engineer is idle (w=working) (waiting 2 min; retried next tick)"),
-    ...tickMessages("DEFERRED ceo/x/1: \"ceo\" is working (waiting 2 min; retried next tick)"),
-  ].map((message, at) => ({ at, message })));
-  assert.equal(old.ticksWithIdleOffer, 1, "positive control: the UNDELIVERED form is counted");
-  assert.deepEqual(now, old);
-});
 
 async function inTemporary<T>(body: TemporaryDirectoryBody<T>): Promise<T> {
   const directory = mkdtempSync(join(tmpdir(), "wake-capacity-"));

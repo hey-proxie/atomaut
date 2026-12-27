@@ -413,8 +413,8 @@ is there but stale, malformed or unreadable stays `cannot-ask`.
   own in the body; `src/trunk/trunk-red.test.ts` follows that sentence through `readFixRow`, so the two cannot drift apart. The `incident` label is not created by anything: the
   sentence says to `gh label create incident` first when `gh` reports it missing. **The other keys (`incident:gate-crash`, `incident:fleet-down`, `incident:fleet-drift`, `incident:ci-permission`)
   have no standing order that opens a fix, so no instruction of theirs can carry the sentence: label it by hand until one exists.**
-- **What is being done is the newest comment by an ORG account on that row, quoted with its age** (`readers.ts`'s `ORG_LOGINS`, restated from `hand-fix-ledger.ts` because
-  the sources are a leaf). A comment from anyone else is not the org's word. A row the org has not commented on says so, which is not `nobody has picked this up yet`; a read that
+- **What is being done is the newest comment by an ORG account on that row, quoted with its age** (`readers.ts`'s `ORG_LOGINS`, the one list of
+  the org's own accounts). A comment from anyone else is not the org's word. A row the org has not commented on says so, which is not `nobody has picked this up yet`; a read that
   failed says `I could not read it`, and the event is still sent. The path `issues/<n>/comments` was added to `watch.ts`'s `READ_API_PATH`: without it every live read
   would be refused and every message would say `I could not read it`.
 - **A cleared message says how long it lasted, as `at least` the time since the chairman was told.** The sources keep no state and a resolved reading no longer holds when the

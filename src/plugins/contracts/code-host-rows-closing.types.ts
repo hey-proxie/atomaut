@@ -165,7 +165,7 @@ export interface RowsClosing {
   /**
    * One page of the CLOSED rows of `owner/name` that sit on project `projectNumber` (each row's own membership is read, because the connection carries no project qualifier). THROWS when the read is refused, and on every
    * shape it does not recognise, including a row whose membership came back shorter than its total with none of the fetched entries naming the project: this list is what tells a complete board read from a partial one,
-   * so a list it had to guess at would make the floor report clean. From `settle-closed-rows.ts`.
+   * so a list it had to guess at would make the floor report clean. Core asks for it nowhere today.
    * @param request the page to read
    * @param request.owner the repository's owner
    * @param request.name the repository's name

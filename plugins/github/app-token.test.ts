@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, rateLimitedUntilIn, parseTokenFile, permissionsMain, tokenPath } from "./app-token-program.ts";
 import type { AnswerRun, AppIdentity, FakeGithubOptions, Fetch, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
-import { refusalKind } from "../../src/gh-ledger/retry-queue.ts";
 import { wrapperRoles } from "./wrapper.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
 import { textFor, HOUR } from "./app-token.test.support.ts";
@@ -240,9 +239,9 @@ test("A11-172: `app-token.ts permissions <role>` prints the grant as JSON for th
 test("HEY-75: a mint GitHub refuses for a rate limit says when to ask again, at the reply's reset", async () => {
   const { message } = await refusedMint(403, { "x-ratelimit-reset": "1800000000" });
   assert.match(message, /^app token: token: rate limited, retry after 2027-01-15T08:00:00Z: POST \S+ answered 403: /);
-  assert.equal(refusalKind(message), "primary", "the retry queue still reads it as a rate limit, so it keeps a held write");
+  assert.match(message, /rate limit exceeded/i, "the words the `gh` wrapper knows a rate limit by");
   const secondary = await refusedMint(403, {}, "You have exceeded a secondary rate limit");
-  assert.equal(refusalKind(secondary.message), "secondary");
+  assert.match(secondary.message, /secondary rate limit/);
   const exhausted = await refusedMint(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1800000000" }, "forbidden");
   assert.equal(exhausted.until, 1_800_000_000_000);
   const slowed = await refusedMint(429, {}, "slow down");

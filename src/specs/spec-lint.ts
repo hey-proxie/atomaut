@@ -9,7 +9,6 @@ import { parseSpec, quoteAfter } from "../spec-lint/spec-block-parser.ts";
 import type { SpecMap, SpecValue } from "../spec-lint/spec-block-parser.types.ts";
 import type { Finding, LintDependencies, LintResult, ListedFile, ReviewVerdict, Rule, RowLintResult, ScoreAnswer, ScoreAsker, ScoreQuestion, SpecLintRefusalOptions, SpecLintReport, VaguePhrase } from "./spec-lint.types.ts";
 export { parseSpec } from "../spec-lint/spec-block-parser.ts";
-export { SPEC_FIELDS, UNDERSPECIFIED_DAILY_LIMIT, UNNAMED_FIELD, fieldOf, underspecifiedLines, underspecifiedReading, underspecifiedStops } from "../spec-lint/underspecified-stops.ts";
 
 
 /**

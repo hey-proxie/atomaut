@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so `org-retro.ts` can import it and the test can run it with injected readers and no network.
+ * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so the test can run it with injected readers and no network.
  */
 import { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MS_PER_DAY, MINUTES_PER_DAY } from "../dora/reading-rules.ts";
 import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, attempt, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
@@ -13,7 +13,7 @@ import { utcDate, fixesOf, oldestCommit, timeToRestore, changeFailure, leadTime,
 import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
-import type { AncestryField, ChannelBlocksInput, DoraDeclaration, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
+import type { AncestryField, ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
 import type { Repository, Release, MergedPr, Readers } from "../dora/index.types.ts";
 export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "../dora/reading-rules.ts";
 export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
@@ -68,49 +68,6 @@ export const DORA_METRICS: readonly DoraMetric[] = Object.freeze([
   { id: "timeToRestoreMedianMinutes", title: "Time to restore", label: "Time to restore, median (minutes)", better: "lower", block: "restore", targetMinutes: null, of: (b) => whole(b.value), text: restoreText },
 ]);
 
-/**
- * The id a repository's metric is trended under.
- * @param repository the repository's name
- * @param metricId the metric's id in `DORA_METRICS`
- */
-export const doraNumberId = (repository: string, metricId: string) => `dora:${repository}:${metricId}`;
-
-/**
- * The numbers the retrospective trends: one per repository per metric, `null` for UNKNOWN and for UNDEFINED alike (the declarations say which).
- * @param report @returns {Record<string, number | null>}
- */
-export function doraNumbers(report: DoraReport | null): Record<string, number | null> {
-  if (!report) return {};
-  return Object.fromEntries(report.repositories.flatMap((reading) => DORA_METRICS.map((metric) => {
-    const state = metricState(reading, metric);
-    return [doraNumberId(reading.repo, metric.id), state.state === "value" ? state.value : null];
-  })));
-}
-
-/**
- * `undefined` is a third state, not a failure: a metric with nothing to measure (no regression ever opened) is undefined, and is never printed as 0.
- * @param reading the repository's reading
- * @param metric the metric to read from it
- */
-export function metricState(reading: RepositoryReading, metric: DoraMetric): MetricState {
-  const block = (reading as any)[metric.block];
-  if (block === undefined) return { state: "unknown", reason: "this reading was taken before the metric existed" };
-  if (block === null) return { state: "unknown", reason: reading.reason ?? reading.reasons[metric.block] ?? "its source could not be read" };
-  if (block.undefinedBecause !== null) return { state: "undefined", reason: block.undefinedBecause };
-  return { state: "value", value: metric.of(block) };
-}
-
-/**
- * The same numbers as `org-retro.ts`'s `NUMBERS` rows, for the repositories declared TODAY, plus whether the metric is `undefined` today.
- * @param report the report whose repositories are listed
- */
-export function doraDeclarations(report: DoraReport | null): DoraDeclaration[] {
-  if (!report) return [];
-  return report.repositories.flatMap((reading) => DORA_METRICS.map((metric) => ({
-    id: doraNumberId(reading.repo, metric.id), label: `${reading.repo}: ${metric.label}`, better: metric.better, undefinedToday: metricState(reading, metric).state === "undefined",
-  })));
-}
-
 /** One line per BLOCK: lead time's median and maximum are one sentence, so the table's second row of a block prints nothing. */
 const PRINTED = DORA_METRICS.filter((metric, index) => DORA_METRICS.findIndex((first) => first.block === metric.block) === index);
 
@@ -132,7 +89,7 @@ export async function main() {
 }
 
 /**
- * THE READING FOR TODAY: every declared repository, through the real readers. THE ONE CALL `org-retro.ts` makes.
+ * THE READING FOR TODAY: every declared repository, through the real readers.
  * @param options the repositories, the time and the readers
  * @param options.repositories the declared repositories to read
  * @param options.now the time the window ends, in ms
@@ -422,6 +379,19 @@ const metricLine = (reading: RepositoryReading, metric: DoraMetric): string => {
   const body = state.state === "value" ? metric.text((reading as any)[metric.block]) : `${state.state} -- ${state.reason}`;
   return `    ${metric.title}${targetNote(metric)}: ${body} (${metric.better} is better)`;
 };
+
+/**
+ * `undefined` is a third state, not a failure: a metric with nothing to measure (no regression ever opened) is undefined, and is never printed as 0.
+ * @param reading the repository's reading
+ * @param metric the metric to read from it
+ */
+export function metricState(reading: RepositoryReading, metric: DoraMetric): MetricState {
+  const block = (reading as any)[metric.block];
+  if (block === undefined) return { state: "unknown", reason: "this reading was taken before the metric existed" };
+  if (block === null) return { state: "unknown", reason: reading.reason ?? reading.reasons[metric.block] ?? "its source could not be read" };
+  if (block.undefinedBecause !== null) return { state: "undefined", reason: block.undefinedBecause };
+  return { state: "value", value: metric.of(block) };
+}
 
 /**
  * Which npm package each npm repository's releases are read from: ONE, so a release of another package in it is not counted, and the page says so

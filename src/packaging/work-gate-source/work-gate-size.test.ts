@@ -20,7 +20,7 @@ const SRC = fileURLToPath(new URL("../..", import.meta.url));
 const CAUSES = join(SRC, "work-gate", "causes");
 
 /** Fewer cause modules than this means the walk found a different directory, not that the split was undone (22 at the split). */
-const FEWEST_CAUSE_MODULES = 9;
+const FEWEST_CAUSE_MODULES = 8;
 
 /**
  * One sentence per import of `cause` that lands in a sibling cause module; empty when it imports none. The result is a list of sentences.

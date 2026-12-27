@@ -8,18 +8,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import type { AskedRead, HeldRow, MergedRecorder, NumberedItem } from "./no-search-reads.types.ts";
+import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
 import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
-import { ghReadyReader } from "../../untiered-ready-rows.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
-import { readMergedSince } from "../../org-retro/retro-window-and-journal-patterns.ts";
 
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -80,10 +78,9 @@ const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A
  */
 const COVERED = [
   "row-claim.ts", "readings/sweep-window.ts", "ci/ci-failure-class.ts",
-  "queue/queue-table.ts",
   "wake.ts", "row-file.ts",
-  "queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts", "readings/dora.ts",
-  "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts",
+  "queue/ready-label-audit.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "readings/dora.ts",
+  "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts",
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
   ...readdirSync(join(SRC, "ready-label-audit"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ready-label-audit/${f}`),
@@ -94,7 +91,7 @@ const COVERED = [
 test("NEGATIVE CONTROL (source): no file the claim or the gate reads through builds a list argv carrying `--label` or `--search`", () => {
   assert.ok(COVERED.includes("row-claim/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
     "the walk sees the files this row converted: an empty walk would pass for the wrong reason");
-  assert.ok(["queue/queue-table.ts", "work-gate/vocabulary.ts"].every((file) => COVERED.includes(file)), "and the files of `work-gate/` (#5050)");
+  assert.ok(["queue/ready-label-audit.ts", "work-gate/vocabulary.ts"].every((file) => COVERED.includes(file)), "and the files of `work-gate/` (#5050)");
   for (const file of COVERED) assert.deepEqual(searchBackedLists(sourceOf(file)), [], `${file} lists rows through a SEARCH`);
 });
 
@@ -141,8 +138,8 @@ test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--lab
 /**
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
-const TWELVE = ["queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts",
-  "readings/dora.ts", "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts"];
+const NINE = ["queue/ready-label-audit.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts",
+  "readings/dora.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts"];
 
 /**
  * A file reads through the connection readers when it imports them, or when it asks the code host's rows, whose reads by label and by window are those readers.
@@ -152,7 +149,7 @@ const isReadingThroughConnections = (source: string): boolean => CONNECTION_IMPO
 
 /**
  * Asserts that `file` lists nothing through a search, and that a `--label` list appended to it is seen.
- * @param file the file of the twelve to check
+ * @param file the file of the nine to check
  */
 function assertLabelListIsSeen(file: string): void {
   const source = sourceOf(file);
@@ -198,7 +195,7 @@ function literalText(node: ts.Node | undefined): string | null {
 
 /**
  * Asserts that `file` reads through a connection reader, and that the marker stops passing once its import is removed.
- * @param file the file of the twelve to check
+ * @param file the file of the nine to check
  */
 function assertReadsThroughConnection(file: string): void {
   const source = sourceOf(file);
@@ -207,14 +204,14 @@ function assertReadsThroughConnection(file: string): void {
   assert.equal(isReadingThroughConnections(without), false, `the marker notices the import gone from ${file}: it is not a marker that passes whatever is there`);
 }
 
-test("POSITIVE CONTROL (source, #5076): the twelve are walked, and each reads through a connection reader -- the marker is tested with the import there and with it removed", () => {
-  assert.ok(TWELVE.every((file) => COVERED.includes(file)), "the guard walks all twelve");
-  assert.equal(new Set(TWELVE).size, 12, "twelve distinct files: an empty or short list would pass for the wrong reason");
-  for (const file of TWELVE) assertReadsThroughConnection(file);
+test("POSITIVE CONTROL (source, #5076): the nine are walked, and each reads through a connection reader -- the marker is tested with the import there and with it removed", () => {
+  assert.ok(NINE.every((file) => COVERED.includes(file)), "the guard walks all nine");
+  assert.equal(new Set(NINE).size, 9, "nine distinct files: an empty or short list would pass for the wrong reason");
+  for (const file of NINE) assertReadsThroughConnection(file);
 });
 
-test("NEGATIVE CONTROL (source, #5076): a `--label` or `--search` list added to any of the twelve is SEEN by the walk", () => {
-  for (const file of TWELVE) assertLabelListIsSeen(file);
+test("NEGATIVE CONTROL (source, #5076): a `--label` or `--search` list added to any of the nine is SEEN by the walk", () => {
+  for (const file of NINE) assertLabelListIsSeen(file);
 });
 
 const SINCE_ISO = "2026-10-11T10:00:00.000Z";
@@ -250,12 +247,10 @@ function assertWindowAndLabelReadersAnswer(merged: MergedRecorder): void {
 function assertClosedAndMergedRowsAnswer(): void {
   assert.deepEqual(readClosedRows(SINCE_MS, SINCE_MS + 3_600_000).map((row) => [row.number, row.haiku]), [[9, true]], "the haiku report's closed rows answered: the row closed inside its window");
   assert.deepEqual(readClosedRows(SINCE_MS + 7_200_000, SINCE_MS + 10_800_000), [], "control: none was closed in a later window");
-  assert.deepEqual((readMergedSince("a11ign/a11ign", SINCE_MS) as NumberedItem[]).map((pr) => pr.number), [3], "the retrospective's merged list answered: only the row MERGED in the window");
 }
 
 function assertBoardAndSweepRowsAnswer(merged: MergedRecorder): void {
   assert.deepEqual(fetchReadyIssueNumbers(), [3, 2, 1], "the board snapshot's ready list answered");
-  assert.deepEqual(ghReadyReader({ key: "", repo: "a11ign/a11ign" }).listRows().map((row) => row.number), [3, 2, 1], "and the untiered count's");
   const recently = new Date(Date.now() - 10 * 60_000).toISOString();
   merged(4, recently, recently);
   assert.deepEqual(mergedPrsInWindow("a11ign/a11ign", 45).map((pr) => pr.number), [4], "the sweep's window read answered");

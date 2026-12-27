@@ -22,8 +22,6 @@ const WRAPPER_REFUSAL = /^gh: refus/;
 /** The commands that ask nothing of GitHub's API. */
 const LOCAL = new Set(["auth token", "extension list"]);
 const MS_PER_SECOND = 1000;
-/** The routing wrapper's exit for a write it holds to make later (`EX_TEMPFAIL`): its stderr says not to repeat the command, so it is kept. */
-const HELD_EXIT = 75;
 const TOKEN_ARGS = ["auth", "token"];
 const RATE_LIMIT_ARGS = ["api", "rate_limit"];
 
@@ -81,7 +79,7 @@ function timed(dependencies: Pick<PluginDependencies, "exec">, environment: Envi
   return { ...result, stderr: rateLimitedWords(resetTime(dependencies.exec("gh", RATE_LIMIT_ARGS, environment))) };
 }
 
-const isRefusedForRate = (result: ExecResult): boolean => result.status !== 0 && result.status !== HELD_EXIT && RATE_LIMIT.test(result.stderr);
+const isRefusedForRate = (result: ExecResult): boolean => result.status !== 0 && RATE_LIMIT.test(result.stderr);
 
 /** When the pools `gh api rate_limit` `printed` let a call through again, in epoch ms: the latest reset of those with nothing left, else a secondary limit's wait. */
 function resetTime(printed: ExecResult): number {

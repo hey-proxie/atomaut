@@ -42,7 +42,7 @@ export type ApiBudgetReading = Readonly<{ core: Pool | null; graphql: Pool | nul
  */
 export interface RowsQueue {
   /**
-   * The sha of the tip of `main`, trimmed. THROWS when the read is refused. Also `hand-fix-ledger.ts`'s live head of `main`.
+   * The sha of the tip of `main`, trimmed. THROWS when the read is refused.
    * @param request the repository whose `main` is read, and the caller's `run` when it keeps one
    */
   mainShaOf(request: At<{ repo: string }>): string;

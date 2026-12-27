@@ -11,7 +11,7 @@ import type { CommandTable, ErrorWithCode } from "./script-entries-and-command-t
 
 /**
  * Every `pnpm run <script>` named, whatever the script, unlike `SUITE_COMMAND` which knows only the four suite names. A script
- * such as `board:settle` names no test glob, so `testFilesRunBy` would return nothing for it. A chain names more than one
+ * such as `ready:audit` names no test glob, so `testFilesRunBy` would return nothing for it. A chain names more than one
  * script, so the match is global.
  */
 const PACKAGE_SCRIPT_RUN = /(?:^|&&|\|\||;)\s*p?npm\s+run\s+([\w:-]+)(?![:\w-])/g;
@@ -55,7 +55,7 @@ function readableScripts() {
 /**
  * #2724: the ONE file `scriptBody` runs, when it is nothing but a bare `node <file>` invocation -- optional
  * leading env assignments (the same shape `firstRealToken` already strips), optional trailing flags, but no
- * `&&`/`||`/`|`/`;` of its own. `board:settle`'s body (`node packages/agent-org/src/commands/settle-closed-rows-cli.ts`)
+ * `&&`/`||`/`|`/`;` of its own. `ready:audit`'s body (`node packages/agent-org/src/commands/queue/ready-label-audit-cli.ts`)
  * is exactly this shape; a script that chains further commands, or does not invoke `node` at all, resolves
  * to `null` -- this only ever ADDS a file to check, never guesses one where the shape is ambiguous.
  *

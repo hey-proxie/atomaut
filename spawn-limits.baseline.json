@@ -23,7 +23,6 @@
     "src/packaging/dependabot-config.test.ts": 2,
     "src/packaging/documentation/pr-template-acceptance.test.ts": 1,
     "src/packaging/installed-layout/bounded-install.test.ts": 4,
-    "src/packaging/org-retro/org-retro.test.ts": 2,
     "src/packaging/pr-state/no-update-branch-sweep.test.ts": 7,
     "src/packaging/project-vocabulary.test.ts": 8,
     "src/packaging/repository-scope/keyed-repository-review.test.ts": 4,

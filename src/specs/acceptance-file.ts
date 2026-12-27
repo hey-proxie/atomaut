@@ -134,7 +134,6 @@ export function sectionsTextOf(source: AcceptanceSource): string | null {
 
 /**
  * The default writer: creates `.acceptance/` on first use, relative to the working tree `pr-open` runs in.
- * It lives here and not in `pr-open.ts`, because `org-retro.test.ts` calls it as the writer of the hand-fix ledger and reads the file that names that ledger.
  * @param path the acceptance file to write, under `.acceptance/`
  * @param text the acceptance text the file holds
  */

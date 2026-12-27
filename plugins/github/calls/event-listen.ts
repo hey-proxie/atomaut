@@ -39,7 +39,7 @@ export function listenToPull(url: string, listener: PullListener, dependencies: 
 
 /**
  * The environment of a listener: the board's, with what keeps the identity wrapper of an org host from holding its output or other calls' slots. The wrapper takes `event listen` for a write, so it would hold stderr back until the call ends, to
- * queue a refused one, and keep one of the installation's few in-flight slots while the call runs: no listener would be heard to attach, and a handful of them would stop every other `gh` call. So its queue is off and listeners have slots of their own.
+ * read a refusal, and keep one of the installation's few in-flight slots while the call runs: no listener would be heard to attach, and a handful of them would stop every other `gh` call. So that reading is off and listeners have slots of their own.
  * @param deps the board's environment and state directory
  * @param deps.env the board's environment
  * @param deps.stateDir the board's state directory

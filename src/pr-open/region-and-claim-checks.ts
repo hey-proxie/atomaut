@@ -10,7 +10,7 @@ import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingA
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { statedRepository } from "../row-file/issue-body-and-region-checks.ts";
 import { REPO } from "../project/project-identity.ts";
-import { referencesInReason } from "../failures/merged-row-open-incident.ts";
+import { referencesInReason } from "./reason-references.ts";
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { claimedBranchReport } from "../closes-mismatch-check-program.ts";
 import type { ClaimedBranchReport } from "../closes-mismatch-check.types.ts";
