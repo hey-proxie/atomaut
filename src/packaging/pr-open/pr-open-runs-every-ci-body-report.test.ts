@@ -16,9 +16,10 @@ import assert from "node:assert/strict";
 import { CI_BODY_REPORTS, runCiBodyReports, mutationRecordReport, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { checkBody, main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
 import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
+import { planInvocation } from "../../bin-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { ReportScene } from "./pr-open-runs-every-ci-body-report.types.ts";
+import type { MainRun, ReportScene } from "./pr-open-runs-every-ci-body-report.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -136,9 +137,16 @@ test("#3209 (3): neither `checkBody` nor the CLI entry spells its own list of re
 });
 
 function assertMainSendsExactlyWhenBodyPasses(mode: "edit" | "create", text: string, expected: number): void {
+  const { code, sent, error } = runMain([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/x"]), "--body", text], text);
+  assert.equal(code, expected, `${mode}: ${error.join("")}`);
+  assert.equal(sent.length > 0, expected === 0, `${mode}: sends exactly when the body passes`);
+}
+
+/** Runs `main` on `argv` over stand-ins that read `text` as the acceptance file, and returns its exit code with what it sent and printed. */
+function runMain(argv: string[], text: string): MainRun {
   const sent: string[][] = [];
   const error: string[] = [];
-  const code = main([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/x"]), "--body", text], {
+  const code = main(argv, {
     run: (arguments_) => { sent.push(arguments_); },
     git: (arguments_) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : (arguments_.includes("--abbrev-ref") ? "agent/x" : "deadbeef")),
     readFile: () => text,
@@ -149,8 +157,7 @@ function assertMainSendsExactlyWhenBodyPasses(mode: "edit" | "create", text: str
     out: () => {},
     err: (line) => { error.push(line); },
   });
-  assert.equal(code, expected, `${mode}: ${error.join("")}`);
-  assert.equal(sent.length > 0, expected === 0, `${mode}: sends exactly when the body passes`);
+  return { code, sent, error };
 }
 
 test("#3209 (4): `pr:edit` is `pr-open.ts edit`, and `main` runs the same `checkBody` for it", () => {
@@ -161,4 +168,13 @@ test("#3209 (4): `pr:edit` is `pr-open.ts edit`, and `main` runs the same `check
   const malformed = body("## Measured\n\nA claim with no command.");
   for (const [mode, text, expected] of [["edit", malformed, EXIT_NOTHING_SENT], ["create", malformed, EXIT_NOTHING_SENT],
     ["edit", body("Mutation: none -- the example only renames a fixture"), 0], ["edit", body(), 0]] as const) assertMainSendsExactlyWhenBodyPasses(mode, text, expected);
+});
+
+test("HEY-455: the arguments planned for `pr:open edit` make `main` send one edit and no create", () => {
+  const text = body();
+  const plan = planInvocation(["pr:open", "edit", "7", "--body", text]);
+  assert.ok("run" in plan);
+  const { code, sent, error } = runMain(plan.run.args, text);
+  assert.equal(code, 0, error.join(""));
+  assert.deepEqual(sent.map((arguments_) => arguments_.slice(0, 3)), [["fake-pull-write", "edit", "7"]]);
 });
