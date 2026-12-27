@@ -68,7 +68,7 @@ const ENV_WRAPPER = `${BY_PATH}env${optionsTaking("uCPa", "unset|chdir|argv0")}`
 const TIMEOUT_WRAPPER = String.raw`${BY_PATH}timeout${optionsTaking("ks", "kill-after|signal")}\s+(?!-)\S+`;
 /** An assignment after `env` is the last branch's: were it `env`'s too, a chain of them would split in exponentially many ways. */
 const ONE_WRAPPER = [
-  ENV_WRAPPER, TIMEOUT_WRAPPER, `${BY_PATH}time${optionsTaking("fo", "format|output")}`, `${BY_PATH}npx${optionsTaking("p", "package")}`, `${BY_PATH}nohup`,
+  ENV_WRAPPER, TIMEOUT_WRAPPER, `${BY_PATH}time${optionsTaking("fo", "format|output")}`, `${BY_PATH}npx${optionsTaking("pw", "package|workspace|prefix|registry|cache|loglevel")}`, `${BY_PATH}nohup`,
   `exec${optionsTaking("a")}`, String.raw`command(?:\s+-p)*`, String.raw`pnpm\s+exec`, String.raw`\w+=\S*`,
 ].join("|");
 const WRAPPERS = String.raw`(?:(?:${ONE_WRAPPER})\s+)*`;

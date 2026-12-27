@@ -65,6 +65,12 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "behind an escaped quote in a value", command: String.raw`env -u a\"b atomaut mcp` },
   { name: "behind an escaped quote in a quoted value", command: String.raw`env -u "a\"b c" atomaut mcp` },
   { name: "behind an escaped space in a value", command: String.raw`env -a my\ name atomaut mcp` },
+  { name: "behind npx -w", command: "npx -w pkg atomaut mcp" },
+  { name: "behind npx --workspace", command: "npx --workspace pkg atomaut mcp" },
+  { name: "behind npx --prefix", command: "npx --prefix dir atomaut mcp" },
+  { name: "behind npx --registry", command: "npx --registry url atomaut mcp" },
+  { name: "behind npx --cache", command: "npx --cache dir atomaut mcp" },
+  { name: "behind npx --loglevel", command: "npx --loglevel silent atomaut mcp" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);
@@ -98,6 +104,12 @@ testEach("a command that only names the server's files or another mcp command is
   { name: "a grep after an option that ends its command", command: "time -p;grep atomaut mcp f" },
   { name: "a grep after a value that is piped", command: "time -o x|grep atomaut mcp" },
   { name: "an echo after a value that ends its command", command: "time -f %e&echo atomaut mcp" },
+  { name: "npx -w atomaut mcp", command: "npx -w atomaut mcp" },
+  { name: "npx --workspace atomaut mcp", command: "npx --workspace atomaut mcp" },
+  { name: "npx --prefix atomaut mcp", command: "npx --prefix atomaut mcp" },
+  { name: "npx --registry atomaut mcp", command: "npx --registry atomaut mcp" },
+  { name: "npx --cache atomaut mcp", command: "npx --cache atomaut mcp" },
+  { name: "npx --loglevel atomaut mcp", command: "npx --loglevel atomaut mcp" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
