@@ -158,3 +158,17 @@ test("an update's upkeep step takes the projects' dashboards on a store (HEY-497
   assert.deepEqual(hostInstallUnattended({ steps }), []);
   assert.ok(existsSync(join(place.dir, "grafana/dashboards/projects/example/shop/a.json")));
 });
+
+test("an update's upkeep step applies the release's compose file to a store (HEY-511)", () => {
+  const place = defaultPlace(temporaryDirectory("unit-node-store-"));
+  mkdirSync(place.dir, { recursive: true });
+  mkdirSync(place.unitDir, { recursive: true });
+  writeFileSync(join(place.unitDir, "monitoring-vector.service"), "unit");
+  writeFileSync(join(place.dir, "compose.yaml"), "old settings");
+  const ran: string[] = [];
+  const store = { docker: (commandArguments: readonly string[]) => { ran.push(commandArguments.join(" ")); return commandArguments.includes("ps") ? "a\n" : ""; }, say: () => {}, settle: () => {} };
+  const seams = { run: () => {}, say: () => {}, settle: () => {} };
+  const steps = upkeepSteps({ monitoring: { place, seams, store } }).filter(({ name }) => name === "the store's settings");
+  hostInstallUnattended({ steps, err: () => {} });
+  assert.ok(ran.some((words) => words.endsWith(`--file ${join(place.dir, "compose.yaml")} up --detach`)), ran.join("\n"));
+});

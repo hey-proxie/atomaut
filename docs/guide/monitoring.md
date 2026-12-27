@@ -6,7 +6,7 @@ A ready-made, self-hosted stack that reads each host's journal and shows the fai
 | --- | --- | --- | --- |
 | Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives, temperature and the boot time | 128 MB |
 | VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 512 MB |
-| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
+| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 512 MB |
 | Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
 
 The images are used unmodified, pinned by digest. Grafana also downloads the VictoriaLogs data source 0.36.1 (Apache-2.0) from grafana.com when it first starts; its usage reporting and update checks are off.
@@ -83,7 +83,7 @@ Wait about a minute after an install before you look for numbers: the first figu
 
 The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`.
 
-`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. The replaced file is kept as `<name>.yaml.bak`. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. On the store host it also brings the dashboards up to date (see [A project's dashboards](#a-projects-dashboards)). Everything else stays as installed until you run the installer again: the alert rules, the containers, the tunnel and Vector itself.
+`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. The replaced file is kept as `<name>.yaml.bak`. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. On the store host it also brings the dashboards up to date (see [A project's dashboards](#a-projects-dashboards)). On the store host it also applies the release's `compose.yaml` where it is not the installed one and the store has containers, stopped ones too: Compose checks the new file and fetches missing images while the old containers run, then recreates only the containers whose settings changed. The volumes stay, an unchanged file starts nothing, and the replaced file is kept as `compose.yaml.bak`. A store that does not stay up on the new file gets the old one back, and the update says `COULD NOT INSTALL the store's settings`; that file is not tried again until a release ships another or you run the installer. Everything else stays as installed until you run the installer again: the alert rules, the tunnel and Vector itself.
 
 Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
 
@@ -277,7 +277,7 @@ On the store, while the stack runs:
 node ~/.atomaut/tool/current/src/monitoring/load.ts --minutes=30
 ```
 
-It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit.
+It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit. The metrics store's limit has the figure it was set against written above it in [`compose.yaml`](../../host/monitoring/compose.yaml): on 2026-12-27 it used at most 194 MiB with 973 series and every dashboard's queries asked once a minute.
 
 ## Remove it
 

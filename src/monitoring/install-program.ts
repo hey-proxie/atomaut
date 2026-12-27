@@ -2,7 +2,7 @@
  * `node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<key>] [--tunnel-key=<key>] [--dry-run] [--uninstall]`
  *
  * Installs the monitoring files of `host/monitoring/` on this host: Vector as a user service on both roles, and on the store the Compose stack and, with `--tunnel-to`, the SSH tunnel that
- * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules (`refresh.ts`) and the dashboards (`project-dashboards/`) up to date, and only those.
+ * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules (`refresh.ts`), the store's `compose.yaml` (`store-settings/`) and the dashboards (`project-dashboards/`) up to date, and only those.
  * @module
  */
 import { execFileSync } from "node:child_process";
@@ -17,6 +17,7 @@ import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { INGEST_PORTS, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { scanJournal } from "./scan-program.ts";
+import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
 import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel } from "./tunnel.ts";
 import type { ReadyTunnel } from "./tunnel.types.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
@@ -194,6 +195,7 @@ function writeConfigs(options: Options, place: Place): string[] {
 function startStore(place: Place, seams: Seams): void {
   writeStoreFiles(place.dir, seams.uid);
   seams.run("docker", [...composeArguments(place), "up", "--detach", "--force-recreate"]);
+  clearStoreSettingsRecord(place.dir);
 }
 
 /**
@@ -226,8 +228,8 @@ function writeAdminPassword(path: string): void {
   chmodSync(path, 0o600);
 }
 
-function composeArguments(place: Place): string[] {
-  return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", join(place.dir, "compose.yaml")];
+export function composeArguments(place: Place, file: string = join(place.dir, "compose.yaml")): string[] {
+  return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", file];
 }
 
 function replaceServices(options: Options, place: Place, seams: Seams): void {

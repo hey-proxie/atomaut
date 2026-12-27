@@ -1,5 +1,5 @@
 # The store: Grafana, VictoriaLogs and VictoriaMetrics on ai-server. `src/monitoring/install.ts --role=store` copies this folder and starts it.
-# EVERY PORT IS PUBLISHED ON 127.0.0.1 ONLY. The memory limits and Vector's 128 MB add up to 1.25 GB (HEY-289, HEY-322). If one is not enough, report the measured need.
+# EVERY PORT IS PUBLISHED ON 127.0.0.1 ONLY. The memory limits and Vector's 128 MB add up to 1664 MB (HEY-289, HEY-322, HEY-511). If one is not enough, report the measured need.
 # VictoriaLogs does not count all the memory a query takes, so it also runs two queries at a time with four readers each: with more memory alone, ten `atomaut errors` at once got it killed.
 # Change its memory and these two flags together, and run `src/monitoring/log-store-memory.host.test.ts`.
 # Both stores keep an idle connection for 3 minutes (`-http.idleConnTimeout`, 1 minute by default). It must stay above the 90 s Vector keeps one, or a store closes it just as Vector writes on it again and the send is retried (HEY-364).
@@ -67,8 +67,9 @@ services:
   victoriametrics:
     <<: *store
     image: victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
-    mem_limit: 128m
-    memswap_limit: 128m
+    # Measured 2026-12-27: 973 series and a dashboard open, at most 194 MiB.
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:${MONITORING_METRICS_PORT:-8428}:8428"
     command:

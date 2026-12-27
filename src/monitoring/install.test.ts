@@ -33,10 +33,24 @@ test("every published port is on 127.0.0.1", () => {
   for (const port of ports) assert.match(port, /^127\.0\.0\.1:/);
 });
 
-test("the memory limits of the stack and Vector add up to at most 1280 MB, with no swap beyond them", () => {
+const composeText = readFileSync(join(MONITORING_DIR, "compose.yaml"), "utf8");
+
+test("the metrics store's limit is at least twice the measured figure written above it (HEY-511)", () => {
+  const measured = /^ +# Measured \d{4}-\d{2}-\d{2}: \d+ series and a dashboard open, at most (\d+) MiB\.\n +mem_limit: (\S+)\n +memswap_limit: (\S+)$/m.exec(composeText);
+  assert.ok(measured, "the Measured line stands directly above the limit");
+  const [, figure = "", limit = "", swap = ""] = measured;
+  const { victoriametrics } = compose.services;
+  assert.deepEqual([limit, swap], [victoriametrics.mem_limit, victoriametrics.memswap_limit], "the figure is the metrics store's");
+  assert.equal(limit, "512m");
+  assert.equal(swap, limit);
+  assert.ok(Number(figure) > 0 && megabytesOf(limit) >= 2 * Number(figure), `${limit} for ${figure} MiB`);
+});
+
+test("the memory limits of the stack and Vector add up to what line 2 says, at most 1664 MB, with no swap beyond them", () => {
   const vector = /^MemoryMax=(\S+)$/m.exec(serviceText("monitoring-vector.service", { DIR: "/d", RECEIVE: "" }))?.[1] ?? "";
   const total = services.reduce((sum, service) => sum + megabytesOf(service.mem_limit), megabytesOf(vector));
-  assert.ok(total <= 1280, `${total} MB`);
+  assert.ok(total <= 1664, `${total} MB`);
+  assert.equal(/add up to (\d+) MB/.exec(composeText)?.[1], String(total));
   for (const service of services) assert.equal(service.memswap_limit, service.mem_limit);
 });
 
@@ -161,8 +175,10 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.ok(ran.includes("systemctl --user is-active monitoring-tunnel.service"));
   assert.ok(ran.some((line) => line.startsWith("docker compose --project-name atomaut-monitoring") && line.endsWith("up --detach --force-recreate")));
   assert.ok(ran.includes("systemctl --user restart monitoring-tunnel.service"));
+  for (const file of ["store.owed", "compose.refused"]) writeFileSync(join(place.dir, file), "left by an update");
   await install(options, place, seams);
   assert.equal(readFileSync(passwordFile, "utf8"), password);
+  assert.deepEqual(["store.owed", "compose.refused"].map((file) => existsSync(join(place.dir, file))), [false, false], "the installer started the store on the release's file (HEY-511)");
 });
 
 test("the store's install says the setting that lists its alerts on the board, and a token that cannot be made ends nothing", async () => {
