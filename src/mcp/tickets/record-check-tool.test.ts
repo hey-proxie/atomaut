@@ -8,6 +8,9 @@ import { afterMergeQueueView, afterMergeRoute } from "../../ticket-mode/after-me
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../ticket-mode/after-merge/store.ts";
 import { WHO_CHARS } from "../../ticket-mode/decisions/answer-decision.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
+import { CHANGES } from "../action-tools.ts";
+import { CONFIRM_SCHEMA } from "../tool-arguments.ts";
+import { checkNowTools } from "./check-now-tool.ts";
 import { recordCheckTools } from "./record-check-tool.ts";
 
 const NOW = 9_000;
@@ -114,4 +117,46 @@ testEach("HEY-491: record_check sends nothing", [
 test("HEY-491: the tool's description says the route's own limit on evidence", () => {
   const [tool] = recordCheckTools({ board: fakeBoard({}) });
   assert.ok(tool.description.includes(`one line of at most ${EVIDENCE_CHARS} characters`));
+});
+
+/** Run `act` and answer what it logged of After-merge checks. */
+async function loggedDuring(act: () => Promise<unknown>): Promise<string[]> {
+  const written: string[] = [];
+  const original = process.stderr.write;
+  process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  try {
+    await act();
+  } finally {
+    process.stderr.write = original;
+  }
+  return written.filter((line) => line.includes("After-merge check"));
+}
+
+test("HEY-491: the log has one line for a close that names who, and none for an unnamed or a refused one", async () => {
+  const quiet = await loggedDuring(async () => {
+    await board().call(asked);
+    await board({ runner: "board" }).call({ ...asked, who: "Dana" });
+  });
+  assert.deepEqual(quiet, []);
+  const named = await loggedDuring(() => board().call({ ...asked, result: "failed", who: "Dana" }));
+  assert.deepEqual(named, [`ticket:serve: the After-merge check ${ID} is closed failed, by Dana\n`]);
+});
+
+test("HEY-491: record_check says what it refuses to do without confirm", async () => {
+  const answer = await board().call({ ...asked, confirm: false });
+  assert.equal(answer.text, `refused: recording the result of the After-merge check ${ID} needs confirm: true, so it is never done by a default or a guess`);
+});
+
+test("HEY-491: record_check's title, hints and arguments", () => {
+  const [tool] = recordCheckTools({ board: fakeBoard({}) });
+  const [checkNowTool] = checkNowTools({ board: fakeBoard({}) });
+  assert.deepEqual([tool.title, tool.annotations], ["Record an After-merge check's result", CHANGES]);
+  assert.deepEqual(tool.inputSchema, { type: "object", additionalProperties: false, required: ["id", "result", "evidence", "confirm"], properties: {
+    id: { type: "string", description: "the check's id, such as A11-1012#1" },
+    result: { type: "string", enum: ["passed", "failed"], description: "what the check showed" },
+    evidence: { type: "string", description: `one line, at most ${EVIDENCE_CHARS} characters, saying what was seen` },
+    who: { type: "string", description: "who ran the check, recorded on it and in the board's log" },
+    confirm: CONFIRM_SCHEMA,
+  } });
+  assert.deepEqual((checkNowTool.inputSchema as { properties: { id: unknown } }).properties.id, { type: "string", description: "the check's id, such as A11-1012#1" });
 });
