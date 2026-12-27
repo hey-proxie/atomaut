@@ -53,3 +53,19 @@ test("the idle time of a stretch is its idle samples' time within it", () => {
   assert.equal(idleIn(profile, ALL), 150_000);
   assert.equal(idleIn(profile, { from: 60_000, to: 620_000 }), 60_000);
 });
+
+test("one call sampled under two nodes of the same frames has both times counted", () => {
+  const profile = profileOf([["lstatSync > found", 600], ["lstatSync > ledger > found", 600], ["readFileSync > found", 1_000]]);
+  assert.equal(runningIn(profile, ALL, "/checkout"), "lstatSync at src/found.ts:105 < src/gather.ts:142");
+});
+
+test("a stack with no frame of ours is named by its call, one of V8's own entries by none, and a function with no name as anonymous", () => {
+  assert.equal(runningIn(profileOf([["parse", 2_000]]), ALL, "/checkout"), "parse");
+  assert.equal(runningIn(profileOf([["(program)", 2_000]]), ALL, "/checkout"), NO_FRAME);
+  assert.equal(runningIn(profileOf([["anonymous", 2_000]]), ALL, "/checkout"), "an anonymous function at src/spin.ts:9");
+});
+
+test("a profile with no sample names nothing, and a stretch with no idle sample had no idle time", () => {
+  assert.equal(runningIn({ nodes: [], startTime: 0, endTime: 1 }, ALL, "/checkout"), NO_FRAME);
+  assert.equal(idleIn(profileOf([["(idle)", 100], ["spin", 500]]), { from: 200_000, to: 500_000 }), 0);
+});

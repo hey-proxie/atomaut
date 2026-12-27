@@ -6,6 +6,8 @@ import type { MadeNode, MadeSample } from "./profile-fixture.test.support.types.
 const FUNCTIONS: Record<string, readonly [string, string, number]> = {
   "(idle)": ["(idle)", "", -1],
   "(garbage collector)": ["(garbage collector)", "", -1],
+  "(program)": ["(program)", "", -1],
+  anonymous: ["", "file:///checkout/src/spin.ts", 8],
   lstatSync: ["lstatSync", "node:fs", 1],
   readFileSync: ["readFileSync", "node:fs", 1],
   parse: ["parse", "", -1],

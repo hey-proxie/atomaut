@@ -36,7 +36,7 @@ export function startHoldWatcher(dependencies: WatcherDependencies): HoldWatcher
 }
 
 function partsOf(dependencies: WatcherDependencies): WatcherParts {
-  return { sampler: dependencies.sampler ?? inspectorSampler(), now: () => performance.now(), wall: Date.now, cpu: () => process.threadCpuUsage(), repeat: unrefInterval,
+  return { sampler: inspectorSampler(), now: () => performance.now(), wall: Date.now, cpu: () => process.threadCpuUsage(), repeat: unrefInterval,
     err: (line) => process.stderr.write(line), root: CHECKOUT, ...dependencies };
 }
 

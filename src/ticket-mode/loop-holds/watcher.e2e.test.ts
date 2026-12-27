@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { inspectorSampler } from "./sampler.ts";
@@ -103,6 +104,9 @@ test("HEY-490: the profile samples the thread every 10 ms, so that a minute of i
   while (Date.now() < until);
   const { samples = [] } = await sampler.stop();
   assert.ok(samples.length > 0 && samples.length < 150, String(samples.length));
+  await sampler.start();
+  const next = await sampler.stop();
+  assert.ok(next.nodes.length > 0, "the same sampler profiles again, as each restart asks it to");
 });
 
 test("HEY-490: with nothing given in their place, the line goes to standard error and names the paths from the checkout", () => {
@@ -121,5 +125,22 @@ test("HEY-490: with nothing given in their place, the line goes to standard erro
     "",
   ].join("\n"));
   const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
-  assert.match(run.stderr, /probe: the board thread was held \d+ ms .* in readTheSettings at .*probe\.mjs:\d+.* level=info\n/);
+  const fromCheckout = relative(fileURLToPath(new URL("../../../", import.meta.url)), realpathSync(probe));
+  assert.match(run.stderr, /probe: the board thread was held \d+ ms .* in readTheSettings at .* level=info\n/);
+  assert.ok(run.stderr.includes(`in readTheSettings at ${fromCheckout}:`), run.stderr);
+});
+
+test("HEY-490: the line of a board's health starts with the board's name", () => {
+  const directory = temporaryDirectory("loop-hold-health-");
+  const probe = join(directory, "probe.mjs");
+  writeFileSync(probe, [
+    `const { startHealth } = await import(${moduleAt("../health-route.ts")});`,
+    "startHealth(\"probe\");",
+    "const until = Date.now() + 1400;",
+    "while (Date.now() < until);",
+    "await new Promise((resolve) => setTimeout(resolve, 300));",
+    "",
+  ].join("\n"));
+  const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
+  assert.match(run.stderr, /probe: the board thread was held \d+ ms/);
 });

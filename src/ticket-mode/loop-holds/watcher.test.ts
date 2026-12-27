@@ -136,3 +136,19 @@ test("a look that comes while the last one is still reading the profile reads no
   await Promise.all([tick(1_500), tick(1_500)]);
   assert.equal(made.stops, 1);
 });
+
+test("what reading a held look's profile takes is not a hold of its own", async () => {
+  const { made, tick } = madeWatcher();
+  made.takesMs = 5_000;
+  await tick(1_500);
+  await tick();
+  assert.equal(made.stops, 1);
+});
+
+test("a hold exactly a minute after a line has a line of its own", async () => {
+  const { made, said, tick } = madeWatcher();
+  await tick(1_500);
+  made.wallAheadMs = LINE_EVERY_MS - (TICK_MS + 1_500);
+  await tick(1_500);
+  assert.equal(said.length, 2);
+});
