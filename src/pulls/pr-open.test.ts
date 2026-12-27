@@ -182,15 +182,16 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
 /**
  * Runs `main` on `argv` with the sends and the Acceptance recorded. `--draft` is refused unless the body says why, and that refusal comes ahead of the Acceptance and of anything sent, so no acceptance runner or `gh` is reachable on the refused path.
  * @param argv the pr:open arguments
+ * @param tree what is read from the checkout, for a case that has to get past the Acceptance
  * @returns the exit code, what was sent, how many Acceptance runs there were, and what was said
  */
-const draftMain = (argv: string[]) => {
+const draftMain = (argv: string[], tree: Partial<Parameters<typeof main>[1]> = {}) => {
   const sent: string[][] = [];
   const error: string[] = [];
   let acceptance = 0;
   const code = main(argv, {
     run: (arguments_: string[]) => { sent.push(arguments_); }, git: () => "", runAcceptance: () => { acceptance += 1; return 0; },
-    readFile: () => "", owner: () => "ceo", login: () => "a11ign-ai-workers", out: () => {}, err: (line: string) => { error.push(line); },
+    readFile: () => "", owner: () => "ceo", login: () => "a11ign-ai-workers", out: () => {}, err: (line: string) => { error.push(line); }, ...tree,
   });
   return { code, sent, acceptance, said: error.join("") };
 };
@@ -202,6 +203,26 @@ test("a11ign#5036: `--draft` with no Draft-because line is REFUSED before anythi
   assert.equal(outcome.acceptance, 0, "refused before the Acceptance ran");
   assert.match(outcome.said, /--draft` without a reason/);
   assert.match(outcome.said, /Draft-because: <reason>/);
+});
+
+/**
+ * Asserts that `mode` sends a pull request whose body has a `Hand-fix:` line of no set shape.
+ * @param mode the pr:open mode, `create` or `edit`
+ * @param option the argument after the mode
+ */
+function assertSentWithHandFixLine(mode: string, option: string): void {
+  const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses #1\nHand-fix: the gate did not file it - hyphen\nDraft-because: a test of the wrapper, not a review\n";
+  const outcome = draftMain([mode, option, "--body", body], {
+    git: (commandArguments: string[]) => (commandArguments[0] === "diff" ? ".acceptance/agent~example-1.md" : "x"), readFile: () => body,
+    prHead: () => ({ ref: "x", oid: "x" }), runMutation: () => 0,
+  });
+  assert.equal(outcome.code, 0, `${mode}: ${outcome.said}`);
+  assert.ok(outcome.sent.some(([write, asked]) => write === "fake-pull-write" && asked === mode), `${mode} was sent`);
+}
+
+test("a `Hand-fix:` line of any shape is prose: a create and an edit with one are sent", () => {
+  assertSentWithHandFixLine("create", "--draft");
+  assertSentWithHandFixLine("edit", "7");
 });
 
 test("a11ign#5036: a Draft-because line with a reason lets `--draft` through, and an EMPTY one does not", () => {
