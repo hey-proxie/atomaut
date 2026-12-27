@@ -1,7 +1,7 @@
 /** The status fetch as the gate starts it, a process of its own. The reading of its answer is in `work-gate-github-incident.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -120,6 +120,46 @@ test("HEY-488: a call started before another is settled still reads its own answ
     assertEarlierCallKeepsItsAnswer({ url, stop, file });
   } finally {
     stop();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("HEY-488: a worker that cannot be started reads unknown at once, and says why", () => {
+  const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
+  const refusing = (() => {
+    throw new Error("no more processes");
+  }) as unknown as typeof spawn;
+  try {
+    const status = startGithubStatus({ file: join(directory, "status.json"), spawnWorker: refusing });
+    assert.deepEqual(status.settle(), { state: "unknown", why: "the worker could not start (no more processes)" });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+/** Stands in for the child and the clock: half the answer is in `file` at the first read, and the rest arrives before the second. */
+function assertAnswerInTwoPiecesIsRead(file: string) {
+  const unwritten: string[] = [];
+  const halfAnswering = ((_node: string, words: string[]) => {
+    const answer = JSON.stringify({ token: words.at(-1), status: 200, body: summary() });
+    appendFileSync(file, answer.slice(0, 20));
+    unwritten.push(answer.slice(20));
+    return { on: () => {}, unref: () => {}, kill: () => true };
+  }) as unknown as typeof spawn;
+  const clock = () => {
+    if (unwritten.length > 0 && readFileSync(file, "utf8") !== "") appendFileSync(file, unwritten.pop() as string);
+    return 0;
+  };
+  const status = startGithubStatus({ file, spawnWorker: halfAnswering, nowMs: clock });
+  assert.equal((status.settle() as StatusReading).state, "incident");
+}
+
+test("HEY-488: an answer that is only part written at one read is read whole at the next", () => {
+  const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
+  const file = join(directory, "status.json");
+  try {
+    assertAnswerInTwoPiecesIsRead(file);
+  } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });

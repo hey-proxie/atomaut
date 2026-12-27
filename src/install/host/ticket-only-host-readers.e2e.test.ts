@@ -76,6 +76,7 @@ test("HEY-149, HEY-488: work:gate on a ticket-only host refuses by name, starts 
   const result = runOnTicketOnlyHost([WORK_GATE], { path: `${bin}:${process.env.PATH}` });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, REFUSAL);
+  assert.match(result.stderr, /REFUSED: `work:gate` /);
   assert.equal(existsSync(log) ? readFileSync(log, "utf8") : "", "", "a gh started");
   assert.deepEqual(result.inHome, []);
 });
