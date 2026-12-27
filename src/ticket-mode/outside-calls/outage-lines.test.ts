@@ -132,5 +132,40 @@ test("HEY-503: a line quoting a refused read states info; a refused write and a 
     `CI could not be read: ${read} level=warn`,
     readRefusalWords("Linear", 12, 0),
     "CI could not be read: gh: Not Found (HTTP 404)",
+    `A-1 crashed: ${read} error=run-crashed ticket=A-1`,
+    `reviewer not started: ${read} error=reviewer-start-failed ticket=A-1 run=r1`,
   ]) assert.equal(quietRefusedRead(line), line);
+});
+
+test("HEY-503: an error another wrote for the outage is not written again", async () => {
+  const made = board();
+  await made.open();
+  made.outages.errorSaid("linear");
+  made.advance(10 * MINUTE);
+  made.outages.errorSaid("github");
+  await assert.rejects(made.gh());
+  assert.deepEqual(errorsOf(made.lines), []);
+});
+
+test("HEY-503: a Linear write refused by the client keeps Linear's words", async () => {
+  const client = createOutsideClient({ ledger: createCallLedger(), breakerFailures: 1, retryWaitsMs: [] });
+  const write = () => client.call("linear", () => Promise.reject(new TypeError("fetch failed")), { once: true });
+  await assert.rejects(write());
+  await assert.rejects(write(), { message: /^Linear is unavailable: 1 calls in a row failed, so it is not asked again until / });
+});
+
+test("HEY-503: a refusal of another service is no read that waited, and nothing is written with no outage or unstarted lines", async () => {
+  const made = board();
+  made.outages.refused("github", { isWrite: false });
+  made.outages.sayError();
+  assert.deepEqual(made.lines, []);
+  await made.open();
+  made.outages.refused("linear", { isWrite: false });
+  made.github.isUp = true;
+  made.advance(BREAKER_OPEN_MS);
+  await made.gh();
+  assert.equal(made.lines.at(-1), "GitHub answers again, after 30 seconds; 0 reads waited level=info");
+  const silent = new GitHubOutageLines();
+  silent.noted("github", { failures: 10, isOpen: true, retryMs: 1 });
+  assert.doesNotThrow(() => silent.sayError());
 });

@@ -20,6 +20,8 @@ export type OutageLines = Readonly<{
   refused: (service: string, call: RefusedCall) => void;
   /** Whether an outage of `service` whose breaker opened is going on, and its lines are written. */
   isOn: (service: string) => boolean;
+  /** The error of the outage of `service` was written by another, so these lines write none. */
+  errorSaid: (service: string) => void;
   /** Writes the outage's error, unless it was written. */
   sayError: () => void;
 }>;

@@ -118,7 +118,8 @@ function answerEach(options: AnswerTimedOptions): RequestListener {
 }
 
 export function answerFailed(request: IncomingMessage, response: ServerResponse, error: unknown): void {
-  process.stderr.write(`${quietRefusedRead(`ticket:serve: ${request.method} ${request.url?.split("?", 1)[0]}: ${String((error as Error)?.message ?? error)}`)}\n`);
+  const line = `ticket:serve: ${request.method} ${request.url?.split("?", 1)[0]}: ${String((error as Error)?.message ?? error)}`;
+  process.stderr.write(`${request.method === "GET" ? quietRefusedRead(line) : line}\n`);
   if (response.headersSent) response.destroy();
   else sendJson(response, 500, { value: { error: "the instance failed to answer" } });
 }

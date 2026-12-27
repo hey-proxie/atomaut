@@ -13,6 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { releaseReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { readsOf } from "./board-reads.ts";
+import { RepeatedReads } from "./repeated-reads.ts";
 import type { Plan, Said } from "./repeated-reads-fixture.types.ts";
 
 const SECOND = 1000;
@@ -38,11 +39,30 @@ test("HEY-448: a 15-minute outage writes one error that names what is not done, 
   assert.equal(text.split("GitHub has not answered").length - 1, 1, text);
 });
 
-test("HEY-503: with the breaker's outage on, three sweeps' reads repeated for 11 minutes write one error that says what is not done, and one end line", async () => {
-  const made = await outage({ lasting: 11 * MINUTE, every: MINUTE, breakerFailures: 1 });
+test("HEY-503: with the breaker's outage on, three sweeps' reads repeated for 15 minutes write one error that says what is not done, and one end line", async () => {
+  const made = await outage({ lasting: 15 * MINUTE, every: MINUTE, breakerFailures: 1 });
   const errors = errorsOf(made.lines);
   assert.deepEqual(errors, ["GitHub has not answered for 10 minutes 0 seconds, so meanwhile: the CI that pushes cost is not counted; reviewers of merged or closed pull requests are kept level=error"]);
-  assert.deepEqual(made.lines.map(({ line }) => line).filter((line) => line.includes("answers again")), ["GitHub answers again, after 12 minutes 0 seconds; 72 reads waited level=info"]);
+  assert.deepEqual(made.lines.map(({ line }) => line).filter((line) => line.includes("answers again")), ["GitHub answers again, after 16 minutes 0 seconds; 96 reads waited level=info"]);
+});
+
+test("HEY-503: reads so sparse that the breaker is not yet open write their own error, and the breaker's outage adds none", () => {
+  const clock = { at: START };
+  const lines: string[] = [];
+  const log = (line: string): void => { lines.push(line); };
+  const calls = createCallLedger(() => clock.at);
+  const outages = new GitHubOutageLines({ now: () => clock.at });
+  outages.start({ log, undone: () => [] });
+  const reads = new RepeatedReads({ now: () => clock.at, calls, log, outages });
+  const missTenMinutesApart = (failures: number): void => {
+    calls.observe("github", true);
+    outages.noted("github", { failures, isOpen: false, retryMs: 30 * SECOND });
+    reads.missed({ key: "a", service: "github", words: "a was not read", undone: "a is not done", everyMs: 10 * MINUTE });
+    clock.at += 10 * MINUTE;
+  };
+  for (const failures of [1, 2]) missTenMinutesApart(failures);
+  outages.noted("github", { failures: 10, isOpen: true, retryMs: 30 * SECOND });
+  assert.equal(lines.filter((line) => line.endsWith("level=error")).length, 1, lines.join("\n"));
 });
 
 /** What `check_in` says of the errors when the store holds `lines` of the board's unit, at the time of its `clock`. */

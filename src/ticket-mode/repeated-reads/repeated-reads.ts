@@ -127,6 +127,7 @@ export class RepeatedReads {
     const isHandedOver = lines?.isOn(service) === true;
     this.#outages.set(service, { ...outage, isSaid: true, isHandedOver });
     if (isHandedOver) return lines.sayError();
+    lines?.errorSaid(service);
     this.#error(`${SERVICE_NAMES[service]} has not answered for ${minutes(this.#dependencies.now() - outage.since)}, so meanwhile: ${this.undoneOf(service).join("; ")}`);
   }
 

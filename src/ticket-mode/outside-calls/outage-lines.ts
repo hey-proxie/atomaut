@@ -28,10 +28,13 @@ const refusedFor = (name: string, failures: number): string => `${name} is unava
 const REFUSED_READ = new RegExp(String.raw`GitHub is unavailable: \d+ calls in a row failed, ${HELD_OFF} `);
 const STATES_LEVEL = / level=(?:info|warn|warning|error)$/;
 
-/** `line`, stating that it is info when it quotes a read GitHub's breaker refused and states no level of its own. PURE. */
+/** The tail of a run or a tracker write that failed (`failure-alerts/error-line.ts`): a failure of its own, whatever it quotes. */
+const FAILED_WORK = / error=(?:run-crashed|new-ticket-run-failed|publish-run-failed|reviewer-start-failed|tracker-write-failed|tracker-comment-failed)(?: ticket=\S+)?(?: run=\S+)?$/;
+
+/** `line`, stating that it is info when it quotes a read GitHub's breaker refused, states no level of its own and is not of work that failed. PURE. */
 export function quietRefusedRead(line: string): string {
   const words = line.trimEnd();
-  return REFUSED_READ.test(words) && !STATES_LEVEL.test(words) ? levelLine(words, "info") : line;
+  return REFUSED_READ.test(words) && !STATES_LEVEL.test(words) && !FAILED_WORK.test(words) ? levelLine(words, "info") : line;
 }
 
 /** The writer of GitHub's outage lines, on the clock it is given. */
@@ -62,6 +65,10 @@ export class GitHubOutageLines implements OutageLines {
 
   isOn(service: string): boolean {
     return service === "github" && this.#sinks !== null && this.#outage?.isOpen === true;
+  }
+
+  errorSaid(service: string): void {
+    if (service === "github" && this.#outage !== null) this.#outage.isErrorSaid = true;
   }
 
   #failed(state: BreakerState): void {
