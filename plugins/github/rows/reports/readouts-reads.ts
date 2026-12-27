@@ -75,8 +75,7 @@ export function publishedReleasesOf({ repo, window, run }: ReleaseWindowArgument
  */
 function jsonList(text: string, what: string): any[] {
   const parsed = JSON.parse(text);
-  // eslint-disable-next-line unicorn/prefer-type-error -- readouts-rows.test.ts pins the plain "Error:" prefix of this message
-  if (!Array.isArray(parsed)) throw new Error(`${what} did not answer a list`);
+  if (!Array.isArray(parsed)) throw new TypeError(`${what} did not answer a list`);
   return parsed;
 }
 

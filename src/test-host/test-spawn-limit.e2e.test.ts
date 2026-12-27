@@ -23,13 +23,12 @@ const starts = (count: number): string => `const { execFileSync } = process.getB
   for (let at = 0; at < ${count}; at += 1) execFileSync("true");`;
 
 /** Every way of starting a program, one in a `node` child, with what each hands back. */
-// eslint-disable-next-line unicorn/prefer-string-raw -- String.raw would keep the doubled backslashes, so the child program would compare with a literal backslash-n
-const EVERY_WAY = `const cp = await import("node:child_process");
+const EVERY_WAY = String.raw`const cp = await import("node:child_process");
   const { promisify } = process.getBuiltinModule("node:util");
   cp.execSync("true");
-  expect(cp.spawnSync("echo", ["a"], { encoding: "utf8" }).stdout).toBe("a\\n");
-  expect((await promisify(cp.execFile)("echo", ["b"])).stdout).toBe("b\\n");
-  expect((await promisify(cp.exec)("echo c")).stdout).toBe("c\\n");
+  expect(cp.spawnSync("echo", ["a"], { encoding: "utf8" }).stdout).toBe("a\n");
+  expect((await promisify(cp.execFile)("echo", ["b"])).stdout).toBe("b\n");
+  expect((await promisify(cp.exec)("echo c")).stdout).toBe("c\n");
   await new Promise((done) => cp.spawn("true").on("exit", done));
   expect(() => cp.execFileSync("false")).toThrow();
   cp.execFileSync(process.execPath, ["-e", "require('node:child_process').execFileSync('true')"]);`;

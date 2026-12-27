@@ -3,8 +3,7 @@ import { LIVE_SESSIONS, isLiveSession } from "../pulls/arm-pr-program.ts";
 import { ROUTED_TO } from "../work-gate/vocabulary.ts";
 import { LANE_PREFIX } from "../project/project-vocabulary.ts";
 import { standsIn } from "./lane-stand-in.ts";
-// eslint-disable-next-line unicorn/name-replacements -- The exported name LaneDeps is pinned: serve-by-run.test.ts pins sha256 digests of this text (laneReason, reservingOwners, standsIn/standingInFor are called by name), so the rename would change a test expectation, which must not change.
-import type { LaneDeps, OneRowInstance } from "./runner-rule.types.ts";
+import type { LaneDependencies, OneRowInstance, PrefixedLaneDependencies } from "./runner-rule.types.ts";
 
 /**
  * It must run before the `claimed` check: a row can be `ready` and still reserved, and a check after that one would let anyone else take a reserved row.
@@ -62,7 +61,7 @@ export function runnerReason(labels: string[], mySession: string): string | null
  *
  * @param labels the list of string
  * @param mySession the string
- * @param [deps] injected so
+ * @param [dependencies] injected so
  *   a test can state the roster it means rather than inheriting today's -- the retired case is only expressible
  *   against a known roster. `pool` is the same for the routed pool: #2506 left the shipped pool ONE name, and the
  *   exemption below needs two members to fire, so without this seam no test could reach it. `lanePrefix`
@@ -70,18 +69,17 @@ export function runnerReason(labels: string[], mySession: string): string | null
  *   project's own prefix and show this same rule, unchanged, reads THAT project's lane labels. `standIns`, `row`
  *   and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record
  *   names, so default none (or no `row`) changes nothing. The caller passes `row` only for an open row.
- * @param deps.liveSessions the readonly list of string
- * @param deps.pool `pool` is the same for the routed pool: #2506 left the shipped pool ONE name, and the exemption below needs two members to fire, so without this seam no test could reach it.
- * @param deps.lanePrefix `lanePrefix` (#2619, child 3d of #69) is a11ign's `LANE_PREFIX` by default, injectable so a test can state a fixture project's own prefix and show this same rule, unchanged, reads THAT project's lane labels.
- * @param deps.standIns `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
- * @param deps.row `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
- * @param deps.now `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
+ * @param dependencies.liveSessions the readonly list of string
+ * @param dependencies.pool `pool` is the same for the routed pool: #2506 left the shipped pool ONE name, and the exemption below needs two members to fire, so without this seam no test could reach it.
+ * @param dependencies.lanePrefix `lanePrefix` (#2619, child 3d of #69) is a11ign's `LANE_PREFIX` by default, injectable so a test can state a fixture project's own prefix and show this same rule, unchanged, reads THAT project's lane labels.
+ * @param dependencies.standIns `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
+ * @param dependencies.row `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
+ * @param dependencies.now `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
  * @returns a refusal reason, or null if no live session's lane reserves this row
  */
-// eslint-disable-next-line unicorn/name-replacements -- The parameter deps is part of the sha256 text pinned by serve-by-run.test.ts (laneReason), and that test expectation must not change.
-export function laneReason(labels: string[], mySession: string, deps?: LaneDeps): string | null {
-  const lanePrefix = deps?.lanePrefix ?? LANE_PREFIX;
-  const owners = reservingOwners(labels, mySession, { ...deps, lanePrefix });
+export function laneReason(labels: string[], mySession: string, dependencies?: LaneDependencies): string | null {
+  const lanePrefix = dependencies?.lanePrefix ?? LANE_PREFIX;
+  const owners = reservingOwners(labels, mySession, { ...dependencies, lanePrefix });
   if (owners.length === 0) return null;
   return `this row is in ${owners.join(", ")}'s lane (a \`${lanePrefix}\` label), and a lane is not a wall: ask `
     + `${owners.join(" or ")} to assign it, and record the crossing as a \`Lane-exception:\` line in the `
@@ -94,22 +92,21 @@ export function laneReason(labels: string[], mySession: string, deps?: LaneDeps)
  *
  * @param labels the row's labels
  * @param mySession the session asking
- * @param deps what `laneReason` was given, with the lane prefix resolved
+ * @param dependencies what `laneReason` was given, with the lane prefix resolved
  * @returns the live owners, in the order of their labels
  */
-// eslint-disable-next-line unicorn/name-replacements,clean-code/ts-types-in-types-file -- The parameter deps and its inline shape are part of the sha256 text pinned by serve-by-run.test.ts (reservingOwners), and that test expectation must not change.
-function reservingOwners(labels: string[], mySession: string, deps: LaneDeps & { lanePrefix: string }): string[] {
-  const live = deps.liveSessions ?? LIVE_SESSIONS;
-  const pool = labels.includes("fleet-gated") ? (deps.pool ?? ROUTED_TO["fleet-gated"]) : [];
+function reservingOwners(labels: string[], mySession: string, dependencies: PrefixedLaneDependencies): string[] {
+  const live = dependencies.liveSessions ?? LIVE_SESSIONS;
+  const pool = labels.includes("fleet-gated") ? (dependencies.pool ?? ROUTED_TO["fleet-gated"]) : [];
   return labels
-    .filter((label) => label.startsWith(deps.lanePrefix))
-    .map((label) => label.slice(deps.lanePrefix.length))
+    .filter((label) => label.startsWith(dependencies.lanePrefix))
+    .map((label) => label.slice(dependencies.lanePrefix.length))
     .filter((owner) => owner !== "any" && owner !== mySession && isLiveSession(owner, live))
     .filter((owner) => !(pool.includes(owner) && pool.includes(mySession)))
-    .filter((owner) => !standingInFor(owner, mySession, deps));
+    .filter((owner) => !standingInFor(owner, mySession, dependencies));
 }
 
-function standingInFor(owner: string, seat: string, { row, standIns = [], now = Date.now() }: LaneDeps): boolean {
+function standingInFor(owner: string, seat: string, { row, standIns = [], now = Date.now() }: LaneDependencies): boolean {
   return row !== undefined && standsIn(standIns, { seat, row, owner, now });
 }
 

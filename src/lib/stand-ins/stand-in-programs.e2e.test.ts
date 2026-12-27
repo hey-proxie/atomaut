@@ -1,9 +1,9 @@
 /** The same call made to a real small program and to the stand-in, compared field by field, so that what a unit test is answered is what a program would have said. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
-import { answeringPrograms } from "./stand-in-programs.test.support.ts";
+import { answeringPrograms, standInForFile } from "./stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "./stand-in-programs.test.support.types.ts";
 import type { Attempt, CallbackStart } from "./stand-in-programs.e2e.test.types.ts";
 
@@ -65,4 +65,13 @@ test("execFile and its promisified form: a failing exit, a missing program, a ti
   await assertAlike(calledBack((done) => execFile("no-such-program-here", [], done)), NOT_FOUND);
   await assertAlike(() => promisify(execFile)("node", HANGS, { timeout: LIMIT_MS }), TIMED_OUT);
   await assertAlike(() => promisify(execFile)("node", WORKS), WORKED);
+});
+
+test("standInForFile: a program named as started runs, by its path too, and every other one is answered", async () => {
+  const restore = standInForFile(() => ({ stdout: "stood in" }), ["node"]);
+  after(restore);
+  assert.equal(execFileSync(process.execPath, WORKS, { encoding: "utf8" }), "out");
+  assert.equal(execFileSync("no-such-program-here", WORKS, { encoding: "utf8" }), "stood in");
+  assert.deepEqual(await promisify(execFile)("node", WORKS), { stdout: "out", stderr: "" });
+  assert.deepEqual(await promisify(execFile)("no-such-program-here", WORKS), { stdout: "stood in", stderr: "" });
 });

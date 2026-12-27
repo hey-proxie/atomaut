@@ -104,8 +104,7 @@ function refuseIncompleteMembership(number: number, items: ProjectItemsRead, pro
 function numberedNodeOf(entry: unknown, index: number) {
   const node = (entry as RawNumberedNode);
   if (typeof node?.number !== "number") {
-    // eslint-disable-next-line unicorn/prefer-type-error -- callers read this message as a plain Error, as before
-    throw new Error(`settle-closed-rows: closed-row page entry ${index} has no number -- refusing to guess. `
+    throw new TypeError(`settle-closed-rows: closed-row page entry ${index} has no number -- refusing to guess. `
       + `Got: ${JSON.stringify(entry).slice(0, 300)}`);
   }
   return { number: node.number, projectItems: node.projectItems };

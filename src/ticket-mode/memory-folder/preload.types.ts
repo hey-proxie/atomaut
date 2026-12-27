@@ -3,7 +3,7 @@ export type SuiteRunRead = [string, string, string | null];
 
 /** What the installed preload exports, for its tests. */
 export type Preload = Readonly<{
-  install: (target: unknown, options: { environment: Environment; reads?: RoomReads; say: (line: string) => void }) => void;
+  install: (target: unknown, options: InstallOptions) => void;
   movedPrefix: (prefix: unknown, environment: Environment) => string | null;
   roomRefusal: (folder: string, reads: RoomReads) => string | null;
 }>;
@@ -11,8 +11,40 @@ export type Preload = Readonly<{
 /** What the preload reads of the memory folder and the host before it makes a folder. */
 export type RoomReads = Readonly<{ isFolder: (folder: string) => boolean; freeShare: (folder: string) => number; availableBytes: () => number; isFull: (folder: string) => boolean }>;
 
-/** A stand-in `fs`'s settings: the prefix whose folders fail, and what the preload reads of the host. */
-export type StandInGiven = Readonly<{ failing?: string; reads?: RoomReads }>;
+/** The functions of node:fs that make and remove the link under TMPDIR, and remove an empty memory folder. */
+export type LinkCalls = Readonly<{
+  symlinkSync: (to: string, at: string) => void;
+  symlink: (to: string, at: string, done: (error: Error | null) => void) => void;
+  rmdirSync: (folder: string) => void;
+  rmdir: (folder: string, done: (error: Error | null) => void) => void;
+  unlinkSync: (at: string) => void;
+  promises: Readonly<{ symlink: (to: string, at: string) => Promise<void>; rmdir: (folder: string) => Promise<void>; unlink: (at: string) => Promise<void> }>;
+}>;
+
+/** Node's `util`, as the preload requires it. */
+export type Utility = typeof import("node:util");
+
+/** One call that may throw, and one that may reject. */
+export type Act = () => void;
+export type ActLater = () => Promise<unknown>;
+
+/** What a callback form calls once its link is made, or cannot be. */
+export type MadeAnswers = Readonly<{ onLinked: () => void; onFailed: (error: Error) => void }>;
+
+/** A link to make: the folder in memory, and the link's own path under TMPDIR. */
+export type Link = Readonly<{ to: string; at: string }>;
+
+/** What a disposable form of mkdtemp answers. */
+export type Disposable = { path: unknown; remove: () => void | Promise<void> };
+
+/** What the wrapped forms answered for one stand-in answer, and what was said. */
+export type Answered = { answered: unknown[]; said: string[] };
+
+/** What a stand-in disposable form answers, once wrapped. */
+export type DisposableFolder = Disposable & { [Symbol.dispose]: () => void; [Symbol.asyncDispose]: () => Promise<void> };
+
+/** A stand-in `fs`'s settings: the prefix whose folders fail, what the preload reads of the host, and what it links with. */
+export type StandInGiven = Readonly<{ failing?: string; reads?: RoomReads; links?: LinkCalls }>;
 
 /** The callback of the callback form of mkdtemp. */
 export type MadeCallback = (error: Error | null, path?: string) => void;
@@ -28,11 +60,11 @@ export type Fs = typeof import("node:fs");
 export type NodePath = typeof import("node:path");
 export type ModuleApi = typeof import("node:module");
 
-/** What `install` is given: the session's variables, what is read of the host, and where the sentence goes. */
-export type InstallOptions = Readonly<{ environment: Environment; reads?: RoomReads; say: (line: string) => void }>;
+/** What `install` is given: the session's variables, what is read of the host, what links, and where the sentence goes. */
+export type InstallOptions = Readonly<{ environment: Environment; reads?: RoomReads; links?: LinkCalls; say: (line: string) => void }>;
 
 /** What a wrapper is given: the session's variables, the host's reads and where a fall back is said. */
-export type Place = Readonly<{ environment: Environment; reads: RoomReads; fellBack: (prefix: unknown, reason: string) => void }>;
+export type Place = Readonly<{ environment: Environment; reads: RoomReads; links: LinkCalls; fellBack: (prefix: unknown, reason: string) => void }>;
 
 /** A form of mkdtemp, or the function put in its place. */
 export type Make = (prefix: unknown, ...rest: unknown[]) => unknown;
