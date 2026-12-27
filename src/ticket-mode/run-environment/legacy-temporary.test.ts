@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, opendirSync, readdirSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -24,19 +24,6 @@ const OWN = process.getuid!();
  * @param now the time the clock gives
  */
 const contextOver = (legacyTemporary: LegacyTemporary | undefined, now = NOW): PoolContext => ({ deps: { legacyTmp: legacyTemporary }, now: () => now, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
-
-/** A `/proc` of the processes `held` describes: each `[pid, kind, target]` is a link of that process, `cwd` or `fd/<n>`. */
-function fakeProc(held: readonly (readonly [number, string, string])[] = []): string {
-  const proc = temporaryDirectory("legacy-proc-");
-  for (const link of held) addProcessLink(proc, link);
-  return proc;
-}
-
-function addProcessLink(proc: string, [pid, kind, target]: readonly [number, string, string]): void {
-  const directory = join(proc, String(pid));
-  mkdirSync(join(directory, "fd"), { recursive: true });
-  symlinkSync(target, join(directory, kind === "cwd" ? "cwd" : join("fd", kind)));
-}
 
 function makeAgedTree(root: string, name: string, ms: number): void {
   mkdirSync(join(root, name));
@@ -275,4 +262,106 @@ test("HEY-429: an old entry that itself cannot be listed, and was not set aside,
     sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf());
     assert.equal(modeOf(entry), 0o100);
   });
+});
+
+/**
+ * A sweep over a pool with a parked run whose directory, and the file in it, are two days old, on a `/tmp` stand-in.
+ * @param root the `/tmp` stand-in
+ * @param base the pool's private base, as the pool is given it
+ */
+async function sweepWithParkedRun(root: string, base: string): Promise<void> {
+  mkdirSync(join(base, "run-t-A11-1"));
+  writeFileSync(join(base, "run-t-A11-1", "scratch"), "");
+  ageTree(join(base, "run-t-A11-1"), 2 * DAY);
+  age(base, 2 * DAY);
+  const entries = [{ ticket: { key: "A11-1" }, phase: "finished", workspace: "w1" }];
+  const context = { ...contextOver({ root, procRoot: fakeProc() }), runTmpBase: base, store: { get: () => ({ entries }) }, herdrCall: async () => "{}", settings: {} };
+  await sweepRunTemporary(context as unknown as PoolContext);
+}
+
+/** A `/proc` of the processes `held` describes: each `[pid, kind, target]` is a link of that process, `cwd` or `fd/<n>`. */
+function fakeProc(held: readonly (readonly [number, string, string])[] = []): string {
+  const proc = temporaryDirectory("legacy-proc-");
+  for (const link of held) addProcessLink(proc, link);
+  return proc;
+}
+
+function addProcessLink(proc: string, [pid, kind, target]: readonly [number, string, string]): void {
+  const directory = join(proc, String(pid));
+  mkdirSync(join(directory, "fd"), { recursive: true });
+  symlinkSync(target, join(directory, kind === "cwd" ? "cwd" : join("fd", kind)));
+}
+
+test("HEY-457: /tmp, swept first, takes nothing of a run's when the private base is /tmp itself or is a link into it", async () => {
+  const itself = temporaryDirectory("legacy-tmp-");
+  writeFileSync(join(itself, "ae-old"), "");
+  age(join(itself, "ae-old"), 2 * DAY);
+  await sweepWithParkedRun(itself, itself);
+  assert.deepEqual(names(itself), ["run-t-A11-1"], "what is no run's is still taken");
+  assert.deepEqual(names(join(itself, "run-t-A11-1")), ["scratch"], "the base is /tmp");
+  const root = temporaryDirectory("legacy-tmp-");
+  mkdirSync(join(root, "base"));
+  const link = join(temporaryDirectory("legacy-tmp-link-"), "base");
+  symlinkSync(join(root, "base"), link);
+  await sweepWithParkedRun(root, link);
+  assert.deepEqual(names(join(root, "base", "run-t-A11-1")), ["scratch"], "the base is a link into /tmp");
+});
+
+test("HEY-457: a private base that is a link in /tmp leading out of it keeps the link", async () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  symlinkSync(temporaryDirectory("legacy-tmp-base-"), join(root, "base"));
+  const context = { ...contextOver({ root, procRoot: fakeProc() }, Date.now() + 3 * DAY), runTmpBase: join(root, "base") };
+  sweepLegacyTemporary(context as unknown as PoolContext, budgetOf());
+  assert.deepEqual(names(root), ["base"]);
+});
+
+test("HEY-457: a pass that runs out of its budget leaves the cursor before the names it did not try", () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  for (let at = 0; at < LEGACY_EXAMINED_PER_PASS + 200; at++) { writeFileSync(join(root, `ae-${at}`), ""); age(join(root, `ae-${at}`), 2 * DAY); }
+  const context = contextOver({ root, procRoot: fakeProc() });
+  sweepLegacyTemporary(context, budgetOf(100));
+  assert.equal(context.legacySweep.skip, 0);
+});
+
+test("HEY-457: with the private base elsewhere, an old entry of /tmp named like a run's directory is taken", () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  makeAgedTree(root, "run-t-left", 2 * DAY);
+  const context = { ...contextOver({ root, procRoot: fakeProc() }), runTmpBase: temporaryDirectory("legacy-tmp-base-") };
+  sweepLegacyTemporary(context as unknown as PoolContext, budgetOf());
+  assert.deepEqual(names(root), []);
+});
+
+/** The names of `root` in the order a directory stream gives them, which is the order the cursor counts in. */
+function namesInStreamOrder(root: string): string[] {
+  const stream = opendirSync(root);
+  const read: string[] = [];
+  for (let entry = stream.readSync(); entry !== null; entry = stream.readSync()) read.push(entry.name);
+  stream.closeSync();
+  return read;
+}
+
+test("HEY-457: the cursor stops before the first untried name when the budget runs out, and starts again once a round has tried them all", () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  for (let at = 0; at < 10; at++) writeFileSync(join(root, `ae-${at}`), "");
+  for (const name of namesInStreamOrder(root).slice(5)) age(join(root, name), 2 * DAY);
+  const context = contextOver({ root, procRoot: fakeProc() });
+  sweepLegacyTemporary(context, budgetOf(2));
+  assert.equal(context.legacySweep.skip, 5, "the five young names are passed, the three old ones left are not");
+  sweepLegacyTemporary(context, budgetOf());
+  assert.equal(context.legacySweep.skip, 0);
+  assert.equal(readdirSync(root).length, 5);
+});
+
+test("HEY-457: a spent pass leaves its cursor past the names it tried and could not remove", () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  for (let at = 0; at < 10; at++) writeFileSync(join(root, `${"n".repeat(248)}-${at}`), "");
+  for (const name of namesInStreamOrder(root).slice(0, 3)) {
+    unlinkSync(join(root, name));
+    mkdirSync(join(root, name));
+  }
+  for (const name of readdirSync(root)) age(join(root, name), 2 * DAY);
+  const context = contextOver({ root, procRoot: fakeProc() });
+  sweepLegacyTemporary(context, budgetOf(2));
+  assert.equal(readdirSync(root).length, 8, "two files are taken; the three directories cannot be set aside, their names being too long to lengthen");
+  assert.equal(context.legacySweep.skip, 3);
 });
