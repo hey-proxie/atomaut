@@ -17,7 +17,16 @@ import type { BaseCounts, BaseOptions, CallCounts, ReadModule, TreeRequest } fro
  * @param seeds the modules the walk starts from
  * @param read a module's text
  */
-export const boardCounts = (seeds: readonly string[], read: ReadModule): CallCounts => callCounts(walkImports(seeds, { read }).reached, read);
+export function boardCounts(seeds: readonly string[], read: ReadModule): CallCounts {
+  const { [SHARED_WRITER]: _writer, ...counts } = callCounts(walkImports(seeds, { read }).reached, read);
+  return counts;
+}
+
+/**
+ * The one module not held to a count (HEY-490): the shared writer of the state files. Its synchronous writes are for a command, a test and the board's exit; the board itself writes through it off its thread, which its own test holds.
+ * What it reads synchronously, its callers read before they moved to it.
+ */
+export const SHARED_WRITER = "src/lib/state-files/kept-writes.ts";
 
 /**
  * What the base of `repository` makes and lists, walked from `seeds` in its own tree, so a module the change only now imports counts none there. A module the change renamed answers under its new path. Null when the base cannot be read.

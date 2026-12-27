@@ -167,7 +167,7 @@ export class QueueDatabase {
  */
 export function openBoardDatabase(path: string): DatabaseSync {
   const database = new DatabaseSync(path, { timeout: BUSY_MS });
-  database.exec("PRAGMA synchronous = NORMAL");
+  database.exec(checkpoints === null ? "PRAGMA synchronous = NORMAL" : "PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0");
   const opened = ofThisVersion(database, path);
   if (checkpoints !== null) checkpointElsewhere(opened, path, checkpoints);
   return opened;
@@ -184,21 +184,17 @@ export function startBackgroundCheckpoints(say: (line: string) => void): void {
   checkpoints = say;
 }
 
-/** SQLite's own checkpoint is off only while the thread lives: one that ends hands it back, so the log never grows without bound. */
+/** SQLite's own checkpoint is off on `database`, so a thread that ends is started again while the database is open: the log must not grow without bound. */
 function checkpointElsewhere(database: DatabaseSync, path: string, say: (line: string) => void): void {
-  database.exec("PRAGMA wal_autocheckpoint = 0");
   const thread = new Worker(new URL("./checkpoint-thread.ts", import.meta.url), { workerData: { path } });
   thread.unref();
-  const handBack = (why: string): void => {
-    if (!database.isOpen) return;
-    database.exec(`PRAGMA wal_autocheckpoint = ${SQLITE_AUTOCHECKPOINT}`);
-    say(`the board database is checkpointed on the board's own thread again: ${why}`);
-  };
-  thread.once("error", (error: Error) => handBack(error.message));
+  thread.on("error", (error: Error) => say(`the board database's checkpoint thread failed, and is started again: ${error.message}`));
+  thread.once("exit", () => {
+    if (database.isOpen) setTimeout(() => database.isOpen && checkpointElsewhere(database, path, say), RESTART_MS).unref();
+  });
 }
 
-/** The pages of log at which SQLite checkpoints by itself, its own default. */
-const SQLITE_AUTOCHECKPOINT = 1000;
+const RESTART_MS = 10_000;
 
 /** `database`, opened from `path`, when its tables are of this release's version. THROWS, with `database` closed, when not. */
 function ofThisVersion(database: DatabaseSync, path: string): DatabaseSync {
