@@ -59,6 +59,14 @@ testEach("HEY-493: an unknown check is not parked", [{ name: "unknown", id: "HEY
   assert.deepEqual(park(fileOf(), {}, id), { ok: false, status: 404, error: "no After-merge check HEY-9#1" });
 });
 
+testEach("HEY-493: a park leaves every other check on file as it was", [{ name: "two checks" }], () => {
+  const other: CheckRecord = { ...PERSON, id: "HEY-8#1", key: "HEY-8" };
+  const parked = park({ checks: { ...fileOf().checks, [other.id]: other } });
+  assert.ok(parked.ok);
+  assert.deepEqual(Object.keys(parked.file.checks), [ID, other.id]);
+  assert.equal(parked.file.checks[other.id], other);
+});
+
 testEach("HEY-493: parking again replaces the date and the reason, counts the park, and starts the 7 days again", [{ name: "twice" }], () => {
   const first = park(fileOf({ sentAt: 5, overdueAt: 9 }), { who: "Dana" });
   assert.ok(first.ok);

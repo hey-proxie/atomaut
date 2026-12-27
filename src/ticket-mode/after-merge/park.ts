@@ -56,8 +56,7 @@ export function parkDays(now: number): ParkDays {
 
 /** Whether `value` is `YYYY-MM-DD` and a real calendar day: `2027-02-30` is refused, never rolled over. PURE. */
 function isDate(value: unknown): value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const at = Date.parse(value);
+  const at = Date.parse(String(value));
   return Number.isFinite(at) && dayOf(at) === value;
 }
 
