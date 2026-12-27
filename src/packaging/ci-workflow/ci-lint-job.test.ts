@@ -16,7 +16,7 @@ const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
 
 /**
- * The packages whose version the lint job must install exactly as reviewed. The test names them and never their versions: a Dependabot bump moves the manifest and the lockfile
+ * The packages whose version each lint job must install exactly as reviewed. The test names them and never their versions: a Dependabot bump moves the manifest and the lockfile
  * together and passes; a hand edit of one side, a range, or a missing entry does not.
  */
 const LINT_TOOLS = ["eslint", "typescript-eslint", "@hey-proxie/clean-code-lint", "eslint-plugin-jsdoc", "eslint-plugin-unicorn", "eslint-plugin-package-json"] as const;
@@ -37,10 +37,10 @@ const tarballName = (name: string): string => name.replace("@", "").replace("/",
  */
 const vendoredPin = (name: string): RegExp => new RegExp(String.raw`^file:vendor/${tarballName(name)}-[0-9][\w.+-]*\.tgz$`);
 /** What a failure of the pin or lockfile check says the invariant is, and how a lint tool's version moves. */
-const LINT_PIN_INVARIANT = `the lint job installs a reviewed ESLint tree from the lockfile. So each of ${LINT_TOOLS.join(", ")} is in devDependencies with an exact version (no range), `
+const LINT_PIN_INVARIANT = `each lint job installs a reviewed ESLint tree from the lockfile. So each of ${LINT_TOOLS.join(", ")} is in devDependencies with an exact version (no range), `
   + "and pnpm-lock.yaml's root importer has that same specifier and resolves exactly that version. The version itself is free to move: it moves in a Dependabot pull request, "
   + "or by hand in package.json and pnpm-lock.yaml together.";
-/** The pnpm `release.yml` pins: the lint job uses the same one, so a lockfile means one thing in both places. */
+/** The pnpm `release.yml` pins: each lint job uses the same one, so a lockfile means one thing in both places. */
 const PNPM_RELEASE = /pnpm-version: (\S+)/.exec(read(".github/workflows/release.yml"))?.[1] ?? "";
 
 /** The two jobs that lint, side by side (HEY-485): `lint` runs `npm run lint`, `lint-types` the rules that need types. */
@@ -90,7 +90,7 @@ function vendoredProblems(name: string, range: string): string[] {
 }
 
 /**
- * The lockfile agrees with the manifest on each lint tool: the same specifier, resolved to exactly that version. The install the lint job makes is the one that was reviewed.
+ * The lockfile agrees with the manifest on each lint tool: the same specifier, resolved to exactly that version. The install each lint job makes is the one that was reviewed.
  * A tool missing from the manifest is named by `pinProblems`, so it is not reported here.
  * pnpm writes the peer suffix into `version` (`8.71.2(eslint@10.13.0)(typescript@6.0.3)`), so only the part before the first `(` is the version.
  * @param lock the parsed `pnpm-lock.yaml`
