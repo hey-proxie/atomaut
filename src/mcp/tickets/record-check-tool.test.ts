@@ -12,7 +12,7 @@ import { CHANGES } from "../action-tools.ts";
 import { CONFIRM_SCHEMA } from "../tool-arguments.ts";
 import { checkNowTools } from "./check-now-tool.ts";
 import { recordCheckTools } from "./record-check-tool.ts";
-import type { Act, InputSchemaWithId } from "./record-check-tool.test.types.ts";
+import type { Act, InputSchemaWithId, Restore } from "./record-check-tool.test.types.ts";
 
 const NOW = 9_000;
 const ID = "HEY-467#1";
@@ -130,7 +130,7 @@ async function loggedDuring(act: Act): Promise<string[]> {
 }
 
 /** Run `act`, then `restore`, whether or not it threw. */
-async function restoringAfter(act: Act, restore: () => void): Promise<void> {
+async function restoringAfter(act: Act, restore: Restore): Promise<void> {
   try {
     await act();
   } finally {
