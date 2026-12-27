@@ -5,7 +5,7 @@
  *
  * THE DISK IS MEASURED PER PROCESS BECAUSE THE IO CONTROLLER IS NOT THERE: on a host whose user manager is not delegated `io` a scope has no `io.stat`, but `/proc/<pid>/io` is readable for the board user's own processes.
  * A PROCESS THAT ENDS WHILE IT IS READ IS LEFT OUT, never read as zero: a pid the kernel gave to another process after it ended is told apart by its start time.
- * A PROCESS THE BOARD IS REFUSED is left out too, except by a reading that asks to keep it (`keepRefused`, HEY-367): there it is marked unread, since it is unknown and not absent.
+ * A PROCESS THE BOARD IS REFUSED is kept and marked unread (HEY-367, HEY-460): it is unknown, not absent. Its disk figures are placeholders that no reader may add up or compare.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -25,10 +25,9 @@ const BUDGET_SCOPE = /^agent-org-run-[^-]+-cmd-/;
  * The reads of the pressure watch on this machine: the processes of the scopes it names, in the slice `sliceDirectory` gives (none when the slice has no directory), a process's start time, and what the host's physical disks have moved.
  *
  * @param sliceDirectory where the runs' slice is, or null when it has no directory
- * @param reading how the processes are read
  */
-export function liveProcessReads(sliceDirectory: SliceDirectory, reading: Pick<ProcSeams, "keepRefused"> = {}): Readonly<ProcessReads> {
-  const seams = { ...liveProcSeams(), ...reading };
+export function liveProcessReads(sliceDirectory: SliceDirectory): Readonly<ProcessReads> {
+  const seams = liveProcSeams();
   return {
     processes: async (scopes) => {
       const attempted = await attemptAsync(sliceDirectory);
@@ -117,7 +116,8 @@ async function processOf(seams: ProcSeams, pid: number, where: Where): Promise<R
   const stat = await procFile(seams, join(directory, "stat"));
   if (stat.text !== undefined && ENDED_STATES.test(stat.text)) return null;
   const known = knownProcess({ pid, ...where }, { stat: stat.text, io: io.text, cmdline });
-  if (known !== null || seams.keepRefused !== true || (io.refused ?? stat.refused) !== true) return known;
+  const hasEnded = stat.text === undefined && stat.refused !== true;
+  if (known !== null || hasEnded || (io.refused ?? stat.refused) !== true) return known;
   return unreadProcess({ pid, ...where }, { stat: stat.text, cmdline });
 }
 

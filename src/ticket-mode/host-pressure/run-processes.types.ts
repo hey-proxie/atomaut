@@ -19,7 +19,7 @@ export type RunProcess = Readonly<{
   unit: string;
   /** Whether the scope is one of an `atomaut budget run` command's, which holds only a command. */
   budget: boolean;
-  /** Set when the board was refused the process's `io` or `stat` (HEY-367). Its disk figures are then 0 and were not read; with `stat` refused, `ppid` is 0, which says its parent is not known. */
+  /** Set when the board was refused the process's `io` or `stat` (HEY-367). Its disk figures are then 0 and were not read; with `stat` refused, `ppid`, `started` and the CPU ticks are 0 too and not known. */
   unread?: true;
 }>;
 
@@ -28,8 +28,6 @@ export type ProcSeams = Readonly<{
   children: (directory: string) => Promise<readonly string[]>;
   read: (path: string) => Promise<string>;
   procRoot: string;
-  /** Keep a process the board is refused, marked {@link RunProcess.unread}, in place of leaving it out. */
-  keepRefused?: boolean;
 }>;
 
 /** Where a process was listed: its scope, and the run's unit. */

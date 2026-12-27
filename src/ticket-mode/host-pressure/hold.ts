@@ -7,10 +7,13 @@
  * reads. It is kept apart from the ancestor's own total, so a run's figure has it once.
  *
  * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
+ *
+ * AN UNREAD FIGURE IS UNKNOWN, NOT ZERO (HEY-460, `unread-processes.ts`): it adds nothing and leaves the last reading as it was, and the first reading of a process only ever seen unread is its baseline.
  */
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { choiceOf } from "./command-choice.ts";
 import { CAUSE_SHARE, keyOf } from "./command-keys.ts";
+import { hasStat, isUnknown, unreadAtWork, withKnownStarts } from "./unread-processes.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HoldResource, Counting, Tally, Ended, Cause, Choice, Passed, AmountOf } from "./hold.types.ts";
 
@@ -37,6 +40,7 @@ export class Hold {
   #starts = 0;
   #cause: Cause | null = null;
   #choice: Choice | null = null;
+  #unseen: readonly RunProcess[] = [];
   readonly #stopped = new Set<string>();
   readonly #aboveStopped = new Set<string>();
   #quiet = 0;
@@ -80,6 +84,11 @@ export class Hold {
     return this.#choice;
   }
 
+  /** The unread processes at work that kept the last {@link Hold.choose} from choosing. */
+  get unseen(): readonly RunProcess[] {
+    return this.#unseen;
+  }
+
   /** Count a look with no hold, and answer how many in a row there have been. */
   countQuiet(): number {
     this.#quiet += 1;
@@ -92,9 +101,11 @@ export class Hold {
    * @param processes the processes of the runs that are not frozen
    * @param starts how many starts wait on the host
    */
-  record(processes: readonly RunProcess[], starts: number): void {
+  record(found: readonly RunProcess[], starts: number): void {
     this.#quiet = 0;
     this.#starts = starts;
+    const processes = withKnownStarts(found, this.#previous);
+    this.#rekey(processes);
     const guarded = guardedOf(processes);
     const alive = new Map(processes.map((process) => [keyOf(process), process]));
     const ended = this.#endedSince(alive);
@@ -103,6 +114,21 @@ export class Hold {
     this.#keepEnded(ended, processes);
     this.#previous = alive;
     this.#baselined = true;
+  }
+
+  /** Move what is kept of a process whose start time was not known at the last look to its key, now that `processes` know it. */
+  #rekey(processes: readonly RunProcess[]): void {
+    const previous = new Map(this.#previous);
+    for (const process of processes) {
+      const unstarted = keyOf({ pid: process.pid, started: 0 });
+      if (process.started === 0 || !previous.has(unstarted)) continue;
+      const key = keyOf(process);
+      previous.set(key, previous.get(unstarted)!);
+      previous.delete(unstarted);
+      this.#tallies.set(key, this.#tallies.get(unstarted)!);
+      this.#tallies.delete(unstarted);
+    }
+    this.#previous = previous;
   }
 
   /** The processes of the last look that are not among `alive`, each with its tally. */
@@ -114,7 +140,7 @@ export class Hold {
   #reapedBy(ended: readonly Ended[], processes: readonly RunProcess[]): Map<string, number> {
     const reaped = new Map<string, number>();
     if (!this.#counting.reapedIntoParent) return reaped;
-    const passed = passedUp(ended, processes, (tally) => tally.last);
+    const passed = passedUp(ended, processes, (tally) => (tally.last ?? 0) + tally.owed);
     for (const { heir, amount } of passed) reaped.set(heir, (reaped.get(heir) ?? 0) + amount);
     return reaped;
   }
@@ -133,21 +159,34 @@ export class Hold {
 
   #take(process: RunProcess, guarded: ReadonlySet<string>, reaped: number): void {
     const key = keyOf(process);
-    const reading = this.#counting.of(process);
-    const tally = this.#tallies.get(key) ?? this.#open(key, process, reading);
-    tally.total += Math.max(0, reading - tally.last - reaped);
-    tally.last = reading;
+    const tally = this.#tallies.get(key) ?? this.#open(key, process);
+    if (tally.process.unread !== process.unread) tally.process = process;
+    if (isUnknown(process, this.#resource)) tally.owed += reaped;
+    else this.#add(tally, this.#counting.of(process), reaped);
+    if (hasStat(process)) {
+      tally.ticks = process.cpuTicks + process.reapedTicks;
+      tally.ticksFrom ??= tally.ticks;
+    }
     tally.guarded = guarded.has(key);
   }
 
-  #open(key: string, process: RunProcess, reading: number): Tally {
-    const tally = { process, total: 0, last: this.#baselined ? 0 : reading, endedSum: 0, endedMax: 0, guarded: false };
+  #add(tally: Tally, reading: number, reaped: number): void {
+    if (tally.last !== null) tally.total += Math.max(0, reading - tally.last - reaped - tally.owed);
+    tally.last = reading;
+    tally.owed = 0;
+  }
+
+  /** A tally for a process first seen: one born during the hold counts from nothing, when it can be read. */
+  #open(key: string, process: RunProcess): Tally {
+    const isNew = this.#baselined;
+    const last = isNew && !isUnknown(process, this.#resource) ? 0 : null;
+    const tally = { process, total: 0, last, owed: 0, ticks: null, ticksFrom: isNew && hasStat(process) ? 0 : null, endedSum: 0, endedMax: 0, guarded: false };
     this.#tallies.set(key, tally);
     return tally;
   }
 
   /**
-   * Name the cause at this look: the run that added up to at least {@link CAUSE_SHARE} of all runs' total (the largest, when none did), with its heaviest running command that may be stopped.
+   * Name the cause at this look: the run that added up to at least {@link CAUSE_SHARE} of all runs' total (the largest, when none did), with its heaviest running command that may be stopped, and none when that one is unread: the board's signal to it would be refused.
    *
    * @param processes the processes that run now, of which a command may be stopped
    * @param leftOut the units of the runs that are not compared: what they added up to is neither a figure nor a part of all runs' total
@@ -155,7 +194,7 @@ export class Hold {
   nameCause(processes: readonly RunProcess[], leftOut: ReadonlySet<string> = new Set()): void {
     const totals = new Map<string, number>();
     for (const { process, total } of this.#tallies.values()) if (!leftOut.has(process.unit)) totals.set(process.unit, (totals.get(process.unit) ?? 0) + total);
-    this.#cause = causeOf(totals, this.#commandsOf(processes));
+    this.#cause = causeOf(totals, this.#commandsOf(withKnownStarts(processes, this.#previous)));
   }
 
   /** The tallies of those of `processes` that may be stopped, heaviest first. */
@@ -165,13 +204,15 @@ export class Hold {
   }
 
   /**
-   * Choose what to stop for the cause {@link Hold.nameCause} named (see `command-choice.ts`).
+   * Choose what to stop for the cause {@link Hold.nameCause} named (see `command-choice.ts`): nothing while an unread process is at work, since what it did is not known.
    *
    * @param processes the processes that run now
    */
-  choose(processes: readonly RunProcess[]): void {
+  choose(found: readonly RunProcess[]): void {
+    const processes = withKnownStarts(found, this.#previous);
     const tallyOf = (process: RunProcess): Tally => this.#tallies.get(keyOf(process))!;
-    this.#choice = choiceOf(this.#cause, { processes, tallyOf, stopped: this.#stopped, aboveStopped: this.#aboveStopped });
+    this.#unseen = unreadAtWork(this.#resource, processes, tallyOf);
+    this.#choice = this.#unseen.length > 0 ? null : choiceOf(this.#cause, { processes, tallyOf, stopped: this.#stopped, aboveStopped: this.#aboveStopped });
   }
 
   /** Remember that the board stopped the {@link Hold.choice}, for as long as the hold lasts. */
@@ -190,7 +231,8 @@ export class Hold {
     this.#since = now;
     this.#cause = null;
     this.#choice = null;
-    for (const tally of this.#tallies.values()) Object.assign(tally, { total: 0, endedSum: 0, endedMax: 0 });
+    this.#unseen = [];
+    for (const tally of this.#tallies.values()) Object.assign(tally, { total: 0, endedSum: 0, endedMax: 0, ticksFrom: tally.ticks });
   }
 }
 
@@ -247,6 +289,7 @@ function causeOf(totals: ReadonlyMap<string, number>, commands: readonly Tally[]
   if (largest === undefined || all === 0) return null;
   const [unit, figure] = largest;
   const share = figure / all;
-  const command = share < CAUSE_SHARE ? null : (commands.find((tally) => tally.process.unit === unit) ?? null);
+  const heaviest = commands.find((tally) => tally.process.unit === unit);
+  const command = share < CAUSE_SHARE || heaviest?.process.unread === true ? null : (heaviest ?? null);
   return { unit, figure, share, command };
 }
