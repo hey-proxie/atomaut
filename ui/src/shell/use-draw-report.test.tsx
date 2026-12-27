@@ -14,7 +14,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the page's draw watch is a global that Shell.astro sets, and this test stands in for it
   globalThis.__atomautDraw = undefined;
   rstest.useRealTimers();
 });
@@ -27,7 +26,6 @@ function watching(over: Partial<DrawWatch> = {}) {
   const loading = { now: true };
   let isSent = false;
   const watch: DrawWatch = { kind: "first-load", skeleton: true, hidden: false, get sent() { return isSent; }, stop: () => { isSent = true; }, busy: () => loading.now, ...over };
-  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the page's draw watch is a global that Shell.astro sets, and this test stands in for it
   globalThis.__atomautDraw = watch;
   return { watch, loading };
 }
