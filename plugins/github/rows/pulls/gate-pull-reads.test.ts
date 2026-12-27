@@ -164,3 +164,8 @@ test("#5050: the closed rows carrying any answer label are ONE aliased connectio
   assert.equal(rows().closedRowsCarryingLabels({ names: ["answer:ceo"], kind: "issues", run: recording({ data: { repository: { a0: {} } } }).run }), null);
   forgetRefusedReads();
 });
+
+test("a merge-group run still going, whose conclusion GitHub gives as null, is read with none", () => {
+  const listed = recording([{ id: 1, head_branch: "gh-readonly-queue/main/pr-1", conclusion: null, created_at: "2026-10-01T00:00:00Z" }]);
+  assert.deepEqual(rows().mergeGroupRunsOf({ repo: REPO, withConclusion: true, run: listed.run }), [{ id: 1, head_branch: "gh-readonly-queue/main/pr-1", created_at: "2026-10-01T00:00:00Z" }]);
+});

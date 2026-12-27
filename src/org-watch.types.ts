@@ -28,12 +28,10 @@ export type QueueReport = {
 };
 
 /** A check as the counters see it, with its name when the source gives one. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's statusCheckRollup entries: a check run's conclusion is null while it runs, and a commit status (StatusContext) has no conclusion or status key at all
-export type NamedCheck = { name?: string; conclusion?: string | null; status?: string | null; };
+export type NamedCheck = { name?: string; conclusion: string | null; status?: string; };
 
 /** The fields that decide one check's outcome: its conclusion when there is one, otherwise its status. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's statusCheckRollup entries: a check run's conclusion is null while it runs, and a commit status (StatusContext) has no conclusion or status key at all
-export type CheckOutcomeFields = { conclusion?: string | null; status?: string | null; };
+export type CheckOutcomeFields = Pick<NamedCheck, "conclusion" | "status">;
 
 /** One engineer's open pull requests and ready rows in their lane. */
 export type EngineerLoad = { session: string; openPrs: number; readyRows: number; };

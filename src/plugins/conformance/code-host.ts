@@ -130,7 +130,7 @@ function expectPullFeedbackShape(feedback: PullFeedback): void {
   expect(typeof feedback.conflicting === "boolean" && typeof feedback.filesComplete === "boolean", "feedback.conflicting and filesComplete must be true or false");
   expect(typeof feedback.mergeable === "boolean" && typeof feedback.approvedAtHead === "boolean" && (feedback.head === null || isString(feedback.head)), "feedback.mergeable and approvedAtHead must be true or false, and head a commit or null");
   expect(feedback.reviewDecision === undefined || [null, "approved", "changes-requested", "review-required"].includes(feedback.reviewDecision), "feedback.reviewDecision, when the host says it, must be approved, changes-requested, review-required or null (contract 1.13)");
-  expect(feedback.verdictAtHead === undefined || [null, "approved", "changes-requested"].includes(feedback.verdictAtHead), "feedback.verdictAtHead, when the host says it, must be approved, changes-requested or null (contract 1.13)");
+  expect(feedback.verdictAtHead === undefined || [null, "none", "approved", "changes-requested"].includes(feedback.verdictAtHead), "feedback.verdictAtHead, when the host says it, must be approved, changes-requested or none (contract 1.13; none since 5.12, null before it)");
   expect(feedback.pendingRequired === undefined || (Array.isArray(feedback.pendingRequired) && feedback.pendingRequired.every(isString)), "feedback.pendingRequired, when the host says it, must be a list of check names (contract 1.13)");
   expect(feedback.body === undefined || isString(feedback.body), "feedback.body, when the host says it, must be text (contract 1.13)");
 }

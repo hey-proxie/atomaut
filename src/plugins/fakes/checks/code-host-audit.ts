@@ -1,4 +1,5 @@
 // @ts-check
+import { presentFields } from "../../../lib/present-fields.ts";
 import type { ClosingReference, ListedIssue, ListedIssueField, ListedPull, ListedPullField } from "../../contracts/code-host-rows-audit.types.ts";
 
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows.ts";
@@ -249,14 +250,24 @@ function closingIssueReferencesOf(world: FakeRowsWorld): Listings["closingIssueR
  */
 function listedIssue(world: FakeRowsWorld, row: FakeRow, fields: readonly ListedIssueField[]): ListedIssue {
   const blockers = row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" }));
-  const all: ListedIssue = { number: row.number, title: row.title, body: row.body, labels: [...row.labels], state: row.state, closedAt: row.closedAt, stateReason: world.misc.stateReasons.get(row.number) ?? null,
-    ...(row.blockedByUnread === true ? {} : { blockedBy: { totalCount: blockers.length, nodes: blockers } }) };
-  return Object.fromEntries(fields.filter((field) => Object.hasOwn(all, field)).map((field) => [field, all[field]]));
+  const all = presentFields<ListedIssue>({ number: row.number, title: row.title, body: row.body, labels: [...row.labels], state: row.state, closedAt: row.closedAt, stateReason: world.misc.stateReasons.get(row.number) ?? null,
+    ...(row.blockedByUnread === true ? {} : { blockedBy: { totalCount: blockers.length, nodes: blockers } }) });
+  return carriedOf(all, fields);
 }
 
 function listedPull(pull: FakeRowPull, fields: readonly ListedPullField[]): ListedPull {
-  const all: ListedPull = { number: pull.number, body: pull.body, headRefName: pull.headRefName, mergedAt: pull.mergedAt };
-  return Object.fromEntries(fields.map((field) => [field, all[field]]));
+  const all = presentFields<ListedPull>({ number: pull.number, body: pull.body, headRefName: pull.headRefName, mergedAt: pull.mergedAt });
+  return carriedOf(all, fields);
+}
+
+/**
+ * The `fields` of `row` that it carries, one it has none of left out.
+ * @param row everything the fake holds of a row or a pull request
+ * @param fields the fields the listing asks for
+ */
+function carriedOf<Row extends object>(row: Row, fields: readonly (keyof Row)[]): Row {
+  const carried = presentFields<Row>(row);
+  return Object.fromEntries(fields.filter((field) => Object.hasOwn(carried, field)).map((field) => [field, carried[field]])) as Row;
 }
 
 /**

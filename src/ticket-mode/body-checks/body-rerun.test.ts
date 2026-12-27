@@ -16,7 +16,7 @@ const GATE_RED = RUN_END;
 
 /** A job named `name` that failed at `time`, with the steps that failed, `failedSteps`; or one still queued when `time` is null. */
 const job = (name: string, time: string | null, failedSteps: readonly string[] = []): CiJob =>
-  ({ name, status: time === null ? "queued" : "completed", conclusion: time === null ? null : "failure", queuedAt: null, completedAt: time === null ? null : iso(time), failedSteps });
+  ({ name, status: time === null ? "queued" : "completed", conclusion: time === null ? null : "failure", queuedAt: null, completedAt: time === null ? undefined : iso(time), failedSteps });
 /** A job named `name` that passed at `time`. */
 const passed = (name: string, time: string): CiJob => ({ ...job(name, time), conclusion: "success" });
 const TITLES = job("test-titles", "20:34:03");
@@ -26,7 +26,7 @@ const failure = (name: string, run = 51662316765) => ({ name, detailsUrl: `https
 
 
 const redOf = ({ names = ["test-titles", "gate"], jobs = [TITLES, GATE], status, editedAt = EDITED, now = RUN_END + 7000 }: Asked = {}): BodyRed =>
-  bodyRedOf({ list, feedback: { failures: names.map((name) => failure(name)), failedAt: GATE_RED, bodyEditedAt: editedAt === "never" ? null : editedAt }, run: runOf(jobs, status), now });
+  bodyRedOf({ list, feedback: { failures: names.map((name) => failure(name)), failedAt: GATE_RED, bodyEditedAt: editedAt }, run: runOf(jobs, status), now });
 const stateOf = (asked?: Asked) => redOf(asked).state;
 const namedIn = (red: BodyRed) => (red.state === "other" ? [] : red.checks.map((check) => check.job));
 
@@ -96,7 +96,7 @@ test("HEY-369: an edit made long after the run ended has the limit from the edit
 });
 
 test("HEY-369: a fact the host does not give is another red, never nothing to do", () => {
-  assert.equal(stateOf({ jobs: [{ ...TITLES, completedAt: null }, GATE] }), "other");
+  assert.equal(stateOf({ jobs: [{ ...TITLES, completedAt: undefined }, GATE] }), "other");
   assert.equal(stateOf({ names: ["suite (1)"], jobs: [{ ...job("suite (1)", "20:34:03"), failedSteps: undefined }] }), "other");
   assert.equal(bodyRedOf({ list, feedback: { failures: [failure("test-titles")], failedAt: RUN_END }, run: runOf([TITLES]), now: RUN_END }).state, "other", "no edit time told");
 });

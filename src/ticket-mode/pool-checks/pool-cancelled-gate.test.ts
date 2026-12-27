@@ -218,7 +218,7 @@ test("A11-342: a new head is a new case: the run that is cancelled at it is reru
 });
 
 test("A11-342: a pull request that is not approved at its head has nothing rerun", async () => {
-  for (const [what, over] of [["no verdict", { verdictAtHead: null }], ["changes requested", { verdictAtHead: "changes-requested" as const }], ["a review decision that still asks for a review", { reviewDecision: "review-required" as const }]] as const) {
+  for (const [what, over] of [["no verdict", { verdictAtHead: "none" }], ["changes requested", { verdictAtHead: "changes-requested" as const }], ["a review decision that still asks for a review", { reviewDecision: "review-required" as const }]] as const) {
     const { reruns, events } = await watchedWith(incident(over));
     assert.deepEqual([what, reruns(), events()], [what, [], []]);
   }

@@ -104,3 +104,11 @@ test("a number is a pull request only when `issueOrPullRequest` answers PullRequ
   assert.throws(() => isPullRequestNumber({ repo: "o/r", number: 9, run: notFound }), /Could not resolve/);
   assert.throws(() => isPullRequestNumber({ repo: "o/r", number: 9, run: refused }), /HTTP 502/);
 });
+
+test("a row's body, milestone and parent that GitHub gives as null read as ones it leaves out", () => {
+  const bare = { number: 1, state: "OPEN" };
+  assert.deepEqual(buildRowReadOf({ ...bare, body: null, milestone: null, parent: null }), buildRowReadOf(bare));
+});
+
+/** The build row read of an issue GitHub answers as `issue`. */
+const buildRowReadOf = (issue: object) => buildRowOf({ repo: "o/r", number: 1, run: recording(issue).run });

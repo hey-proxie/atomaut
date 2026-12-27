@@ -1,5 +1,6 @@
 // @ts-check
 /** Never use a top-level `await` here: main imports work-gate.ts, which imports this module, and a module awaiting its own importer never settles. */
+import { presentFields } from "../lib/present-fields.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -207,7 +208,7 @@ export function approvalToQueueMinutes(pr: MergedPr): number | null {
  * @param options.until the time in milliseconds after which a review is not read
  */
 export function approvedSince(reviews: ReviewRead[] | undefined, { until = Infinity }: ApprovedSinceOptions = {}): number | null {
-  const dated = (Array.isArray(reviews) ? reviews : []).map((review) => ({ state: String(review?.state ?? "").toUpperCase(), at: submittedOf(review) }))
+  const dated = (Array.isArray(reviews) ? reviews : []).map((answered) => presentFields<ReviewRead>(answered)).map((review) => ({ state: String(review?.state ?? "").toUpperCase(), at: submittedOf(review) }))
     .filter(({ at }) => Number.isFinite(at) && at <= until)
     .toSorted((a, b) => a.at - b.at);
   let since: number | null = null;

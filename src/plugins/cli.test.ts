@@ -25,7 +25,7 @@ test("`plugin list` shows each concern in order with the plugin enabled for it, 
   assert.match(out, /^ {2}fake-tracker +available +contract 1\.17 +fake/m);
   assert.match(out, /^ {2}fake-codeHost +available +contract 5\.12 +fake/m);
   assert.match(out, /^ {2}linear +enabled +contract 1\.16 +plugins\/linear$/m);
-  assert.match(out, /^ {2}github +enabled +contract 5\.11 +plugins\/github$/m, "the code host is the bundled github, enabled by the default");
+  assert.match(out, /^ {2}github +enabled +contract 5\.12 +plugins\/github$/m, "the code host is the bundled github, enabled by the default");
   assert.match(out, /^ {2}local +available +contract 1\.1 +plugins\/local$/m, "local is a bundled plugin since A11-162");
   assert.match(out, /^ {2}tailscale +enabled +contract 1\.2 +plugins\/tailscale$/m);
   assert.match(out, /^ {2}telegram +available +contract 1\.1 +plugins\/telegram$/m, "and so is telegram, which no project here enables");

@@ -1,0 +1,100 @@
+/**
+ * A code host's answers as core reads them. Code host contract 5.12 says each "nothing" one way; a host of 5.11 or older still answers `null`, and it is turned into the 5.12 wording here,
+ * where the answer is received, and nowhere else: a word of its own where `null` meant something a field left out does not (`verdictAtHead`, `bodyEditedAt`), and the field left out elsewhere.
+ */
+import { presentFields } from "../lib/present-fields.ts";
+import type { CiRun, CodeHost, PullFeedback } from "./contracts/code-host.ts";
+import type { PullRecord } from "./contracts/code-host-pull-record.types.ts";
+import type { Method } from "./code-host-answers.types.ts";
+
+/** The words 5.12 gives a `null` of 5.11 that is not the same as a field left out. */
+const NAMED_NONE: Readonly<Partial<PullFeedback>> = { verdictAtHead: "none", bodyEditedAt: "never" };
+
+/** What each host is received as, so that one host stays one object to every caller, which keeps what it has read by it. */
+const RECEIVED = new WeakMap<CodeHost, CodeHost>();
+
+/**
+ * `host`, its pull request and CI run answers worded as this core reads them. An operation it does not have stays absent.
+ * @param host the code host a plugin built
+ */
+export function receivingCodeHost(host: CodeHost): CodeHost {
+  const received = RECEIVED.get(host) ?? (Object.assign({}, inheritedMethodsOf(host), host, feedbackReadOf(host), recordReadOf(host), runReadOf(host)) as CodeHost);
+  RECEIVED.set(host, received);
+  return received;
+}
+
+/**
+ * The methods `host` has from a class, each still called on `host`, so that one built from a class keeps what only it can reach. A plain object has none.
+ * @param host the code host a plugin built
+ */
+function inheritedMethodsOf(host: object): Record<string, unknown> {
+  const prototype: object | null = Object.getPrototypeOf(host);
+  if (prototype === null || prototype === Object.prototype) return {};
+  return { ...inheritedMethodsOf(prototype), ...boundMethodsOf(prototype, host) };
+}
+
+/**
+ * The methods `prototype` declares, bound to `host`.
+ * @param prototype one link of the host's prototype chain
+ * @param host what they are called on
+ */
+function boundMethodsOf(prototype: object, host: object): Record<string, unknown> {
+  const names = Object.getOwnPropertyNames(prototype).filter((name) => name !== "constructor" && typeof Object.getOwnPropertyDescriptor(prototype, name)?.value === "function");
+  return Object.fromEntries(names.map((name) => [name, (Reflect.get(prototype, name) as Method).bind(host)]));
+}
+
+const feedbackReadOf = (host: CodeHost): Partial<CodeHost> => (host.readPullFeedback === undefined ? {} : {
+  readPullFeedback: async (...asked) => {
+    const feedback = await host.readPullFeedback(...asked);
+    return feedback === null ? null : currentFeedback(feedback);
+  },
+});
+
+const recordReadOf = (host: CodeHost): Partial<CodeHost> => (host.readPullRecord === undefined ? {} : {
+  readPullRecord: async (url) => {
+    const record = await host.readPullRecord!(url);
+    return record === null ? null : currentRecord(record);
+  },
+});
+
+const runReadOf = (host: CodeHost): Partial<CodeHost> => (host.readCiRun === undefined ? {} : {
+  readCiRun: async (repository, runId) => {
+    const run = await host.readCiRun!(repository, runId);
+    return run === null ? null : currentRun(run);
+  },
+});
+
+/**
+ * `feedback` as 5.12 words it.
+ * @param feedback what the host answered
+ */
+function currentFeedback(feedback: PullFeedback): PullFeedback {
+  const named = Object.entries(NAMED_NONE).filter(([field]) => feedback[field as keyof PullFeedback] === null);
+  return { ...leftOut(feedback, ["commentReviewAtHead"]), ...Object.fromEntries(named) };
+}
+
+/**
+ * `record` as 5.12 words it: no removal by the merge queue, and no actor or commit of a hold event, is a field left out.
+ * @param record what the host answered
+ */
+function currentRecord(record: PullRecord): PullRecord {
+  const events = record.holdEvents?.map((event) => presentFields<NonNullable<PullRecord["holdEvents"]>[number]>(event));
+  return { ...leftOut(record, ["queueRemoval"]), ...(events === undefined ? {} : { holdEvents: events }) };
+}
+
+/**
+ * `run` as 5.12 words it: a time the host does not give is a field left out.
+ * @param run what the host answered
+ */
+function currentRun(run: CiRun): CiRun {
+  const jobs = run.jobList?.map((job) => leftOut(job, ["completedAt", "createdAt"]));
+  return { ...leftOut(run, ["startedAt"]), ...(jobs === undefined ? {} : { jobList: jobs }) };
+}
+
+/**
+ * `answer` without those of `fields` it gives as `null`.
+ * @param answer an answer of the host, or a part of one
+ * @param fields the fields that 5.12 leaves out
+ */
+const leftOut = <Answer extends object>(answer: Answer, fields: readonly (keyof Answer)[]): Answer =>
+  Object.fromEntries(Object.entries(answer).filter(([field, value]) => value !== null || !fields.includes(field as keyof Answer))) as Answer;
