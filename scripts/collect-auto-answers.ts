@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import { reviewVerdict } from "../src/review/review-verdict.ts";
 import { isReviewerAuthor, loadReviewerGate } from "../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { sourcesFor } from "../src/ticket-mode/decisions/auto-answer.ts";
+import { planTexts } from "../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
+import type { PoolContext } from "../src/ticket-mode/pool/pool-context.types.ts";
 import type { SourceReads } from "../src/ticket-mode/decisions/auto-answer.types.ts";
 import { planDecisionsOf } from "../src/ticket-mode/plan-claims/plan-decisions.ts";
 import { answeredQuestions, answerToReview, bodyAt, dayOf, firstAsks, withoutDecisionsFrom } from "../src/ticket-mode/auto-answers/past-cases.ts";
@@ -57,10 +59,14 @@ const ticketOf = (key: string): Promise<Ticket | null> => {
 
 const listed = (directory: string): readonly string[] => (existsSync(directory) ? readdirSync(directory) : []);
 
-const planFiles = (key: string): readonly string[] => listed(join(tickets, key)).filter((name) => name.startsWith("attachment-") && name.endsWith(".md")).map((name) => join(tickets, key, name));
+/** The files attached to the ticket `key`, which the answerer reads. */
+const attachedFiles = (key: string): readonly string[] => listed(join(tickets, key)).filter((name) => name.startsWith("attachment-") && name.endsWith(".md")).map((name) => join(tickets, key, name));
+
+/** The plans of the ticket `key`, read as the live gate reads them. */
+const plansOf = (key: string): readonly string[] => [...planTexts({ settings } as PoolContext, key)];
 
 const planDecisionsFor = (key: string): string | null => {
-  const found = planFiles(key).map((path) => readFileSync(path, "utf8")).map((text) => planDecisionsOf(text)).filter((text) => text !== null);
+  const found = plansOf(key).map((text) => planDecisionsOf(text)).filter((text) => text !== null);
   return found.length === 0 ? null : found.join("\n\n");
 };
 
@@ -110,7 +116,7 @@ function asksOn({ url, headRefName, title, reviews }: PastPull): PostedAsk[] {
 async function reviewCaseOf(ask: PostedAsk): Promise<readonly ReplayCase[]> {
   const ticket = await ticketOf(ask.ticket);
   if (ticket === null) return leftOut(ask.ticket, "the ticket cannot be read");
-  if (planFiles(ask.ticket).length === 0) return leftOut(ask.ticket, "the plan cannot be read: this host holds no plan file for the ticket");
+  if (plansOf(ask.ticket).length === 0) return leftOut(ask.ticket, "the plan cannot be read: this host holds no plan file for the ticket");
   const answered = answerToReview(ticket.description, ask, sessions);
   if (answered === null) return leftOut(ask.ticket, "no answer of a person's can be told from the ticket's Decisions or the session's queue");
   return reviewCaseAnswered(ask, answered.answer);
@@ -198,7 +204,7 @@ function readsAt({ ticket, parent }: TicketsThen, day: string, repository: strin
 
 function writePlansBefore(directory: string, key: string, day: string): void {
   mkdirSync(directory, { recursive: true });
-  for (const path of planFiles(key)) {
+  for (const path of attachedFiles(key)) {
     const before = withoutDecisionsFrom(readFileSync(path, "utf8"), day);
     writeFileSync(join(directory, basename(path)), before);
   }

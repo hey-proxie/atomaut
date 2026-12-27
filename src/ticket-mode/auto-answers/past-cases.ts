@@ -19,16 +19,25 @@ const STAMP = /^(.*),\s*(\d{4}-\d\d-\d\d)\b/;
 const BULLET = /^\s*[-*+]\s+\*\*(Question|Answer|Decision):\*\*\s?(.*)$/;
 
 /** What makes a later entry an answer to a reviewer's ask when it names no pull request: the words such an answer is given in. */
-const ANSWERS_AN_ASK = /\breading [12]\b|\bdeparture\b|\bkeep the plan\b|\bhold the plan\b|\baccept(?:s|ed)?\b/i;
+const ANSWERS_AN_ASK = /\breading [12]\b|\bdeparture\b|\bkeep the plan\b|\bhold the plan\b|\baccept(?:ed)?\b/i;
+
+/** What a session's ask says when it puts a reviewer's question: a pull request named in another ask is another question. */
+const ASKS_FOR_A_DECISION = /needs a decision|plan decision/i;
+
+/** A heading's name that is an agent's, not a person's. */
+const AGENT = /^(?:the planner|the board|.*'s worker)$/i;
+
+/** A time of day an entry states about itself. */
+const CLOCK = /\b([01]\d|2[0-3]):([0-5]\d)\b/;
 
 /**
- * `description` as it stood before `day`, as far as its Decisions tell: every section of that day or later is taken out, and so is one that names no day. Its other text is as it is now, which the tracker does not hold the past of. PURE.
+ * `description` as it stood before `day`, as far as its Decisions tell: every section stamped with that day or a later one is taken out. One that names no day stays: every answer the board writes is stamped, and a plan's own decision sections are not. Its other text is as it is now, which the tracker does not hold the past of. PURE.
  *
  * @param description the ticket's description now
  * @param day the day the question was asked, as YYYY-MM-DD
  */
 export function withoutDecisionsFrom(description: string, day: string): string {
-  const dropped = new Set(decisionSections(description).filter((each) => each.day === "" || each.day >= day).flatMap(({ from, to }) => span(from, to)));
+  const dropped = new Set(decisionSections(description).filter((each) => each.day !== "" && each.day >= day).flatMap(({ from, to }) => span(from, to)));
   return linesOf(description).filter((_, at) => !dropped.has(at)).map(({ text }) => text).join("\n").trimEnd();
 }
 
@@ -63,8 +72,8 @@ export function answeredQuestions(description: string): readonly QuestionAndAnsw
   });
 }
 
-/** The sections of `description` a person wrote: an automatic answer is never the word it is scored against. PURE. */
-const persons = (description: string): readonly DatedSection[] => decisionSections(description).filter(({ who, day }) => day !== "" && who.toLowerCase() !== AUTOMATIC_WHO);
+/** The sections of `description` a person wrote: an automatic answer, or an agent's entry, is never the word it is scored against. PURE. */
+const persons = (description: string): readonly DatedSection[] => decisionSections(description).filter(({ who, day }) => day !== "" && who.toLowerCase() !== AUTOMATIC_WHO && !AGENT.test(who));
 
 /**
  * The bullets of a section, each with its label and whole text, the indented lines under it included. PURE.
@@ -82,7 +91,7 @@ function bulletsOf(text: string): readonly Bullet[] {
 }
 
 /**
- * The person's answer to a reviewer's ask, or null when none can be told: the session's answer to an ask that names the pull request, given after the review; else the first entry of a person's dated on the review's day or later that names the pull request or is worded as an answer to such an ask. PURE.
+ * The person's answer to a reviewer's ask, or null when none can be told: the session's answer to an ask for a decision that names the pull request, put after the review; else the first entry of a person's dated on the review's day or later that names the pull request or is worded as an answer to such an ask, unless it states a time of the review's day before the review. PURE.
  *
  * @param description the ticket's description now
  * @param asked the ticket, the pull request and when the reviewer asked
@@ -90,14 +99,21 @@ function bulletsOf(text: string): readonly Bullet[] {
  */
 export function answerToReview(description: string, asked: Asked, sessions: readonly SessionAnswer[]): PastAnswer | null {
   const { ticket, url, at } = asked;
-  const given = sessions.find((each) => each.key === ticket && each.answeredAt > at && doesNamePull(each.ask, url));
+  const given = sessions.find((each) => each.key === ticket && each.at >= at && ASKS_FOR_A_DECISION.test(each.ask) && doesNamePull(each.ask, url));
   return given === undefined ? answerInDecisions(description, asked) : { answer: given.result, day: dayOf(given.answeredAt) };
 }
 
 function answerInDecisions(description: string, { url, at }: Asked): PastAnswer | null {
   const later = persons(description).filter((each) => each.day >= dayOf(at));
   const answers = later.flatMap(({ text, day }) => bulletsOf(text).filter(({ label }) => label !== "Question").map(({ words }) => ({ answer: words, day })));
-  return answers.find(({ answer }) => doesNamePull(answer, url) || ANSWERS_AN_ASK.test(answer)) ?? null;
+  const found = answers.find(({ answer }) => doesNamePull(answer, url) || ANSWERS_AN_ASK.test(answer));
+  return found === undefined || isStatedBefore(found, at) ? null : found;
+}
+
+/** Whether the entry, its `answer` on its `day`, states a time of the day of `at` that is before `at`: it was decided before the reviewer asked. PURE. */
+function isStatedBefore({ answer, day }: PastAnswer, at: number): boolean {
+  const stated = CLOCK.exec(answer);
+  return stated !== null && day === dayOf(at) && Date.parse(`${day}T${stated[1]}:${stated[2]}:00Z`) < at;
 }
 
 /**
