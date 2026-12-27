@@ -82,7 +82,7 @@ test("HEY-376: a path with a space inside it is a claim, and the Region pr:open 
 });
 
 test("HEY-462: a Paths section mixing plain, spaced and accented paths gives a Region that declares every one, and the plain lines as before", () => {
-  const paths = ["atomaut:src/b.ts", "atomaut:docs/My File.md", "atomaut:docs/café.md", "atomaut:docs/my notes/", "atomaut:Read Me.md", "atomaut:README.md"];
+  const paths = ["atomaut:src/b.ts", "atomaut:docs/My File.md", "atomaut:docs/café.md", "atomaut:docs/my notes/", "atomaut:@types/a.d.ts", "atomaut:Read Me.md", "atomaut:README.md"];
   const region = pathsAsRegion(["## Paths", ...paths.map((path) => `- \`${path}\``)].join("\n")) ?? "";
   assert.deepEqual([...(declaredRegionFiles(region, { rootFiles: new Set(["README.md"]) }) ?? [])].toSorted(byText), [...paths].toSorted(byText));
   assert.match(region, /^atomaut:src\/b\.ts$/m);
