@@ -1,7 +1,7 @@
 /** HEY-473: the other processes of a unit are killed at a time on a clock, not after a count of waits */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { endingOfOthers } from "./end-others.ts";
+import { endingOfOthers, KILLED } from "./end-others.ts";
 import type { EndSeams } from "./end-others.types.ts";
 
 /** A unit in memory, on a clock of its own: each look at it takes `lookMs`, and each process of `lives` ends at its time, when it has one. */
@@ -52,4 +52,8 @@ test("HEY-473: a second caller joins the ending under way and learns that it kil
   assert.deepEqual(await Promise.all([unit.end(), unit.end()]), [true, true]);
   assert.equal(unit.signalled.length, 2);
   assert.equal(await unit.end(), false);
+});
+
+test("HEY-473: what is recorded of a kill says how long the process had", () => {
+  assert.equal(KILLED, "killed: still running 8 s after it was told to end");
 });
