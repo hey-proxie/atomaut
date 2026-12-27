@@ -152,7 +152,7 @@ test("A11-116: a blocker not pushed, or in a run with no repository, holds the r
   assert.equal(releasedNote({ ...canceled, phase: "running" }), null, "a run that started says nothing of the blockers it no longer waits for");
   const both = waitingFor({ ...stackable, state: "canceled" }, { blockers: [{ ...stackable, state: "canceled" }, { ...stackable, key: "NBF-2", branch: "nbf-2" }] as never });
   assert.deepEqual([waitNote(both, [both]), releasedNote(both)], ["Waits for NBF-2 to push its branch", "Not waiting on NBF-1: it was canceled, so it will never finish"], "a canceled blocker beside a live one: the card says both");
-  const noRepository = waitingFor({ ...stackable, head: "b".repeat(40) }, {});
+  const noRepository = waitingFor({ ...stackable, head: "b".repeat(40) }, { projectRepo: undefined });
   assert.equal(waitNote(noRepository, [noRepository]), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
   const merged = waitingFor({ ...stackable, pulls: { "https://github.com/acme/agent-org/pull/3": "merged" } }, { blockersDeclared: { "https://github.com/acme/agent-org/pull/3": { kind: "none" } } });
   assert.equal(waitNote(merged, [merged]), null, "its pull requests merged: nothing holds the run, though the tracker has NBF-1 In Progress (A11-154)");
