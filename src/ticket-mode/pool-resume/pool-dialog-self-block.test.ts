@@ -147,7 +147,7 @@ test("HEY-471: a dialog with no notice is restarted on the second pass, as befor
   assert.deepEqual(made.run().fallbacks, RESTARTED);
 });
 
-test("HEY-471: a quick look holds such a dialog too, fixes the deadline, and counts no sighting", async () => {
+test("HEY-471: a quick look holds such a dialog too, until the deadline it fixed", async () => {
   const made = await blockedOn(blocking("2:00"));
   made.store.set(replace(made.store.get(), KEY, (entry) => ({ ...entry, fallbacks: RESTARTED })));
   const context = newPoolContext(made.store, made.deps({}));
