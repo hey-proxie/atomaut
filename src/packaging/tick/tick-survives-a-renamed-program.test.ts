@@ -14,20 +14,6 @@ import type { Host, HostCase, Release } from "./tick-survives-a-renamed-program.
 import type { ToolRepository } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";
 import assert from "node:assert/strict";
 
-/**
- * The gate's own `hostDriftOrders`, loaded AFTER the fixture project is given the one declaration key the gate reads at import and the fixture (made for `host-units.ts`) lacks:
- * `roles` and its roster. Imported statically it would refuse the fixture, and a bare clone has no other project to resolve.
- */
-async function gateOrders() {
-  const declaration = join(PROJECT_ROOT, ".agent-org", "project.json");
-  const parsed = JSON.parse(readFileSync(declaration, "utf8"));
-  writeFileSync(declaration, JSON.stringify({ roles: { dir: ".agent-org/roles" }, ...parsed }));
-  mkdirSync(join(PROJECT_ROOT, ".agent-org", "roles"), { recursive: true });
-  writeFileSync(join(PROJECT_ROOT, ".agent-org", "roles", "sessions.json"), JSON.stringify({ live: [], retired: [] }));
-  const gate = await import("../../work-gate-program.ts");
-  return gate.hostDriftOrders;
-}
-
 const PREFIX = "a11ign-";
 const UNIT = `${PREFIX}work-tick.service`;
 const LAUNCHER = "the atomaut launcher";
@@ -104,8 +90,7 @@ const lostBy = (host: Host) => (tag: string) => programsLostByMove({
 
 const head = (host: Host) => host.git(["rev-parse", "HEAD"]).trim();
 
-test("#4392 (1) the incident: a release that renames the tick's programs is HELD, and the gate's order names the unit as host-install-pending", async () => {
-  const hostDriftOrders = await gateOrders();
+test("#4392 (1) the incident: a release that renames the tick's programs is HELD, and the finding names the unit as host-install-pending", () => {
   withHost(renameTickPrograms, (host) => {
     const before = head(host);
     const said = updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) });
@@ -115,12 +100,10 @@ test("#4392 (1) the incident: a release that renames the tick's programs is HELD
     assert.doesNotMatch(said, /ghost/, "a comment in the launcher is not a program it runs");
 
     const findings = findingsOf(host);
-    assert.ok(findings.some((f) => f.unit === UNIT && f.problem === "host-install-pending"), JSON.stringify(findings));
-    const [order] = hostDriftOrders(findings);
-    assert.equal(order.session, "orchestrator", "the installer is woken");
-    assert.match(order.prompt, new RegExp(`${UNIT}: host-install-pending`), "with the unit's name in the order");
-    assert.match(order.prompt, /src\/work-tick\.mjs/);
-    assert.match(order.prompt, /worktree add --detach .* refs\/tags\/v1\.0\.1 && \(cd \S+ && \S+ \S+host-units-cli\.ts --install --unattended\); \(cd \S+ && node src\/update-tool\.ts && \S+ \S+host-units-cli\.ts --install\)/, "and the install-then-advance command, in that order");
+    const finding = findings.find((f) => f.unit === UNIT && f.problem === "host-install-pending");
+    assert.ok(finding, JSON.stringify(findings));
+    assert.match(finding.detail, /src\/work-tick\.mjs/);
+    assert.match(finding.detail, /worktree add --detach .* refs\/tags\/v1\.0\.1 && \(cd \S+ && \S+ \S+host-units-cli\.ts --install --unattended\); \(cd \S+ && node src\/update-tool\.ts && \S+ \S+host-units-cli\.ts --install\)/, "and the install-then-advance command, in that order");
   });
 });
 

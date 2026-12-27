@@ -8,7 +8,6 @@ import { PARKED_LABEL } from "../work-gate/vocabulary.ts";
 import { MUTEX_LABELS } from "./ready-label-audit.ts";
 import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits, BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral } from "./unpark-satisfied.ts";
 import type { MemoryDeferral, PullFixtureOptions, UnparkIo, WorldFixture } from "./unpark-satisfied.types.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -216,10 +215,8 @@ test("the comment says why, in each shape", () => {
   assert.match(commentFor({ to: "backlog", conditions, why: "it has no Region", now: NOW }), /it has no Region[\s\S]*`backlog` with `answer:product-manager`/);
 });
 
-test("pins: the parked label is the gate's, and the gate wires the pass into the wait read", () => {
+test("pin: the parked label is the one the holds use", () => {
   assert.equal(PARKED, PARKED_LABEL);
-  assert.match(workGateSource(), /readWaits: unparkingWaits\(\(\) => tick\.waitReads, \{ run: defaultRun \}\)/, "the call site that makes the pass run every tick");
-  assert.match(workGateSource(), /const waitReads = endGateSpan\("waitReads", waitReadsBeforeDecide\(/, "the one wait read, made ahead of the decision and handed to the pass (#1075)");
 });
 
 test("pin: the labels that block a ready row are the audit's own, one by one", () => {

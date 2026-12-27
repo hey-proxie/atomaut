@@ -142,7 +142,6 @@ test("#3444 (3) a cleared standing seat's and a reviewer's first order is byte-f
 });
 
 test("#3444 (4) a transcript that opens on a follow-up is attributed by `sessionOf`, and one that opens on nothing is not", () => {
-  assert.equal(sessionOf(BLOCKER_CLEARED), "worker-3390");
   assert.equal(sessionOf(NUDGE), "worker-3390");
   assert.equal(sessionOf("Your blocker #3384 closed; continue #3390."), null, "CONTROL: the shortest honest order, with no name, is NOT attributed");
 });

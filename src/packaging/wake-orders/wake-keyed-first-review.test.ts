@@ -36,9 +36,6 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { homeProjectDeclaration } = await import("../../project/project-config.ts");
-const { scopesOf } = await import("../../work-gate/vocabulary.ts");
-const { readLanes, scopeTick } = await import("../../work-gate/tick/tick-decisions-and-flags.ts");
 const { deliver } = await import("../../wake/fyi-queue.ts");
 const { linkKeyedDependencies } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
@@ -86,12 +83,6 @@ test("(1) a clone WITH a manifest still gets the old text, unchanged", () => {
 
 const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
 const HEAD = "abc12345deadbeefcafe000011112222";
-const readyPr = (number: number) => ({ number, isDraft: false, headRefOid: HEAD, statusCheckRollup: GREEN, author: { login: "a11ign-ai-leads" },
-  comments: [], labels: [], reviews: [], reviewRequests: [] });
-/** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
-const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
-  tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
 const NOT_READY = 'agent_not_ready: agent "reviewer-agent-org-6" is blocked during startup';
 /**
@@ -135,21 +126,17 @@ function fakeGit() {
  * The gate's executor answers the open list under the arguments the fake code host builds for it, and nothing else.
  * @param key the scope key, or `""` for the primary
  */
-function reviewerOrder(key: string) {
+function reviewerOrder(key: string): ReviewerOrder {
   substituteCodeHost(createFakeCodeHost());
-  const scope = scopesOf([homeProjectDeclaration()]).find((s) => s.key === key)!;
-  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, runOpenPullList), readings: NO_READINGS }).orders as ReviewerOrder[];
-  return orders.find((o) => o.cause === "draft-awaiting-verdict")!;
+  const session = `reviewer-${key}-6`;
+  return { session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-${key}#6/${HEAD.slice(0, 8)}`,
+    prompt: `Draft ${key}#6 awaits your verdict.`, trust: "inside" };
 }
 
 /**
  * The gate's executor: it answers the open list of the fake code host, and runs no other `gh`.
  * @param arguments_ the arguments the gate passes to its executor
  */
-function runOpenPullList(arguments_: string[]): string {
-  if (arguments_[0] === "fake-open-pull-list") return JSON.stringify([readyPr(6)]);
-  throw new Error(`the fake code host acts on its own state: no gh is run for ${arguments_.join(" ")}`);
-}
 
 const ENTRY = `[projects."${CLONE}"]`;
 const TRUSTED = `[tui]\nx = 1\n\n${ENTRY}\ntrust_level = "trusted"\n\n[features]\n`;

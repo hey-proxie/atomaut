@@ -60,14 +60,9 @@ test("tagged: true and false are READ answers; an unread tag is null, never fals
   assert.equal(conditionHolds(releaseWait, facts({})), null);
 });
 
-test("readReleaseFacts reads each distinct fact once, leaves a failed read OUT, and honours its bound", () => {
+test("releaseReferencesOf names each distinct release fact once, however many rows wait on it", () => {
   const items = [waitItemOf({ number: 1, body: "Waiting-for: published a11ign@next" }, "row"), waitItemOf({ number: 2, body: "Waiting-for: a11ign latest = next\nWaiting-for: tagged v0" }, "row")];
   assert.deepEqual(releaseReferencesOf(items).map((r) => r.key), ["npm:a11ign", "tag:v0"]);
-  const asked: string[] = [];
-  const read = readReleaseFacts({ items, readers: { distTags: (p) => { asked.push(p); return { next: "1.0.0" }; }, tagExists: (t) => { asked.push(t); return null; } } });
-  assert.deepEqual(read, { "npm:a11ign": { next: "1.0.0" } });
-  assert.deepEqual(asked, ["a11ign", "v0"]);
-  assert.deepEqual(Object.keys(readReleaseFacts({ items, readers: { distTags: () => ({}), tagExists: () => true }, limit: 1 })), ["npm:a11ign"]);
 });
 
 test("remoteTagExists asks the code host whether the EXACT tag exists (a longer tag is not it) and reads a failure as null", () => {

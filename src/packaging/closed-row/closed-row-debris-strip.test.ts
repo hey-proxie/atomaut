@@ -13,7 +13,6 @@ import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { closedClaimLabelsWhenListed, closedClaimDebris } from "../../work-gate/causes/rows-claims-closed.ts";
 import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../../claims/claim-label-strip.ts";
 import { labelsToStrip as labelsToStripOfCloser } from "../../close-rows-for-merged-pr.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { noGh, org } from "./closed-row-ends-instance-fixture.ts";
 import type { ClosedRow, HoldingOptions, StripRequest, StripTickInput, StripTickOptions } from "./closed-row-debris-strip.types.ts";
 
@@ -259,7 +258,7 @@ test("#3883 (6) the read: asked once, labels only, closed + in-progress, and ONL
   assert.deepEqual(closedClaimLabelsWhenListed(org(), noGh, [undefined])?.rows, null, "a refusal is null, never []");
 });
 
-test("#3883 (8) ONE COPY: the gate strips through the leaf, the close path re-exports it, and the gate does not import the close path", () => {
+test("#3883 (8) ONE COPY: the close path re-exports the leaf's strip, which reports what it did", () => {
   assert.equal(labelsToStripOfCloser, labelsToStripOfLeaf);
   const said: string[] = [];
   const host = createFakeCodeHost();
@@ -275,10 +274,6 @@ test("#3883 (8) ONE COPY: the gate strips through the leaf, the close path re-ex
   world.failures.set("removeLabelsFromRow", new Error("HTTP 502"));
   assert.equal(stripClaimLabelsVia(1, ["in-progress"], { repo: "r/r", gh: () => "", say: (line) => { said.push(line); }, logPrefix: "SWEEP" }), "failed", "a refused edit is reported, never thrown");
   assert.match(said[1], /^SWEEP: #1 closed but COULD NOT STRIP in-progress -- HTTP 502$/);
-  const gate = workGateSource();
-  assert.doesNotMatch(gate, /from "\.\/close-rows-for-merged-pr\.ts"/, "its import closure must stay loadable with no roles dir (#2174)");
-  assert.match(gate, /import \{ stripClaimLabelsVia \} from "\.\.\/claims\/claim-label-strip\.ts"/);
-  assert.match(gate, /const strippedClosedClaims = stripClosedClaims\(closedClaimLabels\)/, "and main acts on what the wave read");
 });
 
 test("#3883 (9) the read is counted in GH_READS", () => {

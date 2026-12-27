@@ -77,6 +77,21 @@ function claimed({ body = BODY, comments = [RECORD_SCOPED], refused = false, lab
 }
 const LIMIT = 10;
 
+test("the scope hash changes with the Region and with the Acceptance, and with nothing outside those two sections", () => {
+  assert.notEqual(scopeHash(WIDER), CLAIMED_HASH, "the Region gained a path");
+  assert.notEqual(scopeHash(NEW_ACCEPTANCE), CLAIMED_HASH, "the Acceptance runs another test");
+  assert.equal(scopeHash(PROSE_ONLY), CLAIMED_HASH, "prose elsewhere is the same scope");
+});
+
+test("the claimed scope is the NEWEST record's: a release remembers none, a record from before the line has none, and an ordinary comment is not a record", () => {
+  assert.equal(claimedScopeOf([RECORD_SCOPED]), CLAIMED_HASH);
+  assert.equal(claimedScopeOf([RECORD_SCOPED, RECORD_RELEASED]), null, "released: nothing remembered");
+  assert.equal(claimedScopeOf([RECORD_SCOPED, RECORD_RELEASED, RECORD_WIDER]), scopeHash(WIDER), "claimed again at the wider scope");
+  assert.equal(claimedScopeOf([RECORD_NO_SCOPE]), null);
+  assert.equal(claimedScopeOf(["an ordinary comment", record({ scope: "aaaaaaaaaaaa" }), "a later ordinary comment"]), "aaaaaaaaaaaa");
+  assert.equal(claimedScopeOf(["quoting the line: Claimed-scope: bbbbbbbbbbbb"]), null, "a mention without the marker is not a record");
+});
+
 test("POSITIVE CONTROL: a Region that gained a path after the claim is one reading, and its order goes to product-manager as a new row", () => {
   const readings = readingsOf(claimed({ body: WIDER }));
   assert.deepEqual(readings, [{ kind: "scope-added-mid-row", number: 7, holder: "worker-1", claimed: CLAIMED_HASH, live: scopeHash(WIDER) }]);

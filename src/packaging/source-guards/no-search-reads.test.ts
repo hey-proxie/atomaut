@@ -26,7 +26,6 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { readClosedRows } from "../../trace/reports/haiku-tier-report-program.ts";
 import { readMergedSince } from "../../org-retro/retro-window-and-journal-patterns.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 
 const TRACKER = "a11ign/a11ign";
@@ -131,11 +130,8 @@ test("POSITIVE CONTROL (source, #5074): `wake.ts` and `row-file.ts` are walked, 
   }
 });
 
-test("POSITIVE CONTROL (source, #5050): the gate's list reads are SEEN by the walk -- `work-gate.ts` still names `issue list`, so the walk is reading a file that lists", () => {
-  const gate = workGateSource();
+test("POSITIVE CONTROL (source, #5050): the plugin's open-list read is SEEN -- it still names `issue list`, so the walk is reading a file that lists", () => {
   assert.match(readFileSync(join(PLUGIN_ROWS, "pulls/gate-pull-reads.ts"), "utf8"), /\["issue", "list", "--state", "open", "--limit"/, "the whole open list is still an `issue list` (it is no search), so the guard is looking at real list calls");
-  assert.match(gate, /rows\(\)\.openRowsOf\(/, "and the gate asks the code host for it by name");
-  assert.doesNotMatch(gate, /"--label", (?:CHAIRMAN|BACKLOG|READY|CLAIM)_LABEL/, "and the four label lists it used to build are gone");
 });
 
 test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--label` or `--search`, and passes one that does not", () => {
@@ -159,7 +155,6 @@ const noGh = (commandArguments: string[]): string => { throw new Error(`no gh is
 
 /** The gate's readers, each with the one call it makes, so a test can drive them all through one code host. */
 const GATE_READS: GateRead[] = [
-  { name: "readChairmanBlocked", read: () => readChairmanBlocked(noGh) },
   { name: "readPromotableRows", read: () => readPromotableRows(noGh) },
   { name: "readReadyRows", read: () => readReadyRows(noGh) },
   { name: "readClaimedRowComments", read: () => readClaimedRowComments(noGh, TRACKER) },

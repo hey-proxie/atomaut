@@ -13,7 +13,6 @@ import { laneReason } from "../row-claim/runner-rule.ts";
 import { readStandIns, writeStandIn } from "../row-claim/lane-stand-in.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES, createCeoOneShot, ceoOneShotEnabled, withCeoOneShot } from "./ceo-one-shot.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import type { BriefedOrder, LaneFixture, LiveSeat } from "./index.types.ts";
@@ -313,7 +312,7 @@ const PINNED = {
 };
 
 test("ROUTED_TO, FLEET_LAB_PATTERNS and fleetOrLabAcceptance are byte-identical to origin/main; an edited fixture fails the check", { skip: SKIP_FIXTURE }, () => {
-  const workGate = workGateSource();
+  const workGate = moduleSource("work-gate/vocabulary.ts");
   const acceptance = moduleSource("specs/acceptance-commands.ts");
   assert.deepEqual(untouchedRules(workGate, acceptance), PINNED);
   const edited = untouchedRules(workGate.replace('Object.freeze(["orchestrator"])', 'Object.freeze(["orchestrator", "worker-capture"])'), acceptance);

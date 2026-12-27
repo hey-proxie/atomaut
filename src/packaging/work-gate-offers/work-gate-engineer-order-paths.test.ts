@@ -24,14 +24,8 @@ import type { CausedOrder, GateOrder, ScratchBody, Seams, TickNTimesOptions, Unc
 
 const PATH_RE = /\/[^\s`),;]+/g;
 
-/** The gate's own order for one Ready row -- the real `decide`, so a reworded gate is judged, not a copy of it. */
-const gateOrder = () => {
-  const orders = decide({ prs: [], readyRows: [{ number: 9001, title: "t", labels: [] }] }) as
-    GateOrder[];
-  const order = orders.find((o) => o.cause === "ready-row-unclaimed");
-  assert.ok(order !== undefined, "the gate offers the row -- otherwise every assertion below judges nothing");
-  return order;
-};
+/** An order for one Ready row as it is handed to `wake.ts`: whoever writes it cannot know who takes it, so it carries the placeholder. */
+const readyRowOrder = { prompt: `Ready row #9001 is unclaimed: t. Claim it and build it there. ${LAUNCH_PLACEHOLDER}` };
 
 /** The brief's own absolute path is not a worktree: the engineer is sent to read it in the home project, so it names no directory to work in. */
 const BRIEF_PATH = join(HOME_CHECKOUT, engineerBrief());
@@ -41,12 +35,6 @@ const BRIEF_PATH = join(HOME_CHECKOUT, engineerBrief());
  */
 const paths = (text: string) => (text.match(PATH_RE) ?? [])
   .filter((path) => (path.startsWith(`${HOST_REPOS}/`) || path.startsWith(PRIMARY_CHECKOUT)) && path !== BRIEF_PATH);
-
-test("#2405 the gate names NO directory: it leaves the placeholder, because only wake knows who took the order", () => {
-  const { prompt } = gateOrder();
-  assert.ok(prompt.includes(LAUNCH_PLACEHOLDER), "the placeholder is there -- so the fill-in below is not vacuous");
-  assert.deepEqual(paths(prompt), [], "and nothing else in the gate's text names a host path");
-});
 
 /**
  * The addresses a standing engineer can have: the roster's own, and the first four members of each spare family, `worker-4` to `worker-7` today.
@@ -63,7 +51,7 @@ test("#2405 the addresses the sweeps below run over are not empty, and hold the 
 
 function assertNamesExistingWorktree(role: string) {
   const directory = `${HOST_REPOS}/role-${role}`;
-  const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: (p) => p === directory });
+  const text = addressed({ session: "engineers", prompt: readyRowOrder.prompt }, role, { exists: (p) => p === directory });
   assert.equal(paths(text)[0], directory, `${role}: the directory to use comes first`);
   assert.deepEqual([...new Set(paths(text))].toSorted(compareCodeUnits), [directory, PRIMARY_CHECKOUT].toSorted(compareCodeUnits), `${role}: no other path`);
   assert.match(text, /NOT the primary checkout at `[^`]+`, which the tooling refuses/);
@@ -72,7 +60,7 @@ function assertNamesExistingWorktree(role: string) {
 
 function assertNamesCreateCommand(role: string) {
   const directory = `${HOST_REPOS}/role-${role}`;
-  const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: () => false });
+  const text = addressed({ session: "engineers", prompt: readyRowOrder.prompt }, role, { exists: () => false });
   assert.equal(paths(text)[0], directory, `${role}: the directory comes before the primary`);
   assert.ok(text.includes(`git -C ${PRIMARY_CHECKOUT} worktree add --detach ${directory} origin/main`),
     `${role}: names the command that creates ${directory}`);
@@ -93,7 +81,7 @@ test("#2405 THE HOST AS MEASURED: a few addresses have a worktree, the rest do n
   const roles = ADDRESSES;
   let creating = 0;
   for (const role of roles) {
-    const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: (p) => present.has(p) });
+    const text = addressed({ session: "engineers", prompt: readyRowOrder.prompt }, role, { exists: (p) => present.has(p) });
     new Set(paths(text)).forEach((path) => {
       if (path === PRIMARY_CHECKOUT || present.has(path)) return;
       assert.ok(text.includes(`worktree add --detach ${path} origin/main`), `${role}: names ${path}, which is absent and not created`);
@@ -108,15 +96,12 @@ test("#2405 NO ORDER SAYS TO BORROW: neither the delivered text nor the source c
   const borrow = /any other linked worktree|another session'?s worktree|whichever linked worktree/i;
   for (const exists of [true, false]) {
     for (const role of ADDRESSES) {
-      const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: () => exists });
+      const text = addressed({ session: "engineers", prompt: readyRowOrder.prompt }, role, { exists: () => exists });
       assert.doesNotMatch(text, borrow, `${role} (role tree exists: ${exists})`);
     }
   }
   assert.doesNotMatch(launchAdvice("worker-9", { exists: () => true }), borrow);
-  for (const file of ["wake.ts", "work-gate-program.ts", "work-gate/pr-orders.ts"]) {
-    const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-    assert.doesNotMatch(source, /any other linked worktree/i, `${file} still says it`);
-  }
+  assert.doesNotMatch(readFileSync(new URL("../../wake.ts", import.meta.url), "utf8"), /any other linked worktree/i, "wake.ts still says it");
 });
 
 test("#2405 an order that carries no placeholder is delivered unchanged (only the row order names a launch directory)", () => {

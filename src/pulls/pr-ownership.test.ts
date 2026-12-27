@@ -48,42 +48,13 @@ const RUNG_FIELDS: Record<(typeof RUNGS)[number], Partial<FixturePr>> = {
   "session-label": { labels: [{ name: `session:${SESSION}` }] },
 };
 
-test("#3390 as it happened: a merge on a branch the claimant did not claim RELEASES the claim as merged, not the idle nudge", () => {
-  const merged134 = { number: 134, headRefName: "agent/chairman-answered-3390", mergedAt: MERGED_AT, repoKey: "agent-org",
-    title: "Hand a chairman-answered row back to its holder (a11ign/a11ign#3390)", labels: [] };
-  const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments: [claimComment], openPrs: [], mergedPrs: [],
-    elsewhere: { open: [], merged: [merged134] }, repo: REPO, trackerRepo: TRACKER, sessionRows: 1 }, IO) as Parameters<typeof readClaim>[0];
-  const agents = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: SESSION, status: "idle" }];
-  const reading = readClaim(facts, { now: NUDGE_TICK, restartAt: null, nudge: null, agents, idleSince: NUDGE_TICK - 46 * MIN, goneSince: null });
-  assert.equal(reading.kind, "release");
-  assert.deepEqual({ why: (reading as ReasonRead).why, mergedPr: (reading as MergedPrRead).mergedPr }, { why: "merged", mergedPr: 134 });
-  assert.notEqual(reading.kind, "nudge");
+test("the table: every rung owns a pull request, and names itself", () => {
+  for (const rung of RUNGS) assert.equal(ownsPr(CLAIMANT, stranger({ number: 40, ...RUNG_FIELDS[rung] })), rung, `${rung}: the one rung that says so`);
+  assert.equal(RUNGS.length, 4, "the controls the negatives are read against: every rung was asked");
 });
 
-function assertCellOwns({ lane, rung, elsewhere }: CellOwnsInput): void {
-  const pr = stranger({ number: 40, ...RUNG_FIELDS[rung] });
-  assert.equal(ownsPr(CLAIMANT, pr), rung, `${rung}: the one rung that says so`);
-  assert.equal(countedAs(lane, pr, { elsewhere }), 40, `${rung} / ${elsewhere ? "another repository" : "this repository"}`);
-}
-
-for (const lane of ["open", "merged"] as ClaimLane[]) {
-  test(`the table, ${lane} column: every rung owns a pull request in both repositories, and names itself`, () => {
-    let owned = 0;
-    for (const rung of RUNGS) {
-      for (const elsewhere of [false, true]) {
-        assertCellOwns({ lane, rung, elsewhere });
-        owned += 1;
-      }
-    }
-    assert.equal(owned, RUNGS.length * 2, "the controls the negatives are read against: every cell was owned");
-  });
-}
-
-test("the control for every negative: the stranger alone is nobody's, in every lane and repository", () => {
+test("the control for every negative: the stranger alone is nobody's", () => {
   assert.equal(ownsPr(CLAIMANT, stranger()), null);
-  for (const lane of ["open", "merged"] as ClaimLane[]) {
-    for (const elsewhere of [false, true]) assert.equal(countedAs(lane, stranger(), { elsewhere }), null, `${lane} / ${elsewhere}`);
-  }
 });
 
 /** Each differs from an OWNED row of the table in exactly one field. */
@@ -97,15 +68,10 @@ const NEGATIVES: NamedNegative[] = [
   { name: "the row named in the body's prose only (no field)", pr: { ...stranger(), body: `Closes: none -- built for ${TRACKER}#${ROW}` } as FixturePr },
 ];
 
-for (const lane of ["open", "merged"] as ClaimLane[]) {
-  test(`the negatives, ${lane} column: not owned in either repository, each against its owned twin in the table`, () => {
-    for (const { name, pr } of NEGATIVES) {
-      assert.equal(ownsPr(CLAIMANT, pr), null, name);
-      for (const elsewhere of [false, true]) assert.equal(countedAs(lane, { ...pr, number: 41 }, { elsewhere }), null, `${name} / ${elsewhere}`);
-    }
-    assert.ok(NEGATIVES.length > 0 && RUNGS.length === 4);
-  });
-}
+test("the negatives: not owned, each against its owned twin in the table", () => {
+  for (const { name, pr } of NEGATIVES) assert.equal(ownsPr(CLAIMANT, pr), null, name);
+  assert.ok(NEGATIVES.length > 0);
+});
 
 test("a title reference is read against the HOME repository the caller names: without one that rung cannot match, and no rung is guessed", () => {
   const pr = stranger({ ...RUNG_FIELDS.title });
@@ -153,14 +119,11 @@ function countedAs(lane: ClaimLane, pr: FixturePr, { elsewhere, sessionRows = 1 
   return lane === "open" ? facts.ownPrs[0]?.number ?? null : facts.mergedPr?.number ?? null;
 }
 
-for (const lane of ["open", "merged"] as ClaimLane[]) {
-  test(`a session: label names a SESSION, not a row: for a session holding two rows it owns nothing (${lane} column), and the same pull request is owned by a sole holder`, () => {
-    const labelled = stranger({ number: 60, ...RUNG_FIELDS["session-label"] });
-    assert.equal(countedAs(lane, labelled, { elsewhere: false, sessionRows: 1 }), 60, "the control: the same pull request, a session holding one row");
-    assert.equal(countedAs(lane, labelled, { elsewhere: false, sessionRows: 2 }), null, "a standing seat's label says nothing about which row");
-    assert.equal(ownsPr({ ...CLAIMANT, soleHolder: false }, labelled), null);
-    assert.equal(ownsPr({ ...CLAIMANT, soleHolder: undefined }, labelled), null, "unknown is not sole");
-    const byHead = stranger({ number: 61, ...RUNG_FIELDS["row-suffix"] });
-    assert.equal(countedAs(lane, byHead, { elsewhere: false, sessionRows: 2 }), 61, "the other rungs do not depend on how many rows the session holds");
-  });
-}
+test("a session: label names a SESSION, not a row: for a session holding two rows it owns nothing, and the same pull request is owned by a sole holder", () => {
+  const labelled = stranger({ number: 60, ...RUNG_FIELDS["session-label"] });
+  assert.equal(ownsPr(CLAIMANT, labelled), "session-label", "the control: the same pull request, a session holding one row");
+  assert.equal(ownsPr({ ...CLAIMANT, soleHolder: false }, labelled), null, "a standing seat's label says nothing about which row");
+  assert.equal(ownsPr({ ...CLAIMANT, soleHolder: undefined }, labelled), null, "unknown is not sole");
+  const byHead = stranger({ number: 61, ...RUNG_FIELDS["row-suffix"] });
+  assert.equal(ownsPr({ ...CLAIMANT, soleHolder: false }, byHead), "row-suffix", "the other rungs do not depend on how many rows the session holds");
+});

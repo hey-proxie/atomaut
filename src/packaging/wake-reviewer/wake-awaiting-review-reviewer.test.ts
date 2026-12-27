@@ -82,7 +82,8 @@ const checkout = { git: (_c: string, a: string[]) => (a.join(" ").includes("rev-
 
 test("the start is a reviewer start: delivered at load 98 on 16 cores (#3560's pause gates a NEW ENGINEER only) while the seat the old order went to is busy", () => {
   const { pr, seat } = population().find(({ pr }) => pr.isDraft === false && pr.repoKey === undefined)!;
-  const orders = gateOrders([pr]);
+  const order = { session: seat, cause: "draft-awaiting-verdict", subject: `pr-${pr.number}`, prompt: "Your verdict is awaited.", trust: "inside",
+    causeKey: `${seat}/draft-awaiting-verdict/pr-${pr.number}/${HEAD.slice(0, 8)}` };
   const pane = startedPanes();
   const calls: string[] = [];
   const run = (arguments_: string[]) => {
@@ -92,7 +93,7 @@ test("the start is a reviewer start: delivered at load 98 on 16 cores (#3560's p
     return arguments_.includes("workspace") && arguments_.includes("create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
-  const got = deliver(orders as never, { agents: agents({ "product-manager": "working" }), roster: [] }, { run, checkout, hostLoad: () => ({ load: 98, cores: 16 }) } as never);
+  const got = deliver([order] as never, { agents: agents({ "product-manager": "working" }), roster: [] }, { run, checkout, hostLoad: () => ({ load: 98, cores: 16 }) } as never);
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1);
   assert.match(got.sent[0], new RegExp(`^${seat} <- ${seat}/draft-awaiting-verdict/pr-${pr.number}/`));

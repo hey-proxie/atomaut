@@ -134,6 +134,11 @@ test("the scopes: one per KEY, the primary's (empty) key FIRST, and a key declar
 
 const SAME_NUMBER = 7;
 
+test("the subject of an order is the bare number in the primary's repository and `<key>#<n>` in another's", () => {
+  assert.equal(subjectRef("", 7), "7");
+  assert.equal(subjectRef("other", 7), "other#7");
+});
+
 test("DONE-WHEN 1: with two projects, one open pull request in each with the SAME number yields two seats, two cause keys and two ledger keys", () => {
   const gh = fakeWorlds({ "acme/main": { prs: [pr(SAME_NUMBER)] }, "acme/other": { prs: [pr(SAME_NUMBER)] } });
   const [primary, other] = scopesOf([PRIMARY_DECLARATION, OTHER_DECLARATION]);
@@ -148,8 +153,6 @@ test("DONE-WHEN 1: with two projects, one open pull request in each with the SAM
   const keys = [mine[0], theirs[0]].map((o) => ledgerLine(1, o.causeKey).trim().split("\t", 2)[1]);
   assert.equal(new Set(keys).size, 2, "two ledger keys");
   assert.deepEqual(keys.map((k) => /pr-([a-z#0-9-]+)\//.exec(k)?.[1]), ["7", "other#7"], "the subject token is `<n>` and `<key>#<n>`");
-  assert.equal(subjectRef("", 7), "7");
-  assert.equal(subjectRef("other", 7), "other#7");
   assert.equal("repoKey" in mine[0], false);
   assert.match(theirs[0].prompt, /REPOSITORY `other` \(code `acme\/other`, rows `acme\/other`\)/, "and the prompt says which repository a bare `gh` number belongs to");
   assert.match(theirs[0].prompt, /^Draft other#7 at `abc12345`/, "the mention is `<key>#<n>`, not a bare `#7` the reader would take for the primary's");

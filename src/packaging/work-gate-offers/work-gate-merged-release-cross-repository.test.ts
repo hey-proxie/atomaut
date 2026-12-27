@@ -7,6 +7,7 @@ import { claimRecordComment } from "../../row-claim-program.ts";
 import { performRelease } from "../../wake/ci-class-and-spares.ts";
 import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "../../claims/claim-stall.ts";
+import type { ReleaseRequest } from "../../claims/claim-stall.types.ts";
 import type { DeclineInput, ExecCall, ExecOptions, ReadingOptions, Tree, World } from "./work-gate-merged-release-cross-repository.types.ts";
 
 const CLAIMED_AT = Date.parse("2026-10-04T10:37:40Z");
@@ -110,22 +111,20 @@ const releaseOf = (world: World = {}) => {
   return order?.release;
 };
 
-test("#3453 (1) the #3390 fixture: a clean, fully pushed worktree on #134's head releases, and the release is PERFORMED close -> decline -> comment", () => {
-  const { reading } = readingOf();
-  assert.deepEqual(reading, { kind: "release", why: "merged", lastMoveAt: null, idleMs: null, nudgedAt: null, mergedPr: 134, mergedPrRepoKey: "agent-org",
-    mergedPrHead: PR_HEAD });
-  const release = releaseOf()!;
-  assert.deepEqual([release.why, release.mergedPr, release.mergedPrRepoKey, release.answer], ["merged", 134, "agent-org", "product-manager"]);
+/** The release of the #3390 fixture: the holder's pull request merged in another repository, on the head its worktree there is on. */
+const RELEASE: ReleaseRequest = { row: 3390, session: "worker-3390", why: "merged", branch: CLAIMED_BRANCH, worktree: HOME_TREE, idleMinutes: null, nudgedAt: null,
+  mergedPr: 134, mergedPrRepoKey: "agent-org", mergedPrHead: PR_HEAD, answer: "product-manager" };
 
+test("#3453 (1) a clean, fully pushed worktree on #134's head: the release is PERFORMED close -> decline -> comment", () => {
   const scene = releaseHost({});
-  const got = performRelease(release, scene.dependencies);
+  const got = performRelease(RELEASE, scene.dependencies);
   assert.equal(got.released, true, JSON.stringify(got));
   assert.deepEqual(scene.trace, ["close", "decline", "comment"], "the workspace is closed first, then the decline, then the comment");
   assert.ok(scene.decline()!.arguments_.includes("--answer=product-manager"), "and the decline carries the answer");
 });
 
 test("#3453 (1) the trees READ are the holder's alone: another row's dirty worktree in the same clone does not hold the release, and the clone's own checkout is not read", () => {
-  const { fakeHost } = readingOf();
+  const fakeHost = host();
   const work = holderWorkAtRisk(fakeHost.io, { worktree: HOME_TREE, branch: CLAIMED_BRANCH, repo: REPO,
     merged: { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } } });
   assert.deepEqual(work, { state: "none", dirty: 0, unpushed: 0, trees: [PR_TREE] });
@@ -135,7 +134,7 @@ test("#3453 (1) the trees READ are the holder's alone: another row's dirty workt
 test("#3453 (1) the holder's other branches in the clone are read by the SAME test the pull request was found by: one ending `-<row>`, or the claimed branch", () => {
   const trees = [...BYSTANDERS, HOLDER_TREE, { path: "/home/agent/repos/agent-org-wt-3390b", branch: "agent/a-second-change-3390", dirty: 1 },
     { path: "/home/agent/repos/agent-org-wt-3390c", branch: CLAIMED_BRANCH, unpushed: 1 }];
-  const { fakeHost } = readingOf({ trees });
+  const fakeHost = host({ trees });
   const work = workAtRiskInPrRepository(fakeHost.io, { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } });
   assert.deepEqual([work.state, work.dirty, work.unpushed, work.trees!.length], ["at-risk", 1, 1, 3]);
 });
@@ -174,7 +173,9 @@ test("#3453 (5) FAILS CLOSED: a `git worktree list` that fails, and a key with n
 });
 
 test("#3453 (5) a clone that LISTED and holds no tree of the holder's is `none`; a tree that cannot be read is `unknown`, never `none`", () => {
-  assert.equal(readingOf({ trees: BYSTANDERS }).reading.kind, "release", "listed, nothing of the holder's there: an answer, not a failure");
+  const listed = holderWorkAtRisk(host({ trees: BYSTANDERS }).io, { worktree: HOME_TREE, branch: CLAIMED_BRANCH, repo: REPO,
+    merged: { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } } });
+  assert.equal(listed.state, "none", "listed, nothing of the holder's there: an answer, not a failure");
   const fakeHost = host({});
   const unreadable = { ...fakeHost.io, git: (directory: string, arguments_: string[]) => (directory === PR_TREE && arguments_[0] === "status" ? { status: 128, out: "" } : fakeHost.io.git(directory, arguments_)) };
   const work = holderWorkAtRisk(unreadable, { worktree: HOME_TREE, branch: CLAIMED_BRANCH, repo: REPO,
@@ -194,17 +195,15 @@ test("#3453 (5) `host.json`'s clones: a declared key answers, an undeclared one 
   assert.match("refusal" in unreadable ? unreadable.refusal : "", /\/h\.json cannot be read as the host declaration/);
 });
 
-test("#3453 (6) `performRelease` re-reads the PULL REQUEST'S repository too: the gate read `none`, the tree has since gone dirty, and the release is REFUSED before anything closes", () => {
-  const release = releaseOf()!;
-  assert.equal(release.mergedPrHead, PR_HEAD, "the order carries the head, so the performer can find the same trees");
+test("#3453 (6) `performRelease` re-reads the PULL REQUEST'S repository too: the release was asked for a clean tree, the tree has since gone dirty, and the release is REFUSED before anything closes", () => {
   const scene = releaseHost({ trees: [...BYSTANDERS, { ...HOLDER_TREE, dirty: 1 }] });
-  const got = performRelease(release, scene.dependencies);
+  const got = performRelease(RELEASE, scene.dependencies);
   assert.equal(got.released, false);
   assert.match(got.why, /the holder now holds work \(at-risk: 1 dirty, 0 unpushed\)/);
   assert.deepEqual(scene.trace, [], "no workspace closed, no decline, no comment");
 
   const unread = releaseHost({ listFails: 128 });
-  const refused = performRelease(release, unread.dependencies);
+  const refused = performRelease(RELEASE, unread.dependencies);
   assert.equal(refused.released, false);
   assert.match(refused.why, /unknown/);
   assert.deepEqual(unread.trace, []);
@@ -212,7 +211,7 @@ test("#3453 (6) `performRelease` re-reads the PULL REQUEST'S repository too: the
 
 test("#3453 (7) a STANDING SEAT is `kept`: its release declines and comments, and its process is NOT closed", () => {
   const scene = releaseHost({}, { spare: false });
-  const got = performRelease(releaseOf()!, scene.dependencies);
+  const got = performRelease(RELEASE, scene.dependencies);
   assert.equal(got.released, true, JSON.stringify(got));
   assert.deepEqual(scene.trace, ["decline", "comment"], "no `close`: only a spare's workspace is ended");
   assert.equal(scene.decline()!.arguments_.includes("--predecessor-gone"), false, "and it does not attest the process gone");
