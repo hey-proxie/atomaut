@@ -53,6 +53,8 @@
  * dependency, which is the only host it is needed on. It checks on EVERY run, the checkout already being at the release included: an older mover that advanced without installing leaves
  * exactly that host, and an update that only looked when it moved would never mend it.
  *
+ * THE HOST FILE IS THE ONE THING IT WRITES OUTSIDE ITS OWN CHECKOUT, and that file may stand in a project's `.agent-org`: it is rewritten only by a numbered migration, with a copy kept beside it.
+ *
  * THE HOST FILE'S NUMBERED MIGRATIONS RUN AFTER THE MOVE AND BEFORE THE RESTARTS (HEY-475), on every run, moved or not, so that one waiting for a live run is tried again. They are a program of
  * the checkout, the release moved to (`update-tool/host-file-migration.ts`).
  */
@@ -202,7 +204,7 @@ const NOT_INSTALLED = 5;
  * A swapped `node_modules` is a new version for a process that holds the old one, though the checkout did not move, so the long-running units restart then too.
  */
 export async function updateFromCommandLine(): Promise<void> {
-  await updateCheckout(gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim());
+  await moveAndRestart(gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim());
 }
 
 /**
@@ -215,7 +217,7 @@ export async function updateFromCommandLine(): Promise<void> {
  * @param [seams.start] the start of the migration's program
  * @param [seams.out] where the lines go
  */
-export async function updateCheckout(root: string, { run = gitIn(root), exec, start, out = console }: CheckoutSeams = {}): Promise<void> {
+export async function moveAndRestart(root: string, { run = gitIn(root), exec, start, out = console }: CheckoutSeams = {}): Promise<void> {
   const before = run(["rev-parse", "HEAD"]).trim();
   const { homeHostConfig, hostConfigPath } = await import("./host/host-config.ts");
   const restartable = await longRunningUnits();

@@ -10,7 +10,7 @@ import type { CheckoutMigration, ProgramEnding } from "./host-file-migration.typ
 /** Within the tick unit's `TimeoutStartSec=600`, which the dependency install shares. */
 const MIGRATION_TIMEOUT_MS = 60_000;
 
-/** The words of `text`, one line each, without the empty ones. */
+/** The lines of `text`, a program's output, without the blank ones; none when it has no output. */
 const linesOf = (text: string | null): string[] => String(text ?? "").split("\n").filter((line) => line.trim() !== "");
 
 /**

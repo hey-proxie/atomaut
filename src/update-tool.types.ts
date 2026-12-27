@@ -38,7 +38,7 @@ export type RestartDependencies = { exec?: ServiceExec; out?: Pick<Console, "log
 /** One unit to restart, with the service manager and where its lines go. */
 export type RestartUnitOptions = { unit: string; exec: ServiceExec; out: Pick<Console, "log" | "error">; };
 
-/** The seams `updateCheckout` takes, each defaulted to the real one. */
+/** The seams `moveAndRestart` takes, each defaulted to the real one. */
 export type CheckoutSeams = RestartDependencies & { run?: GitRunner; start?: StartProgram };
 
 /** The stand-in git a test hands `fakeGit`: the release tags it holds and the output of `git status`. */

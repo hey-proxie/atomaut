@@ -7,6 +7,12 @@ export async function restoringHostName<Result>(body: HostNameBody<Result>): Pro
   try {
     return await body();
   } finally {
-    process.env.ATOMAUT_HOST = named;
+    putBack(named);
   }
+}
+
+/** Sets `ATOMAUT_HOST` to `named`, or removes it when it was unset: assigning `undefined` would store the word. */
+function putBack(named: string | undefined): void {
+  if (named === undefined) delete process.env.ATOMAUT_HOST;
+  else process.env.ATOMAUT_HOST = named;
 }

@@ -14,7 +14,7 @@ import { FORMAT_VERSION } from "../install/migration/host-format.ts";
 import { WORK_HOST } from "../install/migration/host-shapes.test.support.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { updateCheckout } from "../update-tool-program.ts";
+import { moveAndRestart } from "../update-tool-program.ts";
 import { restoringHostName } from "./host-file-migration.test.support.ts";
 import type { MigratedHostFile, ReleasedFile } from "./host-file-migration.types.ts";
 
@@ -48,7 +48,6 @@ function releaseOf(upstream: string, tag: string, file: ReleasedFile): void {
 test("HEY-475: a host file of format 1 updated with `update-tool` ends at the newest format, with the backup file the other path makes", async () => {
   const scratch = temporaryDirectory("update-tool-release-");
   const host = formatOneHost();
-
   const tool = toolBeforeRelease(scratch);
 
   const [first, second] = await restoringHostName(() => {
@@ -75,7 +74,7 @@ async function updatedTwice(tool: string, host: ReturnType<typeof formatOneHost>
 }
 
 async function updatedOnce(tool: string, host: ReturnType<typeof formatOneHost>): Promise<MigratedHostFile> {
-  await updateCheckout(tool, { exec: () => {} });
+  await moveAndRestart(tool, { exec: () => {} });
   return { text: readFileSync(host.path, "utf8"), files: host.files() };
 }
 

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { updateCheckout } from "../update-tool-program.ts";
+import { moveAndRestart } from "../update-tool-program.ts";
 import { restoringHostName } from "./host-file-migration.test.support.ts";
 import type { CheckoutCase, Ending, SaidLines, StartProgram } from "./host-file-migration.types.ts";
 
@@ -46,7 +46,7 @@ async function assertEndingSaid(ending: Ending, expected: RegExp): Promise<void>
   assert.match(said.error.at(-1) ?? "", expected);
 }
 
-/** A checkout for `updateCheckout`, which the release `moves` or not, `hasProgram` or not, with the program's `ending`: what happened in order, what was said, and how the program was started. */
+/** A checkout for `moveAndRestart`, which the release `moves` or not, `hasProgram` or not, with the program's `ending`: what happened in order, what was said, and how the program was started. */
 async function updated({ moves = true, hasProgram = true, ending = {} }: CheckoutCase = {}) {
   const root = temporaryDirectory("update-tool-migration-");
   mkdirSync(join(root, ".git"));
@@ -73,7 +73,7 @@ async function updated({ moves = true, hasProgram = true, ending = {} }: Checkou
     return { status: 0, signal: null, stdout: "", stderr: "", ...ending };
   };
   const out = { log: (line: string) => { said.log.push(line); }, error: (line: string) => { said.error.push(line); } };
-  await updateCheckout(root, { run, start, out, exec: () => { events.push("restart"); } });
+  await moveAndRestart(root, { run, start, out, exec: () => { events.push("restart"); } });
   return { root, program, events, said, starts };
 }
 

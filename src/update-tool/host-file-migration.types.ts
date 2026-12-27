@@ -6,7 +6,7 @@ export type StartProgram = (file: string, commandArguments: string[], options: S
 /** The checkout whose program is run, the host file it migrates, and where its lines go. */
 export type CheckoutMigration = { root: string; hostPath: string; start?: StartProgram; out?: Pick<Console, "log" | "error"> };
 
-/** How a test's `updateCheckout` ends: what the start of the program answers. */
+/** How a test's `moveAndRestart` ends: what the start of the program answers. */
 export type Ending = Partial<ReturnType<StartProgram>>;
 /** The checkout a test updates: whether the release moves it, whether it holds the program, and how the program ends. */
 export type CheckoutCase = { moves?: boolean; hasProgram?: boolean; ending?: Ending };
