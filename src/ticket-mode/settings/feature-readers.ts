@@ -1,6 +1,6 @@
 /** The `tickets` keys that each hold one switch, one name or the pick scope, each read with its default and refused by name when it has the wrong kind. */
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
-import { IS_AUTO_ANSWER_ON_BY_DEFAULT, DEFAULT_AUTO_ANSWER_THRESHOLD, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
+import { IS_AUTO_ANSWER_ON_BY_DEFAULT, IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, DEFAULT_AUTO_ANSWER_THRESHOLD, IS_READINESS_ON_BY_DEFAULT } from "./setting-defaults.ts";
 import type { AutoAnswerSettings, PickScope } from "./index.types.ts";
 import type { ProjectPick, TeamPick } from "./feature-readers.types.ts";
 import { isObject } from "./value-readers.ts";
@@ -22,17 +22,18 @@ export function hasDesignTools(value: unknown): boolean {
 }
 
 /**
- * `tickets.autoAnswer`, `tickets.autoAnswerThreshold` and `tickets.autoAnswerModel`: off, 0.9 and `haiku` when absent. A switch that is not true or false, a threshold that is not a number above 0 and at most 1, and a
+ * `tickets.autoAnswer`, `tickets.autoAnswerReviews`, `tickets.autoAnswerThreshold` and `tickets.autoAnswerModel`: off, off, 0.9 and `haiku` when absent. A switch that is not true or false, a threshold that is not a number above 0 and at most 1, and a
  * model that is not a word are each refused by name.
  * @param tickets the `tickets` block of the host file
  */
 export function autoAnswerOf(tickets: Readonly<Record<string, unknown>>): AutoAnswerSettings {
-  const { autoAnswer: on = IS_AUTO_ANSWER_ON_BY_DEFAULT, autoAnswerThreshold: threshold = DEFAULT_AUTO_ANSWER_THRESHOLD, autoAnswerModel: model = "haiku" } = tickets;
+  const { autoAnswer: on = IS_AUTO_ANSWER_ON_BY_DEFAULT, autoAnswerReviews: reviews = IS_AUTO_ANSWER_REVIEWS_ON_BY_DEFAULT, autoAnswerThreshold: threshold = DEFAULT_AUTO_ANSWER_THRESHOLD, autoAnswerModel: model = "haiku" } = tickets;
   if (typeof on !== "boolean") throw new TicketSettingsRefusal("tickets.autoAnswer", `must be true or false, not ${JSON.stringify(on)}`);
+  if (typeof reviews !== "boolean") throw new TicketSettingsRefusal("tickets.autoAnswerReviews", `must be true or false, not ${JSON.stringify(reviews)}`);
   const isThresholdRefused = typeof threshold !== "number" || !(threshold > 0 && threshold <= 1);
   if (isThresholdRefused) throw new TicketSettingsRefusal("tickets.autoAnswerThreshold", `must be a number above 0 and at most 1, not ${JSON.stringify(threshold)}`);
   if (typeof model !== "string" || !/^[\w.[\]-]+$/.test(model)) throw new TicketSettingsRefusal("tickets.autoAnswerModel", `must be a model name, such as "haiku", not ${JSON.stringify(model)}`);
-  return { on, threshold, model };
+  return { on, reviews, threshold, model };
 }
 
 /**

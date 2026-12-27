@@ -238,7 +238,7 @@ export type Writer = Readonly<{
 }>;
 
 /** What the answerer is set to (A11-438): see `TicketSettings.autoAnswer`. */
-export type AutoAnswerSettings = Readonly<{ on: boolean; threshold: number; model: string }>;
+export type AutoAnswerSettings = Readonly<{ on: boolean; reviews: boolean; threshold: number; model: string }>;
 
 /** The hours with no new event after which a target is stalled, by kind of target (A11-552): a run of the queue, or an open pull request. */
 export type StallTimeoutHours = Readonly<{ run: number; pull: number }>;

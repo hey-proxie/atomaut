@@ -7,7 +7,7 @@ import { answerPrompt, decide, canAutoAnswer, messageOf, replyOf, resultOf, SOUR
 import type { Source } from "./auto-answer.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
-const ON = { on: true, threshold: 0.9, model: "haiku" };
+const ON = { on: true, reviews: false, threshold: 0.9, model: "haiku" };
 const ticket = { key: "A11-2", title: "t", description: "Do the thing.", url: "https://linear.app/x/A11-2", branch: "b", status: "s", statusOrder: 0, team: "A11", project: null, priority: 0 } as Entry["ticket"];
 const run = (over: Partial<Entry> = {}): Entry => ({ ticket, repos: [], model: "sonnet", effort: "high", phase: "running", queuedAt: 0, workspace: "w1", ...over }) as Entry;
 const asked = (escalation?: string): Outcome => ({ kind: "needs-human", reason: "Off the escalation list: which repository?", ...(escalation === undefined ? {} : { escalation }) });

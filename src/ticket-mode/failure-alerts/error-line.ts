@@ -16,6 +16,8 @@ export const ERROR_CODES = [
   "publish-run-failed",
   "reviewer-start-failed",
   "signal-source-failed",
+  "reviewer-missing",
+  "reviewer-gate-unread",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

@@ -129,10 +129,10 @@ export async function retryReviewHolds(context: PoolContext): Promise<void> {
   writeReviewHoldSignals(context);
 }
 
-/** End every review's hold on `context` when the board has no reviewer configured to answer one. A reviewer that is required and cannot start ends none. */
+/** End every review's hold on `context` when the board has no reviewer configured to answer one. A reviewer that is required and cannot start ends none, nor does one the activation did not give (HEY-66), which a restart brings back. */
 export async function endReviewHolds(context: PoolContext): Promise<void> {
   const held = reviewHeldPulls(context.settings.stateDir);
-  if (context.reviewerState !== "none" || held.length === 0) return;
+  if (context.reviewerState !== "none" || context.reviewerMissing?.isNoneLoaded === true || held.length === 0) return;
   for (const url of held) dropReview(context, url);
   await follow(context);
 }

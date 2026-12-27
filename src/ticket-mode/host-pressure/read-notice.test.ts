@@ -202,3 +202,16 @@ test("HEY-326: a command of several lines is told on one, with no control charac
   assert.ok(host.told[0]!.text.includes("`bash -c 'grep -r x /home'`"));
   assert.doesNotMatch(host.told[0]!.text, /\p{Cc}/u);
 });
+
+test("HEY-458: a tool shell that reads most is named by the command it was asked to run, not by its preamble", async () => {
+  const host = rig();
+  const preamble = `/bin/bash -c source /home/agent/.claude/shell-snapshots/snapshot-bash-1.sh 2>/dev/null || true && ${": # a line of a SessionStart hook\n".repeat(8)}`;
+  host.put({ ...host.table.get(12)!, command: `${preamble}shopt -u extglob && eval 'while read -r f; do\n  cat "$f"; echo '"'"'done'"'"'; done' < /dev/null && pwd -P >| /tmp/claude-cwd` });
+  host.table.delete(13);
+  await host.looks(5, { grow: () => host.readBy(12, 100 * MB) });
+  const asked = `\`while read -r f; do cat "$f"; echo 'done'; done\` (pid 12)`;
+  for (const line of [host.told[0]!.text, host.logged[0]!]) {
+    assert.ok(line.includes(asked), line);
+    assert.doesNotMatch(line, /shell-snapshots/);
+  }
+});

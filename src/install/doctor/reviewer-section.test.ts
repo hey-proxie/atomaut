@@ -7,6 +7,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { writeReviewerMemory, reviewerMemoryPath, noReviewerMemory } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { join } from "node:path";
+import { setSignals } from "../../ticket-mode/board-signals/store.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 
@@ -91,4 +92,23 @@ test("A11-241: the refusals doctor reads are the ones the pool wrote to its revi
   writeReviewerMemory(reviewerMemoryPath(stateDirectory), { ...noReviewerMemory(), refusals: new Map([[key, { reason: "herdr refused to start \"r\" (no)", count: 2 }]]) });
   assert.deepEqual(defaultDoctorDependencies().reviewerRefusals(stateDirectory), [{ url: "https://github.com/a11ign/announcement-emulator/pull/11", head: "1a2b3c4d5e6f", count: 2, reason: "herdr refused to start \"r\" (no)" }]);
   assert.deepEqual(defaultDoctorDependencies().reviewerRefusals(join(stateDirectory, "absent")), [], "no memory file is nothing refused");
+});
+
+test("HEY-66: `reviewer starts` fails with what the running board says of its missing reviewer, and with why when that cannot be read; a machine with no reviewer has no row", async () => {
+  const sentence = "reviewer on, but none loaded: restart the board";
+  const missing = await checksOf({ readFile: () => ATOMIC, reviewerMissing: () => sentence });
+  assertRow(missing, "reviewer starts", { ok: false, detail: sentence, fix: "restart the board, after fixing anything the sentence names" });
+  assert.equal(missing["reviewer (atomic)"].ok, false);
+  const unread = await checksOf({ readFile: () => ATOMIC, reviewerMissing: () => { throw new Error("board-signals.json is not a record"); } });
+  assertRow(unread, "reviewer starts", { ok: false, detail: "whether the board has its reviewer cannot be read: board-signals.json is not a record", fix: "fix or delete the file it names: the board writes it again on its next sweep" });
+  const none = await checksOf({ reviewerMissing: () => sentence });
+  assert.equal(none["reviewer starts"], undefined);
+});
+
+test("HEY-66: what doctor reads of a missing reviewer is the board's own signal in its state directory", () => {
+  const stateDirectory = temporaryDirectoryForFile("doctor-reviewer-missing-");
+  const read = defaultDoctorDependencies().reviewerMissing;
+  assert.equal(read(stateDirectory), null);
+  setSignals(stateDirectory, "reviewer-missing", [{ kind: "reviewer-missing", key: null, reason: "reviewer on, but none loaded: restart the board", since: 1, act: "restart" }]);
+  assert.equal(read(stateDirectory), "reviewer on, but none loaded: restart the board");
 });

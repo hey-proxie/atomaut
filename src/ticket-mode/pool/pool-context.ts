@@ -8,6 +8,7 @@ import { HOST_FILE_ENV, hasPlansInBatches } from "../settings/settings.ts";
 import { OwnLogin } from "./own-login.ts";
 import { SweepGate } from "../operator/sweep-gate.ts";
 import { reviewerStateOf, doesStartReviewers } from "../reviewer-port/concern-states.ts";
+import { MissingReviewer } from "../reviewer-missing/missing.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait } from "./pool-herdr.ts";
 import { log } from "./pool-state.ts";
 import { looksOf } from "../herdr-events/looks.ts";
@@ -85,11 +86,11 @@ function seamsOf(dependencies: PoolDependencies, store: QueueStore) {
 
 function reviewersOf(dependencies: PoolDependencies, store: QueueStore, settings: TicketSettings) {
   const { reviewerFile, reviewerMemory, reviewerFileHeads } = reviewerMemoryOf(dependencies, store);
-  const { reviewer, reviewerState } = reviewerGateOf(dependencies);
+  const { reviewer, reviewerState, reviewerMissing } = reviewerGateOf(dependencies);
   const { started: reviewerStarted, resumed: reviewerResumed, reposts: reviewerReposts, rereviewed: reviewerRereviewed } = reviewerMemory;
   const feedbackIgnores = settings.reviewer === null ? [] : [reviewerLogin()];
   return {
-    feedbackIgnores, reviewerFile, reviewerMemory, reviewerFileHeads, reviewer, reviewerState,
+    feedbackIgnores, reviewerFile, reviewerMemory, reviewerFileHeads, reviewer, reviewerState, reviewerMissing,
     reviewerStarted, reviewerResumed, reviewerReposts, reviewerRereviewed,
   };
 }
@@ -191,9 +192,9 @@ function reviewerMemoryOf(dependencies: PoolDependencies, store: QueueStore) {
 /**
  * The reviewer gate: a machine that starts no reviewer, or whose plugin refuses to load on a host with no `primary`,
  * starts none -- said once here, and no reviewer is ever read. Otherwise the plugin's reviewer, loaded before this
- * pool is made, starts for each settled head.
+ * pool is made, starts for each settled head. A machine that starts reviewers and has no port is `reviewerMissing` (HEY-66), and its state is never `on`.
  * @param dependencies the pool's injected dependencies
- * @returns the reviewer port (or `undefined` when none starts) and the review state
+ * @returns the reviewer port (or `undefined` when none starts), the review state, and why one that should start is missing
  */
 function reviewerGateOf(dependencies: PoolDependencies) {
   const settings = dependencies.settings;
@@ -201,8 +202,9 @@ function reviewerGateOf(dependencies: PoolDependencies) {
   const gateRefusal = reviewerOn ? dependencies.reviewer?.refusal() ?? null : null;
   if (gateRefusal !== null) log(`tickets.reviewer is set, but no reviewer starts: ${gateRefusal}`);
   const reviewer: ReviewerPort | undefined = reviewerOn && gateRefusal === null ? dependencies.reviewer : undefined;
-  const reviewerState = reviewerStateOf(settings, gateRefusal);
-  return { reviewer, reviewerState };
+  const reviewerMissing = reviewerOn && reviewer === undefined ? new MissingReviewer(gateRefusal) : null;
+  const reviewerState = reviewerStateOf(settings, reviewerMissing === null ? null : reviewerMissing.sentence);
+  return { reviewer, reviewerState, reviewerMissing };
 }
 
 /** Rewrites the reviewer memory file at `file` under the repository names `moves` records (HEY-152), so `adoptRememberedReviewers` does not read the old spelling back before the first transfer check. A file that cannot be written is said, and the check says it again. */

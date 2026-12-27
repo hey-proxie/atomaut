@@ -6,6 +6,10 @@ import { DAYS_KEPT, countFix, countNeedsYou, dayOf, interventionsView } from "..
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "../queue/queue-transitions.ts";
 import { logEvent } from "../queue/run-log.ts";
+import { logAnswered, recordAutoAnswer } from "../queue/queue-answer.ts";
+import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
+import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
+import { personsDecisionLanded } from "../auto-answers/person-decision.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -114,4 +118,47 @@ test("A11-438: a week with 12 automatic answers and 5 answers from people reads 
   const days = interventionsView(queue, NOON).days;
   assert.deepEqual({ auto: days.reduce((sum, day) => sum + day.autoAnswers, 0), person: days.reduce((sum, day) => sum + day.personAnswers, 0), total: days.reduce((sum, day) => sum + day.total, 0) }, { auto: 12, person: 5, total: 0 },
     "only the answer route's answers are a person's answers; neither kind is an intervention");
+});
+
+const ASK_NOTE = decisionVerdictNote("https://github.com/o/r/pull/1", "abcdef12", "needs a decision");
+
+const decided = (entries: number): string => `## Decisions (Dana, 2026-10-27)\n\n${"* **Decision:** yes.\n".repeat(entries)}`;
+
+/** A reviewer asks on run A of `queue`, and a person's decision lands on it: the `turn`th of the test. */
+function askedAndDecided(queue: Queue, turn: number): Queue {
+  const at = NOON + DAY + turn * 10;
+  const asked = recordDecisionVerdict(queue, { key: "A", note: `${ASK_NOTE}${turn}`, now: at });
+  return personsDecisionLanded(asked, "A", { before: decided(turn), after: decided(turn + 1), now: at + 1 });
+}
+
+test("HEY-52: a week of 12 automatic answers, to runs and to reviewers, and 5 of a person's over both kinds reads as 12 and 5", () => {
+  const answered = { question: "q", answer: "a", confidence: 0.95, sources: [] };
+  let queue = running("A");
+  for (let day = 0; day < 12; day++) queue = recordAutoAnswer(queue, "A", { ...answered, at: NOON + (day % 7) * DAY, ...(day % 2 === 0 ? {} : { pull: { url: "u", head: "h" } }) });
+  for (let turn = 0; turn < 3; turn++) queue = logAnswered(queue, "A", NOON + turn);
+  queue = finish(queue, "A", { outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: "https://github.com/o/r/pull/1" }] }, now: NOON });
+  for (let turn = 0; turn < 2; turn++) queue = askedAndDecided(queue, turn);
+  const { days } = interventionsView(queue, NOON + 6 * DAY);
+  assert.equal(days.reduce((sum, day) => sum + day.autoAnswers, 0), 12);
+  assert.equal(days.reduce((sum, day) => sum + day.personAnswers, 0), 5);
+});
+
+test("HEY-52: the board's own automatic entry landing on a run that asks counts as nobody's answer", () => {
+  let queue = finish(running("A"), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: "https://github.com/o/r/pull/1" }] }, now: NOON });
+  queue = recordDecisionVerdict(queue, { key: "A", note: ASK_NOTE, now: NOON });
+  queue = personsDecisionLanded(queue, "A", { before: "", after: "## Decisions (automatic answer, 2026-10-27)\n\n* **Decision:** yes.\n", now: NOON + 1 });
+  assert.equal(interventionsView(queue, NOON).days.at(-1)?.personAnswers, 0);
+});
+
+test("HEY-52: a run whose copy of its ticket has no description tells nothing about a person's decision", () => {
+  const queue = running("A");
+  assert.equal(personsDecisionLanded(queue, "A", { before: undefined, after: decided(1), now: NOON }), queue);
+});
+
+test("HEY-52: a decision already seen does not answer a later ask", () => {
+  let queue = finish(running("A"), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: "https://github.com/o/r/pull/1" }] }, now: NOON });
+  queue = askedAndDecided(queue, 0);
+  queue = recordDecisionVerdict(queue, { key: "A", note: `${ASK_NOTE}again`, now: NOON + DAY + 100 });
+  queue = personsDecisionLanded(queue, "A", { before: decided(0), after: decided(1), now: NOON + DAY + 101 });
+  assert.equal(interventionsView(queue, NOON + DAY).days.at(-1)?.personAnswers, 1);
 });

@@ -135,10 +135,10 @@ function greenBoard(): GreenPart<"drain" | "runs" | "longWaits" | "boardFigures"
   };
 }
 
-function greenPlugins(home: string): GreenPart<"plugins" | "reviewing" | "declaredRepositories" | "reviewerRefusals" | "flakes" | "chromium" | "agentOrgPlugins" | "shellCommand"> {
+function greenPlugins(home: string): GreenPart<"plugins" | "reviewing" | "declaredRepositories" | "reviewerRefusals" | "reviewerMissing" | "flakes" | "chromium" | "agentOrgPlugins" | "shellCommand"> {
   return {
     plugins: (input) => ({ states: { readable: true, plugins: input.wanted.map((plugin) => ({ plugin, installs: [], loads: true, why: null, installPath: null })) }, unreachable: [], rows: [], contracts: [] }),
-    reviewing: { ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => null }, declaredRepositories: async () => [], reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }),
+    reviewing: { ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => null }, declaredRepositories: async () => [], reviewerRefusals: () => [], reviewerMissing: () => null, flakes: () => ({ limit: 3, days: 7, tests: [] }),
     chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(),
     shellCommand: () => installedShell(home),
   };

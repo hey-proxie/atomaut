@@ -8,6 +8,7 @@ import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import type { OwnLogin } from "./own-login.ts";
 import type { SweepGate } from "../operator/sweep-gate.ts";
 import type { ReviewerState } from "../reviewer-port/concern-states.types.ts";
+import type { MissingReviewer } from "../reviewer-missing/missing.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { Herdr, HerdrAsync } from "./pool-herdr.types.ts";
 import type { Miss } from "./pool-state.types.ts";
@@ -109,6 +110,8 @@ export type PoolContext = Readonly<{
   reviewer: ReviewerPort | undefined;
   /** The reviewer plugin was asked about and is off, or on (A11-161): what the board says of reviews. */
   reviewerState: ReviewerState;
+  /** Why a machine that starts reviewers has none, or null (HEY-66). */
+  reviewerMissing: MissingReviewer | null;
   /** The open pull requests listed while the reviewer is off and reviews are required: each reads "waiting on the reviewer (off)", with no read of its review (A11-161). */
   offPulls: Set<string>;
   /** The enabled publisher plugin, or undefined when there is none (A11-161). */

@@ -71,7 +71,7 @@ function doctorOf(host: object) {
     runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],
     plugins: () => ({ states: { readable: true, plugins: [] }, unreachable: [], rows: [], contracts: [] }), reviewing: { ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => null },
     declaredRepositories: async () => { asked.push("declared repositories"); return [{ key: "agent-org", repo: "a11ign/agent-org" }]; },
-    reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => Date.parse("2026-10-18T10:00:00.000Z"),
+    reviewerRefusals: () => [], reviewerMissing: () => null, flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => Date.parse("2026-10-18T10:00:00.000Z"),
     shellCommand: () => ({ kind: "file", said: "/home/me/.local/bin/atomaut", launcher: "/home/me/.local/bin/atomaut", copyRoot: "/home/me/.agent-org/tool/current", defined: { file: "/home/me/.local/bin/atomaut", line: null }, comparison: { kind: "installed" }, noInstall: false }),
   };
   return { deps: dependencies, asked };

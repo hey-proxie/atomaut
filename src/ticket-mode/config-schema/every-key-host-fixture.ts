@@ -54,6 +54,7 @@ export const EVERY_KEY_HOST = {
     designTools: true,
     fixRedMain: true,
     autoAnswer: false,
+    autoAnswerReviews: false,
     autoAnswerThreshold: 0.9,
     autoAnswerModel: "haiku",
     prReview: "a11ign:clean-code-review",

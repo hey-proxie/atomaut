@@ -11,7 +11,7 @@ const MARKDOWN_LEAD = /^[\s>*\-+#\d.)]+/;
  * A line as it is compared: its list and quote marks and emphasis gone, its white space one space, lower case.
  * @param line the line to compare
  */
-const plain = (line: string): string => line.replace(MARKDOWN_LEAD, "").replaceAll(/[*_`]/g, "").replaceAll(/\s+/g, " ").trim().toLowerCase();
+export const plain = (line: string): string => line.replace(MARKDOWN_LEAD, "").replaceAll(/[*_`]/g, "").replaceAll(/\s+/g, " ").trim().toLowerCase();
 
 /** The lines of `decisions` long enough to be quoted, as {@link plain} reads them. */
 const quotable = (decisions: string): string[] => decisions.split("\n").map(plain).filter((line) => line.length >= QUOTE_MIN_CHARS);

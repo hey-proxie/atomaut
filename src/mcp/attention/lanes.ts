@@ -18,7 +18,7 @@ export const ATTENTION_LANES = ["needs-you", "watching", "health", "findings-wai
 const NEEDS_YOU: ReadonlySet<string> = new Set(["session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "request-failed", "followed-pull", "review-hold-failed"]);
 
 /** The kinds of item that say the board or its tracker is not working as it should. */
-const HEALTH: ReadonlySet<string> = new Set(["tracker-full", "workflow-not-starting", "not-starting", "run-frozen"]);
+const HEALTH: ReadonlySet<string> = new Set(["tracker-full", "workflow-not-starting", "not-starting", "run-frozen", "reviewer-missing"]);
 
 /** The words a held finding's reason holds when it is held for an escalation item, as the filing pass words it: the lane of an item read from a board that does not serve the held filings (`/api/filings`). */
 const ESCALATION_HOLD = "in the escalation list's";

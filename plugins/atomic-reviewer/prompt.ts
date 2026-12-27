@@ -73,7 +73,7 @@ export const SEND_BACK_RULE = "A verdict that asks for changes carries one line 
 export const NO_TICKET_LINE = "The board gave no Done-when for this pull request, so the pull request body and its `.acceptance/` file are the only copy of the contract you have.";
 
 /** How an automatic answer's entry ranks (HEY-52). The board's briefs say the same words (`auto-answers/entry.ts`): a plugin imports nothing of core's at run time, and a test holds the two together. */
-export const AUTOMATIC_RANK = "An entry headed `automatic answer` is the board's, not a person's: it binds like a decision of the plan, and any entry of a person outranks it, whichever is newer.";
+export const AUTOMATIC_RANK = "An entry headed `automatic answer` is the board's, not a person's: it binds like a decision of the plan, and any entry of a person outranks it, whichever is newer. One that accepts a departure from a plan decision it quotes replaces that decision for the pull request it names.";
 
 /**
  * What the reviewer is told about the ticket's explicit decisions (A11-213): they come before any general direction, whether that is its role file, the gate's rules or the ratchets' direction. A rule it holds
