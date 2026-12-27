@@ -105,3 +105,7 @@ test("HEY-161: the rule tells a run that new tickets are never a session ask, an
   assert.ok(SESSION_WAIT_SENTENCE.includes("never ask the person or the session to call `/api/writer` or `write_tickets`"));
   assert.ok(ESCALATION_RULE.includes(SESSION_WAIT_SENTENCE), "and every brief that carries the rule carries it");
 });
+
+test("HEY-491: a session ask that closes an After-merge check names record_check, never a POST", () => {
+  assert.ok(SESSION_WAIT_SENTENCE.includes("An ask whose result closes an After-merge check names `record_check(id, result, evidence, confirm: true)` of the board's MCP server, never a POST to `/api/after-merge`."));
+});

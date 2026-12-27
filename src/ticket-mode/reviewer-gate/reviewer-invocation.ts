@@ -131,6 +131,7 @@ function readCodexConfig() {
  * @param order.engine `claude` for a review on Claude Code (HEY-397), which `order.model` then names the model of
  * @param order.hidden the tickets' state folder, which a Claude reviewer may not read
  * @param order.searchHook what gives the reviewer its refusal of a wide search (HEY-482)
+ * @param order.memoryFolder the reviewer's memory folder, which an inside Codex reviewer's sandbox is let write (HEY-487)
  * @param session the session the worker is started in
  * @param pane the pane the worker starts in
  */
@@ -149,7 +150,17 @@ function codexInvocation(order: StartOrder, session: string, pane: string): Invo
   if (isOutside && !canReadOnly) {
     return { refusal: `no outside reviewer for "${session}": its profile (${invocation.profile.kind}) cannot be started read-only` };
   }
-  return { args: [...(isOutside ? outsideReviewArguments(invocation.args) : invocation.args), ...(order.searchHook?.codex ?? [])], profile: invocation.profile };
+  return { args: [...(isOutside ? outsideReviewArguments(invocation.args) : invocation.args), ...writableFolders(order), ...(order.searchHook?.codex ?? [])], profile: invocation.profile };
+}
+
+/**
+ * What lets an inside Codex reviewer's sandbox write its memory folder (HEY-487): an outside one's writes nothing.
+ * @param order the order being started
+ * @param order.trust whether the pull request is inside the org or outside it
+ * @param order.memoryFolder the reviewer's memory folder, when it has one
+ */
+function writableFolders({ trust, memoryFolder }: StartOrder): string[] {
+  return trust === OUTSIDE || memoryFolder === undefined ? [] : ["--add-dir", memoryFolder];
 }
 
 /** {@link startInvocation} on Claude Code, for `order`'s model, as `session` in `pane`: no outside reviewer is started on it, since only Codex has a read-only sandbox for one. */

@@ -8,6 +8,7 @@ import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { basename, delimiter, join, relative, sep } from "node:path";
 import { privateBase, RUN_ROOT_ENV, testFileOf } from "../test-host/private-temporary.ts";
+import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
 import type { Call, SudoCommand } from "./service-manager-under-tests.types.ts";
 import type { Environment, ExemptCall } from "./service-manager-under-tests.types.ts";
@@ -112,9 +113,9 @@ function isStandIn(file: string, environment: Environment): boolean {
   return temporaryRoots(environment).some((root) => root !== sep && real.startsWith(root + sep));
 }
 
-/** The real paths a test of `environment` writes its stand-ins under. The account's home, not `HOME`, holds the runs' roots: a child is often given a temporary `HOME` and no `TMPDIR`. */
+/** The real paths a test of `environment` writes its stand-ins under. The account's home, not `HOME`, holds the runs' roots, or its memory base where the suite runs from memory (HEY-487): a child is often given a temporary `HOME` and no `TMPDIR`. */
 function temporaryRoots(environment: Environment): string[] {
-  const roots = [environment[RUN_ROOT_ENV], environment.TMPDIR, tmpdir(), privateBase(environment, userInfo().homedir)];
+  const roots = [environment[RUN_ROOT_ENV], environment.TMPDIR, tmpdir(), privateBase(environment, userInfo().homedir), accountMemoryBase()];
   return roots.map((root) => (root ? realPathOf(root) : null)).filter((root) => root !== null);
 }
 

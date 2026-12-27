@@ -19,6 +19,13 @@ const TMPFS = 0x01_02_19_94;
 
 const PRELOAD_SOURCE = fileURLToPath(new URL("./preload.ts", import.meta.url));
 
+/**
+ * The base of the account's own memory folders, where a test run of a session may also keep its run root.
+ * @param uid the account's user id
+ * @param root the shared memory filesystem
+ */
+export const accountMemoryBase = (uid: number = process.getuid?.() ?? -1, root: string = SHARED_MEMORY): string => join(root, `atomaut-${uid}`);
+
 /** This machine's reads. */
 export const liveMemoryPlaceSeams = (): MemoryPlaceSeams => ({
   root: SHARED_MEMORY, uid: process.getuid?.() ?? -1, filesystemType: (path) => statfsSync(path).type, access: (path) => accessSync(path, constants.W_OK | constants.X_OK),
@@ -47,7 +54,7 @@ export function memoryPlaceOf({ stateDir, say, seams = liveMemoryPlaceSeams() }:
 function makeMemoryBase(seams: MemoryPlaceSeams): string {
   if (seams.filesystemType(seams.root) !== TMPFS) throw new Error(`${seams.root} is not a tmpfs`);
   seams.access(seams.root);
-  const base = join(seams.root, `atomaut-${seams.uid}${otherBoardSuffix(seams)}`);
+  const base = `${accountMemoryBase(seams.uid, seams.root)}${otherBoardSuffix(seams)}`;
   ensureMemoryBase(base, seams.uid);
   return base;
 }

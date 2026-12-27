@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryEnvironment } from "./environment.ts";
 import { installPreload } from "./place.ts";
+import type { SuiteRunRead } from "./preload.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -73,6 +74,44 @@ test("HEY-487: a Chromium opened through playwright-core keeps its profile in th
   `);
   assert.equal(ran.status, 0, ran.stderr);
   assert.ok(ran.stdout.startsWith(`${folder}/playwright_chromiumdev_profile-`), `${ran.stdout}${ran.stderr}`);
+  assert.deepEqual(readdirSync(folder), []);
+});
+
+test("HEY-487: a fixture folder a test runner's child makes is in the memory folder, and without a runner on the drive", { skip }, () => {
+  const { folder, temporary, environment } = session();
+  const script = `console.log(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "git-fixture-")));`;
+  const made = (mark: Record<string, string>) => spawnSync(process.execPath, ["-e", script], { env: { ...environment, ...mark }, encoding: "utf8" }).stdout.trim();
+  assert.equal(dirname(made({ NODE_TEST_CONTEXT: "child" })), folder);
+  assert.equal(dirname(made({})), temporary);
+});
+
+test("HEY-487: atomaut's own suite makes its run root in the memory folder, removes it, and keeps a base it was given", { skip }, () => {
+  const { folder, temporary, environment } = session();
+  const given = temporaryDirectory("memory-preload-base-");
+  const script = `
+    const { default: setup, BASE_ENV, RUN_ROOT_ENV } = await import(${JSON.stringify(join(ROOT, "src/test-host/private-temporary.ts"))});
+    const finish = await setup();
+    const made = [process.env[RUN_ROOT_ENV], process.env[BASE_ENV]];
+    await finish();
+    console.log(JSON.stringify([...made, process.env[BASE_ENV] ?? null]));
+  `;
+  const ran = (over: Record<string, string>): SuiteRunRead => {
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env: { ...environment, RSTEST: "true", ...over }, encoding: "utf8" });
+    assert.equal(child.status, 0, child.stderr);
+    return JSON.parse(child.stdout.trim()) as SuiteRunRead;
+  };
+  const assertInMemory = (over: Record<string, string>) => {
+    const [root, base, restored] = ran(over);
+    assert.deepEqual([dirname(root), base, restored], [folder, folder, over.A11Y_PRIVATE_TMP_BASE ?? null]);
+    assert.equal(existsSync(root), false);
+  };
+  assertInMemory({});
+  assertInMemory({ A11Y_PRIVATE_TMP_BASE: temporary });
+  assert.equal(dirname(ran({ A11Y_PRIVATE_TMP_BASE: given })[0]), given);
+  const swept = { ATOMAUT_SESSION_TMPDIR: join(temporary, "swept"), ATOMAUT_MEMORY_FOLDER: "", HOME: given };
+  const home = join(given, ".cache", "atomaut", "tmp");
+  assert.equal(dirname(ran(swept)[0]), home, "a session folder that is gone takes none");
+  assert.equal(dirname(ran({ RSTEST: "", ATOMAUT_MEMORY_FOLDER: "" , A11Y_PRIVATE_TMP_BASE: temporary })[0]), temporary);
   assert.deepEqual(readdirSync(folder), []);
 });
 

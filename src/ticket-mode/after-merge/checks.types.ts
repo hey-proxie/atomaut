@@ -12,7 +12,7 @@ export type PlannedCheck = Readonly<{ line: string; runner: Runner; escalation?:
 
 /** A close a runner asks for: the result, its one line of evidence (or the reason, when superseded), and who closes it. */
 /** A close a runner asks for: the result, its one line of evidence (or the reason, when superseded), and who closes it. */
-export type CloseRequest = Readonly<{ result: CheckResult; evidence: string; by: Exclude<Runner, "ticket"> }>;
+export type CloseRequest = Readonly<{ result: CheckResult; evidence: string; by: Exclude<Runner, "ticket">; who?: string }>;
 
 /** What a close or a follow-up comes to: the file with the check changed, or a refusal with the HTTP status it is answered with. */
 /** What a close or a follow-up comes to: the file with the check changed, or a refusal with the HTTP status it is answered with. */

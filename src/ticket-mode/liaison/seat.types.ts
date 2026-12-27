@@ -2,7 +2,7 @@ import type { PromptOptions } from "../pool/pool-herdr.types.ts";
 import type { LastTurn } from "./index.types.ts";
 
 /** What the host file says of the seat: wanted, not wanted, not a ticket host's business, unreadable, or messaging set so that its reader refuses it. */
-export type Wanted = Readonly<{ kind: "on" | "off" | "project" | "unreadable" }> | Readonly<{ kind: "refused"; why: string }>;
+export type Wanted = Readonly<{ kind: "on" | "off" | "unreadable" }> | Readonly<{ kind: "refused"; why: string }>;
 
 /** The workspace and pane herdr opened for the seat. */
 export type OpenedPane = { pane: string; workspace: string };
@@ -40,8 +40,11 @@ export type McpServerConfig = { command: string; args: string[]; env: Record<str
 /** What `--mcp-config` names: the board's own tools, for one host. */
 export type LiaisonMcpConfig = { mcpServers: Record<string, McpServerConfig> };
 
-/** What a test's host file holds: a ticket-only host's `tickets` block, or a host that declares a project. */
-export type HostShape = Readonly<{ messaging?: unknown; project?: boolean }>;
+/** What a test's host file holds: a `tickets` block, and the checkout of a project when the host has one. */
+export type HostShape = Readonly<{ messaging?: unknown; project?: string }>;
+
+/** What a test's project.json holds. */
+export type ProjectShape = Readonly<{ messaging?: unknown }>;
 
 /** What a test asks of a board's seat: the host file's shape, and a promise every herdr call waits for. */
 export type BoardSeatOptions = Readonly<{ shape?: HostShape; holding?: Promise<void> }>;

@@ -74,3 +74,9 @@ function assertRouted(parked: ChecksFile): void {
   assert.equal(routeParked(parked, runners).checks["HEY-364#1"].needs?.routedTo, "this host's verifier run");
   assert.equal(missingCapabilities(parked, runners).size, 0);
 }
+
+test("HEY-491: a capability's ticket says a run by hand is recorded with record_check, with each check's call", () => {
+  const text = capabilityRequest("chairman-mac", [check("A11-314#1"), check("A11-315#1")]);
+  assert.ok(text.includes("The ticket and its ask name this call, not a raw POST:"));
+  for (const id of ["A11-314#1", "A11-315#1"]) assert.ok(text.includes(`- record_check(id: "${id}", result: "passed" or "failed", evidence: "<one line saying what was seen>", confirm: true)`));
+});

@@ -1,7 +1,7 @@
 /**
- * The liaison seat of a ticket-only host (HEY-104): started by the board when messaging is on, started again when it dies, closed when messaging is off.
+ * The liaison seat of a host with a board (HEY-104): started by the board when messaging is on, started again when it dies, closed when messaging is off.
  *
- * A host with a `tickets` block, no `primary` and no projects has no roster and no brief, so nothing else starts a seat for "hey Claude" to reach. The board is the long-running process there, and it already owns the host's herdr session (`tickets.herdrSession`), so it keeps the seat:
+ * Nothing else starts a seat for "hey Claude" to reach. The board is the long-running process of the host, with or without a project, and it already owns the host's herdr session (`tickets.herdrSession`), so it keeps the seat:
  * the pool's pass calls {@link keepLiaisonSeat}, which sweeps at most once a minute and does not hold the pass.
  *
  * A sweep does what the host file and herdr say now. Nothing is cached, so turning messaging off closes the seat without a restart of the board:
@@ -9,7 +9,6 @@
  * - messaging on, a liaison listed: nothing, whatever its status. A second start is two seats with one name, and this covers a seat left running across a restart of the board.
  * - messaging on, none listed: a workspace left with the label and no agent is closed, then the seat is opened and started.
  * - messaging off, a liaison workspace: closed, a working seat too, because nobody listens for its reply.
- * - a host with a project: nothing, and no herdr call. The row-mode tick owns the liaison there.
  *
  * The seat has the board's tools through `atomaut mcp`, a stdio server the board describes in `<stateDir>/liaison/mcp.json` before each start. The server acts with the person's board key and refuses to start under
  * `ATOMAUT_TICKET` (`startRefusal`), so the seat has no ticket variable, and it works in a folder of its own outside every ticket worktree, where no ticket hook is installed.
@@ -140,7 +139,7 @@ class SeatKeeper {
   /** One sweep: what the host file wants of the seat, against what herdr lists. */
   async #sweep(): Promise<void> {
     const wanted = wantedSeat(this.#hostFile);
-    if (wanted.kind === "project" || wanted.kind === "unreadable") return;
+    if (wanted.kind === "unreadable") return;
     if (wanted.kind === "refused") this.#say(`liaison: messaging is off, because its setting is refused: ${wanted.why}`);
     const seat = await this.#listed();
     if (seat === null) return;
@@ -232,7 +231,7 @@ class SeatKeeper {
     const launch = this.#launch();
     if (typeof launch === "string") return this.#say(`liaison: not started: ${launch}`);
     if (!(await this.#closeAll(stale, "it has no agent"))) return;
-    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, { env: liaisonPaneEnvironment(this.#hostFile), cwd: this.#folder, session: this.#session, tmpBase: this.#ctx.runTmpBase });
+    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, { env: liaisonPaneEnvironment(this.#hostFile), cwd: this.#folder, session: this.#session, tmpBase: this.#ctx.runTmpBase, ...(this.#ctx.memory === undefined ? {} : { memory: this.#ctx.memory }) });
     if ("refusal" in opened) return this.#say(`liaison: not started: ${opened.refusal}`);
     await this.#launchIn(opened, launch, stale);
   }

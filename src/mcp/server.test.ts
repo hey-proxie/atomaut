@@ -231,3 +231,12 @@ test("HEY-469: check_now is offered after write_tickets, needs confirm, and is r
   assert.ok(OWN_TOOL_NAMES.includes("check_now"));
   assert.ok((tools.find(({ name }) => name === "check_now")?.inputSchema as InputSchemaRequired).required.includes("confirm"));
 });
+
+test("HEY-491: record_check is offered after check_now, needs confirm, and is refused to a run under any server name", () => {
+  const tools = boardTools(fakeBoard({}));
+  const names = tools.map(({ name }) => name);
+  assert.equal(names[names.indexOf("check_now") + 1], "record_check");
+  assert.equal(MCP_TOOL_NAMES[MCP_TOOL_NAMES.indexOf("check_now") + 1], "record_check");
+  assert.ok(OWN_TOOL_NAMES.includes("record_check"));
+  assert.ok((tools.find(({ name }) => name === "record_check")?.inputSchema as InputSchemaRequired).required.includes("confirm"));
+});

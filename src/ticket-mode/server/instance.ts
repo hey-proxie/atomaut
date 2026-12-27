@@ -37,7 +37,7 @@ import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { BoardDependencies, PoolDependenciesRest } from "./board-types.types.ts";
-import type { Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs, PressureParts } from "./instance.types.ts";
+import type { ActivationSeams, ReviewersSeen, Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs, PressureParts } from "./instance.types.ts";
 
 type Plugins = Awaited<ReturnType<typeof activateForBoard>>;
 
@@ -68,7 +68,7 @@ export async function makeInstance(settings: TicketSettings, { load, health }: I
 async function activateForBoard(settings: TicketSettings) {
   const reviewerHeads = new Map<string, string>();
   const reviewerSeen = new Map<string, number>();
-  const active = await activeWithReviewing(settings, reviewerHeads, reviewerSeen);
+  const active = await activeWithReviewing(settings, { heads: reviewerHeads, seen: reviewerSeen });
   const source = active.tracker();
   const codeHost = active.codeHost();
   const publisher = active.publisher() ?? undefined;
@@ -77,11 +77,24 @@ async function activateForBoard(settings: TicketSettings) {
   return { active, source, codeHost, publisher, reviewer, reviewerHeads, reviewerSeen };
 }
 
-async function activeWithReviewing(settings: TicketSettings, heads: Map<string, string>, seen: Map<string, number>): Promise<Awaited<ReturnType<typeof activatePlugins>>> {
-  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: defaultHerdr, clones: settings.clones, instance: claimantOf(settings), heads, seen, tmpBase: privateBase() });
+/**
+ * The plugins activated with the board's reviewing helpers: the reviewers they start get their `TMPDIR` and, where the host has it, their memory folder (HEY-487). A host that cannot be used is said once, where the
+ * board's own place is made ({@link boardDependenciesOf}).
+ *
+ * @param settings the board's settings
+ * @param reviewers what the board remembers of its reviewers
+ * @param reviewers.heads the head each reviewer was started for
+ * @param reviewers.seen the reviewers seen
+ * @param seams what activates the plugins and what the memory place is read through, both the machine's unless a test gives others
+ * @param seams.activate activates the plugins
+ * @param seams.memoryHost what the memory place is read through
+ */
+export async function activeWithReviewing(settings: TicketSettings, { heads, seen }: ReviewersSeen, { activate = activatePlugins, memoryHost }: ActivationSeams = {}): Promise<Awaited<ReturnType<typeof activatePlugins>>> {
+  const memoryFolders = memoryPlaceOf({ stateDir: settings.stateDir, say: () => undefined, seams: memoryHost?.place });
+  const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: defaultHerdr, clones: settings.clones, instance: claimantOf(settings), heads, seen, tmpBase: privateBase(), memoryFolders });
   const { stateDir, pick, clones } = settings;
   const dependencies = realPluginDependencies({ env: process.env, stateDir, pick, clones, review: gateReviewJudge, reviewing, recordCalls: true });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: dependencies });
+  const active = await activate(settings.providers, defaultCatalog(), { deps: dependencies });
   activated(active);
   return active;
 }
