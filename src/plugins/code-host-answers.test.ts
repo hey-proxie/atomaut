@@ -35,3 +35,21 @@ test("5.12: a read that could not ask is null still, an operation a host lacks s
   assert.deepEqual([received.readPullRecord, received.readCiRun], [undefined, undefined]);
   assert.equal(receivingCodeHost(refusing), received);
 });
+
+test("5.12: a host built from a class is received with its methods still its own", async () => {
+  const host = receivingCodeHost(new ClassHost() as unknown as CodeHost);
+  assert.deepEqual([await host.readPullFeedback(PULL, "me"), await host.readPullMerge!(PULL)], [{ verdictAtHead: "none" }, "kept"]);
+});
+
+/** A host whose methods are a class's and reach a private field. */
+class ClassHost {
+  readonly #kept = "kept";
+
+  async readPullFeedback() {
+    return this.#kept.length === 0 ? null : { verdictAtHead: null };
+  }
+
+  async readPullMerge() {
+    return this.#kept;
+  }
+}

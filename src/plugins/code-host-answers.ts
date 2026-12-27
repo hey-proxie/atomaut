@@ -5,6 +5,7 @@
 import { presentFields } from "../lib/present-fields.ts";
 import type { CiRun, CodeHost, PullFeedback } from "./contracts/code-host.ts";
 import type { PullRecord } from "./contracts/code-host-pull-record.types.ts";
+import type { Method } from "./code-host-answers.types.ts";
 
 /** The words 5.12 gives a `null` of 5.11 that is not the same as a field left out. */
 const NAMED_NONE: Readonly<Partial<PullFeedback>> = { verdictAtHead: "none", bodyEditedAt: "never" };
@@ -17,9 +18,29 @@ const RECEIVED = new WeakMap<CodeHost, CodeHost>();
  * @param host the code host a plugin built
  */
 export function receivingCodeHost(host: CodeHost): CodeHost {
-  const received = RECEIVED.get(host) ?? Object.assign(Object.create(Object.getPrototypeOf(host)) as CodeHost, host, feedbackReadOf(host), recordReadOf(host), runReadOf(host));
+  const received = RECEIVED.get(host) ?? (Object.assign({}, inheritedMethodsOf(host), host, feedbackReadOf(host), recordReadOf(host), runReadOf(host)) as CodeHost);
   RECEIVED.set(host, received);
   return received;
+}
+
+/**
+ * The methods `host` has from a class, each still called on `host`, so that one built from a class keeps what only it can reach. A plain object has none.
+ * @param host the code host a plugin built
+ */
+function inheritedMethodsOf(host: object): Record<string, unknown> {
+  const prototype: object | null = Object.getPrototypeOf(host);
+  if (prototype === null || prototype === Object.prototype) return {};
+  return { ...inheritedMethodsOf(prototype), ...boundMethodsOf(prototype, host) };
+}
+
+/**
+ * The methods `prototype` declares, bound to `host`.
+ * @param prototype one link of the host's prototype chain
+ * @param host what they are called on
+ */
+function boundMethodsOf(prototype: object, host: object): Record<string, unknown> {
+  const names = Object.getOwnPropertyNames(prototype).filter((name) => name !== "constructor" && typeof Object.getOwnPropertyDescriptor(prototype, name)?.value === "function");
+  return Object.fromEntries(names.map((name) => [name, (Reflect.get(prototype, name) as Method).bind(host)]));
 }
 
 const feedbackReadOf = (host: CodeHost): Partial<CodeHost> => (host.readPullFeedback === undefined ? {} : {
