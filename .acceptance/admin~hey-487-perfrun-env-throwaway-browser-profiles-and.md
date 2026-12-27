@@ -2,7 +2,7 @@ On a host with `/dev/shm`, the folders a run's tests make (git fixtures) are mad
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/memory-folder src/ticket-mode/reviewer-gate/reviewer-start-async.test.ts src/ticket-mode/reviewer-gate/claude-reviewer-shell.e2e.test.ts src/ticket-mode/liaison/seat.test.ts plugins/atomic-reviewer/port/memory-folders.test.ts src/plugins/service-manager-under-tests.test.ts src/ticket-mode/readiness/readiness.test.ts src/test-host/session-temporary.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/memory-folder src/ticket-mode/reviewer-gate/reviewer-start-async.test.ts src/ticket-mode/reviewer-gate/claude-reviewer-shell.e2e.test.ts src/ticket-mode/liaison/seat.test.ts plugins/atomic-reviewer/port/memory-folders.test.ts src/plugins/service-manager-under-tests.test.ts src/ticket-mode/readiness/readiness.test.ts src/test-host/session-temporary.test.ts src/ticket-mode/reviewer-gate/reviewer-invocation.test.ts src/test-host/private-temporary.test.ts
 ```
 
 Mutation: drop the `TEST_RUNNER_MARKS` line from `isThrownAway` in `preload.ts` and `preload.test.ts` fails; drop the `--bind` of the memory folder from `claude-reviewer-shell.sh` and `claude-reviewer-shell.e2e.test.ts` fails.
