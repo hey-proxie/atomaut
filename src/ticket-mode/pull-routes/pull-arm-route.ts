@@ -152,7 +152,9 @@ function stillHeldRefusal({ key, pull }: Pick<Arming, "key" | "pull">, heading: 
 
 /** What goes on holding `pull`, read as `record`, once the hand hold of `now` ends, `asked` being why an ask holds it: another `hold:` label, whatever else wants `hold:board`, or an ask; null when nothing does. */
 function stillHeldOf({ pull, record, asked }: Waiting, now: HandHeld): string | null {
-  const holds = [holdReason(record, now, pull.url), asked].filter((reason): reason is string => reason !== null);
+  const held = holdReason(record, now, pull.url);
+  const unsaid = asked !== null && held?.includes(asked) === true ? null : asked;
+  const holds = present([held, unsaid]);
   return holds.length === 0 ? null : holds.join("; ");
 }
 
@@ -265,7 +267,7 @@ export function alreadyOf(record: PullRecord): AlreadyArmed["already"] | null {
 
 /**
  * Every condition the arm of `pull` needs, read through `codeHost` with its `record`, the hand hold `byHand` and why an ask holds it (`asked`), if either does: the stack facts and how the head is approved when all are met; else the refusal, which names every one that is not (409), or a stack read the host
- * could not make (503). Under a hand hold a head that is not approved is refused for neither that, its checks nor what else holds it: why it waits is answered instead. Nothing is written.
+ * could not make (503). Under a hand hold a head that is not approved is not refused for that, for its checks or for what else holds it: why it waits is answered instead. Nothing is written.
  */
 async function conditionsOf(codeHost: CodeHost, pull: PullRef, { record, byHand, asked }: ConditionsInput): Promise<ConditionsMet | ConditionsWaiting | ConditionsRefused> {
   const facts = await codeHost.stackMergeFactsOf!(pull.url);

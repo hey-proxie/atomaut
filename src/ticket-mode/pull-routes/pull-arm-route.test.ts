@@ -329,6 +329,13 @@ test("HEY-468: beside a review's hold, arm on a head not approved drops only the
   assert.deepEqual([host.queues.holds, holds(), host.stackMerges.requests], [[], { [URL]: { key: "A11-2", since: NOW, forPerson: true, review: reviewHold } }, []]);
 });
 
+test("HEY-468: an ask already on the record is named once", async () => {
+  const parked = runOf("running", null, { working: { reason: "r", at: 1, waits: [{ kind: "session", ask: "run the comparison" }] } } as Partial<Entry>);
+  const { arm } = disarmedBoard({ hold: { ...DISARMED, ask: { text: "run the comparison", at: NOW } }, record: unapproved(), entries: [parked] });
+  const [, answer] = await arm();
+  assert.equal((answer as StillHeldField).stillHeld.split("run the comparison").length, 2);
+});
+
 test("HEY-468: another hold: label stays and is named, and the hand hold's own label is lifted", async () => {
   const { host, arm, holds } = disarmedBoard({ record: unapproved({ labels: ["hold:board", "hold:ceo"] }) });
   assert.deepEqual(await arm(), [200, { ...ENDED, stillHeld: "it is held by hold:ceo" }]);
