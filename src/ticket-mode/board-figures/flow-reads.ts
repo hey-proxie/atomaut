@@ -43,7 +43,7 @@ function keptFor(context: PoolContext): FlowKept {
 function refreshDue(context: PoolContext, kept: FlowKept, toolRoot: string | undefined): void {
   if (isDue(context, kept, { part: "the stage times", every: STAGES_EVERY_MS })) inBackground(kept, "the stage times", () => readStages(context, kept));
   if (isDue(context, kept, { part: "Codex's limits", every: LIMITS_EVERY_MS })) inBackground(kept, "Codex's limits", () => readLimits(context, kept));
-  if (kept.deploy === null && isDue(context, kept, { part: "the deploy time", every: 0 })) inBackground(kept, "the deploy time", () => readDeploy(kept, toolRoot));
+  if (kept.deploy === null) inBackground(kept, "the deploy time", () => readDeploy(kept, toolRoot));
 }
 
 /** Whether `part` was last begun `every` ms ago or more on the clock of `context`, or never, by what `begun` notes; a part that is due is noted as begun now. */

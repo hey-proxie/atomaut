@@ -35,3 +35,6 @@ export type PartRead = () => Promise<void>;
 
 /** The board's clock as a test moves it. */
 export type TestClock = { now: number };
+
+/** A test's read that moves the clock it is given. */
+export type ClockedRead = (clock: TestClock) => Promise<void>;

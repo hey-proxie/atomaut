@@ -7,15 +7,21 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { keepAnswer } from "../retro-figures/kept-answers.ts";
 import { retroEventsPath } from "../retro-figures/record.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { flowFigures } from "./flow-figures.ts";
-import { valuesOf } from "./flow-figures.test.support.ts";
+import { answerOf, valuesOf } from "./flow-figures.test.support.ts";
 import { flowReadsOf, flowReadsSettled } from "./flow-reads.ts";
-import type { PartRead, TestClock } from "./flow-figures.types.ts";
+import type { ClockedRead, PartRead, TestClock } from "./flow-figures.types.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-12-27T12:00:00Z");
+
+test("Codex's limits are read for a board whose reviewer is atomic, again after 5 minutes and not before", async () => {
+  const home = temporaryDirectory("codex-home-");
+  await withCodexHome(home, () => withDateNow((clock) => readAroundFiveMinutes(home, clock)));
+});
 
 test("the send takes what is kept, and the stage times are worked out again once an hour", async () => {
   const clock = { now: NOW };
@@ -44,17 +50,43 @@ async function withCodexHome(home: string, act: PartRead): Promise<void> {
   }
 }
 
+/** Reads the limits of the Codex home `home` on a board on `clock`, spoils the home, and reads again just before and at 5 minutes. It is the file's first test: the reader of the limits is made once, and ages its kept answer by the `Date.now` of that moment. */
+async function readAroundFiveMinutes(home: string, clock: TestClock): Promise<void> {
+  const pool = board(clock);
+  const kindRead = async () => {
+    await read(pool);
+    return flowReadsOf(pool.context).limits?.limits.kind;
+  };
+  await read(pool);
+  writeFileSync(join(home, "sessions"), "no folder");
+  Object.assign(clock, { now: clock.now + 5 * 60_000 - 1 });
+  assert.equal(await kindRead(), "missing");
+  Object.assign(clock, { now: clock.now + 1 });
+  assert.equal(await kindRead(), "unreadable");
+}
+
+/** Run `act` with `Date.now` answering the clock it is given, which the reader of the limits ages its kept answer by. */
+async function withDateNow(act: ClockedRead): Promise<void> {
+  const real = Date.now;
+  const clock = { now: NOW };
+  try {
+    Date.now = () => clock.now;
+    await act(clock);
+  } finally {
+    Date.now = real;
+  }
+}
+
 function restoreCodexHome(before: string | undefined): void {
   if (before === undefined) delete process.env.CODEX_HOME;
   else process.env.CODEX_HOME = before;
 }
 
-test("Codex's limits are read for a board whose reviewer is atomic, at most once every 5 minutes", async () => {
-  await withCodexHome(temporaryDirectory("codex-home-"), async () => {
-    const pool = board({ now: NOW });
-    await read(pool);
-    assert.deepEqual(flowReadsOf(pool.context).limits?.limits, { kind: "missing" });
-  });
+test("an answer a check-in kept over 2 hours ago is not sent", () => {
+  const pool = board({ now: NOW });
+  keepAnswer(pool.context.settings.stateDir, { ...answerOf(), until: NOW - 3 * HOUR });
+  const sent = flowFigures("h", flowReadsOf(pool.context));
+  assert.deepEqual(valuesOf(sent, "atomaut_pulls_7d"), []);
 });
 
 test("a part that fails costs only itself, and is logged once until it works again", async () => {
@@ -102,8 +134,9 @@ test("a deploy time that cannot be read is logged once, asked again, and then ke
   const tool = temporaryDirectory("tool-");
   const root = join(tool, "versions", "v1.2.3");
   const ask = () => readDeployOf(pool, root);
-  const lines = await logged(async () => { await ask(); await ask(); });
+  const lines = await logged(ask);
   assert.equal(lines.filter((line) => line.includes("monitoring: the deploy time could not be read")).length, 1);
+  assert.deepEqual(await logged(ask), []);
   const said = lines.join("\n");
   assert.doesNotMatch(said, /\n\s+at /);
   mkdirSync(root, { recursive: true });
