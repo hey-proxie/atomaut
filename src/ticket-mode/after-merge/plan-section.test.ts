@@ -307,6 +307,15 @@ test("HEY-470: a line the section does not list, with a named owner or moved, is
   assert.match(afterMergeChecksRefusal([NO_SECTION], "## Done-when\n\n### Before merge\n\n* A capture shows no blank frame.\n", [move]) ?? "", /says "capture"/);
 });
 
+test("HEY-470: an unlisted `The board:` line that names work is refused and told to be listed in the plan, and listed as the board's it is accepted", () => {
+  const line = "The board: switch the second box.";
+  const unlisted = afterMergeChecksRefusal([NO_SECTION], ticket(line), []) ?? "";
+  assert.match(unlisted, /"The board: switch the second box\." would run as a verifier's/);
+  assert.match(unlisted, /list it in the plan's `## After-merge checks` section with who does it and how/);
+  const listed = planWith(`- \`${line}\`\n  - Runner: board\n  - Observe: run-log merged\n  - Pass: present\n  - Window: 7d\n  - Evidence: the journal line that names the box`);
+  assert.equal(afterMergeChecksRefusal([listed], ticket(line), []), null);
+});
+
 test("HEY-470: `Ticket:` and `Reads:` are refused where they do not belong, and a `ticket` check needs a title of one line", () => {
   const bullet = (runner: string, fields: string) => plannedChecks([planWith(`- \`${OWNED}\`\n  - Runner: ${runner}\n${fields}  - Evidence: x`)]);
   const refusalOf = (runner: string, fields: string) => { const read = bullet(runner, fields); return "refusal" in read ? read.refusal : ""; };

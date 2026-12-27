@@ -303,18 +303,23 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
 }
 
 /**
- * The refusal the first line that will run as an agent's earns for words that suggest work, when no `Reads:` says the run only reads. That is a section's `agent` check, by its last bullet, or a line of the ticket or of the moves that the section does not list. PURE.
+ * The refusal the first line that will run as an agent's earns for words that suggest work, when no `Reads:` says the run only reads. That is a section's `agent` check, by its last bullet, or a line of the ticket or of the moves that
+ * the section does not list, whatever name it begins with: that one is also told to be listed. PURE.
  * @param checks the section's checks
  * @param lines the ticket's After-merge lines and the moved ones
  */
 function workRefusal(checks: readonly PlannedCheck[], lines: readonly string[]): string | null {
   const listed = checks.filter((check, at) => checks.slice(at + 1).every((later) => lineKey(later.line) !== lineKey(check.line)));
   const unlisted = lines.filter((line) => listed.every((check) => !doesNameLine(check.line, line)));
-  const agents = [...listed.filter(({ runner, reads }) => runner === "agent" && reads === undefined).map(({ line, evidence }) => ({ line, evidence })), ...unlisted.map((line) => ({ line, evidence: "" }))];
+  const agents = [...listed.filter(({ runner, reads }) => runner === "agent" && reads === undefined), ...unlisted.map((line) => ({ line, evidence: "" }))];
   const suspect = agents.map(({ line, evidence }) => ({ line, word: workWordIn(line, evidence) })).find(({ word }) => word !== null);
-  return suspect === undefined ? null
-    : `the After-merge line "${suspect.line}" would run as a verifier's, which only reads, and says "${suspect.word}": give it \`Runner: ticket\` with a \`Ticket:\` title, or, when the run only reads, \`Runner: agent\` with \`Reads:\` saying what it reads and why nothing has to change first`;
+  if (suspect === undefined) return null;
+  const waysOut = unlisted.includes(suspect.line) ? `list it in the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with who does it and how: ${WORK_WAYS_OUT}, or \`Runner: board\` with \`Observe:\` when the board sees it by itself` : `give it ${WORK_WAYS_OUT}`;
+  return `the After-merge line "${suspect.line}" would run as a verifier's, which only reads, and says "${suspect.word}": ${waysOut}`;
 }
+
+/** The two ways out of the words rule that every refusal by it names. */
+const WORK_WAYS_OUT = "`Runner: ticket` with a `Ticket:` title, or, when the run only reads, `Runner: agent` with `Reads:` saying what it reads and why nothing has to change first";
 
 /**
  * The checks the plans' `## After-merge checks` sections name, in order, or why one is not one the board can record. A line named twice is decided by its last bullet. PURE.
