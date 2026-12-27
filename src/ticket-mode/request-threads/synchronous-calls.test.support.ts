@@ -38,7 +38,7 @@ export function synchronousCalls(path: string, text: string): number {
   return count;
 }
 
-/** Hand `visit` every node of the syntax under `node` that runs: no type, and nothing inside an import declaration. */
+/** Hand `visit` every node of the syntax under `node` that runs, types left out. Of an import declaration only the names it binds are handed on: they are where another name for a function starts. */
 function eachNode(node: ts.Node, visit: NodeVisit): void {
   if (ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return;
   visit(node);
