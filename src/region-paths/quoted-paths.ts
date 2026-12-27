@@ -34,8 +34,13 @@ function quotedEntry(line: string): string | null {
 }
 
 function isQuotedPath(path: string): boolean {
-  if (isPlainPath(path) || !/[/.]/.test(path) || path.includes("*") || path.startsWith("/")) return false;
-  return isPathText(path) && path.split("/").every((segment) => segment !== "." && segment !== "..");
+  const isLeftToPlainReaders = isPlainPath(path) || !/[/.]/.test(path);
+  return !isLeftToPlainReaders && isPathText(path) && isWithinRepository(path);
+}
+
+/** A glob, a `.` or `..` segment and a leading `/` (a URL after its scheme) in `path` name no path of the repository. */
+function isWithinRepository(path: string): boolean {
+  return !path.includes("*") && !path.startsWith("/") && path.split("/").every((segment) => segment !== "." && segment !== "..");
 }
 
 /**

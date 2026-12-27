@@ -130,8 +130,7 @@ function absentTopDirectoryOfToken(token: string, reads: TopDirectoryReads): str
   const repository = reads.code.find((entry) => entry.key === key);
   if (repository === undefined) return null;
   const checkout = reads.checkoutOf(key);
-  if (checkout === null || !reads.present(checkout)) return null;
-  if (!path.includes("/")) return null;
+  if (checkout === null || !reads.present(checkout) || !path.includes("/")) return null;
   const top = path.split("/", 1)[0];
   const has = reads.hasTopLevel(checkout, top);
   if (has === null) return unreadableTopDirectoryReason({ token, top, repo: repository }, reads.act);
