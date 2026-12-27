@@ -6,7 +6,7 @@
  * `ui` plist, say) waited for the NEXT update, or for `atomaut start`. So the update runs the migration as a program of `<tool>/current`, as `hostInstallUpkeep` runs `host:install` (A11-354): the new
  * release's code writes the new release's units, and loads each one again (`migrateInstall`).
  *
- * IT ALSO RUNS THE HOST FILE'S NUMBERED MIGRATIONS (HEY-399, `migration/host-format.ts`), after the units, for the same reason: the new release's code has to write its own shape.
+ * IT ALSO RUNS THE HOST FILE'S NUMBERED MIGRATIONS (HEY-399, `migrateHostFile` of `migration/migrate-host-file-program.ts`, which `update-tool` runs too), after the units, for the same reason: the new release's code has to write its own shape.
  *
  * IT IS RUN BY PATH, `node <tool>/current/src/install/update-units.ts --from <oldRoot>`, and is no command: nothing in `src/commands.ts`, nothing a person types. It takes no update lock, because the update
  * that runs it holds it. A `current` that does not have this file (a move back to an older release) is migrated in-process, as before. A program that FAILS is said and not replaced by the in-process
@@ -21,8 +21,8 @@ import { hostFilePath } from "./paths.ts";
 import { runProgram } from "./programs/plugin-install.ts";
 import type { Run } from "./programs/plugin-install.types.ts";
 import { defaultServiceDependencies } from "./service.ts";
-import { migrateHostFormat } from "./migration/host-format.ts";
-import { hostAfterMove, migrateInstall } from "./tool-copy/tool-migrate.ts";
+import { migrateHostFile } from "./migration/migrate-host-file-program.ts";
+import { migrateInstall } from "./tool-copy/tool-migrate.ts";
 import { currentLink, toolDirectory } from "./tool-copy/tool-versions.ts";
 import type { MainOptions, Overrides, Through, Warn } from "./update-units.types.ts";
 
@@ -101,5 +101,5 @@ async function migrateFrom(argv: string[], out: Pick<Console, "error">, override
     binDir: hostSettings()?.binDir ?? join(home, ".local", "bin"), warn: (line: string) => out.error(line), ...overrides,
   };
   const units = migrateInstall(install);
-  return [...units, ...(await migrateHostFormat({ ...hostAfterMove(install), now: () => new Date(), warn: install.warn }))];
+  return [...units, ...(await migrateHostFile(install))];
 }
