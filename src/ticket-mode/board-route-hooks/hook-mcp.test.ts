@@ -71,6 +71,8 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "behind npx --registry", command: "npx --registry url atomaut mcp" },
   { name: "behind npx --cache", command: "npx --cache dir atomaut mcp" },
   { name: "behind npx --loglevel", command: "npx --loglevel silent atomaut mcp" },
+  { name: "behind pnpm exec by its path", command: "/usr/bin/pnpm exec atomaut mcp" },
+  { name: "over ssh named by its path", command: "/usr/bin/ssh agents-ts atomaut mcp" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);

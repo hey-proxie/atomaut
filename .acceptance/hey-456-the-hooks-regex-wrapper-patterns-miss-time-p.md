@@ -1,4 +1,4 @@
-The ticket hook's three wrapper-based refusals (the board's MCP server, `ticket:pair`, the host's services) now read a listed wrapper's options, the value each option takes, and a wrapper named by its path. A long chain of wrappers no longer stalls the hook, in that pattern or in the shell reader.
+The ticket hook's three wrapper-based refusals (the board's MCP server, `ticket:pair`, the host's services) now read a listed wrapper's options, the value each option takes, and a wrapper named by its path (`sudo`, `setsid` and `ssh` included). A long chain of wrappers no longer stalls the hook, in that pattern or in the shell reader.
 
 Acceptance:
 ```bash

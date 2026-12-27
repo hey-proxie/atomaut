@@ -23,6 +23,8 @@ const REFUSED = [
   { name: "a unit made before a scope", command: "systemd-run --user node server.mjs; systemd-run --user --scope true" },
   { name: "behind time -p", command: "time -p systemctl --user stop pages" },
   { name: "behind env -a", command: "env -a n systemctl --user stop pages" },
+  { name: "through sudo by its path", command: "/usr/bin/sudo -n systemctl restart pages" },
+  { name: "behind setsid by its path", command: "/usr/bin/setsid systemctl --user stop pages" },
 ];
 
 const LET_THROUGH = [
