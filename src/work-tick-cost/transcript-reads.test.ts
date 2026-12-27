@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { instanceCacheRead } from "../wake/fyi-delivery-and-limits.ts";
 import { LIVE_TRANSCRIPT_HORIZON_MS, liveClaudeTurns } from "../work-gate/row-call-count-orders.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { withTemporaryDirectory } from "./tick-run-fixture.ts";
+import { withTemporaryDirectory } from "./spawned-child-fixture.ts";
 import type { TranscriptFile, TranscriptTiming } from "./transcript-reads.types.ts";
 
 test("#3566: liveClaudeTurns does not read a transcript no write has touched within the horizon, and reads one that has", () => {

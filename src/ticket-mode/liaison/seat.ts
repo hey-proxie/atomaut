@@ -1,8 +1,7 @@
 /**
  * The liaison seat of a ticket-only host (HEY-104): started by the board when messaging is on, started again when it dies, closed when messaging is off.
  *
- * A ticket-only host has no `work-tick`. In row mode the liaison comes from the project's roster and `startAbsentSeats` starts it each tick; a host with a `tickets` block, no `primary` and no projects has no roster,
- * no brief and no tick, so nothing started a seat for "hey Claude" to reach. The board is the long-running process there, and it already owns the host's herdr session (`tickets.herdrSession`), so it keeps the seat:
+ * A host with a `tickets` block, no `primary` and no projects has no roster and no brief, so nothing else starts a seat for "hey Claude" to reach. The board is the long-running process there, and it already owns the host's herdr session (`tickets.herdrSession`), so it keeps the seat:
  * the pool's pass calls {@link keepLiaisonSeat}, which sweeps at most once a minute and does not hold the pass.
  *
  * A sweep does what the host file and herdr say now. Nothing is cached, so turning messaging off closes the seat without a restart of the board:

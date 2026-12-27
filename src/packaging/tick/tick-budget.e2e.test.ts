@@ -20,7 +20,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
-const PRELOAD = join(SRC, "lib", "crash-exit.ts");
 const FIXTURE = fileURLToPath(new URL("../fixtures/org-health/project", import.meta.url));
 const BASELINE = fileURLToPath(new URL("../../../docs/gh-call-baseline.json", import.meta.url));
 const REPO = "a11ign/agent-org";
@@ -55,7 +54,7 @@ function runOrgHealthProbe(directory: string): number {
   const log = join(directory, "gh.log");
   const host = writeProbeProject(directory, bin);
   const environment = { PATH: bin, STUB_LOG: log, ATOMAUT_HOST: host };
-  const run = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(directory, "probe.ts")], { encoding: "utf8", cwd: directory, env: environment });
+  const run = spawnSync(process.execPath, [join(directory, "probe.ts")], { encoding: "utf8", cwd: directory, env: environment });
   assert.equal(run.status, 0, `the org-health phase threw on the fixture:\n${run.stderr}`);
   return countStubCalls(log);
 }
