@@ -11,7 +11,7 @@ import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } fr
 const VERSION = "99.0.0";
 restoreAfterEach("HOME", "COREPACK_HOME", "XDG_CACHE_HOME");
 
-/** A made-up pnpm: its `exec` runs what follows, but only when it was told not to check the install, as a newer pnpm would reinstall. */
+/** A made-up pnpm: its `exec node` runs what follows, but only when it was told to fetch nothing and not to check the install, as a newer pnpm would reinstall. */
 const PNPM = `const { spawnSync } = require("node:child_process");
 if (process.env.COREPACK_ENABLE_NETWORK !== "0") {
   console.log("corepack may fetch");
@@ -21,8 +21,8 @@ if (process.env.pnpm_config_verify_deps_before_run !== "false" || process.env.np
   console.log("the install was checked");
   process.exit(1);
 }
-const [command, ...rest] = process.argv.slice(process.argv.indexOf("exec") + 1);
-process.exit(spawnSync(command, rest, { stdio: "inherit" }).status);`;
+const rest = process.argv.slice(process.argv.indexOf("exec") + 2);
+process.exit(spawnSync(process.execPath, rest, { stdio: "inherit" }).status);`;
 
 /** A project that names the made-up pnpm, checked with a command that starts with `pnpm exec`, by the sandbox probe `dependency`: the fault is tried and caught. */
 async function assertTried(dependency: SandboxProbe): Promise<void> {
