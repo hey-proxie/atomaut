@@ -28,7 +28,7 @@ import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
 import type { ShareTold } from "./index.types.ts";
 import type { Share } from "./index.types.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
-import { capArguments, capOf, oomCountOf, stoppedWords, uncappedWords } from "./command-cap.ts";
+import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords } from "./command-cap.ts";
 import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
 import { holderWords, smallWords } from "./elastic.ts";
 import type { Answered, Capping, Killed, Scope, Shared, Verb } from "./budget-command.types.ts";
@@ -55,6 +55,8 @@ const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
 /** How a command ends that SIGKILL ended, as the kernel ends one past its memory cap. */
 const KILLED_EXIT = 137;
+/** How a command ends that SIGTERM ended, as systemd's can one whose scope had a process killed for memory. */
+const TERMINATED_EXIT = 143;
 
 /** `argv` as the shell gave it: a flag of `budget`'s own that it does not read is refused, and the command after `--` keeps its flags. */
 export async function runFromShell(argv: readonly string[]): Promise<void> {
@@ -257,17 +259,24 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   const cap = scope?.isCapped === true ? capArguments(capOf(share.memoryBytes)) : [];
   const argv = scope === null ? command : scoped(scope.name, [...cap, ...quotaArguments(ask, share.jobs)], command);
   const oomBefore = sliceOomCount(dependencies);
-  const code = await dependencies.run(argv, environment);
-  if (code === KILLED_EXIT) dependencies.err(await killedWords(dependencies, share, { ...shared, oomBefore }));
+  const ended = await dependencies.run(argv, environment);
+  const code = (await isTerminatedForMemory(dependencies, scope, ended)) ? KILLED_EXIT : ended;
+  if (code === KILLED_EXIT) dependencies.err(await killedWords(dependencies, share, { ...shared, oomBefore, isTerminated: code !== ended }));
   return code;
+}
+
+/** Whether the command that `ended` in `scope` was ended by the SIGTERM of a stop for memory, read over `dependencies`. */
+async function isTerminatedForMemory(dependencies: CommandDependencies, scope: Scope | null, ended: number): Promise<boolean> {
+  return ended === TERMINATED_EXIT && scope !== null && (await isOomKilled(dependencies, scope.name));
 }
 
 /** The `oom` count of the parent slice as `sliceMemoryEvents` reads it now, or null. */
 const sliceOomCount = ({ sliceMemoryEvents }: CommandDependencies): number | null => oomCountOf(sliceMemoryEvents?.() ?? null);
 
-/** Why the command of `ask` under `share`, which ended killed, was stopped, read from its `scope` over `dependencies`; `oomBefore` is its slice's `oom` count from before it started. */
-async function killedWords(dependencies: CommandDependencies, share: Share, { ask, scope, oomBefore }: Killed): Promise<string> {
-  if (scope?.isCapped !== true) return uncappedWords(ask.name);
+/** Why the command of `ask` under `share`, which ended killed, was stopped, read from its `scope` over `dependencies`; `oomBefore` is its slice's `oom` count from before it started, and `isTerminated` says SIGTERM ended it after a memory kill. */
+async function killedWords(dependencies: CommandDependencies, share: Share, { ask, scope, oomBefore, isTerminated }: Killed): Promise<string> {
+  if (scope === null) return uncappedWords(ask.name);
+  if (!scope.isCapped) return isTerminated ? uncappedOomWords(dependencies, scope.name, ask.name) : uncappedWords(ask.name);
   const oomAfter = sliceOomCount(dependencies);
   const rise = oomBefore === null || oomAfter === null ? {} : { oomRise: oomAfter - oomBefore };
   const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined, ...rise };

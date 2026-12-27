@@ -7,6 +7,9 @@
  * stays, and the `oom` count of its `memory.events` rises when a cgroup below it hits its own limit (a host out of memory raises `oom_kill` only), so a rise stands for the missing peak. KNOWN LIMIT: if the peak is
  * missing, the host ran out of memory, and anything else under the slice (or the slice itself) hit a limit during this one's life, the line names the cap wrongly, and the next try is given more memory than it needs.
  *
+ * A COMMAND STOPPED FOR MEMORY CAN END WITH 143. systemd also sends SIGTERM to a scope after the kernel killed a process of it, and that can reach the command before the kernel's SIGKILL does. `budget run` answers 137 for it, as for
+ * any other stop, when the scope says `oom-kill`.
+ *
  * A STOPPED COMMAND'S FAILED SCOPE IS FORGOTTEN (HEY-467), after the board is told of the stop, so clearing it never loses why it ended.
  */
 import { setTimeout as sleep } from "node:timers/promises";
@@ -74,6 +77,12 @@ const unknownWords = (name: string, why: string): string => `budget: ${name} was
 /** The line for a command `name` that ended killed and was held to no memory cap. PURE. */
 export const uncappedWords = (name: string): string => unknownWords(name, "it ran without a memory cap");
 
+/** The line for a command `name` that was killed for memory in `scope`, which held it to no cap; the failed scope is forgotten through `control`. */
+export async function uncappedOomWords(control: UnitControl, scope: string, name: string): Promise<string> {
+  await forget(control, scope);
+  return `budget: ${name} was killed for memory (exit code 137), and it ran without a memory cap`;
+}
+
 /** The `oom` count in `events`, the text of a `memory.events` file, or null when there is no text or no such line. PURE. */
 export function oomCountOf(events: string | null): number | null {
   const count = /^oom (\d+)$/m.exec(events ?? "")?.[1];
@@ -82,6 +91,12 @@ export function oomCountOf(events: string | null): number | null {
 
 /** The path of the slice that the cgroup at `path` is in, or null when it is in none. PURE. */
 export const sliceOf = (path: string | null): string | null => /^.*\.slice(?=\/|$)/.exec(path ?? "")?.[0] ?? null;
+
+/** Whether systemd says, through `control`, that a process of `scope` was killed for memory. It is read once: systemd sets the result before it signals the scope. */
+export async function isOomKilled(control: UnitControl, scope: string): Promise<boolean> {
+  const read = await attemptAsync(() => shown(control, scope, ["Result"]));
+  return read.ok && read.value.Result === "oom-kill";
+}
 
 /** How the ended scope `scope` ended, read through `control`, which then forgets a failed one; null when it cannot be read. */
 export async function scopeEnd(control: UnitControl, scope: string): Promise<ScopeEnd | null> {

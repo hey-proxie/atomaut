@@ -80,8 +80,50 @@ test("HEY-483: an oom count that could not be read before or after the command i
   await assertNoRiseKnown(["oom 5\n", null]);
 });
 
+test("HEY-483: a command that SIGTERM ended after a memory kill in its scope answers 137 and is told why", async () => {
+  const { code, said, asked } = await endedWith(143, "oom-kill");
+  assert.equal(code, 137);
+  assert.match(said, /^budget: probe was stopped: it grew past 4\.0 GB /);
+  assert.equal(asked.at(-1), "reset-failed");
+});
+
+test("HEY-483: a command that SIGTERM ended for anything else keeps 143 and is told nothing", async () => {
+  for (const result of ["success", null]) await assertStaysTerminated(result);
+});
+
+test("HEY-483: an exit other than 137 or 143 is not read for a memory kill", async () => {
+  const { code, asked } = await endedWith(1, "oom-kill");
+  assert.deepEqual([code, asked], [1, []]);
+});
+
+test("HEY-483: a 143 after a memory kill in a scope with no cap answers 137, says so and forgets the scope", async () => {
+  const { code, said, asked } = await endedWith(143, "oom-kill", async (properties) => properties.length === 0);
+  assert.equal(code, 137);
+  assert.equal(said, "budget: probe was killed for memory (exit code 137), and it ran without a memory cap");
+  assert.deepEqual(asked, ["show", "reset-failed"]);
+});
+
+/** Assert that a 143 whose scope shows `result` stays one, with no line about a kill. */
+async function assertStaysTerminated(result: string | null): Promise<void> {
+  const { code, said, asked } = await endedWith(143, result);
+  assert.deepEqual([code, asked], [143, ["show"]]);
+  assert.ok(!said.includes("exit code") && !said.includes("was stopped"), said);
+}
+
 const ownSlice = sliceOf(liveDependencies().cgroup());
 
 test("HEY-483: the live read of the slice's memory events has its oom line", { skip: ownSlice === null && "this process is in no slice" }, () => {
   assert.match(liveDependencies().sliceMemoryEvents!()!, /^oom \d+$/m);
 });
+
+/** A command that ends with `exit`, its scope showing `result` or not readable without one, held as `scoping` allows: its exit code, what it said and what was asked of systemd. */
+async function endedWith(exit: number, result: string | null, scoping?: CommandDependencies["canScope"]) {
+  const asked: string[] = [];
+  const made = await command({ exit, systemctl: async ([verb]) => {
+    asked.push(verb!);
+    if (result === null) throw new Error("no bus");
+    return `LoadState=loaded\nActiveState=failed\nResult=${result}\nMemoryPeak=${4 * GB}\nMemoryMax=${4 * GB}\n`;
+  } });
+  const code = await main(RUN, { ...made.deps, ...(scoping === undefined ? {} : { canScope: scoping }) });
+  return { code, said: made.err.at(-1)!, asked };
+}

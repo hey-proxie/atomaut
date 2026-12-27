@@ -1,4 +1,4 @@
-Every `budget run` that ends with exit code 137 says why, or what could not be read. A stop at the cap is told as one also when systemd kept no memory peak, by the rise of the parent slice's `oom` count.
+Every `budget run` that ends with exit code 137 says why, or what could not be read. A stop at the cap is told as one also when systemd kept no memory peak, by the rise of the parent slice's `oom` count, and answers 137 also when systemd's SIGTERM ended it first.
 
 Acceptance:
 ```bash
