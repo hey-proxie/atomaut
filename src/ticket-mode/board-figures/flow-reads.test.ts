@@ -20,7 +20,7 @@ const NOW = Date.parse("2026-12-27T12:00:00Z");
 
 test("Codex's limits are read for a board whose reviewer is atomic, again after 5 minutes and not before", async () => {
   const home = temporaryDirectory("codex-home-");
-  await withCodexHome(home, () => withDateNow((clock) => readAroundFiveMinutes(home, clock)));
+  await withCodexHome(home, () => withDateNow((clock) => assertReadAgainAfterFiveMinutes(home, clock)));
 });
 
 test("the send takes what is kept, and the stage times are worked out again once an hour", async () => {
@@ -51,7 +51,7 @@ async function withCodexHome(home: string, act: PartRead): Promise<void> {
 }
 
 /** Reads the limits of the Codex home `home` on a board on `clock`, spoils the home, and reads again just before and at 5 minutes. It is the file's first test: the reader of the limits is made once, and ages its kept answer by the `Date.now` of that moment. */
-async function readAroundFiveMinutes(home: string, clock: TestClock): Promise<void> {
+async function assertReadAgainAfterFiveMinutes(home: string, clock: TestClock): Promise<void> {
   const pool = board(clock);
   const kindRead = async () => {
     await read(pool);
