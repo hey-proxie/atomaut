@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
-import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
+import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { World } from "./held-review-checks.types.ts";
@@ -104,7 +104,6 @@ const NOT_STARTING_CASES: readonly (readonly [string, World])[] = [
   ["a second hold label", { labels: ["hold:board", "hold:chairman"] }],
   ["no hold label", { labels: [] }],
   ["a person's hold beside the review's", { hold: { ...BOARD_HOLD, person: {} as Hold["person"] } }],
-  ["a disarm beside the review's", { hold: { ...BOARD_HOLD, byHand: { who: null, at: "2026-12-25T01:00:00Z" } } }],
   ["a hold with no review record", { hold: { key: "A11-955", since: NOW } }],
   ["no record", { hold: "none" }],
   ["a record that cannot be read", { record: "{" }],
@@ -118,7 +117,7 @@ const NOT_STARTING_CASES: readonly (readonly [string, World])[] = [
 test("HEY-404: under an ask's hold the reviewer starts too, and under a person's hold beside it it does not", async () => {
   const hold: Hold = { key: "A11-955", since: NOW, forPerson: true, ask: { text: "run it", at: NOW } };
   assert.deepEqual(await startedByEach({ hold }), [1, 1, 1]);
-  assert.deepEqual(await startedByEach({ hold: { ...hold, byHand: { who: null, at: "2026-12-25T01:00:00Z" } } }), [0, 0, 0]);
+  assert.deepEqual(await startedByEach({ hold: { ...hold, person: {} as Hold["person"] } }), [0, 0, 0]);
 });
 
 test("HEY-391: under the board's own review hold, a head whose deliberateRefusals is running, failed or cancelled gets its reviewer from the early pass, the full sweep and review", async () => {
@@ -248,3 +247,45 @@ test("HEY-391: an approval carried from an equal patch to a head the hold kept f
   await run.pool.reviewNewHeads();
   assert.deepEqual(run.reruns(), [[jobOf(CODE_RUN)]]);
 });
+
+const HAND: Hold = { key: "A11-955", since: NOW, forPerson: true, byHand: { who: null, at: "2026-12-25T01:00:00Z" } };
+
+test("HEY-468: under a disarm's hold alone, or beside a review's, the reviewer starts from the early pass, the full sweep and review", async () => {
+  for (const hold of [HAND, { ...BOARD_HOLD, byHand: HAND.byHand }]) {
+    for (const [why, options] of STARTS) assert.deepEqual(await startedByEach({ ...options, hold }), [1, 1, 1], why);
+  }
+});
+
+const ENDED: World = { rollup: FAILED, hold: "none", labels: [] };
+
+test("HEY-468: a failed deliberateRefusals that an ended hold left behind gets its reviewer", async () => {
+  assert.deepEqual(await startedByEach(ENDED), [1, 1, 1]);
+});
+
+const LEFT_NOT_STARTING: readonly (readonly [string, World])[] = [
+  ["a log with another reason", { ...ENDED, log: refusalLog(BOARD_REASON, "- TESTS FIRST: no test changed.") }],
+  ["a log that cannot be read", { ...ENDED, log: "unreadable" }],
+  ["a host that names no labels", { ...ENDED, labels: "unnamed" }],
+  ["a record that cannot be read", { ...ENDED, record: "{" }],
+  ["another hold label", { ...ENDED, labels: ["hold:chairman"] }],
+  ["a record that still has it", { ...ENDED, hold: { key: "A11-955", since: NOW } }],
+  ["one still running, with no label", { ...ENDED, rollup: RUNNING }],
+];
+
+test("HEY-468: what an ended hold left behind starts no reviewer when anything else may be why it failed", async () => {
+  for (const [why, options] of LEFT_NOT_STARTING) assert.deepEqual(await startedByEach(options), [0, 0, 0], why);
+});
+
+test("HEY-468: an approved, green pull request under a disarm's hold keeps its label and record, and the arm bot is asked for nothing", async () => {
+  for (const reviews of [APPROVED, [review("APPROVED", FIRST, 1)]]) assert.deepEqual(await touchedWhileHeld(reviews), [[], [], HAND]);
+});
+
+/** What the reviewer's passes do to an approved (by `reviews`), green head under a disarm's hold: the arm bot's asks, the calls to the host's hold, and the record. */
+async function touchedWhileHeld(reviews: typeof APPROVED) {
+  const run = await world({ rollup: [check("deliberateRefusals", "SUCCESS"), check("gate", "SUCCESS"), ...PASSED], hold: HAND });
+  Object.assign(run.pull, { settled: true, reviews, patchIds: { [FIRST]: "one", [SECOND]: "one" } });
+  await run.pool.startGreenReviewers();
+  await run.pool.reviewNewHeads();
+  await run.pool.reviewNewHeads();
+  return [run.host.stackMerges.requests, run.host.queues.holds, readHolds(run.stateDir)[run.url]];
+}

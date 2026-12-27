@@ -100,3 +100,12 @@ test("HEY-368: a branch update is refused while the hold record cannot be read, 
   assert.ok(words?.includes(mergeHoldsPath(board.stateDir)), String(words));
   assert.match(String(words), /cannot be read \(.*JSON/);
 });
+
+test("HEY-468: an approved, green pull request under a hand hold is left held by the watch and the sweep, approval or not", async () => {
+  const board = world();
+  board.seed({ checks: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", required: true, detailsUrl: null }] });
+  assert.deepEqual(await board.pass(), []);
+  board.seed({ holdEvents: [review(HEAD)], reviews: [{ author: "reviewer", state: "APPROVED", at: "2026-12-05T23:40:00Z", commit: HEAD, body: "", url: `${URL}#r1` }] });
+  assert.deepEqual(await board.pass(), []);
+  assert.deepEqual([readHolds(board.stateDir)[URL], board.host.stackMerges.requests], [HAND, []]);
+});

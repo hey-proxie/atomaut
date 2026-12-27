@@ -8,6 +8,9 @@
  * THE RECORD, THEN THE HOST. The record is written first and without `refused`, so the sweep cannot race the call; a host that refuses leaves it, marked `refused` for the sweep to ask again, and `disarm` again or `arm` recovers. The pull request is read again afterwards, since the
  * queue may have merged it meanwhile. `why` is recorded only after that, so a slow tracker never delays the dequeue.
  *
+ * IT HOLDS A MERGE, NOT A REVIEW (HEY-468). The answer says whether an approval covers the head, by the arm route's own reading, so a person is told when it could not have merged as it was. It is read after the hold is on the host, so a slow
+ * read never delays the dequeue.
+ *
  * IT LIVES UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES IT TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`).
  */
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
@@ -18,6 +21,7 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import type { HandHold, Hold } from "../merge-holds/decide.types.ts";
 import { amendHolds, readHolds, without } from "../merge-holds/store.ts";
 import { resolved } from "./pull-route.ts";
+import { equalPatchApprovalOf, isApprovedAtHead } from "./pull-arm-route.ts";
 import type { PullRouteDependencies, Answer, Body, ErrorBody, HeadingField, PullRef } from "./index.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
@@ -133,7 +137,15 @@ async function holdIt(disarming: Disarming, owner: string | null): Promise<Answe
   const after = await freshRecord(dependencies, pull.url);
   if (after?.state === "merged") return mergedFirst(dependencies, pull);
   const why = owner === null ? null : await recordedWhy(dependencies, owner, { record, body });
-  return [200, { url: pull.url, head: record.head, queued: record.merge.queued, armed: record.merge.armed, place: record.merge.queuePosition ?? null, checks: record.checks, why } satisfies Disarmed];
+  const approved = await isApproved(dependencies.codeHost, record);
+  return [200, { url: pull.url, head: record.head, queued: record.merge.queued, armed: record.merge.armed, place: record.merge.queuePosition ?? null, checks: record.checks, why, approved } satisfies Disarmed];
+}
+
+/** Whether an approval covers the head of `record`, at it or at an equal patch as `codeHost` reads it; null when that read cannot answer. Never throws. */
+async function isApproved(codeHost: PullRouteDependencies["codeHost"], record: PullRecord): Promise<boolean | null> {
+  if (isApprovedAtHead(record)) return true;
+  const equal = await equalPatchApprovalOf(codeHost, record);
+  return equal === null ? null : equal !== "none";
 }
 
 /** The 502 for a `pull` the host did not hold, for `failure`: the record in `stateDir` says so, so the card does and the sweep asks again. */

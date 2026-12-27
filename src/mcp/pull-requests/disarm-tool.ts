@@ -28,8 +28,8 @@ export function disarmTools(dependencies: DisarmToolDependencies): Tool[] {
     actionTool({ name: "disarm", title: "Take a pull request out of the merge queue", annotations: DISARMS_ON_HOST,
       inputSchema: objectSchema({ pull: PULL_SCHEMA, why: { type: "string", description: "why it is taken out; required for a pull request of a run, and recorded in that ticket's Decisions" },
         who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
-      description: "Take a pull request out of the merge queue, for example to push a correction to its branch: auto-merge is turned off and the hold:board label put on, so nothing arms it again until arm does. "
-        + "Says its place in the queue and the checks at its head before. Refused for one that is merged, closed, or neither queued nor armed, and, without why, for one that belongs to a run. Needs confirm: true." },
+      description: "Take a pull request out of the merge queue, for example to push a correction to its branch: auto-merge is turned off and the hold:board label put on, so nothing arms it again until arm does. The hold keeps it from merging, not from review. "
+        + "Says its place in the queue and the checks at its head before, and when no approval covers its head. Refused for one that is merged, closed, or neither queued nor armed, and, without why, for one that belongs to a run. Needs confirm: true." },
     (toolArguments) => disarmPull(dependencies, toolArguments)),
   ];
 }
@@ -53,13 +53,19 @@ async function disarmPull(dependencies: DisarmToolDependencies, toolArguments: A
 /** The answer for the pull request `disarmed`, taken out for the `reason` given, if any. PURE. */
 function disarmedText(disarmed: Disarmed, reason: string | undefined): string {
   const { url, head, checks, why } = disarmed;
-  return `${url} at ${head.slice(0, 7)}: ${whereItWas(disarmed)}; ${checksLine(checks)}. ${HELD}${whyWords(why, reason)}`;
+  return `${url} at ${head.slice(0, 7)}: ${whereItWas(disarmed)}; ${checksLine(checks)}. ${HELD}${coverageWords(disarmed.approved)}${whyWords(why, reason)}`;
 }
 
 /** Where the pull request stood before it was held: `queued` at `place`, only `armed`, or neither. PURE. */
 function whereItWas({ queued, armed, place }: Disarmed): string {
   if (queued) return `taken out of the merge queue, where it was ${place === null ? "(place not reported)" : `at place ${place}`}`;
   return armed ? "auto-merge was on and it was not in the merge queue" : "it was neither queued nor armed, and the hold is made again";
+}
+
+/** What the answer says of the approval of the head: nothing when one covers it (`approved`). PURE. */
+function coverageWords(approved: boolean | null): string {
+  if (approved === false) return ". No approval covers this head, so it could not have merged as it is; it is still reviewed while it is held";
+  return approved === null ? ". Whether an earlier approval covers this head could not be read" : "";
 }
 
 /** What the answer says became of the `reason`, given what the board says of it in `why`. PURE. */
