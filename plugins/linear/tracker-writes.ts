@@ -67,11 +67,24 @@ export async function linkIssues(calls: LinearCalls, identifier: string, { other
   const target = await calls.issue<IssueRef>(other, "id");
   if (target === null) throw calls.noSuchTicket(other);
   if (isAlreadyLinked(found, other, kind)) return { added: false };
-  const { issueRelationCreate }: RelationCreated = await calls.query(
-    "mutation($issueId: String!, $relatedIssueId: String!, $type: IssueRelationType!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: $type }) { success } }",
-    { issueId: found.id, relatedIssueId: target.id, type: kind });
+  const { issueRelationCreate } = await createRelation(calls, { issueId: found.id, relatedIssueId: target.id, type: kind });
   if (!issueRelationCreate.success) throw new Error(`Linear did not record that ${identifier} ${RELATION_WORDS[kind]} ${other}`);
   return { added: true };
+}
+
+/** Linear's whole answer when the only thing wrong with a write is that its ticket is archived. */
+const ISSUE_ARCHIVED = /^Linear answered \d+: issue archived$/i;
+
+/** Ask Linear, through `calls`, for the relation `variables` name. THROWS what Linear answered, marked `TicketArchived` when it is that a ticket is archived. */
+async function createRelation(calls: LinearCalls, variables: Record<string, unknown>): Promise<RelationCreated> {
+  try {
+    return await calls.query<RelationCreated>(
+      "mutation($issueId: String!, $relatedIssueId: String!, $type: IssueRelationType!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: $type }) { success } }",
+      variables);
+  } catch (error) {
+    if (Error.isError(error) && ISSUE_ARCHIVED.test(error.message)) throw Object.assign(error, { ticketArchived: true as const });
+    throw error;
+  }
 }
 
 /** Whether `found` already has the relation of `kind` to `other`: `blocks` and `duplicate` are stored on the ticket they start from, and `related` may be stored on either. PURE. */

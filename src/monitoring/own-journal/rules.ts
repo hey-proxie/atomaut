@@ -52,6 +52,9 @@ export const SHAPE_RULES = {
   noSnapUpdates: /^\S+\.go:\d+: cannot refresh: snap has no updates available/,
   funnelHungUp: /^http: TLS handshake error from \[fd7a:115c:a1e0:[0-9a-f:]+\]:\d+: EOF$/,
   proxyVisitorLeft: /^http: proxy error: write tcp 127\.0\.0\.1:\d+->127\.0\.0\.1:\d+: use of closed network connection$/,
+  proxyReaderLeft: /^http: proxy error: context canceled$/,
+  pwshListenerEnded: /^\([^)]*\) \[NamedPipeIPC_ServerListenerError:[^\]]*\] .* Error Message: Operation canceled\.$/,
+  pwshScriptText: /^\([^)]*\) \[ScriptBlock_Compile_Detail:[^\]]*\.Warning\] Creating Scriptblock text \(/,
   loginUnit: /^(session-\d+\.scope|ssh\.service)$/,
   noUtmpLogout: /^syslogin_perform_logout: logout\(\) returned an error$/,
   clientGone: /^Read error from remote host \S+ port \d+: (No route to host|Connection timed out)$/,
@@ -92,7 +95,7 @@ export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
 /** Whether nothing of `unit` is judged: tests make their units fail on purpose, a run's own programs are not the board's errors, and a faulty run that break-check stopped is its normal result (HEY-439). */
 const isUnjudged = (unit: string): boolean => [SHAPE_RULES.testUnit, SHAPE_RULES.runScope, SHAPE_RULES.breakCheckScope].some((shape) => shape.test(unit));
 
-/** The level of the `line` that `unit` wrote, with its `event` and `priority`, where `isJobLine` says it is systemd's own of a unit that starts or stops. The missing link of an ended container is info at any priority. So is the kernel's line of a cgroup's memory kill: it names no cgroup, so it is judged with the line before it, which does ({@link memoryKillOf}). For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
+/** The level of the `line` that `unit` wrote, with its `event` and `priority`, where `isJobLine` says it is systemd's own of a unit that starts or stops. The missing link of an ended container is info at any priority, and so are PowerShell's two lines of a test's `pwsh` ending (HEY-465). So is the kernel's line of a cgroup's memory kill: it names no cgroup, so it is judged with the line before it, which does ({@link memoryKillOf}). For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
 function levelOf({ unit, line, event, priority, isJobLine }: RuleLine): Level {
   if (isInfoAtAnyPriority(unit, line)) return "info";
   const isFailure = event === "failed" || priority <= ERROR_PRIORITY;
@@ -103,7 +106,10 @@ function levelOf({ unit, line, event, priority, isJobLine }: RuleLine): Level {
 
 /** Whether the `line` of `unit` is by itself no error, however urgent it is said to be. */
 const isInfoAtAnyPriority = (unit: string, line: string): boolean =>
-  (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) || (unit === "kernel" && SHAPE_RULES.memoryKill.test(line));
+  (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) || (unit === "kernel" && SHAPE_RULES.memoryKill.test(line)) || isPwshEnding(unit, line);
+
+/** Whether the `line` of `unit` is one PowerShell writes to the host's journal when a `pwsh` ends. A line of a service's own PowerShell has that service as its unit, and is not one. */
+const isPwshEnding = (unit: string, line: string): boolean => unit === "powershell" && [SHAPE_RULES.pwshListenerEnded, SHAPE_RULES.pwshScriptText].some((shape) => shape.test(line));
 
 /** Whether the `line` of `unit` only quotes text: a line of a diff the updater printed, what the board typed into a terminal, or Ansible's record of a command it starts. It is read before a stated level, which the quoted text may hold. */
 const isQuoted = (unit: string, line: string): boolean =>
@@ -165,7 +171,7 @@ const isQuietLoginLine = (unit: string, line: string): boolean => SHAPE_RULES.lo
 
 /** Whether Tailscale's `line` says that whoever opened a page or a connection left before it was done. */
 function isVisitorGone(line: string): boolean {
-  return SHAPE_RULES.funnelHungUp.test(line) || SHAPE_RULES.proxyVisitorLeft.test(line);
+  return [SHAPE_RULES.funnelHungUp, SHAPE_RULES.proxyVisitorLeft, SHAPE_RULES.proxyReaderLeft].some((shape) => shape.test(line));
 }
 
 /** Whether the `line` of `unit` is one the terminal writes that is no error: an event of an episode, or a pane gone before its subscription. */

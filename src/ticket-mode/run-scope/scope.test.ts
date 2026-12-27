@@ -1,7 +1,7 @@
 /** HEY-141: a run's pane is moved into a scope of its own, with what already runs under it; HEY-143: no scope has a memory cap */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { liftCapsArguments, paneIdsOf, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
+import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
@@ -119,4 +119,20 @@ test("HEY-141: a process that cannot be attached is said; one that ended meanwhi
     },
   });
   assert.equal(await scopeShell(gone.seams, RUN), null);
+});
+
+const NO_PROCESS = "Call failed: Failed to set unit properties: No such process";
+
+/** What is said of a shell that ended before the scope call, which is refused for `refusal`. */
+async function saidOfEndedShell(refusal: string): Promise<string | null> {
+  const host = fakeHost({ 10: inHerdr() }, { refuse: () => { delete host.processes[10]; return refusal; } });
+  return scopeShell(host.seams, RUN);
+}
+
+test("HEY-465: a shell that ended before the scope was asked for is nothing to put in one", async () => {
+  assert.equal(await saidOfEndedShell(NO_PROCESS), PROCESS_ENDED_FIRST);
+});
+
+test("HEY-465: a shell that cannot be read and was refused for another reason is not in a scope", async () => {
+  assert.equal(await saidOfEndedShell("Failed to connect to bus"), "run scope not made (Failed to connect to bus); the run is not in a scope");
 });

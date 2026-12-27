@@ -39,6 +39,18 @@ async function seenThenAfter(board: Passes, hours: number): Promise<void> {
   await board.pass();
 }
 
+/** A board whose tracker refuses every link with `error`, with one finding of A11-9's run that names `existing`. */
+function refusingLinks(error: Error, existing: string | null) {
+  const board = boardOf({ entries: ["A11-9"], over: () => ({ link: async () => { throw error; } }) });
+  board.found("A11-9", [{ title: "The nightly never reports a failure", description: "d", existing, escalation: null }]);
+  return board;
+}
+
+/** The lines of `said` that are about a link between two tickets. */
+const linkLines = (said: readonly string[]): string[] => said.filter((line) => line.includes("related to"));
+
+const archived = (): Error => Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true });
+
 /**
  * A board over a fake tracker holding A11-9 (a run's ticket) and A11-8, with a state directory of its own, a clock a test moves, the runs `entries` and every line said kept.
  * @param options the filing settings, the keys of the runs on the queue, and a change to the tracker's source
@@ -437,4 +449,30 @@ test("HEY-161: the board's own detector filing is held by the agent requests log
 test("A11-554: findingHash is the title's hash, whatever the spaces around it", () => {
   assert.equal(findingHash("  A defect "), findingHash("A defect"));
   assert.notEqual(findingHash("A defect"), findingHash("Another defect"));
+});
+
+test("HEY-465: a filed finding whose link is refused for an archived ticket is one info line with both keys, once", async () => {
+  const board = refusingLinks(archived(), null);
+  await board.pass();
+  board.advance(HOUR);
+  await board.pass();
+  assert.deepEqual(board.filed(), ["The nightly never reports a failure"]);
+  assert.deepEqual(linkLines(board.said), ["board filing: FAKE-1 is not related to A11-9: one of them is archived, so the tracker takes no link level=info"]);
+});
+
+test("HEY-465: a finding covered by an archived ticket is recorded under it, not held, and the link is tried once", async () => {
+  const board = refusingLinks(archived(), "A11-8");
+  await board.pass();
+  board.advance(HOUR);
+  await board.pass();
+  assert.deepEqual(board.filed(), []);
+  assert.deepEqual(board.held(), []);
+  assert.deepEqual(board.calls.links, ["A11-9 related A11-8"]);
+});
+
+test("HEY-465: a link refused for anything else, the same words without the marker included, stays an error and the finding stays held", async () => {
+  const board = refusingLinks(new Error("Linear answered 200: issue archived"), "A11-8");
+  await board.pass();
+  assert.deepEqual(linkLines(board.said), ["board filing: A11-9 could not be related to A11-8: Linear answered 200: issue archived level=error"]);
+  assert.equal(board.held().length, 1);
 });

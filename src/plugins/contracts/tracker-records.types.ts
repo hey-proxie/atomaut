@@ -11,6 +11,12 @@ import type { Priority } from "./tracker-records.ts";
 export type TicketMissing = Error & Readonly<{ ticketMissing: true }>;
 
 /**
+ * An error a tracker throws from `link` because one of the two tickets is archived, so no link can be made (HEY-465): the board says it once, as info, and does not try again. Structural and optional, as {@link TicketMissing}
+ * is: a tracker that never marks an error has its refusals tried again. Core reads the marker and never the message.
+ */
+export type TicketArchived = Error & Readonly<{ ticketArchived: true }>;
+
+/**
  * A label on a ticket, and the GROUP it belongs to: the label above it, where the tracker nests labels, or `null` for a label that stands alone.
  * Linear calls a group a parent label, and keeps its child labels exclusive, so a ticket has at most one label of each group; the board relies
  * on nothing of that, and filters a ticket with two as having both.

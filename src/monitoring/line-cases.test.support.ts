@@ -65,6 +65,8 @@ const NO_ROUTE = readError("192.0.2.204", "No route to host");
 const TIMED_OUT = readError("192.0.2.204", "Connection timed out");
 const RESET = readError("192.0.2.204", "Connection reset by peer");
 
+const READER_LEFT = "http: proxy error: context canceled";
+
 /** The lines of HEY-372 that are no error, word for word, apart from those `QUIET` holds already. */
 const LAST_QUIET: readonly [string, string][] = [
   [UPDATE, DIFF_LINE],
@@ -82,6 +84,9 @@ const LAST_QUIET: readonly [string, string][] = [
   [VECTOR, "2026-12-24T21:38:59.642680Z  INFO vector::topology::running: Running healthchecks, none failed."],
   [WORKER_SCOPE, PWSH_WARNING],
   [WORKER_SCOPE, PWSH_ERROR],
+  ["tailscaled.service", READER_LEFT],
+  [INSTANCE, "ticket:serve: A11-942: run scope not made (its process ended first); there is nothing to put in a scope level=info"],
+  [INSTANCE, "ticket:serve: board filing: A11-1017 is not related to A11-861: one of them is archived, so the tracker takes no link level=info"],
 ];
 
 /** Lines that are a warning, neither an error nor info (HEY-372). */
@@ -245,6 +250,11 @@ export const STILL_ERRORS: readonly [string, string][] = [
   ["a.service", "Tests: 3 failed/10 run"],
   ["a.service", "the read/write failed"],
   ["a.service", "result: passed/failed = 1/2"],
+  [INSTANCE, "ticket:serve: A11-942: run scope not made (Call failed: Failed to set unit properties: No such process); the run is not in a scope level=error"],
+  [INSTANCE, "ticket:serve: board filing: A11-1017 could not be related to A11-861: Linear answered 200: Access denied level=error"],
+  ["tailscaled.service", "http: proxy error: dial tcp 127.0.0.1:8787: i/o timeout"],
+  ["tailscaled.service", 'control: lite map update error after 1m0s: Post "https://controlplane.tailscale.com/machine/map": context canceled'],
+  ["b.service", READER_LEFT],
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
@@ -308,6 +318,12 @@ export const EVENT_CASES: readonly EventCase[] = [
   ...([["warning", PWSH_WARNING, "4"], ["error", PWSH_ERROR, "3"]] as const).map(([kind, message, PRIORITY]) =>
     ({ name: `PowerShell's ${kind} in a worker's run scope`, fields: { message, PRIORITY, SYSLOG_IDENTIFIER: "powershell", _SYSTEMD_USER_UNIT: WORKER_SCOPE }, event: "log", level: "info", unit: WORKER_SCOPE })),
   { name: "PowerShell's error outside a run scope", fields: { message: PWSH_ERROR, PRIORITY: "3", SYSLOG_IDENTIFIER: "powershell", _SYSTEMD_USER_UNIT: "b.service" }, event: "log", level: "error", unit: "b.service" },
+  ...([
+    ["listener's cancelled wait", PWSH_ERROR, "3", "info"],
+    ["script block that holds an error word", `${PWSH_WARNING}\n$ErrorActionPreference = 'Stop'`, "4", "info"],
+    ["listener's other error", PWSH_ERROR.replace("Operation canceled.", "Access denied."), "3", "error"],
+    ["other event", "(7.6.6:1:80) [PowershellConsoleStartup:PowershellConsoleStartup.Exception.Error] The shell could not start.", "3", "error"],
+  ] as const).map(([kind, message, PRIORITY, level]) => ({ name: `PowerShell's ${kind} outside any unit`, fields: { message, PRIORITY, SYSLOG_IDENTIFIER: "powershell" }, event: "log", level, unit: "powershell" })),
   { name: "the kernel's out of memory kill, judged with the line that names its cgroup", fields: { message: OUT_OF_MEMORY, PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "info", unit: "kernel" },
   ...[...BREAK_CHECK_SCOPES, RUN_BREAK_CHECK_SCOPE].map((unit) => ({ name: `the failure of ${unit}, stopped on purpose`, fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: unit, PRIORITY: "4" }, event: "log", level: "info" as const, unit })),
   { name: "a failed scope that is not break-check's", fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: "a-break-check.scope" }, event: "failed", level: "error", unit: "a-break-check.scope" },

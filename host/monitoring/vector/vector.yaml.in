@@ -133,6 +133,8 @@ transforms:
       if stated == "" && name == "tailscaled.service" && match(line, r'^http: TLS handshake error from \[fd7a:115c:a1e0:[0-9a-f:]+\]:\d+: EOF$') { stated = "info" }
       # A visitor of a page that Tailscale serves left before the whole answer was written.
       if stated == "" && name == "tailscaled.service" && match(line, r'^http: proxy error: write tcp 127\.0\.0\.1:\d+->127\.0\.0\.1:\d+: use of closed network connection$') { stated = "info" }
+      # A reader of a page left before there was any answer (HEY-465). The same words end tailscaled's failed calls to its control server, so the whole line is matched.
+      if stated == "" && name == "tailscaled.service" && match(line, r'^http: proxy error: context canceled$') { stated = "info" }
       # A host with no `/run/utmp` cannot take a login out of it, which sshd says at the end of every login with a terminal; `wtmp` and `lastlog` are written (HEY-411).
       # A short login's line is still filed under `ssh.service`: journald reads a process's unit again only after a while.
       if stated == "" && match(name, r'^(session-\d+\.scope|ssh\.service)$') && match(line, r'^syslogin_perform_logout: logout\(\) returned an error$') { stated = "info" }
@@ -162,6 +164,9 @@ transforms:
       if name == "networkd-dispatcher.service" && match(line, r'^(Interface "(br-|veth)[0-9a-f]+" not found\.|ERROR:Failed to get interface "(br-|veth)[0-9a-f]+" status:)') { level = "info" }
       # The kernel's line of a cgroup's memory kill names no cgroup: it is judged below, with the line before it, which does (HEY-439).
       if name == "kernel" && match(line, r'^Memory cgroup out of memory: Killed process ') { level = "info" }
+      # What PowerShell writes when a test's `pwsh` ends (HEY-465): its listener's cancelled wait, at a priority of error, and the text of a script block. A service's own PowerShell has that service as its unit.
+      if name == "powershell" && match(line, r'^\([^)]*\) \[NamedPipeIPC_ServerListenerError:[^\]]*\] .* Error Message: Operation canceled\.$') { level = "info" }
+      if name == "powershell" && match(line, r'^\([^)]*\) \[ScriptBlock_Compile_Detail:[^\]]*\.Warning\] Creating Scriptblock text \(') { level = "info" }
       # Tests make these units fail on purpose: neither a failure nor an error.
       # A run's own programs are not the board's errors (HEY-364): the run's record says when it failed.
       # A faulty run that `atomaut break-check` stopped at its time or memory limit is its normal result (HEY-439).
