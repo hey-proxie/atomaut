@@ -46,4 +46,3 @@ test("agent-org#4893 (2): a red agent-org pull request with no label is OWNED by
   const [other] = withScopedPrOwners([{ ...pr, body: "Closes agent-org#522" }], rows, { rowsRepo: "a11ign/a11ign" });
   assert.equal(ownerOfPr(other).source, "branch-row", "NEGATIVE CONTROL: read as the first tracker's rows the body line no longer names it, and only the branch suffix does");
 });
-

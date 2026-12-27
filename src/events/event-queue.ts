@@ -1,4 +1,3 @@
-
 import type { QueueLine } from "../event-receiver.types.ts";
 import type { Scope } from "./event-queue.types.ts";
 export type { Scope } from "./event-queue.types.ts";

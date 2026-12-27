@@ -1,4 +1,3 @@
-
 import { readFile } from "node:fs/promises";
 
 /** The receiver writes its heartbeat every 30 s; one this old or older is a dead receiver, not a quiet queue (agent-org#981). */
