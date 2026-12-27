@@ -67,15 +67,11 @@ test("execFile and its promisified form: a failing exit, a missing program, a ti
   await assertAlike(() => promisify(execFile)("node", WORKS), WORKED);
 });
 
-const textOf = (file: string): string => execFileSync(file, WORKS, { encoding: "utf8" });
-const promisedTextOf = async (file: string): Promise<string> => {
-  const { stdout } = await promisify(execFile)(file, WORKS);
-  return stdout;
-};
-
 test("standInForFile: a program named as started runs, by its path too, and every other one is answered", async () => {
   const restore = standInForFile(() => ({ stdout: "stood in" }), ["node"]);
   after(restore);
-  assert.deepEqual([textOf(process.execPath), textOf("git")], ["out", "stood in"]);
-  assert.deepEqual([await promisedTextOf("node"), await promisedTextOf("git")], ["out", "stood in"]);
+  assert.equal(execFileSync(process.execPath, WORKS, { encoding: "utf8" }), "out");
+  assert.equal(execFileSync("no-such-program-here", WORKS, { encoding: "utf8" }), "stood in");
+  assert.deepEqual(await promisify(execFile)("node", WORKS), { stdout: "out", stderr: "" });
+  assert.deepEqual(await promisify(execFile)("no-such-program-here", WORKS), { stdout: "stood in", stderr: "" });
 });
