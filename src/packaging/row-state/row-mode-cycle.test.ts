@@ -91,7 +91,7 @@ test("the ticket side reaches row mode only through a listed seam, and every lis
 });
 
 test("a change to a program row mode spawns still selects the launch-guard pin, which reads it by a computed path", () => {
-  assert.ok(filesReaching(importers, sources, { changed: ["src/host-units.ts"] }).has("src/unpark-satisfied/owned-worktree.test.ts"));
+  assert.ok(filesReaching(importers, sources, { changed: ["src/commands/row-file-cli.ts"] }).has("src/unpark-satisfied/owned-worktree.test.ts"));
 });
 
 test("a change to ticket mode's settings does not reach the row-mode modules that read worktrees", () => {
