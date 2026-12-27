@@ -26,14 +26,16 @@ test("ticket:search-hook exits 2 with the refusal on stderr for a wide search, a
   assert.deepEqual([allowed.status, allowed.stderr], [0, ""]);
 });
 
-/** A `codex` that says its version and lists back the hook its `-c` gave it. */
+/** A `codex` that says its version and lists back the hook its `-c` gave it, to a conversation in the protocol's order and with its fields. */
 const STAND_IN = String.raw`#!${process.execPath}
 if (process.argv[2] === "--version") { console.log("codex-cli stand-in"); process.exit(0); }
 const command = JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(process.argv[4])[1]);
+let ready = false;
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id } = JSON.parse(line);
-  if (id === 1) console.log(JSON.stringify({ id, result: {} }));
-  if (id === 2) console.log(JSON.stringify({ id, result: { data: [{ hooks: [{ key: "k", command, source: "sessionFlags", currentHash: "sha256:e2e" }] }] } }));
+  const { id, method, params } = JSON.parse(line);
+  if (id === 1 && method === "initialize" && params.clientInfo.name && params.clientInfo.version) console.log(JSON.stringify({ id, result: {} }));
+  if (method === "initialized") ready = true;
+  if (id === 2 && method === "hooks/list" && params && ready) console.log(JSON.stringify({ id, result: { data: [{ hooks: [{ key: "k", command, source: "sessionFlags", currentHash: "sha256:e2e" }] }] } }));
 });
 `;
 
@@ -93,9 +95,25 @@ function recordingCodex(): string {
   return directory;
 }
 
+/** `ask` with a temporary folder of its own, which is removed: the review leaves its reply there. */
+async function withReplyFolder<T>(ask: Making<T>): Promise<T> {
+  const before = process.env.TMPDIR;
+  process.env.TMPDIR = temporaryDirectory("codex-reply-");
+  return puttingBack(ask, before);
+}
+
+/** What `ask` gives, with TMPDIR put back to `before` afterwards. */
+async function puttingBack<T>(ask: Making<T>, before: string | undefined): Promise<T> {
+  try {
+    return await ask();
+  } finally {
+    process.env.TMPDIR = before;
+  }
+}
+
 test("a review's flags reach codex exec before its prompt", async () => {
   const ask = { cwd: "/tmp", prompt: "read it", model: "m", effort: "low" };
-  const given = JSON.parse(await onPath(recordingCodex(), () => codexReview(ask, ["-c", "hooks.marker"]))) as string[];
+  const given = JSON.parse(await withReplyFolder(() => onPath(recordingCodex(), () => codexReview(ask, ["-c", "hooks.marker"])))) as string[];
   assert.ok(given.indexOf("hooks.marker") > 0 && given.indexOf("hooks.marker") < given.indexOf("read it"), given.join(" "));
 });
 

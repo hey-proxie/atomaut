@@ -46,6 +46,7 @@ test("Codex is given the hook and trust for that one hook, and never the bypass 
   const list = async () => { asked++; return listing(ROOTS)(); };
   const flags = await codexHookArguments(ROOTS, { version, list });
   assert.equal(flags[0], "-c");
+  assert.ok(codexHookCommand(ROOTS).startsWith(`'${process.execPath}' `));
   assert.match(flags[1], /^hooks\.PreToolUse=\[\{matcher="\^Bash\$",hooks=\[\{type="command",command=".*ticket:search-hook/);
   assert.deepEqual(flags.slice(2), ["-c", `hooks.state={"${KEY}"={trusted_hash="sha256:abc"}}`]);
   assert.ok(flags.every((flag) => !flag.includes("dangerously")));
@@ -87,7 +88,7 @@ test("a Claude reviewer's settings run the hook before Bash, Grep and Glob, guar
   const words = started();
   const [hook] = JSON.parse(words[words.indexOf("--settings") + 1]!).hooks.PreToolUse;
   assert.equal(hook.matcher, "Bash|Grep|Glob");
-  assert.equal(hook.hooks[0].command, process.execPath);
+  assert.deepEqual([hook.hooks[0].type, hook.hooks[0].command, hook.hooks[0].timeout], ["command", process.execPath, 30]);
   assert.equal(hook.hooks[0].args[1], "ticket:search-hook");
   assert.ok(JSON.parse(hook.hooks[0].args[2]).guarded.includes("/srv/reviews"));
 });
