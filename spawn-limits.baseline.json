@@ -39,7 +39,6 @@
     "src/specs/spec-lint.test.ts": 3,
     "src/ticket-mode/pair-command.test.ts": 4,
     "src/ticket-mode/run-environment/legacy-temporary.test.ts": 1,
-    "src/worker-state/blocked-rows.test.ts": 4,
-    "src/worker-state/blocked-rulings.test.ts": 3
+    "src/worker-state/blocked-rows.test.ts": 4
   }
 }
