@@ -40,7 +40,7 @@ export class Hold {
   #starts = 0;
   #cause: Cause | null = null;
   #choice: Choice | null = null;
-  #unseen: readonly RunProcess[] = [];
+  #unreadAtWork: readonly RunProcess[] = [];
   readonly #stopped = new Set<string>();
   readonly #aboveStopped = new Set<string>();
   #quiet = 0;
@@ -86,8 +86,8 @@ export class Hold {
   }
 
   /** The unread processes at work that kept the last {@link Hold.choose} from choosing. */
-  get unseen(): readonly RunProcess[] {
-    return this.#unseen;
+  get unreadAtWork(): readonly RunProcess[] {
+    return this.#unreadAtWork;
   }
 
   /** Count a look with no hold, and answer how many in a row there have been. */
@@ -190,11 +190,15 @@ export class Hold {
     Object.assign(tally, { ticks, ticksFrom: tally.ticksFrom ?? ticks });
   }
 
-  /** A tally under `key` for `process`, first seen: one first seen during the hold counts from nothing, when it can be read. Its CPU ticks do so only when it started after all of the last look: an older one, as of a thawed run, is taken from here. */
+  /**
+   * A tally under `key` for `process`, first seen. After the first look, its figure counts from nothing when it can be read. Its CPU ticks do so only when it was born since the last look, that is, started after all of that look: an
+   * older one, as of a thawed run, has its ticks taken from here.
+   */
   #open(key: string, process: RunProcess): Tally {
-    const isNew = this.#baselined;
-    const last = isNew && !isUnknown(process, this.#resource) ? 0 : null;
-    const tally = { process, total: 0, last, owed: 0, ticks: null, ticksFrom: isNew && process.started > this.#newestStart ? 0 : null, endedSum: 0, endedMax: 0, guarded: false };
+    const isAfterFirstLook = this.#baselined;
+    const isBorn = isAfterFirstLook && process.started > this.#newestStart;
+    const last = isAfterFirstLook && !isUnknown(process, this.#resource) ? 0 : null;
+    const tally = { process, total: 0, last, owed: 0, ticks: null, ticksFrom: isBorn ? 0 : null, endedSum: 0, endedMax: 0, guarded: false };
     this.#tallies.set(key, tally);
     return tally;
   }
@@ -225,8 +229,8 @@ export class Hold {
   choose(processes: readonly RunProcess[]): void {
     const known = withKnownStarts(processes, this.#previous);
     const tallyOf = (process: RunProcess): Tally => this.#tallies.get(keyOf(process))!;
-    this.#unseen = unreadAtWork(this.#resource, known, tallyOf);
-    this.#choice = this.#unseen.length > 0 ? null : choiceOf(this.#cause, { processes: known, tallyOf, stopped: this.#stopped, aboveStopped: this.#aboveStopped });
+    this.#unreadAtWork = unreadAtWork(this.#resource, known, tallyOf);
+    this.#choice = this.#unreadAtWork.length > 0 ? null : choiceOf(this.#cause, { processes: known, tallyOf, stopped: this.#stopped, aboveStopped: this.#aboveStopped });
   }
 
   /** Remember that the board stopped the {@link Hold.choice}, for as long as the hold lasts. */
@@ -245,7 +249,7 @@ export class Hold {
     this.#since = now;
     this.#cause = null;
     this.#choice = null;
-    this.#unseen = [];
+    this.#unreadAtWork = [];
     for (const tally of this.#tallies.values()) Object.assign(tally, { total: 0, endedSum: 0, endedMax: 0, ticksFrom: tally.ticks });
   }
 }

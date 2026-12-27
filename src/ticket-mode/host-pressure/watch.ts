@@ -221,7 +221,7 @@ function stoppedSignal(hold: Hold, now: number, stopAfterMs: number): BoardSigna
  */
 function signalOf(hold: Hold, now: number, stopAfterMs: number): BoardSignal {
   const { cause } = hold;
-  const isNamed = hold.unseen.length === 0 && cause !== null && cause.share >= CAUSE_SHARE;
+  const isNamed = hold.unreadAtWork.length === 0 && cause !== null && cause.share >= CAUSE_SHARE;
   const act = hold.choice === null ? "the board stops nothing; look at what runs on the host" : `the board stops the command at ${Math.round(stopAfterMs / MINUTE_MS)} min; to end it now, stop the run's command in its pane`;
   return { kind: "pressure-cause", key: isNamed ? ticketKeyOf({ unit: cause.unit }) : null, since: hold.since, reason: reasonOf(hold, now, stopAfterMs), act };
 }
@@ -237,17 +237,17 @@ function reasonOf(hold: Hold, now: number, ending: number | "stopped"): string {
   const { cause } = hold;
   const minutes = Math.floor((now - hold.since) / MINUTE_MS);
   const held = `${hold.resource === "io" ? "io full" : "cpu some"} held ${hold.starts} start${hold.starts === 1 ? "" : "s"}`;
-  if (hold.unseen.length > 0) return `${held} for ${minutes} min, and the board may not read what ${unseenPhrase(hold.unseen)} did: nothing is stopped`;
+  if (hold.unreadAtWork.length > 0) return `${held} for ${minutes} min, and the board may not read what ${unreadPhrase(hold.unreadAtWork)} did: nothing is stopped`;
   if (cause === null) return `${held} for ${minutes} min, and no run's processes show what moved: nothing is stopped`;
   if (cause.share < CAUSE_SHARE) return `${held} for ${minutes} min: no single run causes it (the largest, ${nameOf(cause.unit)}, has ${Math.round(cause.share * 100)}%)`;
   if (hold.choice === null) return `${nameOf(cause.unit)} caused it (${figureOf(hold.resource, cause.figure)} in ${minutes} min while ${held}), and no command of it runs that may be stopped`;
   return `${commandPhrase(hold, hold.choice.command, minutes)} while ${held}; ${ending === "stopped" ? "the board stopped it" : `the board stops it at ${Math.round(ending / MINUTE_MS)} min`}`;
 }
 
-/** How many processes `unseen` are, and of which runs. PURE. */
-function unseenPhrase(unseen: readonly RunProcess[]): string {
-  const runs = [...new Set(unseen.map(({ unit }) => nameOf(unit)))].toSorted((a, b) => a.localeCompare(b));
-  return `${unseen.length} process${unseen.length === 1 ? "" : "es"} of ${runs.join(", ")}`;
+/** How many processes `unread` are, and of which runs. PURE. */
+function unreadPhrase(unread: readonly RunProcess[]): string {
+  const runs = [...new Set(unread.map(({ unit }) => nameOf(unit)))].toSorted((a, b) => a.localeCompare(b));
+  return `${unread.length} process${unread.length === 1 ? "" : "es"} of ${runs.join(", ")}`;
 }
 
 /**

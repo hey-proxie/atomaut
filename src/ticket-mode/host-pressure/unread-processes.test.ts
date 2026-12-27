@@ -6,7 +6,7 @@ import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { FIRST, LOOK_MS, MB, move, pane, proc, rig, SECOND } from "./watch.test.support.ts";
-import type { Host } from "./unread-processes.types.ts";
+import type { Host } from "./unread-processes.test.types.ts";
 
 const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io: stall(90, 86) } };
 const CPU_SOME: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(95), io: stall() } };
