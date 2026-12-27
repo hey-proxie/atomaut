@@ -23,6 +23,7 @@ import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat-program.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
+import { refuseTicketOnlyHost } from "./work-gate/ticket-only-refusal.ts";
 import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";
 import { readTrunkRed } from "./trunk/trunk-red.ts";
 import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";
@@ -105,6 +106,7 @@ export function blockerClearedOrders(...readingArguments: Parameters<typeof bloc
 
 export function main() {
   refuseUnknownFlags([], { entry: new URL("./work-gate.ts", import.meta.url).href, command: "node packages/agent-org/src/work-gate.ts" });
+  refuseTicketOnlyHost();
   emitTick(readGateTick());
 }
 
