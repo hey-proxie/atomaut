@@ -8,6 +8,7 @@ import { liveCheckoutReads } from "./command-key.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import { liveShareSeams } from "./share-seams.ts";
 import type { CommandDependencies } from "./index.types.ts";
+import { sliceOf } from "./command-cap.ts";
 import type { ExitCallback, SignalForward, StopForwarding } from "./budget-host.types.ts";
 
 const PROBE_MS = 10_000;
@@ -22,7 +23,7 @@ export function liveDependencies(environment: NodeJS.ProcessEnv = process.env): 
     out: (line) => void process.stdout.write(`${line}\n`),
     ...liveShareSeams(environment, () => hostSettingsOf(environment).stateDir),
     canScope,
-    cgroup: ownCgroup,
+    cgroup: ownCgroup, sliceMemoryEvents,
     ...liveCheckoutReads,
     systemctl: userManager,
     run: runCommand,
@@ -38,6 +39,14 @@ const canScope = (properties: readonly string[]): Promise<boolean> => new Promis
 function ownCgroup(): string | null {
   const read = attempt(() => readFileSync("/proc/self/cgroup", "utf8"));
   return read.ok ? (/^0::(.*)$/m.exec(read.value)?.[1] ?? null) : null;
+}
+
+/** The `memory.events` of the slice this process is in, which a scope made with `--slice-inherit` counts into, or null. */
+function sliceMemoryEvents(): string | null {
+  const slice = sliceOf(ownCgroup());
+  if (slice === null) return null;
+  const read = attempt(() => readFileSync(`/sys/fs/cgroup${slice}/memory.events`, "utf8"));
+  return read.ok ? read.value : null;
 }
 
 /** The user manager's `systemctl` with `commandArguments`; answers its stdout, and rejects with the first line it said. */

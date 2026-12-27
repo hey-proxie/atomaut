@@ -28,10 +28,10 @@ import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
 import type { ShareTold } from "./index.types.ts";
 import type { Share } from "./index.types.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
-import { capArguments, capOf, stoppedWords } from "./command-cap.ts";
+import { capArguments, capOf, oomCountOf, stoppedWords, uncappedWords } from "./command-cap.ts";
 import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
 import { holderWords, smallWords } from "./elastic.ts";
-import type { Answered, Capping, Scope, Shared, Verb } from "./budget-command.types.ts";
+import type { Answered, Capping, Killed, Scope, Shared, Verb } from "./budget-command.types.ts";
 import { waitingLine } from "./waiting.ts";
 
 const USAGE = [
@@ -250,18 +250,28 @@ async function underShare(dependencies: CommandDependencies, share: Share, share
   }
 }
 
-/** Run the `command` over `dependencies` with the environment of `share`, in its `scope` when it has one, held to the share's memory, and say why memory stopped it when it did; `shared` is what was asked. */
+/** Run the `command` over `dependencies` with the environment of `share`, in its `scope` when it has one, held to the share's memory, and say why it was killed when it was; `shared` is what was asked. */
 async function runHeld(dependencies: CommandDependencies, share: Share, shared: Shared): Promise<number> {
   const { ask, command, scope } = shared;
   const environment = environmentUnder(dependencies, share, shared);
-  if (scope === null) return dependencies.run(command, environment);
-  const cap = scope.isCapped ? capArguments(capOf(share.memoryBytes)) : [];
-  const code = await dependencies.run(scoped(scope.name, [...cap, ...quotaArguments(ask, share.jobs)], command), environment);
-  if (code !== KILLED_EXIT || !scope.isCapped) return code;
-  const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined };
-  const why = await stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }));
-  if (why !== null) dependencies.err(why);
+  const cap = scope?.isCapped === true ? capArguments(capOf(share.memoryBytes)) : [];
+  const argv = scope === null ? command : scoped(scope.name, [...cap, ...quotaArguments(ask, share.jobs)], command);
+  const oomBefore = sliceOomCount(dependencies);
+  const code = await dependencies.run(argv, environment);
+  if (code === KILLED_EXIT) dependencies.err(await killedWords(dependencies, share, { ...shared, oomBefore }));
   return code;
+}
+
+/** The `oom` count of the parent slice as `sliceMemoryEvents` reads it now, or null. */
+const sliceOomCount = ({ sliceMemoryEvents }: CommandDependencies): number | null => oomCountOf(sliceMemoryEvents?.() ?? null);
+
+/** Why the command of `ask` under `share`, which ended killed, was stopped, read from its `scope` over `dependencies`; `oomBefore` is its slice's `oom` count from before it started. */
+async function killedWords(dependencies: CommandDependencies, share: Share, { ask, scope, oomBefore }: Killed): Promise<string> {
+  if (scope?.isCapped !== true) return uncappedWords(ask.name);
+  const oomAfter = sliceOomCount(dependencies);
+  const rise = oomBefore === null || oomAfter === null ? {} : { oomRise: oomAfter - oomBefore };
+  const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined, ...rise };
+  return stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }));
 }
 
 /** Tell the board of `dependencies` of the `stop`, and answer what the next run will be allowed; null when it does not answer or is of an earlier release. */

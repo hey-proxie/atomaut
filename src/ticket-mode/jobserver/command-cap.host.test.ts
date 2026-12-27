@@ -14,6 +14,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, RUN_ENV } from "./budget-arguments.ts";
 import { main } from "./budget-command.ts";
+import type { ReadChooser, RecordedStop } from "./command-cap.types.ts";
 import type { CommandDependencies } from "./index.types.ts";
 import { liveDependencies } from "./budget-host.ts";
 import { capArguments, capOf, raiseCap } from "./command-cap.ts";
@@ -70,6 +71,29 @@ test("HEY-294: a child of budget run that asks for a scope of its own stays in t
 test("HEY-294: the control: with the bus given back, the same child leaves the command's scope", { skip }, async () => {
   assert.match(await cgroupAfter("left", `${SESSION_BUS_ENV}="unix:path=$XDG_RUNTIME_DIR/bus"`), /\/heytest-own-\d+\.scope$/);
 });
+
+const STOPS = 50;
+/** How long the first read of a held-back stop waits: long enough for its scope to have settled, which on systemd 255 removes the peak nobody read. */
+const HOLD_BACK_MS = 500;
+const LONGEST_PAUSE_MS = 100;
+const RECORDED = ["LoadState", "ActiveState", "Result", "MemoryPeak", "MemoryMax"];
+
+/** Run one growing command under its cap with no board to reach, its first read of the scope held back for `holdBackMs`, and answer what happened. */
+async function recordedStop(holdBackMs: number): Promise<RecordedStop> {
+  const said: string[] = [];
+  const reads: string[] = [];
+  const live = smallCapped(said);
+  const systemctl: CommandDependencies["systemctl"] = async (commandArguments) => {
+    const isShow = commandArguments[0] === "show";
+    if (isShow && reads.length === 0) await sleep(holdBackMs);
+    const text = await live.systemctl(commandArguments);
+    if (isShow) reads.push(RECORDED.map((name) => new RegExp(`^${name}=(.*)$`, "m").exec(text)?.[1] ?? "?").join("/"));
+    return text;
+  };
+  const dependencies = { ...live, systemctl, connect: () => Promise.reject(new Error("no board")), pause: (ms: number) => sleep(Math.min(ms, LONGEST_PAUSE_MS)) };
+  const code = await main(["run", "--elastic", "--name=heytest-grow", "--jobs=1", "--memory=64M", "--", "sh", growing()], dependencies);
+  return { holdBackMs, code, said: said.at(-1) ?? "", reads };
+}
 
 /** The live dependencies with the command's cap cut to {@link SMALL_CAP}, what is said kept in `said`. */
 function smallCapped(said: string[]): CommandDependencies {
@@ -137,4 +161,31 @@ test("HEY-467: after a stop at the cap, the user manager's list of failed units 
   assert.equal(await main(["run", "--name=heytest-failed", "--jobs=1", "--memory=64M", "--", "sh", growing()], { ...dependencies, run }), 137);
   const failed = execFileSync("systemctl", ["--user", "list-units", "--state=failed", "--plain", "--no-legend"], { encoding: "utf8", env: withSessionBus(process.env) });
   assert.ok(!failed.includes(scopes[0]!), failed);
+});
+
+/** Print each of `stops` with every read, then the tally of the held-back and of the prompt ones. */
+function printStops(stops: readonly RecordedStop[]): void {
+  console.log(`reads are ${RECORDED.join("/")}`);
+  for (const [index, stop] of stops.entries()) console.log(`stop ${index + 1} ${stop.holdBackMs > 0 ? "held-back" : "prompt"} exit ${stop.code}: ${stop.reads.join(" | ")}`);
+  for (const holdBackMs of [HOLD_BACK_MS, 0]) {
+    const some = stops.filter((stop) => stop.holdBackMs === holdBackMs);
+    console.log(`${holdBackMs > 0 ? "held-back" : "prompt"}: first read ${tally(some, (reads) => reads[0])}; last read ${tally(some, (reads) => reads.at(-1))}; most reads ${Math.max(...some.map((stop) => stop.reads.length))}`);
+  }
+}
+
+/** How many of `stops` had each answer at the read `at` chooses. */
+function tally(stops: readonly RecordedStop[], at: ReadChooser): string {
+  const counts = new Map<string, number>();
+  for (const stop of stops) counts.set(at(stop.reads) ?? "none", (counts.get(at(stop.reads) ?? "none") ?? 0) + 1);
+  return [...counts].map(([answer, count]) => `${count} x ${answer}`).join(", ");
+}
+
+test("HEY-483: 50 commands stopped at their cap are each told why", { skip }, async () => {
+  const stops: RecordedStop[] = [];
+  for (let index = 0; index < STOPS; index += 1) stops.push(await recordedStop(index % 2 === 1 ? HOLD_BACK_MS : 0));
+  printStops(stops);
+  for (const [index, { code, said }] of stops.entries()) {
+    assert.equal(code, 137, `stop ${index + 1}`);
+    assert.match(said, /^budget: heytest-grow was stopped: it grew past 0\.3 GB, its lease and headroom\./, `stop ${index + 1}`);
+  }
 });

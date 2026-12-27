@@ -1,8 +1,8 @@
 /** HEY-294: what a command's memory cap is, when it rises, and what a stopped command is told */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capArguments, capOf, raiseCap, scopeEnd, stoppedWords } from "./command-cap.ts";
-import type { Capped } from "./command-cap.types.ts";
+import { capArguments, capOf, oomCountOf, raiseCap, scopeEnd, sliceOf, stoppedWords } from "./command-cap.ts";
+import type { Capped, TellStopped } from "./command-cap.types.ts";
 import type { NextAllowed, UnitControl } from "./index.types.ts";
 
 const GB = 1024 ** 3;
@@ -58,21 +58,74 @@ test("HEY-294: a command killed for memory under its cap is told the host ran ou
   assert.equal(await stoppedWords(made.control, { name: "probe", scope: SCOPE, leasedBytes: 8 * GB }), "budget: probe was stopped by the kernel at 5.0 GB: the host was out of memory");
 });
 
-test("HEY-294: a kill that was not for memory, or a scope that cannot be read, adds nothing", async () => {
-  const killed = manager([{ ActiveState: "inactive", Result: "success", MemoryPeak: "1", MemoryMax: "2" }]);
-  assert.equal(await stoppedWords(killed.control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
-  assert.deepEqual(killed.calls.map(([verb]) => verb), ["show"]);
-  assert.equal(await stoppedWords(manager([], "show").control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
-  const { control } = manager([oom(NaN, 12 * GB)]);
-  assert.equal(await stoppedWords(control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
+const PROBE: Capped = { name: "probe", scope: SCOPE, leasedBytes: GB };
+const NO_PEAK = { LoadState: "loaded", ActiveState: "failed", Result: "oom-kill", MemoryPeak: "[not set]", MemoryMax: String(3 * GB) };
+const memoryLine = (what: string): string => `budget: probe was killed for memory (exit code 137), but ${what} could not be read, so whether it reached its cap is not known`;
+const UNKNOWN = "budget: probe was killed (exit code 137), and why is not known: ";
+
+/** What `capped` is told of a scope that shows `unit`, and every stop the board was told of. */
+async function stopOf(unit: Record<string, string>, capped: Capped = PROBE) {
+  const told: Parameters<TellStopped>[0][] = [];
+  const made = manager([unit]);
+  const words = await stoppedWords(made.control, capped, async (figures) => {
+    told.push(figures);
+    return null;
+  });
+  return { words, told, calls: made.calls };
+}
+
+test("HEY-483: a killed command whose scope cannot be read is told that, and why", async () => {
+  assert.equal(await stoppedWords(manager([], "show").control, PROBE), `${UNKNOWN}its scope could not be read (show refused)`);
+});
+
+test("HEY-483: a killed command whose scope does not say oom-kill is told the result systemd gave, and the board is not told", async () => {
+  const { words, told, calls } = await stopOf({ LoadState: "loaded", ActiveState: "inactive", Result: "success", MemoryPeak: "1", MemoryMax: "2" }, { ...PROBE, oomRise: 1 });
+  assert.equal(words, "budget: probe was killed (exit code 137), and systemd does not say it was for memory (Result=success)");
+  assert.deepEqual([told, calls.map(([verb]) => verb)], [[], ["show"]]);
+  assert.ok(calls[0]!.at(-1)!.includes("LoadState"), "LoadState is asked for");
+});
+
+test("HEY-483: a killed command whose scope is forgotten is told that", async () => {
+  const { words, told } = await stopOf({ LoadState: "not-found", ActiveState: "inactive", Result: "success", MemoryPeak: "[not set]", MemoryMax: "infinity" });
+  assert.equal(words, `${UNKNOWN}systemd has already forgotten its scope`);
+  assert.deepEqual(told, []);
+});
+
+test("HEY-483: with no peak kept and the slice's oom count risen, the command is told it grew past its cap, and the board is told the cap", async () => {
+  const { words, told, calls } = await stopOf(NO_PEAK, { ...PROBE, oomRise: 1 });
+  assert.equal(words, "budget: probe was stopped: it grew past 3.0 GB (1.0 GB leased and 2.0 GB of headroom). Find what grows, start fewer jobs, or name what it takes with --memory=<size>");
+  assert.deepEqual(told, [{ peakBytes: 3 * GB, capBytes: 3 * GB }]);
+  assert.deepEqual(calls.at(-1), ["reset-failed", SCOPE]);
+});
+
+test("HEY-483: with no peak kept and no rise of the oom count, the host is said to have been out of memory, and the board is not told", async () => {
+  const { words, told } = await stopOf(NO_PEAK, { ...PROBE, oomRise: 0 });
+  assert.equal(words, "budget: probe was stopped by the kernel: the host was out of memory (systemd kept no peak for it)");
+  assert.deepEqual(told, []);
+});
+
+test("HEY-483: a memory kill whose figures cannot be read says which, and the board is not told", async () => {
+  const { words, told } = await stopOf(NO_PEAK);
+  assert.deepEqual([words, told], [memoryLine("its peak memory and its slice's oom count"), []]);
+  const uncapped = await stopOf({ ...NO_PEAK, MemoryMax: "infinity" }, { ...PROBE, oomRise: 1 });
+  assert.deepEqual([uncapped.words, uncapped.told], [memoryLine("its cap"), []]);
+});
+
+test("HEY-483: the slice's oom count is read from the oom line alone, and the slice from the cgroup's path", () => {
+  assert.equal(oomCountOf("low 0\nhigh 0\nmax 9\noom_kill 7\noom 3\noom_group_kill 5\n"), 3);
+  assert.deepEqual([oomCountOf("oom_kill 7\n"), oomCountOf(null)], [null, null]);
+  assert.equal(sliceOf("/user.slice/app.slice/a.scope"), "/user.slice/app.slice");
+  assert.equal(sliceOf("/user.slice/app.slice/a.service/inner"), "/user.slice/app.slice");
+  assert.equal(sliceOf("/user.slice/app.slice"), "/user.slice/app.slice");
+  assert.deepEqual([sliceOf("/"), sliceOf("/init.scope"), sliceOf(null)], [null, null, null]);
 });
 
 test("HEY-294: a scope that has not settled is read again, for 10 seconds after a kill and no longer", async () => {
   const settling = manager([{ ActiveState: "active", Result: "success" }, oom(3 * GB, 3 * GB)]);
-  assert.match((await stoppedWords(settling.control, { name: "probe", scope: SCOPE, leasedBytes: GB }))!, /grew past 3\.0 GB/);
+  assert.match(await stoppedWords(settling.control, { name: "probe", scope: SCOPE, leasedBytes: GB }), /grew past 3\.0 GB/);
   assert.deepEqual(settling.pauses, [100]);
   const stuck = manager([{ ActiveState: "active", Result: "success" }]);
-  assert.equal(await stoppedWords(stuck.control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
+  assert.equal(await stoppedWords(stuck.control, PROBE), `${UNKNOWN}its scope was still active after 10 seconds`);
   assert.equal(stuck.pauses.reduce((total, ms) => total + ms, 0), 10_000);
   const broken = manager([{ ActiveState: "active", Result: "success" }]);
   await scopeEnd(broken.control, SCOPE);
@@ -102,7 +155,7 @@ test("HEY-467: a scope that settles after 5 seconds is cleared, and the board is
     told.push(`${figures.peakBytes} ${figures.capBytes} after ${made.calls.filter(([verb]) => verb === "reset-failed").length} resets`);
     return null;
   });
-  assert.match(words!, /grew past 3\.0 GB/);
+  assert.match(words, /grew past 3\.0 GB/);
   assert.deepEqual(told, [`${3 * GB} ${3 * GB} after 0 resets`]);
   assert.deepEqual(made.calls.at(-1), ["reset-failed", SCOPE]);
 });
