@@ -44,3 +44,19 @@ export function growthAgainstBase(repository: string, { environment = process.en
 }
 
 export const baselineText = (files: readonly string[]): string => JSON.stringify({ files, commands: {} });
+
+/**
+ * The modules whose count of synchronous calls rose against the base of `repository`, or that the base did not list. A moved module answers with its new path. A base with no counts yet, and one that cannot be read, judge nothing: the board's guard holds each count to its module either way.
+ * @param repository the checkout whose change is judged
+ * @param options the options of the judgement
+ * @param options.environment the environment the base is read under
+ * @param options.reads what answers for git
+ */
+export function countsGrowthAgainstBase(repository: string, { environment = process.env, reads = gitGrowthReads }: GrowthOptions = {}): GrowthJudgement {
+  const atBase = textAtBaseFrom(reads)(repository, BASELINE_FILE, environment);
+  if ("unreadable" in atBase) return { grown: [], judged: `not judged (${atBase.unreadable})` };
+  const earlier = atBase.text === null ? undefined : (JSON.parse(atBase.text) as BlockingBaseline).fileCalls;
+  if (earlier === undefined) return { grown: [], judged: "not judged: the base has no counts yet" };
+  const current = baselineIn(repository).fileCalls ?? {};
+  return { grown: grownEntries({ earlier, current, repo: repository, renamed: reads.renamed(repository, atBase.ref) }), judged: "against the base" };
+}
