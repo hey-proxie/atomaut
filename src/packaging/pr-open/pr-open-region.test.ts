@@ -451,6 +451,7 @@ test("HEY-462: a backticked Outside-Region path with a space clears exactly itse
   assert.match(one.err, /REFUSED -- 1 path\(s\)/);
   assert.match(one.err, /^ {2}docs\/My File\.md$/m);
   assert.deepEqual(outsideRegionDeclarations(`Outside-Region: \`${named}\` ${EM} why`), { declared: [{ path: named, reason: "why" }], malformed: [] });
+  assert.deepEqual(outsideRegionDeclarations(`Outside-Region: \`café\` ${EM} why`).declared, [{ path: "café", reason: "why" }], "a name with no slash or dot, which a Region does not read");
   const unquoted = `Outside-Region: docs/My File.md ${EM} why`;
   assert.deepEqual(outsideRegionDeclarations(unquoted), { declared: [], malformed: [unquoted] });
   const padded = `Outside-Region: \` docs/a.md \` ${EM} why`;
