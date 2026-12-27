@@ -94,9 +94,9 @@ export function ticketOf(at: Repository, issue: IssueJson, extra: TicketExtras =
   const parent = numberInUrl(issue.parent_issue_url ?? "");
   return Object.freeze({
     key: keyOf(at.prefix, issue.number), title: issue.title, description: issue.body ?? "", updatedAt: issue.updated_at, ...(issue.created_at === undefined ? {} : { createdAt: issue.created_at }), url: issue.html_url, branch: branchOf(at.prefix, issue.number),
-    status: state.name, statusType: state.type, statusOrder: state.position, team: at.prefix, project: issue.milestone?.title ?? null, projectSummary: issue.milestone?.description ?? null,
+    status: state.name, statusType: state.type, statusOrder: state.position, team: at.prefix, project: issue.milestone?.title ?? null, projectSummary: issue.milestone?.description ?? undefined,
     priority: priorityOf(labels), parent: parent === null ? null : keyOf(at.prefix, parent),
-    assignee: issue.assignee === null ? null : { id: issue.assignee.login, name: issue.assignee.login }, labels: ticketLabelsOf(labels), ...extra,
+    assignee: issue.assignee === null ? undefined : { id: issue.assignee.login, name: issue.assignee.login }, labels: ticketLabelsOf(labels), ...extra,
   });
 }
 

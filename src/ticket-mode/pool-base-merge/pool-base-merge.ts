@@ -361,7 +361,7 @@ function listThenDecide(context: PoolContext, entry: Entry, pull: HeadedPull): P
   const { url, read } = pull;
   const place = listingPlace(context, url, read.base);
   if (place === null) {
-    decideRound({ ctx: context, entry, pull, listing: { files: null, baseSha: null } });
+    decideRound({ ctx: context, entry, pull, listing: {} });
     return null;
   }
   context.baseMerges.set(url, { head: read.head, step: "listing" });
@@ -388,7 +388,7 @@ async function decideAfterListing({ context, entry, pull, place }: Readonly<Deci
  * @param given.ctx the pool's context
  * @param given.entry the run
  * @param given.pull the conflicting pull request, at its head
- * @param given.listing the files the conflict touches, or null when they could not be listed, and the commit its base was at, or null when not read
+ * @param given.listing the files the conflict touches, absent when they could not be listed, and the commit its base was at, absent when not read
  */
 function decideRound({ ctx: context, entry, pull, listing }: Readonly<DecideRoundInput>): void {
   const { url, read } = pull;
@@ -401,11 +401,11 @@ function decideRound({ ctx: context, entry, pull, listing }: Readonly<DecideRoun
  * The step a real conflict on `url` is decided as: `held` for a finished run's own pull request that no worker is woken for, else `round` while the conflict earns one (a conflict round counts toward no cap, except at a base that did not move since the last one) and `capped` once it does not. PURE.
  * @param entry the run
  * @param url the pull request's address
- * @param baseSha the commit its base was at, or null when not read
+ * @param baseSha the commit its base was at, absent when not read
  */
-function conflictStep(entry: Entry, url: string, baseSha: string | null): "held" | "round" | "capped" {
+function conflictStep(entry: Entry, url: string, baseSha?: string): "held" | "round" | "capped" {
   if (doesOwnPull(entry, url) && !doesResumeOnConflict(entry)) return "held";
-  return conflictRoundLeft(entry, { [url]: { base: baseSha } }) ? "round" : "capped";
+  return conflictRoundLeft(entry, { [url]: { base: baseSha ?? null } }) ? "round" : "capped";
 }
 
 /**
@@ -422,7 +422,7 @@ function listingPlace(context: PoolContext, url: string, base: string | null): L
 
 /**
  * The files a real conflict touches, from a dry merge of the pull request's head into its base in the repository's clone: `git merge-tree --write-tree --name-only` exits 1 on a conflict and prints the merged tree's id and then the
- * conflicted files. Null when they cannot be listed: a fetch or a merge that failed, or a merge that finds no conflict. Never rejects.
+ * conflicted files. No files when they cannot be listed: a fetch or a merge that failed, or a merge that finds no conflict. Never rejects.
  * @param context the pool's context
  * @param place where the conflict's files are listed
  * @param head the head of the pull request
@@ -431,7 +431,7 @@ async function conflictFilesOf(context: PoolContext, place: ListingPlace, head: 
   const { clone, base } = place;
   try {
     await dryMergeOf(context, place, head);
-    return { files: null, baseSha: await baseShaOf(context, clone, base) };
+    return { baseSha: await baseShaOf(context, clone, base) };
   } catch (error) {
     return unlistedConflict(context, place, error);
   }
@@ -448,18 +448,18 @@ async function unlistedConflict(context: PoolContext, place: ListingPlace, error
   const { code, stdout } = error as ExecFailure;
   if (code !== 1 || typeof stdout !== "string") {
     log(`${repo} #${number}: the files its conflict touches could not be listed (${messageOf(error).split("\n", 1)[0]})`);
-    return { files: null, baseSha: null };
+    return {};
   }
   const files = stdout.split("\n").slice(1).map((line) => line.trim()).filter((line) => line !== "");
-  return { files: files.length === 0 ? null : files, baseSha: await baseShaOf(context, clone, base) };
+  return { files: files.length === 0 ? undefined : files, baseSha: await baseShaOf(context, clone, base) };
 }
 
-async function baseShaOf(context: PoolContext, clone: string, base: string): Promise<string | null> {
+async function baseShaOf(context: PoolContext, clone: string, base: string): Promise<string | undefined> {
   try {
     const out = await context.git(clone, ["rev-parse", `origin/${base}`]);
-    return typeof out === "string" ? out.trim() || null : null;
+    return typeof out === "string" ? out.trim() || undefined : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 

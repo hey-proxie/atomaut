@@ -18,7 +18,8 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ejectionOf, ejections, notedRemoval, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
 import type { QueueLook, QueueWatch } from "./queue-removal.types.ts";
 import type { Watch, WatchQueueInput } from "./queue-requeue.types.ts";
-import { isFollowedPull, keepQueue } from "./store.ts";
+import { isFollowedPull, JOBS_UNREAD, keepQueue } from "./store.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 
 /**
  * Answer the merge queue's removals of the followed pull request at `url`, and give what to keep of them. A host that reads no timeline changes nothing.
@@ -58,14 +59,14 @@ async function withFailure(watch: Watch, record: QueueWatch, removal: QueueRemov
   if (hasFailure(record, removal, look.now)) return record;
   const { failure, jobs } = await readFailed(context, url, { removal, count: ejections(look.read.feedback.queue!), prior: undefined });
   const rest = withoutKeys(record, "readRetryAt");
-  if (failure === null) return { ...rest, removedAt: removal.at, failed: null, readRetryAt: look.now + retryMs };
+  if (failure === null) return { ...rest, removedAt: removal.at, failed: { unreadable: JOBS_UNREAD }, readRetryAt: look.now + retryMs };
   return { ...rest, removedAt: removal.at, failed: jobs.length === 0 ? "its run names no failed job" : jobs.map(failedWords).join("; ") };
 }
 
 /** Whether the record holds the failed jobs of `removal`: read (`removedAt`, `failed`), or unreadable with its `readRetryAt` still after the clock's `now`. */
 function hasFailure({ removedAt, failed, readRetryAt = 0 }: QueueWatch, removal: QueueRemoval, now: number): boolean {
   if (removedAt !== removal.at) return false;
-  return failed !== null || now < readRetryAt;
+  return !isUnreadable(failed) || now < readRetryAt;
 }
 
 /** A failed `job` by name, with the first failing test its log, read as `check`, names, or else the error it ended on. */

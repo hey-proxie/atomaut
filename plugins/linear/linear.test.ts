@@ -22,7 +22,7 @@ test("assigned() reads every page of the key's own open tickets, each with its a
   assert.ok(queried(requests).query.includes("viewer { assignedIssues"), "the key's own tickets: a workspace's every open ticket is too large to list (A11-108)");
 });
 
-test("A11-108: each ticket names its assignee, read with the list, and an unassigned ticket has a null assignee", async () => {
+test("A11-108: each ticket names its assignee, read with the list, and an unassigned ticket has no assignee", async () => {
   const { fetch, requests } = linear([{ data: { viewer: { assignedIssues: { nodes: [
     node("NBF-1", { assignee: { id: "u-1", name: "Dan Beck" } }),
     node("NBF-2", { assignee: null }),
@@ -30,8 +30,8 @@ test("A11-108: each ticket names its assignee, read with the list, and an unassi
   ], pageInfo: { hasNextPage: false, endCursor: null } } } } }]);
   const [assigned, nobody, unread] = await linearSource({ key: "k", fetch }).assigned();
   assert.deepEqual(assigned.assignee, { id: "u-1", name: "Dan Beck" });
-  assert.equal(nobody.assignee, null, "a ticket nobody has been given is unassigned");
-  assert.equal(unread.assignee, null, "an answer that names no assignee reads as unassigned");
+  assert.equal(nobody.assignee, undefined, "a ticket nobody has been given is unassigned");
+  assert.equal(unread.assignee, undefined, "an answer that names no assignee reads as unassigned");
   assert.equal(requests.length, 1, "read with the list, not one request per ticket");
   assert.ok(queried(requests).query.includes("assignee { id name }"), "the assignee is asked for in the list's own request");
 });
@@ -273,7 +273,7 @@ test("A11-116: a ticket carries its project's summary, where its repository is w
   assert.equal(fetchedSummary?.projectSummary, "github.com/a11ign/agent-org");
   const listed = linear([{ data: { viewer: { assignedIssues: { nodes: [node("NBF-2")], pageInfo: { hasNextPage: false, endCursor: null } } } } }]);
   const listedNow = await linearSource({ key: "k", fetch: listed.fetch }).assigned();
-  assert.equal(listedNow[0].projectSummary, null, "a project with no summary names none");
+  assert.equal(listedNow[0].projectSummary, undefined, "a project with no summary names none");
   const read = linear([{ data: { k0: { nodes: [{ project: { summary: "github.com/a11ign/agent-org" } }] }, k1: { nodes: [{ project: null }] } } }]);
   const summaries = await linearSource({ key: "k", fetch: read.fetch }).projectSummaries!(["NBF-1", "NBF-2"]);
   assert.deepEqual([...summaries], [["NBF-1", "github.com/a11ign/agent-org"]], "a ticket with no project is left out");

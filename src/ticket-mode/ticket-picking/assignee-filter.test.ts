@@ -9,11 +9,11 @@ const BEN = { id: "ben", name: "Ben Park" };
 const TICKETS: Owned[] = [
   { key: "A-1", assignee: DAN },
   { key: "A-2", assignee: ANA },
-  { key: "A-3", assignee: null },
+  { key: "A-3" },
   { key: "A-4", assignee: DAN },
   { key: "A-5", assignee: ANA },
   { key: "A-6", assignee: BEN },
-  { key: "A-7", assignee: null },
+  { key: "A-7" },
   { key: "A-8", assignee: ANA },
 ];
 const inChoice = (scope: string, viewer: Viewer = DAN) => TICKETS.filter((t) => isInScope(t, scope, viewer)).map((t) => t.key);
@@ -74,7 +74,7 @@ test("A11-108: a row names its owner whenever the list is not the signed-in pers
   assert.equal(isShowingOwner(ANYONE), true);
   assert.equal(isShowingOwner(UNASSIGNED), true);
   assert.equal(isShowingOwner("ana"), true);
-  assert.equal(ownerName({ key: "A-3", assignee: null }), "Unassigned");
+  assert.equal(ownerName({ key: "A-3" }), "Unassigned");
   assert.equal(ownerName({ key: "A-2", assignee: ANA }), "Ana Ruiz");
 });
 

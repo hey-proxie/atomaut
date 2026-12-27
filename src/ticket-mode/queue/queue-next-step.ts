@@ -191,11 +191,11 @@ export function queueNextStep(queue: Queue, key: string, { step, now, base }: Qu
  */
 function nextStepRun(entry: Entry, next: NextStepStart, now: number): Entry {
   const { step, base } = next;
-  const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, planSteps, brokenBlockers } = entry;
+  const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, hasNoProjectRepo, planSteps, brokenBlockers } = entry;
   const steps = step === null ? (entry.steps ?? []) : withStepRecorded(entry.steps ?? [], step);
   const ticket = base === undefined || step === null ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
   return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo === undefined ? {} : { plannedRepo }),
-    ...(projectRepo === undefined ? {} : { projectRepo }), ...(planSteps === undefined ? {} : { planSteps }), ...planReadOf(entry), steps, phase: "queued", queuedAt: now };
+    ...(projectRepo === undefined ? {} : { projectRepo }), ...(hasNoProjectRepo ? { hasNoProjectRepo } : {}), ...(planSteps === undefined ? {} : { planSteps }), ...planReadOf(entry), steps, phase: "queued", queuedAt: now };
 }
 
 /**

@@ -3,6 +3,10 @@ import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventio
 import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 import type { ApprovedPull, EventAt, EventBody, EventCounter, KeyedPull, MergedWith, QueuedMark, RoundKeyAt, RoundMark, RunEvent, RunEventMatch } from "./run-log.types.ts";
+import { factOf } from "../../lib/unreadable.ts";
+
+/** Why a `merged` event names no commit. */
+export const COMMIT_NOT_SAID = "the code host did not say which commit merged it";
 export type { RunEvent } from "./run-log.types.ts";
 
 /** The most events kept for one ticket: its last ones. */
@@ -81,8 +85,17 @@ function markRound(queue: Queue, { key, at }: RoundKeyAt, mark: RoundMark): Queu
 export function markMergedWith(queue: Queue, pull: KeyedPull, merged: MergedWith): Queue {
   const events = queue.runLog?.[pull.key];
   if (events === undefined) return queue;
-  const amended = events.map((event) => (event.kind === "merged" && event.url === pull.url && event.commit === undefined ? { ...event, ...merged } : event));
+  const amended = events.map((event) => (event.kind === "merged" && event.url === pull.url && event.commit === undefined ? { ...event, ...mergedFields(merged) } : event));
   return { ...queue, runLog: { ...queue.runLog, [pull.key]: amended } };
+}
+
+/**
+ * The fields a `merged` event carries of what the host said: a commit it did not say is a read that failed, and a time it did not say is left out. PURE.
+ * @param said the commit and time the host read
+ */
+export function mergedFields(said: MergedWith) {
+  const { commit, mergedAt } = said;
+  return { commit: factOf(commit, COMMIT_NOT_SAID), ...(mergedAt === null ? {} : { mergedAt }) };
 }
 
 /**
