@@ -154,7 +154,7 @@ function scriptAndHistoryFixtureFiles(): Record<string, string> {
 
 function testTreeFixtureFiles(): Record<string, string> {
   return {
-    "packages/alpha/src/needs-history.test.ts": ASKS_HISTORY,
+    "packages/alpha/src/plain.test.ts": "export {};\n",
     "packages/alpha/src/reads-corpus.test.ts": `import { CORPUS_DIR } from "../../lab/src/dataset-paths.mjs";\nexport const dir = CORPUS_DIR;\n`,
     "packages/beta/src/plain.test.ts": "export {};\n",
     "packages/gamma/src/asks-history.test.ts": ASKS_HISTORY,

@@ -14,7 +14,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { ASKS_HISTORY, startFixtureProject, REAL_FILE, HISTORY_FIXTURE, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS } from "./acceptance-commands-fixture.ts";
 
 /** These populations are what the fixture's test scripts resolve to: `test` runs `test:ts`, and `test:org` with `test:ts` is `test:all`. */
-const TS_POPULATION = ["packages/alpha/src/needs-history.test.ts", "packages/alpha/src/reads-corpus.test.ts", "packages/beta/src/plain.test.ts"];
+const TS_POPULATION = ["packages/alpha/src/plain.test.ts", "packages/alpha/src/reads-corpus.test.ts", "packages/beta/src/plain.test.ts"];
 
 const ORG_POPULATION = [REAL_FILE, "packages/gamma/src/asks-history.test.ts", "packages/lab/src/dataset-paths.test.ts", BOARD_STYLE_FIXTURE,
   HISTORY_FIXTURE, "packages/lab/src/packaging/lab-fetch-paths.test.ts"];
@@ -162,14 +162,14 @@ test("DIRECTION 2 -- `npm run test:org` and `npm run test:all` are RECOGNISED an
 });
 
 test("a CHAINED whole-suite command is charged the UNION of every script it names, not the first", () => {
-  const caps = { history: true, token: false, fleet: false, corpus: true };
+  const caps = { history: false, token: false, fleet: false, corpus: true };
   const chain = "npm run test:ts && npm run test:org";
   assert.deepEqual(suiteScriptsFor(chain), ["test:ts", "test:org"],
     "both halves run, so both must be named -- resolving only the first is how the org half's "
     + "requirements went unread");
   const verdict = classifyCommand(chain, { capabilities: caps });
   assert.equal(verdict.verdict, "refused",
-    "the chain runs `test:org` in a job with no token; reading it as runnable hands the runner a command "
+    "the chain runs `test:org` in a job with no history; reading it as runnable hands the runner a command "
     + "that goes red naming an author for a line they never wrote");
   const named = verdict.reason!.match(/[\w.-]+\.test\.ts/)?.[0];
   assert.ok(named, `the refusal must NAME a file, or it is not followable: ${verdict.reason}`);
