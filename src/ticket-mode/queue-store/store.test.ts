@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 import { startBackgroundWrites, stopBackgroundWrites, writeKept } from "../../lib/state-files/kept-writes.ts";
@@ -10,6 +10,8 @@ import { update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { createQueueStore, JOIN_MS, onceSaved } from "./store.ts";
 import type { CallOff, Task } from "./store.types.ts";
+
+afterEach(stopBackgroundWrites);
 
 const START: Queue = { ...queueOf("NBF-1", "NBF-2"), ciSpend: { "NBF-1": { runs: {}, readAt: 1 } } };
 
@@ -187,5 +189,4 @@ test("HEY-490: a write request whose state file is then not written is refused",
   startBackgroundWrites(() => undefined);
   void writeKept(join(directory, "file", "a.json"), "one");
   await assert.rejects(onceSaved({ flush: () => undefined }, Promise.resolve("answer")), /ENOTDIR|EEXIST/);
-  stopBackgroundWrites();
 });
