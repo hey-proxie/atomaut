@@ -45,8 +45,12 @@ export const restartsPath = (context: PoolContext): string => join(context.setti
  */
 export function readRestart(context: PoolContext): Restart | null | Promise<Restart | null> {
   const read = readRestartOwed(context);
-  // eslint-disable-next-line unicorn/prefer-await -- a synchronous read returns its value, and async would make this always a promise
-  return isPromise(read) ? read.then(({ restart }) => restart) : read.restart;
+  return isPromise(read) ? restartOf(read) : read.restart;
+}
+
+async function restartOf(read: Promise<RestartRead>): Promise<Restart | null> {
+  const { restart } = await read;
+  return restart;
 }
 
 /**
@@ -61,8 +65,13 @@ export function readRestartOwed(context: PoolContext): RestartRead | Promise<Res
   const bootId = reads.bootId();
   const herdrStartedAt = reads.herdrStart();
   if (!isPromise(bootId) && !isPromise(herdrStartedAt)) return recordRestart({ ctx: context, bootId, herdrStartedAt });
-  // eslint-disable-next-line unicorn/prefer-await -- a synchronous read returns its record, and async would make this always a promise
-  return Promise.all([bootId, herdrStartedAt]).then(([boot, herdr]) => recordRestart({ ctx: context, bootId: boot, herdrStartedAt: herdr }));
+  return recordOnceRead(context, Promise.all([bootId, herdrStartedAt]));
+}
+
+/** Records the restart of `context` once its boot id and herdr's start are `read`. */
+async function recordOnceRead(context: PoolContext, read: Promise<[Awaited<ReturnType<RestartReads["bootId"]>>, Awaited<ReturnType<RestartReads["herdrStart"]>>]>): Promise<RestartRead> {
+  const [bootId, herdrStartedAt] = await read;
+  return recordRestart({ ctx: context, bootId, herdrStartedAt });
 }
 
 /**

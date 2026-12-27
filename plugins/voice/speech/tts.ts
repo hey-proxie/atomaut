@@ -87,8 +87,7 @@ async function pcmOf(reply: Reply): Promise<ReadableStream<Uint8Array>> {
   const firstAudio = await bodyOf(speechOf(reply, "pcm", first));
   if (rest === "") return firstAudio;
   const restAudio = bodyOf(speechOf(reply, "pcm", rest));
-  // eslint-disable-next-line unicorn/prefer-await -- a rejection of the rest must be marked as handled at once: the rest is only awaited once the first sentence has played, and an earlier failure would be unhandled
-  restAudio.catch(() => undefined);
+  void restAudio.catch(() => undefined);
   return concatenated(firstAudio, restAudio);
 }
 

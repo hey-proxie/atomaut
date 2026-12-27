@@ -1,6 +1,7 @@
 /**
  * The re-review of a head that already has a review: what a re-review is asked and what answered the review, when one is owed, and the per-pull-request look guard the sweeps share.
  */
+import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { automaticAnswerSince } from "../auto-answers/person-decision.ts";
 import { answerableReview, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, reviewVerdict, standingBlock, canBeAnswered } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
@@ -445,12 +446,5 @@ export function oneLookAtATime<T>(context: PoolContext, url: string, look: LookM
   const looking = LOOKING.get(context) ?? new Map<string, Promise<unknown>>();
   LOOKING.set(context, looking);
   const earlier = looking.get(url);
-  // eslint-disable-next-line unicorn/prefer-await -- the look is kept as the value the next look waits on, and a synchronous caller gets it back, so it cannot be awaited here
-  const mine = (earlier === undefined ? look(false) : earlier.then(() => look(true), () => look(true)));
-  looking.set(url, mine);
-  const done = () => { if (looking.get(url) === mine) looking.delete(url); };
-  // eslint-disable-next-line unicorn/prefer-await -- this function returns the look's promise synchronously, so the cleanup is chained on it rather than awaited
-  mine.then(done, done);
-
-  return mine;
+  return holdWhileRunning(looking, url, earlier === undefined ? look(false) : startAfter(earlier, () => look(true)));
 }

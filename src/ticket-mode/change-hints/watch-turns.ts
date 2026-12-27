@@ -1,3 +1,4 @@
+import { onceEnded, startAfter } from "../../lib/running-work.ts";
 import type { TurnPass } from "./watch-turns.types.ts";
 // @ts-check
 /**
@@ -33,8 +34,7 @@ class Turns {
     const mine = this.after(key, pass);
     if (key === FULL) this.full = mine;
     this.last = mine;
-    const done = (): void => this.forget(mine);
-    void mine.then(done, done);
+    onceEnded(mine, () => this.forget(mine));
     return mine;
   }
 
@@ -49,8 +49,7 @@ class Turns {
       this.waiting.delete(key);
       return pass();
     };
-    // eslint-disable-next-line unicorn/prefer-await -- `start` must run after the newest pass settles, on either outcome, and the stored promise must be this chain
-    const mine = this.last.then(start, start);
+    const mine = startAfter(this.last, start);
     this.waiting.set(key, mine);
     return mine;
   }

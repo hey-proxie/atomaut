@@ -3,7 +3,7 @@
 import { TimeLimitError, withinTime } from "../../install/time-limit.ts";
 import { ProviderConformanceError } from "./provider-conformance-error.ts";
 import { spokenForm } from "../answers/spoken.ts";
-import type { CheckAction, CheckAttempt, ConditionalCheck, ConformanceCondition, ConformanceFailure, ConformanceReport, ConformanceSkip, ConformanceTally, ConformanceTallyWithSkips, PollReply, ProviderCheck, Settlement } from "./provider-contract.types.ts";
+import type { CheckAction, CheckAttempt, ConditionalCheck, ConformanceCondition, ConformanceFailure, ConformanceReport, ConformanceSkip, ConformanceTally, ConformanceTallyWithSkips, PollOutcome, PollReply, ProviderCheck, Settlement } from "./provider-contract.types.ts";
 export { ConformanceError } from "./conformance-error.ts";
 export type { ListenOptions } from "./provider-contract.types.ts";
 
@@ -265,13 +265,24 @@ async function checkPoll(provider: any) {
   const aborted = new AbortController();
   aborted.abort();
   let timer;
-  const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), POLL_DEADLINE_MS); });
-  // eslint-disable-next-line unicorn/prefer-await -- an await would turn a poll that throws at once into a rejection the check reads as a result, so the two-argument then keeps the synchronous throw failing the check
-  const settled = provider.poll(undefined, aborted.signal).then((value: PollReply) => ({ value }), () => ({ rejected: true }));
+  const deadline = new Promise<PollOutcome>((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), POLL_DEADLINE_MS); });
+  const settled = pollOutcome(provider.poll(undefined, aborted.signal));
   const outcome = await Promise.race([settled, deadline]);
   clearTimeout(timer);
   expect({ condition: !outcome.timedOut }, `poll with an already-aborted signal did not settle within ${POLL_DEADLINE_MS} ms`);
   if ("value" in outcome) expect({ condition: Array.isArray(outcome.value?.updates) }, "poll must resolve { updates: [...], cursor }");
+}
+
+/**
+ * The reply of a poll, or that it was rejected. The poll is started by the caller, so one that throws instead of rejecting still fails the check.
+ * @param polling the poll under way
+ */
+async function pollOutcome(polling: Promise<PollReply>): Promise<PollOutcome> {
+  try {
+    return { value: await polling };
+  } catch {
+    return { rejected: true };
+  }
 }
 
 /**

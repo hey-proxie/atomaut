@@ -41,9 +41,13 @@ export function reviewerTokenMintOf(context: Context): TreeMint {
  */
 export function onClone<T>(context: Context, seat: Seat, work: QueuedWork<T>): Promise<T> {
   const clone = seat.clone ?? "";
-  // eslint-disable-next-line unicorn/prefer-await -- the chain is stored on the clone before it is returned, so the next call of onClone queues behind it
-  const run = (context.checkouts.get(clone) ?? Promise.resolve()).then(work, work);
-  // eslint-disable-next-line unicorn/prefer-await -- the stored chain must never reject, so a failed step is caught here rather than awaited
-  context.checkouts.set(clone, run.catch(() => undefined));
+  const run = workAfter(context.checkouts.get(clone), work);
+  context.checkouts.set(clone, run);
   return run;
+}
+
+/** Starts `work` once `earlier` has ended, however it ended. */
+async function workAfter<T>(earlier: Promise<unknown> | undefined, work: QueuedWork<T>): Promise<T> {
+  await Promise.allSettled([earlier]);
+  return work();
 }

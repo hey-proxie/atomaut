@@ -106,8 +106,7 @@ async function until(isDone: UntilCondition, what: string): Promise<void> {
 function watched(sweep: Promise<void>) {
   const state = { settled: false, done: sweep };
   const settle = (): void => { state.settled = true; };
-  // eslint-disable-next-line unicorn/prefer-await -- watched returns its state at once, so it cannot await the sweep; both outcomes are handled by settle
-  sweep.then(settle, settle);
+  void sweep.then(settle, settle);
   return state;
 }
 

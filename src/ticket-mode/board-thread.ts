@@ -1,5 +1,7 @@
 // @ts-check
 /** The board thread is the queue's one writer: the request thread forwards each write here whole. */
+import { attemptAsync } from "../lib/attempt.ts";
+import { onceEnded } from "../lib/running-work.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
 import { budgetCard } from "./budget-waits/card.ts";
@@ -110,16 +112,17 @@ class BoardThread {
   }
 
   private refreshTerminal(): void {
-    this.refreshing ??= this.deps.board.terminalAddress()
-      // eslint-disable-next-line unicorn/prefer-await -- the read is kept in `refreshing`, and a failed read must post no snapshot, which this two-argument then keeps
-      .then((address) => {
-        this.terminal = address;
-        this.postSnapshot();
-      }, () => undefined)
-      // eslint-disable-next-line unicorn/prefer-await -- the finally clears the kept read, which is the promise `refreshing` holds, so the chain stays
-      .finally(() => {
-        this.refreshing = null;
-      });
+    if (this.refreshing !== null) return;
+    this.refreshing = this.readTerminal();
+    onceEnded(this.refreshing, () => { this.refreshing = null; });
+  }
+
+  /** Reads the terminal's address and posts it. A failed read posts nothing. */
+  private async readTerminal(): Promise<void> {
+    const address = await attemptAsync(() => this.deps.board.terminalAddress());
+    if (!address.ok) return;
+    this.terminal = address.value;
+    this.postSnapshot();
   }
 
   private onExit(code: number): void {

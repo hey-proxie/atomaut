@@ -47,11 +47,13 @@ async function assertAllFourResumed(note: Record<string, unknown>): Promise<void
 async function twoOfFourStartedAgain(note: Record<string, unknown>) {
   const herdr = { run: (_arguments: string[]): string => "", closes: 0, held: () => {}, holding: false };
   const third = new Promise<void>((resolve) => { herdr.held = resolve; });
-  const herdrAsync = (arguments_: string[]): Promise<string> => {
+  const herdrAsync = async (arguments_: string[]): Promise<string> => {
     const closing = herdr.holding && arguments_[2] === "workspace" && arguments_[3] === "close";
     if (closing) herdr.closes += 1;
-    // eslint-disable-next-line unicorn/prefer-promise-try, unicorn/prefer-await -- the call must run on a later turn, as the order of the herdr calls in this test expects
-    if (!closing || herdr.closes < 3) return Promise.resolve().then(() => herdr.run(arguments_));
+    if (!closing || herdr.closes < 3) {
+      await Promise.resolve();
+      return herdr.run(arguments_);
+    }
     herdr.held();
     return new Promise<string>(() => {});
   };

@@ -205,7 +205,11 @@ export function realProbe({ host, port, tls, servername, hostHeader, timeoutMs }
 }
 
 /** Where this machine's host file says it keeps what a code host's wrapper is rendered from: read when asked, so the host file's reader is imported only by a process that asks (doctor's rows). */
-// eslint-disable-next-line unicorn/prefer-await -- realPlace answers a promise now, and an async function would settle a turn later than its callers expect
-export const realPlace = (): Promise<HostPlaceReading> => import("./host-place.ts").then(({ readHostPlace }) => readHostPlace())
-  // eslint-disable-next-line unicorn/prefer-await -- the same promise chain, kept so the settle time does not change
-  .catch((error: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((error as Error)?.message ?? error).split("\n", 1)[0] }));
+export async function realPlace(): Promise<HostPlaceReading> {
+  try {
+    const { readHostPlace } = await import("./host-place.ts");
+    return readHostPlace();
+  } catch (error: unknown) {
+    return { kind: "unreadable", reason: String((error as Error)?.message ?? error).split("\n", 1)[0] };
+  }
+}
