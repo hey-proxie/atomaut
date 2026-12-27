@@ -100,7 +100,7 @@ test("a wait that times out or a herdr that fails delivers nothing and says one 
   const run = harness({ herdr: async () => { throw new Error("timed out\nand more"); } });
   await run.drain("liaison", run.queuePath);
   assert.deepEqual(run.delivered, []);
-  assert.deepEqual(run.logs, ["messaging: the order queued for liaison is not delivered yet, and is tried again every minute: timed out"]);
+  assert.deepEqual(run.logs, ["messaging: the order queued for liaison is not delivered yet, and is tried again every minute: timed out level=info"]);
 });
 
 test("a seat busy past one wait gets its order from a later call, and the reason it waited is said once", async () => {

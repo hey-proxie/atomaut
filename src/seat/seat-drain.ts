@@ -7,8 +7,9 @@
  */
 import { dirname, join } from "node:path";
 
-import { firstLine, herdrAgentName, herdrRunAsync, readAgents } from "../agents/herdr-agents.ts";
+import { herdrAgentName, herdrReason, herdrRunQuietlyAsync, readAgents } from "../agents/herdr-agents.ts";
 import { attemptAsync } from "../lib/attempt.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import { homeSeatSession } from "./seat-session.ts";
 import { foldFyis } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 import { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
@@ -49,14 +50,14 @@ function sayingChanges(log: LineSink): DrainReport {
 
 /** One attempt to deliver what `queuePath` holds for `seat`, over `dependencies`; the wait ends when `until` aborts. It never rejects: a host whose session cannot be told, a wait that times out and a herdr that fails are each said by `say`. */
 async function drainSeatOnce({ seat, queuePath, until }: SeatWait, dependencies: DrainDependencies, say: DrainReport): Promise<void> {
-  const { herdr = herdrRunAsync } = dependencies;
+  const { herdr = herdrRunQuietlyAsync } = dependencies;
   const drained = await attemptAsync(async () => {
     if (ordersFor({ seat, queuePath }).length === 0) return;
     const session = dependencies.session ?? homeSeatSession();
     await herdr(waitArguments(seat, session), WAIT_MS + WAIT_GRACE_MS, until);
     deliverQueued({ seat, queuePath }, { ...dependencies, session, say });
   });
-  if (!drained.ok) say.held(seat, `messaging: the order queued for ${seat} is not delivered yet, and is tried again every minute: ${firstLine(drained.error)}`);
+  if (!drained.ok) say.held(seat, levelLine(`messaging: the order queued for ${seat} is not delivered yet, and is tried again every minute: ${herdrReason(drained.error)}`, "info"));
 }
 
 /** What `queuePath` holds for `seat` that may wake it: an FYI rides only with a real order. */

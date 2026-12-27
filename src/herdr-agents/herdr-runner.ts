@@ -81,6 +81,18 @@ export async function herdrRunAsync(commandArguments: string[], timeout: number 
 }
 
 /**
+ * {@link herdrRunAsync} for a caller that says itself why the call failed: a refusal's stderr rides on the error (`err.stderr`) and is not written out, so a call made again and
+ * again does not log the same refusal each time.
+ *
+ * @param commandArguments the arguments to herdr
+ * @param timeout how long the call may run, in milliseconds
+ * @param signal stops the program when aborted
+ */
+export async function herdrRunQuietlyAsync(commandArguments: string[], timeout: number, signal?: AbortSignal): Promise<string> {
+  return herdrAnswer(commandArguments, await realExecAsync("herdr", commandArguments, { timeoutMs: timeout, signal }), { echo: false });
+}
+
+/**
  * herdr's stdout when `answer` succeeded; else it throws {@link programFailure}'s error carrying the `exit` the one rule classes it by (`failureKindOf`: a herdr cut at its bound is transient, a refusal
  * is herdr answering), and, when `echo` is on, writes a refusal's stderr to this process's stderr unless it holds a {@link GONE_CODES} code. A read refused because the agent is busy is written as one line that states it is info. `agent start`'s busy-pane retry turns the echo off: each refusal
  * it waits through is expected. A prompt its sender sends again (`resent`) that herdr refuses while it waits for the agent is written by the sender alone (HEY-426).
