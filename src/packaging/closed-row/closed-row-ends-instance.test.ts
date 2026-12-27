@@ -6,21 +6,14 @@ import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { closedClaimsWhenWorkerListed } from "../../work-gate/tick.ts";
-import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { performRelease } from "../../wake/ci-class-and-spares.ts";
-import { claimRecordComment } from "../../row-claim-program.ts";
 import { REPO as TRACKER } from "../../project/project-identity.ts";
 import { noGh } from "./closed-row-ends-instance-fixture.ts";
-import type { IssueFixture, PerformerOptions, SpareCycle } from "./closed-row-ends-instance.types.ts";
+import type { PerformerOptions, SpareCycle } from "./closed-row-ends-instance.types.ts";
 
 const REPO = "/home/agent/repos/a11y-witness";
 const BRANCH = "agent/a-closed-row-ends-3535";
 const NOW = Date.parse("2026-10-04T19:33:00Z");
-
-const record = (session: string) => ({ body: claimRecordComment({ session, branch: BRANCH, worktree: "../wt-3535" }),
-  createdAt: "2026-10-04T19:32:06Z", author: { login: "a11ign-ai-workers" } });
 
 function performer(request: object, { spare = true, interruptFails = false }: PerformerOptions = {}) {
   const runs: string[][] = [];
@@ -81,48 +74,4 @@ test("#3535 an interrupt herdr refuses is NOT a release: nothing is changed and 
   assert.match(performed.warns.join(""), /could not be interrupted/);
 });
 
-/**
- * One listed worker's closed row as the code host holds it: its labels decide whether it comes back as a closed claim.
- * @param given the row
- * @param given.number the row's number
- * @param given.labels the names of the row's labels
- */
-const issue = ({ number, labels }: IssueFixture) => ({ number, labels, comments: [record(`worker-${number}`)] });
 afterEach(() => forgetActivation());
-
-/**
- * The fake code host in place, holding `rows` as a listed worker's rows would be found (the code host's `closedClaimedRowsOf`). `asked(op)` are the requests it was given.
- * @param rows the rows the fake holds, each with its number, labels and comments
- */
-function codeHostHolding(...rows: ReturnType<typeof issue>[]) {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  for (const row of rows) {
-    world.rows.set(row.number, fakeRow(world, row.number, { state: "CLOSED", labels: row.labels, closedAt: "2026-10-04T19:31:00Z",
-      comments: row.comments.map((c, at) => ({ id: at + 1, body: c.body, createdAt: c.createdAt, author: c.author.login })) }));
-  }
-  const watched = watchedRows(host);
-  substituteCodeHost(watched.host);
-  return { world, asked: (op: string) => watched.calls.filter((call) => call.op === op).map((call) => call.request) };
-}
-
-test("#3535 (5) a listed worker's row that is closed WITHOUT the claim label, or does not exist, is not a closed claim", () => {
-  const agents = [{ label: "worker-3535", status: "working" }, { label: "worker-3600", status: "working" }];
-  codeHostHolding(issue({ number: 3535, labels: ["started"] }), issue({ number: 3600, labels: ["in-progress", "session:worker-3600"] }));
-  assert.deepEqual(closedClaimsWhenWorkerListed(agents)?.rows?.map((r) => r.number), [3600]);
-  codeHostHolding();
-  assert.deepEqual(closedClaimsWhenWorkerListed(agents)?.rows, [], "an absent row is no claim");
-});
-
-test("#3535 (5) the call is refused, or herdr is unreadable: UNREAD (rows null), never an empty list and never 'not asked'", () => {
-  const agents = [{ label: "worker-9", status: "working" }];
-  codeHostHolding().world.failures.set("closedClaimedRowsOf", Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" }));
-  assert.deepEqual(closedClaimsWhenWorkerListed(agents, undefined, () => {}), { rows: null, agents });
-  assert.deepEqual(closedClaimsWhenWorkerListed(null), { rows: null, agents: null });
-});
-
-test("#3535 (5) the read is counted in GH_READS as conditional on a listed worker, and is NOT one of the unconditional reads", () => {
-  assert.match(GH_READS.conditionalOnListedWorker, /readClosedClaimedRows/);
-  assert.match(GH_READS.conditionalOnListedWorker, /worker-<n>/);
-  assert.ok(GH_READS.unconditional.every((r: string) => !r.includes("readClosedClaimedRows")));
-});

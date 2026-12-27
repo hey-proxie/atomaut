@@ -8,18 +8,6 @@ export type Claim = { row: number, branch: string | null, session: string, track
 /** A `gh pr list --json` object, open or merged, as the ownership rungs read it. */
 export type OwnablePr = { headRefName?: string, title?: string, labels?: ({ name?: string } | string)[] };
 
-/** The owner a pull request's ladder names: the source of the owner. */
-export type OwnerSource = { source: string };
-
-/** The owner ladder, handed in so the ownership check stays a leaf: it names a pull request's owner. */
-export type OwnerSourceOf = (pr: any) => OwnerSource;
-
-/** A line sink: where a count or a note is written, one line at a time. */
-export type LineSay = (line: string) => void;
-
-/** The options of the unresolved-owner events: the repository of a pull request that carries none, and where the count of those left out goes. */
-export type UnresolvedOwnerOptions = { homeRepo: string; say?: LineSay; };
-
 /** A pull request the ownership test builds: its number, head, title, labels, merge date and repository. */
 export type FixturePr = { number: number; headRefName?: string; title?: string; labels?: { name: string }[]; mergedAt?: string; repoKey?: string; reviewDecision: string | null };
 

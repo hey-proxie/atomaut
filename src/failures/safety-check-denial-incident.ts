@@ -1,12 +1,5 @@
 // @ts-check
-/**
- * This file is pure: it reads no file, no clock and no `gh`.
- */
-import type { FailureEvent } from "./failure-ledger.types.ts";
 import type { Block, DenialCollect, DenialDays, DenialKey, DenialShape, SafetyCheckDenialIncident, SafetyCheckDenialInput, SafetyCheckDenialReading, SafetyCheckDenialSummary } from "./safety-check-denial-incident.types.ts";
-
-/** The failure-ledger class key, an event kind like `row-not-finishable`; NOT in `FAILURE_KINDS`, for the reason `CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND` (`failure-ledger.ts`) states. */
-export const SAFETY_CHECK_DENIED = "safety-check-denied";
 
 /** The sentence Claude Code's result opens with when its built-in safety check, and no person, denied a command. */
 export const DENIAL_SENTENCE = "Permission for this command was denied by a built-in Claude Code safety check, not by the user.";
@@ -159,14 +152,6 @@ function hasVariableTarget(command: string): boolean {
     const at = segment.search(RM);
     return at >= 0 && /[$*]/.test(segment.slice(at + 2));
   });
-}
-
-/**
- * The ledger events: one per incident. `recordFailures` skips a (key, ref) already logged, so a session-day the daily pass sees twice is one line.
- * @param incidents the incidents to turn into events
- */
-export function safetyCheckDenialEvents(incidents: SafetyCheckDenialIncident[]): FailureEvent[] {
-  return incidents.map(({ ref }) => ({ classKey: SAFETY_CHECK_DENIED, ref }));
 }
 
 const FIRST_REFS = 3;

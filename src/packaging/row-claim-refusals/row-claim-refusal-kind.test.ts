@@ -4,8 +4,6 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "../../row-claim-program.ts";
-import { readClaimRefusals } from "../../org-health/claim-and-tick-readings.ts";
-import { groupByClass } from "../../failures/class-repeat-program.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND } from "../../failures/failure-ledger.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-refusal-kind-"));
@@ -81,21 +79,6 @@ test("NEGATIVE CONTROL: a guard refusal is not a claim-refused line, and a failu
   assert.ok(guard.every((line) => !line.startsWith(`${CLAIM_REFUSED_KIND}\t`)), guard.join("\n"));
   const failed = ledgerOf("negative-failure", FAILURES);
   assert.ok(failed.every((line) => !line.startsWith(`${CLAIM_GUARD_HELD_KIND}\t`)), failed.join("\n"));
-});
-
-test("the guard-working refusals still reach signal 26's reading, beside the failures, through readClaimRefusals", () => {
-  const all = [...GUARD_HELD, ...FAILURES, RATE_LIMITED_READ];
-  const path = join(SCRATCH, "signal-26.ledger");
-  for (const [i, refusal] of all.entries()) recordClaimRefusal(refusal, { logPath: path, now: NOW + i * 60_000 });
-  const reasons = readClaimRefusals({ path })?.map(({ reason }) => reason);
-  assert.deepEqual(reasons, all.map(firstLineOf), "every refusal is counted, the guard's and the failure's alike");
-});
-
-const repeat = (classKey: string) => [{ classKey, refs: ["first", "second"], newestAt: NOW }];
-
-test("class-repeat groups a repeat of claim-guard-held as no class, and a repeat of claim-refused as one", () => {
-  assert.deepEqual(groupByClass([], [], repeat(CLAIM_GUARD_HELD_KIND)), [], "a guard working is no class and no repeat");
-  assert.deepEqual(groupByClass([], [], repeat(CLAIM_REFUSED_KIND)).map(({ id }) => id), [CLAIM_REFUSED_KIND], "a failure repeated is a class");
 });
 
 /**

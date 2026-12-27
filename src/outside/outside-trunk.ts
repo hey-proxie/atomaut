@@ -47,35 +47,6 @@ const here = (script: string): string => fileURLToPath(new URL(`../${script}`, i
  */
 const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
-/**
- * The host gate's call: paced, never throws (a tick that failed here would hold every other order), and silent when the flag is off.
- * @param switches the decision switches, by key
- */
-export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | undefined>>): void {
-  try {
-    if (isOutsideTrunkOn(switches)) outsideTrunk(liveDependencies({ switches }));
-  } catch (error) {
-    printDiagnostic(`atomaut: outside-trunk: not run (${firstLine(String(error))})`);
-  }
-}
-
-/**
- * The live reads: the project's checkout, its repository from the home declaration, and the state file beside the wake ledger.
- * The checks run as children in the project's checkout, because the revert guard reads its git and the board liveness reads its workflow files; they are children because the scripts end in `process.exit`.
- * @param over the values that replace the live reads, for a test or an operator
- */
-export function liveDependencies(over: LiveOverrides = {}): OutsideTrunkDependencies {
-  const say = over.say ?? printDiagnostic;
-  return {
-    switches: over.switches ?? readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: say, state: processState, read: readFileSync }),
-    force: over.force, now: Date.now(), say,
-    readState: () => readStateFrom(outsideTrunkStatePath, say),
-    writeState: (state) => writeStateTo(outsideTrunkStatePath, state, say),
-    commits: commitsSince,
-    run: runCheck,
-  };
-}
-
 const outsideTrunkStatePath = (): string => process.env[STATE_PATH_ENV] ?? stateEntryPath("outside-trunk");
 
 const readStateFrom = (statePath: StatePathOf, say: SayLine): OutsideTrunkState | null => {
@@ -142,33 +113,6 @@ const runCheck = (check: Check): Outcome => {
   return { name: check.name, code: child.status, line: `${check.name}: exit ${child.status ?? "none (timed out or not started)"}${said === "" ? "" : ` -- ${said}`}` };
 };
 
-/**
- * Whether the flag is on. Anything but the boolean `true` is off. The flag is read with the same reader as `routing.haikuDefault`.
- * @param switches the decision switches, by key
- */
-export function isOutsideTrunkOn(switches: Readonly<Record<string, boolean | undefined>>): boolean {
-  return switches[OUTSIDE_TRUNK_SWITCH] === true;
-}
-
-/**
- * One run of the home. Never throws for a check that fails: each outcome is returned and said, and a commit is marked answered only when every one of its checks gave a verdict.
- * Off does nothing at all: no state read, no git, no child.
- * A run beside the project's own job closes nothing the job closed, since `closurePlan` reports a closed row as already; a commit is asked once, as `checked` names it.
- * The commits owed from earlier runs are asked whether or not the window still reaches them: `at` moves on every run, so a commit left out of `checked` would never be asked again.
- * A commit stays owed until a verdict answers it, and one that cannot be asked goes to the back, so it does not hold the slots of the commits behind it.
- * @param dependencies the run's dependencies: the switches, the state, the commits and the checks
- * @returns what ran, or why nothing did
- */
-export function outsideTrunk(dependencies: OutsideTrunkDependencies): OutsideTrunkResult {
-  if (!isOutsideTrunkOn(dependencies.switches)) return { ran: false, why: "off" };
-  const state = dependencies.readState();
-  if (isPaced(state, dependencies)) return { ran: false, why: "paced" };
-  const window = windowMinutes(state?.at ?? null, dependencies.now);
-  const commits = dependencies.commits(window);
-  if (commits === null) return commitsUnreadable(window, dependencies);
-  return sweepCommits({ state, commits, window, deps: dependencies });
-}
-
 const commitsUnreadable = (window: number, dependencies: OutsideTrunkDependencies): OutsideTrunkResult => {
   dependencies.say(`outside-trunk: the commits of the last ${window}m could not be read, so nothing ran and nothing was marked answered`);
   return { ran: false, why: "commits-unreadable" };
@@ -212,15 +156,31 @@ const isCommitAnswered = (sha: string, runAndNote: CheckRunner): boolean => {
   return answered.every((o) => o.code === 0 || o.code === 1);
 };
 
+export function main(): void {
+  refuseUnknownFlags(["--force"], { entry: new URL("../commands/outside/outside-trunk-cli.ts", import.meta.url).href, command: "atomaut outside-trunk [--force]" });
+  const dependencies = liveDependencies({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
+  const result = outsideTrunk(dependencies);
+  if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_SETTINGS)}` : ""})`);
+  process.exit(exitCodeOf(result));
+}
+
 /**
- * Whether this run falls inside the pacing interval of the previous one and is held back, unless `force` says otherwise. A first run (no state) is never paced.
- * @param state the state the last run wrote, `null` for a first run
- * @param dependencies the run's dependencies, for `force` and `now`
+ * One run of the home. Never throws for a check that fails: each outcome is returned and said, and a commit is marked answered only when every one of its checks gave a verdict.
+ * Off does nothing at all: no state read, no git, no child.
+ * A run beside the project's own job closes nothing the job closed, since `closurePlan` reports a closed row as already; a commit is asked once, as `checked` names it.
+ * The commits owed from earlier runs are asked whether or not the window still reaches them: `at` moves on every run, so a commit left out of `checked` would never be asked again.
+ * A commit stays owed until a verdict answers it, and one that cannot be asked goes to the back, so it does not hold the slots of the commits behind it.
+ * @param dependencies the run's dependencies: the switches, the state, the commits and the checks
+ * @returns what ran, or why nothing did
  */
-function isPaced(state: OutsideTrunkState | null, dependencies: OutsideTrunkDependencies): boolean {
-  if (state === null || dependencies.force === true) return false;
-  const since = dependencies.now - state.at;
-  return since >= 0 && since < INTERVAL_MS;
+export function outsideTrunk(dependencies: OutsideTrunkDependencies): OutsideTrunkResult {
+  if (!isOutsideTrunkOn(dependencies.switches)) return { ran: false, why: "off" };
+  const state = dependencies.readState();
+  if (isPaced(state, dependencies)) return { ran: false, why: "paced" };
+  const window = windowMinutes(state?.at ?? null, dependencies.now);
+  const commits = dependencies.commits(window);
+  if (commits === null) return commitsUnreadable(window, dependencies);
+  return sweepCommits({ state, commits, window, deps: dependencies });
 }
 
 /**
@@ -233,12 +193,40 @@ export function windowMinutes(lastAt: number | null, now: number): number {
   return Math.min(MAX_WINDOW_MINUTES, Math.max(MIN_WINDOW_MINUTES, Math.ceil((now - lastAt) / 60_000) + 10));
 }
 
-export function main(): void {
-  refuseUnknownFlags(["--force"], { entry: new URL("../commands/outside/outside-trunk-cli.ts", import.meta.url).href, command: "atomaut outside-trunk [--force]" });
-  const dependencies = liveDependencies({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
-  const result = outsideTrunk(dependencies);
-  if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_SETTINGS)}` : ""})`);
-  process.exit(exitCodeOf(result));
+/**
+ * Whether this run falls inside the pacing interval of the previous one and is held back, unless `force` says otherwise. A first run (no state) is never paced.
+ * @param state the state the last run wrote, `null` for a first run
+ * @param dependencies the run's dependencies, for `force` and `now`
+ */
+function isPaced(state: OutsideTrunkState | null, dependencies: OutsideTrunkDependencies): boolean {
+  if (state === null || dependencies.force === true) return false;
+  const since = dependencies.now - state.at;
+  return since >= 0 && since < INTERVAL_MS;
+}
+
+/**
+ * Whether the flag is on. Anything but the boolean `true` is off. The flag is read with the same reader as `routing.haikuDefault`.
+ * @param switches the decision switches, by key
+ */
+export function isOutsideTrunkOn(switches: Readonly<Record<string, boolean | undefined>>): boolean {
+  return switches[OUTSIDE_TRUNK_SWITCH] === true;
+}
+
+/**
+ * The live reads: the project's checkout, its repository from the home declaration, and the state file beside the wake ledger.
+ * The checks run as children in the project's checkout, because the revert guard reads its git and the board liveness reads its workflow files; they are children because the scripts end in `process.exit`.
+ * @param over the values that replace the live reads, for a test or an operator
+ */
+export function liveDependencies(over: LiveOverrides = {}): OutsideTrunkDependencies {
+  const say = over.say ?? printDiagnostic;
+  return {
+    switches: over.switches ?? readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: say, state: processState, read: readFileSync }),
+    force: over.force, now: Date.now(), say,
+    readState: () => readStateFrom(outsideTrunkStatePath, say),
+    writeState: (state) => writeStateTo(outsideTrunkStatePath, state, say),
+    commits: commitsSince,
+    run: runCheck,
+  };
 }
 
 /**

@@ -17,8 +17,6 @@ import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { greenUnheldPrNumbers } from "../../work-gate/causes/pr-checks.ts";
-import { readUnarmed } from "../../work-gate/reads.ts";
 
 const WORKFLOWS = join(HOME_CHECKOUT, ".github/workflows");
 const WORKFLOW = join(WORKFLOWS, "auto-arm.yml");
@@ -246,67 +244,4 @@ test("#1969: a pool with budget LEFT is reported as possibly SECONDARY -- the nu
   });
   assert.match(said, /SECONDARY limit/);
   assert.match(said, /4812 remaining/);
-});
-
-const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }];
-const REQUIRED = ["gate"];
-
-test("#1969: the gate's candidate filter is green, unheld and non-draft -- answered from the list it "
-  + "already holds, which is what makes the queue read CONDITIONAL", () => {
-  const prs = [
-    { number: 1958, isDraft: false, labels: [], statusCheckRollup: GREEN },
-    { number: 1949, isDraft: false, labels: [{ name: "session:worker-capture" }], statusCheckRollup: GREEN },
-    { number: 1900, isDraft: true, labels: [], statusCheckRollup: GREEN },
-    { number: 1901, isDraft: false, labels: [{ name: "hold:ceo" }], statusCheckRollup: GREEN },
-    { number: 1902, isDraft: false, labels: [], statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] },
-    { number: 1903, isDraft: false, labels: [], statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS" }] },
-  ];
-  assert.deepEqual(greenUnheldPrNumbers(prs, REQUIRED), [1949, 1958],
-    "a held PR is refused by the SAME predicate arm-pr and the sweep use (#645), a draft cannot be "
-    + "armed at all, a red one is pr-checks-failing's, and a running one is not an answer yet");
-  assert.deepEqual(greenUnheldPrNumbers([], REQUIRED), [],
-    "POSITIVE CONTROL for the emptiness above: no candidates means no queue read is made at all");
-});
-
-test("#1969: a red NON-required check does not hide a stranded PR -- the outage itself reddens `sweep` "
-  + "on every pull request it strands", () => {
-  const prs = [{ number: 1958, isDraft: false, labels: [], statusCheckRollup: [
-    { name: "gate", status: "COMPLETED", conclusion: "SUCCESS" },
-    { name: "sweep", status: "COMPLETED", conclusion: "FAILURE" },
-  ] }];
-  assert.deepEqual(greenUnheldPrNumbers(prs, REQUIRED), [1958],
-    "`gate` is the one required context on main, so this PR merges the moment something arms it");
-  assert.deepEqual(greenUnheldPrNumbers(prs, null), [],
-    "and with the required set UNREADABLE it counts every check, which is the existing fail-open rule "
-    + "rather than a new one -- stated so the difference is deliberate");
-});
-
-test("#1969 ACCEPTANCE: the predicate is armedFromApi's THREE states, so a QUEUED PR is armed although "
-  + "its autoMergeRequest reads null", () => {
-  const nodes = [
-    { number: 1958, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: null },
-    { number: 1949, isDraft: false, merged: false, autoMergeRequest: null,
-      mergeQueueEntry: { state: "AWAITING_CHECKS" } },
-    { number: 1940, isDraft: false, merged: false, autoMergeRequest: { enabledAt: "2026-09-22T18:00:00Z" },
-      mergeQueueEntry: null },
-  ];
-  const run = () => JSON.stringify(nodes);
-  assert.deepEqual(readUnarmed([1958, 1949, 1940], run), [1958],
-    "ceo's ruling: the predicate is NOT `autoMergeRequest == null` -- a queued PR reads null (#1729/#2004)");
-});
-
-/** A queue read the host refuses for its rate limit: it throws rather than answering. */
-const rateLimitedRead = () => { throw new Error("GraphQL: API rate limit already exceeded"); };
-
-test("#1969: a refused queue read is `null`, never an empty all-clear -- and a candidate the query did "
-  + "not return is dropped rather than reported", () => {
-  assert.equal(readUnarmed([1958], rateLimitedRead), null, "#1286's rule: refused is not empty");
-  assert.equal(readUnarmed([1958], () => "not json at all"), null);
-  assert.equal(readUnarmed([1958], () => JSON.stringify({ message: "nope" })), null,
-    "a shape that is not a node array is refused, not iterated");
-  assert.deepEqual(readUnarmed([1958], () => JSON.stringify([])), [],
-    "a candidate the read did not cover is UNKNOWN: reporting it would wake somebody to arm a pull "
-    + "request nothing looked at");
-  assert.deepEqual(readUnarmed([], rateLimitedRead), [],
-    "and with no candidates the read is never made, so it cannot be refused");
 });

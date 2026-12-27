@@ -12,7 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { GH_READ_TIMEOUT_MS } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { GH_READ_TIMEOUT_MS } from "../../work-gate/reads/read-memo-and-exit/gh-spawn.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
 test("(4) the bound is the named constant, the one `wake.ts`'s `defaultGh` cuts a `gh` at", () => {

@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { attributionOf, failingTestsFromJobLog, newestVerdictRun, recheckFromAnnotations } from "../../trunk/trunk-red.ts";
+import { newestVerdictRun } from "../../trunk/trunk-red.ts";
 import { JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { routeWithFallback } from "../../wake/exit-and-limits.ts";
 import { forgetActivation } from "../../plugins/active.ts";
@@ -34,16 +34,6 @@ import type { RoutingRefusal } from "./trunk-revert.types.ts";
 afterEach(() => forgetActivation());
 
 const TOOL_SRC = fileURLToPath(new URL("../..", import.meta.url));
-
-const TEST = "the README's quickstart workflow is one a stranger can actually paste";
-test("a DISJOINT parent failure (#1359, the 2026-09-13 live-data flake) is still THIS merge's own", () => {
-  const ownAttribution = attributionOf({ recheck: "fail", pushFailingTests: [TEST],
-    parentFailingTests: ["fetchLabels against the real #55, live", "#771 ACCEPTANCE, LIVE"] });
-  assert.equal(ownAttribution.kind, "own");
-  const inheritedAttribution = attributionOf({ recheck: "fail", pushFailingTests: [TEST, "x"], parentFailingTests: [TEST, "y"] });
-  assert.equal(inheritedAttribution.kind, "inherited", "ONE shared test among several is still the same failure");
-  assert.deepEqual(inheritedAttribution.shared, [TEST]);
-});
 
 test("an order with NO fallback behaves exactly as `route` always did", () => {
   const routed = routeWithFallback({ session: "ceo" }, [], { roster: ["worker-judge"] });
@@ -68,29 +58,6 @@ test("newestVerdictRun looks THROUGH a cancelled or running run, so neither hide
     "and not in whatever order the API happened to return them");
   assert.equal(newestVerdictRun({ workflow_runs: [] }), null);
   assert.equal(newestVerdictRun(null), null);
-});
-
-test("recheckFromAnnotations: pass, fail-with-tests, and anything unreadable is UNKNOWN never pass", () => {
-  assert.deepEqual(recheckFromAnnotations([{ message: "RECHECK_RESULT=pass" }]),
-    { result: "pass", parentFailingTests: null });
-  const failed = recheckFromAnnotations([{ message: `RECHECK_RESULT=fail\nnot ok 3362 - ${TEST}\nnot ok 3363 - other` }]);
-  assert.equal(failed.result, "fail");
-  assert.deepEqual(failed.parentFailingTests, [TEST, "other"]);
-  for (const bad of [null, [], [{ message: "" }], [{ message: "RECHECK_RESULT=green" }], [{}]]) {
-    assert.equal(recheckFromAnnotations(bad as never).result, "unknown", JSON.stringify(bad));
-  }
-});
-
-const REAL_LOG_EXCERPT = [
-  "trunkGate\tSome step\t2026-09-13T16:10:00.0000000Z ok 1 - unrelated",
-  `trunkBuildTest / run\tUNKNOWN STEP\t2026-09-13T16:11:51.3919318Z not ok 722 - ${TEST}`,
-  "trunkBuildTest / run\tUNKNOWN STEP\t2026-09-13T16:14:53.1610523Z # fail 1",
-].join("\n");
-
-test("failingTestsFromJobLog reads a REAL gh run view --log-failed excerpt, timestamp and all (#1359)", () => {
-  assert.deepEqual(failingTestsFromJobLog(REAL_LOG_EXCERPT, "trunkBuildTest / run"), [TEST]);
-  assert.equal(failingTestsFromJobLog(REAL_LOG_EXCERPT, "someOtherJob"), null,
-    "a job with no lines is null, never an empty array read as 'no failure'");
 });
 
 /**

@@ -19,8 +19,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import assert from "node:assert/strict";
 import { escalateStuck, stuckRowOf, stuckSubjectOf, ESCALATION_LABEL } from "../../wake/merge-queue-wait.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
-import { answerOrders, rowsOwingAnswers } from "../../work-gate/causes/rows-answers.ts";
-import type { AnswerOrder, OpenRow } from "./work-gate-stuck-escalation-keyed.types.ts";
+import type { OpenRow } from "./work-gate-stuck-escalation-keyed.types.ts";
 
 const SHA = "0123abcd";
 const MERGED = `worker-3075/trunk-red/pr-agent-org#56/${SHA}`;
@@ -81,17 +80,6 @@ test("a stuck red of a declared code repository is FILED as an answer:ceo row, w
   for (const key of [MERGED, UNKNOWN_MERGE]) assertKeyFiledAsCeoRow(key);
   assert.match(escalate([MERGED]).filed[0].title, /agent-org#56/);
   assert.match(escalate([UNKNOWN_MERGE]).filed[0].title, new RegExp(`agent-org@${SHA}`));
-});
-
-test("the filed row reaches ceo as an answer-owed order (the reader side)", () => {
-  const [filed] = escalate([MERGED]).filed;
-  const row = { number: 3101, state: "OPEN", labels: [{ name: filed.labels[0] }], title: filed.title };
-  const orders = answerOrders(rowsOwingAnswers({ openRows: [row], openPrs: [], closedRows: [] })) as AnswerOrder[];
-  assert.deepEqual(orders.map((o) => [o.session, o.causeKey]), [["ceo", "ceo/answer-owed/row-3101"]]);
-
-  const unlabelled = { ...row, labels: [] };
-  assert.deepEqual(answerOrders(rowsOwingAnswers({ openRows: [unlabelled], openPrs: [], closedRows: [] })), [],
-    "CONTROL: the same row without the label owes nobody an answer");
 });
 
 test("the primary's red of the SAME number still labels the primary's row, and files nothing", () => {

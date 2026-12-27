@@ -6,10 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dora, measureRepository, renderDora, doraNumbers, doraDeclarations, metricState, DORA_METRICS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, UNKNOWN, NEVER_PUBLISHED } from "../../readings/dora.ts";
 import { buildReport } from "../../org-retro/journal-stats-and-verdicts.ts";
-import { renderReport, compareReadings, cachedDora, DORA_CACHE_FILE } from "../../org-retro.ts";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { renderReport, compareReadings } from "../../org-retro.ts";
 import { COMMANDS } from "../../commands.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import type { Any } from "../index.types.ts";
@@ -231,23 +228,6 @@ function assertNoReleaseYet(measured: Any, repository: string): void {
   assert.equal(measured.oldestUnreleasedMinutes, null);
 }
 
-function assertDailyReadCache(directory: string): void {
-  let reads = 0;
-  const read = () => { reads += 1; return REPORT; };
-  // eslint-disable-next-line unicorn/prefer-structured-clone -- the cache keeps a JSON copy, so the reading it returns is the JSON round trip, which structuredClone would not give for undefined fields
-  assert.deepEqual(cachedDora({ stateDir: directory, now: NOW, read }), JSON.parse(JSON.stringify(REPORT)));
-  cachedDora({ stateDir: directory, now: NOW + 60_000, read });
-  assert.equal(reads, 1, "the second tick of the same date did not read again");
-  cachedDora({ stateDir: directory, now: NOW + 24 * 3_600_000, read });
-  assert.equal(reads, 2, "the next UTC date reads again");
-  writeFileSync(join(directory, DORA_CACHE_FILE), "{ not json");
-  assert.ok(cachedDora({ stateDir: directory, now: NOW, read }));
-  assert.equal(reads, 3, "a corrupt cache is a miss, not an error and not a reading");
-  assert.equal(cachedDora({ stateDir: directory, now: NOW + 48 * 3_600_000, read: () => null }), null, "a refused read is not cached as a reading");
-  const written = readFileSync(join(directory, DORA_CACHE_FILE), "utf8");
-  assert.equal(JSON.parse(written).date, "2026-10-03");
-}
-
 test("a repository with no release and no merged pull request is `no release yet`, not `unknown` (#3171)", () => {
   for (const repository of [FRESH, WIDGETS, UNPUBLISHED]) {
     assertNoReleaseYet(fresh(repository, readersOf({ [repository.repo]: EMPTY_WORLD })), repository.repo);
@@ -308,15 +288,6 @@ test("the retrospective carries the dora block, trends it against the previous r
   assert.doesNotMatch(text, /NO DIRECTION DECLARED/);
   assert.doesNotMatch(renderReport(buildReport({ ...reads, dora: undefined } as Any, NOW)), /DORA/, "a retrospective that did not ask for the block prints none");
   assert.match(renderReport(buildReport({ ...reads, dora: null } as Any, NOW)), new RegExp(`DORA: ${UNKNOWN} `));
-});
-
-test("the day's reading is read ONCE: a second tick on the same UTC date reuses it, the next date reads again, and a corrupt cache is a miss", () => {
-  const directory = mkdtempSync(join(tmpdir(), "dora-cache-"));
-  try {
-    assertDailyReadCache(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 });
 
 test("without declarations a dora number has no direction, which the report prints as a defect", () => {

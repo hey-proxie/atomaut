@@ -12,116 +12,10 @@ import { resolve } from "node:path";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
-import { isBrokenRed } from "../pulls/red-pr.ts";
-import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, OwnedPathsArguments, RollupCheck, ShadowArguments, ShadowOwnedPaths, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";
-import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
+import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;
-
-/**
- * The flag in the project's `.agent-org/decisions.json` that turns the outside shadow on; setting it `false` reverts. The caller reads the switches with `readSwitches`
- * (absent means off) and hands them in.
- */
-export const OUTSIDE_OWNED_PATHS_FLAG = "outside.ownedPaths";
-export const isOutsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>>): boolean => switches?.[OUTSIDE_OWNED_PATHS_FLAG] === true;
-
-/**
- * The project's `ownedPaths` job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed`
- *  says the check is red, and `null` for everything else (absent, running, skipped for a prose-only body edit, cancelled), which the comparison reads as not-compared, never as agreement.
- * `fail` is `isBrokenRed`'s to decide, asked of this one check alone.
- *
- * @param rollup the pull request's check rollup
- */
-export function ownedPathsJobOf(rollup: RollupCheck[]): "pass" | "fail" | null {
-  const run = rollup.find((check) => /(^|[\s/])ownedPaths$/.test(String(check?.name ?? "")));
-  if (run === undefined) return null;
-  if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
-  return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
-}
-
-/**
- * The org-side verdict of ONE pull request's owned-path sign-off: {@link signoffVerdict} over the payload's `files` and `body`. `eligible` is INJECTED (`orgSideAcceptanceEligibility`
- * bound), so an outside pull request is `not-run` BEFORE `facts` is called: it meets no sign-off request. A file list shorter than `changedFiles`, a body that is not text, and facts that
- * cannot be read are `not-run` (the check could not ask), never `pass`. Its diff is the payload's `files`, so the diff itself needs no checkout.
- *
- * @param pr the pull request payload
- * @param given the eligibility rule and the facts to sign off against
- * @param given.eligible says whether the pull request is asked of the org side at all
- * @param given.facts the owned paths and facts, read from the home checkout by default
- */
-export function ownedPathsVerdict(pr: any, { eligible, facts = () => loadFacts() }: OwnedPathsArguments): OrgSideVerdict {
-  const refused = eligible(pr);
-  if (!refused.eligible) return { kind: "not-run", head: null, lines: [], why: `owned-path sign-off not asked on the org side: ${refused.reason}` };
-  const head = headOf(pr);
-  if (head === null) return notRunVerdict(head, "the pull request's head was not read");
-  const unread = unreadPayloadWhy(pr);
-  if (unread !== null) return notRunVerdict(head, unread);
-  return orgSideVerdictOf(signoffVerdict({ changed: pr.files.map((file: any) => String(file.path)), body: pr.body, facts: facts() }), head);
-}
-
-const notRunVerdict = (head: string | null, why: string): OrgSideVerdict => ({ kind: "not-run", head, lines: [], why: `owned-path sign-off not run: ${why}` });
-
-/**
- * The pull request's head OID when the payload names a non-empty one, else `null`.
- * @param pr the pull request payload
- */
-function headOf(pr: any): string | null {
-  return typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
-}
-
-/**
- * The reason the payload cannot be read, when it cannot: the body that is not text, the file list that is not a list of paths,
- * and the list the payload says is cut short. `null` when every field the sign-off reads is there.
- * @param pr the pull request payload
- */
-function unreadPayloadWhy(pr: any): string | null {
-  if (typeof pr?.body !== "string") return "the pull request's body was not read";
-  const files = pr?.files;
-  if (!Array.isArray(files) || files.some((file: any) => typeof file?.path !== "string")) return "the pull request's file list was not read";
-  if (!Number.isSafeInteger(pr?.changedFiles) || pr.changedFiles > files.length) return `the file list is cut short (${files.length} of ${String(pr?.changedFiles)})`;
-  return null;
-}
-
-/**
- * The org-side verdict of the sign-off's pure verdict: CANNOT_ASK is `not-run`, SIGNED is `pass`, anything else is `fail`.
- * @param verdict the pure sign-off verdict, with its reasons
- * @param verdict.code `code` -- the pure verdict's exit code
- * @param verdict.reasons `reasons` -- the pure verdict's reasons, quoted by the org-side verdict
- * @param head the pull request's head OID, named by every verdict
- */
-function orgSideVerdictOf(verdict: SignoffVerdict, head: string): OrgSideVerdict {
-  const short = head.slice(0, 8);
-  if (verdict.code === EXIT.CANNOT_ASK) return { kind: "not-run", head, lines: verdict.reasons, why: `owned-path sign-off could not be asked at ${short}` };
-  return verdict.code === EXIT.SIGNED
-    ? { kind: "pass", head, lines: [], why: `owned-path sign-off satisfied at ${short}` }
-    : { kind: "fail", head, lines: verdict.reasons, why: `owned-path sign-off REFUSED at ${short}` };
-}
-
-/**
- * THE PURE VERDICT, so every state is exercisable without a PR.
- *
- * A fact is SATISFIED when SOME line names it AND says something about its state -- not just the first
- * line naming it, which is wrong the moment prose explaining the fact precedes the line that states it.
- *
- * A fact whose naming lines disagree on which state holds is a REAL FINDING, never silently resolved by
- * document order: refused with every disagreeing line quoted, distinct from a fact nobody stated at all.
- * The block must name each fact and its state, since "I checked" is refused by construction: writing the state is what makes the author look.
- * A missing diff and an empty diff are different answers, and only the empty one can pass: a check that cannot ask must not report a pass.
- *
- * @param given the changed paths, the pull request body and the facts
- * @param given.changed the paths the change touches, or null when they could not be read
- * @param given.body the pull request body, or null when it could not be read
- * @param given.facts the owned paths and the facts they must state, or null when they could not be read
- */
-export function signoffVerdict({ changed, body, facts }: SignoffArguments): SignoffVerdict {
-  const missing = missingInputs(changed, body, facts);
-  if (missing.length > 0) return cannotAskVerdict(missing);
-  const known = (facts as OwnedPathFacts);
-  const touched = (changed as string[]).filter((p) => isOwned(p, known.owned));
-  if (touched.length === 0) return { code: EXIT.SIGNED, reasons: [] };
-  return findingsVerdict(touched, factFindings(body as string, known.facts));
-}
 
 const missingInputs = (changed: string[] | null, body: string | null, facts: OwnedPathFacts | null): string[] => [
   changed === null && "the list of changed paths",
@@ -166,22 +60,6 @@ const factFindings = (body: string, facts: FactEntry[]): FactFindings => {
   }
   return { unstated, contradicted };
 };
-
-/**
- * Does this changed path fall under an owned prefix?
- *
- * Prefix matching on a directory boundary, so `packages/nvda-worker-notes/x` does not match
- * `packages/nvda-worker/`. A bare file path in the list matches exactly. A pull request's own acceptance file is no owner's path.
- *
- * @param changed the changed path
- * @param owned the owned prefixes, from the facts file
- */
-export function isOwned(changed: string, owned: string[]) {
-  if (isAcceptancePath(changed)) return false;
-  return owned.some((prefix) => (prefix.endsWith("/")
-    ? changed.startsWith(prefix)
-    : changed === prefix || changed.startsWith(`${prefix}/`)));
-}
 
 /**
  * Every line THIS fact owns (see `owningFact`) that also says one of its states -- and the set of states
@@ -236,23 +114,6 @@ function hasStateWord(line: string, state: string) {
 }
 
 /**
- * The owned paths and the facts a change to them must state, read from the file `orchestrator` owns.
- *
- * READ, NEVER INLINED: the whole point of the ruling is that the list is the owner's expression of
- * ownership. A copy in this file would be a second spelling of it, and the two would drift -- which is
- * the shape this repository pays for most. An absent or malformed file is CANNOT_ASK, never "nothing is owned".
- *
- * @param path the facts file to read, at the home checkout by default
- */
-export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): OwnedPathFacts | null {
-  const text = readOrNull(path);
-  if (text === null) return null;
-  const parsed = parseJsonOrUndefined(text);
-  if (!Array.isArray(parsed?.owned) || !Array.isArray(parsed?.facts)) return null;
-  return parsed;
-}
-
-/**
  * The text parsed as JSON, or undefined when it is not JSON, since JSON.parse never returns undefined.
  * @param text the file's text
  */
@@ -263,23 +124,6 @@ const parseJsonOrUndefined = (text: string) => {
     return undefined;
   }
 };
-
-/**
- * A shadow verdict arms nothing and holds nothing: `blocks` is the literal `false`, and the job stays in `gate`'s `needs`. The job reads the facts file from the pull request's
- * merge ref and this reads the home checkout's, so the two can differ for a pull request that edits that file.
- *
- * @param pr the pull request being shadowed
- * @param given the switches, the job's verdict and the verdict this check makes
- * @param given.switches the project's switches, from which the flag is read
- * @param given.job the job's own verdict on the head, or null when it is not read
- * @param given.verdictOf the org-side verdict of the pull request
- */
-export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job, verdictOf }: ShadowArguments<PR>): ShadowOwnedPaths {
-  if (!isOutsideOwnedPathsOn(switches)) return { on: false };
-  const verdict = verdictOf(pr);
-  const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
-  return { on: true, blocks: false, verdict, job, agreement };
-}
 
 /**
  * @param path the file to read, or undefined for none
@@ -313,3 +157,61 @@ const verdictOfArguments = (): SignoffVerdict => {
     facts: factsPath ? loadFacts(factsPath) : loadFacts(),
   });
 };
+
+/**
+ * The owned paths and the facts a change to them must state, read from the file `orchestrator` owns.
+ *
+ * READ, NEVER INLINED: the whole point of the ruling is that the list is the owner's expression of
+ * ownership. A copy in this file would be a second spelling of it, and the two would drift -- which is
+ * the shape this repository pays for most. An absent or malformed file is CANNOT_ASK, never "nothing is owned".
+ *
+ * @param path the facts file to read, at the home checkout by default
+ */
+export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): OwnedPathFacts | null {
+  const text = readOrNull(path);
+  if (text === null) return null;
+  const parsed = parseJsonOrUndefined(text);
+  if (!Array.isArray(parsed?.owned) || !Array.isArray(parsed?.facts)) return null;
+  return parsed;
+}
+
+/**
+ * THE PURE VERDICT, so every state is exercisable without a PR.
+ *
+ * A fact is SATISFIED when SOME line names it AND says something about its state -- not just the first
+ * line naming it, which is wrong the moment prose explaining the fact precedes the line that states it.
+ *
+ * A fact whose naming lines disagree on which state holds is a REAL FINDING, never silently resolved by
+ * document order: refused with every disagreeing line quoted, distinct from a fact nobody stated at all.
+ * The block must name each fact and its state, since "I checked" is refused by construction: writing the state is what makes the author look.
+ * A missing diff and an empty diff are different answers, and only the empty one can pass: a check that cannot ask must not report a pass.
+ *
+ * @param given the changed paths, the pull request body and the facts
+ * @param given.changed the paths the change touches, or null when they could not be read
+ * @param given.body the pull request body, or null when it could not be read
+ * @param given.facts the owned paths and the facts they must state, or null when they could not be read
+ */
+export function signoffVerdict({ changed, body, facts }: SignoffArguments): SignoffVerdict {
+  const missing = missingInputs(changed, body, facts);
+  if (missing.length > 0) return cannotAskVerdict(missing);
+  const known = (facts as OwnedPathFacts);
+  const touched = (changed as string[]).filter((p) => isOwned(p, known.owned));
+  if (touched.length === 0) return { code: EXIT.SIGNED, reasons: [] };
+  return findingsVerdict(touched, factFindings(body as string, known.facts));
+}
+
+/**
+ * Does this changed path fall under an owned prefix?
+ *
+ * Prefix matching on a directory boundary, so `packages/nvda-worker-notes/x` does not match
+ * `packages/nvda-worker/`. A bare file path in the list matches exactly. A pull request's own acceptance file is no owner's path.
+ *
+ * @param changed the changed path
+ * @param owned the owned prefixes, from the facts file
+ */
+export function isOwned(changed: string, owned: string[]) {
+  if (isAcceptancePath(changed)) return false;
+  return owned.some((prefix) => (prefix.endsWith("/")
+    ? changed.startsWith(prefix)
+    : changed === prefix || changed.startsWith(`${prefix}/`)));
+}

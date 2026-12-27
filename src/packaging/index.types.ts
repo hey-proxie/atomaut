@@ -1,9 +1,6 @@
 /** A value read loosely from fixtures and readers, where the test checks its shape itself. */
 export type Any = any;
 
-/** One row as `offeredByShare` returns it: only its number. */
-export type OfferedRow = { number: number };
-
 /** A body that runs once and gives back what it returns. */
 export type RunBody<T> = () => T;
 

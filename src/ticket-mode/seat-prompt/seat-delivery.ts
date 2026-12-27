@@ -9,9 +9,7 @@
  * @module
  */
 
-import { readBlockingRecord } from "../../trunk/blast-tail.ts";
 import { firstLine, herdrAgentName, ORG_SESSION } from "../../agents/herdr-agents.ts";
-import { stateEntryPath } from "../../host/host-config.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareContext } from "./context-reset.ts";
@@ -145,7 +143,7 @@ function typePrompt(batch: WakeBatch, terminal: SeatTerminal, context: string): 
   const { label, run, session } = terminal;
   const typed = attempt(() => {
     const text = addressed(batch, label, {
-      followUp: context !== CONTEXT_ACTION.CLEARED, context, orderId: wakeIdOf(label, Date.now()), blocking: readBlockingRecord(stateEntryPath("")) ?? undefined,
+      followUp: context !== CONTEXT_ACTION.CLEARED, context, orderId: wakeIdOf(label, Date.now()),
     });
     return run(["--session", session, "agent", "prompt", herdrAgentName(label), text]);
   });

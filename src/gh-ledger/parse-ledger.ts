@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * TURN LEDGER TEXT INTO ENTRIES (#3466). `plugins/github/wrapper/gh` WRITES the ledger (one TAB-separated line per call, shell, so a call pays no node start-up and the wrapper has
- * no dependency on where this checkout lives); this folder reads it, `pool-alarms.ts` appends its incident lines to it, and this file is where a line is read back.
+ * no dependency on where this checkout lives); this folder reads it, and this file is where a line is read back.
  */
 
 import type { LedgerEntry } from "./index.types.ts";

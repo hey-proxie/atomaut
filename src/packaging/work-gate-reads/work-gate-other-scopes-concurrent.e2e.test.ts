@@ -18,7 +18,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../../host/host-config.ts";
-import { BATCH_MAX_CALLS, runBatch } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { BATCH_MAX_CALLS, runBatch } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";

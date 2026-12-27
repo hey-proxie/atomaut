@@ -1,7 +1,6 @@
 /**
- * #5405 (moved here by A11-160, step 9, from `src/ci/ci-failure-class-boards.test.ts`, whose callers run on the fake code host's rows now): THE BOARD WRITE OF A ROW THE GATE FILES IS THE CARD, THEN ITS STATUS, THEN THE LABELS
- * LAST, and a retry after a half-done board does not add the card a second time. Order is `row-file`'s. What `recordIncident` makes of a refused board step (not reported as filed, boarded on the next tick) is
- * core's, and is asserted there.
+ * #5405 (moved here by A11-160, step 9): THE BOARD WRITE OF A ROW THE GATE FILES IS THE CARD, THEN ITS STATUS, THEN THE LABELS
+ * LAST, and a retry after a half-done board does not add the card a second time. Order is `row-file`'s.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

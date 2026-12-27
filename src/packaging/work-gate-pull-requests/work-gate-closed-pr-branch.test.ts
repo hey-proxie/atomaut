@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { trackedProjectStandIn } from "../row-claim-file-overlap-rule/tracked-project.test.support.ts";
-import type { ExecOptions, GitAnswers, PullsReadCall, RanCall, TreeHost } from "./work-gate-closed-pr-branch.types.ts";
+import type { ExecOptions, GitAnswers, RanCall, TreeHost } from "./work-gate-closed-pr-branch.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-pr-branch-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -37,85 +37,15 @@ writeFileSync(join(PROJECT, "docs", "tracked"), "");
 after(standInForFile(trackedProjectStandIn(PROJECT)));
 process.chdir(PROJECT);
 
-const { readBranchPrs, readBranchPrsOfUnclaimed, branchesToReplace } = await import("../../work-gate/reads.ts");
 const { spawnClaimer } = await import("../../wake/release-line-and-seats.ts");
 const { spawnedPrompt } = await import("../../wake/fyi-queue.ts");
 const { writeFileSync: stamp } = await import("node:fs");
-const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
-const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
-
+const { forgetActivation } = await import("../../plugins/active.ts");
 after(() => forgetActivation());
-
-const page = (size: number, ...branches: string[]) => {
-  const { asked } = codeHostWith(...manyClosed(size));
-  return { limit: () => asked[0]?.limit ?? 0, read: () => readBranchPrs(branches.map((branch) => ({ branch }))) };
-};
-
-/**
- * The fake code host in place, with `branches`' pull requests as [branch, number, state] (a closed one is closed unmerged); `asked` records each `pullsOfBranch` read's branch and limit.
- * @param pulls the pull requests to seed, each as [branch, number, state]
- */
-function codeHostWith(...pulls: [string, number, "OPEN" | "MERGED" | "CLOSED"][]) {
-  const host = createFakeCodeHost();
-  for (const [branch, number, state] of pulls) {
-    host.rowsWorld.pulls.set(number, { number, body: "", headRefName: branch, labels: [], isDraft: false, armed: false, merged: state === "MERGED", mergedAt: state === "MERGED" ? "2026-10-01T00:00:00Z" : null,
-      createdAt: "2026-10-01T00:00:00Z", comments: [], ...(state === "CLOSED" ? { closedAt: "2026-10-02T00:00:00Z" } : {}) });
-  }
-  const asked: PullsReadCall[] = [];
-  const read = host.rows!.pullsOfBranch;
-  host.rows!.pullsOfBranch = (request) => { asked.push({ branch: request.branch, limit: request.limit }); return read(request); };
-  substituteCodeHost(host);
-  return { host, asked };
-}
-const manyClosed = (count: number): [string, number, "CLOSED"][] => Array.from({ length: count }, (_, i) => [BRANCH, 5000 - i, "CLOSED"]);
 
 const ROW = 3505;
 const BRANCH = "agent/the-split-move-3-3505";
 const SHA = "992fadf81a27b0c3d1e2f3a4b5c6d7e8f9a0b1c2";
-const row = (labels: string[] = ["ready"]) =>
-  ({ number: ROW, title: "The split move 3", body: "## Region\n\n- `docs/messaging.md`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n", labels: labels.map((name) => ({ name })) });
-const onOrigin = (...branches: string[]) => branches.map((branch) => ({ branch, head: SHA, row: ROW }));
-const pr = (number: number) => ({ branch: BRANCH, number, state: "CLOSED" });
-
-test("readBranchPrs reads every pull request of each branch in any state, and a refused read is `null`, not `[]`", () => {
-  const { host, asked } = codeHostWith([BRANCH, 3834, "CLOSED"]);
-  assert.deepEqual(readBranchPrs([{ branch: BRANCH }]), [pr(3834)]);
-  assert.deepEqual(asked.map((read) => read.branch), [BRANCH], "one read per branch");
-  host.rowsWorld.failures.set("pullsOfBranch", new Error("rate limited"));
-  assert.equal(readBranchPrs([{ branch: BRANCH }]), null);
-});
-
-test("readBranchPrs refuses a FULL page: `gh` cuts the oldest, so a merged pull request can hide beyond the limit (#3892 review)", () => {
-  const one = page(1, BRANCH);
-  assert.equal(one.read()?.length, 1);
-  const limit = one.limit();
-  assert.ok(limit > 1, "the page limit is read off the call itself");
-  assert.equal(page(limit - 1, BRANCH).read()?.length, limit - 1);
-  assert.equal(page(limit, BRANCH).read(), null, "a page exactly at the limit may have been cut");
-  assert.equal(page(limit, BRANCH, "agent/other-3835").read(), null);
-});
-
-test("a full page leaves the row SHELVED through the tick's reader, not offered", () => {
-  codeHostWith(...manyClosed(1000));
-  assert.equal(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), null);
-  codeHostWith([BRANCH, 3834, "CLOSED"]);
-  assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), [pr(3834)]);
-});
-
-test("readBranchPrsOfUnclaimed asks only about branches of UNCLAIMED ready rows, and nothing when there are none", () => {
-  const { asked } = codeHostWith();
-  assert.equal(readBranchPrsOfUnclaimed([row(["ready", "in-progress"])], onOrigin(BRANCH)), null);
-  assert.equal(asked.length, 0, "a claimed row's branch is its holder's");
-  assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), []);
-  assert.equal(asked.length, 1, "the same fixture, unclaimed, DOES ask");
-  assert.equal(readBranchPrsOfUnclaimed([row()], null), null);
-});
-
-test("branchesToReplace names the closed PRs per branch", () => {
-  assert.deepEqual(branchesToReplace(onOrigin(BRANCH), [pr(3834), pr(3700)]).get(ROW),
-    [{ branch: BRANCH, head: SHA, prs: [3834, 3700] }]);
-});
-
 function claimWith(tree: string, order: Record<string, unknown>, host: TreeHost) {
   if (host.owner !== null) stamp(join(host.treeDir, ".a11y-owner"), `${host.owner}\n`);
   const { exec, ran } = fakeHost(tree);

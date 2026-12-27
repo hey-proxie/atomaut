@@ -134,7 +134,7 @@ const unasked = (use: DecisionUse, questions: Readonly<Record<string, Question>>
 const PROBABILITY_SLACK = 0.05;
 
 /**
- * A request line is written when the provider is asked, not folded into one line at outcome time, because class-match records a human's keep or removal days later in another
+ * A request line is written when the provider is asked, not folded into one line at outcome time, because a person's keep or removal can be recorded days later in another
  * process, and a decision that never got an outcome would then leave nothing. The log keeps the state's field names and never its values.
  *
  * @param seams the decision, the state it was made from, the caller's dependencies and the time

@@ -1,6 +1,6 @@
 /**
  * Nothing here reaches the network or a real `gh`, and no program is started: `update-tool` on real clones is in `host-tool-install.e2e.test.ts`.
- * `DRAIN_MARKER`, `REVIEWER_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.
+ * `REVIEWER_STATE_DIR` and `ledgerPathFrom`'s default still spell a11ign's state path, and this file does not wire them to `stateFilePath`.
  * The tests that build a11ign's tool host take its project from this run's checkout, not from the host's absolute path, because a CI runner does not have that path.
  */
 import type { RefusableCall, ProjectDirectories, ProjectsBody } from "./host-tool-install.types.ts";

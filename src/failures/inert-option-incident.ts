@@ -4,8 +4,7 @@
  * file is read only through the injected reader. A file or key that could not be read is UNKNOWN: never an incident, never a pass.
  */
 import { parseConsumerDeclarations, valueAtKey, doesValueMatch } from "../project/consumer-declaration.ts";
-import type { FailureEvent } from "./failure-ledger.types.ts";
-import type { ConsumerFileReader, ConsumerJsonReader, FoundValue, InertOptionDependencies, InertOptionIncident, InertOptionReading, InertOptionSummary, NoteIncidentPr, NoteMergedPr, NoteWantedPr } from "./inert-option-incident.types.ts";
+import type { ConsumerFileReader, ConsumerJsonReader, FoundValue, InertOptionDependencies, InertOptionReading, InertOptionSummary, NoteIncidentPr, NoteMergedPr, NoteWantedPr } from "./inert-option-incident.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -96,14 +95,6 @@ function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteInci
 function switchRowOf(body: string | null): string | null {
   const line = (body ?? "").split(/\r?\n/).find((text) => /^\s*Closes:\s*none\b/i.test(text));
   return line === undefined ? null : NAMED_ROW.exec(line)?.[0] ?? null;
-}
-
-/**
- * The ledger events: one per incident. `recordFailures` skips a (kind, ref) already logged, so the ref is what makes one episode one line.
- * @param incidents the incidents to log
- */
-export function inertOptionEvents(incidents: InertOptionIncident[]): FailureEvent[] {
-  return incidents.map(({ ref }) => ({ classKey: CLOSED_ON_MERGE_NOT_OUTCOME, ref }));
 }
 
 const FIRST_REFS = 3;

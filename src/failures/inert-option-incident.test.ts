@@ -2,12 +2,8 @@
  * The tests call no `gh` and touch no file outside a temp directory: the pull requests, consumer files and clock are fixtures.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
-import { CLOSED_ON_MERGE_NOT_OUTCOME, INERT_OPTION_MINUTES, inertOptionEvents, inertOptionIncidents, inertOptionSummary } from "./inert-option-incident.ts";
+import { INERT_OPTION_MINUTES, inertOptionIncidents, inertOptionSummary } from "./inert-option-incident.ts";
 import type { AcceptanceRead, ConsumerFileReader, MergedFixturePull, MergedOptionPr } from "./inert-option-incident.types.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { readInertOptions } from "../org-retro/retro-window-and-journal-patterns.ts";
@@ -110,26 +106,6 @@ test("each consumer file is read once, and the switch row is the one a `Closes: 
   assert.equal(reads, 1);
   assert.equal(got.incidents[0].switchRow, "a11ign/a11ign#4904");
   assert.equal(run([pr({ body: "Closes #5" })], UNSET).incidents[0].switchRow, null);
-});
-
-function assertRecordedOnce(directory: string): void {
-  const events = inertOptionEvents(run([pr()], UNSET).incidents);
-  assert.deepEqual(events, [{ classKey: CLOSED_ON_MERGE_NOT_OUTCOME, ref: "a11ign/agent-org#782:routing.question" }]);
-  const logPath = join(directory, FAILURE_LEDGER_FILE);
-  recordFailures({ logPath, events, now: NOW, report: () => {} });
-  recordFailures({ logPath, events, now: NOW + MIN, report: () => {} });
-  const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].classKey, "closed-on-merge-not-outcome");
-}
-
-test("the ledger event is the EXISTING class's kind with the ref, and recording it twice is one line", () => {
-  const directory = mkdtempSync(join(tmpdir(), "inert-option-"));
-  try {
-    assertRecordedOnce(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 });
 
 test("the summary is null for a read nobody made, and names the file, key, wanted and found otherwise", () => {

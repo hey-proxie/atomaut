@@ -11,13 +11,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { idleClaimantReading, idleNudgePrompt, WAIT_FIELDS, IDLE_CLAIMANT_MINUTES, IDLE_CLAIMANT_MS, IDLE_STATUSES, EVIDENCE_LABEL, HOLD_LABEL_PREFIX, redOwnPrs, idleLimitMs } from "../../claims/idle-claimant.ts";
+import { idleClaimantReading, IDLE_CLAIMANT_MINUTES, IDLE_CLAIMANT_MS, IDLE_STATUSES, redOwnPrs, idleLimitMs } from "../../claims/idle-claimant.ts";
 import { HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
-import { withRedChecks } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { AWAITING_EVIDENCE_LABEL } from "../../work-gate/causes/pr-reviews.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { AgentRow, FieldsReading, IdleClockReading, ReadingOptions, RedPrOptions } from "./idle-claimant.types.ts";
+import type { AgentRow, IdleClockReading, ReadingOptions, RedPrOptions } from "./idle-claimant.types.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-02T12:00:00Z");
@@ -64,41 +62,6 @@ test("#2999 an idle holder short of N is `watching`, and N itself is the stall (
   assert.equal(IDLE_CLAIMANT_MINUTES, 30);
 });
 
-const PR_WITH_REVIEWER = { prs: [GREEN_PR], agents: listing("idle", [{ label: "reviewer-2968", status: "idle" }]) };
-const CASE: Record<string, Parameters<typeof reading>[0]> = {
-  "blocked-by": { waitKinds: ["blocked-by"] },
-  "not-before": { waitKinds: ["not-before"] },
-  "answer": { waitKinds: ["answer"] },
-  "chairman": { waitKinds: ["chairman"] },
-  "fleet-hold": { waitKinds: ["fleet-hold"] },
-  "review-requested": PR_WITH_REVIEWER,
-  "checks-pending": { prs: [{ ...GREEN_PR, checksPending: true }] },
-  "review-approved": { prs: [{ ...GREEN_PR, reviewDecision: "APPROVED" }] },
-  "awaiting-evidence": { prs: [{ ...GREEN_PR, labels: [{ name: EVIDENCE_LABEL }] }] },
-  "pr-held": { prs: [{ ...GREEN_PR, labels: [{ name: `${HOLD_PREFIX}worker-9` }] }] },
-};
-
-test("#2999 (2) the case table covers EXACTLY the exported wait-field set, so a new kind cannot be added without a case", () => {
-  assert.deepEqual(Object.keys(CASE).toSorted(compareCodeUnits), Object.keys(WAIT_FIELDS).toSorted(compareCodeUnits));
-  assert.ok(Object.keys(WAIT_FIELDS).length >= 5, "the population is not empty, so the loop below runs");
-});
-
-for (const kind of Object.keys(WAIT_FIELDS)) {
-  test(`#2999 (2) wait kind \`${kind}\` clears the stall, and the same holder without it is one`, () => {
-    const withIt = reading(CASE[kind]);
-    assert.equal(withIt.kind, "waiting", `${kind} must clear it`);
-    assert.ok((withIt as FieldsReading).fields.includes(kind), `and be the one named, got ${JSON.stringify(withIt)}`);
-    const without = reading({ agents: listing("idle", [{ label: "reviewer-2968", status: "idle" }]).filter((a) => !a.label.startsWith("reviewer-")) });
-    assert.equal(without.kind, "stall", "the control: no field at all stalls");
-  });
-}
-
-test("#2999 `awaiting-evidence` is the gate's own label, and `blocked` (a claim with no referent) is NOT a wait field", () => {
-  assert.equal(EVIDENCE_LABEL, AWAITING_EVIDENCE_LABEL);
-  assert.equal(HOLD_LABEL_PREFIX, HOLD_PREFIX, "#3569: the leaf's restatement of the hold prefix cannot drift from `pr-hold-state.ts`'s");
-  assert.equal(Object.hasOwn(WAIT_FIELDS, "blocked"), false);
-});
-
 test("#2999 (3) a `working` or `blocked` session never trips it, and the same holder `idle` does", () => {
   assert.equal(reading({ agents: listing("idle") }).kind, "stall");
   for (const status of ["working", "blocked", "unknown"]) {
@@ -115,25 +78,12 @@ test("#2999 (3) a PARTIAL listing is `unknown`, never a stall (#2465) -- even wh
   assert.equal(reading({ agents: listing("idle") }).kind, "stall", "the control: the complete listing of the same holder stalls");
 });
 
-test("#2999 (4) the nudge names every row-field spelling and the pull-request waits, so `name your wait` never means `write it in the terminal`", () => {
-  const text = idleNudgePrompt({ row: 2999, branch: "agent/x-2999", idleMinutes: 50, releaseMinutes: 120, canRelease: true });
-  const rowSpellings = Object.values(WAIT_FIELDS).filter((f) => f.on === "row").map((f) => f.spelling);
-  assert.ok(rowSpellings.length >= 5);
-  for (const spelling of rowSpellings) assert.ok(text.includes(spelling), `the nudge must spell \`${spelling}\``);
-  assert.match(text, /NAME WHAT YOU WAIT FOR AS A FIELD, OR CONTINUE/);
-  assert.ok(text.includes(EVIDENCE_LABEL));
-  assert.ok(text.includes("pr:hold"), "#3569: an event outside the repository is a hold with a condition, and the nudge says so");
-  assert.match(text, /RELEASED/, "a holder that can be released is told so");
-  assert.doesNotMatch(idleNudgePrompt({ row: 1, branch: null, idleMinutes: 50, releaseMinutes: 120, canRelease: false }), /RELEASED/,
-    "and one holding a pull request is not told a threat that will not be carried out");
-});
-
 const CHECK = { startedAt: "2026-10-02T11:00:00Z", completedAt: "2026-10-02T11:10:00Z" };
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", ...CHECK }];
 const RED_TS = [{ name: "ts", status: "COMPLETED", conclusion: "FAILURE", ...CHECK }, { name: "gate", status: "COMPLETED", conclusion: "FAILURE", ...CHECK }];
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", ...CHECK }];
 const redPr = ({ rollup = RED, ...over }: RedPrOptions = {}) => ({ number: 2968, reviewDecision: "REVIEW_REQUIRED", labels: [], checksPending: false, statusCheckRollup: rollup, ...over });
-test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, and the red it reads is `brokenChecks`' answer, derived by `claim-stall.ts`", () => {
+test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, and the red it reads is `brokenChecks`' answer, handed in by the caller", () => {
   const source = readFileSync(new URL("../../claims/idle-claimant.ts", import.meta.url), "utf8");
   const imports = new Set(source.matchAll(/^import\s[^;]*?from\s+"([^"]+)"/gm).map((m) => m[1]));
   for (const reaching of ["./red-pr.ts", "./pr-hold-state.ts"]) assert.ok(!imports.has(reaching), `idle-claimant.ts must not import ${reaching}`);
@@ -144,8 +94,7 @@ test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr
   const prs = [redPr({ rollup: RED }), redPr({ rollup: RED_TS }), redPr({ rollup: GREEN }), redPr({ rollup: running }), redPr({ rollup: rerun }), redPr({ rollup: timedOut }), redPr({ rollup: RED_TS, labels: hold }), redPr({ rollup: RED, labels: [`${HOLD_PREFIX}worker-9`] }), redPr({ rollup: timedOut, labels: hold })];
   const answers = prs.map((pr) => {
     const expected = [...new Set(brokenChecks(pr as never).map((c) => c.name))];
-    assert.deepEqual(withRedChecks([pr])[0].failingChecks, expected, `the names red-pr.ts's brokenChecks finds, for ${JSON.stringify(pr.statusCheckRollup.map((c: any) => `${c.name}:${c.conclusion}`))} ${JSON.stringify(pr.labels)}`);
-    assert.deepEqual(redOwnPrs(withRedChecks([pr]) as never).flatMap((r) => r.checks), expected);
+    assert.deepEqual(redOwnPrs([{ ...pr, failingChecks: expected }] as never).flatMap((r) => r.checks), expected);
     return expected.length;
   });
   assert.ok(answers.some((n) => n > 0) && answers.includes(0), "CONTROL: the fixtures are not all one answer");

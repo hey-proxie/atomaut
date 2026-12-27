@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { main, parseDeclaration, resolveBlockedRow, resolveDone } from "../agents/worker-state.ts";
-import type { ClaimContext, Declaration, RowFact, RowLook } from "../agents/worker-state.ts";
+import type { RowFact, RowLook } from "../agents/worker-state.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -65,10 +65,6 @@ export function redirectStderr(append: TextSink): unknown {
 export function restoreStderr(real: unknown): void {
   (process.stderr as StderrStream).write = real;
 }
-
-export const claimContextOf = (over: Partial<ClaimContext> = {}): ClaimContext => ({ row: 460, claimedAt: T0 - 60 * MIN, turnStartedAt: null, ownPrs: [], mergedPr: null, answersOwed: [], ...over });
-
-export const declarationOf = (over: Partial<Declaration>): Declaration => ({ session: "worker-9", state: "waiting-ci", at: T0 - 5 * MIN, pr: { number: 9001 }, ...over });
 
 /** The rows a fake code host holds when none are named: two open rows, with no labels. */
 const DEFAULT_ROWS: Record<number, string[]> = { 12: [], 460: [] };

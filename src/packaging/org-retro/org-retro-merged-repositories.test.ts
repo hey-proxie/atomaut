@@ -2,7 +2,6 @@
  * The fake code host's merged list is read newest-updated first.
  */
 import { afterEach, test } from "node:test";
-import { join } from "node:path";
 import assert from "node:assert/strict";
 import * as windowPatterns from "../../org-retro/retro-window-and-journal-patterns.ts";
 import * as journalStats from "../../org-retro/journal-stats-and-verdicts.ts";
@@ -11,7 +10,6 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "../../plugins/fakes/reports/code-host-health.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ReportInputsOptions } from "./org-retro-merged-repositories.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
@@ -151,25 +149,4 @@ test("the read pages past 200 and says so when it hits its limit: a full page is
   assert.match(orgRetro.renderReport(report), new RegExp(`a11ign/agent-org hit the ${limit.toLocaleString("en-US")}-PR read limit`));
   const justUnder = reportOf(THREE, { ...MERGED_BY_REPOSITORY, [AGENT_ORG]: full.slice(1) });
   assert.equal(justUnder.merged?.count, 2 + (limit - 1) + 3, "one under the limit is a complete read");
-});
-
-test("the first reading after the change prints the old (primary only) and the new total once, then stops", () => {
-  const stateDirectory = temporaryDirectory("retro-3593-");
-  const yesterday = { date: "2026-10-04", numbers: { prsMerged: 47 } };
-  const before = { status: "read" as const, entries: [yesterday], ioError: false, text: "" };
-
-  const first = journalStats.buildReport({ ...reportInputs(THREE), readings: before } as any, NOW);
-  assert.match(orgRetro.renderReport(first), /PRs merged CHANGED DEFINITION: through 2026-10-04 it counted a11ign\/a11ign only \(previous reading 47\); this reading counts every declared repository \(10\); read the old way this window is 2/);
-
-  assert.equal(orgRetro.recordReading({ stateDir: stateDirectory, date: first.date, numbers: first.numbers, mergedRepositories: first.mergedRepositories?.map((r: any) => r.repo) }), "recorded");
-  const recorded = journalStats.readReadings(join(stateDirectory, journalStats.READINGS_FILE));
-  const tomorrow = journalStats.buildReport({ ...reportInputs(THREE), readings: recorded } as any, NOW + 24 * 3_600_000);
-  assert.equal(tomorrow.previous.status, "read");
-  assert.doesNotMatch(orgRetro.renderReport(tomorrow), /CHANGED DEFINITION/, "once a reading counted the repositories, the note has done its work");
-
-  const noEarlier = journalStats.buildReport({ ...reportInputs(THREE), readings: journalStats.parseReadings("") } as any, NOW);
-  assert.doesNotMatch(orgRetro.renderReport(noEarlier), /CHANGED DEFINITION/, "no earlier reading, nothing to read across");
-  const single = journalStats.buildReport({ ...reportInputs(ONE), readings: before } as any, NOW);
-  assert.doesNotMatch(orgRetro.renderReport(single), /CHANGED DEFINITION/, "a single-repository project's definition did not change");
-  assert.deepEqual(journalStats.undeclaredDirections(first.numbers), [], "every number has a declared direction");
 });

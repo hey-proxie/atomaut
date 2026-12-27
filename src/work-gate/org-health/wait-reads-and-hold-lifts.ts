@@ -1,159 +1,12 @@
 /**
  * The wait reads of the org-health tick (the states of the items a wait names, and the stale waits) and the lifts the gate makes on a hold whose wait is now true.
  */
-import { MAX_ROW_ORDERS_PER_TICK } from "../vocabulary.ts";
-import { defaultRun, forgetReads, repositoryNow } from "../reads/read-memo-and-exit.ts";
-import { subjectRef, subjectMention } from "../../review/review-attribution.ts";
-import { referencesOf, liftableHolds } from "../../holds/wait-condition.ts";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { rows } from "../../plugins/rows.ts";
-import { epochOrNull, declaredRepositoryKeys } from "./tick-read-scope.ts";
-import type { HoldLiftPlan, HoldLiftReleaseSeams, RefFactReaderOptions, RefFactsByKey, RefFactsInput, ReferencedItem, WaitFactsInput, WaitRefLocation } from "./wait-reads-and-hold-lifts.types.ts";
+import { epochOrNull } from "./tick-read-scope.ts";
+import type { WaitRefLocation } from "./wait-reads-and-hold-lifts.types.ts";
 import type { GhRun } from "../index.types.ts";
-
-/**
- * THE SETTER'S ORDER, one per stale wait (capped like every row order): the item, the condition that is now true, and the exact fields to
- * remove. IT IS THE `org-health` CAUSE, addressed to the setter and not to `ceo`: a cause of its own would be declared in
- * `cause-declaration.ts`, outside #2996's Region, and the profile (judgment, high) is the right one for an order to look and remove.
- *
- * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
- * chairman, 2026-10-02: a freeze ended at 06:50Z and the waits it caused stood four hours.
- * @param stale the stale waits to order, one each
- */
-export function staleWaitOrders(stale: import("../../holds/wait-condition.types.ts").StaleWait[]) {
-  return stale.slice(0, MAX_ROW_ORDERS_PER_TICK).map(({ item, wait, setter, remove }) => {
-    const discriminator = `${subjectRef(item.repoKey, item.number)}:${wait.key}`;
-    return { session: setter, cause: "org-health", subject: `stale-wait-${subjectRef(item.repoKey, item.number)}`, discriminator,
-      prompt: `A WAIT YOU SET HAS OUTLIVED ITS REASON. ${subjectMention(item)} declares \`Waiting-for: ${wait.text}\` and that condition is now TRUE, `
-        + `so nothing is being waited for -- and the wait still stands. REMOVE: ${remove.join("; ")}. A wait whose reason is gone is a stall, not `
-        + "proof of health. If the wait should stand for "
-        + "a different reason, say so by writing the new `Waiting-for:` condition on it. Unanswered, `ceo` is told after 30 minutes.",
-      causeKey: `${setter}/org-health/stale-wait-order@${discriminator}` };
-  });
-}
-
-/**
- * #3364: THE GATE LIFTS A HOLD WHOSE `Waiting-for: merged|closed` IS TRUE, instead of ordering a session to remove one label. Returns the stale waits that STILL
- * need a session: those `liftableHolds` leaves, and those whose release failed (so a failure falls back to today's order, as `performActions` does for a
- * refused `gh pr ready`, and says so on stderr). A lifted hold carries no label, so the next tick finds no stale wait for it.
- * #3479: a pull request of a repository the project declares is lifted too, released WITH its key; `declared` is the test's seam for which keys those are.
- * @param stale the stale waits
- * @param opts the clock and the seams
- * @param opts.now the tick's clock, in epoch milliseconds
- * @param opts.release releases one session's hold
- * @param opts.log writes a line for each lift
- * @param opts.declared the repository keys the project declares
- */
-export function liftResolvedHolds(stale: import("../../holds/wait-condition.types.ts").StaleWait[], { now, release = releaseHoldViaModule, log = (line) => process.stderr.write(line), declared = declaredRepositoryKeys() }: { now: number; release?: typeof releaseHoldViaModule; log?: (line: string) => void; declared?: ReadonlySet<string>; }): import("../../holds/wait-condition.types.ts").StaleWait[] {
-  return applyHoldLifts(liftableWaits(stale, now, declared), { release, log });
-}
-
-/**
- * agent-org#1209 (effect step): RELEASE THE HOLDS `liftableWaits` NAMED, each through `release`, and log the lifts that held. Returns the stale waits that STILL
- * need a session, which is what `liftResolvedHolds` always returned: the ones `liftableWaits` left, and the lifts whose release failed.
- * @param input the lifts to make and the waits that remain
- * @param input.lifts the holds `liftableWaits` named
- * @param input.remaining the stale waits that still need a session
- * @param opts the release and log seams
- * @param opts.release releases one session's hold
- * @param opts.log writes a line for each lift that held
- */
-export function applyHoldLifts({ lifts, remaining }: HoldLiftPlan, { release = releaseHoldViaModule, log = (line) => process.stderr.write(line) }: HoldLiftReleaseSeams = {}): import("../../holds/wait-condition.types.ts").StaleWait[] {
-  const failed = lifts.filter(({ item, holders }) => !holders.map((session) => release(item.number, session, item.repoKey)).every(Boolean));
-  const lifted = lifts.filter((lift) => !failed.includes(lift));
-  for (const { item, holders } of lifted) log(`DID lift-hold pr-${subjectRef(item.repoKey, item.number)} (${holders.join(", ")}) -- its Waiting-for is true; no session woken\n`);
-  return [...remaining, ...failed.flatMap((failedLift) => failedLift.stale)];
-}
-
-/**
- * #3364: RELEASE ONE SESSION'S HOLD THROUGH THE MODULE THAT OWNS IT, `pr-hold.ts --release`, which removes the label AND re-arms a pull request that carried
- * `rearm-on-release` (a bare label removal leaves it unarmed: "Lifting a hold does not arm"). A child process rather than an import, because the module is a
- * CLI whose `main` runs on load. Exit `0` is DONE; `2` (released but the re-arm could not be proven) is NOT done, so the order still goes to a session.
- * #3479: `repoKey` AIMS IT at the pull request's repository, and the first repository's call is exactly what it was (no flag).
- * agent-org#1145: the child's `gh` writes are not seen by the read memo (`defaultRun` forgets only the writes it makes itself), so a read of this pull request
- * after the release is asked again. The memo is forgotten whether the release exited `0` or not: a `2` or a crash may still have written the label.
- * @param number the pull request's number
- * @param session the session whose hold is released
- * @param repositoryKey the pull request's repository key, when it is not the primary's
- * @returns whether the release reported done
- */
-export function releaseHoldViaModule(number: number, session: string, repositoryKey?: string): boolean {
-  const aim = repositoryKey ? [`--repo-key=${repositoryKey}`] : [];
-  const result = spawnSync(process.execPath, [PR_HOLD_ENTRY, String(number), `--session=${session}`, "--release", ...aim], { encoding: "utf8" });
-  forgetReads();
-  if (result.status !== 0) process.stderr.write(`COULD NOT lift hold:${session} on pr-${subjectRef(repositoryKey, number)} (exit ${result.status}): ${String(result.stderr).trim()}\n`);
-  return result.status === 0;
-}
-
-const PR_HOLD_ENTRY = fileURLToPath(new URL("../../commands/pulls/pr-hold-cli.ts", import.meta.url));
-
-/**
- * agent-org#1209 (read step): WHICH STALE WAITS THE GATE MAY LIFT, from the wait read alone. Nothing is released here, so a rehearsal that reads tells nothing
- * to the pull requests; `applyHoldLifts` is the step that releases what this names.
- * @param stale the stale waits
- * @param now the tick's clock, in epoch milliseconds
- * @param declared the repository keys the project declares
- */
-export function liftableWaits(stale: import("../../holds/wait-condition.types.ts").StaleWait[], now: number, declared: ReadonlySet<string> = declaredRepositoryKeys()): HoldLiftPlan {
-  return liftableHolds(stale, now, declared);
-}
-
-/**
- * WHAT THE WAITS' CONDITIONS REFER TO. An item in the open lists the tick already holds is read from them (open, with its labels); any other is
- * one `gh api` call, up to `MAX_WAIT_READS`. A reference neither held nor read is left OUT of the facts, which `conditionHolds` calls unknown.
- * @param input the wait items, the open lists and the runner
- * @param input.items the wait items to read the conditions of
- * @param input.open the open pull requests and rows the tick holds
- * @param input.run runs a `gh` command
- * @param input.limit the most references read with one `gh api` call each
- */
-export function readWaitFacts({ items, open, run, limit = MAX_WAIT_READS }: WaitFactsInput): import("../../holds/wait-condition.types.ts").WaitFacts {
-  return readRefFacts({ refs: referencesOf(items), open, run, limit });
-}
-
-/**
- * #2997: THE FACTS FOR A LIST OF REFERENCES, whoever named them -- a wait (#2996) or a ruling's check. The lookup is `readWaitFacts`'s own: the open lists first,
- * then one `gh api` call each up to `limit`; a reference neither held nor read is left OUT, which `conditionHolds` calls unknown.
- * An item of another repository is keyed `owner/repo#n`, so `#148` of one repository cannot answer for `#148` of another.
- * @param input the references to read and the lists the tick holds
- * @param input.refs the references, each with its key, repository and number
- * @param input.open the open pull requests and rows the tick holds
- * @param input.run runs a `gh` command
- * @param input.limit the most references read with one `gh api` call each
- */
-export function readRefFacts({ refs, open, run, limit = MAX_WAIT_READS }: RefFactsInput): import("../../holds/wait-condition.types.ts").WaitFacts {
-  const factOf = refFactReader(knownRefsOf(open), { run, limit });
-  const items_: Record<string, import("../../holds/wait-condition.types.ts").RefFact> = {};
-  for (const ref of refs) {
-    const fact = factOf(ref);
-    if (fact) items_[ref.key] = fact;
-  }
-  return { items: items_ };
-}
-
-/**
- * How many referenced items one tick reads that the open lists do not already hold. A BOUND ON THE API SPEND, NOT A TARGET: a wait cites a
- * few anchors, and the incident that filed #2996 had about ten. A reference past the bound is simply unread -- an unknown, never closed.
- */
-export const MAX_WAIT_READS = 30;
-
-type OpenRefs = Parameters<typeof readRefFacts>[0]["open"];
-
-function knownRefsOf(open: OpenRefs): Record<string, import("../../holds/wait-condition.types.ts").RefFact> {
-  const known: Record<string, import("../../holds/wait-condition.types.ts").RefFact> = {};
-  for (const raw of open) known[raw.repoKey && raw.repo ? `${raw.repo}#${Number(raw.number)}` : `#${Number(raw.number)}`] = { state: "open", labels: (raw.labels ?? []).map((label: any) => String(label?.name ?? label)),
-    resolvedAt: null, changedAt: epochOrNull(raw.updatedAt) };
-  return known;
-}
-
-function refFactReader(known: RefFactsByKey, { run, limit }: RefFactReaderOptions) {
-  let spent = 0;
-  return (ref: ReferencedItem): import("../../holds/wait-condition.types.ts").RefFact | null => {
-    if (Object.hasOwn(known, ref.key)) return known[ref.key];
-    return spent++ < limit ? readWaitRef(ref, run) : null;
-  };
-}
 
 /**
  * ONE REFERENCED ITEM'S STATE, or `null` when it could not be read: NEVER "closed" -- a refused read says nothing about the item.
@@ -164,7 +17,7 @@ function refFactReader(known: RefFactsByKey, { run, limit }: RefFactReaderOption
  */
 export function readWaitRef(ref: WaitRefLocation, run: GhRun = defaultRun) {
   try {
-    return refFactOf(rows().waitRefOf({ repo: ref.repo ?? repositoryNow(), number: ref.number, run }));
+    return refFactOf(rows().waitRefOf({ repo: ref.repo ?? REPO, number: ref.number, run }));
   } catch {
     return null;
   }

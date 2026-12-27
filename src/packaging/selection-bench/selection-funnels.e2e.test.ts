@@ -26,7 +26,6 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { chainToRowMode } from "../../lib/source-reading/import-cycles.ts";
 import type { Forward, IsFunnel } from "./selection-funnels.types.ts";
 
-
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
 /** A test, a test's support, a fixture or a fake: not part of the runtime graph a gate runs in. */
@@ -44,7 +43,7 @@ const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-e
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
   ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
-  ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/built-in.ts"],
+  ["src/commands.ts", "src/bin-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/built-in.ts"],
   ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner-program.ts"],
   ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 

@@ -4,23 +4,16 @@
  * The log readers re-exported here live in `ci-log-lines.ts`, which must read no project declaration.
  * The incident row is the only state: nothing is kept in a file.
  */
-import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
 import type { Decision, DecisionDependencies, Question } from "../decisions/decision-provider.types.ts";
 import { decide, MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
 import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
-import { attempt } from "../lib/attempt.ts";
-import { MAX_LINE_CHARS, holdSharedFailures, notedAs } from "../ci-failure-class/shared-failure-groups.ts";
-import type { OrderLike, Run, SharedGroup, StandingOf } from "../ci-failure-class/shared-failure-groups.types.ts";
-import { HOLD_MAX_MS, markerOf, readRows, recordIncident, refreshFixed, refusedOf, standingOf } from "../ci-failure-class/shared-failure-rows.ts";
-import type { LogWriter } from "../ci-failure-class/shared-failure-rows.types.ts";
-import type { CiFailure, CiFailureDecision, CiFailureFacts, CiFailureRoute, Gh, HoldNoteScope, HoldOutcome, OtherPrsScope, ReadCiFailureOptions, ReadScope, RedPullRequest, ResolvedTickDependencies, RouteFacts, RunFacts, TickDependencies, TickIncidents, TickResult, UnclaimedHeldRowInput, WorkflowRun } from "./ci-failure-class.types.ts";
+import { MAX_LINE_CHARS } from "../ci-failure-class/shared-failure-groups.ts";
+import type { CiFailure, CiFailureDecision, CiFailureFacts, CiFailureRoute, Gh, OtherPrsScope, ReadCiFailureOptions, ReadScope, RedPullRequest, RouteFacts, RunFacts, WorkflowRun } from "./ci-failure-class.types.ts";
 import type { RedCheckRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE } from "./ci-log-lines.ts";
-export { holdSharedFailures, notedAs, readSignature, sharedFailureGroups, isTouchingDiff } from "../ci-failure-class/shared-failure-groups.ts";
 export type { CiFailure } from "./ci-failure-class.types.ts";
-export { recordIncident, refreshFixed, readRows, SHARED_FAILURE_LABEL, standingOf } from "../ci-failure-class/shared-failure-rows.ts";
-
+export { SHARED_FAILURE_LABEL } from "../ci-failure-class/shared-failure-rows.ts";
 
 export const CI_FAILURE_CLASSES = Object.freeze(["own-defect", "flaky", "another-repository-changed", "infrastructure", "stale-merge-ref"] as const);
 export type CiFailureClass = (typeof CI_FAILURE_CLASSES)[number];
@@ -260,59 +253,4 @@ export const doesNoteTheOrder = (decision: CiFailureDecision): boolean =>
  */
 export function classNote(decision: CiFailureDecision): string {
   return `${classLine(decision)}. ${ROUTE_WORDS[decision.route]}`;
-}
-
-/**
- * THE TICK'S ONE CALL. Refresh what a merged fix owes, hold what a shared failure owes nobody, file or join the incident, and return what remains. Never throws: a tick that cannot
- * do this sends the orders as it always did. A group is held only while {@link standingOf} says so AND its incident row is on record: a row that cannot be filed releases it.
- * A failure shared by many pull requests is one incident, since the four classes are per pull request and one broken setup step would wake every red pull request's worker.
- * A refreshed pull request's CI is running again, so nobody is woken for its old red.
- * @param orders the orders the tick would send
- * @param dependencies the pull requests, the gh reader, the log and the clock
- * @param dependencies.prs the red open pull requests
- * @param dependencies.run the gh reader
- * @param dependencies.log the line writer
- * @param dependencies.nowMs the instant now, in milliseconds
- */
-export function sharedFailureTick<Order extends OrderLike>(orders: readonly Order[], dependencies: TickDependencies): TickResult<Order> {
-  const log = dependencies.log ?? ((line: string) => void process.stderr.write(line));
-  const nowMs = dependencies.nowMs ?? Date.now();
-  const tick = attempt(() => holdTick(orders, { ...dependencies, log, nowMs }));
-  if (tick.ok) return tick.value;
-  log(`ci-shared-failure: could not run (${String((tick.error as Error).message).split("\n", 1)[0]}); the orders go out as they were\n`);
-  return { orders: [...orders], held: [], released: [], refreshed: [] };
-}
-
-function holdTick<Order extends OrderLike>(orders: readonly Order[], dependencies: ResolvedTickDependencies): TickResult<Order> {
-  const { log, nowMs } = dependencies;
-  const { refreshed, refused } = refreshFixed({ run: dependencies.run, log, nowMs, open: dependencies.prs });
-  for (const ref of refreshed) log(`ci-shared-failure: updated ${ref} from main (its incident's fix merged) -- no worker woken\n`);
-  const incidents: TickIncidents = { open: readRows(dependencies.run, "open"), closed: readRows(dependencies.run, "closed"), nowMs };
-  const waiting = new Set(dependencies.prs.filter((pr) => refreshed.includes(notedAs(pr))).map((pr) => pr.ref));
-  const pending = orders.filter((o) => !(o.cause === "pr-checks-failing" && waiting.has(String(o.subject))));
-  const out = holdSharedFailures(pending, { prs: dependencies.prs, run: dependencies.run, refused: [...refused, ...refusedOf([...incidents.open, ...incidents.closed])], standing: standingOfGroup(dependencies.run, log, incidents) });
-  noteHoldTick(out, { open: incidents.open, nowMs, log });
-  return { orders: out.orders, held: out.held, released: out.released, refreshed };
-}
-
-function standingOfGroup(run: Run, log: LogWriter, incidents: TickIncidents): StandingOf {
-  return (group: SharedGroup) => {
-    const said = standingOf(group, incidents);
-    return said.hold && recordIncident(group, { run, log }) === null ? { hold: false, why: "unrecorded" } : said;
-  };
-}
-
-function noteHoldTick(out: HoldOutcome, scope: HoldNoteScope): void {
-  if (out.held.length > 0) scope.log(`ci-shared-failure: holding ${out.held.length} red order(s) of a shared failure:${out.held.map((h) => ` ${h.subject}`).join("")}\n`);
-  if (out.released.length > 0) scope.log(`ci-shared-failure: released ${out.released.length} red order(s), their hold is over:${out.released.map((r) => ` ${r.subject} (${r.why})`).join("")}\n`);
-  const heldKeys = new Set(out.held.map((h) => h.key));
-  for (const key of heldKeys) noteUnclaimedHeldRow({ key, open: scope.open, nowMs: scope.nowMs, log: scope.log });
-}
-
-function noteUnclaimedHeldRow({ key, open, nowMs, log }: UnclaimedHeldRowInput): void {
-  const row = open.find((r) => r.body.includes(markerOf(key)));
-  const isOldUnclaimedRow = row !== undefined && !(row.labels ?? []).includes(CLAIM_LABEL) && nowMs - Date.parse(String(row.createdAt)) >= HOLD_MAX_MS;
-  if (isOldUnclaimedRow) {
-    log(`ci-shared-failure: incident #${row.number} has been open ${HOLD_MAX_MS / 60_000} minutes with no claim; its held pull requests wait for it to close, and no worker is woken\n`);
-  }
 }

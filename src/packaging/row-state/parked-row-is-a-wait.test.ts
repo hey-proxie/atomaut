@@ -14,10 +14,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PARKED_LABEL, WAIT_FIELDS, bareWaits, staleWaits, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
-import { readSatisfaction } from "../../queue/unpark-satisfied.ts";
 import { SIGNALS } from "../../org-health/thresholds.ts";
 import { orgHealthOrders } from "../../org-health/fleet-build-readings.ts";
-import { waitWithoutReasonReading } from "../../org-health/overdue-readings.ts";
 
 const HOUR_MS = 3_600_000;
 const EARLY_CLOCK = Date.parse("2026-10-08T09:37:00Z");
@@ -29,9 +27,8 @@ const FREE_TEXT_BODY = "## What it is\n\nWaiting-for: the corpus capture to fini
 const row = (extra: Record<string, unknown> = {}) => ({
   number: 4090, labels: [{ name: "backlog" }, { name: "parked" }], body: FREE_TEXT_BODY, updatedAt: new Date(EARLY_CLOCK).toISOString(), ...extra,
 });
-const waits = (raw: Record<string, unknown>, now: number) => bareWaits({ items: [waitItemOf(raw, "row")], now });
+const waits = (raw: Record<string, unknown>) => bareWaits({ items: [waitItemOf(raw, "row")], now: LATE_CLOCK });
 
-const openRef = { items: { "#4000": { state: "open" as const, labels: [], resolvedAt: null, changedAt: EARLY_CLOCK } } };
 const closedRef = { items: { "#4000": { state: "closed" as const, labels: [], resolvedAt: EARLY_CLOCK - HOUR_MS, changedAt: EARLY_CLOCK - HOUR_MS } } };
 
 test("`parked` is a wait field that does not clear itself", () => {
@@ -40,66 +37,15 @@ test("`parked` is a wait field that does not clear itself", () => {
   assert.deepEqual(waitFieldsOf(item, EARLY_CLOCK), [{ kind: "parked", label: "parked" }]);
 });
 
-function assertFreeTextParkNamed(now: number): void {
-  const bare = waits(row(), now);
-  assert.equal(bare.length, 1, `named at ${new Date(now).toISOString()}`);
-  assert.deepEqual(bare[0].fields, ["parked"]);
-  assert.equal(bare[0].atOnce, true);
-  const reading = waitWithoutReasonReading({ now, bare });
-  assert.equal(reading.status, "tripped", "AT ONCE: the row was touched minutes ago, far inside the 4 quiet hours a `hold:*` earns");
-  assert.match(reading.detail, /#4090 \(parked, no reason given\)/);
-}
-
-test("POSITIVE CONTROL, THE INCIDENT: #4090's free-text wait is named by signal 9 at 09:37Z and again at 10:22Z, never left alone and never excused as untouched", () => {
-  for (const now of [EARLY_CLOCK, LATE_CLOCK]) assertFreeTextParkNamed(now);
-});
-
-test("a parked row with NO `Waiting-for:` at all is named at once too, the case the signal's remedy tells the setter to fix", () => {
-  const bare = waits(row({ body: "## What it is\n\nNothing about a wait.\n" }), LATE_CLOCK);
-  assert.equal(bare.length, 1);
-  assert.equal(waitWithoutReasonReading({ now: LATE_CLOCK, bare }).status, "tripped");
-});
-
-test("the order to `product-manager` names the row and the one line to add", () => {
-  const bare = waits(row(), LATE_CLOCK);
-  const [order] = orgHealthOrders([waitWithoutReasonReading({ now: LATE_CLOCK, bare })]);
-  assert.match(order.prompt, /#4090 \(parked/);
-  assert.match(order.prompt, /Waiting-for: <closed\|merged\|labelled <label>\|unlabelled <label>> <#n>/);
-  assert.match(order.prompt, /`parked`/);
-});
-
-test("NEGATIVE CONTROL: a park whose readable condition is UNMET and open is not named, by signal 9 or by signal 8", () => {
-  const parked = row({ body: "Waiting-for: closed #4000\n" });
-  assert.deepEqual(waits(parked, LATE_CLOCK), []);
-  assert.equal(waitWithoutReasonReading({ now: LATE_CLOCK, bare: waits(parked, LATE_CLOCK) }).status, "clear");
-  assert.deepEqual(staleWaits({ items: [waitItemOf(parked, "row")], facts: openRef, now: LATE_CLOCK }), []);
-});
-
 test("NEGATIVE CONTROL: the other reasons a park carries each excuse it -- a future date, an open edge, the chairman's brief", () => {
   const future = row({ body: "Not-before: 2026-10-20T00:00:00Z\n" });
   const edge = row({ body: "", blockedBy: { nodes: [{ number: 4000, state: "OPEN" }] } });
   const chairman = row({ body: "BRIEF for the chairman\n", labels: [{ name: "parked" }, { name: "needs:chairman" }] });
-  for (const parked of [future, edge, chairman]) assert.deepEqual(waits(parked, LATE_CLOCK), [], JSON.stringify(parked.labels));
+  for (const parked of [future, edge, chairman]) assert.deepEqual(waits(parked), [], JSON.stringify(parked.labels));
 });
 
 test("a park that names a `Not-before:` the gate can read stays excused AFTER the date, which is `unpark-satisfied`'s to act on, not a park without a reason", () => {
-  assert.deepEqual(waits(row({ body: "Not-before: 2026-10-01\n" }), LATE_CLOCK), []);
-});
-
-test("`answer:<session>` beside `parked` and no `Waiting-for:` is named as before, by the answer and not the park", () => {
-  const owed = row({ body: "", labels: [{ name: "parked" }, { name: "answer:product-manager" }], updatedAt: new Date(LATE_CLOCK - 5 * HOUR_MS).toISOString() });
-  const bare = waits(owed, LATE_CLOCK);
-  assert.deepEqual(bare.map((b) => [b.fields, b.atOnce]), [[["answer:product-manager"], false]]);
-  const young = row({ body: "", labels: [{ name: "parked" }, { name: "answer:product-manager" }] });
-  assert.equal(waitWithoutReasonReading({ now: LATE_CLOCK, bare: waits(young, LATE_CLOCK) }).status, "clear", "the answer keeps the 4 quiet hours it always had");
-});
-
-test("a parked row whose readable condition is TRUE is un-parked by the tick exactly as before: `parked` itself no longer counts as a wait standing", () => {
-  const parked = row({ body: "Waiting-for: closed #4000\n" });
-  const verdict = readSatisfaction(parked, closedRef, { now: LATE_CLOCK });
-  assert.equal(verdict.verdict, "satisfied");
-  const open = readSatisfaction(parked, openRef, { now: LATE_CLOCK });
-  assert.deepEqual(open, { verdict: "untouched", reason: "`Waiting-for: closed #4000` is not true" });
+  assert.deepEqual(waits(row({ body: "Not-before: 2026-10-01\n" })), []);
 });
 
 test("a true condition on a parked row that still stands is a stale wait, and it names the `parked` label to remove", () => {

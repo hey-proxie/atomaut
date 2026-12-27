@@ -5,10 +5,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { queueEjectionOf, ejectionQueryArguments, armedFromApi } from "../../pulls/pr-armed-state.ts";
-import { readEjections } from "../../work-gate/causes/pr-ejected.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { FakeGhOptions } from "./queue-ejection.types.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 
@@ -23,21 +20,10 @@ const QUEUE_EVENTS_OF_16 = [
 ];
 /** `#16` as the API returned it, and the same pull request with its queue events deleted (the control). */
 const EJECTED_16 = { mergeQueueEntry: null, timelineItems: { nodes: [...COMMITS_OF_16, ...QUEUE_EVENTS_OF_16] } };
-const NEVER_QUEUED_16 = { mergeQueueEntry: null, timelineItems: { nodes: [...COMMITS_OF_16] } };
-
 test("#3019 done-when 1: a PR whose newest queue event is a failed_checks removal, head unmoved, is EJECTED", () => {
   assert.deepEqual(queueEjectionOf(EJECTED_16), { ejected: true, removedAt: "2026-10-02T13:15:05Z" },
     "the NEWEST removal, not the first of the two");
   assert.equal(armedFromApi(EJECTED_16), false, "and `armed` still reads false -- which is exactly why it was called unarmed");
-});
-
-test("#3019 done-when 3, THE CONTROL: the same fixture with the events deleted is NOT ejected, so the branch is reachable and not vacuous", () => {
-  assert.deepEqual(queueEjectionOf(NEVER_QUEUED_16), { ejected: false, removedAt: null });
-  const answers: Record<string, unknown> = { "16": EJECTED_16, "17": NEVER_QUEUED_16 };
-  const run = fakeGh(answers);
-  const split = readEjections([16, 17], run);
-  assert.deepEqual(split?.unarmed, [17], "the never-queued PR stays unarmed, and goes where it always went");
-  assert.deepEqual([...(split?.ejections.keys() ?? [])], [16], "and the ejected one leaves the unarmed set");
 });
 
 test("#3019 done-when 2: no events, another removal reason, or a removal followed by a push are classified exactly as today", () => {
@@ -59,30 +45,3 @@ test("#3019 the query names the three things the reading depends on", () => {
     assert.ok(query.includes(needle), `without ${needle} the reading cannot tell an ejection from a push or a manual dequeue`);
   }
 });
-
-/**
- * The three reads an ejection costs. The merge_group runs and the failed run's log are the fake code host's (`runs: "throw"` refuses the runs); the timeline is the one read core still parses itself,
- * whose arguments the code host builds, so the returned `run` answers `timelines` for them.
- * @param timelines the timeline answer for each pull request number, keyed by the number as a string
- * @param options how the merge_group runs are read
- * @param options.runs `throw` refuses the merge_group runs, `ok` answers them
- */
-function fakeGh(timelines: Record<string, unknown>, { runs = "ok" }: FakeGhOptions = {}) {
-  const host = createFakeCodeHost();
-  const { gate, ci } = host.rowsWorld;
-  gate.mergeGroupRuns = runs === "throw" ? new Error("HTTP 403") : [
-    { id: 37011501222, head_branch: "gh-readonly-queue/main/pr-16-474b45f", conclusion: "failure", created_at: "2026-10-02T13:12:50Z" },
-    { id: 37011180948, head_branch: "gh-readonly-queue/main/pr-16-ccea9e5", conclusion: "failure", created_at: "2026-10-02T13:09:54Z" },
-    { id: 37010289767, head_branch: "gh-readonly-queue/main/pr-16-474b45f", conclusion: "failure", created_at: "2026-10-02T13:16:00Z" },
-    { id: 99, head_branch: "gh-readonly-queue/main/pr-17-aaa", conclusion: "failure", created_at: "2026-10-02T13:14:00Z" },
-  ];
-  ci.logs.set("37011501222", ["gate\tTest\t2026-10-02T13:14:00Z # Subtest: x",
-    "gate\tTest\t2026-10-02T13:14:01Z not ok 301 - #2174: work-gate.ts loads in a tree with NO node_modules",
-    "gate\tTest\t2026-10-02T13:14:02Z not ok 302 - the count of non-test files carrying the literal",
-    "gate\tTest\t2026-10-02T13:14:03Z # fail 2"].join("\n"));
-  substituteCodeHost(host);
-  return (commandArguments: string[]) => {
-    if (commandArguments[0] === "fake-ejection-query") return JSON.stringify(timelines[commandArguments[2]]);
-    throw new Error(`no gh: ${commandArguments.join(" ")}`);
-  };
-}

@@ -8,8 +8,5 @@ export type ReadingOptions = { waitKinds?: string[]; prs?: object[]; agents?: un
 /** The idle clock of a holder, in milliseconds. */
 export type IdleClockReading = { idleMs: number };
 
-/** A reading that names the wait fields it cleared. */
-export type FieldsReading = { fields: string[] };
-
 /** The options of a red pull request in the fixtures: its check rollup, and any other field merged over the pull request. */
 export type RedPrOptions = { rollup?: object[] } & Record<string, unknown>;

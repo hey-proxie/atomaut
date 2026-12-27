@@ -6,6 +6,3 @@ export type GhRunInRepository = (commandArguments: string[], repository?: string
 
 /** Writes one line of a gate's log. */
 export type LineSink = (line: string) => void;
-
-/** One agent session as herdr lists it: its label and its status. */
-export type AgentListing = { label: string; status: string; };

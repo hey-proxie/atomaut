@@ -46,7 +46,7 @@
  * meaning (a review by a session that is not the pull request's instance is a violation), and the row's
  * own Open-check calls the first by that name. "Parity" now reads as "the owner matches".
  */
-import type { CommitParityInput, RepositoryIdentity, RepositoryIdentitySubject, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
+import type { CommitParityInput, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
 import { isReviewerKey } from "../derived-name.ts";
 
 /** A commit status whose context starts with this is a review attribution; nothing else is. */
@@ -88,7 +88,6 @@ export function attributionContext(session: string) {
   return `${ATTRIBUTION_CONTEXT_PREFIX}${session}`;
 }
 
-
 /** @param key @returns {boolean} */
 const isPrimary = (key: RepositoryKey): boolean => key === undefined || key === "";
 
@@ -108,17 +107,6 @@ export function subjectMention(subject: RepositorySubject): string {
  */
 export function subjectRef(key: RepositoryKey, number: number | string): string {
   return isPrimary(key) ? String(Number(number)) : `${key}#${Number(number)}`;
-}
-
-/**
- * The fields that say WHICH repository a pull request or row came from, to spread into a record built FROM one: nothing for
- * the primary project (so its records are byte-for-byte what they were), `{ repoKey, repo }` for any other.
- * @param subject @returns {{ repoKey?: string, repo?: string }}
- * @param subject.repoKey the RepositoryKey
- * @param subject.repo the string
- */
-export function subjectIdentity(subject: RepositoryIdentitySubject): RepositoryIdentity {
-  return isPrimary(subject.repoKey) ? {} : { repoKey: subject.repoKey, repo: subject.repo };
 }
 
 /**

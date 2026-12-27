@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { readRequiredContexts } from "../causes/pr-checks.ts";
-import { ghWithin } from "./read-memo-and-exit.ts";
+import { ghWithin } from "./read-memo-and-exit/gh-spawn.ts";
 
 afterEach(() => forgetActivation());
 

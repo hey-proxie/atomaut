@@ -6,7 +6,7 @@ import { READY_LABEL } from "./claims/claim-labels.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
 import { asListJson } from "./ticket-port/rows-since.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import type { EntryBody, ListedReadyRowsInput, ReadyRow, ReadyRowNote, ReadyRowsSource, StoredUntieredMemory, TrackerKey, TrackerNote, TrackerReader, UntieredMemory, UntieredOffer, UntieredReady, UntieredRow } from "./untiered-ready-rows.types.ts";
+import type { EntryBody, ListedReadyRowsInput, ReadyRow, ReadyRowNote, ReadyRowsSource, TrackerKey, TrackerNote, TrackerReader, UntieredReady, UntieredRow } from "./untiered-ready-rows.types.ts";
 import { rows } from "./plugins/rows.ts";
 import { HOLD_LABEL_PREFIX } from "./claims/idle-claimant.ts";
 import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
@@ -118,42 +118,6 @@ function hasTierLine(text: string): boolean {
     else if (!isFenced && TIER_LINE.test(line)) return true;
   }
   return false;
-}
-
-/** Kept in the state dir (`stateEntryPath("")`), beside `dora-reading.json`. */
-export const UNTIERED_MEMORY_FILE = "untiered-ready-reading.json";
-
-/** @param kept the parsed file @returns {UntieredMemory} anything that is not `{ count: <non-negative integer> }` is no count */
-export function parseUntieredMemory(kept: unknown): UntieredMemory {
-  const count = (kept as StoredUntieredMemory | null)?.count;
-  return { count: typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null };
-}
-
-/**
- * By tracker (the project's own first), then row number.
- * @param left a row
- * @param right the row to compare it with
- * @returns negative, zero or positive, as a sort comparator needs
- */
-const byTrackerThenNumber = (left: UntieredRow, right: UntieredRow): number => {
-  const trackerOf = (row: UntieredRow) => row.name.slice(0, row.name.lastIndexOf("#"));
-  const [leftTracker, rightTracker] = [trackerOf(left), trackerOf(right)];
-  return leftTracker === rightTracker ? left.number - right.number : (leftTracker < rightTracker ? -1 : 1);
-};
-
-/** @param rows @returns {string} the rows' names, sorted, so the same stock is the same key in any order */
-export const untieredSweepKey = (rows: UntieredRow[]): string => [...rows].toSorted(byTrackerThenNumber).map((r) => r.name).join(",");
-
-/**
- * Is the sweep owed this tick, and what is the memory to keep? Pure. `rows` is the stock to name, sorted, or `null` when nothing is offered.
- * The sweep is owed only when the count is above zero on this tick and on the one before, so a stock that exists for one tick is a row being filed and not a backlog. `unknown` never offers and is remembered as no count, so an unread tick between two above-zero ones breaks the run.
- * @param ready this tick's reading
- * @param previous the last tick's, `null` when there is none
- */
-export function untieredOffer(ready: UntieredReady | null, previous: UntieredMemory | null): UntieredOffer {
-  if (ready === null || ready.status !== "read") return { rows: null, memory: { count: null } };
-  const isOwed = ready.count > 0 && (previous?.count ?? 0) > 0;
-  return { rows: isOwed ? [...ready.rows].toSorted(byTrackerThenNumber) : null, memory: { count: ready.count } };
 }
 
 const names = (rows: UntieredRow[]): string => rows.slice(0, LISTED_ROWS).map((r) => r.name).join(", ") + (rows.length > LISTED_ROWS ? `, and ${rows.length - LISTED_ROWS} more` : "");

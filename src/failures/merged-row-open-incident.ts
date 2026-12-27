@@ -3,8 +3,6 @@
  * Pure: rows, pull requests and the clock in, incidents and ledger events out. The live reads are `org-retro.ts`'s.
  */
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import type { FailureEvent } from "./failure-ledger.types.ts";
-import { ROW_NOT_FINISHABLE } from "../claims/idle-claim-incident.ts";
 import type { LatestMergeInput, MergedRowOpenIncident, MergedRowOpenInput, MergedRowOpenSummary, NamedMerge, NamingPr, OpenRow, ReadPr, RowKey, RowRef } from "./merged-row-open-incident.types.ts";
 
 const MINUTE_MS = 60_000;
@@ -112,14 +110,6 @@ function latestMerge({ merged, row }: LatestMergeInput): NamedMerge | null {
     if (isNextWins) newest = next;
   }
   return newest;
-}
-
-/**
- * The ledger events: one per incident (`recordFailures` skips a (key, ref) already logged, and the ref names the row AND the merge, so one episode is one line).
- * @param incidents the incidents of one reading
- */
-export function mergedRowOpenEvents(incidents: MergedRowOpenIncident[]): FailureEvent[] {
-  return incidents.map(({ ref }) => ({ classKey: ROW_NOT_FINISHABLE, ref }));
 }
 
 const FIRST_REFS = 3;

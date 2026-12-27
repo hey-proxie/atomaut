@@ -8,23 +8,12 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
 import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { declaredNameOf, historyChargedTests, carriedFromLiveTree, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
 
 afterEach(() => forgetActivation());
 
 beforeEach(() => forgetRefusedReads());
-
-test("#2174: it is an ACTION cause -- in CAUSES, NOT in JUDGMENT_CAUSES, and routed by worker-profile", () => {
-  assert.ok(CAUSES.includes("host-units-stale"),
-    "it must be in CAUSES or worker-profile refuses it at run time");
-  assert.ok(!JUDGMENT_CAUSES.includes("host-units-stale"),
-    "a judgment cause is never re-offered; a stale host must be");
-  assert.ok(!START_CAUSES.includes("host-units-stale"),
-    "FINISH: the tick that emits this is itself one of the units that can go stale, and a drain window "
-    + "ends in a force-push to the very checkout a unit's WorkingDirectory names");
-});
 
 test("#3549: the memoised scan flags a file that joins the history population, and one it shares a module with stays clean", () => {
   const scratch = join(tmpdir(), "history-scan-");

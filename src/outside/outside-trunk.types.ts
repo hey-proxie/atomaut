@@ -36,9 +36,6 @@ export type CommitSweep = { state: OutsideTrunkState | null; commits: string[]; 
 /** The test rig's options: the exit code each check answers with (by name), and the dependencies that replace its defaults. */
 export type RigOptions = Partial<OutsideTrunkDependencies> & { answers?: Record<string, number | null>; };
 
-/** The options of the gate's home-pass test: whether the listing was complete. */
-export type ListingOptions = { listed: boolean };
-
 /** Restores the console's log function that a test silenced. */
 export type RestoreLog = () => void;
 
