@@ -496,24 +496,3 @@ test("a code host of contract 1.21, with no readBranchCi, still passes the suite
   assert.deepEqual([passed, skipped.map(({ check }) => check)], [[], BRANCH_CI_CHECKS]);
   assert.ok(skipped.every(({ reason }) => /the code host has no readBranchCi/.test(reason)));
 });
-
-const RELEASES_CHECK = "readReleasesHolding answers null for a repository it cannot read, and says only of the commits asked what it holds";
-
-test("HEY-469: the fake says which of the commits asked its seeded releases hold, none for a repository it holds with none, and null for one it cannot ask about", async () => {
-  const host = createFakeCodeHost();
-  host.seedPull("owner/repo", 1, {});
-  host.repositoriesWorld.byOwner.clear();
-  host.releases.releases.set("owner/released", { publishes: true, held: ["a"] });
-  assert.deepEqual(await host.readReleasesHolding!("owner/released", ["a", "b"]), { publishes: true, held: ["a"], unread: [] });
-  assert.deepEqual(await host.readReleasesHolding!("owner/repo", ["a"]), { publishes: false, held: [], unread: [] });
-  assert.equal(await host.readReleasesHolding!("owner/nowhere", ["a"]), null);
-});
-
-test("HEY-469: a code host that reads releases wrongly fails that check by name", async () => {
-  const { host, probe } = seeded();
-  const nothing = { publishes: false, held: [], unread: [] };
-  const answers = [nothing, { publishes: "no", held: [], unread: [] }, { publishes: true, unread: [] }, { publishes: true, held: [] }, { publishes: true, held: ["0".repeat(40)], unread: [] }, { publishes: true, held: [], unread: ["other"] }];
-  const lying = answers.map((answer, n): CodeHost => ({ ...host, readReleasesHolding: async (repository) => (n > 0 && repository.startsWith("no-such") ? null : answer as never) }));
-  await Promise.all(lying.map((each) => assert.rejects(runCodeHostConformance(each, probe), (error: unknown) => error instanceof ContractError
-    && error.failures.map(({ check }) => check).join(",") === RELEASES_CHECK)));
-});

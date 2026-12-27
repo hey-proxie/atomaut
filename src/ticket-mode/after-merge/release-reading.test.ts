@@ -221,7 +221,7 @@ test("HEY-469: a failed read after an unread commit says nothing of either", asy
 test("HEY-469: a failed read is told in words that name the repository and why", async () => {
   const { context, board } = world();
   const words: string[] = [];
-  const reads = { missed: (miss: { words: string }) => void words.push(miss.words), answered: () => undefined };
+  const reads = { missed: (miss: Parameters<ReleaseReads["reads"]["missed"]>[0]) => void words.push(miss.words), answered: () => undefined };
   board.answer = null;
   await releaseReading({ ...context, reads }, [merge(1, "a")]);
   board.at += RELEASES_EVERY_MS;

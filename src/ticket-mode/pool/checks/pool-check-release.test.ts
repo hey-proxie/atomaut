@@ -19,6 +19,13 @@ const check = (more: Partial<CheckRecord> = {}): CheckRecord => ({
 
 const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
+/** The releases the sweep read for a board whose one check is `one`. */
+async function releaseReads(one: CheckRecord): Promise<readonly string[]> {
+  const board = world(one);
+  await board.sweep();
+  return board.codeHost.calls.filter((call) => call.startsWith("readReleasesHolding"));
+}
+
 /** A board that merged `screenreader-worker#232` a minute ago, whose one check is `one`, over the fake code host, which publishes releases of that repository holding nothing. */
 function world(one: CheckRecord = check()) {
   const clock = { at: MERGED_AT + MINUTE };
@@ -78,13 +85,6 @@ test("HEY-469: a watch for an event waits for no install, and no release is read
   await board.sweep();
   assert.deepEqual(board.codeHost.calls.filter((call) => call.startsWith("readReleasesHolding")), []);
 });
-
-/** The releases the sweep read for a board whose one check is `one`. */
-async function releaseReads(one: CheckRecord): Promise<readonly string[]> {
-  const board = world(one);
-  await board.sweep();
-  return board.codeHost.calls.filter((call) => call.startsWith("readReleasesHolding"));
-}
 
 const READ = [`readReleasesHolding ${REPOSITORY} abc`];
 const WINDOW = { kind: "merge-queue", repository: REPOSITORY, pass: "absent", windowMs: 24 * HOUR } as const;
