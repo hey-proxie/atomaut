@@ -3,6 +3,7 @@ import type { CompileCacheRead } from "../../compile-cache/status.types.ts";
 import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
 import type { BoardShare } from "../board-load/share.types.ts";
+import type { ForcedSavesRead } from "../host-pressure/forced-saves.types.ts";
 import type { Psi } from "../host-pressure/psi.types.ts";
 import type { Resource, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState, SetAside } from "../host-pressure/state.types.ts";
@@ -35,9 +36,9 @@ export type ProcessorRead = Readonly<{ inUse: number; isHolding: boolean; runnab
 /** What a pressure read takes of {@link ProcessorRead}: nothing when the share in use is not known. */
 export type ProcessorPart = Readonly<{ processors?: ProcessorRead }>;
 
-/** The figures of a host that could be read: its pressure, PSI, memory, swap, load and heavy services. */
+/** The figures of a host that could be read: its pressure, PSI, memory, swap, load and heavy services, and, on a pressed disk, what forces the saves (HEY-487). */
 export type PressureFigures = Readonly<{
-  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead; board?: BoardPart; processors?: ProcessorRead;
+  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead; board?: BoardPart; processors?: ProcessorRead; forcedSaves?: ForcedSavesRead;
 }>;
 
 /** The host's pressure: its figures and heavy services, or why it cannot be read; with the starts that wait to fit it and the runs frozen for it. */
@@ -62,7 +63,7 @@ export type HeldWait = Readonly<{ run: string; wait: string; brief: string }>;
 export type FrozenUnit = Readonly<{ unit: string; since: number; bytes: number }>;
 
 /** What the pressure is made of: the last sample and its state, what waits to fit, and what is frozen. */
-export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; share?: BoardShare; held: readonly HeldWait[]; frozen: readonly FrozenUnit[] }>;
+export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; share?: BoardShare; forcedSaves?: ForcedSavesRead; held: readonly HeldWait[]; frozen: readonly FrozenUnit[] }>;
 
 /** What the route reads through: the host reader (the real one when absent). */
 export type HostRouteDependencies = Readonly<{ host?: () => Promise<HostRead> }>;
