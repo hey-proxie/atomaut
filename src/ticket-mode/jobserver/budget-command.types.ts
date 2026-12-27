@@ -10,8 +10,8 @@ export type Verb = (dependencies: CommandDependencies, request: BudgetRequest) =
 /** A budget, with the `note` that says the board did not give it. */
 export type Answered = BudgetAnswer & Readonly<{ note?: string }>;
 
-/** A command's scope: its unit name, and whether it can be held to a memory cap. */
-export type Scope = Readonly<{ name: string; isCapped: boolean }>;
+/** A command's scope: its unit name, whether it can be held to a memory cap, and the `systemd-run` arguments that keep the command's words. */
+export type Scope = Readonly<{ name: string; isCapped: boolean; verbatim: readonly string[] }>;
 
 /** A command to run under a share: what to ask for, the command, whether it is a run's, the scope it gets, if any, and, when it was read as one that runs one process, the words that name it (HEY-434). */
 export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null; oneProcess?: string }>;

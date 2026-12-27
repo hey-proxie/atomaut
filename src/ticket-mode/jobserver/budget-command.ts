@@ -28,7 +28,7 @@ import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
 import type { ShareTold } from "./index.types.ts";
 import type { Share } from "./index.types.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
-import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords } from "./command-cap.ts";
+import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords, verbatimArguments } from "./command-cap.ts";
 import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
 import { holderWords, smallWords } from "./elastic.ts";
 import type { Answered, Capping, Killed, Scope, Shared, Verb } from "./budget-command.types.ts";
@@ -222,8 +222,9 @@ function runUnitOf({ env, cgroup }: CommandDependencies): string | null {
 async function scopeFor(dependencies: CommandDependencies, unit: string | null): Promise<Scope | null> {
   if (unit === null) return null;
   const name = scopeName(dependencies, unit);
-  if (await dependencies.canScope(capArguments(capOf(0)))) return { name, isCapped: true };
-  return (await dependencies.canScope([])) ? { name, isCapped: false } : null;
+  const isCapped = await dependencies.canScope(capArguments(capOf(0)));
+  if (!isCapped && !(await dependencies.canScope([]))) return null;
+  return { name, isCapped, verbatim: await verbatimArguments(dependencies.canScope) };
 }
 
 /** The name of the scope a command of the run `unit` gets: the unit, then the time `now` and this process's `pid`. */
@@ -259,7 +260,7 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   const { ask, command, scope } = shared;
   const environment = environmentUnder(dependencies, share, shared);
   const cap = scope?.isCapped === true ? capArguments(capOf(share.memoryBytes)) : [];
-  const argv = scope === null ? command : scoped(scope.name, [...cap, ...quotaArguments(ask, share.jobs), ...weightArguments(ask, command)], command);
+  const argv = scope === null ? command : scoped(scope, [...cap, ...quotaArguments(ask, share.jobs), ...weightArguments(ask, command)], command);
   const oomBefore = sliceOomCount(dependencies);
   const ended = await dependencies.run(argv, environment);
   const code = (await isTerminatedForMemory(dependencies, scope, ended)) ? KILLED_EXIT : ended;
@@ -307,9 +308,9 @@ const quotaArguments = (ask: Ask, jobs: number): string[] => (ask.elastic === tr
 /** The `systemd-run` properties that have the scope of the `command` that `ask` names yield a busy core when it is a check (HEY-501): none for an elastic one, which is how readings run, or one not read as a check. PURE. */
 const weightArguments = (ask: Ask, command: readonly string[]): readonly string[] => (ask.elastic !== true && isYielding(command) ? YIELDING_PROPERTIES : []);
 
-/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope, held as `held` says and ended with herdr, as its pane's processes are. PURE. */
-const scoped = (scope: string, held: readonly string[], command: readonly string[]): string[] =>
-  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, ...held, "--", ...command];
+/** `command` as `systemd-run` starts it in the scope of `name`, beside the caller's own scope, with its words kept by `verbatim`, held as `held` says and ended with herdr, as its pane's processes are. PURE. */
+const scoped = ({ name, verbatim }: Scope, held: readonly string[], command: readonly string[]): string[] =>
+  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${name}`, ...verbatim, "-p", `PartOf=${HERDR_UNIT.systemd}`, ...held, "--", ...command];
 
 /** Say `why` the arguments are wrong on the stderr of `dependencies`, with the usage. */
 function usage(dependencies: CommandDependencies, why: string): number {

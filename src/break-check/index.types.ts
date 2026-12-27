@@ -160,6 +160,8 @@ export type LimitedRun = Limits & Readonly<{
   control: UnitControl;
   /** Aborts when the whole run's time ends, or break-check is stopped. */
   signal: AbortSignal;
+  /** What `systemd-run` is given beside the scope's name and properties. */
+  scopeOptions?: readonly string[];
   /** Whether the last of what it prints is kept. */
   isCaptured?: boolean;
 }>;
@@ -179,6 +181,8 @@ export type RunnerSetup = Readonly<{
   memoryBytes: number;
   /** The CPU quota of each run's scope, as percent of one core. */
   quotaPercent?: number;
+  /** What `systemd-run` is given beside a scope's name and properties. */
+  scopeOptions?: readonly string[];
   /** For each job, what its test commands are started through, which keeps them from acting on this host. */
   isolations: ReadonlyArray<readonly string[]>;
   /** The scope of the run numbered `count`, or null where no scope can be made. */
@@ -262,7 +266,7 @@ export type BreakCheckDependencies = Readonly<{
 export type Checkout = Readonly<{ root: string; since: string }>;
 
 /** The copies' faults and what they are tried with. */
-export type CopyTrial = Readonly<{ dependencies: BreakCheckDependencies; plan: Plan; selection: Selection; scopeName: ScopeName | null; isSandboxed: boolean }>;
+export type CopyTrial = Readonly<{ dependencies: BreakCheckDependencies; plan: Plan; selection: Selection; scopeName: ScopeName | null; scopeOptions: readonly string[]; isSandboxed: boolean }>;
 
 export type RunInCopy = () => Promise<RunEnd>;
 

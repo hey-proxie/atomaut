@@ -79,9 +79,9 @@ async function endOfScoped(run: LimitedRun, name: string): Promise<ScopedEnd> {
   return { ended, output };
 }
 
-const scopedCommand = ({ command, memoryBytes, timeLimitMs, quotaPercent }: LimitedRun, name: string): string[] => {
+const scopedCommand = ({ command, memoryBytes, timeLimitMs, quotaPercent, scopeOptions = [] }: LimitedRun, name: string): string[] => {
   const limits = { memoryBytes, timeLimitMs: timeLimitMs ?? BACKSTOP_MS, ...(quotaPercent === undefined ? {} : { quotaPercent }) };
-  return ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${name}`, ...scopeProperties(limits), "--", ...command];
+  return ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${name}`, ...scopeOptions, ...scopeProperties(limits), "--", ...command];
 };
 
 /** The properties that hold a scope to `memoryBytes`, `timeLimitMs` and `quotaPercent`, and have it yield a busy core: a scope whose time ends is killed at once. PURE. */

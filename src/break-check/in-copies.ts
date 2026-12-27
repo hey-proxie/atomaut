@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
@@ -89,7 +90,8 @@ async function preparedOf(dependencies: BreakCheckDependencies, plan: Plan): Pro
   const selection = plan.selector === null ? wholeCommandOf(plan) : await selectionOf(plan, plan.selector);
   const scopeName = await scopeNames(dependencies, plan.options);
   const jobs = scopeName === null ? 1 : plan.jobs;
-  return { dependencies, plan: { ...plan, jobs }, selection, scopeName };
+  const scopeOptions = scopeName === null ? [] : await verbatimArguments(dependencies.canScope);
+  return { dependencies, plan: { ...plan, jobs }, selection, scopeName, scopeOptions };
 }
 
 /** Try the faults of `trial` in copies under a directory of this run's own, which is gone afterwards, until `stop` says so. */
@@ -183,11 +185,11 @@ function endingAt(deadline: number, stop: AbortSignal): AbortSignal {
   return AbortSignal.any([stop, AbortSignal.timeout(left)]);
 }
 
-/** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, sandboxed where `isSandboxed`, over `dependencies`. */
-async function runnerIn({ dependencies, plan, selection, scopeName, isSandboxed }: CopyTrial, { directory, copies, signal }: Copied): Promise<Run> {
+/** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, started with `scopeOptions`, sandboxed where `isSandboxed`, over `dependencies`. */
+async function runnerIn({ dependencies, plan, selection, scopeName, scopeOptions, isSandboxed }: CopyTrial, { directory, copies, signal }: Copied): Promise<Run> {
   const isolations = await Promise.all(copies.map((_, job) => isolationOf({ ...plan, directory, job, isSandboxed })));
   const { quotaPercent, told } = copyShare(dependencies.environment, plan.jobs);
-  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, extra: told, quotaPercent, memoryBytes: plan.options.memoryBytes, scopeName, control: dependencies.control, signal });
+  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, extra: told, quotaPercent, memoryBytes: plan.options.memoryBytes, scopeName, scopeOptions, control: dependencies.control, signal });
 }
 
 /** What the reader has to know beside the table: how the run went, which `scopeName` says, and the files of `faults` that are not among `files`. */

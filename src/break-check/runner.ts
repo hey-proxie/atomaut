@@ -68,7 +68,7 @@ function limitedOf(setup: Seeing, request: RunRequest, { scope, report }: Made):
   const tests = isWholeCommand ? [] : request.files;
   return {
     command: [...setup.isolations[request.job]!, ...command, ...(request.bail ? bailArguments : []), ...tests], cwd: join(setup.copies[request.job]!, setup.folder), environment: environmentOf(setup, report), isCaptured: isWholeCommand,
-    memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, ...(setup.quotaPercent === undefined ? {} : { quotaPercent: setup.quotaPercent }), scope, control: setup.control, signal: setup.signal,
+    memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, ...(setup.quotaPercent === undefined ? {} : { quotaPercent: setup.quotaPercent }), scope, ...(setup.scopeOptions === undefined ? {} : { scopeOptions: setup.scopeOptions }), control: setup.control, signal: setup.signal,
   };
 }
 

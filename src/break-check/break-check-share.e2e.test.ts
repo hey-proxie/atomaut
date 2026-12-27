@@ -21,6 +21,13 @@ function notingSystemdRun(): string {
   return noted;
 }
 
+/** The `systemd-run` of one `run` names a part of the lease, holds it to its share and keeps the command's words. */
+function assertHeldAndNamed(run: string): void {
+  assert.match(run, new RegExp(String.raw`--unit=${LEASE}\d+-break-check\.scope `));
+  assert.match(run, /-p CPUWeight=25 -p CPUQuota=200% /);
+  assert.match(run, / --expand-environment=no /);
+}
+
 test("HEY-501: three copies under a lease of 6 cores each have a quota of 2, are told 2, and are named after the lease's scope", async () => {
   const noted = notingSystemdRun();
   const root = bareRepository(BASE, CHANGED);
@@ -30,8 +37,5 @@ test("HEY-501: three copies under a lease of 6 cores each have a quota of 2, are
   assert.ok(report.includes("3 faults, 3 tried, 1 caught, 2 not caught"), report);
   const runs = readFileSync(noted, "utf8").trim().split("\n");
   assert.ok(runs.length >= 4, `${runs.length} runs`);
-  for (const run of runs) {
-    assert.match(run, new RegExp(String.raw`--unit=${LEASE}\d+-break-check\.scope `));
-    assert.match(run, /-p CPUWeight=25 -p CPUQuota=200% /);
-  }
+  for (const run of runs) assertHeldAndNamed(run);
 });

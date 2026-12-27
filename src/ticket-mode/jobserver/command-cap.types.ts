@@ -16,3 +16,6 @@ export type RecordedStop = Readonly<{ holdBackMs: number; code: number; said: st
 
 /** Which of a stop's reads a tally counts. */
 export type ReadChooser = (reads: readonly string[]) => string | undefined;
+
+/** Whether `systemd-run` starts a scope here with these properties and flags. */
+export type CanScope = (properties: readonly string[]) => Promise<boolean>;
