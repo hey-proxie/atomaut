@@ -20,7 +20,7 @@ export type Ports = {
   herdr: (arguments_: string[]) => void;
   seatProfiles: () => Map<string, LaunchProfile>;
   traced: () => Map<string, LaunchProfile>;
-  /** Loads what the launch flags need (`wake.ts` reads the declarations), so it runs AFTER the files are restored and never on a clean boot. */
+  /** Loads what the launch flags need (`worker-profile.ts` reads the declarations), so it runs AFTER the files are restored and never on a clean boot. */
   prepare: () => Promise<void>;
   flagsFor: (action: ResumeAction) => string[];
   /** The host declaration's path, which the resumed command names as `ATOMAUT_HOST` (#1484). Loaded with the launch flags, for the same reason. */

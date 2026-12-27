@@ -77,8 +77,7 @@ const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A
  * A file that lists nothing with a flag stays walked, so the first flag added is seen.
  */
 const COVERED = [
-  "row-claim.ts", "readings/sweep-window.ts", "ci/ci-failure-class.ts",
-  "wake.ts", "row-file.ts",
+  "row-claim.ts", "readings/sweep-window.ts", "row-file.ts",
   "queue/ready-label-audit.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "readings/dora.ts",
   "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts",
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
@@ -107,10 +106,9 @@ test("NEGATIVE CONTROL (source, A11-160): no reader the plugin holds for row mod
   }
 });
 
-test("POSITIVE CONTROL (source, #5074): `wake.ts` and `row-file.ts` are walked, and each still lists rows -- with a plain list, which is no search", () => {
-  assert.ok(COVERED.includes("wake.ts") && COVERED.includes("row-file.ts"), "the walk sees the two files this row converted");
+test("POSITIVE CONTROL (source, #5074): `row-file.ts` is walked, and it still lists rows -- with a plain list, which is no search", () => {
+  assert.ok(COVERED.includes("row-file.ts"), "the walk sees the file this row converted");
   const asked: Record<string, AskedRead> = {
-    "wake/merge-queue-wait.ts": { by: "openRowsOf", call: /rows\(\)\.openRowsOf\(/, in: "pulls/gate-pull-reads.ts" },
     "row-file/issue-body-and-region-checks.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
   };
   for (const [file, { by, call, in: plugin }] of Object.entries(asked)) {
@@ -136,7 +134,7 @@ test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--lab
 });
 
 /**
- * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
+ * The files that read rows outside the gate, other than `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
 const NINE = ["queue/ready-label-audit.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts",
   "readings/dora.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts"];

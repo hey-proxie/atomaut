@@ -1,7 +1,7 @@
 /** The 5xx rerun decider. Pure: no network, no run, no fleet, no CLI, and every log line is a fixture. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CI_RERUN_ON_5XX, lastErrorLine, rerunLedgerLine, rerunOn5xx, rerunRedOn5xx } from "./ci-rerun-on-5xx.ts";
+import { lastErrorLine, rerunOn5xx } from "./ci-rerun-on-5xx.ts";
 
 const SERVER = "2026-10-12T12:00:01.0000000Z gh: Server Error (HTTP 502)";
 const RUNNER_EXIT = "2026-10-12T12:00:02.0000000Z ##[error]Process completed with exit code 1.";
@@ -42,24 +42,4 @@ test("the runner's exit-code summary and an echoed warning are not the last erro
 test("a log that names no error is the owner's", () => {
   assert.equal(rerunOn5xx({ log: "##[group]Run\nall good\n", ...DECIDE }).action, "owner");
   assert.equal(lastErrorLine("all good\n"), null);
-});
-
-test("shipped ON: the flag is true, so a 5xx red is rerun by default; the explicit OFF is today's route", () => {
-  assert.equal(CI_RERUN_ON_5XX.enabled, true);
-  assert.equal(rerunRedOn5xx({ log: LOG_5XX, ...DECIDE }).action, "rerun", "no flag passed: the 5xx is rerun");
-  assert.deepEqual(rerunRedOn5xx({ log: LOG_5XX, ...DECIDE }, { enabled: false }), { action: "owner", reason: "ci.rerunOn5xx is off" });
-});
-
-test("ON: a 5xx red is a rerun, and the ledger line names the repo, the run and the head", () => {
-  const decision = rerunRedOn5xx({ log: LOG_5XX, ...DECIDE }, { enabled: true });
-  assert.equal(decision.action, "rerun");
-  assert.match(rerunLedgerLine("a11ign/a11ign", 38249729992, { head8: "abcdef12", decision }), /^checks rerun on 5xx: a11ign\/a11ign run 38249729992 head abcdef12: the last error is a GitHub 5xx: /);
-});
-
-test("ON: a second red on the head is the owner's", () => {
-  assert.equal(rerunRedOn5xx({ log: LOG_5XX, conclusion: "failure", rerunsOnThisHead: true }, { enabled: true }).action, "owner");
-});
-
-test("ON: a test failure last is the owner's, so the owner's red is never rerun", () => {
-  assert.equal(rerunRedOn5xx({ log: LOG_5XX_THEN_TEST, ...DECIDE }, { enabled: true }).action, "owner");
 });

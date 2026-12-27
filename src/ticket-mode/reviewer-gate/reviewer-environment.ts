@@ -18,7 +18,7 @@ import type { DeclarationOutcome, HostDeclarationRead, ReviewerApp } from "./rev
  * name `pr-review-verdict` writes into the attribution status (#2127) -- without it the review posts UNATTRIBUTED --
  * as `npm_config_cache`, a cache the instance can WRITE (#2498), and as `ATOMAUT_GH_ROLE=reviewer`, which is how the `gh` wrapper
  * learns to use the reviewer's GitHub App when `host.json` declares one (a11ign/a11ign#5044; with none declared it changes nothing, as the
- * reviewer's config names no role by itself, #817). An `override` wins, key by key, as in `spawnEnvironment` (`wake/pull-request-spawn-orders.ts`).
+ * reviewer's config names no role by itself, #817). An `override` wins, key by key, as in `spawnEnvironment`.
  *
  * THE CACHE LIVES IN THE INSTANCE'S OWN TREE, NOT UNDER `HOME` AND NOT UNDER `/tmp`. Measured 2026-09-25 with `codex sandbox`
  * under the reviewer's own policy (`workspace-write`, `writable_roots = ["/tmp"]`): the checkout and `/tmp` are writable and

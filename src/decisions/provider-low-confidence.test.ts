@@ -221,10 +221,10 @@ test("a use that is switched off is not filed even when another is on, and an em
   assert.deepEqual(fileWith(readingOf([]), { tracked: fakeTracker, fileRow: fakeFiler }), {});
 });
 
-test("the Region names files that exist, keyed because they are in another repository, for every use the provider has", () => {
+test("the Region names files that exist, keyed because they are in another repository, for every use whose module still asks", () => {
   const root = new URL("../../", import.meta.url).pathname;
-  for (const use of ["model-routing", "wake-triage", "ci-failure-class", "duplicate-row", "review-depth"]) assertRegionNamesRealFiles(root, use);
-  assert.deepEqual(regionFiles("some-future-use"), ["src/decisions/decision-provider.ts", "src/decisions/decision-provider.test.ts"]);
+  for (const use of ["wake-triage", "duplicate-row"]) assertRegionNamesRealFiles(root, use);
+  for (const use of ["some-future-use", "model-routing"]) assert.deepEqual(regionFiles(use), ["src/decisions/decision-provider.ts", "src/decisions/decision-provider.test.ts"]);
 });
 
 function assertRegionNamesRealFiles(root: string, use: string): void {
@@ -257,7 +257,7 @@ test("the Open-check is pasted from the formatter, the Acceptance names the ques
   const [row] = lowConfidenceQuestions(reading);
   const body = improvementBody(row, reading);
   assert.match(body, /\$ node src\/decisions\/provider-confidence\.ts --since 1d\nProvider confidence, /);
-  assert.match(body, /pnpm exec rstest run --config scripts\/rstest\/rstest\.config\.\* src\/routes\/engineer-route\.test\.ts src\/decisions\/decision-provider\.test\.ts/);
+  assert.match(body, /pnpm exec rstest run --config scripts\/rstest\/rstest\.config\.\* src\/decisions\/decision-provider\.test\.ts/);
   assert.doesNotMatch(body, /\bnpx\b|\bnpm (run|ci|install|test|exec)/, "the tool's remedies say pnpm (remedies-say-pnpm.test.ts)");
   assert.match(body, /node src\/decisions\/provider-low-confidence\.ts --question=model-routing\/score` run with `--since` set to a window that starts AFTER that release/);
 });

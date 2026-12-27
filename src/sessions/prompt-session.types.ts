@@ -11,17 +11,17 @@ export type ParsedArguments = { stance: Stance; rest: string[] };
 /** The ledger and the time a test hands promptOrQueue. */
 export type LedgerAndClock = { ledger?: LedgerIo; now?: number };
 /**
- * Deliver the order if the session is between tasks, queue it if not. Returns the exit code.
+ * Deliver the order if the session is between tasks; if not, queue it for a seat of {@link LIVE_SEATS} and refuse it for any other. Returns the exit code.
  *
  * AN ORDER IS TYPED ONLY INTO A SEAT WITH USAGE ALLOWANCE (HEY-79): one typed during a limit is answered with the limit message and offered to nobody
- * again, so it is queued, for the tick to deliver once the allowance is back. A seat that may not be prompted is queued without asking.
+ * again. A seat that may not be prompted is not asked about its allowance.
  *
  * ONE ORDER, ONE RECORD: an order leaves a queue entry ({@link queueOrLose}) or a direct line
  * ({@link recordDirectDelivery}), never both, and the direct line is written only once the prompt landed.
  *
  * @param {{run: (args: string[]) => string, label: string, text: string, agents: {label: string, status: string}[] | null,
  *          path: string, stance: Stance, sender: string | null, sleep?: (ms: number) => void,
- *          checkout?: import("../wake.ts").CheckoutDeps, contextRoot?: string, clock?: import("../wake.ts").OrderClock}} order
+ *          checkout?: CheckoutDependencies, contextRoot?: string, clock?: OrderClock}} order
  *   `live` types it into a working seat of {@link LIVE_SEATS} (HEY-69), `clock` is the seat's last-order record, beside the queue by default (#3440), and `contextRoot` the transcript root it is read against; `sleep` is the clear's settle, passed to {@link clearThenPrompt} (#2546); `checkout` is {@link repointedForReviewer}'s seams
  * @returns {number}
  */
@@ -31,7 +31,7 @@ export type PromptOrder = {
         checkout?: import("../ticket-mode/reviewer-gate/review-checkout.types.ts").CheckoutDependencies; contextRoot?: string; clock?: import("../ticket-mode/seat-prompt/order-clock.types.ts").OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
-        /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103): the tick's callers read an `org` roster. */
+        /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103). */
         session?: string;
         /** Why a seat is out of usage allowance, or `null`; {@link allowanceRead} by default. */
         allowance?: AllowanceRead;
@@ -47,7 +47,9 @@ export type QueueWrite = { entry: { id: string; }; } | { code: number; };
 /** What writeQueued takes. */
 export type WriteQueuedInput = { label: string; text: string; why: string; path: string; sender: string | null; decision: boolean; fyi: boolean; };
 /** What queueRefusalOf takes. */
-export type QueueRefusalInput = { label: string; text: string; why: string; agents: RosterListing; path: string; decision: boolean; };
+export type QueueRefusalInput = { label: string; text: string; why: string; agents: RosterListing; path: string; decision: boolean; fyi: boolean; };
+/** What undeliverable takes. */
+export type UndeliverableInput = { label: string; text: string; why: string; fyi: boolean; };
 /** What queuedWarning takes. */
 export type QueuedWarningInput = { id: string; label: string; why: string; };
 

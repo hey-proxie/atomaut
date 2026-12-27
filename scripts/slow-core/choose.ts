@@ -17,7 +17,7 @@ const SUITE_ROOTS = /^(src|plugins)\//;
 /** A main guard. Reading `process.argv[1]` alone is not one: a test-support script reads its argument there. */
 const STARTS_ITSELF = /^#!|import\.meta\.main\b|import\.meta\.url\s*===|===\s*import\.meta\.url|process\.argv\[1\]\s*===|isEntryScript\(import\.meta/m;
 const MODULE = /\.(ts|tsx|mjs|js)$/;
-const LOADED_BY_A_BUILT_PATH = /^(src\/bin\.ts|ui\/.+|plugins\/[^/]+\/index\.ts|src\/decision-run\/classes\/.+)$/;
+const LOADED_BY_A_BUILT_PATH = /^(src\/bin\.ts|ui\/.+|plugins\/[^/]+\/index\.ts)$/;
 
 const isEndToEnd = (path: string): boolean => SUITE_ROOTS.test(path) && END_TO_END.test(path);
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
-import { converseLineOf, DEEP, delivered, fakeQueue, fillQueue, harness, IDLE_ROSTER, kitFor, chairmanUpdate, NOT_QUEUED_PREFIX, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import { CEO_FREE, converseLineOf, DEEP, delivered, fakeQueue, fillQueue, harness, IDLE_ROSTER, kitFor, chairmanUpdate, NOT_QUEUED_PREFIX, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
 import type { PromptOrder, CaseKit } from "./converse-fixture.test.support.types.ts";
 
 /**
@@ -43,13 +43,13 @@ function promptingEdgeCases({ test, queue }: CaseKit): void {
 }
 
 /**
- * An idle seat is prompted at once; only a busy one waits for the tick.
+ * An idle seat is prompted at once; a busy liaison waits in its queue.
  * @param kit the case group's kit
  * @param kit.test the test registrar that honours the suite's skip
  * @param kit.ready the harness builder for one run
  */
 function promptingSeats({ test, ready }: CaseKit): void {
-  test("done-when 7, the CONTROL: a BUSY liaison is queued for the tick, nothing is typed into it, and the ledger says `queued`", async () => {
+  test("done-when 7, the CONTROL: a BUSY liaison is queued for, nothing is typed into it, and the ledger says `queued`", async () => {
     const run = ready();
     const result = await run.converse.forward(run.accept(chairmanUpdate(30)));
     assert.equal(result.outcome, "queued");
@@ -59,12 +59,12 @@ function promptingSeats({ test, ready }: CaseKit): void {
     assert.deepEqual([line.verdict, line.delivery, line.taker], ["queued", "queued", RECIPIENT]);
   });
 
-  test("done-when 7: an IDLE liaison is prompted AT ONCE, with no tick: one prompt typed with its provenance, nothing queued, and the ledger says `delivered` with no handoff", async () => {
+  test("done-when 7: an IDLE liaison is prompted AT ONCE: one prompt typed with its provenance, nothing queued, and the ledger says `delivered` with no handoff", async () => {
     const run = ready({ roster: IDLE_ROSTER });
     const result = await run.converse.forward(run.accept(chairmanUpdate(31)));
     assert.equal(result.outcome, "delivered");
     assert.equal(result.handoff, null, "a direct delivery leaves no queue entry");
-    assert.deepEqual(run.queued(), [], "nothing waits for a tick");
+    assert.deepEqual(run.queued(), [], "nothing waits");
     const [sent, ...others] = run.delivered();
     assert.deepEqual(others, [], "one prompt");
     assert.equal(sent.label, RECIPIENT);
@@ -107,19 +107,19 @@ function promptingSeats({ test, ready }: CaseKit): void {
  * @param kit.queue the queue port the cases drive
  */
 function buttonOrders({ test, ready, queue }: CaseKit): void {
-  test("done-when 3: a button's order the liaison's queue refuses (seat absent, or inbox full) is queued for ceo with the reason, and the chairman's line is plain; the control above queues for the liaison", async () => {
+  test("done-when 3: a button's order the liaison's queue refuses (seat absent, or inbox full) is typed into an idle ceo with the reason, and the chairman's line is plain; the control above queues for the liaison", async () => {
     const absent = ready({ roster: WITHOUT_LIAISON });
     const rerouted = await absent.converse.orderLiaison({ text: "x", messageRef: "501" });
     assert.deepEqual([rerouted.queued, rerouted.taker, rerouted.told], [true, FALLBACK_RECIPIENT, PASSED_SEAT_ABSENT]);
-    const [entry] = absent.queued();
-    assert.equal(entry.session, FALLBACK_RECIPIENT);
-    assert.equal(rerouted.handoff, entry.id);
-    assert.ok(entry.prompt.includes("Telegram message: 501 (a button press)") && entry.prompt.includes(`because the ${RECIPIENT}'s queue refused it: NOT PROMPTED`));
-    assert.ok(entry.prompt.endsWith("\nx"), "the words are last");
+    const [sent] = absent.delivered();
+    assert.equal(sent.label, FALLBACK_RECIPIENT);
+    assert.deepEqual([rerouted.handoff, rerouted.say], [null, "delivered to ceo"]);
+    assert.ok(sent.text.includes("Telegram message: 501 (a button press)") && sent.text.includes(`because the ${RECIPIENT}'s queue refused it: NOT PROMPTED`));
+    assert.ok(sent.text.includes("\n\nx"), "the words come after what is said about them");
     assert.ok(rerouted.told);
     plain(rerouted.told);
 
-    const full = ready({ roster: ROSTER });
+    const full = ready({ roster: CEO_FREE });
     fillQueue(full.queuePath, DEEP);
     const second = await full.converse.orderLiaison({ text: "x", messageRef: "501" });
     assert.deepEqual([second.queued, second.taker, second.told], [true, FALLBACK_RECIPIENT, PASSED_REFUSED]);

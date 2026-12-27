@@ -13,9 +13,7 @@ import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-un
 import { identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
   from "../../host/host-config.ts";
-import { handoffQueuePath, ledgerPathFrom } from "../../wake/seat-reset.ts";
-import { keptClaimsPath } from "../../wake/ci-class-and-spares.ts";
-import { reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
+import { handoffQueuePath, ledgerPathFrom } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 
@@ -279,11 +277,10 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
   const ledger = stateFilePath(host, "wake-ledger");
   assert.equal(ledger, "/srv/acme/state/wake-ledger");
   const spare = sparePathsFrom(ledger);
-  const reviewer = reviewerPathsFrom(ledger);
-  const paths = [ledgerPathFrom([`--ledger=${ledger}`]), handoffQueuePath(ledger), keptClaimsPath(ledger), ...Object.values(spare), ...Object.values(reviewer)];
-  assert.equal(paths.length, 3 + Object.keys(spare).length + Object.keys(reviewer).length,
-    "POSITIVE CONTROL: every path the readers derive is checked -- the count is the three singles plus each spare and reviewer path, derived from the two objects rather than floored");
-  assert.ok(Object.keys(spare).length > 0 && Object.keys(reviewer).length > 0, "POSITIVE CONTROL: both derivations name paths, so the count above is not 3 + 0 + 0");
+  const paths = [ledgerPathFrom([`--ledger=${ledger}`]), handoffQueuePath(ledger), ...Object.values(spare)];
+  assert.equal(paths.length, 2 + Object.keys(spare).length,
+    "POSITIVE CONTROL: every path the readers derive is checked -- the count is the two singles plus each spare path, derived from the object rather than floored");
+  assert.ok(Object.keys(spare).length > 0, "POSITIVE CONTROL: the derivation names paths, so the count above is not 2 + 0");
   const defaultState = stateEntryPath("", { host: parse(acmeHost()), env: {} });
   assert.match(defaultState, /\/\.cache\/atomaut$/, "POSITIVE CONTROL: the default IS the tool's state directory, so the exclusion below is against something");
   const outside = paths.filter((path) => !path.startsWith("/srv/acme/state/") || path.startsWith(`${defaultState}/`));

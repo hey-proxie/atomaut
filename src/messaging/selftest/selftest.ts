@@ -25,7 +25,7 @@ export { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN
  * 12 release intervals v0.46.1 to v0.49.2, it changed in 3 and the narrower four paths in 2 (the 3 share one), so it costs one extra seat turn in about twelve releases.
  * A PATTERN AND NOT A LIST OF FILE NAMES, because `converse.test.mjs` scans this directory for any non-comment line that names the queue's modules, and this is data about a diff, not a path to a worker.
  */
-export const MESSAGING_PATH = /^src\/(messaging\/|(sessions\/prompt-session|wake|agents\/herdr-agents|project\/project-roles)\.ts$)/;
+export const MESSAGING_PATH = /^src\/(messaging\/|(sessions\/prompt-session|agents\/herdr-agents|project\/project-roles)\.ts$)/;
 const TEST_FILE = /\.test\.(mjs|ts)$/;
 
 /** Ids no real chairman has to share: the self-test pairs with nobody, it only has to match ITSELF. */
@@ -78,7 +78,7 @@ async function tickAnswer(ports: Omit<Parameters<typeof tickSelftest>[0], "curre
  * Send one synthetic update through the real path and return what happened, unjudged. `queue`, `agents` and `recorder` are for a test; left out they are the real queue, herdr's roster and
  * a fresh recorder. **Any other key in `deps` (a provider under any name) is not read.** Every other test of the path ran against fakes, which could not see a refused seat.
  * Its lines go to `selftest-ledger.jsonl` beside the chairman's, so `measure.mjs` (which reads `ledger.jsonl` only) never counts a check as a message.
- * It never queues an order itself: `converse.ts` is the one file that may name the queue, so the order goes through `createConverse` and the real port, and a red is delivered to `ceo` by the tick step in `wake.ts`.
+ * It never queues an order itself: `converse.ts` is the one file that may name the queue, so the order goes through `createConverse` and the real port.
  * `forward` throws after writing its line when the acknowledgement cannot be sent, so the line is judged and the throw is only kept as a word.
  * @param options the parts a test may replace, all optional
  * @param options.home the home directory the ledger is under

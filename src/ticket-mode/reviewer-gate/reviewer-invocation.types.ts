@@ -1,6 +1,6 @@
 import type { TierProfile } from "../../worker-profile.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import type { Depth } from "../../review/review-depth.ts";
+import type { Depth } from "../../review/review-depth.types.ts";
 import type { ReviewerSearchHook } from "./search-hook.types.ts";
 import type { ReviewRefusal } from "./review-checkout.types.ts";
 

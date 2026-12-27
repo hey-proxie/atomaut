@@ -6,12 +6,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { AnsweredDecision, DecisionDependencies, FetchCall, LoggedOutcome, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
-import { decide, decisionLogPathFrom, decisionsIn, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
+import type { AnsweredDecision, DecisionDependencies, FetchCall, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { freshState, triageOrder } from "../routes/triage-provider.ts";
-import { withoutKeys } from "../lib/values/without-keys.ts";
+import { freshState } from "../routes/triage-provider.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";
@@ -348,51 +347,15 @@ test("a routing is ONE counted decision and no line of it reads outcome None: th
   assert.equal(lines.length, 2, "two lines are written, as before");
   assert.deepEqual(lines.map((entry) => entry.outcome), [OUTCOME_ASKED, "route haiku/high via jev"]);
   assert.deepEqual(withoutOutcome(lines), [], "no line reads outcome None");
-  assert.deepEqual(decisionsIn(lines), [{ use: "model-routing", id: "row-4628", at: 1_000, asked: true, outcome: "route haiku/high via jev", reason: "the provider answered" }]);
 });
 
-test("the control: the writer as it was leaves two lines per routing and one of them None, and the same reading still counts one", async () => {
+test("the control: the writer as it was leaves two lines per routing and one of them None", async () => {
   const rigged = rig({ triage: JEV, switches: ON });
   await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
   recordOutcome("model-routing", "row-4628", { outcome: "route haiku/high via jev", deps: { logPath: rigged.logPath, now: () => 2_000 } });
   const before = asBeforeTheChange(rigged.log());
   assert.equal(before.length, 2, "counted by line it is two decisions");
   assert.equal(withoutOutcome(before).length, 1, "and one of them reads None: this is the defect, and the check above is what notices it gone");
-  assert.equal(decisionsIn(before).length, 1);
-  assert.deepEqual(decisionsIn(before), decisionsIn(rigged.log()), "the old shape and the new read as the same decision");
-});
-
-test("decisionsIn over a mixed log: old requests, new requests, outcome-only routings, a repeated id and an open request each count once; lines it cannot read are skipped", () => {
-  const request = (id: string, at: number, outcome?: string) => ({ use: "model-routing", id, fields: ["row"], questions: ["tier"], answers: { tier: { value: "sonnet", fellBack: true } }, via: "jev", fellBack: false, ...(outcome === undefined ? {} : { outcome }), at });
-  const done = ({ id, outcome, at, reason }: LoggedOutcome) => ({ use: "model-routing", id, outcome, ...(reason === undefined ? {} : { reason }), at });
-  const log = [
-    request("row-1", 10),
-    done({ id: "row-1", outcome: "route haiku/high via jev", at: 11 }),
-    done({ id: "row-2", outcome: "route haiku/high via override", at: 12 }),
-    request("row-3", 20, "asked"),
-    done({ id: "row-3", outcome: "route sonnet/high via fallback", at: 21, reason: "under the floor" }),
-    request("row-1", 30, "asked"),
-    done({ id: "row-1", outcome: "route sonnet/high via jev", at: 31 }),
-    request("row-4", 40, "asked"),
-    request("row-5", 41, "asked"),
-    request("row-6", 42, "asked"),
-    done({ id: "row-6", outcome: "route haiku/high via jev", at: 43 }),
-    done({ id: "row-5", outcome: "route sonnet/high via jev", at: 44 }),
-    { use: "wake-triage", via: "none", answers: {}, at: 50 },
-    null, "not an object", { outcome: "no use" }, { use: "model-routing", at: 60 },
-  ];
-  assert.deepEqual(decisionsIn(log).map((d) => [d.id, d.at, d.asked, d.outcome]), [
-    ["row-1", 10, true, "route haiku/high via jev"],
-    ["row-2", 12, false, "route haiku/high via override"],
-    ["row-3", 20, true, "route sonnet/high via fallback"],
-    ["row-1", 30, true, "route sonnet/high via jev"],
-    ["row-4", 40, true, OUTCOME_ASKED],
-    ["row-5", 41, true, "route sonnet/high via jev"],
-    ["row-6", 42, true, "route haiku/high via jev"],
-    [undefined, 50, true, OUTCOME_ASKED],
-  ]);
-  assert.equal(decisionsIn(log).find((d) => d.id === "row-3")?.reason, "under the floor");
-  assert.deepEqual(decisionsIn([]), []);
 });
 
 test("a log that cannot be written does not take the decision with it", async () => {
@@ -402,21 +365,4 @@ test("a log that cannot be written does not take the decision with it", async ()
   const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: { ...rigged.deps, logPath: join(rigged.logPath, "decisions") } });
   assert.deepEqual([decision.via, values(decision)], ["jev", { tier: "haiku", size: 2 }]);
   assert.equal(rigged.lines.filter((line) => /could not be written/.test(line)).length, 1);
-});
-
-const answer = (choice: string) => ({ type: "choice", choice, probabilities: {}, confidence: 0.95 });
-
-test("triageOrder is a caller: a host's own `triage` declaration is its switch (no decisions.json needed), and it asks five atomic questions over the order's facts and writes no log (#4631)", async () => {
-  const names = ["asks-this-seat", "repeat", "names-red-main", "names-chairman-direction", "informational-only"];
-  const body = { answers: Object.fromEntries(names.map((n) => [n, answer(n === "informational-only" ? "yes" : "no")])) };
-  const rigged = rig({ triage: JEV, reply: { body } });
-  const order = { cause: "answer-owed", causeKey: "product-manager/answer-owed/row-1", session: "product-manager" };
-  const asTriageCaller = withoutKeys(rigged.deps, "logPath");
-  const triaged = await triageOrder(order, asTriageCaller);
-  assert.deepEqual([triaged.route, triaged.via, triaged.confidence], ["digest", "jev", 0.95]);
-  const { questions, ...rest } = JSON.parse(rigged.net.calls[0].init.body);
-  assert.deepEqual(rest, { state: order, model: "jev-latest" });
-  assert.deepEqual(Object.keys(questions), names);
-  assert.deepEqual(Object.keys(questions["repeat"]), ["type", "instructions", "criteria"]);
-  assert.deepEqual(rigged.log(), [], "triageOrder passes no logPath, so it writes nothing it did not write before");
 });

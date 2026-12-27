@@ -14,8 +14,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PARKED_LABEL, WAIT_FIELDS, bareWaits, staleWaits, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
-import { SIGNALS } from "../../org-health/thresholds.ts";
-import { orgHealthOrders } from "../../org-health/fleet-build-readings.ts";
 
 const HOUR_MS = 3_600_000;
 const EARLY_CLOCK = Date.parse("2026-10-08T09:37:00Z");
@@ -52,10 +50,4 @@ test("a true condition on a parked row that still stands is a stale wait, and it
   const stale = staleWaits({ items: [waitItemOf(row({ body: "Waiting-for: closed #4000\n" }), "row")], facts: closedRef, now: LATE_CLOCK });
   assert.equal(stale.length, 1);
   assert.ok(stale[0].remove.some((r) => r.includes("`parked` label")));
-});
-
-test("the state-label repair no longer says `parked` REPLACES `backlog` unconditionally: it says to read the wait first", () => {
-  const [order] = orgHealthOrders([{ signal: SIGNALS.STATE_LABEL, status: "tripped", discriminator: "state-label@x", detail: "1 row" }] as never);
-  assert.match(order.prompt, /`parked` ONLY while its wait is real: READ the wait first/);
-  assert.doesNotMatch(order.prompt, /`parked` and `epic` REPLACE/);
 });

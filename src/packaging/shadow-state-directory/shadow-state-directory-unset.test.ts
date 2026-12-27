@@ -25,10 +25,10 @@ writeFileSync(hostFile, JSON.stringify({
 Object.assign(process.env, { HOME: FIXTURE_HOME, ATOMAUT_HOST: hostFile });
 delete process.env[SHADOW_STATE_DIR_ENV];
 const vocabulary = await import("../../work-gate/vocabulary.ts");
-const wake = await import("../../wake/seat-reset.ts");
+const queue = await import("../../ticket-mode/seat-prompt/handoff-queue.ts");
 
 test("unset, and no host stateDir: the default directory, and the copy is not among the readings", () => {
-  const both = [vocabulary.REVIEWER_STATE_DIR, wake.ledgerPathFrom([])];
+  const both = [vocabulary.REVIEWER_STATE_DIR, queue.ledgerPathFrom([])];
   assert.equal(vocabulary.REVIEWER_STATE_DIR, `${FIXTURE_HOME}/.cache/atomaut`);
   assert.ok(both.every((path) => !path.startsWith(copy)), "a copy exists on disk and nothing read it, because nothing named it");
 });

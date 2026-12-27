@@ -23,7 +23,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { isSpareRole } = await import("../../wake/merge-queue-wait.ts");
+const { isSpareRole } = await import("../../wake/merge-queue-wait/spare-instances.ts");
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 
 const AGENT_ORG = "a11ign/agent-org";

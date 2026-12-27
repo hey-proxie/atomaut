@@ -1,7 +1,7 @@
 /**
  * The synchronous forms of the reviewer gate's steps (HEY-91).
  *
- * Row mode (`wake.ts`) starts and ends its reviewers through these, and `ReviewerGate` (`plugins/manifest.ts`) still declares them. The reviewer port makes no synchronous spawn: it calls the async forms of
+ * `ReviewerGate` (`plugins/manifest.ts`) declares these. The reviewer port makes no synchronous spawn: it calls the async forms of
  * `ticket-mode/reviewer-gate/`. They are here, and not in that folder, because a synchronous spawn or herdr call is refused under `src/ticket-mode/` (A11-433).
  *
  * @module

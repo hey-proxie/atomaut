@@ -1,7 +1,7 @@
 /**
  * A MODULE'S SOURCE AS ONE TEXT, FOR THE TESTS THAT PIN IT.
  *
- * A module that a split moves into a directory of its own (`src/wake.ts` and `src/wake/`) keeps its text here: the module file followed by every
+ * A module that a split moves into a directory of its own (`src/row-claim.ts` and `src/row-claim/`) keeps its text here: the module file followed by every
  * non-test file under its directory, sorted so the order is the same on every machine and every run. A pin on the module is then a pin on the
  * module's set of files, as `work-gate-source.ts` does for the gate, and a declaration, a slice or an occurrence count is found wherever it now lives.
  */
@@ -14,7 +14,7 @@ import { compareCodeUnits } from "../code-unit-order.ts";
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
- * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then `src/<stem>-program.ts` when `file` is a command that only starts it, then each
+ * `src/<file>` (`file` is relative to `src/`, such as `row-claim.ts`), then `src/<stem>-program.ts` when `file` is a command that only starts it, then each
  * non-test file under `src/<stem>/`, joined with a newline. `sourceDirectory` is for a
  * test that builds a fixture tree; every caller of the real checkout passes nothing.
  */

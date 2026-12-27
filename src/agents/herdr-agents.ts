@@ -1,6 +1,5 @@
 // @ts-check
 /**
- * This file must import nothing that imports wake.ts, since wake.ts already imports claim-stall.ts and a cycle would follow.
  * It stays out of ./lib/, whose listing agent-org-outward-edges.test.ts pins exactly.
  */
 import { HERDR_AGENT_RULE, derivedName } from "../derived-name.ts";
@@ -10,7 +9,7 @@ import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/processes/session-bus.ts";
 import { privateTemporaryEnvironment, TMPDIR_ENV } from "../test-host/session-temporary.ts";
 import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
-import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, ReadAgentsOptions, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, AgentsAndPanes, LabeledAgent, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
+import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, ReadAgentsOptions, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, AgentsAndPanes, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 export { herdrAnswer, herdrRun, herdrRunAsync, herdrRunQuietlyAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
@@ -19,21 +18,6 @@ export type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 
 /** The herdr session the org runs in, and the default of every call in this file. */
 export const ORG_SESSION = "org";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 /**
@@ -187,30 +171,13 @@ function sessionsOfAgents(agents: unknown): Map<string, string> | null {
   return new Map(agents.filter((a) => a?.name && a?.agent_session?.value).map((a) => [String(a.name), String(a.agent_session.value)]));
 }
 
-/** The two panes that are always running. A listing that shows neither of them is not a listing of the org. */
-const STANDING_PANES = Object.freeze(["ceo", "orchestrator"]);
-
-/**
- * IS THIS LISTING THE WHOLE ORG, as far as a listing can say so: it shows every standing pane. This is the test
- * that separates "herdr gave a complete list and this instance is not in it" from a partial list, which reads
- * EVERY instance as absent -- the standing panes included. A listing missing `ceo` or `orchestrator` is missing
- * things that exist, so what else it lacks is unproven. WHAT IT DOES NOT PROVE: a listing that dropped only some
- * workspaces and happened to keep both panes, which is why one complete listing finding a label absent is never
- * enough on its own: each caller times its own confirmation window.
- *
- * @param agents the listed agents, by label
- */
-export function listingIsComplete(agents: LabeledAgent[]) {
-  return STANDING_PANES.every((pane) => agents.some((a) => a.label === pane));
-}
-
 /**
  * THE PERSISTENT SEATS THAT ARE NOT RUNNING: those no workspace in herdr's listing carries the label of. PRESENT MEANS LISTED, IN
  * ANY STATUS (`working`, `blocked`, `unknown`, `idle`), because a second start would be two seats with one name, and a status says
  * what a seat is doing and not whether it exists. A role that is not persistent is never named: it is started for a cause, not for a roster line.
  *
- * `agents` must be a COMPLETE listing: a caller holding `null` or a partial list has no right to call
- * this (a partial list reads every seat as absent), which is why the start step checks {@link listingIsComplete} first.
+ * `agents` must be a COMPLETE listing: a caller holding `null` or a partial list has no right to call this
+ * (a partial list reads every seat as absent).
  *
  * @param seats the persistent roster names
  * @param agents `readAgents`'s answer: the labels decide, the status is carried and ignored

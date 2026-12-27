@@ -4,14 +4,7 @@
  */
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
-import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
-import { spawnableRole, spareLabelForRow, engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
-import { withSpareInstances, route } from "../../wake/exit-and-limits.ts";
-import { unknownSessionLabels, labelArmedPr, SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
+import { unknownSessionLabels, labelArmedPr } from "../../pulls/arm-pr-program.ts";
 import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
 import { labelAfterCreate } from "../../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -20,123 +13,11 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { claimRow, CLAIM_LABEL, STARTED_LABEL } from "../../row-claim-program.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { startedPanes } from "../started-programs/started-pane.ts";
-import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { DeliverTo, HostMember, Restore, RowsRequest } from "./wake-spare-family.test.types.ts";
+import type { HostMember, Restore, RowsRequest } from "./wake-spare-family.test.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
-/** A test that is not about the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
-const noSettle = () => {};
-/**
- * A transcript root that holds nothing: a per-row instance's order reads its own transcripts to decide `/compact`, and the default root is the host's real `~/.claude/projects`, so the verdict would depend on who has been working on the host.
- */
-const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
-const deliver: typeof settlingDeliver = (...arguments_) => {
-  const [orders, { agents, roster }, dependencies] = arguments_;
-  return settlingDeliver(orders, { agents, roster }, { ...dependencies, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
-};
-
-const agents = (spec: Record<string, string>) =>
-  Object.entries(spec).map(([label, status]) => ({ label, status }));
-const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
-const ROSTER_OF_EIGHT = [...STANDING, "worker-4", "worker-5", "worker-6", "worker-7", "worker-8"];
-/** The real roster lists only the standing engineers: a spare that holds a process is found among the agents instead. */
-const REAL_ROSTER = engineerRoles();
-/**
- * The order for one ready row. A spare is named for its row, so an instance left running after a refused spawn is offered that row again, not another instance.
- */
-const ROW_ORDER = {
-  session: "engineers",
-  cause: "ready-row-unclaimed",
-  causeKey: "engineers/ready-row-unclaimed/2403",
-  prompt: "Ready row #2403 is unclaimed. Claim it with `--session=<you>`.",
-};
-/** A `herdr` that records every call and answers `workspace create` as the live org does. */
-function recordingHerdr() {
-  const calls: string[][] = [];
-  const pane = startedPanes();
-  const run = (arguments_: string[]) => {
-    calls.push(arguments_);
-    const answered = pane(arguments_);
-    if (answered !== null) return answered;
-    if (arguments_.join(" ").includes("workspace create")) {
-      return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
-    }
-    return "{}";
-  };
-  return { run, said: (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb)) };
-}
-
-test("#2403 ACCEPTANCE (1): with all eight addresses busy the spare is named for the row, not refused", () => {
-  const busy = agents(Object.fromEntries(ROSTER_OF_EIGHT.map((r) => [r, "working"])));
-  assert.deepEqual(spawnableRole(ROW_ORDER, busy, { roster: ROSTER_OF_EIGHT, drained: STANDING }), { role: "worker-2403" });
-  const herdr = recordingHerdr();
-  const got = deliver([ROW_ORDER], { agents: busy, roster: REAL_ROSTER }, { run: herdr.run });
-  assert.deepEqual(got.sent, ["worker-2403 <- engineers/ready-row-unclaimed/2403 (STARTED sonnet/high)"]);
-  assert.deepEqual(got.refused, []);
-  assert.ok(herdr.said("workspace create")[0].includes("--label worker-2403 "));
-});
-
-test("#2403: a free counter number no longer decides the name -- worker-5 free, and the row is still worker-2403", () => {
-  const spec = Object.fromEntries(ROSTER_OF_EIGHT.map((r) => [r, "working"]));
-  delete spec["worker-5"];
-  const gap = agents({ ...spec, "worker-9": "working" });
-  assert.deepEqual(spawnableRole(ROW_ORDER, gap, { roster: ROSTER_OF_EIGHT, drained: STANDING }), { role: "worker-5" },
-    "a roster that LISTS an absent spare still offers it first (the fixture shape; the real file lists none)");
-  const realShape = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "working",
-    "worker-6": "working", "worker-9": "working" });
-  assert.deepEqual(spawnableRole(ROW_ORDER, realShape, { roster: REAL_ROSTER }), { role: "worker-2403" },
-    "the real roster lists no spare, so the gap at worker-5 is not filled");
-});
-
-test("#2403: no count appears -- twenty busy spares still spawn, and the `ceiling` refusal text is gone", () => {
-  const spares = Array.from({ length: 20 }, (_, i) => `worker-${i + 4}`);
-  const busy = agents(Object.fromEntries([...STANDING, ...spares].map((r) => [r, "working"])));
-  assert.deepEqual(spawnableRole(ROW_ORDER, busy, { roster: REAL_ROSTER }), { role: "worker-2403" });
-  const source = moduleSource("wake.ts");
-  assert.ok(!/that is the\s*"?\s*\+?\s*"?ceiling/.test(source) && !source.includes("adding one is `ceo`'s"),
-    "the refusal that called the roster's size the ceiling no longer exists");
-  assert.equal(spareLabelForRow({ row: 2403, families: [] }), null);
-  assert.equal(spareLabelForRow({ row: 2403 }), "worker-2403");
-  assert.ok(SPARE_FAMILIES.length === 1, "the positive control: the real file declares a family, so the case above is the fixture's");
-});
-
-test("#2403 (3): an order for a row that is NOT claimable still yields no instance", () => {
-  const busy = agents(Object.fromEntries(ROSTER_OF_EIGHT.map((r) => [r, "working"])));
-  const herdr = recordingHerdr();
-  const got = deliver([ROW_ORDER], { agents: busy, roster: REAL_ROSTER }, { run: herdr.run, claimable: () => "held (#2324)" });
-  assert.deepEqual(herdr.said("workspace create"), [], "a held, blocked, lane-locked or fleet-gated row starts nothing");
-  assert.deepEqual(got.sent, []);
-  assert.match(got.refused[0], /held \(#2324\)/, "and the refusal says why");
-  const control = recordingHerdr();
-  assert.equal(deliver([ROW_ORDER], { agents: busy, roster: REAL_ROSTER }, { run: control.run, claimable: () => null }).sent.length, 1);
-});
-
-test("#2403: ONE spawn per tick still holds, and an instance that exists is OFFERED the order before another starts", () => {
-  const busy = agents(Object.fromEntries(STANDING.map((r) => [r, "working"])));
-  const herdr = recordingHerdr();
-  const second = { ...ROW_ORDER, causeKey: "engineers/ready-row-unclaimed/2404" };
-  const got = deliver([ROW_ORDER, second], { agents: busy, roster: REAL_ROSTER }, { run: herdr.run });
-  assert.equal(herdr.said("agent start").length, 1, "MAX_SPAWNS_PER_TICK is untouched");
-  assert.deepEqual(got.sent, ["worker-2403 <- engineers/ready-row-unclaimed/2403 (STARTED sonnet/high)"]);
-
-  const idle = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-12": "idle" });
-  assert.deepEqual(withSpareInstances(REAL_ROSTER, idle), [...REAL_ROSTER, "worker-12"]);
-  assert.deepEqual(route("engineers", idle, { roster: withSpareInstances(REAL_ROSTER, idle) }), { label: "worker-12" });
-  const refused = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" });
-  const offered = recordingHerdr();
-  assert.deepEqual(deliver([ROW_ORDER], { agents: refused, roster: REAL_ROSTER }, { run: offered.run }).sent,
-    ["worker-2403 <- engineers/ready-row-unclaimed/2403 (no clear)"]);
-  assert.deepEqual(offered.said("workspace create"), []);
-  const notNamedForIt = recordingHerdr();
-  assert.deepEqual(deliver([ROW_ORDER], { agents: idle, roster: REAL_ROSTER }, { run: notNamedForIt.run }).sent,
-    ["worker-2403 <- engineers/ready-row-unclaimed/2403 (STARTED sonnet/high)"]);
-  assert.deepEqual(notNamedForIt.said("worker-12"), [], "and nothing was said to the instance that is for no row");
-  assert.deepEqual(withSpareInstances([], agents({ "worker-10": "idle", "worker-9": "idle", ceo: "idle" })),
-    ["worker-9", "worker-10"]);
-});
 
 /** Names INSIDE the family, the largest of them spelled every way a reader could mishandle. */
 const IN_FAMILY = ["worker-4", "worker-9", "worker-10", "worker-11", "worker-99", "worker-1000"];
@@ -246,53 +127,4 @@ test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the f
   assert.deepEqual(asked, ["created", "added"], "created, then added");
   assert.ok(host.rowsWorld.labelsCreated.includes("session:worker-12"), "and created for the row's repository");
   assert.deepEqual([...host.rowsWorld.rows.get(2403)!.labels].toSorted(compareCodeUnits), [CLAIM_LABEL, "session:worker-12", STARTED_LABEL].toSorted(compareCodeUnits), "the row carries the claim, the session's label and started");
-});
-
-/**
- * Whether `deliverTo` made herdr see a `/compact` while `$HOME` holds that transcript.
- * @param deliverTo runs one delivery against the herdr run function it is given
- */
-function compactsFromHostTranscript(deliverTo: DeliverTo): boolean {
-  const home = overThresholdHome();
-  const realHome = swapHome(home);
-  const calls = callsDuringDelivery(deliverTo, home, realHome);
-  return calls.some((call) => call.includes("/compact"));
-}
-
-function swapHome(home: string): string | undefined {
-  const realHome = process.env.HOME;
-  process.env.HOME = home;
-  return realHome;
-}
-
-function callsDuringDelivery(deliverTo: DeliverTo, home: string, realHome: string | undefined): string[] {
-  const calls: string[] = [];
-  try {
-    deliverTo((arguments_) => { calls.push(arguments_.join(" ")); return "{}"; });
-    return calls;
-  } finally {
-    process.env.HOME = realHome;
-    rmSync(home, { recursive: true, force: true });
-  }
-}
-
-/** A transcript under `$HOME/.claude/projects` that says `worker-2403`'s last turn read more than the compact threshold. */
-function overThresholdHome(): string {
-  const home = mkdtempSync(join(tmpdir(), "a11y-3549-home-"));
-  mkdirSync(join(home, ".claude", "projects", "p"), { recursive: true });
-  writeFileSync(join(home, ".claude", "projects", "p", "t.jsonl"), `${[
-    JSON.stringify({ type: "user", message: { role: "user", content: "You are `worker-2403`, an org session in this repository." } }),
-    JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
-      usage: { input_tokens: 5, cache_read_input_tokens: COMPACT_THRESHOLD_TOKENS + 1, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
-  ].join("\n")}\n`);
-  return home;
-}
-
-/** The live seats of a standing crew, with the spare `worker-2403` idle among them. */
-const seatsWithIdleSpare = () => agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" });
-
-test("#3549 THE WRAPPER DOES NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS through the default", () => {
-  assert.equal(compactsFromHostTranscript((run) => deliver([ROW_ORDER], { agents: seatsWithIdleSpare(), roster: REAL_ROSTER }, { run })), false, "the wrapper's empty root: nothing to compact");
-  assert.equal(compactsFromHostTranscript((run) => settlingDeliver([ROW_ORDER], { agents: seatsWithIdleSpare(), roster: REAL_ROSTER }, { run, sleep: noSettle })), true,
-    "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 });

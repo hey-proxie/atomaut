@@ -143,7 +143,7 @@ function tallyOutcomes(report: OutcomesReport, corrected: TraceEvent[]): Outcome
 }
 
 /**
- * The wake events of the wakes a run served (agent-org#904): one per line of the `served-by-run` files `serve-by-run.ts` appends to, `servedBy: "run"` with the run's id and the
+ * The wake events of the wakes a run served (agent-org#904): one per line of the `served-by-run` files the retired tick appended to, `servedBy: "run"` with the run's id and the
  * outcome the run told (`wrote`). The id is `wake:<session>:<at>`, as a seat's is, so a line read twice is the same event and the store holds it once; one the store already
  * holds (`held`) is not built again. A line that is not a record is listed in `failed` by file and skipped, and a file that cannot be read is listed and the rest are read.
  * @param served the served-by-run files and the ids the store already holds

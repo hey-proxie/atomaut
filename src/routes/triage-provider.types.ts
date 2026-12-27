@@ -4,16 +4,6 @@ import type { QuestionName, TriageState } from "./triage-provider.ts";
 /** `drop` is still a label the route understands (it is held, the same as `digest`), but {@link triageOrder} composes only `wake` and `digest`. */
 export type Label = "wake" | "digest" | "drop";
 
-/**
- * What the provider sees of one order: structured facts and never its text. `lastDeliveredMinutesAgo` is `null` when no delivery of the same `causeKey` to the same seat is known,
- * and a field a caller does not know is left ABSENT, because "not known" and "no" are different states and must not share a value.
- */
-export type TriageOrder = {
-  cause?: string; causeKey?: string; session?: string;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- triage-route.ts gives null when no delivery is known and leaves the field out when it was not asked, and the provider is sent the two differently
-  lastDeliveredMinutesAgo?: number | null; mainRed?: boolean; chairmanDirection?: boolean;
-};
-
 /** What the provider said to one question, before any floor: its `value` and `confidence`. Each is absent when the provider gave none (a refusal, a malformed answer). */
 export type Said = { value?: string; confidence?: number };
 
@@ -52,7 +42,6 @@ export type ProviderRequest = { state: Readonly<Record<string, unknown>>; questi
 /** The provider's raw `answers` by question name, or why none came back. Never thrown. */
 export type ProviderReply = { answers: Record<string, unknown> } | { failed: string };
 
-
 /** P(yes) per question, or `null` for a distribution the provider did not give or that could not be read: "not given", never a probability of zero. */
 export type Readings = Readonly<Record<QuestionName, number | null>>;
 
@@ -73,18 +62,3 @@ export type TimeoutHandle = { reply: Promise<ProviderReply>; timer: ReturnType<t
 
 /** The body the API answers with: its answers, when it gave any. */
 export type ProviderBody = { answers?: Record<string, unknown> };
-
-/** The composed route of one order and the reason for it. */
-export type Composed = { route: "wake" | "digest"; reason: string };
-
-/** The reply the fake provider gives: a status, a body, or a fault. */
-export type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolean };
-
-/** A reply given once, or one per call. */
-export type ReplySource = Reply | (() => Reply);
-
-/** The reader of a key from a path. */
-export type ReadPath = (path: string) => string;
-
-/** One call the fake fetch recorded: where it went and how it was sent. */
-export type FakeCall = { url: string; init: { body: string; method: string } };

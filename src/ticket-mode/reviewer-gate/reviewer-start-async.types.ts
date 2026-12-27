@@ -3,7 +3,7 @@ import type { StartOrder } from "./reviewer-invocation.types.ts";
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { ReviewerSearchHook, SearchHookFor } from "./search-hook.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import type { Depth } from "../../review/review-depth.ts";
+import type { Depth } from "../../review/review-depth.types.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
 import type { recordRemoval } from "../../worktree/worktree-removal-log.ts";
 import type { ExpectedHead } from "./review-head-fetch.types.ts";

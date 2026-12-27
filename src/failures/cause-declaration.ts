@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { HOME_PROJECT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT, oneFolder } from "../project/project-config.ts";
-import { GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, profilesOf } from "./cause-shape.ts";
+import { GROUPS, declareCause, declaredCauses, causesOf, profilesOf } from "./cause-shape.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
-export { CauseDeclarationRefusal, GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, profilesOf } from "./cause-shape.ts";
+export { CauseDeclarationRefusal, GROUPS, declareCause, declaredCauses, causesOf, profilesOf } from "./cause-shape.ts";
 
 const SOURCE = ".agent-org/project.json";
 const require = createRequire(import.meta.url);
@@ -424,9 +424,7 @@ export const TOOL_CAUSE_DECLARATIONS = Object.freeze([
 /** Every cause this project and the tool together declare, computed once at import time. */
 const DECLARED = declaredCauses([...TOOL_CAUSE_DECLARATIONS], projectCauseDeclarations());
 
-/** The causes this gate can emit. `wake.ts` and the matrix validate against this list, never a copy. */
+/** The causes this gate can emit. The matrix validates against this list, never a copy. */
 export const CAUSES = causesOf(DECLARED);
-/** Causes whose answer is a JUDGMENT about the current state, not an action on a named thing. See `GROUPS`. */
-export const JUDGMENT_CAUSES = judgmentCausesOf(DECLARED);
 /** CAUSE -> the worker that should take it, kind/model/effort/why. See `worker-profile.ts`. */
 export const PROFILES = profilesOf(DECLARED);

@@ -22,8 +22,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, judgmentCausesOf, profilesOf } from "../../failures/cause-shape.ts";
-import { CAUSES, JUDGMENT_CAUSES, PROFILES, TOOL_CAUSE_DECLARATIONS, parseProjectCauseModule } from "../../failures/cause-declaration.ts";
+import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, profilesOf } from "../../failures/cause-shape.ts";
+import { CAUSES, PROFILES, TOOL_CAUSE_DECLARATIONS, parseProjectCauseModule } from "../../failures/cause-declaration.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { parseRolesDirectory, homeRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
@@ -105,9 +105,8 @@ const FIXTURE = [
   declareCause("d", GROUPS.JUDGMENT_START, { kind: "claude", model: "sonnet", effort: "high", why: "w" }),
 ];
 
-test("causesOf/judgmentCausesOf/profilesOf compute the three lists from ONE list of declarations", () => {
+test("causesOf/profilesOf compute both lists from ONE list of declarations", () => {
   assert.deepEqual(causesOf(FIXTURE), ["a", "b", "c", "d"]);
-  assert.deepEqual(judgmentCausesOf(FIXTURE), ["c", "d"], "judgment: the JUDGMENT and JUDGMENT_START groups");
   assert.deepEqual(profilesOf(FIXTURE), Object.fromEntries(FIXTURE.map((d) => [d.cause, d.profile])));
 });
 
@@ -146,17 +145,8 @@ const EXPECTED_CAUSES = ["answer-given", "answer-label-unexplained", "answer-owe
   "row-call-count-signal", "row-closed-under-open-half", "row-off-board", "tick-overran", "trunk-red", "unclaimed-blocker-cleared",
   "verdict-comment-unreviewed", "verdict-not-convinced", "verified-close"];
 
-const EXPECTED_JUDGMENT = ["answer-given", "awaiting-evidence-stale", "backlog-aged-unpromoted", "blocked-unexaminable", "blocker-cleared",
-  "chairman-answered", "chairman-blocked", "claimed-row-amended", "closes-unresolved-repo-wide", "disk-headroom-low", "epic-finished", "epic-unfiled", "fleet-batch-due",
-  "lab-job-finished", "lane-backlog-unpromoted", "org-health", "org-retrospective", "org-stalled", "ready-queue-empty", "ready-row-incomplete", "ready-row-unclaimable", "ready-rows-untiered", "repeating-log-line", "reviewer-auth-failed",
-  "row-branch-unshipped", "row-call-count-signal", "row-closed-under-open-half", "row-off-board", "tick-overran", "unclaimed-blocker-cleared", "verified-close"];
-
 test("CAUSES (re-exported by work-gate.ts) equals the recorded list, by value", { skip: SKIP_FIXTURE }, () => {
   assert.deepEqual([...CAUSES].toSorted(compareCodeUnits), [...EXPECTED_CAUSES].toSorted(compareCodeUnits));
-});
-
-test("JUDGMENT_CAUSES (re-exported by work-gate.ts) equals the recorded list, by value", { skip: SKIP_FIXTURE }, () => {
-  assert.deepEqual([...JUDGMENT_CAUSES].toSorted(compareCodeUnits), [...EXPECTED_JUDGMENT].toSorted(compareCodeUnits));
 });
 
 test("PROFILES (re-exported by worker-profile.ts) has one entry per cause, each with kind/model/effort/why", { skip: SKIP_FIXTURE }, () => {

@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { CLEAR_SETTLE_MS } from "../../wake/fyi-queue.ts";
-import { SETTLE_TEST_CLOCK_ENV, settleWaitMs } from "../../wake/fyi-delivery-and-limits.ts";
+import { CLEAR_SETTLE_MS, SETTLE_TEST_CLOCK_ENV, settleWaitMs } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());

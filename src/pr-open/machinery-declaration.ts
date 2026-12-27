@@ -4,14 +4,13 @@
 import { STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.ts";
 
 /**
- * a11ign#5100: THE PATHS OF THE ORG'S OWN MACHINERY -- the gate, claims, the tick, waking, arming, releases and identities. A change to one ships behind a flag the gate can turn off
+ * a11ign#5100: THE PATHS OF THE ORG'S OWN MACHINERY -- the gate, claims, the tick, arming, releases and identities. A change to one ships behind a flag the gate can turn off
  * (`org-health.ts`'s machinery canary), so the pull request must say which flag, what it could hurt and how to undo it. Tests, docs, acceptance records and changesets are not machinery:
  * they change no behaviour a tick can show. A change to the canary, this file, or the diff base it reads is the one most worth a flag.
  */
 export const MACHINERY_PATHS: readonly RegExp[] = Object.freeze([
   /^src\/work-gate(\.ts|\/)/, /^src\/row-claim(\.ts|\/)/, /^src\/claim-[^/]+\.ts$/,
   /^src\/work-tick[^/]*\.ts$/, /^host\/work-tick\./,
-  /^src\/(wake|wakes-per-row|prompt-session|commands\/wake-cli)\.ts$/,
   /^src\/pulls\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)(-program)?\.ts$/, /^src\/commands\/pulls\//, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
   /^src\/release-[^/]+\.ts$/, /^src\/update-tool(-program)?\.ts$/, /^\.github\/workflows\/release\.yml$/,
   /^src\/host\/host-config\.ts$/, /^host\/gh$/,

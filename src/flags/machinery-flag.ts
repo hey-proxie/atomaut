@@ -24,7 +24,6 @@ import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG, SAME_HEAD_REFAIL_FLAG } f
 import { SESSION_PR_OUTSIDE_FLAG } from "../work-gate/outside-session-pr.ts";
 import { ACCOUNT_LIMIT_FLAG } from "../accounts/account-limit.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh/gh-author-fallback.ts";
-import { VERDICT_DELIVERY_FLAG } from "../review/review-trust.ts";
 import type { AuditedFlagRecord, FlagOutcome, FlagSwitch, MachineryFlagSeams, StateReading, SwitchArguments, SwitchedFlagRecord, TextWriter } from "./machinery-flag.types.ts";
 
 const REFUSED = 2;
@@ -32,7 +31,7 @@ const REFUSED = 2;
 /**
  * The flags a module reads. A name that is not here is refused by `switchFlag`, because an `on` for it would write a record nothing consults and report success.
  */
-export const FLAG_REGISTRY: readonly string[] = Object.freeze([REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG, CHAIN_WAIT_FLAG, CLOSED_UNDER_HALF_FLAG, AUTO_UNPARK_FLAG, QUEUE_ENTRY_NO_RUN_FLAG, RECHECK_FLAG, OPEN_PR_HOLD_FLAG, REFUSE_ASKING_ANNOUNCEMENTS_FLAG, PACING_FLAG, ROW_REVIEW_SKILL_FLAG, ACCOUNT_LIMIT_FLAG, SAME_HEAD_REFAIL_FLAG, PR_OWNER_ROUTING_FLAG, CHAIRMAN_REFUSAL_FLAG, OWNERLESS_ASK_FLAG, REFUSE_AUTHOR_FALLBACK_FLAG, VERDICT_DELIVERY_FLAG, SESSION_PR_OUTSIDE_FLAG, BOARD_TRUTH_PAIR_FLAG]);
+export const FLAG_REGISTRY: readonly string[] = Object.freeze([REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG, CHAIN_WAIT_FLAG, CLOSED_UNDER_HALF_FLAG, AUTO_UNPARK_FLAG, QUEUE_ENTRY_NO_RUN_FLAG, RECHECK_FLAG, OPEN_PR_HOLD_FLAG, REFUSE_ASKING_ANNOUNCEMENTS_FLAG, PACING_FLAG, ROW_REVIEW_SKILL_FLAG, ACCOUNT_LIMIT_FLAG, SAME_HEAD_REFAIL_FLAG, PR_OWNER_ROUTING_FLAG, CHAIRMAN_REFUSAL_FLAG, OWNERLESS_ASK_FLAG, REFUSE_AUTHOR_FALLBACK_FLAG, SESSION_PR_OUTSIDE_FLAG, BOARD_TRUTH_PAIR_FLAG]);
 
 export const USAGE = [
   "usage: atomaut machinery:flag on|off <name> [--signals=a,b] --session=<you>",

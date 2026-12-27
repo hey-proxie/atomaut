@@ -29,8 +29,7 @@ const tree: Record<string, string> = {
   "src/shown.ts": "export {};",
   "src/f.e2e.test.ts": "import \"./shown.ts\";",
   "plugins/p/index.ts": "export {};",
-  "src/decision-run/classes/one.ts": "export {};",
-  "src/g.e2e.test.ts": "import \"../plugins/p/index.ts\";\nimport \"./decision-run/classes/one.ts\";",
+  "src/g.e2e.test.ts": "import \"../plugins/p/index.ts\";",
 };
 const sources = Object.entries(tree).map(([path, text]) => ({ path, text, raw: text }));
 const chosen = (...changed: string[]): string[] => chooseFiles({ root: "/no-such-checkout", changed, sources, startedBy: "\"start\": \"node src/listed.ts\"" });
@@ -49,7 +48,7 @@ test("changed files come first, then the others by how directly they load the ch
 });
 
 test("a product file chooses nothing, however the product starts it", () => {
-  assert.deepEqual(chosen("src/product.ts", "src/run-it.ts", "src/listed.ts", "src/guarded.ts", "src/shown.ts", "plugins/p/index.ts", "src/decision-run/classes/one.ts"), []);
+  assert.deepEqual(chosen("src/product.ts", "src/run-it.ts", "src/listed.ts", "src/guarded.ts", "src/shown.ts", "plugins/p/index.ts"), []);
 });
 
 test("a support file that product code also loads chooses nothing", () => {

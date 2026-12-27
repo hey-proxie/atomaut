@@ -38,8 +38,5 @@ export function scratch<T>(body: OverDirectory<T>): T {
   }
 }
 
-export const CAUSE = "worker-capture/verdict-not-convinced/pr-2253/a308b8b6";
-export const orderTo = (session: string, causeKey = CAUSE) => ({ session, causeKey, prompt: "PR #2253 has a Region line to correct" });
-
 export const say = ({ role, text, at, extra = {} }: SayOptions) => JSON.stringify(
   { type: role, timestamp: new Date(at).toISOString(), message: { role, content: role === "user" ? text : [{ type: "text", text }] }, ...extra });

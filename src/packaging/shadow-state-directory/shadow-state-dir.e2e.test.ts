@@ -24,8 +24,8 @@ const PRIMARY_CHECKOUT = HOME_CHECKOUT;
 
 const READER = `
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
-  const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
-  process.stdout.write(JSON.stringify({ REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
+  const queue = await import(${JSON.stringify(`${SRC}ticket-mode/seat-prompt/handoff-queue.ts`)});
+  process.stdout.write(JSON.stringify({ REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, ledger: queue.ledgerPathFrom([]) }));`;
 
 function withRoot(body: RootBody) {
   const directory = mkdtempSync(join(tmpdir(), "a11y-shadow-state-dir-"));

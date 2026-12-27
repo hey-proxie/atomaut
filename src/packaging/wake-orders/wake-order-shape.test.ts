@@ -3,13 +3,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed } from "../../wake/fyi-queue.ts";
-import { engineerBrief } from "../../wake/session-endings.ts";
-import { engineerBriefAbsolute } from "../../wake/pull-request-spawn-orders.ts";
+import { addressed, engineerBriefAbsolute } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
 import { CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
 import type { SpawnedOrderOptions } from "./wake-order-shape.test.types.ts";
 
+/** The engineer brief's path from the repository root. */
+const engineerBrief = () => ".agent-org/roles/engineer.md";
 const bytes = (text: string) => Buffer.byteLength(text);
 /**
  * The five field spellings and the header leave no room under 500 bytes, and the shortest text that keeps them measured 695 bytes. The bound is that measurement, not the row's starting value.

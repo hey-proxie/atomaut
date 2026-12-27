@@ -30,11 +30,11 @@ test("#1974: every shipped unit that spawns `gh` declares which account -- over 
 testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, and names its entry point", [
   { name: "the unit", check: (f: Finding) => assert.equal(f.unit, "a11ign-spends.service") },
   { name: "the problem", check: (f: Finding) => assert.equal(f.problem, "NO IDENTITY DECLARED") },
-  { name: "the entry point", check: (f: Finding) => assert.match(f.detail, /wake\.ts/, "it names the entry point, not just the unit") },
+  { name: "the entry point", check: (f: Finding) => assert.match(f.detail, /close-rows-sweep\.ts/, "it names the entry point, not just the unit") },
   { name: "the line to add", check: (f: Finding) => assert.match(f.detail, /Environment=GH_CONFIG_DIR=/,
     "and the line to add -- a refusal nobody can follow is a refusal nobody acts on") },
 ], (testCase) => {
-  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/wake.ts\n";
+  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep.ts\n";
   const [finding] = identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
@@ -44,7 +44,7 @@ testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, a
 });
 
 test("#1974 NEGATIVE CONTROL: the SAME unit with the declaration line is not a finding", () => {
-  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/wake.ts\n";
+  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep.ts\n";
   assert.deepEqual(identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
@@ -73,11 +73,11 @@ test("#1974: systemd's Exec prefixes are stripped, or `-npm` resolves to nothing
 test("#1974: `npm run <script>` is followed through package.json to the file it actually starts", () => {
   const entries = entriesFromCommand("/usr/bin/npm run work:tick", {
     repoRoot: "/repo",
-    scripts: { "work:tick": "node packages/agent-org/src/work-gate.ts | node packages/agent-org/src/wake.ts" },
+    scripts: { "work:tick": "node packages/agent-org/src/work-gate.ts | node packages/agent-org/src/close-rows-sweep.ts" },
     exists: (() => true) as never,
   });
   assert.deepEqual(entries,
-    ["/repo/packages/agent-org/src/work-gate.ts", "/repo/packages/agent-org/src/wake.ts"],
+    ["/repo/packages/agent-org/src/work-gate.ts", "/repo/packages/agent-org/src/close-rows-sweep.ts"],
     "and BOTH sides of the pipeline -- `work:tick` is two programs and either of them can spend the pool");
   assert.deepEqual(entriesFromCommand("/usr/bin/npm run nope",
     { repoRoot: "/repo", scripts: {}, exists: (() => true) as never }), [],
@@ -154,7 +154,7 @@ test("#1993: an Exec command this repository cannot follow is OPAQUE, not clean"
   assert.deepEqual(opaqueCommands("[Service]\nExecStart=/home/agent/.local/bin/board-report-dispatch.sh\n"),
     ["/home/agent/.local/bin/board-report-dispatch.sh"]);
   assert.deepEqual(opaqueCommands("[Service]\nExecStartPre=-/usr/bin/npm run primary:update\n"
-    + "ExecStart=/usr/bin/node packages/agent-org/src/wake.ts\n"), [],
+    + "ExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep.ts\n"), [],
   "POSITIVE CONTROL: `npm` and `node` are exactly the two this repository CAN follow into a file, so "
   + "charging them here would put the warning on every unit and therefore on none");
 });

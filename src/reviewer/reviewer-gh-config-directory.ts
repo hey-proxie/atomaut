@@ -7,6 +7,6 @@
 
 /**
  * The `gh` config directory the reviewer instances act as (`a11ign-bot`). Its login is a declared identity: a pull request the reviewer
- * itself opened is the org's own work. It is `/home/agent/reviewer/gh` on the host, as `wake.ts` names it.
+ * itself opened is the org's own work. It is `/home/agent/reviewer/gh` on the host.
  */
 export const REVIEWER_GH_CONFIG_DIR = "/home/agent/reviewer/gh";

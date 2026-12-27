@@ -41,7 +41,7 @@ import { isPassedOver } from "./passed-over.ts";
 export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, closedByBoard: true }));
 
 /**
- * The queued entries to start now, in queue order: none while the queue is paused, the host is loaded past its cores (`wake.ts`'s `hostLoadRefusal` rule, where
+ * The queued entries to start now, in queue order: none while the queue is paused, the host is loaded past its cores (the `hostLoadRefusal` rule, where
  * exactly equal does not refuse), and otherwise as many as the free slots allow. An entry still waiting on a blocker, or on a path another run holds
  * ({@link overlapWait}), or is held back by the reservation of an older run that has waited on overlap for long ({@link reservedBy}, A11-556), is passed over, and holds no slot. So is one whose plan could not be downloaded (`pathsFailure`): it takes no slot another
  * run could use (A11-125). And so is a review round or talk session that a working agent's session holds back (`sessionWait`, A11-154). A batch is one run, so its tickets take one slot between them, live or starting.

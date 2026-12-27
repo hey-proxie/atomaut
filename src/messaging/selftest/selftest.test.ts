@@ -11,7 +11,7 @@ import { readLedgerLines } from "../ledger/ledger.ts";
 import { measure } from "./measure-program.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, isMessagingChange, worthAChild } from "./selftest.ts";
-import type { FakePortOptions, SeatLabel, TypedLine, WakeLoad } from "./selftest.types.ts";
+import type { FakePortOptions, SeatLabel, TypedLine, QueueLoad } from "./selftest.types.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
 
@@ -241,7 +241,7 @@ describe("done-when 4: the trigger is a pure function", () => {
     assert.equal(selftestDue({ ...base, current: "v0.49.1", changedFiles: ["src/messaging/converse.ts"] }).run, false);
   });
   test("tag moved with a messaging change: run", () => {
-    for (const file of ["src/messaging/converse.ts", "src/sessions/prompt-session.ts", "src/wake.ts", "src/agents/herdr-agents.ts", "src/project/project-roles.ts"]) assert.equal(selftestDue({ ...base, changedFiles: [file, "README.md"] }).run, true, file);
+    for (const file of ["src/messaging/converse.ts", "src/sessions/prompt-session.ts", "src/agents/herdr-agents.ts", "src/project/project-roles.ts"]) assert.equal(selftestDue({ ...base, changedFiles: [file, "README.md"] }).run, true, file);
   });
   test("tag moved with none, or with only a messaging TEST: no run", () => {
     assert.equal(selftestDue({ ...base, changedFiles: ["src/work-gate.ts", "README.md"] }).run, false);
@@ -266,7 +266,7 @@ describe("done-when 4: the trigger is a pure function", () => {
   test("the path list: positive control for the matcher, and what it deliberately leaves out", () => {
     assert.ok(isMessagingChange(["src/messaging/listen.ts"]));
     assert.ok(!isMessagingChange(["src/work-gate.ts", "docs/messaging.md", "src/messaging/listen.test.ts"]));
-    assert.ok(!isMessagingChange(["src/messaging", "src/wake.ts.bak", "lib/src/wake.ts", "src/prompt-session.mts"]), "the pattern is anchored: a near miss is not a messaging path");
+    assert.ok(!isMessagingChange(["src/messaging", "src/sessions/prompt-session.ts.bak", "lib/src/sessions/prompt-session.ts", "src/sessions/prompt-session.mts"]), "the pattern is anchored: a near miss is not a messaging path");
   });
 });
 
@@ -396,14 +396,14 @@ describe("a quiet tick starts no process and asks no model", () => {
 });
 
 /** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
-let wake: WakeLoad;
+let queue: QueueLoad;
 try {
-  wake = { module: await import("../../wake.ts") };
+  queue = { module: await import("../../sessions/prompt-session-program.ts") };
 } catch (error) {
-  wake = { reason: String((error as Error).message).split("\n", 1)[0] };
+  queue = { reason: String((error as Error).message).split("\n", 1)[0] };
 }
-/** Where wake.ts does not load, the case below that needs its queue skips with the refusal as the reason. */
-const skipUnlessLoaded = "reason" in wake ? `wake.ts cannot load here: ${wake.reason}` : false;
+/** Where the queue does not load, the case below that needs its queue skips with the refusal as the reason. */
+const skipUnlessLoaded = "reason" in queue ? `the queue cannot load here: ${queue.reason}` : false;
 
 /** The entry is run as a process here; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
 const ENTRY = fileURLToPath(new URL("../../commands/messaging/selftest/selftest-cli.ts", import.meta.url));

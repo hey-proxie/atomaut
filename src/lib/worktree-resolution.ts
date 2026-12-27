@@ -1,6 +1,6 @@
 /**
  * COPIED FROM `@hey-proxie/toolchain/lib/worktree-resolution` at 0.18.1 (first copied from `packages/guards/src/worktree-resolution.ts` at f3b5c5f59, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy.
- * `work-gate.ts` and `wake.ts` run before any install, so this file may import only what it imports now.
+ * `row-claim.ts` runs before any install, so this file may import only what it imports now.
  * The original ships compiled in the toolchain, so the two are never compared by text.
  * COMPARED IN `src/packaging/bootstrap-copies/bootstrap-copies-match-toolchain.test.ts` (agent-org#715): by exported names and by behaviour, against the toolchain version `package.json` declares. org-health reads that test before it calls this pair compared.
  * ==== end of copy header ====

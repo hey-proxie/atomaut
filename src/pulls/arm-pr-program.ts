@@ -18,7 +18,7 @@ export { deliberateMarker, announceBlocked } from "../arm-pr/announce.ts";
 export { LIVE_SESSIONS, SPARE_FAMILIES, familyMember, RETIRED_SESSIONS, isLiveSession } from "../arm-pr/session-roster.ts";
 export type { SpareFamily } from "../arm-pr/session-roster.types.ts";
 export { unknownSessionLabels, labelArmedPr, labelsWanted, sessionLabelsForArm, sessionLabelsOf } from "../arm-pr/session-labels.ts";
-export { settledReason, prState } from "../arm-pr/pr-reads.ts";
+export { settledReason } from "../arm-pr/pr-reads.ts";
 export { TRUNK_FIX_POLICY, redStreak, redStreakReading, extractTrunkFixDeclaration, jumpDecision } from "../arm-pr/trunk-fix-policy.ts";
 export type { JumpResult } from "../arm-pr/trunk-fix-policy.types.ts";
 export { enqueueAtFront, isAtFrontOfQueue } from "../arm-pr/trunk-fix-jump.ts";

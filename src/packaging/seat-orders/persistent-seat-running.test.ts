@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { absentSeats } from "../../agents/herdr-agents.ts";
 import { persistentRoles, roleBriefPath } from "../../project/project-roles.ts";
-import { SEAT_START_FLAGS } from "../../wake/release-line-and-seats.ts";
+import { SEAT_START_FLAGS } from "../../ticket-mode/liaison/seat-launch.ts";
 import { persistentSeatDrift, driftReport } from "../../host-units.ts";
 import { persistentSeatNotes } from "../../host-units/gh-wrapper-and-notes.ts";
 import { RECIPIENT } from "../../messaging/converse.ts";

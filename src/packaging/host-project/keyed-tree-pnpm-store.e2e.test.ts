@@ -1,4 +1,4 @@
-/** The one case that runs the package's shim. `wake.ts` reads `$ATOMAUT_HOST` at import, so this file sets it before it is imported. */
+/** The one case that runs the package's shim. The tool reads `$ATOMAUT_HOST` at import, so this file sets it before it is imported. */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -19,7 +19,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { linkKeyedDependencies } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
+const { linkKeyedDependencies } = await import("../../reviewer/reviewer-gate-sync.ts");
 
 test("a keyed tree's pnpm shim resolves its target through the linked store", () => {
   const clone = join(SCRATCH, "shim/clone");

@@ -3,7 +3,7 @@
  */
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
-import { ledgerPathFrom } from "../wake/seat-reset.ts";
+import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { primaryWorktreeOf } from "../lib/git/worktree-git.ts";

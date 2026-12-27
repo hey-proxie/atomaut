@@ -3,23 +3,12 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { ACCOUNT_LIMIT_FLAG } from "../../accounts/account-limit.ts";
+import { rmSync } from "node:fs";
 import { herdrAgentName, HERDR_AGENT_NAME } from "../../agents/herdr-agents.ts";
 import { promptWithContext } from "../../sessions/prompt-session-program.ts";
-import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
-import { withMachineryFlag } from "../../org-health.ts";
-import { clearContext, promptTarget, readAgent } from "../../wake/fyi-queue.ts";
+import { clearContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { hostSeams } from "../../agent-tool-update/host-seams.ts";
-import { performRelease } from "../../wake/ci-class-and-spares.ts";
-import { substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { REPO as TRACKER } from "../../project/project-identity.ts";
-import { freeLimitMenuSeats, paneReader, sessionAllowance } from "../../wake/exit-and-limits.ts";
-import { outsidePaneReader } from "../../wake/fyi-delivery-and-limits.ts";
+import { sessionAllowance } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
 import type { HerdrRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
 
 /**
@@ -28,22 +17,16 @@ import type { HerdrRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
 const LONG = "worker-announcement-emulator-1000";
 const SHORT = herdrAgentName(LONG);
 
-/**
- * A herdr that records each call and answers with `answers[verb]`, `{}` by default, as the `run` seam of the org's wake.
- * @param answers the reply herdr gives for each agent verb, by verb name
- */
-function recorder(answers: Record<string, string> = {}) {
+/** A herdr that records each call and answers `{}`, as the `run` seam of an order's delivery. */
+function recorder() {
   const calls: string[][] = [];
   const run = (commandArguments: string[]): string => {
     calls.push(commandArguments);
-    const verb = commandArguments[commandArguments.indexOf("agent") + 1];
-    return answers[verb] ?? "{}";
+    return "{}";
   };
   const named = (verb: string) => calls.filter((commandArguments) => commandArguments[commandArguments.indexOf("agent") + 1] === verb).map((commandArguments) => commandArguments[commandArguments.indexOf("agent") + 2]);
   return { run, calls, named };
 }
-
-const IDLE = JSON.stringify({ result: { agent: { agent_status: "idle", interactive_ready: true } } });
 
 test("the long label is one herdr rejects and the shortened name is one it takes", () => {
   assert.ok(LONG.length > 32);
@@ -64,83 +47,14 @@ test("A11-241: `agent prompt` and `agent wait` of a /clear (clearContext) are ad
   assert.deepEqual(herdr.named("wait"), [SHORT]);
 });
 
-test("A11-241: `agent get` (readAgent) is addressed by the short name", () => {
-  const herdr = recorder({ get: IDLE });
-  assert.deepEqual(readAgent(herdr.run, LONG), { status: "idle", ready: true });
-  assert.deepEqual(herdr.named("get"), [SHORT]);
-});
-
-test("A11-241: a started agent's order (promptTarget) is prompted, polled and sent its Enter by the short name", () => {
-  const herdr = recorder({ get: IDLE });
-  const why = promptTarget({ causeKey: "k", session: LONG, prompt: "p" }, { label: LONG, profile: { kind: "claude" } }, { run: herdr.run, sleep: () => {}, context: "kept" });
-  assert.equal(typeof why, "string", "the agent never left idle, so the order is undelivered");
-  for (const verb of ["prompt", "get", "send-keys"]) {
-    assert.ok(herdr.named(verb).length > 0, `${verb} was called`);
-    assert.deepEqual([...new Set(herdr.named(verb))], [SHORT], verb);
-  }
-});
-
 test("A11-241: `agent get` of an allowance (sessionAllowance) is addressed by the short name", () => {
   const herdr = recorder();
   sessionAllowance(LONG, { run: herdr.run, home: "/nonexistent-home" });
   assert.deepEqual(herdr.named("get"), [SHORT]);
 });
 
-test("A11-241: `agent read` of a pane (paneReader, and the outside reviewer's outsidePaneReader) is addressed by the short name", () => {
-  const herdr = recorder();
-  paneReader(herdr.run)(LONG);
-  outsidePaneReader(herdr.run)(LONG);
-  assert.deepEqual(herdr.named("read"), [SHORT, SHORT]);
-});
-
 const madeDirectories: string[] = [];
 after(() => { for (const directory of madeDirectories) rmSync(directory, { recursive: true, force: true }); });
-
-const MENU = "What do you want to do?\n  1. Stop and wait for limit to reset\n  2. Wait here\n  3. Switch to usage credits";
-const SESSION = "11111111-2222-3333-4444-555555555555";
-const SAID = "You've hit your session limit · resets 11am (UTC)";
-const WRITTEN = Date.parse("2026-10-13T08:00:00Z");
-const PAST = Date.parse("2026-10-13T12:00:00Z");
-
-test("A11-241: `agent get`, `agent read` and `agent send-keys` of a seat on the limit menu (freeLimitMenuSeats) are addressed by the short name", () => {
-  const home = madeDirectory("long-name-home-");
-  mkdirSync(join(home, ".claude", "projects", "proj"), { recursive: true });
-  writeFileSync(join(home, ".claude", "projects", "proj", `${SESSION}.jsonl`),
-    `${JSON.stringify({ type: "assistant", timestamp: new Date(WRITTEN).toISOString(), message: { content: SAID } })}\n`);
-  const herdr = recorder({ get: JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } }), read: MENU });
-  const freed = freeLimitMenuSeats([{ label: LONG, status: "blocked" }], { run: herdr.run, home, now: PAST, say: () => {}, state: withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true }) });
-  assert.deepEqual(freed, [LONG], "the seat is freed, and still reported by its label");
-  for (const verb of ["get", "read", "send-keys"]) assert.deepEqual([...new Set(herdr.named(verb))], [SHORT], verb);
-});
-
-function madeDirectory(prefix: string): string {
-  const directory = mkdtempSync(join(tmpdir(), prefix));
-  madeDirectories.push(directory);
-  return directory;
-}
-
-test("A11-241: the Escape that stops a closed row's instance (performRelease, interruptHolder) is sent by the short name", () => {
-  const NOW = Date.parse("2026-10-04T19:33:00Z");
-  const repository = "/home/agent/repos/a11y-witness";
-  const runs: string[][] = [];
-  const host = createFakeCodeHost();
-  host.rowsWorld.repo = TRACKER;
-  host.rowsWorld.rows.set(3535, fakeRow(host.rowsWorld, 3535, { state: "CLOSED", labels: ["in-progress", "started", `session:${LONG}`] }));
-  substituteCodeHost(host);
-  const dependencies = {
-    run: (commandArguments: string[]) => { runs.push(commandArguments); return ""; },
-    exec: () => ({ status: 0, output: "DECLINED -- #3535 is unclaimed again (closed: nothing restored)\n" }),
-    io: { git: (_d: string, commandArguments: string[]) => (commandArguments[0] === "rev-list" ? { status: 0, out: "2\n" } : { status: 0, out: commandArguments[0] === "status" ? " M a.mjs\n" : "" }),
-      exists: () => true, mtime: () => NOW - 60_000, cloneOf: () => ({ clone: repository }) },
-    now: NOW, agents: [{ label: LONG, status: "working" }], isSpare: () => true,
-    host: { worktreesDir: "/home/agent/repos", primary: repository, exists: () => true }, env: {}, warn: () => {},
-    gh: () => { throw new Error("the fake code host acts on its own state: no gh is run"); },
-    cycle: () => {}, dropInstance: () => ({ spawnedAt: 1, rows: [3535] }), keepInstance: (_r: string, row: number) => ({ spawnedAt: 1, rows: [row] }), remember: () => {},
-  };
-  const got = performRelease({ row: 3535, session: LONG, why: "closed", branch: "agent/a-closed-row-ends-3535", worktree: "/home/agent/repos/wt-3535", idleMinutes: null, nudgedAt: null, interrupt: true } as never, dependencies as never);
-  assert.equal(got.released, true, JSON.stringify(got));
-  assert.deepEqual(runs.filter((commandArguments) => commandArguments.includes("send-keys")), [["--session", "org", "agent", "send-keys", SHORT, "esc"]]);
-});
 
 test("A11-241: the smoke scratch pane's workspace, agent start and agent read use one name within herdr's limit, even when its timestamp suffix is long (agent-tool-update)", () => {
   const herdr = recorder();

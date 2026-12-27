@@ -8,7 +8,7 @@
  *
  * THE FAILING CONTROL (3a) is a run against the OLD code, recorded on the row: the old refusal for this fixture printed `mv`, and the first test below RUNS
  * that `mv` on the same shape and finds the nesting, so no later assertion can pass on a fixture where the old text was right.
- * The import of `wake.ts` below must stay after `ATOMAUT_HOST` is set, because it takes its project from that variable at import.
+ * The import below must stay after `ATOMAUT_HOST` is set, because it takes its project from that variable at import.
  * The printed remedy is safe to run twice: a second run does not nest the packages.
  * An install that exits 0 but leaves a declared package out is refused like a failed one, never linked as a partial tree.
  */

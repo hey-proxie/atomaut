@@ -32,8 +32,9 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 const { scopesOf } = await import("../../work-gate/vocabulary.ts");
 const { lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
-const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf, linkKeyedDependencies, withReviewCheckout, repointedForReviewer, REPO_ROOT } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
-const { reviewerEnvironment } = await import("../../wake/pull-request-spawn-orders.ts");
+const { prepareReviewCheckout, removeReviewCheckout, linkKeyedDependencies, repointedForReviewer } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { reviewCloneOf, REPO_ROOT } = await import("../../ticket-mode/reviewer-gate/review-checkout.ts");
+const { reviewerEnvironment } = await import("../../ticket-mode/reviewer-gate/reviewer-environment.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 
@@ -64,11 +65,11 @@ test("(1) the declaration reads `agent-org` as a CODE scope with no tracker of i
 });
 
 const HEAD = "abc12345deadbeefcafe000011112222";
-test("(2) `noReviewCheckoutFor` is `null` for a declared key whose clone the host names, and refuses every other keyed instance by name", () => {
-  assert.equal(noReviewCheckoutFor(SESSION), null);
+test("(2) a declared key whose clone the host names has a checkout, and every other keyed instance is refused one by name", () => {
   assert.deepEqual(reviewCloneOf("agent-org"), { clone: CLONE }, "the host declares the clone this test names");
-  assert.equal(noReviewCheckoutFor("reviewer-7"), null, "the primary's instance still gets one");
-  assert.match(String(noReviewCheckoutFor("reviewer-other-7")), /no review checkout for "reviewer-other-7": the project declares no code repository for key `other`.*WRONG repository's pull request/);
+  const { seams } = fakeGit();
+  const undeclared = prepareReviewCheckout({ pr: 7, session: "reviewer-other-7", ...seams }) as Partial<RefusalAnswer>;
+  assert.match(String(undeclared.refusal), /no review checkout for "reviewer-other-7": the project declares no code repository for key `other`.*WRONG repository's pull request/);
   assert.match(refusalWhenHostReads("agent-org", () => hostFile({ clones: {} })), /declares no absolute `clones.agent-org` path/);
   assert.match(refusalWhenHostReads("agent-org", () => { throw new Error("ENOENT"); }), /cannot be read as the host declaration/);
   assert.match(refusalWhenHostReads("agent-org", () => hostFile({ clones: { "agent-org": "relative/path" } })), /cannot be read as the host declaration .*`clones.agent-org` it must be an absolute path/);
@@ -246,9 +247,6 @@ test("#4321 (positive) an install that 404s on a declared package STARTS the rev
   assert.match(note, /judge the Acceptance from the repository's `checks` run on the pull request's head/);
   assert.match(note, /SAY SO in the verdict/);
   assert.ok(linkedYaml, "what the clone has is still linked");
-  const order = withReviewCheckout({ session: SESSION, prompt: "p" }, checkout as never, 6).prompt;
-  assert.match(order, /Dependencies were NOT installed in this checkout/);
-  assert.doesNotMatch(order, /Acceptance runs there as written/);
 });
 
 /**
@@ -272,13 +270,10 @@ test("#4321 (negative) an install that fails any OTHER way still REFUSES, howeve
   }
 });
 
-test("#4321 (control) an install that SUCCEEDS is unchanged: a tree with no note and the sentence that the Acceptance runs there", () => {
+test("#4321 (control) an install that SUCCEEDS is unchanged: a tree with no note", () => {
   const install = ({ cwd }: InstallRequest) => { for (const name of ["@a11ign/control", "yaml"]) mkdirSync(join(cwd, "node_modules", name), { recursive: true }); };
   const { checkout: made, root } = reviewWithInstall(install);
   assert.deepEqual(made, { path: join(root, SESSION), head: HEAD }, "no `note` key at all");
-  const order = withReviewCheckout({ session: SESSION, prompt: "p" }, made as never, 6).prompt;
-  assert.match(order, /Acceptance runs there as written/);
-  assert.doesNotMatch(order, /NOT installed/);
 });
 
 test("#2991: a live KEYED reviewer is re-pointed to the pull request's current head, from the clone into the keyed ref", () => {
@@ -297,28 +292,20 @@ test("#2991: an UNDECLARED key is returned unchanged and nothing is fetched", ()
   assert.deepEqual(none.calls, [], "nothing is fetched for the wrong repository");
 });
 
-test("(3) the keyed reviewer's order and environment carry `GH_REPO=a11ign/agent-org`, the primary's carry none", () => {
-  const checkout = { path: `/reviews-root/${SESSION}`, head: HEAD };
-  const keyed = withReviewCheckout({ session: SESSION, prompt: "p" }, checkout, 6).prompt;
-  assert.match(keyed, /`GH_REPO=a11ign\/agent-org A11Y_REVIEWER_SESSION=reviewer-agent-org-6 \$HOME\/reviewer\/bin\/pr-review-verdict <n> <convinced\|not-convinced> <file>`/);
-  assert.match(keyed, /every `gh` call and the door itself need `GH_REPO=a11ign\/agent-org`/);
+test("(3) the keyed reviewer's environment carries `GH_REPO=a11ign/agent-org`, the primary's carry none", () => {
   assert.equal(reviewerEnvironment(SESSION).GH_REPO, "a11ign/agent-org");
   assert.equal(reviewerEnvironment(SESSION, { GH_REPO: "x/y" }).GH_REPO, "x/y", "an override still wins, key by key");
   assert.equal("GH_REPO" in reviewerEnvironment("reviewer-6"), false);
   assert.equal(reviewerEnvironment(SESSION).ATOMAUT_HOST, HOST_FILE, "the file the gate resolved, the recorded host here");
   assert.equal("ATOMAUT_HOST" in reviewerEnvironment("reviewer-6"), false, "NEGATIVE CONTROL: the primary's checkout declares its own project");
-  assert.doesNotMatch(withReviewCheckout({ session: "reviewer-6", prompt: "p" }, { path: "/reviews-root/reviewer-6", head: HEAD }, 6).prompt, /GH_REPO/);
 });
 
-test("the primary's instance is byte-identical to before: seat, fetch root, ref, prompt and environment", () => {
+test("the primary's instance is byte-identical to before: seat, fetch root, ref and environment", () => {
   const scopes = scopesOf([homeProjectDeclaration()]);
   assert.deepEqual(scopes[0], { key: "", code: { repo: "a11ign/a11ign" }, tracker: { repo: "a11ign/a11ign" } });
   const git = fakeGit();
   prepareReviewCheckout({ pr: 6, session: "reviewer-6", ...git.seams });
   assert.deepEqual(git.calls.find((arguments_) => arguments_.includes("fetch")), ["-C", REPO_ROOT, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/pr-6"]);
-  const prompt = withReviewCheckout({ session: "reviewer-6", prompt: "p" }, { path: "/r/reviewer-6", head: HEAD }, 6).prompt;
-  assert.ok(prompt.endsWith("post the verdict as `A11Y_REVIEWER_SESSION=reviewer-6 $HOME/reviewer/bin/pr-review-verdict <n> <convinced|not-convinced> <file>` "
-    + "and the verdict line's `by` names you."), "the door line is the one it always was, with nothing after it");
   assert.deepEqual(Object.keys(reviewerEnvironment("reviewer-6")).toSorted((a, b) => (a < b ? -1 : Number(a > b))),
     ["A11Y_APP_TOKEN_DIR", "A11Y_REVIEWER_SESSION", "ATOMAUT_GH_ROLE", "GH_CONFIG_DIR", "npm_config_cache"]);
 });

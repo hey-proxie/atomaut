@@ -1,7 +1,7 @@
 /**
  * The reviewer App's role is unchanged until a host declares it.
  * `A11Y_APP_ROLES` is not overridden: overriding it would test the override and not the host's rendered wrapper.
- * This file writes no host config of its own: a bare one is refused when wake.ts imports, so the host comes from the run.
+ * This file writes no host config of its own: a bare one is refused at import, so the host comes from the run.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

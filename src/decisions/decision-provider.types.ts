@@ -97,6 +97,3 @@ export type FetchCall = { url: string; init: any };
 
 /** The answers of a decision, reduced to what a test reads of each: its value. */
 export type AnsweredDecision = { answers: Record<string, { value: unknown }> };
-
-/** The fields a logged outcome line is built from: the routing's id, the outcome, the time, and an optional reason. */
-export type LoggedOutcome = { id: string; outcome: string; at: number; reason?: string };

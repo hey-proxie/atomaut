@@ -1,7 +1,7 @@
 /**
  * Whether a seat may be prompted (HEY-91): the allowance its last reply says is spent, the account-wide pause, and the reason a prompt is refused.
  *
- * Moved, unchanged, from `wake/exit-and-limits.ts` and `account-limit.ts`; the account's pause for a delivery (`accountPauseTick`) followed it (HEY-129).
+ * The account's pause for a delivery (`accountPauseTick`) is here too (HEY-129).
  *
  * @module
  */

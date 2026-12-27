@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The operator run (A11-555): a decision-run style one-shot, not a standing manager. Every sweep turn it checks its own clock, and starts a session only when ALL of these hold: `tickets.operator.enabled` is not false; at least 30
+ * The operator run (A11-555): a one-shot, not a standing manager. Every sweep turn it checks its own clock, and starts a session only when ALL of these hold: `tickets.operator.enabled` is not false; at least 30
  * minutes have passed since the last run STARTED (the ledger's, so a board restart does not reset it); fewer than `runsPerDay` have started this UTC day; and the item list holds at least one item the model is asked about. An empty
  * list, or one holding only items the board routes itself, starts no session and spends nothing from the cap; the board says "operator: nothing to act on" once when that becomes true, not every turn.
  *

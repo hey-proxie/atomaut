@@ -1,8 +1,6 @@
 /**
- * This is its own file because the acceptance job has no gh token and refuses any test whose imports reach wake.ts's gh runner, so nothing here may call route or clearContext.
  * The sender's declaration is recorded when the order is queued, because nothing downstream can compute whether an order asks for an answer.
  * A resent order keeps a declared decision: the first line must never demote it, and a later FYI never withdraws it.
- * herdr is absent in the end-to-end test, so the roster read fails and the order queues.
  * The tag and the header are charged to the budget, or a batch of decisions overflows the argv limit.
  */
 import { test } from "node:test";
@@ -12,10 +10,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { queueOrLose, deepQueueRefusal, DEEP_QUEUE, DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE,
   parseStance, stanceNote } from "../sessions/prompt-session-program.ts";
-import { handoffId, readHandoffs, queueHandoff, declaresDecision } from "../wake/seat-reset.ts";
-import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES } from "../wake/session-endings.ts";
-import { handoffBacklog, backlogReport, addressed } from "../wake/fyi-queue.ts";
+import { handoffId, readHandoffs, queueHandoff, declaresDecision, handoffBacklog } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, HANDOFF_BATCH_BYTES } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import type { BacklogOptions, BacklogOrder, CapturedStderr, DecisionFlagged, StderrBody, StderrHolder, StderrWrite, TemporaryDirectoryBody } from "./decision-declaration.types.ts";
+
+/** The most bytes Linux takes in one argument (`MAX_ARG_STRLEN`, 32 pages), which a prompt handed to `herdr` must fit in. */
+const PROMPT_ARG_MAX = 131_072;
 
 const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
   prompt: "Draft #1963", queuedAt: 1_000 };
@@ -33,7 +34,7 @@ function inTemporaryDirectory(body: TemporaryDirectoryBody): void {
   }
 }
 
-const PM = [{ label: "product-manager", status: "working" }];
+const LIAISON = [{ label: "liaison", status: "working" }];
 
 /**
  * Sends the same declined-PR question as the upgrade tests below, with the stance the call declares.
@@ -41,7 +42,7 @@ const PM = [{ label: "product-manager", status: "working" }];
  * @param stance the stance the sender declares: decision or fyi
  */
 function sendDeclined(path: string, stance: "decision" | "fyi") {
-  withStderr(() => queueOrLose({ sender: null, label: "product-manager", text: "Do you want #2057 declined?", why: "is working", agents: PM, path, stance,
+  withStderr(() => queueOrLose({ sender: null, label: "liaison", text: "Do you want #2057 declined?", why: "is working", agents: LIAISON, path, stance,
   }));
 }
 
@@ -71,7 +72,7 @@ function restoreStderrWrite(original: StderrWrite): void {
 test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an FYI as false", () => {
   inTemporaryDirectory((directory) => {
     const path = join(directory, "q");
-    const send = (text: string, stance?: "decision" | "fyi" | "undeclared") => withStderr(() => queueOrLose({ sender: null, label: "product-manager", text, why: "is working", agents: PM, path, stance,
+    const send = (text: string, stance?: "decision" | "fyi" | "undeclared") => withStderr(() => queueOrLose({ sender: null, label: "liaison", text, why: "is working", agents: LIAISON, path, stance,
     }));
     send("Your call: 64 KiB, or nearer the ceiling?", STANCE.DECISION);
     send("Completion report on #2102.", STANCE.FYI);
@@ -104,7 +105,7 @@ test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN Q
 test("THE AUTHOR IS TOLD WHAT WAS RECORDED, and the default is STATED, not silent", () => {
   inTemporaryDirectory((directory) => {
     const said = (stance: "decision" | "fyi" | "undeclared", text: string) => withStderr(() => queueOrLose({
-      label: "product-manager", text, why: "is working", agents: PM, sender: null, path: join(directory, "q"), stance,
+      label: "liaison", text, why: "is working", agents: LIAISON, sender: null, path: join(directory, "q"), stance,
     })).err;
     assert.match(said(STANCE.DECISION, "d"), /DECLARED DECISION[^\n]*bundle header/);
     assert.match(said(STANCE.DECISION, "d2"), /WHAT CLEARS IT[^\n]*answer:<session>[^\n]*#928/,
@@ -273,10 +274,8 @@ test("THE BACKLOG COUNTS DECLARED DECISIONS PER TARGET, so the queue reads for w
   const [row] = handoffBacklog(declared(12, [2, 5, 7], now), now);
   assert.equal(row.waiting, 12);
   assert.equal(row.decisions, 3, "a floor on what is owed: undeclared orders are FYI");
-  assert.match(backlogReport([row]).join(""), /12 authored order\(s\) waiting[^\n]*, 3 declared as asking for a decision/);
   const [none] = handoffBacklog(backlogOf({ count: 4, now }), now);
   assert.equal(none.decisions, 0);
-  assert.doesNotMatch(backlogReport([none]).join(""), /declared as asking/);
 });
 
 test("pending is read off `delivered`, NOT off `id` -- a delivered decision is no longer owed", () => {

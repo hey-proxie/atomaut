@@ -10,7 +10,7 @@ const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
  * PURE. The order's text with WHO ASKED in front of it -- said as what it is when nobody can be named.
  *
  * THE SENDER TRAVELS IN THE TEXT, and that is what makes the queued path the same order as the direct
- * one: the queue entry's `prompt` is this string, so the gate later delivers it through `addressed` with
+ * one: the queue entry's `prompt` is this string, so the listener later delivers it through `addressed` with
  * the asker still on it. Recording it anywhere the delivery does not read would be this defect one hop
  * later.
  *

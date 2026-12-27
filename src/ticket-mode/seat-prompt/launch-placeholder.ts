@@ -8,8 +8,8 @@
  */
 
 /**
- * Where a `ready-row-unclaimed` order says which directory to launch the claim from -- FILLED IN BY `wake.ts` (#2405),
+ * Where a `ready-row-unclaimed` order says which directory to launch the claim from -- FILLED IN BY `delivered-text.ts` (#2405),
  * because the answer is a fact about the RECIPIENT (does `role-<you>` exist?) and the gate routes a pool order before
- * anyone has taken it. Exported from here so the two files cannot spell it differently; `wake.ts` already imports this one.
+ * anyone has taken it. Exported from here so the two files cannot spell it differently.
  */
 export const LAUNCH_PLACEHOLDER = "<launch-directory>";

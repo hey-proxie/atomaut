@@ -16,7 +16,7 @@ import { NOT_QUEUED_PREFIX, queueDepthNote, queueDepth, deepQueueRefusal } from 
 import { attributed, resolveSender } from "../prompt-session/sender-identity.ts";
 import { PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt, deliveredText } from "../prompt-session/terminal-prompt.ts";
 import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, stanceNote, parseStance } from "../prompt-session/stance-declaration.ts";
-import type { RosterListing, AllowanceRead, CommandOrder, ParsedArguments, LedgerAndClock, PromptOrder, TypingRefusalInput, QueueOrderInput, AppendOrderInput, QueueWrite, WriteQueuedInput, QueueRefusalInput, QueuedWarningInput, HoldFyiInput } from "./prompt-session.types.ts";
+import type { RosterListing, AllowanceRead, CommandOrder, ParsedArguments, LedgerAndClock, PromptOrder, TypingRefusalInput, QueueOrderInput, AppendOrderInput, QueueWrite, WriteQueuedInput, QueueRefusalInput, QueuedWarningInput, HoldFyiInput, UndeliverableInput } from "./prompt-session.types.ts";
 export { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 export { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, parseStance, stanceNote } from "../prompt-session/stance-declaration.ts";
 export type { Stance } from "../prompt-session/stance-declaration.types.ts";
@@ -26,14 +26,12 @@ export { PROMPT_REFUSED_PREFIX, clearThenPrompt, deliveredText, promptWithContex
 export { attributed, resolveSender, senderName } from "../prompt-session/sender-identity.ts";
 
 /**
- * `1` the order is LOST -- nothing holds it and nothing will retry it; `2` it was not delivered now and
- * IS QUEUED for the next tick.
+ * `1` the order was NOT SENT -- nothing holds it and nothing will retry it; `2` it was not delivered now and
+ * IS QUEUED, for the chat listener to deliver.
  *
- * `2` WAS `NOT_WAKEABLE` AND THE RENAME IS THE CHANGE (#1966). The number is the same because the shell
- * contract is; what it means is not. It used to say "this session may not receive a prompt", full stop,
- * and the order ended there -- the author was the only thing in the world that knew an order existed. It
- * now says the order is on the queue `wake.ts` delivers from, so `2` is a DEFERRAL rather than a
- * failure, and `1` is the only code that means somebody has to send something again.
+ * ONLY A SEAT OF {@link LIVE_SEATS} IS QUEUED FOR, because the listener's drain is the one thing that delivers from the
+ * queue. An order to any other seat that cannot take it now is refused with `1`, which is the only code that means
+ * somebody has to send something again.
  */
 export const EXIT = { OK: 0, REFUSED: 1, QUEUED: 2 };
 
@@ -43,7 +41,10 @@ export const EXIT = { OK: 0, REFUSED: 1, QUEUED: 2 };
  */
 export const defaultRun = (arguments_: string[]) => herdrRun(arguments_);
 
-/** The seats that take a chat message while working (HEY-69, {@link promptable}). Its whole job is the chat, so a message that waits for its turn to end is late. */
+/**
+ * The seats the chat listener serves: they take a chat message while working (HEY-69, {@link promptable}), since a message that waits for the turn to end is late, and
+ * what is queued for one is delivered by the listener once the seat is free (`seat/seat-drain.ts`). No other seat has anything that delivers from the queue.
+ */
 export const LIVE_SEATS: readonly string[] = Object.freeze(["liaison"]);
 
 /** What `prompt:session` tells its sender the window now is, per {@link CONTEXT_ACTION} (#3440): said of THIS delivery, never of the seat's kind. */
@@ -54,7 +55,7 @@ const CONTEXT_WORDS = Object.freeze({
 });
 
 /**
- * The `--ledger` flag must mean here what it means to `wake.ts`, because both halves of the handoff queue must read the same directory. The text may come on stdin, because a shell argument holding backticks runs as command substitution.
+ * The `--ledger` flag names the directory of the handoff queue, which must be the one the chat listener delivers from. The text may come on stdin, because a shell argument holding backticks runs as command substitution.
  */
 export function main() {
   refuseUnknownFlags(["--ledger", DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG], {
@@ -117,10 +118,10 @@ export function promptOrQueue(order: PromptOrder & LedgerAndClock): number {
 }
 
 /**
- * Delivers the order when its seat is between tasks, and queues it otherwise. An FYI to a lead seat is held before that check, because waking an idle lead seat is the cost an FYI declaration exists to refuse.
+ * Delivers the order when its seat is between tasks. Otherwise queues it for a seat of {@link LIVE_SEATS}, and refuses it for any other. An FYI to a lead seat is held or refused before that check, because waking an idle lead seat is the cost an FYI declaration exists to refuse.
  * There is no depth gate on this path, because a seat between tasks takes the order now and joins no pile.
  * A reviewer's tree is re-pointed here, because the reviewer's sandbox cannot move its own tree, and only on this idle path: a reviewer mid-turn keeps its files.
- * A prompt refused after the seat was judged idle is queued, because the seat went to work in between; a refused clear is not, because the text already went and queueing it would deliver it twice.
+ * A prompt refused after the seat was judged idle takes the same path as one to a busy seat, because the seat went to work in between; a refused clear does not, because the text already went and sending it again would deliver it twice.
  * @param order the order to deliver
  * @param order.run how herdr is called
  * @param order.label the seat the text goes to
@@ -210,29 +211,23 @@ function overtakenNote(label: string, path: string): string {
 }
 
 /**
- * THE REFUSAL PATH, WHICH IS NOW A WRITE. Returns the exit code, and reports on stderr either way.
+ * AN ORDER THAT CANNOT BE TYPED NOW: queued for a seat something delivers to, and refused for any other. Returns the exit code, and reports on stderr either way.
  *
- * `wake.ts`'s `deliver` has handled this case since #912: a busy target means the order is simply not
- * written to the ledger, and the next tick offers it again. This path had no equivalent -- it printed and
- * exited, and that was the end of the order -- so the routing rule's *"the author of a draft prompts its
- * parity reviewer the moment the PR opens"* was satisfiable only when the reviewer happened to be idle at
- * that moment. Measured 2026-09-22 on draft #1963: three refusals in 4m37s, no trace of any of them.
+ * ONLY A SEAT OF {@link LIVE_SEATS} HAS A QUEUE, because the chat listener's drain is all that delivers from it. For any other seat a queue entry would wait for ever
+ * while its author was told it is held, so the order is refused and the author, who is still at the terminal, sends it again ({@link undeliverable}).
  *
- * WHAT IT DOES NOT DO IS RETRY, and `wake.ts`'s handoff section carries why at length: the refusal is
- * load-bearing, because a standing seat is CLEARED first and a retry that wins the race wipes the work it
- * interrupted (a per-row instance is not cleared, #2483, so for one the retry is only a second copy). The gate
- * delivers when the gate judges the session free.
+ * WHAT IT DOES NOT DO IS RETRY: a standing seat is CLEARED first and a retry that wins the race wipes the work it
+ * interrupted (a per-row instance is not cleared, #2483, so for one the retry is only a second copy).
  *
- * AND IT IS ALSO WHERE AN ORDER CAN BE REFUSED THE QUEUE (#2167). {@link deepQueueRefusal} runs between
- * the two refusals above: the name is checked first, because a typo is an author error whatever the depth
- * is, and the depth second, because a report joining a stalled inbox is not a message at all.
+ * A LIVE SEAT'S QUEUE CAN REFUSE AN ORDER TOO (#2167). The name is checked first, because a typo is an author error whatever the seat
+ * is; whether anything delivers to the seat second; and {@link deepQueueRefusal} last, because a report joining a stalled inbox is not a message at all.
  *
  * THE ORDER IS WRITTEN WITH ITS DECLARATION (#2222): `stance` says whether the sender declared it a
  * decision, an FYI, or nothing, and the queue entry records the first as `decision: true`. The author is
  * told what was recorded ({@link stanceNote}), including when it was the default.
  *
  * THE ENTRY CARRIES ITS SENDER (#2344): the asker is known only at this call, so the queued `prompt` is
- * {@link attributed} text and the gate's later delivery names who asked. `sender` is `null` when unknown.
+ * {@link attributed} text and the later delivery names who asked. `sender` is `null` when unknown.
  *
  * @param order the order to queue
  * @param order.label the seat the order is for
@@ -255,28 +250,18 @@ export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UN
 
 function queuedWarning({ id, label, why }: QueuedWarningInput): string {
   return `NOT PROMPTED NOW: ${why}.\n`
-    + `QUEUED ${id} -- ${whatDelivers(label)}. DO NOT RETRY: a retry that lands the instant it goes idle is a second `
+    + `QUEUED ${id} -- the chat listener tries "${label}" again every minute, and delivers it once that session is between tasks. DO NOT RETRY: a retry that lands the instant it goes idle is a second `
     + "copy, and for a standing seat whose previous order was NOT recent, which is cleared first, it also wipes whatever it was "
     + "working on (a per-row instance -- a spawned `worker-<n>`, a `reviewer-<n>` -- is never cleared, and a seat whose previous order "
     + "was under 30 minutes ago is kept or compacted, not cleared).\n";
 }
 
 /**
- * What will send a queued order to this seat: the chat listener for a seat it serves, and for any other nothing by itself, which the sender has to know.
- * @param label the seat the order is queued for
- */
-function whatDelivers(label: string): string {
-  return LIVE_SEATS.includes(label)
-    ? `the chat listener tries "${label}" again every minute, and delivers it once that session is between tasks`
-    : `it waits for "${label}" until \`atomaut work:wake\` is run: nothing on this host delivers it by itself`;
-}
-
-/**
- * THE SHARED HALF OF QUEUEING: refuse a name the org does not know, refuse a pile that is too deep, write the entry. Returns the entry, or the exit code
+ * THE SHARED HALF OF QUEUEING: refuse a name the org does not know, a seat nothing delivers to and a pile that is too deep, then write the entry. Returns the entry, or the exit code
  * of a refusal that has already been printed -- so the two callers differ only in what they SAY about a queued order.
  * The depth is refused before the write, because a refusal after it would leave the order on the queue it was refused for joining.
  *
- * @param order `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
+ * @param order `fyi` marks an entry {@link holdFyi} wrote, for the delivery to hold
  * @param order.label the string
  * @param order.text the string
  * @param order.why the string
@@ -284,11 +269,11 @@ function whatDelivers(label: string): string {
  * @param order.path the string
  * @param order.stance the Stance
  * @param order.sender the string or literal
- * @param order.fyi `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
+ * @param order.fyi `fyi` marks an entry {@link holdFyi} wrote, for the delivery to hold
  */
 function appendOrder({ label, text, why, agents, path, stance, sender, fyi = false }: AppendOrderInput): QueueWrite {
   const isDecision = stance === STANCE.DECISION;
-  const refusal = queueRefusalOf({ label, text, why, agents, path, decision: isDecision });
+  const refusal = queueRefusalOf({ label, text, why, agents, path, decision: isDecision, fyi });
   if (refusal !== null) {
     process.stderr.write(refusal);
     return { code: EXIT.REFUSED };
@@ -296,10 +281,26 @@ function appendOrder({ label, text, why, agents, path, stance, sender, fyi = fal
   return writeQueued({ label, text, why, path, sender, decision: isDecision, fyi });
 }
 
-function queueRefusalOf({ label, text, why, agents, path, decision }: QueueRefusalInput): string | null {
+function queueRefusalOf({ label, text, why, agents, path, decision, fyi }: QueueRefusalInput): string | null {
   if (!queueable(label, agents)) return `${NOT_QUEUED_PREFIX}${why}. Nothing will retry this -- a name the org `
       + "does not know is an author error, not a busy session. Fix the name and run it again.\n";
+  if (!LIVE_SEATS.includes(label)) return undeliverable({ label, text, why, fyi });
   return deepQueueRefusal(queueDepth(label, path).mine, { label, text, decision });
+}
+
+/**
+ * The refusal of an order to a seat nothing delivers a queued order to, with the order's text, which may have come on stdin and exist nowhere else.
+ * @param order the refused order
+ * @param order.label the seat the order is for
+ * @param order.text the order's text
+ * @param order.why why it is not typed now
+ * @param order.fyi whether it was to be held for the seat's next order: such an order is not typed into an idle seat either, so sending it again unchanged would not help
+ */
+function undeliverable({ label, text, why, fyi }: UndeliverableInput): string {
+  const remedy = fyi
+    ? `Nothing on this host would hand it over later. Write it on the row, or send it again with ${DECISION_FLAG} if it needs an answer.`
+    : `Nothing on this host would deliver it later: run it again when "${label}" is between tasks.`;
+  return `${NOT_QUEUED_PREFIX}${why}. THIS ORDER WAS NOT SENT. ${remedy}\nYOUR ORDER, UNCHANGED:\n${text}\n`;
 }
 
 function writeQueued({ label, text, why, path, sender, decision, fyi }: WriteQueuedInput): QueueWrite {
@@ -314,15 +315,15 @@ function writeQueued({ label, text, why, path, sender, decision, fyi }: WriteQue
 }
 
 /**
- * CAN THE GATE OUTLAST THIS REFUSAL, or is it one only the author can fix?
+ * CAN A LATER ATTEMPT OUTLAST THIS REFUSAL, or is it one only the author can fix?
  *
  * THE WHOLE VALUE OF THE QUEUE IS THAT IT DELIVERS WITHOUT ANYONE WATCHING, which is exactly why a
  * misaddressed order must never reach it: `"reviewr"` is not a session that will be free later, it is a
  * typo, and queueing it would hold an order nobody is waiting for until `HANDOFF_STALE_MS` names it two
  * hours from now. An author who is still at the terminal can fix that in one second.
  *
- * Everything else queues, INCLUDING a failed roster read. `agents === null` is "could not ask herdr",
- * not "no such session" -- the target may be perfectly fine and the next tick can ask again, so the
+ * Everything else may queue, INCLUDING a failed roster read. `agents === null` is "could not ask herdr",
+ * not "no such session" -- the target may be perfectly fine and the next attempt can ask again, so the
  * order survives. Queueing on a refusal we could not classify errs toward the order existing somewhere,
  * which is this file's whole subject.
  *
@@ -335,8 +336,8 @@ export function queueable(label: string, agents: RosterListing): boolean {
 }
 
 /**
- * AN FYI TO A LEAD SEAT IS QUEUED WHETHER OR NOT THE SEAT IS IDLE, and never wakes or clears it (chairman, 2026-10-04, #3562): it waits for the seat's
- * next real order -- a declared decision, a row order, a gate cause -- rides in it, and is dropped if it is still waiting after {@link FYI_STALE_MS}.
+ * AN FYI TO A LEAD SEAT NEVER WAKES OR CLEARS IT, idle or not (chairman, 2026-10-04, #3562). For a seat of {@link LIVE_SEATS} it is queued: it waits for the seat's
+ * next queued order, rides in it, and is dropped if it is still waiting after {@link FYI_STALE_MS}. For any other seat it is refused, since no order is delivered from the queue for it to ride in.
  * The sender is told exactly that, because "QUEUED" alone is the line an author reads as "it will be delivered soon" and then asks again.
  *
  * @param order the FYI being held
@@ -351,7 +352,7 @@ export function holdFyi({ label, text, agents, path, stance, sender }: HoldFyiIn
   const why = `an order that declares no decision never wakes or clears "${label}"`;
   const queued = appendOrder({ label, text, why, agents, path, stance, sender, fyi: true });
   if ("code" in queued) return queued.code;
-  process.stderr.write(`HELD ${queued.entry.id} -- ${why}. It rides in "${label}"'s next real order (a \`${DECISION_FLAG}\` order, a row order, a gate cause) and `
+  process.stderr.write(`HELD ${queued.entry.id} -- ${why}. It rides in the next real order queued for "${label}" and `
     + `is DROPPED if none comes within ${Math.round(FYI_STALE_MS / 3_600_000)}h. If this needs an answer, send it again with ${DECISION_FLAG} -- the same words are the same order, `
     + "so it is not queued twice; if it can go on a row, write it there.\n");
   process.stderr.write(stanceNote(stance));

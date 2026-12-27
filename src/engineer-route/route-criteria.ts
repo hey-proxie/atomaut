@@ -1,10 +1,7 @@
 /**
  * The guidance the provider is asked with: the five score levels, the three yes/no questions and each route's option, every one with the rows of ours that settled it, and the question set built from them.
  */
-import type { Question, ScoreLevels } from "../decisions/decision-provider.types.ts";
-import type { RouteGuidance } from "../project/project-config.ts";
-import type { Answers, Route } from "./route-shapes.types.ts";
-import type { Example, Level, Option, YesNo } from "./route-criteria.types.ts";
+import type { Level, YesNo } from "./route-criteria.types.ts";
 
 /**
  * The five levels of a `score`, level 1 first: a level's position IS its score (agent-org#564). The levels are sent as structure, not as one text each,
@@ -71,63 +68,4 @@ export const DEBUGGING_DATA: YesNo = Object.freeze({
     notFor: "a symptom with hypotheses and no named cause",
     examples: [{ row: "a11ign#4613", what: "a unit runs a file the rename removed, and the row names the new path", merged: "1 file, +1 -1" },
       { row: "a11ign#4574", what: "the decider counts a NO VERDICT status as a failed run, and the row names the function", merged: "2 files, +30 -3" }] },
-});
-
-const exampleText = ({ row, what, merged }: Example): string => `${row}: ${what} (merged: ${merged})`;
-/**
- * TypeSafe's Choice option shape: `what`, `not_for` and `examples` (docs.typesafe.ai/primitives/advanced, "Structured Choice options").
- * @param option the option's guidance
- * @param option.what the rule the option is for
- * @param option.notFor when it is not the answer
- * @param option.examples the rows of ours it was settled by
- */
-const optionOf = ({ what, notFor, examples }: Option) => ({ what, not_for: notFor, examples: examples.map(exampleText) });
-/**
- * TypeSafe's Score level shape: a `summary` and its `signals` (docs.typesafe.ai/primitives/advanced, "Structured Score levels"), with the examples that settled it.
- * @param level the score level's guidance
- * @param level.summary the level's one-line description
- * @param level.signals what in the row shows the level
- * @param level.examples the rows of ours it was settled by
- */
-const levelOf = ({ summary, signals, examples }: Level) => ({ summary, signals: [...signals], examples: examples.map(exampleText) });
-const optionsOf = ({ yes, no }: YesNo) => ({ yes: optionOf(yes), no: optionOf(no) });
-
-function scoreLevels(): ScoreLevels {
-  const [one, two, three, four, five] = SCORE_LEVEL_DATA;
-  return [levelOf(one), levelOf(two), levelOf(three), levelOf(four), levelOf(five)];
-}
-
-/**
- * The four atomic questions. Every fallback is the answer that does NOT lower the route; {@link fallbackRoute} decides what a fallback row gets.
- * The provider scores a level by its position in `levels`, from zero, and `decide` hands the callers the 1-based level, so `fallback: 5` is the last description.
- */
-export const QUESTIONS: Readonly<Record<keyof Answers, Question>> = Object.freeze({
-  mechanical: { type: "choice", criteria: optionsOf(MECHANICAL_DATA), fallback: "no",
-    instructions: "Is this row MECHANICAL: a rename, a move, a sweep or a one-line fix where every edit is stated by the row itself and nothing is left to design?" },
-  subsystems: { type: "choice", criteria: optionsOf(SUBSYSTEMS_DATA), fallback: "yes",
-    instructions: "Does this row need reasoning ACROSS SUBSYSTEMS: its Region spans modules that interact, so a change in one must be understood against another?" },
-  debugging: { type: "choice", criteria: optionsOf(DEBUGGING_DATA), fallback: "yes",
-    instructions: "Does this row require DEBUGGING AN UNKNOWN FAILURE: the cause is not stated in the row and has to be found before anything is fixed?" },
-  score: { type: "score", fallback: 5, levels: scoreLevels(),
-    instructions: "Complexity of the row, as the level whose summary and signals fit it. Signals: file count, whether the Acceptance is a command, whether the Done-when is checkable." },
-});
-
-/**
- * What each route is, for the provider: the shape of {@link SCORE_LEVEL_DATA} (`what`, signals, `not_for`, examples), the examples ROWS OF OURS whose merge is known. The cheap route is the
- * evidence's (Haiku's first-pass rate was 100% on 16 rows at a median $0.10 against $0.94, measured 2026-10-10), so its signals are the ones that row sizes 1 and 2 share. A declaration's
- * `routing.guidance` replaces a route's WHOLE entry.
- */
-export const ROUTE_DATA: Readonly<Record<Route, RouteGuidance>> = Object.freeze({
-  "haiku/high": { what: "every edit is stated by the row and contained: a constant, a path, a rename, one stated fix or a sweep of the same edit, with the test that proves it",
-    signals: [...SCORE_LEVEL_DATA[0].signals, "the Done-when is checkable by the Acceptance command as written"],
-    notFor: "a new module or a wire the row describes without spelling out, a Region spanning modules that interact, or a cause the row does not state",
-    examples: [...SCORE_LEVEL_DATA[0].examples, MECHANICAL_DATA.yes.examples[2]].map(exampleText) },
-  "sonnet/medium": { what: "a new small unit with its test in one subsystem, or a few edits that each need the code around them read first",
-    signals: [...SCORE_LEVEL_DATA[2].signals],
-    notFor: "a change in how two modules agree, a migration, a design the row leaves open, or an unknown failure to find",
-    examples: SCORE_LEVEL_DATA[2].examples.map(exampleText) },
-  "sonnet/high": { what: "a change in how modules agree, a new seam or a migration, anything whose shape the row does not state, or a failure whose cause has to be found first",
-    signals: [...SCORE_LEVEL_DATA[3].signals, ...SCORE_LEVEL_DATA[4].signals],
-    notFor: "one stated edit, or a few independent ones, whose every part the row spells out",
-    examples: [...SCORE_LEVEL_DATA[3].examples, SCORE_LEVEL_DATA[4].examples[0]].map(exampleText) },
 });

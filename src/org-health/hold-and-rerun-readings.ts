@@ -1,8 +1,4 @@
 export const APPROVED_REQUIRED_FLAG = "health.approvedRequired";
-/** How long an approved pull request may stay held at `REVIEW_REQUIRED` before it is a finding. */
-export const APPROVED_REQUIRED_MINUTES = 10;
-/** The class is not in `SIGNALS`, because an order of an unregistered class falls to the suppression table's default, which pages. */
-export const APPROVED_REQUIRED_SIGNAL = "approved-pr-review-required";
 
 /**
  * The signals every machinery change may name. `Health-signals:` is checked against this list, so a signal the gate does not record cannot be promised. A signal the tick could not read is `null`, which is not zero and is never counted as clean.

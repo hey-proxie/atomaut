@@ -9,10 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { COMPACT_THRESHOLD_TOKENS, isPersistentRole, keepsContext } from "../../wake/fyi-delivery-and-limits.ts";
-import { CONTEXT_ACTION, overThreshold } from "../../ticket-mode/seat-prompt/context-window.ts";
-import { DRAINED_SEEN, PERSISTENT_SEEN, engineerEligibility, route } from "../../wake/exit-and-limits.ts";
-import { clearBeforeOrder } from "../../wake/merge-queue-wait.ts";
+import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
+import { isPersistentRole, keepsContext, CONTEXT_ACTION, overThreshold } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
 import { persistentRoles } from "../../project/project-roles.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { clearThenPrompt } from "../../sessions/prompt-session-program.ts";
@@ -143,28 +142,7 @@ describe("clearThenPrompt (the prompt:session path goes through the same functio
   });
 });
 
-const eligibility = () => engineerEligibility({ persistent: (label) => isPersistentRole(label, SESSIONS), drained: ["worker-tooling"],
-  lookup: () => [] });
-
-describe("the seat is never offered a row, and cannot claim one", () => {
-
-  test("(4) `route` skips an idle persistent seat for the pool and names why", () => {
-    const agents = [{ label: SEAT, status: "idle" }];
-    const got = route("engineers", agents, { roster: [SEAT], ineligibleReason: eligibility() });
-    assert.ok("refusal" in got, "no engineer is free");
-    assert.match(got.refusal, new RegExp(PERSISTENT_SEEN.replaceAll(/[()#]/g, String.raw`\$&`)));
-  });
-
-  test("(4) CONTROL: the same pool offers an idle engineer, and the seat is skipped in favour of it", () => {
-    const agents = [{ label: SEAT, status: "idle" }, { label: "worker-4", status: "idle" }];
-    assert.deepEqual(route("engineers", agents, { roster: [SEAT, "worker-4"], ineligibleReason: eligibility() }), { label: "worker-4" });
-    assert.equal(eligibility()("worker-tooling"), DRAINED_SEEN, "CONTROL: the drain's refusal is unchanged beside it");
-  });
-
-  test("(4) an order addressed to the seat BY NAME still reaches it: deliberate orders are the only ones that do", () => {
-    assert.deepEqual(route(SEAT, [{ label: SEAT, status: "idle" }], { roster: [], ineligibleReason: eligibility() }), { label: SEAT });
-  });
-
+describe("the seat cannot claim a row", () => {
   test("(4) row-claim refuses it, naming `persistent`, before a single write", () => {
     const watch = watchRowClaim(3415);
     try {

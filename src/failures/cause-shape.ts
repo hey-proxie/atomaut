@@ -88,12 +88,6 @@ export function causesOf(declarations: readonly CauseDeclaration[]): Readonly<st
   return Object.freeze(declarations.map((d) => d.cause));
 }
 
-/** @param declarations @returns {Readonly<string[]>} */
-export function judgmentCausesOf(declarations: readonly CauseDeclaration[]): Readonly<string[]> {
-  return Object.freeze(declarations.filter((d) => d.group === GROUPS.JUDGMENT || d.group === GROUPS.JUDGMENT_START)
-    .map((d) => d.cause));
-}
-
 /** @param declarations @returns {Readonly<Record<string, CauseProfile>>} */
 export function profilesOf(declarations: readonly CauseDeclaration[]): Readonly<Record<string, CauseProfile>> {
   return Object.freeze(Object.fromEntries(declarations.map((d) => [d.cause, d.profile])));

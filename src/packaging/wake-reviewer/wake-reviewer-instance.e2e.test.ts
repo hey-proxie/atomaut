@@ -3,17 +3,12 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { prepareReviewCheckout, removeReviewCheckout, reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
-import { sparePathsFrom } from "../../wake/session-endings.ts";
+import { prepareReviewCheckout, removeReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { STUB_STARTED_PANE } from "../started-programs/started-pane.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
-import { STUB_MODE, WAKE_ENTRY, reviewOrder, writeGitStub } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 
 test("#2401 (7e): the checkout is REAL git, not only a fake -- fetched from `refs/pull/<n>/head`, re-pointed on a push, "
@@ -68,54 +63,4 @@ function assertRealGitCheckout(directory: string) {
   assert.equal(spawnSync("git", ["-C", primary, "rev-parse", "--verify", "-q", "refs/review/pr-7-base"], { env: sandboxGitEnvironment() }).status, 1, "and its base's ref (A11-375)");
   const gone = prepareReviewCheckout({ pr: 404, session: "reviewer-404", root, repoRoot: primary });
   assert.match(String((gone as RefusalReading).refusal), /no review checkout for PR #404/, "a pull request with no head is refused");
-}
-
-/** The real tick links the review tree's dependencies from ITS checkout's `node_modules`, so this subtest needs a checkout that has them installed. The acceptance fixture is a project tree with none, and its checkout is what the spawned tick reads, so it skips there. */
-const SKIP_NO_INSTALLED_DEPENDENCIES = existsSync(join(HOME_CHECKOUT, "node_modules")) ? false
-  : "the tick's checkout (the fixture project in the acceptance run) has no node_modules, so the review tree has no dependencies to link from it";
-
-test("#2401 THE WAKE ENTRY: a started reviewer instance is REGISTERED with its start time, in a file of its own", { skip: SKIP_NO_INSTALLED_DEPENDENCIES }, () => {
-  assertStartRegistersInOwnFile(temporaryDirectory("wake-rv-reg-"));
-});
-
-function assertStartRegistersInOwnFile(directory: string) {
-  const ledger = join(directory, "wake-ledger");
-  writeFileSync(join(directory, "herdr"), "#!/bin/sh\necho \"$*\" >> " + join(directory, "herdr-calls")
-    + "\ncase \"$*\" in\n  *'workspace list') printf '%s' '{\"result\":{\"workspaces\":[]}}' ;;\n"
-    + "  *'workspace create'*) printf '%s' '{\"result\":{\"root_pane\":{\"pane_id\":\"wB:p1\"},\"workspace\":{\"workspace_id\":\"wB\"}}}' ;;\n"
-    + STUB_STARTED_PANE
-    + "  *) : ;;\nesac\n");
-  chmodSync(join(directory, "herdr"), STUB_MODE);
-  writeFileSync(join(directory, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
-  chmodSync(join(directory, "gh"), STUB_MODE);
-  writeGitStub(directory);
-  const before = Date.now();
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`,
-    "--roster=worker-4"], { input: `${JSON.stringify(reviewOrder(2398))}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(directory) } });
-  assert.match(ran.stdout, /WOKE reviewer-2398 <- reviewer-2398\/draft-awaiting-verdict\/pr-2398\/abc12345 \(STARTED gpt-5\.6-luna\/medium\)/, ran.stderr);
-  const registry = JSON.parse(readFileSync(reviewerPathsFrom(ledger).registry, "utf8"));
-  assert.deepEqual(Object.keys(registry), ["reviewer-2398"]);
-  assert.ok(registry["reviewer-2398"].spawnedAt >= before, "stamped at the start, which the detector compares to `last_refresh`");
-  assert.equal(existsSync(sparePathsFrom(ledger).registry), false, "the engineer registry is untouched");
-  const tree = join(directory, "reviews", "reviewer-2398");
-  assert.equal(existsSync(tree), true, "the checkout the order names exists");
-  assert.match(readFileSync(join(directory, "herdr-calls"), "utf8"), new RegExp(`workspace create .*--cwd ${tree}`),
-    "and the workspace was opened in it");
-  assert.match(readFileSync(join(directory, "herdr-calls"), "utf8"), new RegExp(String.raw`--env A11Y_REVIEWER_SESSION=reviewer-2398 --env npm_config_cache=${tree}/node_modules/\.cache/npm`),
-    "with its own name and a cache it can write, from the real entry");
-  assert.equal(realpathSync(join(tree, "node_modules", "@a11ign", "a")), realpathSync(join(tree, "packages", "a")),
-    "and the tree's dependencies were linked in BEFORE the pane opened, by the real entry");
-  assert.match(readFileSync(join(directory, "git-calls"), "utf8"), /fetch --quiet origin \+refs\/pull\/2398\/head:refs\/review\/pr-2398/);
-}
-
-/**
- * A `/proc/meminfo` for an idle host, for a test that drives the wake ENTRY and is not about memory.
- * The memory gate reads the host unless it is told a file, so a test that is not about memory is handed this one.
- * @param directory the directory the file is written into
- */
-function idleMeminfo(directory: string) {
-  const path = join(directory, "meminfo");
-  writeFileSync(path, "MemTotal:       31594708 kB\nMemAvailable:   23830268 kB\n");
-  return path;
 }

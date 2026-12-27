@@ -15,7 +15,6 @@ const WINDOW_TOO_SMALL = "window too small";
 const ROUTE_LINE = /^route (\S+) window (\d+)k(?: \([^)]*\))? via \S+/;
 const ROW_ID = /^row-(\d+)$/;
 
-
 /**
  * Whether a row's compactions are a window too small. A row the store has no sessions for (`undefined`) is not one: absence is not a reading.
  * @param facts what the trace store measured of the row
@@ -61,16 +60,6 @@ function recordTooSmallRows(readings: readonly WindowReading[], facts: ReadonlyM
     if (reading.tooSmall || !isWindowTooSmall(facts.get(reading.row))) continue;
     recordWindowTooSmall(reading.row, { window: `${reading.windowK}k`, compactions: facts.get(reading.row)?.compactions ?? 0 }, { logPath });
   }
-}
-
-/**
- * What came of a route, appended to the same log: `merged-first-pass` or `not-first-pass`, so the floor is tuned from results.
- * @param row the row's number
- * @param outcome the outcome line
- * @param dependencies the log path, clock and diagnostic
- */
-export function recordRouteOutcome(row: number, outcome: string, dependencies: Pick<DecisionDependencies, "logPath" | "now" | "diagnostic">): void {
-  recordOutcome("model-routing", `${ID_PREFIX}${row}`, { outcome, deps: dependencies });
 }
 
 /**

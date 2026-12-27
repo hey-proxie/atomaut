@@ -7,7 +7,7 @@ import { wrapperInputsOf } from "../../plugins/host-place.ts";
 
 import { parseHostConfig } from "../../host/host-config.ts";
 import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
-import { reviewerEnvironment } from "../../wake/pull-request-spawn-orders.ts";
+import { reviewerEnvironment } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
 
 export const HOST = {
   schema: SUPPORTED_SCHEMA, home: "/home/h", binDir: "/home/h/bin", primary: "p", projects: [{ id: "p", checkout: "/home/h/p" }],

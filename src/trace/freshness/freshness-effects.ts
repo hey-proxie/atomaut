@@ -10,7 +10,7 @@ const COMMENT_TIMEOUT_MS = 60_000;
 export const SENDER = "a11ign-trace-ingest.service";
 
 /**
- * The two effects against the real host: a comment through the routed `gh` (the account the unit declares), and `prompt:session`'s own delivery or queue. Everything they need is
+ * The two effects against the real host: a comment through the routed `gh` (the account the unit declares), and `prompt:session`'s own delivery. Everything they need is
  * imported when one runs, inside `isLanded`, so a declaration that cannot be read is a refused effect and the check itself has already been made and printed. `log` is where the
  * check's own lines go. Exported for its own test.
  */
@@ -29,11 +29,11 @@ async function commentOnIncidentRow(body: string) {
   }
 }
 
-/** `text` sent with `STANCE.ORDER`: a real order that wakes its seat and asks for no answer. An undeclared or FYI order to a lead seat is HELD (`deliverOrQueue`), which an incident must not be. */
+/** `text` sent with `STANCE.ORDER`: a real order that wakes its seat and asks for no answer. An undeclared or FYI order to a lead seat never wakes it (`deliverOrQueue`), which an incident must. Throws when the seat could not take it, so the next firing sends it again. */
 async function orderOwnerSeat(text: string) {
   const { EXIT, STANCE, defaultRun, promptOrQueue } = await import("../../sessions/prompt-session-program.ts");
-  const { handoffQueuePath, ledgerPathFrom } = await import("../../wake/seat-reset.ts");
+  const { handoffQueuePath, ledgerPathFrom } = await import("../../ticket-mode/seat-prompt/handoff-queue.ts");
   const { readAgents } = await import("../../agents/herdr-agents.ts");
   const code = promptOrQueue({ run: defaultRun, label: OWNER_SEAT, text, agents: readAgents({ run: defaultRun }), path: handoffQueuePath(ledgerPathFrom(process.argv)), stance: STANCE.ORDER, sender: SENDER });
-  if (code !== EXIT.OK && code !== EXIT.QUEUED) throw new Error(`prompt:session refused the order to ${OWNER_SEAT} (exit ${code}); nothing holds it`);
+  if (code !== EXIT.OK) throw new Error(`prompt:session refused the order to ${OWNER_SEAT} (exit ${code}); nothing holds it`);
 }

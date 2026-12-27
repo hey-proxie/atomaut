@@ -231,10 +231,10 @@ const foundFor = (command: string) => missingUnitPrograms({
 test("a unit that starts a command's module, which does nothing and exits 0, is reported with the script to start", () => {
   const starts = {
     "/usr/bin/node src/ticket-mode/watchdog.ts --timer": "/repo/src/ticket-mode/watchdog.ts",
-    "/usr/bin/node packages/agent-org/src/wake.ts": "/repo/packages/agent-org/src/wake.ts",
+    "/usr/bin/node packages/agent-org/src/close-rows-sweep.ts": "/repo/packages/agent-org/src/close-rows-sweep.ts",
     "%h/.local/bin/node %h/repos/agent-org/plugins/github/stack-live-check-command.ts": "/home/agent/repos/agent-org/plugins/github/stack-live-check-command.ts",
     "/bin/sh -c 'cd /x; for n in 1 2; do %h/.local/bin/node --no-warnings %h/tool/src/row-file.ts --board=$$n || rc=1; done'": "/home/agent/tool/src/row-file.ts",
-    "/usr/bin/bash -c \"node src/wake.ts\"": "/repo/src/wake.ts",
+    "/usr/bin/bash -c \"node src/close-rows-sweep.ts\"": "/repo/src/close-rows-sweep.ts",
   };
   for (const [command, idle] of Object.entries(starts)) {
     assert.deepEqual(foundFor(command).map(({ problem, idleProgram }) => [problem, idleProgram]), [["PROGRAM DOES NOTHING", idle]], command);
@@ -245,7 +245,7 @@ test("a unit that starts a command's module, which does nothing and exits 0, is 
 });
 
 test("a unit that starts a program, of the tool or of the project, is not reported", () => {
-  for (const command of ["/usr/bin/node src/commands/wake-cli.ts", "/usr/bin/node src/work-tick.ts", "/usr/bin/node src/event-tunnel.ts up", "/bin/sh -c 'node src/bin.ts row-file'", "/usr/bin/node scripts/wake.ts"]) {
+  for (const command of ["/usr/bin/node src/row-claim.ts", "/usr/bin/node src/work-tick.ts", "/usr/bin/node src/event-tunnel.ts up", "/bin/sh -c 'node src/bin.ts row-file'", "/usr/bin/node scripts/close-rows-sweep.ts"]) {
     assert.deepEqual(foundFor(command), [], command);
   }
 });

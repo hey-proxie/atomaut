@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "../row-claim-program.ts";
-import { ledgerPathFrom } from "../wake/seat-reset.ts";
+import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import type { ClaimHome, CommandCapture, CommandRun, RestoreEnvironment, StreamCapture } from "./command-in-process.test.support.types.ts";

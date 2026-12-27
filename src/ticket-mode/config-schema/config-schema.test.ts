@@ -10,8 +10,6 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../../host/host-config.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { haikuBriefEnabled } from "../../sessions/haiku-brief.ts";
-import { ceoOneShotEnabled } from "../../sessions/ceo-one-shot.ts";
-import { orchestratorOneShotEnabled } from "../../sessions/orchestrator-one-shot.ts";
 import { parseEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
 import type { ReaderRun, ReviewerFallbackBlock, ReviewerFallbackEngineBlock, SchemaEntry } from "./config-schema.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -61,8 +59,6 @@ function hostReads(): Set<string> {
   fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as ReviewerFallbackBlock);
   fallbackEngineOf(recording({ fallbackEngine: "claude" }, "tickets.providers.reviewer", reads) as ReviewerFallbackEngineBlock);
   readsOf(reads, () => haikuBriefEnabled({ ...quiet, read: () => text }));
-  readsOf(reads, () => ceoOneShotEnabled({ ...quiet, read: () => text }));
-  readsOf(reads, () => orchestratorOneShotEnabled({ ...quiet, read: () => text }));
   readsOf(reads, () => parseEmergencyPriorityOption(text));
   return reads;
 }
@@ -143,6 +139,8 @@ const pattern = (key: string) => new RegExp(`^${key.replaceAll(/[.[\]/]/g, Strin
 const entriesOf = (file: SchemaEntry["file"]) => SCHEMA.filter((entry) => entry.file === file);
 /** Every alternative shape a key takes, which a fixture need not read all at once. */
 const ALTERNATIVES = new Set(SCHEMA.flatMap((entry) => entry.also ?? []));
+/** The keys no program reads now, described for one more release so that the version before reads the file this one writes (ADR 0032). One that a reader accepts again fails below. */
+const RETIRED = new Set(["workers.ceoOneShot", "workers.orchestratorOneShot"]);
 
 /**
  * Asserts a file's readers and its schema describe the same keys, both ways.
@@ -156,7 +154,7 @@ function assertDescribes(file: SchemaEntry["file"], reads: Set<string>) {
   assert.deepEqual(unread, [], `${file}: a reader accepts a key with no entry in config-schema.ts`);
   const undescribed = entriesOf(file).map((entry) => entry.key).filter((key) => !ALTERNATIVES.has(key)
     && [...reads].every((read) => !pattern(key).test(read))).toSorted(compareCodeUnits);
-  assert.deepEqual(undescribed, [], `${file}: config-schema.ts describes a key no reader accepts`);
+  assert.deepEqual(undescribed, entriesOf(file).map((entry) => entry.key).filter((key) => RETIRED.has(key)).toSorted(compareCodeUnits), `${file}: config-schema.ts describes a key no reader accepts`);
 }
 
 test("the host file's readers accept exactly the keys the schema describes, and the project's do too", () => {

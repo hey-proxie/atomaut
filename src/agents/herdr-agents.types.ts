@@ -31,9 +31,6 @@ export type ReadAgentSessionsOptions = SessionOption & { run?: HerdrRun; };
 /** The agents a herdr listing gives, and each workspace's root pane by its label. */
 export type AgentsAndPanes = { agents: ListedAgent[]; panes: Map<string, string> };
 
-/** An agent as a listing names it, by its label. */
-export type LabeledAgent = { label: string; };
-
 /** A listed workspace as a seat's test reads it: its label, and its status when herdr gives one. */
 export type LabelAndStatus = { label: string; status?: string; };
 

@@ -15,13 +15,6 @@ export const seedHost = () => {
   return host;
 };
 
-export const seedWorld = () => seedHost().rowsWorld;
-
-/** A `run` for a reader that takes one: the fake code host acts on its own state, so a call to it means a reader reached for GitHub. */
-export const noGh = (): string => {
-  throw new Error("the fake code host acts on its own state: no gh is run");
-};
-
 afterEach(() => forgetActivation());
 
 beforeEach(() => forgetRefusedReads());

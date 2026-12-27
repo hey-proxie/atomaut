@@ -3,7 +3,7 @@
  * seat is there and between tasks and has allowance, or nothing is typed; its window is kept or cleared by the same rule; and an order leaves the queue
  * only once herdr has accepted the prompt that carries it.
  *
- * `promptable` moved here, unchanged, from `prompt-session.ts`, and `NO_CLEAR_NOTE`, `wakeIdOf` and `AGENT_ABSENT` from `wake/fyi-queue.ts`. Both import
+ * `promptable`, `NO_CLEAR_NOTE`, `wakeIdOf` and `AGENT_ABSENT` live here. Both import
  * them back.
  *
  * @module

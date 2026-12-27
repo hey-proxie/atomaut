@@ -65,7 +65,7 @@ const sha256Of = (text: string): string => createHash("sha256").update(text, "ut
  * @param options.inbound whether the ledger holds the chairman's message and its converse line
  * @param options.ran what `prompt:session` returns
  */
-async function run(argv: string[], { messaging = true, env: environment = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 2, stderr: "QUEUED handoff/ceo/abc12345 -- it waits for ceo.\n", stdout: "" } }: CommandRunOptions = {}) {
+async function run(argv: string[], { messaging = true, env: environment = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 0, stderr: "", stdout: "PROMPTED ceo, on a cleared context\n" } }: CommandRunOptions = {}) {
   const base = join(scratch, `command-${commandCounter.count += 1}`);
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });
@@ -91,7 +91,7 @@ const VERB_COUNT = 3;
 const GOOD = [`--row=${ROW}`, `--message=${REF}`];
 
 describe("chairman:ask-ceo", () => {
-  hosted("1. a ref the ledger holds and a question that names what clears it queues ONE order to ceo, as a decision, from the liaison (the positive control)", async () => {
+  hosted("1. a ref the ledger holds and a question that names what clears it sends ONE order to ceo, as a decision, from the liaison (the positive control)", async () => {
     const result = await run(GOOD);
     assert.deepEqual([result.code, result.err], [EXIT.ok, []]);
     assert.equal(seen.length, 1, "one order, and the runner DID run: the refusals below are read against this");
@@ -100,10 +100,10 @@ describe("chairman:ask-ceo", () => {
     assert.match(seen[0].input, /^Asked of you by the liaison, for a ruling; not from a session and not written by the chairman\./);
     assert.match(seen[0].input, new RegExp(`Row: ${REPO}#${ROW}`));
     assert.ok(seen[0].input.includes(QUESTION), "the question is carried whole, its Waiting-for line in it");
-    assert.match(result.out[0], /^chairman:ask-ceo: queued for ceo/);
+    assert.match(result.out[0], /^chairman:ask-ceo: delivered to ceo/);
   });
 
-  hosted("2. a ref the ledger does not hold is refused, and nothing is queued", async () => {
+  hosted("2. a ref the ledger does not hold is refused, and nothing is sent", async () => {
     const result = await run([`--row=${ROW}`, "--message=99"]);
     assert.equal(result.code, EXIT.refused);
     assert.match(result.err[0], /no message from the chairman with ref 99/);
@@ -113,7 +113,7 @@ describe("chairman:ask-ceo", () => {
     assert.deepEqual(seen, []);
   });
 
-  hosted("3. THE PREDICATE, AS A PAIR: the question without its Waiting-for line is refused, the same question with it is queued", async () => {
+  hosted("3. THE PREDICATE, AS A PAIR: the question without its Waiting-for line is refused, the same question with it is sent", async () => {
     const without = await run(GOOD, { stdin: WITHOUT_CLEARS });
     assert.equal(without.code, EXIT.refused);
     assert.match(without.err[0], /names nothing that clears it, so nothing was sent/);
@@ -137,8 +137,8 @@ describe("chairman:ask-ceo", () => {
     }
     assert.deepEqual(seen, []);
     for (const wait of ["closed #3333", "merged #3333", "labelled needs:ruling #3333", `unlabelled answer:ceo #${ROW}`]) {
-      const queued = await run(GOOD, { stdin: `${WITHOUT_CLEARS}\nWaiting-for: ${wait}` });
-      assert.deepEqual([queued.code, seen.length], [EXIT.ok, 1], `${wait}: queued`);
+      const sent = await run(GOOD, { stdin: `${WITHOUT_CLEARS}\nWaiting-for: ${wait}` });
+      assert.deepEqual([sent.code, seen.length], [EXIT.ok, 1], `${wait}: sent`);
     }
   });
 
@@ -174,10 +174,10 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     assert.equal(/values\.(to|session|label|target)/.test(code), false, "no option is read as a target");
   });
 
-  hosted("5. prompt:session's exit 2 is reported as queued, exits 0, and is run ONCE; a refusal exits 2 with its words; a crash exits 1", async () => {
-    const queued = await run(GOOD, { ran: { status: 2, stderr: "QUEUED handoff/ceo/aa -- DO NOT RETRY\n" } });
-    assert.deepEqual([queued.code, queued.err, seen.length], [EXIT.ok, [], 1], "queued is not a failure and is not retried");
-    assert.match(queued.out[0], /queued for ceo \(prompt:session exit 2 is QUEUED, not a failure; do not retry\)/);
+  hosted("5. a delivery exits 0; a refusal, a busy ceo's too, exits 2 with its words and is run ONCE; a crash exits 1", async () => {
+    const busy = await run(GOOD, { ran: { status: 1, stderr: "NOT PROMPTED, AND NOT QUEUED: \"ceo\" is working. THIS ORDER WAS NOT SENT. run it again when \"ceo\" is between tasks.\n" } });
+    assert.deepEqual([busy.code, busy.out, seen.length], [EXIT.refused, [], 1], "the liaison is never told a question is held when nothing holds it");
+    assert.match(busy.err[0], /nothing was sent: .*run it again when "ceo" is between tasks/);
 
     const delivered = await run(GOOD, { ran: { status: 0, stdout: "PROMPTED ceo, cleared first\n", stderr: "" } });
     assert.deepEqual([delivered.code, seen.length], [EXIT.ok, 1]);
@@ -201,7 +201,7 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     assert.deepEqual(seen, []);
   });
 
-  hosted("a refused or queued question writes no ledger line of its own and no row comment (it reaches `prompt:session` and nothing else)", async () => {
+  hosted("a question writes no ledger line of its own and no row comment (it reaches `prompt:session` and nothing else)", async () => {
     const result = await run(GOOD);
     assert.equal(result.ledgerLines().filter((line) => line.direction !== "in").length, 0);
   });

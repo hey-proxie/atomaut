@@ -2,7 +2,7 @@
  * Nothing here reaches the network or a real program: every read is of repository files or a temp directory this file deletes, and what `host:check` would ask a program is handed in.
  * The board-report dispatcher is a shell script, so its two runs are `host-project-paths.e2e.test.ts`.
  * ATOMAUT_HOST is set before the tool is imported, and the tool is imported dynamically after it, so the tool reads the recorded host and project and never a11ign's live tree.
- * `wake.ts`, `work-gate.ts` and `lib/worktree-resolution.ts` still name `/home/agent` and belong to rows 3b and 3c, and a11ign's own units and `host.json` are pinned in a11ign, not here.
+ * a11ign's own units and `host.json` are pinned in a11ign, not here.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";

@@ -24,7 +24,7 @@ const FLEET_DRIFT_MIRROR = join("runs", "fleet-drift-mirror.json");
 
 /**
  * The reads the incident sources run on, for a real host. An INJECTED `github` is a test's, and these reach systemd and files a test
- * must not touch, so there are none for it unless the test brings its own. The completion path is not imported from `wake.ts`, which reads the project
+ * must not touch, so there are none for it unless the test brings its own. The completion path is not imported from the seat modules, which read the project
  * declaration at import, and a watcher that cannot import is the outage these readers exist to see.
  * @param need what the readers are built from
  * @param need.root the checkout being watched

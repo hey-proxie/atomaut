@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handoffId, handoffQueuePath, ledgerPathFrom, readHandoffs, queueHandoff, dropHandoffs, staleHandoffs, nothingToDeliver, HANDOFF_STALE_MS, HANDOFF_QUEUE_FILE } from "../../wake/seat-reset.ts";
-import { handoffOrder } from "../../wake/session-endings.ts";
+import { handoffId, handoffQueuePath, ledgerPathFrom, readHandoffs, queueHandoff, dropHandoffs, HANDOFF_QUEUE_FILE } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { deliverHandoffs, agents, ROSTER, HANDOFF, recorder } from "./stand-ins-fixture.ts";
+import { HANDOFF } from "./stand-ins-fixture.ts";
 import type { WrittenFile } from "./handoff-queue.types.ts";
 
 afterEach(() => forgetActivation());
@@ -55,35 +55,6 @@ test("a missing queue is empty; an unreadable one is NOT, and a malformed line T
     (() => { throw Object.assign(new Error("denied"), { code: "EACCES" }); }) as never), /denied/);
   assert.throws(() => readHandoffs("q", (() => '{"session":"reviewer"}') as never),
     /missing id\/session\/prompt/);
-});
-
-test("A REFUSED HANDOFF STAYS QUEUED -- the assertion the whole row is about", () => {
-  const { run, calls } = recorder();
-  const dropped: string[][] = [];
-  const out = deliverHandoffs([HANDOFF], { agents: agents({ reviewer: "working" }), roster: ROSTER }, { run, queuePath: "/q", drop: ((_p: string, ids: string[]) => { dropped.push(ids); }) as never });
-
-  assert.deepEqual(out.sent, []);
-  assert.deepEqual(out.refused, [`${HANDOFF.id}: "reviewer" is working`]);
-  assert.deepEqual(dropped.flat(), [], "NOTHING was removed from the queue");
-  assert.deepEqual(calls, [], "and the busy session was not typed at -- the refusal is load-bearing");
-  assert.deepEqual([...out.busied], []);
-});
-
-test("a delivered handoff is CLEARED first, then prompted, then and only then dropped", () => {
-  const { run, calls } = recorder();
-  const dropped: string[][] = [];
-  const out = deliverHandoffs([HANDOFF], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run, queuePath: "/q", now: 1_000,
-      drop: ((_p: string, ids: string[]) => { dropped.push(ids); }) as never });
-
-  assert.deepEqual(out.sent, [`reviewer <- ${HANDOFF.id}`]);
-  assert.deepEqual(out.refused, []);
-  const verbs = calls.map((a) => a.slice(2).join(" "));
-  assert.equal(verbs[0], "agent prompt reviewer /clear", "the clear is why this command exists at all");
-  assert.match(String(verbs.at(-1)), /^agent prompt reviewer You are `reviewer`/,
-    "and the order arrives addressed, exactly as one the gate derived would");
-  assert.deepEqual(dropped, [[HANDOFF.id]]);
-  assert.deepEqual([...out.busied], ["reviewer"],
-    "and the session is marked busy, so the gate's own orders this tick go elsewhere");
 });
 
 test("a delivered order tells its reader HOW LONG it waited", () => {
@@ -157,19 +128,4 @@ test("ON A REAL FILE: queue, queue again mid-tick, deliver one -- and the other 
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
-
-test("an order nobody ever takes is NAMED, never silently held", () => {
-  const now = 10 * 60 * 60 * 1000;
-  const fresh = { ...HANDOFF, queuedAt: now - 60_000 };
-  const old = { ...HANDOFF, id: "handoff/ceo/1", queuedAt: now - HANDOFF_STALE_MS - 1 };
-  assert.deepEqual(staleHandoffs([fresh], now).map((h) => h.id), [],
-    "a minute old is the ordinary case, and must not be shouted about");
-  assert.deepEqual(staleHandoffs([fresh, old], now).map((h) => h.id), ["handoff/ceo/1"]);
-});
-
-test("an empty stdin is NOT a quiet tick while an order is queued", () => {
-  assert.equal(nothingToDeliver([], []), true, "no orders and no queue really is a quiet tick");
-  assert.equal(nothingToDeliver([], [HANDOFF]), false, "a queued order is work with no gate order behind it");
-  assert.equal(nothingToDeliver([{ causeKey: "k" }], []), false);
 });

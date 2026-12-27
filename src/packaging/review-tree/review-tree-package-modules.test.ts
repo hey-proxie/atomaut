@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, readdirSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { linkReviewDependencies } from "../../wake/reviewer-tokens-and-checkouts.ts";
+import { linkReviewDependencies } from "../../ticket-mode/reviewer-gate/review-links.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync };
 

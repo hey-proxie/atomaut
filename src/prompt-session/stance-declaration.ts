@@ -9,7 +9,7 @@ import type { Stance, StanceParse, StanceValues } from "./stance-declaration.typ
  * for an answer is known to whoever wrote it and computable by nobody else: on the delivery that filed
  * the row, 22 of the 30 orders that OPENED as a routine report also asked for a decision, so a classifier
  * on the text is wrong in the dangerous direction. It is declared here, recorded on the queue entry, and
- * surfaced in the bundle header ({@link decisionHeader} in `wake.ts`).
+ * surfaced in the bundle header (`decisionHeader` in `ticket-mode/seat-prompt/handoff-batch.ts`).
  *
  * It does NOT replace `answer:<session>`. Where a row exists the label stays the answer -- it found 8 of
  * 8 on that delivery. This is for the ask with no row to put it on: a constant to ratify, a policy

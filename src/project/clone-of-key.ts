@@ -16,8 +16,8 @@ import type { CloneAnswer, CloneOfKeyOptions, HostDeclarationRead } from "./clon
  * #2969: WHERE A DECLARED KEY'S CLONE LIVES, from `host.json`'s `clones` (`{ "<key>": "<absolute path>" }`), or why it cannot be said. A clone is a
  * machine fact no repository can know (ADR 0040, decision 3). EVERY failure is a refusal naming the host file and what is wrong -- an unreadable file
  * is never read as "no clone declared", and a clone is never defaulted to the primary's checkout, whose `origin` is the wrong repository's. The reading
- * is `host-config.ts`'s (#2991), so a relative clone is refused with the whole file, naming `clones.<key>`. MOVED HERE from `wake.ts`'s
- * `reviewCloneOf` (which now calls it), because the merged release reads the same clones and this file cannot import `wake.ts`.
+ * is `host-config.ts`'s (#2991), so a relative clone is refused with the whole file, naming `clones.<key>`. `reviewCloneOf` calls it, and the merged release
+ * reads the same clones.
  *
  * `key` is the declared key. `path` is the host file (its default path when absent), `read` how it is read and `declared` the repositories the project declares.
  */

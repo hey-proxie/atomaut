@@ -19,51 +19,23 @@
  * `work-tick` must call the teardown on a quiet gate, where a merge produces no order and `wake` never runs, and `wake` must register what it starts: neither is reachable by a test that injects the seam.
  * A reviewer order's own `fallback` is never consulted, since it would name another instance.
  */
-import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { deliver } from "../../wake/fyi-queue.ts";
-import { route, SPAWN_CAUSES } from "../../wake/exit-and-limits.ts";
-import { spawnableRole, REVIEWER_CAUSES, reviewerEnvironment, spawnEnvironment, MAX_SPAWNS_PER_TICK, reviewCheckoutPath } from "../../wake/pull-request-spawn-orders.ts";
+import { REVIEWER_CAUSES, spawnableReviewer, isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { reviewerEnvironment, reviewCheckoutPath } from "../../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
-import { spawnableReviewer, isReviewerOrder, liveReviewers, registerReviewer, reviewerPathsFrom, orderPullRequest, reviewerMismatch, withReviewCheckout } from "../../wake/reviewer-tokens-and-checkouts.ts";
-import { sparePathsFrom } from "../../wake/session-endings.ts";
-import { readReviewerRegistry } from "../../work-gate/causes/org-health-reviewer-auth.ts";
-import { REVIEWER_REGISTRY_FILE } from "../../work-gate/vocabulary.ts";
 import { parityOwner } from "../../review/review-attribution.ts";
-import { DOOR_SPELLING, escapedForRegex, agents, ROSTER, reviewOrder, NO_ENGINEERS, ROW_ORDER, world } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
+import { agents, reviewOrder } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
-
-test("#2401 (1): with no `reviewer-<n>` live, the order STARTS one -- a codex in a workspace of that name, "
-  + "as the reviewer's account, with its own session name in the environment", () => {
-  const scene = world();
-  const told: string[] = [];
-  const out = deliver([reviewOrder(2398)], { agents: agents({ ceo: "working" }), roster: ROSTER }, { ...scene.deps, registerReviewer: (s) => { told.push(s); } });
-
-  assert.match(out.sent[0], /^reviewer-2398 <- reviewer-2398\/draft-awaiting-verdict\/pr-2398\/abc12345 \(STARTED gpt-5\.6-luna\/medium\)$/);
-  const [create] = scene.herdr.said("workspace create");
-  assert.match(create, /--label reviewer-2398/);
-  assert.ok(create.includes(`--env GH_CONFIG_DIR=${REVIEWER_GH_CONFIG_DIR}`), create);
-  assert.ok(create.includes("--env A11Y_REVIEWER_SESSION=reviewer-2398"), create);
-  assert.ok(create.includes("--env npm_config_cache=/reviews-root/reviewer-2398/node_modules/.cache/npm"),
-    `a cache under the instance's own tree, the one place its sandbox can write (#2498); got ${create}`);
-  const [start] = scene.herdr.said("agent start");
-  assert.match(start, /agent start reviewer-2398 --kind codex --pane wB:p1/, "a codex, named for the pull request");
-  assert.deepEqual(told, ["reviewer-2398"], "the start is registered, for the detector and the teardown");
-  assert.equal(scene.herdr.said("/clear").length, 0, "a process that has existed for two seconds has nothing to clear");
-  assert.match(scene.herdr.said("agent prompt reviewer-2398")[0], /Draft #2398/, "and the order is delivered to it");
-});
 
 test("#2401 (1b): the reviewer's own account is `/home/agent/reviewer/gh`, never the workers' -- and an "
   + "override wins key by key", () => {
   assert.equal(REVIEWER_GH_CONFIG_DIR, "/home/agent/reviewer/gh");
-  assert.notEqual(REVIEWER_GH_CONFIG_DIR, spawnEnvironment().GH_CONFIG_DIR);
+  assert.notEqual(REVIEWER_GH_CONFIG_DIR, "/home/agent/workers/gh");
   assert.deepEqual(reviewerEnvironment("reviewer-7", {}, "/r/reviewer-7"), { GH_CONFIG_DIR: "/home/agent/reviewer/gh", ATOMAUT_GH_ROLE: "reviewer",
     A11Y_REVIEWER_SESSION: "reviewer-7", npm_config_cache: "/r/reviewer-7/node_modules/.cache/npm",
     A11Y_APP_TOKEN_DIR: "/r/reviewer-7/node_modules/.cache/app-tokens" });
@@ -72,76 +44,14 @@ test("#2401 (1b): the reviewer's own account is `/home/agent/reviewer/gh`, never
   assert.equal(reviewerEnvironment("reviewer-7", { GH_CONFIG_DIR: "/x" }).GH_CONFIG_DIR, "/x");
 });
 
-test("#2401 (2): a LIVE idle `reviewer-<n>` answers the next head -- the same instance, NOT cleared (#2483), no second one", () => {
-  const scene = world();
-  const told: string[] = [];
-  const out = deliver([reviewOrder(2398, "verdict-comment-unreviewed")], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, { ...scene.deps, registerReviewer: (s) => { told.push(s); } });
-  assert.deepEqual(out.sent, ["reviewer-2398 <- reviewer-2398/verdict-comment-unreviewed/pr-2398/abc12345 (no clear)"]);
-  assert.equal(scene.herdr.said("workspace create").length, 0, "no second workspace under a label that exists");
-  assert.equal(scene.herdr.said("agent start").length, 0);
-  assert.equal(scene.herdr.said("/clear").length, 0, "an instance's context is its one pull request: never cleared (#2483)");
-  assert.deepEqual(told, [], "and a reused instance is not re-registered");
-});
-
-test("#2401: a `reviewer-<n>` that is WORKING waits for the next tick -- it is not started a second time", () => {
-  const scene = world();
-  const out = deliver([reviewOrder(2398)], { agents: agents({ "reviewer-2398": "working" }), roster: ROSTER }, scene.deps);
-  assert.deepEqual(out.sent, []);
-  assert.match(out.refused[0], /"reviewer-2398" is working/);
-  assert.equal(scene.herdr.said("workspace create").length, 0);
-  assert.equal(scene.co.trees.size, 0, "and no tree was prepared for an order that was not going to be sent");
-});
-
-test("#2401: `route` finds the instance by its herdr LABEL, so an order addressed to it needs no roster entry", () => {
-  assert.deepEqual(route("reviewer-2398", agents({ "reviewer-2398": "idle" }), { roster: ROSTER }), { label: "reviewer-2398" });
-  const unlabelled = route("reviewer-2398", agents({}), { roster: ROSTER }) as RefusalReading;
-  assert.match(String(unlabelled.refusal), /no workspace labelled/);
-});
-
 test("#2401 (1c): the owner of PR n is `reviewer-<n>` for every n, and no two pull requests share one", () => {
   const spread = [1, 2, 3, 4, 9, 10, 2398, 2410];
   assert.deepEqual(spread.map(parityOwner), spread.map((n) => `reviewer-${n}`));
   assert.equal(new Set(spread.map(parityOwner)).size, spread.length, "a name is never reused for another pull request");
 });
 
-test("#2401 (2c) NO COUNT LIMIT: with TWELVE instances already live, an order for one more is PLACED and started", () => {
-  const twelve = agents(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`reviewer-${101 + i}`, i % 2 ? "working" : "idle"])));
-  const scene = world();
-  const out = deliver([reviewOrder(2398)], { agents: twelve, roster: ROSTER }, scene.deps);
-  assert.equal(out.sent.length, 1, `placed, not refused; got ${JSON.stringify(out.refused)}`);
-  assert.deepEqual(out.refused, []);
-  assert.equal(scene.herdr.said("workspace create").length, 1);
-  assert.match(scene.herdr.said("agent start")[0], /agent start reviewer-2398 /);
-});
-
-test("#2401 (2d): TWO waiting pull requests are BOTH started in one tick, and no refusal anywhere names a count", () => {
-  const scene = world();
-  const out = deliver([reviewOrder(201), reviewOrder(202), reviewOrder(203)], { agents: agents({}), roster: ROSTER }, scene.deps);
-  assert.equal(out.sent.length, 3, JSON.stringify(out.refused));
-  assert.equal(scene.herdr.said("workspace create").length, 3);
-  assert.deepEqual(scene.herdr.said("workspace create").map((c) => /--label (\S+)/.exec(c)?.[1]), ["reviewer-201", "reviewer-202", "reviewer-203"]);
-  const refusals = [
-    deliver([reviewOrder(9)], { agents: agents({ "reviewer-9": "working" }), roster: ROSTER }, scene.deps).refused[0],
-    deliver([reviewOrder(9)], { agents: agents({}), roster: ROSTER }, world({ failFetch: true }).deps).refused[0],
-  ];
-  for (const line of refusals) assert.doesNotMatch(line, /ceiling|live reviewer instance|MAX_|already started \d+/i, line);
-});
-
-test("#2401 (2e): an instance the tick STARTED and herdr does not list now is REFUSED, not started a second time -- "
-  + "the partial-list case the old per-tick limit stood for, with a named cause", () => {
-  const scene = world();
-  const registry = { "reviewer-2398": { spawnedAt: Date.UTC(2026, 8, 24, 12, 0, 0) } };
-  const out = deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, { ...scene.deps, registry: () => registry });
-  assert.deepEqual(out.sent, []);
-  assert.match(out.refused[0], /"reviewer-2398" was started at 2026-09-24T12:00:00\.000Z and herdr does not list it now/);
-  assert.match(out.refused[0], /delete its key from reviewer-instances\.json/);
-  assert.equal(scene.herdr.said("workspace create").length, 0, "no second process under a label that may already be live");
-  assert.deepEqual(scene.co.trees.size, 0, "and no tree was prepared for it");
-});
-
-test("#2401: the retired standing pair are NOT instances -- they are not counted and not started into", () => {
+test("#2401: the retired standing pair are NOT instances -- they are not started into", () => {
   const standing = agents({ reviewer: "idle", "reviewer-2": "idle", "reviewer-101": "working", "reviewer-102": "working" });
-  assert.deepEqual(liveReviewers(standing), ["reviewer-101", "reviewer-102"]);
   assert.ok("session" in spawnableReviewer(reviewOrder(105), standing));
   assert.equal(isReviewerOrder({ session: "reviewer-2", cause: "draft-awaiting-verdict" }), false,
     "`reviewer-2` is the retired pane, so no instance is ever started under its name");
@@ -152,42 +62,21 @@ test("#2401: only the two reviewer causes start an instance -- a `pr-checks-fail
   assert.deepEqual([...REVIEWER_CAUSES], ["draft-awaiting-verdict", "verdict-comment-unreviewed"]);
   assert.equal(isReviewerOrder({ session: "reviewer-9", cause: "pr-checks-failing" }), false);
   assert.equal(isReviewerOrder({ session: "worker-4", cause: "draft-awaiting-verdict" }), false);
-  const scene = world();
-  const out = deliver([reviewOrder(9, "pr-checks-failing")], { agents: agents({}), roster: ROSTER }, scene.deps);
-  assert.equal(scene.herdr.said("workspace create").length, 0);
-  assert.equal(out.refused.length, 1);
+  const { refusal } = spawnableReviewer(reviewOrder(9, "pr-checks-failing"), []) as RefusalReading;
+  assert.match(refusal, /"reviewer-9" is not a reviewer instance for a reviewer cause/);
 });
 
-test("#2498 (2a): `A11Y_REVIEWER_SESSION` reaches the pane by EVERY path the tick has -- a start whose caller named other "
-  + "variables, and an order to a live instance it did not start", () => {
-  const started = world();
-  deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, { ...started.deps, reviewerEnv: { A_OTHER: "1", GH_CONFIG_DIR: "/x" } });
-  const [create] = started.herdr.said("workspace create");
-  assert.ok(create.includes("--env A11Y_REVIEWER_SESSION=reviewer-2398"), `a caller's variables are laid OVER the reviewer's, not instead of them: ${create}`);
-  assert.ok(create.includes("--env A_OTHER=1") && create.includes("--env GH_CONFIG_DIR=/x"), "and win key by key");
-
-  const live = world();
-  deliver([reviewOrder(2398)], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, live.deps);
-  const [typed] = live.herdr.said("agent prompt reviewer-2398");
-  assert.ok(typed.includes(`A11Y_REVIEWER_SESSION=reviewer-2398 ${DOOR_SPELLING} `),
-    "a pane the tick did not start (herdr's restore of a live agent after a restart) holds no variable, so the ORDER carries the name: it is the one thing every path delivers");
-  assert.match(typed, /node_modules\/\.cache\/npm/, "and the cache path, for the same pane");
+test("#2465 a label started earlier that herdr does not list is refused a second start, and is startable once the record is cleared", () => {
+  const { refusal } = spawnableReviewer(reviewOrder(2453), [], { "reviewer-2453": { spawnedAt: 1_790_298_923_494 } }) as RefusalReading;
+  assert.match(refusal, /"reviewer-2453" was started at 2026-\S+Z and herdr does not list it now/);
+  assert.deepEqual(spawnableReviewer(reviewOrder(2453), [], {}), { session: "reviewer-2453" }, "CONTROL: with no record a fresh one may start");
 });
 
-test("#2498 (2b): the tick has exactly ONE way to open a reviewer's pane and ONE to start its agent -- and neither is a resume", () => {
-  const wake = moduleSource("wake.ts");
-  const source = readFileSync(fileURLToPath(new URL("../../agents/herdr-agents.ts", import.meta.url)), "utf8");
-  assert.doesNotMatch(wake, /"workspace",\s*"create"|"agent",\s*"start"/, "the tick opens a pane and starts an agent only through herdr-agents.ts");
-  assert.equal((source.match(/"workspace",\s*"create"/g) ?? []).length, 1, "the one `workspace create`, in openPane");
-  assert.equal((source.match(/"agent",\s*"start"/g) ?? []).length, 1, "the one `agent start`, in agentStartArgs");
-  assert.doesNotMatch(wake + source, /["'`]codex["'`]\s*,\s*["'`]resume["'`]|--resume/, "and no codex/claude process is resumed from here");
-});
-
-test("#2498 (2c): the order names the dependencies, the cache and the session for ANY pane, on the first head and on every later one", () => {
-  const order = withReviewCheckout({ prompt: "P", session: "reviewer-7" }, { path: "/r/reviewer-7", head: "a".repeat(40) }, 7).prompt;
-  assert.match(order, /already linked in \(`node_modules`/);
-  assert.match(order, /`\/r\/reviewer-7\/node_modules\/\.cache\/npm`, the one place npm can write: set `npm_config_cache` to it/);
-  assert.match(order, new RegExp("SIGN AS `reviewer-7`.*`A11Y_REVIEWER_SESSION=reviewer-7 " + escapedForRegex(DOOR_SPELLING) + " <n> <convinced\\|not-convinced> <file>`"));
+test("#2534 a label in use is refused, and one whose workspace holds NO agent is refused by that name", () => {
+  const { refusal: busy } = spawnableReviewer(reviewOrder(2453), agents({ "reviewer-2453": "working" })) as RefusalReading;
+  assert.match(busy, /a workspace labelled "reviewer-2453" already exists$/);
+  const { refusal: agentless } = spawnableReviewer(reviewOrder(2453), agents({ "reviewer-2453": "unknown" })) as RefusalReading;
+  assert.match(agentless, /already exists and holds NO agent \(unknown\)/);
 });
 
 
@@ -217,96 +106,3 @@ test("#2498 (3): `reviewer.md` pins the rule for a verdict whose Acceptance did 
   assert.match(rule, /If it still does not execute, post NO review/);
   assert.doesNotMatch(rule, /not convinced \(environment\) —/);
 });
-
-test("#2401 (8a): an order for PR m is NEVER routed to `reviewer-<n>`, even when it is idle and the only reviewer alive", () => {
-  const scene = world();
-  const onlyOne = agents({ "reviewer-5": "idle" });
-  const out = deliver([reviewOrder(6)], { agents: onlyOne, roster: ROSTER }, scene.deps);
-  assert.equal(out.sent.length, 1, "PR 6's order was placed -- on a NEW instance");
-  assert.deepEqual(scene.herdr.said("agent prompt").map((c) => c.split(" ", 5)[4]), ["reviewer-6"]);
-  assert.equal(scene.herdr.said("agent prompt reviewer-5").length, 0, "`reviewer-5` was not prompted");
-  assert.equal(scene.herdr.said("/clear").length, 0, "nor cleared");
-});
-
-test("#2401 (8b): an order MIS-ADDRESSED to `reviewer-<n>` for another pull request is REFUSED with the reason -- "
-  + "by cause key, whatever the cause, and one that names no pull request at all", () => {
-  const scene = world();
-  const wrong = { ...reviewOrder(5), causeKey: "reviewer-5/draft-awaiting-verdict/pr-6/abc12345" };
-  const out = deliver([wrong], { agents: agents({ "reviewer-5": "idle" }), roster: ROSTER }, scene.deps);
-  assert.deepEqual([out.sent, scene.herdr.said("agent prompt")], [[], []]);
-  assert.match(out.refused[0], /"reviewer-5" reviews PR #5 and nothing else, and this order is about PR #6/);
-
-  const other = { session: "reviewer-5", cause: "pr-checks-failing", causeKey: "reviewer-5/pr-checks-failing/pr-6/x",
-    prompt: "checks" };
-  assert.match(deliver([other], { agents: agents({ "reviewer-5": "idle" }), roster: ROSTER }, scene.deps).refused[0], /about PR #6/);
-
-  const nameless = { ...reviewOrder(5), causeKey: "reviewer-5/draft-awaiting-verdict" };
-  assert.match(deliver([nameless], { agents: agents({ "reviewer-5": "idle" }), roster: ROSTER }, scene.deps).refused[0], /about no pull request/);
-  assert.equal(scene.herdr.said("agent prompt").length, 0, "FAIL CLOSED: not one prompt in all three");
-});
-
-test("#2401 (8c): a FALLBACK cannot carry another pull request's order into an instance", () => {
-  const scene = world();
-  const viaFallback = { session: "worker-9", fallback: "reviewer-5", cause: "trunk-red", causeKey: "trunk-red/pr-6/abc", prompt: "red" };
-  const out = deliver([viaFallback], { agents: agents({ "reviewer-5": "idle" }), roster: ROSTER }, scene.deps);
-  assert.deepEqual([out.sent, scene.herdr.said("agent prompt")], [[], []]);
-  assert.match(out.refused[0], /"reviewer-5" reviews PR #5 and nothing else/);
-  const reviewerFallback = { ...reviewOrder(6), fallback: "reviewer-5" };
-  const placed = deliver([reviewerFallback], { agents: agents({ "reviewer-5": "idle" }), roster: ROSTER }, scene.deps);
-  assert.equal(placed.sent.length, 1);
-  assert.equal(scene.herdr.said("agent prompt reviewer-5").length, 0);
-});
-
-test("#2401 (8d): `orderPullRequest` and `reviewerMismatch` read the cause key, and judge only an INSTANCE's label", () => {
-  assert.equal(orderPullRequest({ causeKey: "reviewer-7/draft-awaiting-verdict/pr-7/abc" }), 7);
-  assert.equal(orderPullRequest({ causeKey: "engineers/ready-row-unclaimed/2131" }), null);
-  assert.equal(orderPullRequest({ causeKey: "x/pr-07/y" }), null, "a leading zero is not a pull request number");
-  assert.equal(reviewerMismatch({ causeKey: "a/pr-7/b" }, "reviewer-7"), null);
-  assert.notEqual(reviewerMismatch({ causeKey: "a/pr-8/b" }, "reviewer-7"), null);
-  for (const label of ["worker-4", "reviewer", "reviewer-2", "engineers", "ceo"]) {
-    assert.equal(reviewerMismatch({ causeKey: "a/pr-8/b" }, label), null, `${label} is not an instance`);
-  }
-});
-
-test("#2401 (3b): `spawnableRole`, `SPAWN_CAUSES` and `MAX_SPAWNS_PER_TICK` read exactly as before -- a reviewer "
-  + "cause is still not a pilot cause", () => {
-  assert.deepEqual([...SPAWN_CAUSES], ["ready-row-unclaimed"]);
-  assert.equal(MAX_SPAWNS_PER_TICK, 1);
-  const refused = spawnableRole(reviewOrder(5), NO_ENGINEERS, { roster: ROSTER }) as RefusalReading;
-  assert.match(refused.refusal, /no spawn: the pilot covers the engineer pool, and this order is addressed to "reviewer-5"/);
-  assert.deepEqual(spawnableRole(ROW_ORDER, NO_ENGINEERS, { roster: ROSTER }), { role: "worker-2131" });
-});
-
-test("#2401 (3c): an engineer order still starts an engineer and REGISTERS it as a spare -- a reviewer start in the "
-  + "same tick neither spends its allowance nor touches the spare registry", () => {
-  const scene = world();
-  const spares: string[] = [];
-  const reviewers: string[] = [];
-  const out = deliver([reviewOrder(2398), ROW_ORDER], { agents: NO_ENGINEERS, roster: ROSTER }, { ...scene.deps, registerSpawn: (r) => { spares.push(r); }, registerReviewer: (s) => { reviewers.push(s); } });
-  assert.equal(out.sent.length, 2, "both were started in one tick: each has its own allowance");
-  assert.deepEqual(spares, ["worker-2131"], "only the ENGINEER start reaches `registerSpawn`, which feeds `spare-cycles`");
-  assert.deepEqual(reviewers, ["reviewer-2398"]);
-  assert.match(out.sent.join("\n"), /worker-2131 <- engineers\/ready-row-unclaimed\/2131 \(STARTED sonnet\/high\)/);
-});
-
-test("#2401 (3d): the reviewer registry is its OWN file -- it is never the spare registry or the `spare-cycles` ledger", () => {
-  const directory = mkdtempSync(join(tmpdir(), "wake-rv-paths-"));
-  try {
-    assertReviewerRegistryIsOwnFile(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertReviewerRegistryIsOwnFile(directory: string) {
-  const ledger = join(directory, "wake-ledger");
-  const rv = reviewerPathsFrom(ledger);
-  const sp = sparePathsFrom(ledger);
-  assert.equal(rv.registry, join(directory, REVIEWER_REGISTRY_FILE));
-  assert.ok(![sp.registry, sp.cycles].includes(rv.registry) && ![sp.registry, sp.cycles].includes(rv.endings));
-  registerReviewer(rv, "reviewer-77", { now: 1234 });
-  assert.deepEqual(readReviewerRegistry(rv.registry), { "reviewer-77": { spawnedAt: 1234 } },
-    "what `wake` writes is what the gate's detector reads");
-  assert.equal(existsSync(sp.cycles), false, "a reviewer start writes no `spare-cycles` line");
-  assert.equal(existsSync(sp.registry), false);
-}

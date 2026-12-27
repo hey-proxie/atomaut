@@ -57,7 +57,7 @@ export function clearThenPrompt(run: HerdrCall, order: SeatOrder, options: Clear
  * @param options.clock the clock
  * @param options.session its `session` is the herdr session the seat lives in, `org` by default
  *
- * It clears the seat first, because a raw herdr prompt skips the clear `wake.ts` applies, so a standing seat's context grows across unrelated topics. A re-prompt about the same draft is the one case for the raw call, since it keeps the reviewer's context.
+ * It clears the seat first, because a raw herdr prompt skips that clear, so a standing seat's context grows across unrelated topics. A re-prompt about the same draft is the one case for the raw call, since it keeps the reviewer's context.
  * The time is written only once the prompt landed, because the next order's keep-or-clear reads it. A refused clear is reported without failing the prompt, because the text already went on a context that is more expensive than it should be.
  */
 export function promptWithContext(run: HerdrCall, { label, text }: SeatOrder, { sender, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: ClearThenPromptOptions = {}): PromptOutcome {
@@ -83,7 +83,7 @@ export function typePrompt({ run, session, label }: PromptTarget, prompt: Prompt
 }
 
 /**
- * THE TEXT THE CLEARED SESSION RECEIVES: `wake.ts`'s `addressed`, the ONE function, around the asker and
+ * THE TEXT THE CLEARED SESSION RECEIVES: `delivered-text.ts`'s `addressed`, the ONE function, around the asker and
  * the order. A second wrapper here would be a second place for the autonomy clause to drift (#2344).
  *
  * A SESSION NOT CLEARED FIRST is a per-row instance mid-row (#2483), whose window already holds the first-contact preamble, so

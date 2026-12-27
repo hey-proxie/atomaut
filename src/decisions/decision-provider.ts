@@ -12,8 +12,7 @@ import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE } from "
 import type { ProviderQuestion } from "../routes/triage-provider.types.ts";
 import { OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
 import type { WithEnvironment, AnswerCall, DecideCall, DecisionDependencies, Decision, Environment, Floors, JsonFile, Question, Switches, WarningSink, Answer, SwitchesReading, ErrorWithCode, LoggedCall, DecisionRequest, WriteIfAskedCall, SettleCall, ReadAnswer, RawAnswer, OutcomeCall, Diagnostic } from "./decision-provider.types.ts";
-export { decisionsIn, OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
-export type { LoggedDecision } from "../decision-provider/decision-log-reading.types.ts";
+export { OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
 
 export const DECISION_USES = Object.freeze(["model-routing", "wake-triage", "ci-failure-class", "failure-class-match", "duplicate-row", "review-depth", "spec-review", "orders-verifiable"] as const);
 export type DecisionUse = (typeof DECISION_USES)[number];
@@ -25,7 +24,6 @@ const FLOORS_NAME = "confidence-floors.json";
 export const SCORE_LEVELS = 5;
 const MIN_SCORE = 1;
 const MAX_SCORE = MIN_SCORE + SCORE_LEVELS - 1;
-
 
 /**
  * The project's switch file, relative to the project root.
@@ -39,7 +37,6 @@ export const decisionSwitchesPath = (projectDirectory: string): string => join(p
  * @param ledgerPath the path of the wake ledger
  */
 export const decisionLogPathFrom = (ledgerPath: string): string => join(dirname(ledgerPath), "decisions");
-
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -71,7 +68,6 @@ function readSwitchesChecked(path: string, { diagnostic, state, read }: Environm
   return { switches: file.value as Switches, unusable: false };
 }
 
-
 function readJsonFile(path: string, read: typeof readFileSync): JsonFile {
   try {
     return { kind: "parsed", value: JSON.parse(String(read(path, "utf8"))) };
@@ -95,7 +91,6 @@ function warnSwitchesOnce(what: string, sink: WarningSink): void {
  * so a malformed switches file does not swallow it. Kept beside the state, not on it, so reading a file never writes the caller's state.
  */
 const warned = new WeakMap<object, Set<"switches" | "floors">>();
-
 
 /**
  * Says `line` on `diagnostic` unless a line of this `kind` was already said under `state`.
@@ -175,7 +170,6 @@ export async function decide(use: DecisionUse, { state, questions, deps: depende
     return unasked(use, questions, "the decision read failed");
   }
 }
-
 
 async function decideAsked({ use, state, questions, dependencies }: DecideCall): Promise<Decision> {
   const environment = environmentOf(dependencies);
@@ -257,7 +251,6 @@ function switchesOf(dependencies: DecisionDependencies, environment: Environment
   const file = dependencies.switches !== undefined || dependencies.switchesPath === undefined ? undefined : readSwitchesChecked(dependencies.switchesPath, environment);
   return { switches: dependencies.switches ?? file?.switches ?? {}, unusable: file?.unusable ?? false };
 }
-
 
 function answered({ use, questions, raw, floorDefault, floors }: AnswerCall): Decision {
   const answers = Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, settle({ question: q, raw: raw[name], calibrated: floors.get(`${use}.${name}`), floorDefault })]));

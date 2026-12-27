@@ -82,8 +82,6 @@ export const MODULES: Module[] = [
     expectedInFixture: () => FIXTURE_FACTS.owned, expectedInTree: ({ repository }) => ownedFactsOf(repository) },
   { name: "region-paths rootFilesOnMain()", file: "specs/region-paths.ts", load: () => import("../../specs/region-paths.ts"), read: (m) => m.rootFilesOnMain().files.has("FIXTURE-ROOT-FILE.md"),
     expectedInFixture: () => true, expectedInTree: () => false },
-  { name: "wake REPO_ROOT", file: "wake/reviewer-tokens-and-checkouts.ts", load: () => import("../../wake/reviewer-tokens-and-checkouts.ts"), read: (m) => m.REPO_ROOT,
-    expectedInFixture: (checkout) => checkout, expectedInTree: ({ repository }) => repository },
   { name: "board-snapshot-scope SNAPSHOT_DIR", file: "board/board-snapshot-scope.ts", load: () => import("../../board/board-snapshot-scope.ts"), read: (m) => m.SNAPSHOT_DIR,
     expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: ({ snapshotDirectory }) => snapshotDirectory },
   { name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", load: () => import("../../host-units/shipped-unit-texts-and-declarations.ts"), read: (m) => m.REPO_ROOT,

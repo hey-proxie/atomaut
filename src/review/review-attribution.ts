@@ -283,7 +283,7 @@ function statusTime(status: any): number | null {
 
 /**
  * The reviewing session that owns a pull request: `reviewer-<n>`, the herdr workspace the per-PR path
- * starts for it (#2401; `wake.ts`'s `route` finds it by that label).
+ * starts for it (#2401).
  *
  * THE ARITHMETIC LIVES HERE, beside the reader that checks whether a posted review obeyed it, since #2127:
  * a detector with its own copy would agree with a router that had drifted.

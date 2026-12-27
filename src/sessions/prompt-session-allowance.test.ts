@@ -1,6 +1,6 @@
 /**
  * HEY-79: `prompt:session` asks the usage allowance before it types. An order typed into a seat that is out of allowance is answered with the limit
- * message and offered to nobody again, so it is queued instead. The real `promptOrQueue` is driven over a recording herdr and a temp state directory,
+ * message and offered to nobody again, so it is queued for the liaison, and refused for any other seat, instead. The real `promptOrQueue` is driven over a recording herdr and a temp state directory,
  * which is also where the default read finds the account's pause: no case reads the host's.
  *
  * `prompt-session.ts` reads the project's declaration when it is imported: the test runner lays a fixture host before this file loads (HEY-74).
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue } from "./prompt-session-program.ts";
 import { limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
-import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
+import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { Case, ChunkSink, ExitCodeBody, QuietRun, Unmute } from "./prompt-session-allowance.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-allowance-"));
@@ -26,13 +26,21 @@ const FAKE_CHECKOUT = { git: () => `${"d".repeat(40)}\n`, exists: () => true, li
 /** A state directory of its own, holding the queue a case writes. */
 const stateDirectory = (): string => mkdtempSync(join(scratch, "state-"));
 
-/** `result` typed nothing, recorded no direct delivery and left one order queued for `label`, saying `why`. */
-function assertHeld(result: ReturnType<typeof send>, label: string, why: RegExp): void {
-  assert.equal(result.code, EXIT.QUEUED, label);
-  assert.deepEqual(result.prompts, [], `${label}: no prompt and no /clear`);
-  assert.deepEqual(result.direct, [], `${label}: no direct record`);
-  assert.deepEqual(result.queued, [label]);
+/** `result` typed nothing, recorded no direct delivery and left one order queued for the liaison, saying `why`. */
+function assertHeld(result: ReturnType<typeof send>, why: RegExp): void {
+  assert.equal(result.code, EXIT.QUEUED);
+  assert.deepEqual(result.prompts, [], "no prompt and no /clear");
+  assert.deepEqual(result.direct, [], "no direct record");
+  assert.deepEqual(result.queued, ["liaison"]);
   assert.match(result.stderr, why);
+}
+
+/** `result` typed nothing, recorded no direct delivery and queued nothing, and told the sender the order was not sent, saying `why`. */
+function assertRefused(result: ReturnType<typeof send>, why: RegExp): void {
+  assert.equal(result.code, EXIT.REFUSED);
+  assert.deepEqual([result.prompts, result.direct, result.queued], [[], [], []], "no prompt, no direct record, nothing queued");
+  assert.match(result.stderr, why);
+  assert.match(result.stderr, /THIS ORDER WAS NOT SENT/);
 }
 
 /** Sends the order `sent` describes over a herdr that records each call. */
@@ -76,12 +84,13 @@ function pausedDirectory(options: Parameters<typeof writePause>[1] = {}): string
   return directory;
 }
 
-test("an order to an idle seat that is out of allowance is queued with the reason, and nothing is typed", () => {
-  assertHeld(send({ label: "ceo", allowance: () => SPENT }), "ceo", new RegExp(SPENT));
+test("an order to an idle seat that is out of allowance is not typed: queued with the reason for the liaison, refused with it for another seat", () => {
+  assertHeld(send({ label: "liaison", allowance: () => SPENT }), new RegExp(SPENT));
+  assertRefused(send({ label: "ceo", allowance: () => SPENT }), new RegExp(SPENT));
 });
 
 test("a live order to a working liaison that is out of allowance is queued the same way", () => {
-  assertHeld(send({ label: "liaison", status: "working", live: true, allowance: () => SPENT }), "liaison", new RegExp(SPENT));
+  assertHeld(send({ label: "liaison", status: "working", live: true, allowance: () => SPENT }), new RegExp(SPENT));
 });
 
 test("an order to an idle seat with allowance is typed as before", () => {
@@ -94,9 +103,10 @@ test("an order to an idle seat with allowance is typed as before", () => {
 test("a busy seat that is not live, and an FYI held for a lead seat, never ask the allowance", () => {
   const asked: string[] = [];
   const allowance = (label: string) => { asked.push(label); return null; };
-  assert.equal(send({ label: "worker-11", status: "working", allowance }).code, EXIT.QUEUED);
+  assert.equal(send({ label: "worker-11", status: "working", allowance }).code, EXIT.REFUSED);
   assert.equal(send({ label: "liaison", status: "working", allowance }).code, EXIT.QUEUED);
-  assert.equal(send({ label: "ceo", stance: STANCE.FYI, allowance }).code, EXIT.QUEUED);
+  assert.equal(send({ label: "liaison", stance: STANCE.FYI, allowance }).code, EXIT.QUEUED);
+  assert.equal(send({ label: "ceo", stance: STANCE.FYI, allowance }).code, EXIT.REFUSED);
   assert.deepEqual(asked, []);
 });
 
@@ -106,19 +116,19 @@ test("by default the seat's own `agent get` is asked before anything is typed", 
   assert.deepEqual(result.calls.map((arguments_) => arguments_.slice(2, 4)), [["agent", "get"], ["agent", "prompt"]]);
 });
 
-test("by default a seat whose own transcript ends on the limit message is queued", () => {
+test("by default a seat whose own transcript ends on the limit message is not typed into", () => {
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
   const home = limitedHome(mkdtempSync(join(scratch, "home-")), SESSION);
-  withHome(home, () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
+  withHome(home, () => assertRefused(send({ label: "worker-11", got }), /"worker-11" is out of usage allowance/));
 });
 
 test("by default the pause recorded beside the queue holds an order for any Claude seat", () => {
-  assertHeld(send({ label: "worker-11", dir: pausedDirectory() }), "worker-11", /allowance is spent on "ceo"/);
-  assertHeld(send({ label: "liaison", status: "working", live: true, dir: pausedDirectory() }), "liaison", /allowance is spent on "ceo"/);
+  assertRefused(send({ label: "worker-11", dir: pausedDirectory() }), /allowance is spent on "ceo"/);
+  assertHeld(send({ label: "liaison", status: "working", live: true, dir: pausedDirectory() }), /allowance is spent on "ceo"/);
 });
 
 test("by default a record that cannot be read holds the order", () => {
-  assertHeld(send({ label: "worker-11", dir: pausedDirectory({ record: "{ not json" }) }), "worker-11", /account-limit\.json cannot be read/);
+  assertRefused(send({ label: "worker-11", dir: pausedDirectory({ record: "{ not json" }) }), /account-limit\.json cannot be read/);
 });
 
 /** `label` is typed into once, by an order over the state directory `directory`. */
@@ -135,12 +145,12 @@ test("by default a Codex reviewer is typed into during a pause, and so is every 
 
 test("an out-of-allowance order joins the queue as any order does: one too deep for it is refused and not typed, and a decision still queues", () => {
   const directory = stateDirectory();
-  for (let held = 0; held < DEEP_QUEUE; held += 1) queueHandoff(join(directory, "queue"), { session: "worker-11", prompt: `held order ${held}` });
-  const refused = send({ label: "worker-11", dir: directory, allowance: () => SPENT });
+  for (let held = 0; held < DEEP_QUEUE; held += 1) queueHandoff(join(directory, "queue"), { session: "liaison", prompt: `held order ${held}` });
+  const refused = send({ label: "liaison", dir: directory, allowance: () => SPENT });
   assert.equal(refused.code, EXIT.REFUSED);
   assert.deepEqual(refused.prompts, []);
   assert.equal(refused.queued.length, DEEP_QUEUE);
-  const decision = send({ label: "worker-11", dir: directory, stance: STANCE.DECISION, allowance: () => SPENT });
+  const decision = send({ label: "liaison", dir: directory, stance: STANCE.DECISION, allowance: () => SPENT });
   assert.equal(decision.code, EXIT.QUEUED);
   assert.equal(decision.queued.length, DEEP_QUEUE + 1);
 });

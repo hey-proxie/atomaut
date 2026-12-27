@@ -5,10 +5,3 @@ export { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";
  * `orgHealthReadings` asks for them only when the switch is decided on, so OFF is NO reading and not a clear one.
   */
 export const APPROVED_DIRTY_FLAG = "health.approvedDirty";
-/** How long an approved pull request may stay DIRTY with no push to its head before it is a finding (the row's figure). */
-export const APPROVED_DIRTY_MINUTES = 30;
-/** How many `hold:` labels one pull request may carry at once before the reading names it (a judgment; the chairman's figure is not in the row). */
-export const HOLDS_PER_PR = 3;
-export const APPROVED_DIRTY_SIGNAL = "approved-pr-dirty";
-export const HOLDS_PER_PR_SIGNAL = "holds-per-pr";
-export const SAME_WAY_RERUN_SIGNAL = "rerun-failed-the-same-way";

@@ -104,10 +104,6 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
   "src/row-claim/worktree-git-readings.ts":
     '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
-  "src/packaging/wake-reviewer/wake-review-recheckout.test.ts":
-    'its `git` is an injected fake seam (`checkout: { git, exists, link, root, repoRoot }`) that records each call '
-    + "and answers from a map of tree heads -- the file imports node:test, node:assert/strict, node:fs/os/path and "
-    + "the modules under test, and has no node:child_process import, so nothing here can spawn (#2771)",
 };
 
 /**
@@ -116,12 +112,6 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
  * none of them spawns `git` directly.
  */
 export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
-  "src/wake/release-line-and-seats/claim-launch-and-release.ts":
-    '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
-    + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
-  "src/wake/release-line-and-seats/kept-trees-and-claim-target.ts":
-    '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
-    + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
   "src/prune-worktrees/worktree-git-cli.ts":
     "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/git/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
 };
@@ -164,7 +154,6 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/remote-access/remote-process-runs.ts": "the command is always ssh: both argv builders of remote.ts, its one caller, begin with \"ssh\"",
   "src/gh-ledger/hourly-callers.e2e.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
   "src/test-host/private-temporary.e2e.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
-  "src/decision-run/brief.test.ts": "the match is spawn-shaped text inside a fixture string of the source check, not a call",
   "src/lib/walk-scope/allowlists-and-refusal.ts": "the match is the word spawn inside a string literal describing ChildProcess, not a call",
   "src/packaging/live-default-seams/live-default-seams.test.ts": "the match is inside the FIXTURE_SCRIPT template string, not a call",
   "src/packaging/source-guards/no-npm-spawn.test.ts": "the matches are spawn-shaped text inside fixture strings, not calls",

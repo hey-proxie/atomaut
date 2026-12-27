@@ -92,4 +92,4 @@ export type TypedLine = { label: string; text: string; };
 export type SeatLabel = { label: string; };
 
 /** The outcome of loading the project declaration at import: the module, or the reason it could not load. */
-export type WakeLoad = { module?: unknown; reason?: string; };
+export type QueueLoad = { module?: unknown; reason?: string; };

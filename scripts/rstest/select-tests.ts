@@ -40,10 +40,10 @@ export const TREE_READER_MODULES = [
 /** The tracked-file list, or a tree-walking helper that is imported (the toolchain's by its package name too) or called. A string that only mentions one reads nothing. */
 const NAMES_A_TREE_READ = /ls-files|\bwalkScope\b|(\bfrom|\bimport\s*\()\s*["'][^"'\n]*(walk-scope|tree-wide-guard)[\w-]*(\.ts)?["']/;
 /**
- * What the tool loads by a path it builds, so that no import leads to it from the test that runs it: a plugin's entry, a decision class, and the host units it lists. A change that is
+ * What the tool loads by a path it builds, so that no import leads to it from the test that runs it: a plugin's entry, and the host units it lists. A change that is
  * one of these, or reaches one, keeps the wider rule: every test that lists any directory, which a test that loads plugins does (HEY-54).
  */
-const LOADED_AT_RUN_TIME = /^(plugins\/[^/]+\/index\.ts|src\/decision-run\/classes\/.+|(plugins\/[^/]+\/)?host\/.+)$/;
+const LOADED_AT_RUN_TIME = /^(plugins\/[^/]+\/index\.ts|(plugins\/[^/]+\/)?host\/.+)$/;
 /** A change to one of these can be the line a tree reader forbids: a source file, a test, a unit or a script, added, changed or deleted. */
 const TREE_CONTENT_FILE = /\.(ts|tsx|mjs|js|in|sh)$/;
 

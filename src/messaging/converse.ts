@@ -34,7 +34,7 @@
  * **WHAT THIS DOES NOT TAKE:** a button press as CONVERSATION (the answers path, #2908, owns it; `forward` still refuses one), and anything `isAccepted` does not vouch for. A value
  * that was not minted by `createInbound` for THIS chairman is not a chairman's message, whatever its fields say.
  *
- * THE QUEUE IS A PORT, LOADED ON FIRST USE. `prompt-session.ts` and `wake.ts` read the project's declaration at import and refuse to
+ * THE QUEUE IS A PORT, LOADED ON FIRST USE. `prompt-session.ts` and `handoff-queue.ts` read the project's declaration at import and refuse to
  * load outside a project's layout, so a static import would make this leaf module (and its tests, run bare) unimportable here. The
  * default port is the real queue; a test passes one only to drive what the real one cannot be asked to do in a bare checkout, and the
  * test file says which of its cases ran against which.
@@ -415,7 +415,7 @@ function unknownRoster(error: unknown): null {
 /**
  * The real queue: `prompt:session`'s and the gate's own, imported only when a message arrives. Each order is typed in the herdr session `seatSession` answers (this host's by default), asked per
  * order, so a host that cannot say it is a refusal of that order and not a throw out of the listener.
- * The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
+ * The queue file `prompt:session` resolves from no `--ledger`: asked of `handoff-queue.ts`, so the file's name is defined once, there.
  */
 export async function realQueue(seatSession: SeatSession = homeSeatSession): Promise<QueuePort> {
   const [session, wake, { drainWhenFree }] = await Promise.all([import("../sessions/prompt-session-program.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);

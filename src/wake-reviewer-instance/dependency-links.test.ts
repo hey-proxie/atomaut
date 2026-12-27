@@ -7,12 +7,8 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, symlinkSync, readdirSync, lstatSync, readlinkSync, rmSync as removeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deliver } from "../wake/fyi-queue.ts";
-import { linkReviewDependencies } from "../wake/reviewer-tokens-and-checkouts.ts";
-import { testEach } from "../lib/test-each.ts";
+import { linkReviewDependencies } from "../ticket-mode/reviewer-gate/review-links.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { agents, ROSTER, reviewOrder, world } from "./reviewer-instance-fixture.ts";
-import type { UnpreparedTreeCheck } from "./dependency-links.types.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync: removeSync };
 
@@ -54,45 +50,6 @@ function dependenciesWorld() {
   return { directory, primary, tree, modules: join(tree, "node_modules") };
 }
 type DependenciesLayout = ReturnType<typeof dependenciesWorld>;
-test("#2498 (1a): the dependency step runs AFTER the tree exists and BEFORE the pane opens, and again on a re-point", () => {
-  const scene = world();
-  deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
-  const at = (needle: string) => scene.events.findIndex((event) => event.includes(needle));
-  assert.ok(at("worktree add") < at("link /reviews-root/reviewer-2398"), "the tree first: there is nothing to link into before it");
-  assert.ok(at("link /reviews-root/reviewer-2398") < at("workspace create"), "and the pane opens on a tree whose Acceptance can run");
-  scene.co.push(2398);
-  deliver([{ ...reviewOrder(2398), causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/eeee5555" }], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, scene.deps);
-  assert.equal(scene.events.filter((event) => event.startsWith("link ")).length, 2, "every head-changing push re-links: the PR may add a package");
-});
-
-const UNPREPARED_TREE_CHECKS: UnpreparedTreeCheck[] = [
-  { name: "sends nothing", check: ({ out }) => assert.deepEqual(out.sent, []) },
-  {
-    name: "refuses with the reason",
-    check: ({ out }) => assert.match(out.refused[0], /no review dependencies for PR #2398 at \/reviews-root\/reviewer-2398 \(.*node_modules does not exist/),
-  },
-  {
-    name: "opens no pane",
-    check: ({ scene }) => assert.equal(scene.herdr.said("workspace create").length, 0, "the pane never opens on a tree that cannot run its Acceptance"),
-  },
-  {
-    name: "does not prompt an existing instance",
-    check: ({ again, idle }) => assert.deepEqual([again.sent, idle.herdr.said("agent prompt")], [[], []], "an EXISTING instance is not prompted onto such a tree either"),
-  },
-  {
-    name: "the same order is placed when they can",
-    check: ({ control }) => assert.equal(deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, control.deps).sent.length, 1, "CONTROL: the same order is placed when they can"),
-  },
-];
-
-testEach("#2498 (1b): a tree whose dependencies could NOT be prepared REFUSES the order -- no pane, no prompt, the reason said", UNPREPARED_TREE_CHECKS, (testCase) => {
-  const scene = world({ failLink: true });
-  const out = deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
-  const idle = world({ failLink: true });
-  const again = deliver([reviewOrder(2398)], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, idle.deps);
-  const control = world();
-  testCase.check({ scene, out, idle, again, control });
-});
 
 test("#2498 (1c): `linkReviewDependencies` builds the HYBRID `node_modules` -- third-party and `.bin` to the tick's checkout, "
   + "`@a11ign/*` to THIS tree, and never `.cache`", () => {

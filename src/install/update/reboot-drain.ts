@@ -88,7 +88,7 @@ async function pollStep(dependencies: DrainDependencies, host: RebootHost, { dea
 
 /**
  * WHAT HOLDS A REBOOT: a host job (a `<prefix>*.service`, or the tool's updater, still `activating`, which is how a oneshot job shows while it runs), on an org-mode host a seat mid-turn (`working`), and on one that serves tickets
- * what {@link DrainDependencies.ticketHolds} says. `blocked` and `idle` and `done` are not a turn in progress, and `unknown` is a workspace with no agent in it (wake.ts). A listing that could not be
+ * what {@link DrainDependencies.ticketHolds} says. `blocked` and `idle` and `done` are not a turn in progress, and `unknown` is a workspace with no agent in it. A listing that could not be
  * read HOLDS the reboot: unknown is not idle.
  * @param dependencies the seams the reboot runs through
  * @param host the host being drained

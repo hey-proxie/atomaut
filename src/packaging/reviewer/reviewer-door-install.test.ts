@@ -21,7 +21,6 @@ const { reviewerDoorPath } = await import("../../reviewer/reviewer-door-path.ts"
 
 const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 const INSTALLER = here("../../../plugins/github/reviewer/install-reviewer-bin.sh");
-const WAKE = here("../../wake.ts");
 /** The door the active code host ships. Core's tests run on the fake code host, which posts nothing; the GitHub plugin's own door is tested in `plugins/github/verdict-door.test.ts`. */
 const REVIEWER_DOOR_SOURCE = activeCodeHost().verdictDoor!.source;
 /** The door as it stood before the fix: the file the reviewers were running when their posts failed. */
@@ -95,45 +94,11 @@ test("1. `host:check` is WIRED to it: hostUnitDrift carries the door finding, an
   });
 });
 
-test("the spelling orders print is the installer's default, read from the script", () => {
+test("the door `host:check` compares is the installer's default, read from the script", () => {
   assert.equal(installerDefault(), "$HOME/reviewer/bin/pr-review-verdict");
-  assert.equal(/const REVIEWER_DOOR = "([^"]+)"/.exec(moduleSource("wake.ts"))?.[1], installerDefault(),
-    `${WAKE} keeps the spelling it prints in step with the installer's default`);
   const home = "/home/somebody";
   assert.equal(reviewerDoorPath({ host: { home } } as never), installerDefault().replace("$HOME", () => home),
     "host:check compares the file the installer writes, not a second opinion about where it is");
-});
-
-/**
- * Matches a line of code that tells a reviewer to post by the bare door name or the constant, but not a comment or the constant's own definition.
- * A line that regressed to the bare name still matches, so it can be found.
- * @param line the source line to check
- */
-function instructsToPost(line: string): boolean {
-  return /pr-review-verdict(?!\.sh)|\$\{REVIEWER_DOOR\}/.test(line)
-    && !/^\s*(\*|\/\/|\/\*)/.test(line) && !/^\s*(export )?const REVIEWER_DOOR =/.test(line);
-}
-/**
- * A line in an order that names the door by a spelling that cannot resolve: the bare name, not preceded by the install path.
- * @param line the line of an order to check
- */
-function bareDoorName(line: string): boolean {
-  return /(^|[\s`])pr-review-verdict(?=[\s`])/.test(line.replaceAll('$HOME/reviewer/bin/pr-review-verdict', ""));
-}
-
-test("2. the detector refuses the bare name and accepts the installed path (both directions)", () => {
-  assert.equal(bareDoorName("post it as `A11Y_REVIEWER_SESSION=reviewer-6 pr-review-verdict <n>`"), true);
-  assert.equal(bareDoorName("post it as `A11Y_REVIEWER_SESSION=reviewer-6 $HOME/reviewer/bin/pr-review-verdict <n>`"), false);
-});
-
-test("2. every order in wake.ts that tells a reviewer to post names the installed path", () => {
-  const orders = moduleSource("wake.ts").split("\n").map((text, i) => ({ text, line: i + 1 }))
-    .filter(({ text }) => instructsToPost(text));
-  assert.ok(orders.length > 0, "positive control: the file carries an order that names the door");
-  for (const { text, line } of orders) {
-    assert.ok(text.includes("${REVIEWER_DOOR}"), `${WAKE}:${line} tells a reviewer to post without the installed path: ${text.trim()}`);
-    assert.equal(bareDoorName(text), false, `${WAKE}:${line} prints the bare name`);
-  }
 });
 
 test("3. the door step is part of `host:install`, not just exported", () => {

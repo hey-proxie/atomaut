@@ -1,6 +1,6 @@
 /**
  * HEY-69: a live seat takes chat while busy. The one exception to "typing into a live turn interleaves with it" is a seat of `LIVE_SEATS` prompted with
- * `live: true`, so each case beside the positive one is a neighbour of it that must still be queued. The real `promptOrQueue` is driven over a recording
+ * `live: true`, so each case beside the positive one is a neighbour of it that must not be typed: the liaison's is queued, another seat's is refused. The real `promptOrQueue` is driven over a recording
  * herdr and a temp queue file.
  *
  * `prompt-session.ts` reads the project's declaration when it is imported: the test runner lays a fixture host before this file loads (HEY-74).
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext, resolveSender } from "./prompt-session-program.ts";
-import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
+import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { LiveOrderOptions } from "./prompt-session-live.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));
@@ -25,11 +25,11 @@ const runCount = { value: 0 };
  */
 const distinctSessions = (result: ReturnType<typeof order>) => [...new Set(sessionsOf(result.calls))];
 
-/** `result` typed nothing and left one order queued for `label`. */
-function assertQueued(result: ReturnType<typeof order>, label: string): void {
-  assert.equal(result.code, EXIT.QUEUED, label);
-  assert.deepEqual(result.prompts, [], `${label}: nothing typed`);
-  assert.deepEqual(result.queued.map((entry) => entry.session), [label]);
+/** `result` typed nothing and left one order queued for the liaison. */
+function assertQueued(result: ReturnType<typeof order>): void {
+  assert.equal(result.code, EXIT.QUEUED);
+  assert.deepEqual(result.prompts, [], "nothing typed");
+  assert.deepEqual(result.queued.map((entry) => entry.session), ["liaison"]);
 }
 
 /** One order for `label`, whose seat is `status`, sent with `live`, over a herdr that records each call and refuses `agent prompt` with `refusing`. `held` is queued first, and `session` is the herdr session the seat lives in. */
@@ -64,12 +64,16 @@ test("a working liaison with `live` is typed into at once: one `agent prompt` af
   assert.deepEqual(result.direct.map((line) => [line.session, line.cleared, line.live]), [["liaison", false, true]]);
 });
 
-test("a working seat that is not a live seat is queued as before, `live` or not; so is a working liaison without `live`", () => {
-  for (const [label, live] of [["reviewer", true], ["ceo", true], ["liaison", undefined], ["liaison", false]] as const) assertQueued(order(label, "working", { live }), label);
+test("a working liaison without `live` is queued; a working seat that is not a live seat is refused, `live` or not, with nothing typed and nothing queued", () => {
+  for (const live of [undefined, false]) assertQueued(order("liaison", "working", { live }));
+  for (const [label, live] of [["reviewer", true], ["ceo", true], ["ceo", undefined]] as const) {
+    const { code, prompts, queued } = order(label, "working", { live });
+    assert.deepEqual({ code, prompts, queued }, { code: EXIT.REFUSED, prompts: [], queued: [] }, label);
+  }
 });
 
 test("a blocked or unknown liaison is queued, `live` or not", () => {
-  for (const status of ["blocked", "unknown"]) assertQueued(order("liaison", status, { live: true }), "liaison");
+  for (const status of ["blocked", "unknown"]) assertQueued(order("liaison", status, { live: true }));
 });
 
 test("a live prompt herdr refuses is queued, and no direct delivery is recorded", () => {

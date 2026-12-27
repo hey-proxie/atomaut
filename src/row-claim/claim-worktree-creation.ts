@@ -4,7 +4,7 @@
 import { existsSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ledgerPathFrom } from "../wake/seat-reset.ts";
+import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { readJsonObject, cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal.ts";

@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed } from "../../wake/fyi-queue.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 const CLAIM_SENTENCE = /cannot claim the row/;
 const reviewerOrder = { session: "reviewer-2584", cause: "draft-awaiting-verdict", prompt: "x" };

@@ -1,7 +1,7 @@
 /**
  * The handoff queue a prompt falls back to (HEY-91): the orders queued for a session that cannot take one now, the lead seat that reads it, and what is waiting.
  *
- * Moved, unchanged, from `wake/seat-reset.ts` and `wake/fyi-queue.ts`, so that `prompt-session.ts` and the chairman's `converse.ts` reach no row-mode module; `dropHandoffs`, the drop of what was delivered, followed it (HEY-129). Row mode (`wake/seat-reset.ts`, `wake/fyi-queue.ts`) imports it back and re-exports what its own importers still name.
+ * `prompt:session` and the chairman's `converse.ts` write it, and the chat listener's drain (`seat/seat-drain.ts`) delivers from it and drops what it delivered.
  *
  * @module
  */

@@ -173,7 +173,7 @@ test("10. CONTROL of 9: a number that is neither an issue nor a pull request is 
 const SELF = fileURLToPath(import.meta.url);
 /** A file that closes a row and is NOT driven by a merge, with the reason: nothing here has a build to verify. */
 const NOT_FROM_A_MERGE: Record<string, string> = {
-  "plugins/github/rows/wake-rows.ts": "the GitHub plugin's write (A11-160 moved it out of `wake/merge-queue-wait.ts`) that closes a row whose question was ANSWERED (`answeredComment`), not one a pull request merged",
+  "plugins/github/rows/wake-rows.ts": "the GitHub plugin's write that closes a row whose question was ANSWERED (`answeredComment`), not one a pull request merged",
   "plugins/github/rows/row-lifecycle/closing-rows.ts": "the GitHub plugin's `closeCompletedRow` (A11-160 moved it out of `close-rows-for-merged-pr.ts` and `close-rows-sweep.ts`): the write itself, which the two close paths ask and which files nothing; they call `fileVerifyRowsFor` themselves",
   "plugins/github/rows/row-lifecycle/close-row.ts": "the GitHub plugin's write (A11-160 moved it out of `src/ticket-port/`) behind `worker-state.ts`'s close of a `Claimed-nothing:` row on the worker's own reading (`done <row> --met`), which names each Done-when item and the comment holding it; no pull request merged",
 };

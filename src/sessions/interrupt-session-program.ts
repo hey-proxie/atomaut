@@ -4,7 +4,7 @@
  * "What Escape cancels").
  *
  * The one recipient it takes is `converse.ts`'s `RECIPIENT`, and Escape is sent only to a seat herdr reports `working`: to an idle one it does nothing, and
- * to a `blocked` one it would dismiss a permission or limit menu, which `wake/exit-and-limits.ts` owns.
+ * to a `blocked` one it would dismiss a permission or limit menu.
  *
  * It exits `0` when it interrupted or there was nothing to interrupt, `2` when it refused (usage, another name, a liaison herdr does not list) and `1` on
  * a failure.

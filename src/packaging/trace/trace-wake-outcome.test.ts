@@ -6,11 +6,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { attributed } from "../../sessions/prompt-session-program.ts";
-import { HANDOFF_QUEUE_FILE } from "../../wake/seat-reset.ts";
-import { DIRECT_RECORD_FILE } from "../../sessions/prompt-session-program.ts";
+import { attributed, DIRECT_RECORD_FILE } from "../../sessions/prompt-session-program.ts";
+import { HANDOFF_QUEUE_FILE } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { ghCommandsOf, hourOf, openTraceIndex, outcomeSplit, OUTCOME_QUIET_MS, readStore, repositoryWriteOf, sendsOfLogs, wakeOutcomes, countedHours } from "../../trace/store.ts";
-import { PROMPT_LOG_FILES, renderOutcomeSplit, settleWakeOutcomes, SETTLE_AFTER_MS } from "../../trace/trace.ts";
+import { PROMPT_LOG_FILES, renderOutcomeSplit, servedWakeEvents, settleWakeOutcomes, SETTLE_AFTER_MS } from "../../trace/trace.ts";
 import type { TraceEvent } from "../../trace/store.ts";
 import type { WakeGhCallOptions, WakeOutcomeOptions } from "./trace-wake-outcome.types.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
@@ -275,4 +274,15 @@ test("settling: a `prompt:session` log that cannot be read derives nothing and s
   const ledgerless = settleWakeOutcomes({ index: hostFiles.index, ghLedgers: [join(hostFiles.dir, "a-directory")], promptLogs: hostFiles.logs, now });
   assert.deepEqual([ledgerless.settled, ledgerless.failed], [0, []]);
   assert.equal(hostFiles.read().a.outcome, undefined, "no wake was told from the sources that did read");
+});
+
+test("agent-org#904: each line of a served-by-run file is one wake a run served, built once, and a line that is no record is named", () => {
+  const file = join(temporaryDirectory("served-by-run-"), "served-by-run");
+  const record = { servedBy: "run", at: T0, session: "ceo", cause: "answer-owed", causeKey: "ceo/answer-owed/row-7", runId: "run-abc", tier: "haiku", outcome: "wrote" };
+  writeFileSync(file, `${JSON.stringify(record)}\n${JSON.stringify(record)}\n{"servedBy":"seat"}\nnot json\n`);
+  const { events, failed } = servedWakeEvents({ files: [file, `${file}-absent`], held: new Map() });
+  assert.deepEqual(events.map(({ id, kind, session, outcome, runId, causeKey }) => ({ id, kind, session, outcome, runId, causeKey })),
+    [{ id: `wake:ceo:${T0}`, kind: "wake", session: "ceo", outcome: "wrote", runId: "run-abc", causeKey: record.causeKey }]);
+  assert.deepEqual(failed, [`${file}: a line is not a served-by-run record`, `${file}: a line is not JSON`]);
+  assert.deepEqual(servedWakeEvents({ files: [file], held: new Map([[events[0].id, 0]]) }).events, [], "one the store holds is not built again");
 });
