@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { LIMITS_FILE, statusLineSetting } from "./status-line.ts";
+import { LIMITS_FILE, LIMITS_STAMP, statusLineSetting } from "./status-line.ts";
 
 /** Runs the settings' own command of the folder `directory` with `input`, and says what it did. */
 function statusLine(directory: string, input: string) {
@@ -33,7 +33,7 @@ test("it keeps a text that holds the allowance, for its owner alone, at most onc
   writeFileSync(`${file}.at`, "junk\n");
   assert.deepEqual(statusLine(directory, text(4)), QUIET);
   assert.equal(kept(), `${text(4)}\n`, "a stamp that is no number does not stop it");
-  assert.deepEqual(readdirSync(directory).toSorted((one, two) => one.localeCompare(two)), [LIMITS_FILE, `${LIMITS_FILE}.at`], "no temporary file stays");
+  assert.deepEqual(readdirSync(directory).toSorted((one, two) => one.localeCompare(two)), [LIMITS_FILE, LIMITS_STAMP], "no temporary file stays");
 });
 
 test("a folder it cannot write to fails nothing and prints nothing", () => {

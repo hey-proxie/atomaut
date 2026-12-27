@@ -8,6 +8,9 @@ import type { StatusLineSetting } from "./reading.types.ts";
 /** The file of a run's folder that holds the newest text of its status line that says the allowance. */
 export const LIMITS_FILE = "claude-limits.json";
 
+/** The file beside it that holds when the script last wrote, which it goes by to write at most once a minute. */
+export const LIMITS_STAMP = `${LIMITS_FILE}.at`;
+
 const SCRIPT = fileURLToPath(new URL("./status-line.sh", import.meta.url));
 
 /** The `statusLine` of the settings of a run whose folder is `directory`. PURE. */

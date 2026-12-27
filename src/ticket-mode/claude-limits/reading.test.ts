@@ -11,7 +11,7 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { liveRunDirectories, mergedLimits, readClaudeLimits } from "./reading.ts";
 import { queueOf, statusText } from "./reading.test.support.ts";
-import { LIMITS_FILE } from "./status-line.ts";
+import { LIMITS_FILE, LIMITS_STAMP } from "./status-line.ts";
 
 const NOW = Date.parse("2026-12-27T12:00:00Z");
 const RESET = Date.parse("2026-12-27T14:00:00Z");
@@ -61,6 +61,7 @@ test("a run that starts in a folder forgets the reading an earlier run left ther
   const context = newPoolContext(made.store, made.deps({}));
   const directory = temporaryDirectory("claude-run-");
   writeFileSync(join(directory, LIMITS_FILE), statusText({ fiveHour: [98, RESET] }));
+  writeFileSync(join(directory, LIMITS_STAMP), "1\n");
   clearRunDirectory(context, temporaryDirectory("claude-folder-"), directory);
-  assert.equal(existsSync(join(directory, LIMITS_FILE)), false);
+  assert.deepEqual([LIMITS_FILE, LIMITS_STAMP].map((file) => existsSync(join(directory, file))), [false, false]);
 });
