@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { quotedSection } from "../region-paths/quoted-paths.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
@@ -114,7 +115,7 @@ export function unrecognisedRegionPaths(body: string): string[] {
   const section = extractRegionSection(body);
   if (section === null) return [];
   const declared = new Set(declaredRegionFiles(body));
-  return new Set(shapedPaths(section).filter((token) => !isCoveredByDeclaration(token, declared))).values().toArray();
+  return new Set(shapedPaths(quotedSection(section).rest).filter((token) => !isCoveredByDeclaration(token, declared))).values().toArray();
 }
 
 /**
@@ -127,7 +128,7 @@ export function unreadRegionItems(body: string, root: Partial<TreeRoot> = {}): U
   const section = extractRegionSection(body);
   if (section === null) return [];
   const declared = new Set(declaredRegionFiles(body, root));
-  return regionItems(section)
+  return regionItems(quotedSection(section).rest)
     .map(({ words, negated }) => ({ words, negated, paths: new Set([...shapedPaths(words), ...shortFolders(words)].filter((path) => isTreePath(path) && !isCoveredByDeclaration(path, declared))).values().toArray() }))
     .filter((item) => item.paths.length > 0);
 }
@@ -252,8 +253,8 @@ const REGION_PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9-]*:)?[A-Za-z0-9_.-]
  * @returns `[]` when the body has no Region section; split each with {@link splitRegionEntry}
  */
 export function regionPathTokens(body: string): string[] {
-  const section = extractRegionSection(body);
-  return section === null ? [] : section.matchAll(REGION_PATH_TOKEN).map((match) => match[1]).toArray();
+  const { entries, rest } = quotedSection(extractRegionSection(body) ?? "");
+  return [...rest.matchAll(REGION_PATH_TOKEN).map((match) => match[1]), ...entries];
 }
 
 /**
@@ -316,13 +317,14 @@ export function regionCovers(entry: string, file: string) {
  * @param options.readRootFiles how the root's files are read when `rootFiles` names none
  */
 export function declaredRegionFiles(body: string, { rootFiles, rootDirs: rootDirectories, readRootFiles = () => rootFilesOnMain().files }: DeclaredRegionOptions = {}): string[] | null {
-  const section = extractRegionSection(body);
-  if (section === null) return null;
+  const whole = extractRegionSection(body);
+  if (whole === null) return null;
+  const { entries, rest: section } = quotedSection(whole);
   const known = rootFiles ?? readRootFiles();
   const roots = section.matchAll(ROOT_FILE_CANDIDATE).map((m) => m[1]).filter((name) => known.has(name)).toArray();
   const directories = standaloneDirectoryEntries(section);
   const bareRoots = bareRootEntries(section, known);
-  return new Set([...regionPathsFromBody(section, rootDirectories), ...directories, ...roots, ...bareRoots, ...fencedPaths(section)]).values().toArray();
+  return new Set([...regionPathsFromBody(section, rootDirectories), ...directories, ...roots, ...bareRoots, ...fencedPaths(section), ...entries]).values().toArray();
 }
 
 function standaloneDirectoryEntries(section: string): string[] {

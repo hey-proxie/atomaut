@@ -8,6 +8,7 @@ import { DEFAULT_KEYWORDS, type TicketSource } from "../ticket-source/source.ts"
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
+import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import type { NamedReport } from "./pr-open-ticket.types.ts";
 import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../../pulls/pr-open.ts";
@@ -369,4 +370,18 @@ test("HEY-393: a ticket's exact files are read by the root folders of its own tr
   const git = (arguments_: string[]) => (arguments_[0] === "ls-tree" ? "040000 tree aa\tmiddleware\0" : changes(arguments_));
   const opened = open(["--body", BODY, "--title", "t"], { git, ticket: ticket({ regionText: `## Region\n\n- \`${changed}\`\n` }) });
   assert.equal(opened.code, 0, opened.refused);
+});
+
+test("HEY-462: a plan's paths with a space or an accent are the Region, so their files open inside it and another file is still refused", () => {
+  const files = ["docs/My File.md", "docs/my notes/a.md", "docs/café.md", "Read Me.md"];
+  const claimed = ["docs/My File.md", "docs/my notes/", "docs/café.md", "Read Me.md"];
+  const regionText = pathsAsRegion(["## Paths", ...claimed.map((path) => `- \`agent-org:${path}\``)].join("\n")) ?? "";
+  const opened = open(["--body", BODY, "--title", "t"], { git: gitFor({ files }), ticket: ticket({ regionText }) });
+  assert.equal(opened.code, 0, opened.refused);
+  assert.match(opened.said, /4 changed path\(s\) .* 4 inside/);
+
+  const other = open(["--body", BODY, "--title", "t"], { git: gitFor({ files: [...files, "docs/Other File.md"] }), ticket: ticket({ regionText }) });
+  assert.equal(other.code, EXIT_NOTHING_SENT);
+  assert.match(other.refused, /REFUSED -- 1 path\(s\) changed outside/);
+  assert.match(other.refused, /^ {2}docs\/Other File\.md$/m);
 });

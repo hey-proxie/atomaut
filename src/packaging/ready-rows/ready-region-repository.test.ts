@@ -63,6 +63,10 @@ test("a single new file at the root is not a directory and is never read", () =>
   assert.equal(check("`CHANGELOG.md`"), null);
 });
 
+test("HEY-462: a backticked file at the root is not read as a directory", () => {
+  assert.equal(check("`nvda-worker:My File.md`"), null);
+});
+
 test("a keyed row is checked against its own clone: the clone has packages/, so the primary's lack of it does not refuse", () => {
   assert.equal(check("nvda-worker:packages/guards/src/x.test.ts"), null);
 });
