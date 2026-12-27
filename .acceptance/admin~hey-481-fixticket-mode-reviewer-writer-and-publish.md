@@ -2,6 +2,5 @@ New-ticket, check and publish runs that herdr restores onto Claude Code's resume
 
 Acceptance:
 ```bash
-set -euo pipefail
 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/pool-watch/board-run-menu.test.ts src/ticket-mode/pool-resume/resume-menu.test.ts src/ticket-mode/retro/retro-resume.test.ts plugins/atomic-reviewer/port/resume-menu.test.ts
 ```
