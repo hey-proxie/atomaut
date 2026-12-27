@@ -5,14 +5,14 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { connect, createServer, type Server, type Socket } from "node:net";
+import { connect, createServer, type Server } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stringify } from "yaml";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { binary, startStores, stopAll, vector } from "./idle-connections-fixture.ts";
 import { receiveConfig } from "./render.ts";
 import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
-import type { ListeningPort } from "./idle-connections.host.types.ts";
+import type { ListeningPort, Serving } from "./idle-connections.host.types.ts";
 import { freePort, until, WAIT_MS } from "./store-fixture.ts";
 
 const skip = binary !== undefined && process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";
@@ -89,7 +89,7 @@ function closingStandIn(): Promise<number> {
 }
 
 /** The port of a server that does with each connection what `serve` says. */
-async function standIn(serve: (socket: Socket) => void): Promise<number> {
+async function standIn(serve: Serving): Promise<number> {
   const server = createServer((socket) => {
     socket.on("error", () => socket.destroy());
     serve(socket);
