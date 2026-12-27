@@ -14,8 +14,8 @@
  * **THE LOCK TRAVELS WITH THE COMMAND AND NOT WITH THIS PROCESS.** The command is `exec`ed by a shell that took the lock on its own fd (`HOLDER_SCRIPT`), so the process holding the lock IS
  * the suite, a signal this module forwards reaches the suite, and killing this wrapper's parent does not free a slot a suite is still using.
  *
- * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender looks every `WAIT_POLL_MS` in `/proc/locks`, starting
- * no program until a slot is shown free (HEY-506: a full host must not be given two programs a second by every waiter), prints once at the start which slots are
+ * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender looks in `/proc/locks` every `WAIT_POLL_MS` and starts
+ * no program until a slot is shown free (HEY-506: a full host must not be given two programs a second by every waiter). It prints once at the start which slots are
  * held, by what and for how long, and then every `WAIT_REPORT_MS`. It is not FIFO: whoever polls first after a release takes the slot, which is fair enough at two slots and a
  * minute-scale suite, and a queue would need a second piece of state a killed waiter could leave behind.
  *

@@ -238,9 +238,7 @@ function slotsHeldWith(run: AcquiredRun): number {
 
 /** How many of the slots numbered `indexes` in `directory` are locked now, as `/proc/locks` shows them. */
 export function lockedSlots(directory: string, indexes: number[]): number {
-  const locked = lockedInodes(textOf("/proc/locks"));
-  const inodes = indexes.map((index) => inodeOf(lockFileOf(directory, index)));
-  return inodes.filter((inode) => inode !== undefined && locked.has(inode)).length;
+  return indexes.filter((index) => isSlotLocked(directory, index)).length;
 }
 
 /**
@@ -272,10 +270,6 @@ const minorOf = (device: number): number => (device % 0x100) + (Math.floor(devic
 export function lockedInodes(locks: string): Set<string | undefined> {
   const lines = locks.split("\n");
   return new Set(lines.map((line) => FLOCK_LINE.exec(line)?.[3]));
-}
-
-function inodeOf(path: string): string | undefined {
-  return statOf(path)?.ino.toString();
 }
 
 function statOf(path: string): SlotFile | undefined {
