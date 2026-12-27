@@ -35,8 +35,11 @@ function rig() {
   const noticed: string[] = [];
   const logged: string[] = [];
   const state = { disk: { read: 500 * GB, written: 100 * GB } as DiskBytes | null, frozen: [] as string[], at: 0 };
+  const zombies = new Map<number, RunProcess>();
   const notice = new ReadNotice({
     processes: async () => table.values().toArray(),
+    startOf: async (pid) => (table.get(pid) ?? zombies.get(pid))?.started ?? null,
+    endedChildren: async () => [],
     hostDisk: async () => (state.disk === null ? null : { ...state.disk }),
     frozen: () => state.frozen,
     tell: (unit, text) => void told.push({ unit, text }),
@@ -61,7 +64,7 @@ function rig() {
   const looks = async (count: number, { grow = () => {}, seen = {} }: LookOptions = {}): Promise<void> => {
     for (let done = 0; done < count; done += 1) await look({ grow, seen });
   };
-  return { noticed, table, told, logged, state, put, loseDisk, readBy, readOutside, writeOutside, look, looks };
+  return { zombies, noticed, table, told, logged, state, put, loseDisk, readBy, readOutside, writeOutside, look, looks };
 }
 
 test("HEY-326: the run that reads most is told at 20 s and not before, with its command and pid, and not again while the stretch lasts", async () => {
@@ -214,4 +217,33 @@ test("HEY-458: a tool shell that reads most is named by the command it was asked
     assert.ok(line.includes(asked), line);
     assert.doesNotMatch(line, /shell-snapshots/);
   }
+});
+
+test("HEY-479: the notice blames no thawed run for what an ended child read before the stretch", async () => {
+  const host = rig();
+  host.readBy(13, 8 * GB);
+  await host.look();
+  host.state.frozen = [FIRST];
+  const ended = host.table.get(13)!;
+  host.table.delete(13);
+  await host.looks(6, { grow: () => host.readOutside(10 * MB) });
+  host.put({ ...host.table.get(12)!, readBytes: ended.readBytes });
+  await host.looks(2, { grow: () => host.readOutside(10 * MB) });
+  host.state.frozen = [];
+  await host.looks(6, { grow: () => host.readOutside(10 * MB) });
+  assert.deepEqual(host.told, []);
+});
+
+test("HEY-479: what is owed carries over the notice's 20-second baseline", async () => {
+  const host = rig();
+  host.readBy(13, 8 * GB);
+  await host.look();
+  const ended = host.table.get(13)!;
+  host.zombies.set(13, ended);
+  host.table.delete(13);
+  await host.looks(10, { grow: () => host.readOutside(10 * MB) });
+  host.zombies.delete(13);
+  host.put({ ...host.table.get(12)!, readBytes: ended.readBytes });
+  await host.looks(10, { grow: () => host.readOutside(10 * MB) });
+  assert.deepEqual(host.told, []);
 });

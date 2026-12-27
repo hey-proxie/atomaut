@@ -19,7 +19,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";
+import { endedChildrenOf, ioBytesOf, liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { stall } from "./samples.test.support.ts";
@@ -149,6 +149,7 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
     stateDir: stateDirectory,
     processes: (scopes) => readRunProcesses(proc, sliceDirectory, scopes),
     startOf: (pid) => startTimeOf(proc, pid),
+    endedChildren: (pid) => endedChildrenOf(proc, pid),
     hostDisk: async () => null,
     held: () => (isReading() ? 1 : 0),
     frozen: () => [],
@@ -190,4 +191,38 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   await look();
   await look();
   assert.deepEqual(loadSignals(stateDirectory), [], "the hold is over once the quiet looks have passed, and B's start is held no more");
+});
+
+/** A parent that starts a child which writes 8 MiB to the disk and ends, and reaps it when a line comes on stdin. */
+const LATE_REAPER = `import os, sys, time
+child = os.fork()
+if child == 0:
+    with open(sys.argv[1], "wb") as f:
+        f.write(b"x" * (8 << 20))
+        f.flush()
+        os.fsync(f.fileno())
+    os._exit(0)
+sys.stdin.readline()
+os.waitpid(child, 0)
+print("reaped", flush=True)
+sys.stdin.readline()
+`;
+
+const written = (pid: number): number => ioBytesOf(readFileSync(`/proc/${pid}/io`, "utf8"))!.written;
+
+test("HEY-479: a real ended child stands until it is reaped, and then its bytes are its parent's", { skip: process.env.ATOMAUT_HOST_TESTS === "1" && process.platform === "linux" ? false : "it reads a real /proc: set ATOMAUT_HOST_TESTS=1", timeout: 60_000 }, async () => {
+  const work = temporaryDirectory("late-reap-", join(process.cwd(), "node_modules", ".cache"));
+  const parent = spawn("python3", ["-c", LATE_REAPER, join(work, "written")], { stdio: ["pipe", "pipe", "inherit"] });
+  after(() => void parent.kill("SIGKILL"));
+  const proc = liveProcSeams();
+  let ended: Awaited<ReturnType<typeof endedChildrenOf>> = [];
+  await until("the child has ended", async () => { ended = await endedChildrenOf(proc, parent.pid!); return ended.length === 1; }, UNIT_WAIT_MS);
+  const [child] = ended;
+  assert.equal(await startTimeOf(proc, child!.pid), child!.started, "it stands");
+  const before = written(parent.pid!);
+  assert.ok(before < 8 * 1024 ** 2, `the parent has not its bytes yet: ${before}`);
+  parent.stdin.write("\n");
+  await until("the child is gone", async () => (await startTimeOf(proc, child!.pid)) === null, UNIT_WAIT_MS);
+  assert.ok(written(parent.pid!) - before >= 8 * 1024 ** 2, "and now they are its own");
+  assert.deepEqual(await endedChildrenOf(proc, parent.pid!), []);
 });

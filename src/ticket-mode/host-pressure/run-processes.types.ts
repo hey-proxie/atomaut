@@ -1,3 +1,4 @@
+import type { ProcessIdentity } from "./hold.types.ts";
 import type { DiskBytes } from "./host-disk.types.ts";
 /** One process of a run: who it is (pid and start time, which tell it from a process that reused the pid), its parent, its command line, what it has moved on the disk and used of the CPU, and the scope it is in. */
 export type RunProcess = Readonly<{
@@ -43,7 +44,7 @@ export type StatFields = { pid: number; comm: string; ppid: number; started: num
 export type SliceDirectory = () => Promise<string | null>;
 
 /** How the processes of the runs are read on the host. */
-export type ProcessReads = { processes: (scopes: readonly string[]) => Promise<RunProcess[]>; startOf: (pid: number) => Promise<number | null>; hostDisk: () => Promise<DiskBytes | null> };
+export type ProcessReads = { processes: (scopes: readonly string[]) => Promise<RunProcess[]>; startOf: (pid: number) => Promise<number | null>; endedChildren: (pid: number) => Promise<ProcessIdentity[]>; hostDisk: () => Promise<DiskBytes | null> };
 
 /** A process named by its pid. */
 export type PidRef = { pid: number };

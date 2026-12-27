@@ -3,6 +3,7 @@ import type { SetAside } from "./state.types.ts";
 import type { DiskBytes } from "./host-disk.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { Hold } from "./hold.ts";
+import type { ProcessIdentity } from "./hold.types.ts";
 
 /** What a look shows: `over` in place of a disk that is full of stalls, and what of it is `setAside`. */
 export type Seen = Readonly<{ over?: Partial<HostSample>; setAside?: readonly SetAside[] }>;
@@ -10,6 +11,8 @@ export type Seen = Readonly<{ over?: Partial<HostSample>; setAside?: readonly Se
 /** What the notice reads and does. */
 export type NoticeSeams = Readonly<{
   processes: (scopes: readonly string[]) => Promise<readonly RunProcess[]>;
+  startOf: (pid: number) => Promise<number | null>;
+  endedChildren: (pid: number) => Promise<readonly ProcessIdentity[]>;
   hostDisk: () => Promise<DiskBytes | null>;
   frozen: () => readonly string[];
   tell: (unit: string, text: string) => void;

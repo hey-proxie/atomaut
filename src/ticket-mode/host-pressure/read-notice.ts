@@ -8,6 +8,8 @@
  * that look is the next baseline, so a search that starts late in a long stretch is measured on its own 20 s. Held against
  * the disks, not against the other runs, so a host pressed from outside the runs names none; with the disks unread, nobody is named either.
  *
+ * ONE HOLD LASTS THE STRETCH, its clocks started again at each baseline: what ended children still owe (HEY-479) carries over, and a frozen run's is owed until it is thawed, as in the watch.
+ *
  * TOLD ONCE: a run gets one notice in a stretch, and a command (pid and start time) one in all.
  *
  * AN AGENT THAT WAITS ON A FOREGROUND COMMAND may read the message only when that command ends.
@@ -15,6 +17,8 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { gigabytes } from "../jobserver/budget.ts";
 import { shownCommand } from "../stalled-commands/commands.ts";
+import { recordLook } from "./ended-children.ts";
+import type { LookReads } from "./ended-children.types.ts";
 import { Hold, keyOf, nameOf } from "./hold.ts";
 import type { Cause } from "./hold.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
@@ -61,14 +65,14 @@ export class ReadNotice {
    */
   async onSample(sample: Sample, setAside: readonly SetAside[]): Promise<void> {
     if ("unavailable" in sample || !this.#pressed(sample, setAside)) return this.#quietLook();
-    const processes = await this.#seams.processes(sample.scopes.map(({ scope }) => scope));
+    const read = () => this.#seams.processes(sample.scopes.map(({ scope }) => scope));
     const stretch = this.#stretch;
     if (stretch === null) {
-      this.#stretch = await this.#begin(sample.at, processes, new Set());
+      this.#stretch = await this.#begin(sample.at, read);
       return;
     }
     stretch.quiet = 0;
-    stretch.hold.record(processes, 0);
+    const processes = await this.#record(stretch.hold, read);
     if (sample.at - stretch.hold.since >= this.#options.noticeAfterMs) await this.#look(stretch, processes, sample.at);
   }
 
@@ -82,11 +86,17 @@ export class ReadNotice {
     if (this.#stretch.quiet >= this.#options.quietLooks) this.#stretch = null;
   }
 
-  /** A stretch whose baseline is this look, `at`, with `processes` as they are now and `told` as the runs already told. */
-  async #begin(at: number, processes: readonly RunProcess[], told: Set<string>): Promise<Stretch> {
+  /** A stretch whose baseline is this look, `at`, with the processes `read` gives. */
+  async #begin(at: number, read: LookReads["processes"]): Promise<Stretch> {
     const hold = new Hold(at, "io", { of: (process) => process.readBytes, reapedIntoParent: true });
-    hold.record(processes, 0);
-    return { hold, disk: await this.#diskMoved(), quiet: 0, told };
+    await this.#record(hold, read);
+    return { hold, disk: await this.#diskMoved(), quiet: 0, told: new Set() };
+  }
+
+  /** Record in `hold` a look at the processes `read` gives, and answer them. No start counts for the notice. */
+  #record(hold: Hold, read: LookReads["processes"]): Promise<readonly RunProcess[]> {
+    const { startOf, endedChildren, frozen } = this.#seams;
+    return recordLook(hold, { processes: read, startOf, endedChildren }, { starts: 0, frozen });
   }
 
   /** What the host's disks have read and written since boot, or null when that cannot be read. */
@@ -100,7 +110,8 @@ export class ReadNotice {
   async #look(stretch: Stretch, processes: readonly RunProcess[], now: number): Promise<void> {
     const found = await this.#find(stretch, processes, now);
     if (found !== null) this.#tellOnce(stretch.told, found);
-    this.#stretch = await this.#begin(now, processes, stretch.told);
+    stretch.hold.restartClocks(now);
+    stretch.disk = await this.#diskMoved();
   }
 
   /** Tell the run of `found`, unless it is among `told` this stretch or its command was ever told of. */

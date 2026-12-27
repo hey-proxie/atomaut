@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { hostDiskBytes, liveDiskSeams } from "./host-disk.ts";
+import type { ProcessIdentity } from "./hold.types.ts";
 import type { DiskBytes } from "./host-disk.types.ts";
 import type { RunProcess, ProcSeams, Where, ProcFile } from "./run-processes.types.ts";
 import type { SliceDirectory, ProcessReads, PidRef, ProcessFiles, StatAndCmdline, StatLine } from "./run-processes.types.ts";
@@ -22,7 +23,7 @@ import type { SliceDirectory, ProcessReads, PidRef, ProcessFiles, StatAndCmdline
 const BUDGET_SCOPE = /^agent-org-run-[^-]+-cmd-/;
 
 /**
- * The reads of the pressure watch on this machine: the processes of the scopes it names, in the slice `sliceDirectory` gives (none when the slice has no directory), a process's start time, and what the host's physical disks have moved.
+ * The reads of the pressure watch on this machine: the processes of the scopes it names, in the slice `sliceDirectory` gives (none when the slice has no directory), a process's start time and ended children, and what the host's physical disks have moved.
  *
  * @param sliceDirectory where the runs' slice is, or null when it has no directory
  */
@@ -35,6 +36,7 @@ export function liveProcessReads(sliceDirectory: SliceDirectory): Readonly<Proce
       return directory === null ? [] : readRunProcesses(seams, directory, scopes);
     },
     startOf: (pid) => startTimeOf(seams, pid),
+    endedChildren: (pid) => endedChildrenOf(seams, pid),
     hostDisk: () => hostDiskBytes(liveDiskSeams()),
   };
 }
@@ -167,6 +169,29 @@ export const argvOf = (cmdline: string): string[] => (cmdline === "" ? [] : cmdl
 export async function startTimeOf(seams: ProcSeams, pid: number): Promise<number | null> {
   const attempted = await attemptAsync(() => seams.read(join(seams.procRoot, String(pid), "stat")));
   return attempted.ok ? (parseStat(attempted.value)?.started ?? null) : null;
+}
+
+/**
+ * The children of process `pid`, of any of its threads, that have ended and are not reaped, or none when they cannot be read. Never rejects.
+ *
+ * @param seams what is read through
+ * @param pid the parent
+ */
+export async function endedChildrenOf(seams: ProcSeams, pid: number): Promise<ProcessIdentity[]> {
+  const tasks = join(seams.procRoot, String(pid), "task");
+  const threads = await attemptAsync(() => seams.children(tasks));
+  const lists = await Promise.all((threads.ok ? threads.value : []).map((thread) => procFile(seams, join(tasks, thread, "children"))));
+  const children = lists.flatMap(({ text }) => text?.split(" ").filter((each) => each.trim() !== "").map(Number) ?? []);
+  const found = await Promise.all(children.map((child) => endedProcessOf(seams, child)));
+  return found.filter((child) => child !== null);
+}
+
+/** The process `pid` when its `stat` says it has ended, else null. */
+async function endedProcessOf(seams: ProcSeams, pid: number): Promise<ProcessIdentity | null> {
+  const { text } = await procFile(seams, join(seams.procRoot, String(pid), "stat"));
+  if (text === undefined || !ENDED_STATES.test(text)) return null;
+  const stat = parseStat(text);
+  return stat === null ? null : { pid, started: stat.started };
 }
 
 /**
