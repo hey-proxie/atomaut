@@ -4,8 +4,10 @@ import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { flush, MIN, NAME, CHANGES, reasonOf, T0, TOOLCHAIN, waitingRun } from "./pool-wait-pulls.test.support.ts";
+import { recordReviewWait } from "../../queue/queue-wait-pulls.ts";
+import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
-import type { ToldRunOptions } from "./pool-wait-pulls.types.ts";
+import type { SeededPull, ToldRunOptions } from "./pool-wait-pulls.types.ts";
 
 /**
  * The time `minutes` after the fixture's start, as an outcome writes it.
@@ -122,6 +124,7 @@ test("HEY-495: a reply by the worker's account starts the count of moves over, a
   run.pull.replies = [{ author: author!, at: T0 + 65 * MIN, url: `${run.url}#comment-1`, text: "answered" }];
   await run.declare(230);
   assert.deepEqual([run.run().phase, run.run().reviewWaits?.[run.url]?.moves], ["running", 0]);
+  assert.ok((run.run().reviewWaits?.[run.url]?.since ?? 0) > T0 + 65 * MIN, "the count starts after the reply that restarted it");
   for (const until of [260, 290, 320, 350]) await run.declare(until);
   assert.equal(run.run().outcome?.kind, "needs-human");
 });
@@ -170,4 +173,49 @@ test("HEY-495: a run started again while the replies are read keeps the count it
   run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, workspace: "w9", startedAt: (entry.startedAt ?? 0) + 1 })) });
   await answer([{ author: "any", at: T0 + 65 * MIN, url: `${run.url}#comment-1`, text: "answered" }]);
   assert.equal(run.run().reviewWaits?.[run.url]?.moves, 3);
+});
+
+test("HEY-495: a run started again while the replies are read is not ended by the watch of the run before", async () => {
+  const { run, answer } = await fourthMoveHeld();
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, workspace: "w9", startedAt: (entry.startedAt ?? 0) + 1 })) });
+  await answer();
+  assert.deepEqual([run.run().phase, run.run().outcome], ["running", undefined]);
+});
+
+test("HEY-495: a run a person stopped while the replies are read keeps the person's end", async () => {
+  const { run, answer } = await fourthMoveHeld();
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const, outcome: { kind: "checked" as const, reason: "stopped by a person" } })) });
+  await answer();
+  assert.equal(run.run().outcome?.kind, "checked");
+});
+
+/**
+ * A run just past the hour, within the five minutes a merged wait's wake allows, that waits on the merge of a second pull request, which `seeded` describes.
+ * @param seeded what the code host says of the second pull request
+ */
+async function assertHeldByWaitOnOtherPull(seeded: SeededPull): Promise<void> {
+  const run = await toldRun();
+  const { url } = run.host.seedPull("a11ign/lab", 9, seeded);
+  await run.passes(56);
+  await run.write({ kind: "working", reason: "waits for another", waitingOn: [{ pullRequest: url, until: "merged" }], until: new Date(T0 + 300 * MIN).toISOString() });
+  await run.passes(3);
+  assert.equal(run.run().phase, "running", JSON.stringify(seeded));
+}
+
+test("HEY-495: a wait on another pull request that no review blocks, open or already merged, holds the hour off", async () => {
+  await assertHeldByWaitOnOtherPull({});
+  await assertHeldByWaitOnOtherPull({ state: "merged", feedback: { verdictAtHead: "changes-requested" } });
+});
+
+test("HEY-495: a code host that reads no replies still holds the bound", async () => {
+  const run = await movedThreeTimes();
+  Object.assign(run.host, { readReplies: undefined });
+  await run.declare(230);
+  assert.match(reasonOf(run.run()), SPENT);
+});
+
+test("HEY-495: a count kept for one pull request leaves the count of another", () => {
+  const wait = { head: "a", until: 1, moves: 0, since: 1 };
+  const queue = { entries: [{ ticket: { key: "NBF-1" }, reviewWaits: { first: wait } }] } as unknown as Queue;
+  assert.deepEqual(recordReviewWait(queue, "NBF-1", { url: "second", wait }).entries[0].reviewWaits, { first: wait, second: wait });
 });

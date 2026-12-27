@@ -82,3 +82,6 @@ export type WrittenTo = Readonly<{ directory: string; pool: TickingPool }>;
 
 /** A run as it was when a standing review was judged: the run read, and its note. */
 export type JudgedRun = Readonly<{ read: Entry; judged: Entry["working"] }>;
+
+/** What the code host of a test says of a second pull request. */
+export type SeededPull = Readonly<{ state?: "open" | "merged"; feedback?: Partial<PullFeedback> }>;
