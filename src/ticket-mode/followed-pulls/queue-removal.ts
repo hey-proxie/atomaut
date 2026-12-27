@@ -100,7 +100,7 @@ function newHeadTold({ asked, refused }: QueueWatch, look: QueueLook): Told | nu
 /** What is said, by the `look` and the `record`, of the throw-out `removal`: its cause, and what the board did about it. */
 function ejectedTold(record: QueueWatch, look: QueueLook, removal: QueueRemoval): Told | null {
   const count = ejections(look.read.feedback.queue!);
-  const failed = record.failed ?? "the failed job could not be read";
+  const failed = typeof record.failed === "string" ? record.failed : "the failed job could not be read";
   if (count > 1) return leftToPerson(count, failed, look);
   const cause = `was thrown out of the merge queue: ${failed}`;
   return record.asked?.after === removal.at ? askedTold(cause, record.asked, look) : notAskedTold(cause, record, look);

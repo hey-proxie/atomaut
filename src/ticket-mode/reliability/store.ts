@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ParsedWatch, ParsedWatchesFile, WatchesChange, WatchesFile } from "./store.types.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 
 /** The file the watches are kept in: beside the queue and the After-merge checks. */
 export const RELIABILITY_WATCHES_FILE = "reliability-watches.json";
@@ -15,6 +16,11 @@ export const emptyWatches = (): WatchesFile => ({ watches: {} });
 export const reliabilityWatchesPath = (stateDirectory: string): string => join(stateDirectory, "tickets", RELIABILITY_WATCHES_FILE);
 
 const STATES: ReadonlySet<unknown> = new Set(["open", "watching", "breached", "reopened", "held"]);
+
+/** The `value` of `key`, read: a release that could not be read is `null` in the file, as the release before this one reads it, and a failed read by name in memory. */
+const asRead = (key: string, value: unknown): unknown => (key === "releaseAtFix" && value === null ? { unreadable: "the release this host runs could not be read" } : value);
+
+const asWritten = (key: string, value: unknown): unknown => (key === "releaseAtFix" && isUnreadable(value) ? null : value);
 
 /**
  * Read the file, change it, and write it back when the change gave a new file. Returns the file as it now is.
@@ -36,7 +42,7 @@ export function changeWatches(path: string, change: WatchesChange): WatchesFile 
 export function saveWatches(path: string, file: WatchesFile): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(file, null, 2)}\n`);
+  writeFileSync(next, `${JSON.stringify(file, asWritten, 2)}\n`);
   renameSync(next, path);
 }
 
@@ -46,7 +52,7 @@ export function saveWatches(path: string, file: WatchesFile): void {
  */
 export function loadWatches(path: string): WatchesFile {
   if (!existsSync(path)) return emptyWatches();
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"), asRead);
   if (!isWatchesFile(parsed)) throw new Error(`${path} is not a reliability watch record`);
   return parsed;
 }
