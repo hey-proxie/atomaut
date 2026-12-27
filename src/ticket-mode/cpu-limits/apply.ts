@@ -20,8 +20,8 @@ export class CpuLimits {
   async apply(look: LimitsLook): Promise<void> {
     const quotas = new Map(look.sample.scopes.map((scope) => [scope.scope, scope.quota ?? null]));
     const changed = cpuLimits(look).filter(({ scope, cores }) => quotas.get(scope) !== cores);
-    const written = await Promise.all(changed.map((limit) => this.#write(limit)));
-    const refusals = written.filter((why) => why !== null);
+    const answers = await Promise.all(changed.map((limit) => this.#write(limit)));
+    const refusals = answers.filter((why) => why !== null);
     if (refusals.length > 0 && !this.#refusedSaid) this.#seams.log(`cpu limits: a scope cannot be held to its cores: ${refusals[0]}`);
     this.#refusedSaid = refusals.length > 0;
   }

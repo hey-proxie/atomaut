@@ -6,7 +6,7 @@
  */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
@@ -19,7 +19,7 @@ import type { HostSample } from "../host-pressure/sample.types.ts";
 import type { Lease } from "../jobserver/index.types.ts";
 import { liveScopeSeams } from "../run-scope/live.ts";
 import { CpuLimits } from "./apply.ts";
-import type { BusyScope, Hog, Started, Used } from "./limits.host.types.ts";
+import type { BusyScope, Hog, Used } from "./limits.host.types.ts";
 
 const SECONDS = 8;
 const HOG = 16;
@@ -111,13 +111,13 @@ function ownSlice(context: TestContext): string {
 }
 
 /** `count` processes that spin, in the scope `unit` of `slice` with its `properties`. */
-function busy({ slice, unit, count, properties = [] }: BusyScope): Started {
+function busy({ slice, unit, count, properties = [] }: BusyScope): ChildProcess {
   const script = `for i in $(seq ${count}); do timeout ${SECONDS} sh -c 'while :; do :; done' & done; wait`;
   return spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, ...properties, "--", "sh", "-c", script], { stdio: "ignore" });
 }
 
 /** The cgroup directory of the scope the process of `child` is in, once it is in one of `slice`. */
-async function directoryOf(child: Started, slice: string): Promise<string> {
+async function directoryOf(child: ChildProcess, slice: string): Promise<string> {
   const deadline = Date.now() + 10_000;
   while (!groupOf(child).includes(`/${slice}/`)) await pauseBefore(deadline);
   return join("/sys/fs/cgroup", groupOf(child));
@@ -130,7 +130,7 @@ async function pauseBefore(deadline: number): Promise<void> {
 }
 
 /** The cgroup of the process of `child`. */
-function groupOf(child: Started): string {
+function groupOf(child: ChildProcess): string {
   const text = readFileSync(`/proc/${child.pid}/cgroup`, "utf8");
   return /^0::(.*)$/m.exec(text)?.[1] ?? "";
 }
