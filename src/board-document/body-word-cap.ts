@@ -29,11 +29,11 @@ const preview = (text: string) =>
 
 /**
  * A body over the cap is wrong in the plain markdown preview too, so it is refused before anyone renders a PDF.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  * @param md the rendered document
  */
-export function requireBodyWithinCap(factSet: any, md: string) {
-  const refusal = bodyCapRefusal(factSet, md);
+export function requireBodyWithinCap(editionFacts: any, md: string) {
+  const refusal = bodyCapRefusal(editionFacts, md);
   if (!refusal) return;
   console.error(refusal);
   process.exit(5);
@@ -42,17 +42,17 @@ export function requireBodyWithinCap(factSet: any, md: string) {
 /**
  * The refusal message, as a pure function of the data and the rendered document, or `null` when the body fits.
  * The refusal lists every achievement OLDEST FIRST, because age is a fact read off the record rather than a guess made under time pressure.
- * @param factSet the facts the edition is built from
+ * @param editionFacts the facts the edition is built from
  * @param md the rendered document
  */
-export function bodyCapRefusal(factSet: any, md: string) {
+export function bodyCapRefusal(editionFacts: any, md: string) {
   const words = wordCount(bodyOnly(md));
   if (words <= BODY_WORD_CAP) return null;
   const over = words - BODY_WORD_CAP;
   return [
     `board:document REFUSES — the body is ${words} words against a ${BODY_WORD_CAP} cap.`,
     `Retiring or shortening ${over} word(s) worth of content would fit.`,
-    ...achievementRefusalLines(factSet.achievements),
+    ...achievementRefusalLines(editionFacts.achievements),
   ].join("\n");
 }
 

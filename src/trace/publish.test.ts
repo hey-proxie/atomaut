@@ -196,9 +196,9 @@ test("the early stop returns exactly what reading the whole list would, over man
   const reads: ReadingCounts[] = [];
   for (let trial = 0; trial < 300; trial += 1) {
     const { issues, served } = shapedList(next, since);
-    for (const count of [1, 3, 6, 40]) reads.push({ asked: pagesAskedForTheSameAnswer({ issues, served }, { since, count, label: `trial ${trial}, count ${count}` }), wholeList: Math.ceil(served.length / 100) });
+    for (const count of [1, 3, 6, 40]) reads.push({ asked: pagesAskedForTheSameAnswer({ issues, served }, { since, count, label: `trial ${trial}, count ${count}` }), wholeListPages: Math.ceil(served.length / 100) });
   }
-  const stoppedEarly = reads.filter(({ asked, wholeList }) => asked < wholeList).length;
+  const stoppedEarly = reads.filter(({ asked, wholeListPages }) => asked < wholeListPages).length;
   const readOn = reads.filter(({ asked }) => asked > 1).length;
   assert.ok(stoppedEarly > 100 && readOn > 100, `POSITIVE CONTROL: the stop fired in ${stoppedEarly} cases and was held back in ${readOn}, so the equality above is not one page-sized list`);
 });

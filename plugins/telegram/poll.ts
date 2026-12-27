@@ -2,6 +2,7 @@ import type { LinePrinter } from "./index.types.ts";
 import type { AnswererOptions, Answerer, Batch, BackOffOptions, CallerOptions, Caller, CallMethodInput, Clock, Cursor, DeleteTarget, HandlerParts, Hearing, Heard, LoopState, LostPoll, PartsOptions, PerformerOptions, Performer, PollingProviderOptions, PollRequest, Polling, ReplyOptions, RunListenerOptions, SayIt, Step, UpdateIdCarrier } from "./poll.types.ts";
 import { createTelegramProvider, TELEGRAM_API } from "./send.ts";
 import { TelegramApiError } from "./telegram-api-error.ts";
+import { TelegramCallError } from "./telegram-call-error.ts";
 import type { Handled } from "../../src/messaging/inbound.types.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.types.ts";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
@@ -147,7 +148,7 @@ function failureOf({ token, method, status, body }: { token: Secret; method: str
   const code = Number(body.error_code ?? status);
   const description = typeof body.description === "string" ? body.description : "no description";
   if (code === CONFLICT) return new PollConflictError(token.scrub(conflictMessage(code, description)));
-  return new TelegramApiError(token.scrub(`telegram ${method} failed: ${code} ${description}`), { status: code });
+  return new TelegramCallError(token.scrub(`telegram ${method} failed: ${code} ${description}`), { status: code });
 }
 
 /**

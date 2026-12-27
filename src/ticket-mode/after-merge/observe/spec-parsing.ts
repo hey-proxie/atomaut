@@ -13,13 +13,13 @@ export const OBSERVE_FORMS = [
 ] as const;
 
 /** Every kind of event a run's log holds: a record, so a kind added to the log fails the typecheck here until `run-log` can name it. */
-const RUN_EVENT_KIND_SET: Readonly<Record<RunEventKind, true>> = {
+const EVERY_RUN_EVENT_KIND: Readonly<Record<RunEventKind, true>> = {
   queued: true, planned: true, started: true, round: true, "round-dropped": true, "decision-held": true, "pr-opened": true, verdict: true, rereview: true, standoff: true, cap: true, "needs-you": true, "push-check": true, "command-stopped": true, "ticket-process": true, answered: true, "pane-input": true, "auto-answered": true, published: true, merged: true,
   "base-merge": true, "cancelled-rerun": true, "tracker-write": true, "outcome-unread": true, wake: true, finished: true, resumed: true, "talk-dropped": true, dismissed: true, removed: true, requeued: true,
 };
 
 /** The kinds of event a run's log holds, which `run-log` names. */
-export const RUN_EVENT_KINDS = Object.keys(RUN_EVENT_KIND_SET) as readonly RunEventKind[];
+export const RUN_EVENT_KINDS = Object.keys(EVERY_RUN_EVENT_KIND) as readonly RunEventKind[];
 
 const WINDOW = /^(\d+)\s*(m|h|d)$/;
 

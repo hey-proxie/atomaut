@@ -130,7 +130,7 @@ export type CommitBody = { sha: any; extra: string };
 export type EtagBody = any[] | { commit: CommitBody };
 
 /** How many reads a test's closed-rows read made, and how many of them were the whole list. */
-export type ReadingCounts = { asked: number; wholeList: number };
+export type ReadingCounts = { asked: number; wholeListPages: number };
 
 /** A test's source of numbers. */
 export type NextNumber = () => number;

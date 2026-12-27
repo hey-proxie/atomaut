@@ -37,7 +37,7 @@ export const P90 = 0.9;
  * the project they are outside ROOT, so the list omits them: git refuses a pathspec outside the repository.
  */
 const REPORT_SOURCES = ["./board-report.ts", "../board-report"].map((source) => path.relative(ROOT, fileURLToPath(new URL(source, import.meta.url))));
-export const READ_SET = ["docs/board/reported", ...REPORT_SOURCES.filter((source) => !source.startsWith(".."))];
+export const READ_SET_PATHS = ["docs/board/reported", ...REPORT_SOURCES.filter((source) => !source.startsWith(".."))];
 
 /** A row that is not work: a container, or a process row. Left out of the count, and the document prints the exclusion.
  *
@@ -350,8 +350,8 @@ export function gh(arguments_: string[]) {
  * @returns the reason, or null when it is safe
  */
 export function readSetIsNotMain() {
-  const uncommitted = git(["status", "--porcelain", "--", ...READ_SET]);
-  const offMain = changedFiles(["origin/main"], { repoRoot: ROOT, pathspec: [...READ_SET] }).join("\n");
+  const uncommitted = git(["status", "--porcelain", "--", ...READ_SET_PATHS]);
+  const offMain = changedFiles(["origin/main"], { repoRoot: ROOT, pathspec: [...READ_SET_PATHS] }).join("\n");
   if (!uncommitted && !offMain) return null;
   const lines = [];
   if (uncommitted) lines.push(`uncommitted changes:\n${uncommitted}`);

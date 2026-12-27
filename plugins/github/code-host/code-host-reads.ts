@@ -18,7 +18,7 @@ import { runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { readReplies } from "../reviews/replies.ts";
 import { pullsNamingAsync } from "../pulls/ticket-pulls.ts";
 import { currentRepositoryName, readRepositoryName } from "../repository/repository-name.ts";
-import { canPushTo } from "../repository/push-access.ts";
+import { pushAccessOf } from "../repository/push-access.ts";
 import { openDependencyPulls } from "../pulls/dependency-pulls.ts";
 import { stackMergeFactsOfAsync } from "../stack/stack-merge.ts";
 import { gitPatchId, PATCH_ID_TIMEOUT_MS, readEqualPatchApproval } from "../merge-flow/equal-patch-approval.ts";
@@ -102,7 +102,7 @@ export function repositoryReadsOf({ deps, ghAsync, restAsync }: HostSeams) {
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),
     readMergeFlow: (repository) => readMergeFlowAsync(repository, ghAsync),
     readRepoPath: (repository, path, ref) => readRepositoryPathAsync({ repository, path, ref }, ghAsync),
-    canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
+    canPushTo: (repository, from) => pushAccessOf(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),
     readStackSettles: createStackSettleReader(ghAsync),
     readReleasesHolding: createReleaseCommitsReader({ listing: restAsync, compare: ghAsync }),

@@ -15,13 +15,14 @@ import type { FailedRead, QueueEvent, QueuePull, QueueRound, QueueStep, ReadJob 
 import { queueStep } from "../pr-state-machine/pr-state-machine.ts";
 import { holdNoteOf } from "../merge-holds/person.ts";
 import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
-import { isHeld } from "../merge-holds/store.ts";
+import { boardHoldOn } from "../merge-holds/store.ts";
 import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { timeOf } from "../../lib/values/time-of.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
@@ -262,8 +263,8 @@ function flakesWritten(context: PoolContext, entry: Entry, { url, step }: Flakes
  * @param url the address of the pull request
  */
 async function releaseUnlessHeld(context: PoolContext, url: string): Promise<string | null> {
-  const held = isHeld(context.settings.stateDir, url);
-  if (held === null) return "the record of held pull requests cannot be read";
+  const held = boardHoldOn(context.settings.stateDir, url);
+  if (isUnreadable(held)) return held.unreadable;
   return held ? null : releaseRefusal(context, url);
 }
 

@@ -74,13 +74,13 @@ export function readSweepFacts({ repo, number, run }: SweepPullArguments): Sweep
 }
 
 /**
- * Is the head of pull request `number` in a fork? `null` when it could not be read: absence is not proof, and a caller treats it as a fork.
+ * Whether the head of pull request `number` is in a fork, or `null` when it could not be read: absence is not proof, and a caller treats it as a fork.
  * @param options the pull request to read
  * @param options.repo the repository, as `owner/name`
  * @param options.number the pull request's number, as text
  * @param options.run the runner that calls `gh` and throws on a refusal
  */
-export function isCrossRepositoryPull({ repo, number, run }: SweepPullArguments): boolean | null {
+export function forkStateOf({ repo, number, run }: SweepPullArguments): boolean | null {
   const read = pullRequestFieldsOf({ repo, number: Number(number), fields: "isCrossRepository", run })?.isCrossRepository;
   return typeof read === "boolean" ? read : null;
 }

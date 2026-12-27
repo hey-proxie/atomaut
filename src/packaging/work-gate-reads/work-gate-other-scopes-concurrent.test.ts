@@ -34,7 +34,7 @@ beforeEach(() => {
   substituteCodeHost(host);
 });
 afterEach(() => forgetActivation());
-const OPEN_LIST = "fake-open-pull-list";
+const OPEN_LIST_READ = "fake-open-pull-list";
 writeFileSync(join(STATE, SHADOW_COPY_MARKER), "");
 process.env[SHADOW_STATE_DIR_ENV] = STATE;
 after(() => {
@@ -45,7 +45,7 @@ const prOf = (repository: string) => ({ number: repository.length, isDraft: fals
   files: [], changedFiles: 0, body: "", reviewDecision: "" });
 
 const OTHER_READ = "fake:other";
-const failingRepository = (repository: string) => (call: Call) => call.repo === repository && call.args[0] === OPEN_LIST;
+const failingRepository = (repository: string) => (call: Call) => call.repo === repository && call.args[0] === OPEN_LIST_READ;
 
 /**
  * The `run` the gate hands its readers: one call at a time, noted, and refusing the calls `isRefused` names the way `execFileSync` throws.
@@ -61,7 +61,7 @@ function sequentialRun(seen: Call[]): RunFunction {
  * Two reads of the open list, one per repository, made through the `run` they are handed.
  * @param run the run the reads are made with
  */
-const readTwoOpenLists = (run: RunFunction): string[] => [run([OPEN_LIST], "a"), run([OPEN_LIST], "b")];
+const readTwoOpenLists = (run: RunFunction): string[] => [run([OPEN_LIST_READ], "a"), run([OPEN_LIST_READ], "b")];
 
 /**
  * A batch that breaks: the rehearsal cannot be batched at all.
@@ -73,7 +73,7 @@ const brokenBatch = () => { throw new Error("no node"); };
  * @param run the run the read is made with
  */
 const fussyRead = (run: RunFunction): string => {
-  if (run([OPEN_LIST], "a") === "[]") throw new Error("empty is not allowed");
+  if (run([OPEN_LIST_READ], "a") === "[]") throw new Error("empty is not allowed");
   return "read";
 };
 
@@ -84,7 +84,7 @@ const fussyRead = (run: RunFunction): string => {
  * @param call.repo the repository the call is aimed at
  */
 function answerOf({ args, repo: repository = "primary" }: Call): string {
-  if (args[0] === OPEN_LIST) return JSON.stringify([prOf(repository)]);
+  if (args[0] === OPEN_LIST_READ) return JSON.stringify([prOf(repository)]);
   return "[]";
 }
 
@@ -110,14 +110,14 @@ test("POSITIVE CONTROL: the trunk markers are read from this file's own state di
 
 test("CONTROL: a plain run makes ONE pass over the reader -- no rehearsal runs it a second time", () => {
   let passes = 0;
-  readWithFirstWaveTogether((run) => { passes += 1; return [run([OPEN_LIST], "a"), run([OPEN_LIST], "b")]; }, { run: sequentialRun([]) });
+  readWithFirstWaveTogether((run) => { passes += 1; return [run([OPEN_LIST_READ], "a"), run([OPEN_LIST_READ], "b")]; }, { run: sequentialRun([]) });
   assert.equal(passes, 1);
 });
 
 test("a refused call replays as the throw `execFileSync` made: its status, stderr and message reach the reader", () => {
   const seen: unknown[] = [];
   readWithFirstWaveTogether((run) => {
-    try { return run([OPEN_LIST], "a") + run([OTHER_READ], "b"); } catch (error) { seen.push(error); return ""; }
+    try { return run([OPEN_LIST_READ], "a") + run([OTHER_READ], "b"); } catch (error) { seen.push(error); return ""; }
   }, { run: sequentialRun([]), batch: fakeBatch([], failingRepository("a")) });
   const thrown = seen[0] as Error & ThrownGhError;
   assert.equal(thrown.status, 1);
@@ -128,14 +128,14 @@ test("a refused call replays as the throw `execFileSync` made: its status, stder
 test("a call the rehearsal did not foresee runs on its own, and an answer is handed out ONCE", () => {
   const through: Call[] = [];
   const batches: Call[][] = [];
-  const asked = [OPEN_LIST, OTHER_READ].map((kind) => ({ args: [kind], repo: kind }));
+  const asked = [OPEN_LIST_READ, OTHER_READ].map((kind) => ({ args: [kind], repo: kind }));
   const read = (run: RunFunction) => {
     const first = asked.map(({ args, repo }) => run(args, repo));
-    return [...first, run([OPEN_LIST], asked[0].repo), first[0] === "[]" ? "[]" : run(["fake:later"], asked[0].repo)];
+    return [...first, run([OPEN_LIST_READ], asked[0].repo), first[0] === "[]" ? "[]" : run(["fake:later"], asked[0].repo)];
   };
   const answers = readWithFirstWaveTogether(read, { run: sequentialRun(through), batch: fakeBatch(batches) });
   assert.equal(batches[0].length, 2);
-  assert.deepEqual(through.map((call) => call.args.join(" ")), [OPEN_LIST, "fake:later"], "the repeat and the unforeseen call are new reads and reach the run");
+  assert.deepEqual(through.map((call) => call.args.join(" ")), [OPEN_LIST_READ, "fake:later"], "the repeat and the unforeseen call are new reads and reach the run");
   assert.deepEqual(answers, [answerOf(asked[0]), answerOf(asked[1]), answerOf(asked[0]), "[]"]);
 });
 

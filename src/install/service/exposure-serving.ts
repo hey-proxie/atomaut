@@ -17,9 +17,6 @@ import type { ServeCheck, Served } from "./exposure-serving.types.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 
-/** A served service that started on loopback, and whose entry on the network was then refused: it runs, and the exposure does not reach it. */
-export class TailnetRefusal extends ServiceRefusal {}
-
 /** The services the exposure serves, in the order they are checked. */
 const SERVED_SERVICES = ["ui", "terminal"] as const;
 

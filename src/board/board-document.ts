@@ -112,10 +112,10 @@ function editionMarkdownFor(argv: string[]) {
   const isWantsPublishedSummary = argv.includes("--pdf") || argv.includes("--release") || argv.includes("--discussion") || isLate;
   const summary = isWantsPublishedSummary ? requirePublishedSummary() : previewSummary();
   const lateAt = isLate ? requireLateEditionPermitted(summary) : undefined;
-  const factSet = collect(flagValueOf(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString());
-  refuseIfTheWorldMoved(factSet.achievements);
-  const md = document(factSet, summary, { lateAt });
-  requireBodyWithinCap(factSet, md);
+  const editionFacts = collect(flagValueOf(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString());
+  refuseIfTheWorldMoved(editionFacts.achievements);
+  const md = document(editionFacts, summary, { lateAt });
+  requireBodyWithinCap(editionFacts, md);
   return md;
 }
 

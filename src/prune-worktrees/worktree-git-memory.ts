@@ -14,8 +14,8 @@ import type { TreeAddRequest, AddTreeOptions, FileWrite, UntypedCall } from "./w
 
 /** What a question that is made to fail answers; any method not named here throws the error. */
 const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {
-  mainLine: null, branchMergeStatus: "unknown", commitMergeStatus: "unknown", headMergeStatus: "unknown", equivalentOnMain: "unknown", commitsAhead: "unknown", isIgnoredBy: "unknown",
-  statusOf: "unknown", changedFileCount: "unknown", lineChanges: "unknown", gitDirOf: "unknown", hasBranch: "unknown", headSha: "unknown", equalsCommit: false,
+  mainLine: null, branchMergeStatus: "unknown", commitMergeStatus: "unknown", headMergeStatus: "unknown", equivalentOnMain: "unknown", commitsAhead: "unknown", ignoredState: "unknown",
+  statusOf: "unknown", changedFileCount: "unknown", lineChanges: "unknown", gitDirOf: "unknown", branchState: "unknown", headSha: "unknown", equalsCommit: false,
 };
 
 /** A primary with `origin/main` at its one commit, a tracked `app.txt`, and the real `.gitignore`'s two rules, held in memory. Its `fail` makes one question fail from there on. `root` is the folder it is made in, one removed after the test by default. */

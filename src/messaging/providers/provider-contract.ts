@@ -1,8 +1,10 @@
 // @ts-check
 
 import { TimeLimitError, withinTime } from "../../install/time-limit.ts";
+import { ProviderConformanceError } from "./provider-conformance-error.ts";
 import { spokenForm } from "../answers/spoken.ts";
 import type { CheckAction, CheckAttempt, ConditionalCheck, ConformanceCondition, ConformanceFailure, ConformanceReport, ConformanceSkip, ConformanceTally, ConformanceTallyWithSkips, PollReply, ProviderCheck, Settlement } from "./provider-contract.types.ts";
+export { ConformanceError } from "./conformance-error.ts";
 export type { ListenOptions } from "./provider-contract.types.ts";
 
 /** The intents a provider can tell core (1.2): stop the output now, wake, and go to sleep. */
@@ -29,24 +31,6 @@ export const AUDIENCE = Object.freeze({ ask: "ask", announcement: "announcement"
 export const AUDIENCES: readonly string[] = Object.freeze(Object.values(AUDIENCE));
 /** How many distinct destinations a provider may route the audiences to: one per audience at most. */
 const MAX_DESTINATIONS = AUDIENCES.length;
-
-export class ConformanceError extends Error {
-  failures: ConformanceFailure[];
-  passed: string[];
-  skipped: ConformanceSkip[];
-  /**
-   * @param failures each failed check and its message
-   * @param passed the names of the checks that passed
-   * @param skipped the checks that did not apply, each with its reason
-   */
-  constructor(failures: ConformanceFailure[], passed: string[], skipped: ConformanceSkip[]) {
-    super(`provider failed conformance: ${failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`);
-    this.name = "ConformanceError";
-    this.failures = failures;
-    this.passed = passed;
-    this.skipped = skipped;
-  }
-}
 
 /** Both directions for each probe of `provider`: the written text is refused, and what core would send in its place is taken. */
 async function checkSpokenForm(provider: any) {
@@ -295,17 +279,17 @@ async function checkPoll(provider: any) {
  * @param provider the provider under test
  *
  * @returns resolves only when nothing failed
- * @throws {ConformanceError} listing each failed check
+ * @throws {ProviderConformanceError} listing each failed check
  */
 export async function runProviderConformance(provider: any): Promise<ConformanceReport> {
   const failures: ConformanceFailure[] = [];
   const passed: string[] = [];
   const skipped: ConformanceSkip[] = [];
   const shapeOk = await didPass("provider-object", () => expect({ condition: provider !== null && typeof provider === "object" && typeof provider.send === "function" }, "a provider is an object with a send function"), failures);
-  if (!shapeOk) throw new ConformanceError(failures, passed, skipped);
+  if (!shapeOk) throw new ProviderConformanceError(failures, passed, skipped);
   await runUnconditionalChecks(provider, { failures, passed });
   await runConditionalChecks(provider, { failures, passed, skipped });
-  if (failures.length > 0) throw new ConformanceError(failures, passed, skipped);
+  if (failures.length > 0) throw new ProviderConformanceError(failures, passed, skipped);
   return { passed, skipped };
 }
 

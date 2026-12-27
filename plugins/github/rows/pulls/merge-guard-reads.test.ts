@@ -30,7 +30,7 @@ test("#2331: the required contexts are read from `branches/main`, and a protecte
 const PROTECTED_WITH_GATE = { name: "main", protected: true,
   protection: { enabled: true, required_status_checks: { contexts: ["gate"], enforcement_level: "everyone" } } };
 /** Protected, but no list to read -- what a default would paper over. */
-const PROTECTED_WITHOUT_LIST = { name: "main", protected: true, protection: { enabled: true } };
+const PROTECTED_WITHOUT_CONTEXTS = { name: "main", protected: true, protection: { enabled: true } };
 
 /** A `run` that plays a NON-ADMIN credential: every `branches/main/protection*` path is a 404, as GitHub answers `a11ign-ai-workers`, and `branches/main` answers `body`. It logs every request. */
 function nonAdmin(body: object) {
@@ -49,7 +49,7 @@ test("#2331: the required checks are read with the ADMIN endpoint answering 404,
 });
 
 test("#2331 control: a protected branch showing no list is null, not a default (moved from merge-guard-lookups.test.ts)", () => {
-  assert.equal(requiredContextsOf({ repo: REPO, run: nonAdmin(PROTECTED_WITHOUT_LIST).run }), null, "without this, the test above is satisfied by a read that returns [\"gate\"] unconditionally");
+  assert.equal(requiredContextsOf({ repo: REPO, run: nonAdmin(PROTECTED_WITHOUT_CONTEXTS).run }), null, "without this, the test above is satisfied by a read that returns [\"gate\"] unconditionally");
 });
 
 test("#902: a commit's check runs are read whole, with their ids, and named in the guard's own fields", () => {

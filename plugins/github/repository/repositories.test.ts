@@ -137,8 +137,8 @@ test("HEY-75: listRepositories names the workers' folder it is given, checks it 
     return arguments_[1] === "rate_limit" ? ok(JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } })) : listed;
   };
   const list = (listed: ExecResult) => createRepositories({ exec: answering(listed), env: {} }, "/home/agent/workers/gh").listRepositories!(owner);
-  const webList = JSON.stringify([{ name: "web", nameWithOwner: "acme/web" }]);
-  assert.deepEqual(list(ok(webList)), [{ name: "web", fullName: "acme/web" }]);
+  const webRepositoryJson = JSON.stringify([{ name: "web", nameWithOwner: "acme/web" }]);
+  assert.deepEqual(list(ok(webRepositoryJson)), [{ name: "web", fullName: "acme/web" }]);
   assert.deepEqual(asked, ["gh auth token", "gh repo list"].map((said) => ({ said, env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } })));
   assert.deepEqual(list({ status: 1, stdout: "", stderr: "HTTP 403: API rate limit exceeded" }), { rateLimitedUntil: "2027-01-15T08:00:00Z" });
   assert.deepEqual(list({ status: 1, stdout: "", stderr: "HTTP 500: broken\nmore" }), { unreadable: "HTTP 500: broken" });

@@ -262,8 +262,8 @@ test("the command refuses, with exit 2, a missing or unknown argument, an unread
   assert.match(bare.said, /--set is required/);
   const withJobs = await refusal(["--set", "set", "--jobs", "3"]);
   assert.match(withJobs.said, /unknown or incomplete argument: --jobs/);
-  const missingSet = await refusal(["--set"]);
-  assert.match(missingSet.said, /unknown or incomplete argument: --set/);
+  const withoutSetValue = await refusal(["--set"]);
+  assert.match(withoutSetValue.said, /unknown or incomplete argument: --set/);
   const missingSetFile = await refusal(["--set", "missing"]);
   assert.match(missingSetFile.said, /the set missing cannot be read/);
   const onlyUnknownTicket = await refusal(["--set", "set", "--only", "A11-9"]);

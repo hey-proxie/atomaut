@@ -244,9 +244,9 @@ export function shellPidOf(processInfo: string): number | null {
   return Number.isSafeInteger(pid) && Number(pid) > 0 ? Number(pid) : null;
 }
 
-/** The ids of the panes herdr's `pane list` answer, `paneList`, names. PURE. */
-export function paneIdsOf(paneList: string): string[] {
-  const panes = orElse(() => JSON.parse(paneList)?.result?.panes as unknown, null);
+/** The ids of the panes herdr's `pane list` answer, `paneListAnswer`, names. PURE. */
+export function paneIdsOf(paneListAnswer: string): string[] {
+  const panes = orElse(() => JSON.parse(paneListAnswer)?.result?.panes as unknown, null);
   return Array.isArray(panes) ? panes.flatMap((pane) => (typeof pane?.pane_id === "string" ? [pane.pane_id] : [])) : [];
 }
 

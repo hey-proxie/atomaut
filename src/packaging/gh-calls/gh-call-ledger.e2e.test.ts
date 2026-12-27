@@ -159,8 +159,8 @@ test("agent-org#1395: `-i` is NOT added where it would change the call, and a he
     assert.equal(silent.argv, "api graphql --silent -f query=x", "--silent prints nothing to read a head from");
     const ownHead = await received(sandbox, extra, "api", "graphql", "-i", "-f", "query=x");
     assert.equal(ownHead.argv, "api graphql -i -f query=x", "the caller's own -i is not doubled");
-    const prList = await received(sandbox, extra, "pr", "list");
-    assert.equal(prList.argv, "pr list", "only `api graphql`: another command's response is gh's own to shape");
+    const pullListing = await received(sandbox, extra, "pr", "list");
+    assert.equal(pullListing.argv, "pr list", "only `api graphql`: another command's response is gh's own to shape");
     const own = await sandbox.run(extra, "api", "graphql", "-i");
     assert.match(own.stdout, /^HTTP\/2\.0 200 OK\r\n/, "a head the CALLER asked for is theirs and stays in what they read");
     assert.equal(parseLine(sandbox.lines().at(-1) ?? "")?.used, undefined, "and is not read into the ledger either: the wrapper did not ask for it");

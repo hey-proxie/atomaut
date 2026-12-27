@@ -66,7 +66,8 @@ test("a ticket whose process is gone, or that is older than any send lives, does
 
 test("a player that outlives its sender still plays: the microphone is told, and a stop can still kill it", () => {
   const { first, second, dead } = queues();
-  first.claim().playing(99);
+  const claim = first.claim();
+  claim.playing(99);
   dead.add(11);
   assert.deepEqual([second.isPlaying(), second.isBusy()], [true, true]);
   assert.equal(second.clear()?.pid, 99);
@@ -77,7 +78,8 @@ test("once a dead sender's player has ended too, its ticket is gone and so is th
   const directory = join(scratch, "agent-org-voice-orphan");
   mkdirSync(directory);
   writeFileSync(join(directory, "reply.wav"), "sound");
-  first.claim().playing(99, join(directory, "reply.wav"));
+  const claim = first.claim();
+  claim.playing(99, join(directory, "reply.wav"));
   dead.add(11).add(99);
   assert.equal(second.isBusy(), false);
   assert.equal(existsSync(directory), false);
@@ -116,7 +118,8 @@ test("a new send after a clear is not taken for the one that was cut", () => {
 
 test("HEY-72: a sound the voice helper plays is on record with its sender's pid and no file, and clear names it as the helper's, so that it is stopped by telling the helper", () => {
   const { directory, first, second } = queues();
-  first.claim().playingInHelper(77);
+  const claim = first.claim();
+  claim.playingInHelper(77);
   const onRecord = JSON.parse(readFileSync(join(directory, "player.json"), "utf8")) as Record<string, unknown>;
   assert.deepEqual([Object.keys(onRecord).toSorted(byCodeUnits), onRecord.pid, onRecord.helper, second.isPlaying()], [["helper", "pid", "ticket"], 77, true, true]);
   const player = second.clear();

@@ -27,7 +27,7 @@ function repositoryReads(state: MemoryState): Omit<RepositoryReads, "registratio
     branchMergeStatus: (branch) => branchMergeStatus(state, branch),
     equivalentOnMain: (branch) => equivalentOnMain(state, branch),
     commitsAhead: (branch) => counted(commitsBeyondMain(state, branch)),
-    isIgnoredBy: (authority, path) => (state.trees.has(authority) && !path.startsWith("..") ? isIgnoredByRules(state, path) : "unknown"),
+    ignoredState: (authority, path) => (state.trees.has(authority) && !path.startsWith("..") ? isIgnoredByRules(state, path) : "unknown"),
   };
 }
 
@@ -88,7 +88,7 @@ function linesChanged(state: MemoryState, tree: MemoryTree): LineChanges {
 
 const linesOf = (content: string): string[] => content.split("\n").slice(0, -1);
 
-function headReads(state: MemoryState): Pick<TreeReads, "headMergeStatus" | "gitDirOf" | "hasBranch" | "headSha"> {
+function headReads(state: MemoryState): Pick<TreeReads, "headMergeStatus" | "gitDirOf" | "branchState" | "headSha"> {
   const headAt = (path: string): string | undefined => {
     const tree = standingTree(state, path);
     return tree === undefined ? undefined : headOf(state, tree);
@@ -96,7 +96,7 @@ function headReads(state: MemoryState): Pick<TreeReads, "headMergeStatus" | "git
   return {
     headMergeStatus: (path) => mergedInto(state, headAt(path)),
     gitDirOf: (path) => standingTree(state, path)?.gitDir ?? "unknown",
-    hasBranch: (path) => (standingTree(state, path) === undefined ? "unknown" : standingTree(state, path)!.branch !== null),
+    branchState: (path) => (standingTree(state, path) === undefined ? "unknown" : standingTree(state, path)!.branch !== null),
     headSha: (path) => headAt(path) ?? "unknown",
   };
 }

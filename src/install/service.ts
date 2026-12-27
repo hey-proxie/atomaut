@@ -38,7 +38,7 @@ export { CLAUDE_ENV_LINE, CLAUDE_ENV_UNITS, unitFor } from "./service/unit-files
 export { didReloadRewrittenLaunchd } from "./service/launchd-control.ts";
 export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnvironment, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
 export { keepRunsSlice, resetFailed } from "./service/systemd-control.ts";
-export { reapplyServes, TailnetRefusal } from "./service/exposure-serving.ts";
+export { reapplyServes } from "./service/exposure-serving.ts";
 export type { ServeCheck } from "./service/exposure-serving.types.ts";
 export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, didUnloadLaunchdService } from "./service/unit-install.ts";
 

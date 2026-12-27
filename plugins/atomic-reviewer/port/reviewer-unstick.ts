@@ -4,7 +4,7 @@
 import { answerDialog, readPaneDialog } from "../reviewer-dialog.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { seatEngineOf } from "./engines.ts";
-import { BLOCKED_STATUS, forgetIdle, isSeatWorking } from "./reviewer-status.ts";
+import { BLOCKED_STATUS, forgetIdle, seatWork } from "./reviewer-status.ts";
 import { seatOf } from "./seats.ts";
 import { boardOf, sleepOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
@@ -73,8 +73,8 @@ async function isEnterSent(board: ReviewerBoard, label: string): Promise<boolean
 }
 
 export async function continueHeld(context: Context, seat: Seat, pr: string): Promise<PromptAnswer> {
-  const working = await isSeatWorking(context, seat.label);
-  if (working === null) return { refusal: `no continue for ${pr}: herdr did not list the ${boardOf(context).session} session` };
+  const working = await seatWork(context, seat.label);
+  if (typeof working !== "boolean") return { refusal: `no continue for ${pr}: ${working.unreadable}` };
   const failed = await interruptAndPrompt(context, seat.label, working ? "interrupts" : "prompts");
   if (failed !== null) return { refusal: `no continue for ${pr}: ${failed}` };
   forgetIdle(context, seat.label);
@@ -113,6 +113,6 @@ async function turnStopped(context: Context, label: string): Promise<void> {
   const sleep = sleepOf(context);
   for (let waited = 0; waited < INTERRUPT_WAIT_MS; waited += INTERRUPT_LOOK_MS) {
     await sleep(INTERRUPT_LOOK_MS);
-    if (await isSeatWorking(context, label) === false) return;
+    if (await seatWork(context, label) === false) return;
   }
 }
