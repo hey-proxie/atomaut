@@ -76,7 +76,7 @@ export const REMEDY = (Object.freeze({
   [SIGNALS.IDLE_WITH_OPEN_ROWS]: "Nobody is building and rows are open: each row named is the reason it is not being built, from a closed list. MOST ARE STATES THE ORG CHOSE (`BACKLOG`, `PARKED`, `EPIC`, "
     + "`BLOCKED_BY` an open row, `WAITING_FOR` a declared condition, `ANSWER_OWED`, `LANE`, `B4 overlaps`): read whether the one holding the most is still true, and PROMOTE or UNBLOCK it if it is not. "
     + "`NO_STATE_LABEL` and `TWO_STATE_LABELS` are `row-without-exactly-one-state`'s. **`READY_UNOFFERED` IS A DEFECT, NOT A STATE**: a `" + READY_LABEL + "` row the gate has no reason to withhold while no one works, "
-    + "so the offer is wrong or is not being taken; read `work:tick`'s own output for it and FILE what you find `" + READY_LABEL + "` WITH AN OWNER in this turn. Rows waiting on a `Not-before:` date are counted and not named. "
+    + "so the offer is wrong or is not being taken; FILE what you find `" + READY_LABEL + "` WITH AN OWNER in this turn. Rows waiting on a `Not-before:` date are counted and not named. "
     + "It clears the tick an engineer holds a row.",
   [SIGNALS.SHELVED_CIRCLE]: "A row B4 shelves against a pull request that WAITS ON THAT ROW is a circle: the row cannot be claimed while the PR is open on its file, and the PR cannot merge until the row closes. Each row and PR is named above, with the route from the PR "
     + "back to the row and why the PR is not counted as the row's own work. `product-manager` reads it first and breaks the circle at ONE end: the PR declares `Closes:` for the row it is the vehicle of (in a LAYER repository's PR the row is written QUALIFIED, "

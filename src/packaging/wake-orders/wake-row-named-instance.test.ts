@@ -19,10 +19,9 @@ import { join } from "node:path";
 import { deliver } from "../../wake/fyi-queue.ts";
 import { spawnableRole, spareLabelForRow, engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
 import { withSpareInstances } from "../../wake/exit-and-limits.ts";
-import { spareInstances, isSpareRole } from "../../wake/merge-queue-wait.ts";
-import { endFinishedSpares } from "../../wake/ci-class-and-spares.ts";
-import { readSpareCycles, sparePathsFrom } from "../../wake/session-endings.ts";
-import { consecutiveClean, rowOfOrder } from "../../wake/release-line-and-seats.ts";
+import { isSpareRole } from "../../wake/merge-queue-wait.ts";
+import { sparePathsFrom } from "../../wake/session-endings.ts";
+import { rowOfOrder } from "../../wake/release-line-and-seats.ts";
 import { registerSpawn } from "../../wake/fyi-delivery-and-limits.ts";
 import { isLiveSession, familyNumber, unknownSessionLabels } from "../../pulls/arm-pr-program.ts";
 import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
@@ -124,7 +123,7 @@ test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and 
   assert.deepEqual(got.refused, []);
   assert.deepEqual(herdr.said("workspace create"), [], "delivered to the running instance, not to a new one");
   assert.deepEqual(herdr.said("rename"), []);
-  assert.deepEqual(spareInstances(running), ["worker-4"]);
+  assert.deepEqual(running.map(({ label }) => label).filter((label) => isSpareRole(label)), ["worker-4"]);
   const busy = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "working" });
   const control = recordingHerdr();
   assert.deepEqual(deliver([orderFor(2469)], { agents: busy, roster: REAL_ROSTER }, { run: control.run }).sent,
@@ -133,59 +132,6 @@ test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and 
 
 const T0 = Date.UTC(2026, 8, 25, 12, 0, 0);
 const HOUR = 3_600_000;
-
-test("#2469 ACCEPTANCE (3): the ledger line's role is worker-<row>, and consecutiveClean counts lines, not names", () => {
-  const directory = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
-  try {
-    assertEndedCycleNamesRow(directory);
-    assertConsecutiveCleanCountsLines(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertEndedCycleNamesRow(directory: string) {
-  const ledger = join(directory, "spare-cycles");
-  const got = endedCycle("worker-2469", 2469, ledger);
-  assert.deepEqual(got.ended.map((c) => c.role), ["worker-2469"]);
-  const [line] = readSpareCycles(ledger);
-  assert.equal(line.role, "worker-2469");
-  assert.deepEqual([line.row, line.rows, line.clean], [2469, [2469], true]);
-  assert.match(line.why, /session:worker-2469/, "and the reason names the address too");
-}
-
-function assertConsecutiveCleanCountsLines(directory: string) {
-  const ledger = join(directory, "spare-cycles");
-  assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 1, empty: false });
-  endedCycle("worker-4", 2400, ledger);
-  assert.deepEqual(readSpareCycles(ledger).map((c) => c.role), ["worker-2469", "worker-4"]);
-  assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 2, empty: false });
-  writeFileSync(ledger, `${JSON.stringify({ role: "worker-9", row: 1, at: T0, clean: false, rows: [1, 2], why: "x" })}\n`,
-    { flag: "a" });
-  assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 0, empty: false });
-}
-
-/**
- * One instance that finished its row, ended as `wake-spare-family.test.ts` ends one.
- * @param label the address of the instance, such as worker-2469
- * @param row the row the instance finished
- * @param ledger the file the cycle line is appended to
- */
-function endedCycle(label: string, row: number, ledger: string) {
-  const listed = agents({ [label]: "idle", "worker-tooling": "idle" });
-  const run = (arguments_: string[]) => {
-    if (arguments_.join(" ").endsWith("workspace list")) {
-      return JSON.stringify({ result: { workspaces: listed.map((a, i) => ({ label: a.label,
-        workspace_id: `w${i}`, agent_status: a.status })) } });
-    }
-    return "{}";
-  };
-  return endFinishedSpares(listed, {
-    spares: spareInstances(listed), registry: { [label]: { spawnedAt: T0 - 5 * HOUR, rows: [row] } }, now: T0, run,
-    heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [],
-    record: (c: unknown) => writeFileSync(ledger, `${JSON.stringify(c)}\n`, { flag: "a" }), warn: () => {},
-  } as never);
-}
 
 
 test("#2469 ACCEPTANCE (4): a taken address is refused with the reason, for every status but the one route already offers", () => {

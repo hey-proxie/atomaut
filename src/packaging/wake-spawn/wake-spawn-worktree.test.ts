@@ -43,8 +43,7 @@ const { registerSpawn } = await import("../../wake/fyi-delivery-and-limits.ts");
 const { sparePathsFrom, readSpareCycles } = await import("../../wake/session-endings.ts");
 const { spawnableRole, spareLabelForRow, rowRefOfOrder, WORKERS_GH_CONFIG_DIR } = await import("../../wake/pull-request-spawn-orders.ts");
 const { withSpareInstances } = await import("../../wake/exit-and-limits.ts");
-const { isSpareRole, spareInstances } = await import("../../wake/merge-queue-wait.ts");
-const { endFinishedSpares } = await import("../../wake/ci-class-and-spares.ts");
+const { isSpareRole } = await import("../../wake/merge-queue-wait.ts");
 const { familyMember, isLiveSession } = await import("../../pulls/arm-pr-program.ts");
 const { claimNames } = await import("../../row-claim-program.ts");
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
@@ -474,22 +473,7 @@ test("#4685 SPAWN: a keyed row with no clone on the host is refused by name, bef
   assert.deepEqual(herdr.calls, []);
 });
 
-test("#4685 TEARDOWN: a keyed spare is a spare, and it is ended when its row closes in ITS tracker -- the state is asked of that tracker, by role", () => {
-  const listed = [{ label: "worker-tooling", status: "idle" }, { label: KEYED_ROLE, status: "idle" }, { label: "worker-capture-481", status: "idle" }];
-  assert.deepEqual(spareInstances(listed), [KEYED_ROLE], "the keyed spare is a candidate; the undeclared key's look-alike is not");
-  const asked: string[] = [];
-  const closed: string[] = [];
-  const run = (commandArguments: string[]) => {
-    const said = commandArguments.join(" ");
-    if (said.endsWith("workspace list")) return JSON.stringify({ result: { workspaces: [{ label: KEYED_ROLE, workspace_id: "wK", agent_status: "idle" }] } });
-    if (said.includes("workspace close")) closed.push(said);
-    return "{}";
-  };
-  const got = endFinishedSpares(listed, { spares: spareInstances(listed), registry: { [KEYED_ROLE]: { spawnedAt: 0, rows: [481] } }, now: 5 * 3_600_000,
-    run, heldRows: () => [], rowState: (row, role) => { asked.push(`${role}:${row}`); return "CLOSED"; }, worktrees: () => [],
-    record: () => {}, warn: () => {} });
-  assert.deepEqual(closed, ["--session org workspace close wK"]);
-  assert.deepEqual(asked, [`${KEYED_ROLE}:481`], "the role travels with the number, so the reader can ask agent-org's #481 and not the first tracker's");
-  assert.deepEqual(got.ended.map((c) => c.role), [KEYED_ROLE]);
-  assert.equal(got.registry[KEYED_ROLE], undefined);
+test("#4685: a keyed spare is a spare, and a name with an undeclared key is not", () => {
+  const labels = ["worker-tooling", KEYED_ROLE, "worker-capture-481"];
+  assert.deepEqual(labels.filter((label) => isSpareRole(label)), [KEYED_ROLE], "the undeclared key's look-alike is not a spare");
 });

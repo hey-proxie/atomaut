@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIXTURE_DIR, deliver, route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN, activeDrain, drainedRoles, drainInForce, cyclesReport, rowOfOrder, CLEAN_CYCLES_TARGET, readSpareCycles, sparePathsFrom, spareRoles, drainReason, forgetActivation, agents, STANDING, WAKE_ENTRY, ALL_IDLE, ROW_ORDER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, DRAINED_ROSTER, CLEAN_CYCLE, FAILED, reading, drainDependencies,withoutDrainField, recordingHerdr } from "./drain-roster-fixture.ts";
+import { FIXTURE_DIR, deliver, route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN, activeDrain, drainedRoles, drainInForce, cyclesReport, rowOfOrder, CLEAN_CYCLES_TARGET, readSpareCycles, sparePathsFrom, drainReason, forgetActivation, agents, STANDING, WAKE_ENTRY, ALL_IDLE, ROW_ORDER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, DRAINED_ROSTER, CLEAN_CYCLE, FAILED, reading, drainDependencies, withoutDrainField, recordingHerdr } from "./drain-roster-fixture.ts";
 import { PROJECT } from "./drain-roster-fixture.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { committedProject } from "../../lib/git/project-git.test.support.ts";
@@ -36,7 +36,6 @@ test("#2324: a spare is never marked drained", () => {
   const spares = (JSON.parse(DRAINED_SESSIONS_TEXT) as SpareRoster).live.filter((entry) => entry.spare === true).map((entry) => entry.name);
   assert.ok(spares.length > 0, "POSITIVE CONTROL: the roster has a spare, or the emptiness below is two empty lists agreeing");
   assert.deepEqual(spares.filter((r) => drainedRoles(DRAINED_SESSIONS).includes(r)), [], "a spare is disposable and is ended by the teardown; draining one would leave no role to spawn into");
-  assert.deepEqual(spareRoles(DRAINED_SESSIONS).filter((r) => drainedRoles(DRAINED_SESSIONS).includes(r)), []);
 });
 
 test("#2324 (1) ACCEPTANCE: all three standing engineers IDLE and drained -> `deliver` starts a spare, prompting no standing one", () => {

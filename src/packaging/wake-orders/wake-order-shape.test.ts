@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { addressed } from "../../wake/fyi-queue.ts";
-import { resumePrompt } from "../../wake/ci-class-and-spares.ts";
 import { engineerBrief } from "../../wake/session-endings.ts";
 import { engineerBriefAbsolute } from "../../wake/pull-request-spawn-orders.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
@@ -175,7 +174,6 @@ const RENDERED: Record<string, Order[]> = {
   "org-health": staleWaitOrders(STALE_WAIT),
   "idle-nudge": [{ prompt: idleNudgePrompt({ row: 3390, branch: null, idleMinutes: 50, releaseMinutes: 120, canRelease: true }) },
     { prompt: idleNudgePrompt({ row: 3390, branch: null, idleMinutes: 50, releaseMinutes: 120, canRelease: false }) }],
-  "resume": [{ prompt: resumePrompt() }],
   "wrapper": [{ prompt: addressed({ session: "x", prompt: "ORDER TEXT." }, "worker-tooling") }],
 };
 const datedIn = (orders: Order[]) => orders.filter((o) => ISO_DATE.test(o.prompt));

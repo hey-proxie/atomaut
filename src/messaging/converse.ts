@@ -10,8 +10,8 @@
  * for a caller of the queue and fails on a second one, so a new path to a worker is a red test here and not a review comment. The call is `prompt:session`'s own
  * (`promptOrQueue`), so its refusals are the ones every author gets, and they stay in the LEDGER (`refusals`): **the chairman is never shown them.**
  *
- * **AN IDLE SEAT IS PROMPTED AT ONCE, AND ONLY A BUSY ONE WAITS FOR THE TICK (the chairman's order of 2026-10-04T21:40Z, a11ign/a11ign#3536, done-when 7).** This module used to call `queueOrLose`
- * alone, so every message waited for the next `work:tick`, and with the host at load 98 a tick took 6 min 44 s: his question (ref 92) sat undelivered behind it. `promptOrQueue` delivers to
+ * **AN IDLE SEAT IS PROMPTED AT ONCE, AND ONLY A BUSY ONE WAITS (the chairman's order of 2026-10-04T21:40Z, a11ign/a11ign#3536, done-when 7).** This module used to call `queueOrLose`
+ * alone, so every message waited for the old tick, and his question (ref 92) sat undelivered behind a slow one. `promptOrQueue` delivers to
  * a seat that is between tasks and queues for one that is not, with the same refusals for a name the roster does not list, so the liaison's absence still falls back to `ceo` as it did. The
  * ledger line says `delivered` or `queued` (`delivery`), and `verdict` keeps its words for the cases it already had; a direct delivery leaves no queue entry, so its `handoff` is null and
  * there is nothing to read back: `promptOrQueue` returned having typed the order into the seat. He is told in plain words what

@@ -13,100 +13,29 @@ import { keptScratch, record } from "./wake-entry.test.support.ts";
 import type { ArgvRecord, ReleaseOptions } from "./wake-entry.test.types.ts";
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import assert from "node:assert/strict";
 import { claimStallsNow } from "../claim-stall-tick.ts";
 
 
-
-
-
-import { performRelease, recoverableWork, pruneGoneKeptClaims, readKeptClaims, writeKeptClaims } from "../../wake/ci-class-and-spares.ts";
-
-
-
+import { performRelease, pruneGoneKeptClaims, readKeptClaims, writeKeptClaims } from "../../wake/ci-class-and-spares.ts";
 
 
 import { deliver } from "../../wake/fyi-queue.ts";
 
 
-
-
-
 import { ROW_CLAIM_FLAGS } from "../../row-claim-program.ts";
-
-
-
 
 
 import { unknownFlags } from "../../lib/cli-flags.ts";
 
 
-
-
-
-
-
-
-
-
-import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
-
-
-
-
-
-import { INTERRUPTED_SETTLE_MS } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-
-
-
-
-
-
-
-
-
-
 import { forgetActivation } from "../../plugins/active.ts";
-
-
-
 
 
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 
 
-
-
-
-import { BRANCH, INTERRUPTED_LINE, KEPT, MIN, NOW, N_MIN, SPAWN_ORDER, STALL, claim, pane, releaseHost, row, spawnHost, tickWith } from "./claim-stalled-fixture.ts";
-
-
-
-
-
+import { BRANCH, KEPT, N_MIN, SPAWN_ORDER, STALL, claim, releaseHost, row, spawnHost, tickWith } from "./claim-stalled-fixture.ts";
 
 
 afterEach(() => forgetActivation());
@@ -197,18 +126,6 @@ test("#2470 an EXPECTED hold (a blocked holder with work) is not said every tick
   assert.equal(/HELD/.test(expected.log.join("")), false, "expected: silent");
   const unreadable = tickWith({ broken: 128 }, [claim(20)], { blockedBy: [2258] });
   assert.match(unreadable.log.join(""), /#2407 \(worker-7\) is HELD, not released: blocked, and the worktree could not be read/, "CONTROL: an unreadable worktree is said");
-});
-
-test("#2470 (9) a pane interrupted for LESS than the settle time is left alone (a person who pressed Esc is about to type); a settled one is resumed", () => {
-  const agents = [{ label: "worker-7", status: "idle" }];
-  const seen = (lastActive: number | null) => recoverableWork({ now: NOW, restartAt: null, actedRestart: null, agents, paneText: () => pane(INTERRUPTED_LINE),
-    lastActive: () => lastActive, deliveries: () => [], moved: () => false, resentAt: {} }).interrupted;
-  assert.deepEqual(seen(NOW - 2 * MIN), [], "silent for 2 minutes: a person may be typing");
-  assert.deepEqual(seen(NOW - INTERRUPTED_SETTLE_MS + 1), [], "one millisecond short");
-  assert.deepEqual(seen(NOW - INTERRUPTED_SETTLE_MS), ["worker-7"], "settled: resumed");
-  assert.deepEqual(seen(null), [], "a session whose last activity cannot be established is left alone");
-  assert.match(moduleSource("wake.ts"), /if you were stopped on purpose, say so on the row and stop/,
-    "and the prompt itself tells a deliberately stopped session what to do");
 });
 
 test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL flag guard, and the guard refuses one flag short of that", () => {

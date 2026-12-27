@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { BLOCKED_TOLD_FILE, WORKER_STATE_DIR, applyBlocked, blockedInstruction, parseDeclaration, readDeclarations, resolveBlockedRow, rulingOn, tellBlocked, type Declaration, type RowComment } from "../agents/worker-state.ts";
+import { WORKER_STATE_DIR, applyBlocked, parseDeclaration, readDeclarations, resolveBlockedRow, rulingOn, type Declaration, type RowComment } from "../agents/worker-state.ts";
 import { MANAGER_SEATS } from "../decisions/decided-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { NO_RUN, STANDING, T0, TRACKERS, byNumber, fakeWriter, opsOf, parse, scratch, writableHost } from "./worker-state.test.support.ts";
+import { NO_RUN, T0, TRACKERS, byNumber, fakeWriter, opsOf, parse, scratch, writableHost } from "./worker-state.test.support.ts";
 import type { BlockedCommentArguments, RedeclareResult, SeatCommentArguments } from "./blocked-rulings.types.ts";
 
 afterEach(() => forgetActivation());
@@ -112,38 +112,4 @@ function blockedDeclaration(): Declaration {
   const parsed = parseDeclaration(["blocked", "460", ...REASON.split(" ")], { session: SESSION_460, now: T0 });
   assert.ok("declaration" in parsed, JSON.stringify(parsed));
   return parsed.declaration;
-}
-
-test("a `blocked` herdr session is sent the declare-or-decide instruction ONCE, and a second tick sends none; a stall that ended and began again is told again", () => {
-  const directory = scratch("told");
-  try {
-    assertBlockedSessionToldOnce(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-/** The roster of the standing seats, with the worker-4202 pane at `status`, and a worker that is working. */
-const roster = (status: string) => [...STANDING, { label: "worker-4202", status }, { label: "worker-4203", status: "working" }];
-
-function assertBlockedSessionToldOnce(directory: string): void {
-  const path = `${directory}/${BLOCKED_TOLD_FILE}`;
-  const sent: [string, string][] = [];
-  const send = (label: string, text: string) => { sent.push([label, text]); };
-  const first = tellBlocked({ roster: roster("blocked"), path, send });
-  assert.deepEqual(first.sent, ["worker-4202"]);
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0][0], "worker-4202");
-  assert.match(sent[0][1], /atomaut worker:state blocked <row> <reason>/, "it names the command");
-  assert.match(sent[0][1], /DECIDE IT YOURSELF/, "or to decide and record why");
-  assert.equal(sent[0][1], blockedInstruction("worker-4202"));
-
-  const second = tellBlocked({ roster: roster("blocked"), path, send });
-  assert.deepEqual(second, { sent: [], untold: [] }, "the same stall, a second tick: nothing sent, and nothing left to log as `BLOCKED`");
-  assert.equal(sent.length, 1);
-
-  tellBlocked({ roster: roster("working"), path, send });
-  assert.equal(sent.length, 1, "the pane went back to work: nothing sent, and the stall is over");
-  tellBlocked({ roster: roster("blocked"), path, send });
-  assert.equal(sent.length, 2, "twin: blocked AGAIN is a new stall and is told again");
 }

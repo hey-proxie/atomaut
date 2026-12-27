@@ -57,14 +57,6 @@ export const STALL_INTERVAL_MS = 120 * MINUTE_MS;
 export const STALL_UNTOLD_RELEASE_MS = 2 * STALL_INTERVAL_MS;
 
 /**
- * How long a pane must have been silent, with `Interrupted` as its last line, before it is RESUMED. Claude Code prints the same sentence when a
- * PERSON presses Esc as when the process under it was killed, and a person who stopped a session is about to type: resuming it two minutes later
- * would undo a deliberate stop. A killed pane stays interrupted for ever, so a wait costs the killed case only time. CHOSEN, NOT MEASURED: ten
- * minutes is long enough for a person to act and short beside the hours a killed session otherwise sits.
- */
-export const INTERRUPTED_SETTLE_MS = 10 * MINUTE_MS;
-
-/**
  * How long a claimed row's session must be ABSENT FROM A COMPLETE herdr LISTING before it is read as GONE, not merely
  * quiet (#2747). CHOSEN, NOT MEASURED: a genuinely closed workspace never reappears, so a wait costs only the false
  * case -- a listing that "dropped only some workspaces and happened to keep both [standing] panes"
@@ -74,55 +66,6 @@ export const INTERRUPTED_SETTLE_MS = 10 * MINUTE_MS;
  */
 export const GONE_CONFIRM_MS = 10 * MINUTE_MS;
 
-/**
- * The window before a `herdr.service` restart in which a delivery is presumed KILLED if its target made no move.
- *
- * MEASURED (2026-09-25, `worker-capture`, from the wake ledger itself): 1,352 cause deliveries that were
- * ANSWERED -- the cause stopped being emitted, which `endedRuns` records as a `RESET` line -- read from the first delivery
- * in the run to the `RESET`. p50 4.0 min, p75 9.9, p90 61.5, p95 225. 60 minutes is p89.9: 1,216 of 1,352. A delivery
- * older than that at the moment of a restart has had longer than nine in ten answered orders ever took, so no move by then
- * is far likelier to be "ignored" than "killed". The 68-second case that started this row is one point in it.
- * NOT MEASURED, AND SAID SO: the handoff queue records when an order was delivered and never when it was answered, so the
- * authored half of the population has no latency here -- the window is taken from the derived half and applied to both.
- */
-export const RESTART_RESEND_WINDOW_MS = 60 * MINUTE_MS;
-
 /** The nudge memory, the kept-worktree records and the last restart acted on: beside the wake ledger. */
 export const STALL_STATE_FILE = "claim-stalls.json";
 export const KEPT_CLAIMS_FILE = "kept-claims.json";
-export const RESTART_STATE_FILE = "restart-resends.json";
-
-/**
- * What Claude Code prints, as the last line of a turn's output, when the process under it was killed mid-tool. Quoted
- * from #2470's own measurement at 2026-09-25T12:01Z -- "Every session mid-tool came back showing 'Interrupted · What
- * should Claude do instead?' and `herdr agent list` reported it `idle`". NOT SEEN LIVE BY THE AUTHOR OF THIS FILE: no
- * pane was interrupted while it was written, so the needle is the row's quotation and the first real interruption is
- * either matched by it or is a defect to report.
- */
-export const INTERRUPTED_TEXT = "Interrupted · What should Claude do instead?";
-
-/**
- * What Claude Code prints when its OWN autocompact "rapid refill breaker" trips: the context refilled to the limit
- * within 3 turns of a compaction, 3 times in a row, so it stops the turn itself with this message instead of
- * compacting a fourth time (#2743's incident: worker-2623, 139 compactions, 5.4 hours, to a human's manual
- * interruption -- no code-level stop). EXTRACTED 2026-09-28 from the shipped binary itself
- * (`strings ~/.local/share/claude/versions/<version> | grep -A1 autocompact_thrashing`, the literal `apiError` code
- * and its message), not guessed. Anchored to the OPENING CLAUSE, not the full sentence: the message is long enough
- * to WRAP across several terminal lines and a single full-sentence needle (as {@link INTERRUPTED_TEXT} uses) would
- * never match any one of them. NOT SEEN LIVE: three attempts to force a real one (2026-09-28) were each cut off by
- * an unrelated safety classifier flagging the rapid mechanical repeated-file-read pattern as `[cyber]` before
- * compaction could thrash three times in a row; the needle is the shipped string and the first real thrash is
- * either matched by it or is a defect to report.
- */
-export const THRASH_TEXT = "Autocompact is thrashing:";
-
-/**
- * Claude Code's own turn-completion footer (`✻ Cooked for 1m 28s · done 9:57`, `✻ Baked for 7s · done 9:56`, one of
- * several whimsical verbs behind a spinner glyph that is not worth enumerating) -- printed ABOVE the input box after
- * a turn the process itself ended normally, unlike an interrupted (killed) pane's, which has nothing after its last
- * line because the process never got to print one. A thrash ends the turn the same way an ordinary completion does
- * (Claude Code's own query loop `yield`s the message, logs it, then returns -- the same shape as any other in-band
- * error), so THIS is what actually sits last above the box, not the message itself; `isPaneThrashed` must look past it.
- * The stable part is `done H:MM`, observed live in this same session multiple times -- not the verb, which varies.
- */
-export const DONE_FOOTER = /\bdone \d{1,2}:\d{2}\b/;
