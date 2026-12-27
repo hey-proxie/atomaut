@@ -1,8 +1,13 @@
 /** HEY-479: the kernel gives a parent its ended child's bytes when it reaps it, however late, and the parent is never charged what the child moved before the hold */
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { recordLook } from "./ended-children.ts";
 import { Hold } from "./hold.ts";
-import { endedChildrenOf } from "./run-processes.ts";
+import { endedChildrenOf, liveProcessReads } from "./run-processes.ts";
+import type { RunProcess } from "./run-processes.types.ts";
 import { GB } from "./samples.test.support.ts";
 import { end, FIRST, IO_FULL, MB, MINUTE_LOOKS, move, pane, proc, reap, rig, SECOND, whileFrozen } from "./watch.test.support.ts";
 import type { MadeUpHost, Moving } from "./late-reap.types.ts";
@@ -10,6 +15,8 @@ import type { MadeUpHost, Moving } from "./late-reap.types.ts";
 const HEAVY = 500 * GB;
 /** Run 2's reader moves this at each look: a figure of run 1 is read against it. */
 const OTHER = 100 * MB;
+/** A look with no start waiting, no frozen run and no ended child that stands. */
+const NOTHING_MORE = { starts: 0, frozen: new Set<string>(), standing: new Set<string>(), endedBefore: [] };
 /** A made-up host with run 1 whose command (pid 13) has moved 500 GB under its tool's shell (12), beside run 2's reader (23), after the first look. */
 async function begun(): Promise<MadeUpHost> {
   const host = rig();
@@ -148,9 +155,87 @@ test("HEY-479: two children each reaped between the figures and the look for the
   assert.match(await reasonAfter(host), /^HEY-2's command `other`/);
 });
 
-test("HEY-479: a CPU hold, which takes no child off its parent, needs no list of the ended ones", () => {
-  assert.equal(new Hold(0, "cpu").needsEndedBefore, false);
+/** Take `looks` in `hold`, each the processes of one look, and answer the figure of the cause after them, or null. */
+const figureAfter = (hold: Hold, ...looks: RunProcess[][]): number | null => {
+  for (const processes of looks) hold.record(processes, NOTHING_MORE);
+  hold.nameCause(looks.at(-1)!);
+  return hold.cause?.figure ?? null;
+};
+
+const parentOf = (diskBytes: number): RunProcess => proc({ pid: 1, ppid: 0, unit: FIRST, diskBytes });
+const childOf = (diskBytes: number, over: Partial<RunProcess> = {}): RunProcess => proc({ pid: 2, ppid: 1, unit: FIRST, diskBytes, ...over });
+
+test("HEY-479: a hold counts each process's bytes exactly: none at the first look, none where nothing grew, and all of one born later", () => {
+  const hold = new Hold(0, "io");
+  assert.equal(figureAfter(hold, [parentOf(10)]), null);
+  assert.equal(figureAfter(hold, [parentOf(10)]), null);
+  assert.equal(figureAfter(hold, [parentOf(15)]), 5);
+  assert.equal(figureAfter(hold, [parentOf(15), childOf(7)]), 12);
+});
+
+/** The pids a disk hold asks about once `child` of the first look has ended. */
+const askedAfter = (child: RunProcess): number[] => {
+  const hold = new Hold(0, "io");
+  hold.record([parentOf(0), child], NOTHING_MORE);
+  return hold.awaited([parentOf(0)]).map(({ pid }) => pid);
+};
+
+test("HEY-479: only an ended child that had moved something is asked about, down to one byte", () => {
+  assert.deepEqual([childOf(0), childOf(0, { unread: true }), childOf(1)].map(askedAfter), [[], [], [2]]);
+});
+
+test("HEY-479: a CPU hold, which takes no child off its parent, lists and asks about none of them", () => {
   assert.equal(new Hold(0, "io").needsEndedBefore, true);
+  const hold = new Hold(0, "cpu");
+  assert.equal(hold.needsEndedBefore, false);
+  hold.record([parentOf(0), childOf(0, { cpuTicks: 9 })], NOTHING_MORE);
+  assert.deepEqual(hold.awaited([parentOf(0)]), []);
+});
+
+test("HEY-479: a new window keeps the reading of each process that can be read", () => {
+  const hold = new Hold(0, "io");
+  figureAfter(hold, [parentOf(10)]);
+  hold.restartWindow(1);
+  assert.equal(figureAfter(hold, [parentOf(15)]), 5);
+});
+
+test("HEY-479: a new window forgets the reading of a process that cannot be read", () => {
+  const hold = new Hold(0, "io");
+  figureAfter(hold, [parentOf(10)], [{ ...parentOf(10), unread: true }]);
+  hold.restartWindow(1);
+  assert.equal(figureAfter(hold, [parentOf(500)]), null);
+});
+
+test("HEY-479: the ended children of before are listed at the first look of a hold and at no later one", async () => {
+  const listed: number[] = [];
+  const reads = { processes: async () => [parentOf(0)], startOf: async () => null, endedChildren: async (pid: number) => { listed.push(pid); return []; } };
+  const hold = new Hold(0, "io");
+  for (let look = 0; look < 3; look += 1) await recordLook(hold, reads, { starts: 1, frozen: () => [] });
+  assert.deepEqual(listed, [1]);
+});
+
+test("HEY-479: a child and its own child that end at one look are one child to their parent, however late it reaps", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10, { command: "sh" }), proc({ pid: 30, ppid: 13, unit: FIRST, diskBytes: HEAVY }), ...pane(SECOND, 20, { command: "other" }));
+  await host.look(IO_FULL);
+  reap(host, 30);
+  end(host);
+  await run(host, 3);
+  reap(host);
+  assert.match(await reasonAfter(host), /^HEY-2's command `other`/);
+});
+
+test("HEY-479: the board's reads list the processes of a slice's scopes, and the ended children of one", async () => {
+  const slice = temporaryDirectory("late-reap-");
+  const scope = `${FIRST}-1.scope`;
+  mkdirSync(join(slice, scope));
+  writeFileSync(join(slice, scope, "cgroup.procs"), `${process.pid}\n`);
+  const reads = liveProcessReads(async () => slice);
+  const listed = await reads.processes([scope]);
+  assert.deepEqual(listed.map(({ pid }) => pid), [process.pid]);
+  assert.deepEqual(await reads.endedChildren(process.pid), []);
+  const none = await Promise.all([async () => null, async () => { throw new Error("no slice"); }].map((directory) => liveProcessReads(directory).processes([scope])));
+  assert.deepEqual(none, [[], []]);
 });
 
 const stat = (pid: number, state: string): string => `${pid} (sh) ${state} 1 ${"0 ".repeat(17)}${1000 + pid} 0`;

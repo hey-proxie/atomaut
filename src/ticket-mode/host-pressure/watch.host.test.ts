@@ -19,7 +19,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { endedChildrenOf, ioBytesOf, liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";
+import { endedChildrenOf, ioBytesOf, liveProcessReads, liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { stall } from "./samples.test.support.ts";
@@ -216,7 +216,7 @@ test("HEY-479: a real ended child stands until it is reaped, and then its bytes 
   after(() => void parent.kill("SIGKILL"));
   const proc = liveProcSeams();
   let ended: Awaited<ReturnType<typeof endedChildrenOf>> = [];
-  await until("the child has ended", async () => { ended = await endedChildrenOf(proc, parent.pid!); return ended.length === 1; }, UNIT_WAIT_MS);
+  await until("the child has ended", async () => { ended = await liveProcessReads(async () => null).endedChildren(parent.pid!); return ended.length === 1; }, UNIT_WAIT_MS);
   const [child] = ended;
   assert.equal(await startTimeOf(proc, child!.pid), child!.started, "it stands");
   const before = written(parent.pid!);
