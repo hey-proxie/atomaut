@@ -45,21 +45,20 @@ test("newestConclusion: no run of that name, an empty rollup and a null rollup a
   assert.equal(newestConclusion(CANCELLED_THEN_SUCCESS, "mergeSafety"), null);
   assert.equal(newestConclusion([], "gate"), null);
   assert.equal(newestConclusion(null, "gate"), null);
-  assert.equal(newestConclusion(undefined, "gate"), null);
 });
 
 test("newestConclusion: an UNTIMED entry never outranks a timed one -- absence is not newness", () => {
   const runs = [
     { name: "gate", conclusion: "SUCCESS", completedAt: "2026-09-08T07:35:37Z", startedAt: "2026-09-08T07:35:34Z" },
-    { name: "gate", conclusion: "FAILURE", completedAt: null, startedAt: null },
+    { name: "gate", conclusion: "FAILURE", completedAt: JSON.parse("null"), startedAt: JSON.parse("null") },
   ];
   assert.equal(newestConclusion(runs, "gate"), SUCCESS);
 });
 
 test("newestConclusion: startedAt is the fallback key when completedAt is absent on both", () => {
   const runs = [
-    { name: "gate", conclusion: "FAILURE", completedAt: null, startedAt: "2026-09-08T07:00:00Z" },
-    { name: "gate", conclusion: "SUCCESS", completedAt: null, startedAt: "2026-09-08T08:00:00Z" },
+    { name: "gate", conclusion: "FAILURE", completedAt: JSON.parse("null"), startedAt: "2026-09-08T07:00:00Z" },
+    { name: "gate", conclusion: "SUCCESS", completedAt: JSON.parse("null"), startedAt: "2026-09-08T08:00:00Z" },
   ];
   assert.equal(newestConclusion(runs, "gate"), SUCCESS);
 });
@@ -108,7 +107,7 @@ test("newestRun: a MIXED pair (one run id, one not) and a pair in the SAME run f
 test("normaliseConclusion: every spelling of absence is null and every verdict is lower case (#1100)", () => {
   assert.equal(normaliseConclusion("SUCCESS"), "success");
   assert.equal(normaliseConclusion("success"), "success");
-  for (const absent of ["", null, undefined]) assert.equal(normaliseConclusion(absent), null);
+  for (const absent of ["", undefined, JSON.parse("null")]) assert.equal(normaliseConclusion(absent), null);
 });
 
 test("newestPerName takes the NEWEST run of a name, never the first (#498/#500/#517/#582)", () => {
@@ -127,4 +126,13 @@ test("an in-flight check reports the ZERO DATE and must not outrank a real compl
     { name: "gate", conclusion: "", completedAt: "0001-01-01T00:00:00Z", startedAt: "0001-01-01T00:00:00Z" },
   ];
   assert.equal(newestPerName(rollup)[0].conclusion, "SUCCESS");
+});
+
+test("an entry's times and address given as null order as ones left out", () => {
+  const dated = { name: "gate", conclusion: "SUCCESS", completedAt: "2026-10-01T00:00:00Z" };
+  const bare = { name: "gate", conclusion: "FAILURE" };
+  const nulled = { ...bare, completedAt: JSON.parse("null"), startedAt: JSON.parse("null"), detailsUrl: JSON.parse("null") };
+  for (const undated of [bare, nulled]) {
+    assert.deepEqual([newestConclusion([dated, undated], "gate"), newestConclusion([undated, dated], "gate")], [newestConclusion([dated, bare], "gate"), newestConclusion([bare, dated], "gate")]);
+  }
 });

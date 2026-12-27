@@ -60,7 +60,7 @@ test("a pull request listing is `gh pr list` in the repository, state, limit and
   assert.deepEqual(pullListingOf({ repo: "a11ign/a11ign", state: "open", limit: 500, fields: ["number", "body", "headRefName"], what: "open PRs", run: open.run }), { rows: [{ number: 3, body: "Closes #4", headRefName: "agent/x" }] });
   assert.deepEqual(open.seen, [["pr", "list", "--repo", "a11ign/a11ign", "--state", "open", "--limit", "500", "--json", "number,body,headRefName"]]);
   const closed = recording(JSON.stringify([{ number: 5, mergedAt: null }]));
-  assert.deepEqual(pullListingOf({ repo: "r/r", state: "closed", limit: 1000, fields: ["number", "mergedAt"], what: "closed PRs", run: closed.run }), { rows: [{ number: 5, mergedAt: null }] });
+  assert.deepEqual(pullListingOf({ repo: "r/r", state: "closed", limit: 1000, fields: ["number", "mergedAt"], what: "closed PRs", run: closed.run }), { rows: [{ number: 5 }] }, "a time `gh` gives as null is left out");
   assert.deepEqual(closed.seen, [["pr", "list", "--repo", "r/r", "--state", "closed", "--limit", "1000", "--json", "number,mergedAt"]]);
   assert.deepEqual(pullListingOf({ repo: "r/r", state: "open", limit: 5, fields: ["number"], what: "open PRs", run: () => "nope" }), { unreadable: "gh's open PRs response was not JSON -- refusing to guess. First 200 chars: nope" });
   assert.throws(() => pullListingOf({ repo: "r/r", state: "open", limit: 5, fields: ["number"], what: "open PRs", run: refusing }), /HTTP 502/);

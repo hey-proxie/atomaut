@@ -1,4 +1,5 @@
 import type { LabelName, OptionalLabelName, RepositoryArguments, RepositoryRowArguments } from "../index.types.ts";
+import { presentFields } from "../../present-fields.ts";
 import type { AliasedNodesArguments, BlockedByArguments, ClosingIssueNumbersResult, ClosingReferencesResult, HeartbeatVariableArguments, IssueListingArguments, ListedEntries, MilestoneTitle, MilestoneTitleArguments, NewestLabeledArguments, NodesOfArguments, ParsedAnswer, PullListingArguments, ReopenedAtResult, ReportedOpenIssues, RepositoryNode, RepositoryNumbersArguments, RowLabelsAndState, ValuesById } from "./audit-reads.types.ts";
 import type { AuditUnreadable, ClosingReference, ListedIssue, ListedIssueField, ListedPage, ListedPull, MergedCloser, StockTimelineEvent } from "../../../../src/plugins/contracts/code-host-rows-audit.types.ts";
 
@@ -36,7 +37,7 @@ export function issueListingOf({ repo, state, limit, fields, milestone, what, ru
  * @param fields the fields the listing asked for
  */
 function listedIssueOf(entry: unknown, fields: readonly ListedIssueField[]): ListedIssue | AuditUnreadable {
-  const raw = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+  const raw = presentFields<Record<string, unknown>>(typeof entry === "object" && entry !== null ? entry : {});
   const names = fields.includes("labels") && Array.isArray(raw.labels) ? labelNamesOf(raw.number, raw.labels) : undefined;
   if (names !== undefined && !Array.isArray(names)) return names;
   const carriedFields = fields.filter((field) => Object.hasOwn(raw, field) && (field !== "labels" || names !== undefined));
@@ -86,7 +87,7 @@ export function pullListingOf({ repo, state, limit, fields, what, run }: PullLis
  * @param fields the fields the listing asked for
  */
 function carried(entry: unknown, fields: readonly string[]): Record<string, unknown> {
-  const raw = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+  const raw = presentFields<Record<string, unknown>>(typeof entry === "object" && entry !== null ? entry : {});
   return Object.fromEntries(fields.filter((field) => Object.hasOwn(raw, field)).map((field) => [field, raw[field]]));
 }
 

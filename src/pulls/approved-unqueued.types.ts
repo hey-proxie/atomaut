@@ -12,8 +12,7 @@ export type OpenPr = {
 } & Parameters<typeof isBrokenRed>[0];
 
 /** One review of a pull request, as the list or the REST read carries it. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GraphQL gives null for a review not yet submitted, and the REST read spells it submitted_at and leaves this out
-export type ReviewRead = { state?: string; submittedAt?: string | null; submitted_at?: string };
+export type ReviewRead = { state?: string; submittedAt?: string; submitted_at?: string };
 
 /** One listed pull request: approved, past the threshold, and not queued, with why and for how long it has waited. */
 export type Unqueued = { repo: string; number: number; title: string; reason: Reason; holders: string[]; approvedAt: number; waitingMinutes: number };

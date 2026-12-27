@@ -3,6 +3,7 @@
  * and which were cancelled. Each takes the checks as the query answered them, and asks the core policy which of two runs is newer; none asks GitHub.
  */
 import { jobOfDetails } from "../checks/check-runs.ts";
+import { presentFields } from "../present-fields.ts";
 import type { FailingCheck, RunningCheck } from "../../../src/plugins/contracts/code-host.ts";
 import type { Check, RedCheck, SettledChecks } from "./pull-check-reading.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
@@ -16,9 +17,14 @@ const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"
 /** The states of a commit status that mean it failed, read as a check run's conclusion so `red-pr.ts` can decide on it. */
 const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
 
-/** A time of GitHub's as epoch milliseconds, or null for one that is not set, not asked for or no time. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives null for a time that is not set yet, and a node whose query does not ask for it leaves it out
-export const time = (value: string | null | undefined): number | null => {
+/**
+ * The checks of a rollup as GitHub answered them: a check run's field that is not set yet is `null` there, and is left out here.
+ * @param nodes the contexts of the rollup
+ */
+export const checksFrom = (nodes: readonly unknown[]): Check[] => nodes.map((node) => presentFields<Check>(node));
+
+/** A time of GitHub's, `value`, as epoch milliseconds, or null for one that is not set, not asked for or no time. */
+export const time = (value: string | null): number | null => {
   const at = Date.parse(value ?? "");
   return Number.isNaN(at) ? null : at;
 };
@@ -144,7 +150,7 @@ export function runningChecks(contexts: readonly Check[], required: ReadonlySet<
 function startedChecks(checks: readonly Check[]): RunningCheck[] {
   const running: RunningCheck[] = [];
   for (const check of checks) {
-    const startedAt = time(check.startedAt);
+    const startedAt = time(check.startedAt ?? null);
     if (startedAt !== null) running.push({ name: nameOf(check), startedAt, detailsUrl: check.detailsUrl ?? null });
   }
   return running;
