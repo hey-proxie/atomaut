@@ -1,5 +1,4 @@
 // @ts-check
-import { quietRefusedRead } from "../ticket-mode/outside-calls/outage-lines.ts";
 import { readFileSync } from "node:fs";
 import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -10,6 +9,7 @@ import type { ReviewerHelpers, PublishingHelpers, PluginDependencies, MessagingH
 import { countedFetch } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { corePolicy } from "./policy.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
+import { quietRefusedRead } from "../ticket-mode/outside-calls/outage-lines.ts";
 import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, RowsProjectSource, RowsReadSource, SlotState } from "./code-host-slot.types.ts";
 import type { RefusalOptions } from "./index.types.ts";
 
