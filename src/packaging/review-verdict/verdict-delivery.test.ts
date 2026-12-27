@@ -71,37 +71,18 @@ test("#1649 (2) THE FLAG: OFF does not post a bulleted block; ON posts it once, 
   assert.equal(calls.length, 1);
 });
 
-test("#1649 (3) THE RECORD: a written verdict keeps its first time, is undelivered while GitHub shows no verdict at its head, and leaves when delivered or done with", () => {
+test("#1649 (3) THE RECORD: a written verdict keeps its first time", () => {
   const directory = temporaryDirectory("verdict-delivery-");
-  const file = join(directory, VERDICT_LEDGER_FILE);
   const written = [{ session: "reviewer-1651", pr: 1651, head: HEAD, verdict: "convinced" as const }];
   assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 }), null);
   assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 + 5 * MINUTE }), null, "a verdict seen again is not written again");
-  assert.equal(parseVerdictLedger(readFileSync(file, "utf8"))[`reviewer-1651@${HEAD}`]?.seenAt, T0, "the clock starts when it was first written");
-
-  const open = (comments: any[] = []): PullRead => ({ open: true, head: HEAD, comments, reviews: [] });
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open() }), [T0], "no verdict at the head: undelivered, since its first time");
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open([verdictComment("not convinced")]) }), [T0], "a verdict of the other word is not delivery");
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open([verdictComment("convinced")]) }), [], "the verdict of the same word at the head is delivered");
-  assert.deepEqual(parseVerdictLedger(readFileSync(file, "utf8")), {}, "a delivered verdict leaves the record");
-
-  recordWrittenVerdicts({ dir: directory, written: [{ ...written[0], pr: 1652 }], now: T0 });
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => ({ open: false, head: HEAD, comments: [], reviews: [] }) }), [], "a pull request no longer open is done with");
-  assert.deepEqual(parseVerdictLedger(readFileSync(file, "utf8")), {});
-
-  recordWrittenVerdicts({ dir: directory, written: [{ ...written[0], pr: 1653 }], now: T0 });
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open() }), [T0]);
-  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => null }), null, "a refused read says nothing: unread, not zero");
-  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: OTHER_HEAD, comments: [], reviews: [] }) }), [], "a head that moved on is done with");
+  assert.equal(parseVerdictLedger(readFileSync(join(directory, VERDICT_LEDGER_FILE), "utf8"))[`reviewer-1651@${HEAD}`]?.seenAt, T0, "the clock starts when it was first written");
 });
 
-test("#1649 (3) THE RECORD refuses a file that does not parse: THROWS, and the gate reads it as unread", () => {
+test("#1649 (3) THE RECORD refuses a file that does not parse, and the writer says the verdict was not recorded", () => {
   const directory = temporaryDirectory("verdict-ledger-bad-");
-  writeFileSync(join(directory, VERDICT_LEDGER_FILE), "[]");
   assert.throws(() => parseVerdictLedger("[]"), /not an object of written verdicts/);
-  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
   writeFileSync(join(directory, VERDICT_LEDGER_FILE), "{ not json");
-  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
   assert.match(recordWrittenVerdicts({ dir: directory, written: [{ session: "reviewer-1654", pr: 1654, head: HEAD, verdict: "convinced" }], now: T0 }) ?? "", /verdict-written not recorded/);
 });
 

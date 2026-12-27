@@ -47,7 +47,7 @@ export type Systemctl = (argv: string[]) => Promise<string>;
 
 /** The options of `createReaders`: what the readers are bound to. */
 export type ReadersOptions = {
-  github: Github; repo: string; stateDir: string; fleetStatePath: string; fleetDriftPath: string; unit: string | undefined; systemctl: Systemctl; completionPath: string; ledgerPath?: string; failureLedgerPath?: string;
+  github: Github; repo: string; stateDir: string; fleetStatePath: string; fleetDriftPath: string; unit: string | undefined; systemctl: Systemctl; completionPath: string; ledgerPath?: string;
 };
 
 /** A Node error that may carry a `code`, such as `ENOENT`. */

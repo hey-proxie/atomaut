@@ -260,16 +260,9 @@ const LATER_SAME_DATE = at("2026-10-02T17:30:00Z");
 const NEXT_DATE = at("2026-10-03T00:05:00Z");
 const fixtureRead = () => ({ merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: HAND_FIXES_ONE, readings: parseReadings("") });
 
-test("the order is keyed on the UTC DATE: one key for the whole day, a new one at the next midnight", () => {
-  assert.equal(retrospectiveKey("2026-10-02"), "ceo/org-retrospective/2026-10-02");
+test("the report is dated by the UTC DATE: one date for the whole day, a new one at the next midnight", () => {
   assert.equal(utcDate(OFFER_NOW), utcDate(LATER_SAME_DATE), "01:00 and 17:30 are one date");
   assert.notEqual(utcDate(LATER_SAME_DATE), utcDate(NEXT_DATE));
-  const first = retrospectiveOrder(utcDate(OFFER_NOW), "report");
-  const later = retrospectiveOrder(utcDate(LATER_SAME_DATE), "report");
-  assert.equal(first.causeKey, later.causeKey, "a key on the HOUR would offer it 24 times a day");
-  assert.equal(first.discriminator, "2026-10-02");
-  assert.equal(first.session, "ceo");
-  assert.equal(first.cause, RETRO_CAUSE);
 });
 
 test("due once per UTC date: owed until the ledger records its delivery, then not again that date, and owed again the next date", () => {

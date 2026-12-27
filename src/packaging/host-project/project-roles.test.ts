@@ -107,10 +107,9 @@ const FIXTURE = [
   declareCause("d", GROUPS.JUDGMENT_START, { kind: "claude", model: "sonnet", effort: "high", why: "w" }),
 ];
 
-test("causesOf/judgmentCausesOf/startCausesOf/profilesOf compute the four lists from ONE list of declarations", () => {
+test("causesOf/judgmentCausesOf/profilesOf compute the three lists from ONE list of declarations", () => {
   assert.deepEqual(causesOf(FIXTURE), ["a", "b", "c", "d"]);
   assert.deepEqual(judgmentCausesOf(FIXTURE), ["c", "d"], "judgment: the JUDGMENT and JUDGMENT_START groups");
-  assert.deepEqual(startCausesOf(FIXTURE), ["b", "d"], "start: the ACTION_START and JUDGMENT_START groups");
   assert.deepEqual(profilesOf(FIXTURE), Object.fromEntries(FIXTURE.map((d) => [d.cause, d.profile])));
 });
 

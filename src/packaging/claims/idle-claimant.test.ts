@@ -133,7 +133,7 @@ const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", ...CHEC
 const RED_TS = [{ name: "ts", status: "COMPLETED", conclusion: "FAILURE", ...CHECK }, { name: "gate", status: "COMPLETED", conclusion: "FAILURE", ...CHECK }];
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", ...CHECK }];
 const redPr = ({ rollup = RED, ...over }: RedPrOptions = {}) => ({ number: 2968, reviewDecision: "REVIEW_REQUIRED", labels: [], checksPending: false, statusCheckRollup: rollup, ...over });
-test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, and the red it reads is `brokenChecks`' answer, derived by `claim-stall.ts`", () => {
+test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, and the red it reads is `brokenChecks`' answer, handed in by the caller", () => {
   const source = readFileSync(new URL("../../claims/idle-claimant.ts", import.meta.url), "utf8");
   const imports = new Set(source.matchAll(/^import\s[^;]*?from\s+"([^"]+)"/gm).map((m) => m[1]));
   for (const reaching of ["./red-pr.ts", "./pr-hold-state.ts"]) assert.ok(!imports.has(reaching), `idle-claimant.ts must not import ${reaching}`);
@@ -144,8 +144,7 @@ test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr
   const prs = [redPr({ rollup: RED }), redPr({ rollup: RED_TS }), redPr({ rollup: GREEN }), redPr({ rollup: running }), redPr({ rollup: rerun }), redPr({ rollup: timedOut }), redPr({ rollup: RED_TS, labels: hold }), redPr({ rollup: RED, labels: [`${HOLD_PREFIX}worker-9`] }), redPr({ rollup: timedOut, labels: hold })];
   const answers = prs.map((pr) => {
     const expected = [...new Set(brokenChecks(pr as never).map((c) => c.name))];
-    assert.deepEqual(withRedChecks([pr])[0].failingChecks, expected, `the names red-pr.ts's brokenChecks finds, for ${JSON.stringify(pr.statusCheckRollup.map((c: any) => `${c.name}:${c.conclusion}`))} ${JSON.stringify(pr.labels)}`);
-    assert.deepEqual(redOwnPrs(withRedChecks([pr]) as never).flatMap((r) => r.checks), expected);
+    assert.deepEqual(redOwnPrs([{ ...pr, failingChecks: expected }] as never).flatMap((r) => r.checks), expected);
     return expected.length;
   });
   assert.ok(answers.some((n) => n > 0) && answers.includes(0), "CONTROL: the fixtures are not all one answer");

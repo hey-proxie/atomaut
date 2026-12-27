@@ -101,7 +101,7 @@ describe("A11-503: a stall is not a message kind, and the watch has no stall sou
   test("EVENT_KINDS has no stall, the core declares no stall audience, and no host source is the stall source", () => {
     assert.equal(EVENT_KINDS.includes("stall"), false);
     assert.equal(Object.hasOwn(DEFAULT_CONFIG.kinds, "stall"), false);
-    assert.deepEqual(HOST_SOURCES.map((source) => source.name), ["incidents", "emergency-priority"]);
+    assert.deepEqual(HOST_SOURCES.map((source) => source.name), ["incidents"]);
   });
 
   test("a stall event is refused at the event door, so nothing is sent and a release beside it still goes (the positive control)", async () => {

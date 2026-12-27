@@ -4,7 +4,6 @@
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { FAILURE_LEDGER_FILE } from "../failures/failure-ledger.ts";
 import { readUnitsDeclaration, stateEntryPath } from "../host/host-config.ts";
 import { completionPath } from "../lib/state-files/tick-completion.ts";
 import { settingsRootOf } from "../lib/state-files/settings-root.ts";
@@ -38,7 +37,6 @@ export function hostReaders({ root, home, err: sayLine, github }: HostReadersNee
     github, repo: trackerRepository(root), stateDir: dirname(defaultLedgerPath(home)), fleetStatePath: join(root, FLEET_WATCH_STATE), fleetDriftPath: join(root, FLEET_DRIFT_MIRROR),
     unit: workTickUnit(root, sayLine), systemctl: runSystemctl,
     completionPath: completionPath(stateEntryPath("wake-ledger")),
-    failureLedgerPath: stateEntryPath(FAILURE_LEDGER_FILE),
   });
 }
 

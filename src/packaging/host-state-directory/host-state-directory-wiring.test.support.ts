@@ -5,7 +5,7 @@ export const SRC = fileURLToPath(new URL("../../", import.meta.url));
 export const FIXTURE_HOME = "/home/fixture";
 export const FIXTURE_STATE_DIR = "/srv/acme/state";
 /** The fixture project's checkout. It does not exist, and `project-config.ts` now reads `project.json` from the primary's checkout
- * (#2873), so `readThreeUnder` swaps in a checkout that does: this file reads the three paths, not the vocabulary. */
+ * (#2873), so `readBothUnder` swaps in a checkout that does: this file reads the two paths, not the vocabulary. */
 export const FIXTURE_CHECKOUT = "/srv/acme/repos/widgets";
 
 /**

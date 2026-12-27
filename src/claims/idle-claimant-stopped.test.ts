@@ -21,15 +21,10 @@ test("`canary-hour` is a field the idle reading names: a holder whose wait kind 
     { kind: "waiting", fields: ["canary-hour"] });
 });
 
-test("the order is told apart by its facts: isStoppedHolder is the one definition the reading and the text both ask", () => {
+test("a stopped holder is told apart by its facts: it built something and has no open pull request", () => {
   assert.equal(isStoppedHolder({ built: true, prs: [] }), true);
   assert.equal(isStoppedHolder({ built: true }), true);
   assert.equal(isStoppedHolder({ built: true, prs: [{ number: 1 }] as never }), false);
   assert.equal(isStoppedHolder({ built: false, prs: [] }), false);
   assert.equal(isStoppedHolder({ prs: [] }), false, "a caller that does not say is N's, as it was");
-  const text = stoppedNudgePrompt({ row: 4001, branch: "agent/x-4001", idleMinutes: 10, releaseMinutes: 45, canRelease: true });
-  const rowFields = Object.values(WAIT_FIELDS).filter((w) => w.on === "row");
-  for (const field of rowFields) assert.ok(text.includes(field.spelling), `spells ${field.spelling}`);
-  assert.match(text, /RELEASED/);
-  assert.doesNotMatch(stoppedNudgePrompt({ row: 4001, branch: null, idleMinutes: 10, releaseMinutes: 45, canRelease: false }), /RELEASED/);
 });

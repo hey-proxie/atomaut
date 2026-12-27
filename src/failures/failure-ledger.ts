@@ -36,14 +36,6 @@ export const MESSAGING_AUDIENCE_MISUSE_KIND = "messaging-audience-misuse";
 export const CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND = "chairman-label-not-chairman";
 
 /**
- * #5032: what the gate records of `priority:emergency`. `emergency-priority-used` (ref `<repo>#<row>:<incident>`) is a label the gate HONOURED, one line per row and incident: the daily
- * retro counts uses by it and `messaging/sources/emergency-priority.ts` tells the chairman from it. `emergency-priority-not-honoured` (ref `<repo>#<row>:<actor>:<why>`) is misuse.
- * Neither is seeded in `FAILURE_KINDS`, for the reason the one above is not.
- */
-export const EMERGENCY_PRIORITY_USED_KIND = "emergency-priority-used";
-export const EMERGENCY_PRIORITY_NOT_HONOURED_KIND = "emergency-priority-not-honoured";
-
-/**
  * The event kind for ONE REFUSED CLAIM: `<kind>\t<ts, ms>\t<ref>` with the REASON as the ref, one line of it, so that a storm is a count of lines and "the most frequent reason" is a
  * group by ref. Not seeded in `FAILURE_KINDS`, for the reason `MESSAGING_AUDIENCE_MISUSE_KIND` gives: `repeatsIn` and the daily pass read any key. Written by `row-claim.ts`'s
  * `recordClaimRefusal` (agent-org#972) and read by `org-health.ts`'s `readClaimRefusals` (agent-org#889): it lives here so both can name it without the other.

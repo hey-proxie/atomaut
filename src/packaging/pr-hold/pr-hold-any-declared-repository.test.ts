@@ -193,15 +193,10 @@ test("`liftableHolds` lifts a keyed item only for a key it is told is declared",
   assert.equal(liftableHolds(stale, NOW, new Set(["documents"])).lifts.length, 0, "another repository's key declares nothing for this one");
 });
 
-test("(7) A BARE `#148` ON A KEYED PULL REQUEST IS `agent-org#148`, and a cross-repository reference resolves against THAT repository's facts, never the first's", () => {
+test("(7) A BARE `#148` ON A KEYED PULL REQUEST IS `agent-org#148`, and on a first-repository item it is still `#148`", () => {
   const bare = keyedPr(["hold:ceo"], ["merged #148"]);
-  const merged = { "#148": OPEN, "a11ign/agent-org#148": resolved("merged") };
-  assert.deepEqual(lift(bare, merged).asked, [[149, "ceo", "agent-org"]], "agent-org#148 merged, the first repository's #148 open: lifted");
-  const open = { "#148": resolved("merged"), "a11ign/agent-org#148": OPEN };
-  assert.deepEqual(lift(bare, open).asked, [], "the first repository's #148 merged and agent-org#148 open: NOT lifted, which is the answer a first-repository read would have got wrong");
-  assert.deepEqual(referencesOf([waitItemOf(bare, "pr")]).map((r) => r.key), ["a11ign/agent-org#148"], "and that is the reference the gate reads");
-  const first = lift({ ...bare, repoKey: undefined, repo: undefined }, { "#148": resolved("merged") });
-  assert.deepEqual(first.asked, [[149, "ceo", undefined]], "while a first-repository item's bare reference is still `#148`");
+  assert.deepEqual(referencesOf([waitItemOf(bare, "pr")]).map((r) => r.key), ["a11ign/agent-org#148"]);
+  assert.deepEqual(referencesOf([waitItemOf({ ...bare, repoKey: undefined, repo: undefined }, "pr")]).map((r) => r.key), ["#148"]);
 });
 
 test("an open pull request of `agent-org` does not answer for the first repository's same-numbered reference", () => {

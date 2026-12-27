@@ -1,6 +1,6 @@
 /**
  * Nothing here reaches the network or a real `gh`: each reading is a child `node` importing the tool's modules with `HOME` pointed at a path that is not the real one, against directories this file makes in a temp directory and deletes.
- * A variable that leaked into the live tick would otherwise move its drain marker and reviewer state without a word, so a set but unusable variable is refused, never a fallback.
+ * A variable that leaked into the live tick would otherwise move its reviewer state and wake ledger without a word, so a set but unusable variable is refused, never a fallback.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,15 +18,14 @@ const FIXTURE_HOME = "/home/fixture";
 const STDERR_EXCERPT = 400;
 /**
  * The fixture project's checkout must hold a `project.json`, because `project-config.ts` reads it from the host's primary.
- * This file reads the three state paths, not the vocabulary, so a11ign's own checkout stands in for the fixture's.
+ * This file reads the two state paths, not the vocabulary, so a11ign's own checkout stands in for the fixture's.
  */
 const PRIMARY_CHECKOUT = HOME_CHECKOUT;
 
 const READER = `
-  const gate = await import(${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)});
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
   const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
-  process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
+  process.stdout.write(JSON.stringify({ REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
 
 function withRoot(body: RootBody) {
   const directory = mkdtempSync(join(tmpdir(), "a11y-shadow-state-dir-"));
@@ -45,13 +44,13 @@ function runnerCopy(root: string) {
   return copy;
 }
 
-test("with a runner-made copy named, all three readers resolve under it, ahead of what host.json declares", () => {
+test("with a runner-made copy named, both readers resolve under it, ahead of what host.json declares", () => {
   withRoot((root) => {
     const copy = runnerCopy(root);
     const run = readFour(root, copy, "/srv/acme/state");
     assert.equal(run.status, 0, `the modules failed to import: ${run.stderr.slice(0, STDERR_EXCERPT)}`);
     assert.deepEqual(JSON.parse(run.stdout) as ReadStatePaths, {
-      DRAIN_MARKER: `${copy}/drain`, REVIEWER_STATE_DIR: copy, ledger: `${copy}/wake-ledger`,
+      REVIEWER_STATE_DIR: copy, ledger: `${copy}/wake-ledger`,
     });
     assert.equal(stateEntryPath("", { host: { stateDir: "/srv/acme/state" }, env: {} }), "/srv/acme/state",
       "POSITIVE CONTROL: the same host with the variable unset reads its own stateDir, so the copy above was chosen by the variable");
@@ -66,7 +65,7 @@ function assertImportRefused(root: string, value: string, { what, message }: Ref
 }
 
 /**
- * Import the three readers with `shadowDirectory` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDirectory` is given.
+ * Import both readers with `shadowDirectory` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDirectory` is given.
  * The runner hands the candidate its copy through this variable, because `decide` has no state-directory parameter. A host is always written, since the tool finds its project through it and a standalone tool has no other way.
  * @param root the directory `host.json` is written in
  * @param shadowDirectory the value of the variable, or undefined to leave it unset

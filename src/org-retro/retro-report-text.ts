@@ -5,7 +5,6 @@
 import { ACCOUNT_LIMIT_LOG } from "../accounts/account-limit.ts";
 import { ledgerLine as handFixLine } from "../failures/hand-fix-ledger.ts";
 import { correctionsLine } from "../decisions/found-by-chairman.ts";
-import { BLOCKING_FILE } from "../blocking-impact.ts";
 import { renderDora, doraDeclarations } from "../readings/dora.ts";
 import { unwaitedLines } from "../unwaited-stock-rows.ts";
 import { untieredLines } from "../untiered-ready-rows.ts";
@@ -14,7 +13,7 @@ import { IDLE_CLAIM_INCIDENT_MINUTES, incidentSummary } from "../claims/idle-cla
 import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenSummary } from "../failures/merged-row-open-incident.ts";
 import { INERT_OPTION_MINUTES, inertOptionSummary } from "../failures/inert-option-incident.ts";
 import { safetyCheckDenialSummary } from "../failures/safety-check-denial-incident.ts";
-import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, emergencyPriorityLines, previousReading, redPrStats, specLintRefusedLines, verdictFor } from "./journal-stats-and-verdicts.ts";
+import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, previousReading, redPrStats, specLintRefusedLines, verdictFor } from "./journal-stats-and-verdicts.ts";
 import type { SharedFailures } from "./shared-failure-reading.types.ts";
 import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration } from "./retro-window-and-journal-patterns.ts";
 import type { IdleClaimedHours, PauseReading } from "./retro-window-and-journal-patterns.types.ts";
@@ -36,7 +35,7 @@ export function renderReport(report: ReturnType<typeof buildReport>): string {
   const from = new Date(report.window.since).toISOString();
   const to = new Date(report.window.until).toISOString();
   return [`ORG RETROSPECTIVE ${report.date} -- the 24 hours ${from} to ${to}`, "", pauseLine(report.pause), "",
-    ...mergedLines(report), ...stallLines(report), ...journalDerivedLines(report), ...redLines(report.red), ...blockingLines(report.blocking), ...circularWaitLines(report.circularWaits), ...idleClaimLines(report.idleClaims), ...idleClaimedHoursLines(report.idleClaimedHours), ...mergedRowOpenLines(report.mergedRowOpen), ...inertOptionLines(report.inertOptions), ...safetyDenialLines(report.safetyDenials), ...sharedFailureLines(report.sharedFailures), ...spendLines(report), ...unwaitedLines(report.unwaited), ...untieredLines(report.untiered), ...underspecifiedLines(report.underspecified ?? null), ...specLintRefusedLines(report.specLintRefused), ...emergencyPriorityLines(report.emergencyPriority), ...doraLines(report.dora), ...trendLines(report), ""].join("\n");
+    ...mergedLines(report), ...stallLines(report), ...journalDerivedLines(report), ...redLines(report.red), ...idleClaimLines(report.idleClaims), ...idleClaimedHoursLines(report.idleClaimedHours), ...mergedRowOpenLines(report.mergedRowOpen), ...inertOptionLines(report.inertOptions), ...safetyDenialLines(report.safetyDenials), ...sharedFailureLines(report.sharedFailures), ...spendLines(report), ...unwaitedLines(report.unwaited), ...untieredLines(report.untiered), ...underspecifiedLines(report.underspecified ?? null), ...specLintRefusedLines(report.specLintRefused), ...doraLines(report.dora), ...trendLines(report), ""].join("\n");
 }
 
 /**
@@ -197,22 +196,6 @@ function doraLines(report: ReturnType<typeof buildReport>["dora"]): string[] {
   if (report === undefined) return [];
   if (report === null) return ["", `DORA: ${UNKNOWN} (the declaration or the DORA reader could not be read)`];
   return ["", ...renderDora(report)];
-}
-
-/** @param blocking @returns {string[]} */
-function blockingLines(blocking: ReturnType<typeof buildReport>["blocking"]): string[] {
-  if (blocking === undefined) return [`- Top blocker: ${UNKNOWN} (${BLOCKING_FILE} could not be read, so "nothing was shelved" cannot be said)`];
-  if (blocking === null) return ["- Top blocker: none (nothing was shelved behind a claim in the window)"];
-  const row = blocking.row === null ? "" : ` holding #${blocking.row}`;
-  return [`- Top blocker: ${blocking.holder}${row}; shelved up to ${blocking.rows} rows for ${duration(blocking.minutes)} (${grouped(Math.round(blocking.rowMinutes))} row-minutes; measured from the gate's per-tick count)`];
-}
-
-/** @param circularWaits @returns {string[]} */
-function circularWaitLines(circularWaits: ReturnType<typeof buildReport>["circularWaits"]): string[] {
-  if (circularWaits === undefined) return [`- Circular waits: ${UNKNOWN} (${BLOCKING_FILE} could not be read, so "no cycle was found" cannot be said)`];
-  if (circularWaits.found === 0) return ["- Circular waits: 0 found"];
-  const longest = Math.max(...circularWaits.standing.map((c) => c.minutes), ...circularWaits.broken.map((c) => c.minutes));
-  return [`- Circular waits: ${circularWaits.found} found (${circularWaits.broken.length} broken, longest ${longest} minutes; ${circularWaits.standing.length} standing)`];
 }
 
 /**

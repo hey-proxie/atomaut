@@ -19,8 +19,7 @@ import { fileURLToPath } from "node:url";
 import { loadClasses, whyNotClass } from "../registry.ts";
 import { serveOrdersByRun } from "../../readings/serve-by-run.ts";
 import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
-import { formatRowCallCountAssessment, rowCallCountAssessedCalls } from "../../work-gate/row-call-count-assessment.ts";
-import { rowCallCountOrders } from "../../work-gate/row-call-count-orders.ts";
+import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 import cls, { ALLOWED, CALLS_FOR_LARGER_TIER, DEFAULT_ANSWER, GapGoneError, REASON_CAP_CHARS, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, ROW_SCOPE, ROW_TRACKER, callsNamedIn } from "./row-call-count-signal.ts";
 import type { ActionText, TierReading } from "./row-call-count-signal.types.ts";
@@ -39,9 +38,9 @@ const itemOf = (over: Partial<TicketItem> = {}): TicketItem => ({
 });
 const portOf = (item: TicketItem | null): Pick<TicketPort, "readItem"> => ({ readItem: () => item });
 
-/** The order the gate mints for ONE row, from the shipped `rowCallCountOrders`, so the class is tested against the real prompt and key. */
-const [minted] = rowCallCountOrders([{ row: 4242, session: "worker-4242", calls: 143 }]);
-const ORDER: ServeOrder = { session: minted.session, cause: minted.cause, causeKey: minted.causeKey, subject: minted.subject, discriminator: minted.discriminator, prompt: minted.prompt };
+/** An order for ONE claimed row, in the shape `wake` hands a class. */
+const ORDER: ServeOrder = { session: "product-manager", cause: "row-call-count-signal", causeKey: "product-manager/row-call-count-signal/4242", subject: "4242", discriminator: "143",
+  prompt: "1 claimed row(s): #4242 (worker-4242, 143 calls)." };
 
 test("POSITIVE CONTROL: the question holds the order, the default and the allowed answers", () => {
   const question = cls.buildQuestion(ORDER, portOf(itemOf()));
@@ -49,7 +48,7 @@ test("POSITIVE CONTROL: the question holds the order, the default and the allowe
   assert.equal(question.default, DEFAULT_ANSWER);
   assert.deepEqual([...question.allowed], ["one-unit", "split", "escalate"]);
   assert.deepEqual([...cls.allowed], [...ALLOWED]);
-  assert.match(question.text, /4242 is claimed/);
+  assert.match(question.text, /#4242/);
   assert.match(question.text, /143 calls/);
   assert.ok(question.allowed.includes(question.default), "the default is an allowed answer");
 });
@@ -58,11 +57,11 @@ test("POSITIVE CONTROL: each allowed answer yields exactly its declared actions"
   const item = { tracker: ROW_TRACKER, scope: ROW_SCOPE, id: 4242 };
   const one = cls.actionsFor({ answer: "one-unit", text: "One module, one command." }, ORDER);
   assert.deepEqual(one, [{ type: "post", item, kind: "decision", text: formatRowCallCountAssessment({ calls: 143, split: false, note: "One module, one command." }) }]);
-  assert.equal(rowCallCountAssessedCalls([{ body: (one[0] as ActionText).text }]), 143);
+  assert.match((one[0] as ActionText).text, /\ncalls=143\n/, "the count is in the comment");
   const owed = [{ type: "change", item, change: { addFlags: ["answer-owed:product-manager"] } }];
   assert.deepEqual(cls.actionsFor({ answer: "split", text: "Two deliverables." }, ORDER), [{ type: "post", item, kind: "decision", text: "split: Two deliverables." }, ...owed]);
   assert.deepEqual(cls.actionsFor({ answer: "escalate", text: "Cannot tell." }, ORDER), [{ type: "post", item, kind: "decision", text: "escalate: Cannot tell." }, ...owed]);
-  assert.equal(rowCallCountAssessedCalls([{ body: (cls.actionsFor({ answer: "split", text: "x" }, ORDER)[0] as ActionText).text }]), null);
+  assert.doesNotMatch((cls.actionsFor({ answer: "split", text: "x" }, ORDER)[0] as ActionText).text, /calls=/, "a split is not recorded as an assessment");
 });
 
 test("POSITIVE CONTROL: the reason is capped, the count is read from the prompt, and the module is a class the registry loads", async () => {
@@ -101,7 +100,6 @@ test("NEGATIVE CONTROL: a prompt naming no count posts the reason alone, which s
   const bare = { ...ORDER, prompt: "no count here" };
   const [post] = cls.actionsFor({ answer: "one-unit", text: "One unit." }, bare) as unknown as ActionText[];
   assert.equal(post.text, "One unit.");
-  assert.equal(rowCallCountAssessedCalls([{ body: post.text }]), null);
 });
 
 async function tierOf(decide?: NonNullable<Parameters<typeof serveOrdersByRun>[1]["decide"]>): Promise<TierReading> {

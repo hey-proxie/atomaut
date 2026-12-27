@@ -1,7 +1,6 @@
 /**
  * Typing one order into its seat: the prompt, the window it is sent into, a started seat's undo when its start did not land, and the follow-up check.
  */
-import { readBlockingRecord } from "../../trunk/blast-tail.ts";
 import { stateEntryPath } from "../../host/host-config.ts";
 import { firstLine, herdrAgentName, closedNote, ORG_SESSION } from "../../agents/herdr-agents.ts";
 import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
@@ -37,7 +36,7 @@ import type { ContextOrder, ContextOutcome, ContextSeams, GateOrder, ModelProfil
  * @param target.workspace the workspace this tick opened for the process
  * @param target.order text the target carries over the order's own prompt (a reviewer's verified-checkout sentence)
  * @param target.order.prompt the carried text itself
- * @param seams the run and sleep the prompt is typed with, the launch facts and context its text is addressed with, and the claim, env, id, blocking and session around it
+ * @param seams the run and sleep the prompt is typed with, the launch facts and context its text is addressed with, and the claim, env, id and session around it
  * @param seams.run runs a herdr command and returns what it printed
  * @param seams.sleep waits ms between polls of herdr
  * @param seams.launch the launch facts the prompt's launch advice reads
@@ -45,26 +44,25 @@ import type { ContextOrder, ContextOutcome, ContextSeams, GateOrder, ModelProfil
  * @param seams.claimer releases the row claimed for a process this tick started when the start is abandoned
  * @param seams.env the environment the claimed row is released under
  * @param seams.orderId `orderId` is the wake id the follow-up header names (#4068)
- * @param seams.blocking reads the gate's last count of shelved rows the prompt's claim-blocks line reads
  * @param seams.session the herdr session the prompt is sent to
  * @returns why the order is UNDELIVERED, or `null` when it landed
  */
-export function promptTarget(order: GateOrder, target: PromptTarget, { run, sleep = sleepSync, launch, context, claimer, env, orderId, blocking = () => readBlockingRecord(stateEntryPath("")), session = ORG_SESSION }: PromptSeams): string | null {
+export function promptTarget(order: GateOrder, target: PromptTarget, { run, sleep = sleepSync, launch, context, claimer, env, orderId, session = ORG_SESSION }: PromptSeams): string | null {
   const isStarted = target.profile !== undefined;
   const notReady = isStarted ? notReadyWhy(run, target.label, sleep) : null;
   if (notReady !== null) return `${notReady}${abandonedStart(target, { run, claimer, env })}`;
-  const refused = typePrompt(order, target, { run, launch, context, orderId, blocking, session });
+  const refused = typePrompt(order, target, { run, launch, context, orderId, session });
   if (refused !== null) return refused;
   const untaken = isStarted ? untakenWhy(run, target.label, sleep) : null;
   return untaken === null ? null : `${untaken}${abandonedStart(target, { run, claimer, env })}`;
 }
 
 function typePrompt(order: GateOrder, target: PromptTarget,
-  { run, launch, context, orderId, blocking, session }: TypePromptSeams): string | null {
+  { run, launch, context, orderId, session }: TypePromptSeams): string | null {
   try {
     run(["--session", session, "agent", "prompt", herdrAgentName(target.label),
       addressed(carriedOrder(order, target), target.label,
-        { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, blocking: blocking() ?? undefined, model: (target.profile as ModelProfile | undefined)?.model,
+        { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, model: (target.profile as ModelProfile | undefined)?.model,
           briefRole: order.briefRole })]);
     return null;
   } catch (error) {

@@ -10,8 +10,6 @@ import { mergedRowOpenSummary } from "../failures/merged-row-open-incident.ts";
 import { readAgents } from "../agents/herdr-agents.ts";
 import { rows } from "../plugins/rows.ts";
 import { correctionsPerDay } from "../decisions/found-by-chairman.ts";
-import { BLOCKING_FILE, deadlockSummary, parseRecord as parseBlockingRecord, topBlocker } from "../blocking-impact.ts";
-import type { DeadlockSummary, TopBlocker } from "../index.types.ts";
 import { doraNumbers } from "../readings/dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
@@ -19,7 +17,7 @@ import { untieredReadyRows, ghReadyReader } from "../untiered-ready-rows.ts";
 import { MS_PER_MINUTE, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, utcDate } from "./retro-window-and-journal-patterns.ts";
 import { READINGS_FILE, previousReading, readReadings } from "./readings-file.ts";
 import { notSameFailureClosures, sharedFailureWakes } from "./shared-failure-reading.ts";
-import { emergencyPriorityOf, parsedFailureLedger, specLintRefusalsOf } from "./failure-ledger-counts.ts";
+import { parsedFailureLedger, specLintRefusalsOf } from "./failure-ledger-counts.ts";
 import { idleStats, journalLines, ledgerEntries, ledgerStats, releaseStats } from "./journal-and-ledger-readings.ts";
 import type { RetroReads } from "./retro-read-seams.types.ts";
 import type { TimeWindow } from "./index.types.ts";
@@ -27,7 +25,7 @@ import type { BrokenRed, FailedCheck, NumberRow, OpenPull, RedPrStats, ReportRea
 import type { SharedFailures } from "./shared-failure-reading.types.ts";
 export { PAUSED_SHARE, READINGS_FILE, parseReadings, previousReading, readReadings, verdictFor } from "./readings-file.ts";
 export { SHARED_FAILURE_HELD_KIND, SHARED_FAILURE_NOT_SAME_KIND, notSameFailureClosures, sharedFailureEvents, sharedFailureWakes } from "./shared-failure-reading.ts";
-export { emergencyPriorityLines, specLintRefusedLines } from "./failure-ledger-counts.ts";
+export { specLintRefusedLines } from "./failure-ledger-counts.ts";
 export { RELEASE_REASON_KINDS, idleStats, journalLines, ledgerEntries, ledgerStats, releaseStats } from "./journal-and-ledger-readings.ts";
 
 /** @param n @returns {number | null} whole units, `null` staying `null` */
@@ -206,7 +204,6 @@ function stateFilesClass({ stateDir }: RetroClassesWhere) {
     name: "state files",
     read: () => ({
       ledger: readText(`${stateDir}/wake-ledger`),
-      blockingRecord: readText(`${stateDir}/${BLOCKING_FILE}`),
       readings: readReadings(join(stateDir, READINGS_FILE)),
       accountLimitLog: readAccountLimitLog(stateDir),
     }),
@@ -246,7 +243,6 @@ function doraClass({ now, readDoraReport }: RetroClassesWhere) {
  * computed here is pure and a test drives it with a fixture window whose answers are checked by hand.
  * The Claude pause is `null` when it is unknown, and the idle figures are corrected only when it is known.
  * @param reads the raw reads of each source, `null` for one that was refused
- * `blockingRecord` absent or `null` is a record nobody read or that could not be parsed: the top-blocker line says `unknown`, never "nothing was shelved".
  * `failureLedger` absent or `null` is a ledger nobody read or that could not be read (a line that does not parse included): the corrections line and the spec-lint refusals line say `unknown`, never `0`.
  * `unwaited` absent or `null` is a stock-row read nobody made or that was refused: `unknown`, never 0.
  * `untiered` absent or `null` is a ready-row read nobody made or that was refused (a tracker that could not be listed included): `unknown`, never 0.
@@ -317,12 +313,11 @@ function stockFigures({ reads, now, window, readings }: { reads: ReportReads; no
   const { lines, closed, stock, failures } = readings;
   return {
     unwaited: stock.unwaited, untiered: stock.untiered,
-    blocking: topBlockerOf(reads.blockingRecord ?? null, now), circularWaits: circularWaitsOf(reads.blockingRecord ?? null, now),
     idleClaims: incidentSummary(reads.idleClaims ?? null), idleClaimedHours: stock.idleClaimedHours,
     mergedRowOpen: mergedRowOpenSummary(reads.mergedRowOpen ?? undefined), inertOptions: inertOptionSummary(reads.inertOptions ?? undefined),
     safetyDenials: safetyCheckDenialSummary(reads.safetyDenials ?? undefined), sharedFailures: { wakes: lines === null ? null : sharedFailureWakes(lines), notSameFailure: closed === null ? null : notSameFailureClosures(closed, window) } satisfies SharedFailures,
     underspecified: stock.underspecified, specLintRefused: specLintRefusalsOf(failures, window),
-    emergencyPriority: emergencyPriorityOf(failures, window), dora: reads.dora,
+    dora: reads.dora,
   };
 }
 
@@ -337,29 +332,6 @@ function stockReads(reads: Parameters<typeof buildReport>[0]) {
     idleClaimedHours: reads.idleClaimedHours ?? null,
     underspecified: reads.underspecified ?? null,
   };
-}
-
-/**
- * @param text the blocking record's text, or null when nobody read it
- * @param now the time the cycles are counted at, in epoch ms
- * @returns `undefined` for a record nobody read or that does not parse (`unknown`), otherwise the cycles the daily pass counts (agent-org#930)
- */
-function circularWaitsOf(text: string | null, now: number): DeadlockSummary | undefined {
-  if (text === null) return undefined;
-  const summary = attempt(() => deadlockSummary(parseBlockingRecord(text), now));
-  return summary.ok ? summary.value : undefined;
-}
-
-/**
- * @param text the blocking record's text, or null when nobody read it
- * @param now the time the window ends at, in epoch ms
- * @returns `undefined` for a record nobody read or that does not parse (`unknown`), `null` for one that read and holds nothing shelved in the window
- */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- blockingLines prints undefined (the record was not read) and null (nothing was shelved) differently
-function topBlockerOf(text: string | null, now: number): TopBlocker | null | undefined {
-  if (text === null) return undefined;
-  const blocker = attempt(() => topBlocker(parseBlockingRecord(text), now));
-  return blocker.ok ? blocker.value : undefined;
 }
 
 /** @param report the report before `numbers` is attached @returns {Record<string, number | null>} */

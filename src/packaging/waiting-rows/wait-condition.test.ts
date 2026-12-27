@@ -122,21 +122,12 @@ test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #2867` wit
   assert.ok(stale[0].remove.some((field) => field.includes("hold:ceo")), "the label is named");
   assert.ok(stale[0].remove.some((field) => field.includes("Waiting-for: closed #2867")), "the declaring line is named");
   assert.equal(stale[0].resolvedAt, NOW - 4 * HOUR_MS);
-  const [order] = staleWaitOrders(stale) as GateOrder[];
-  assert.equal(order.session, "ceo");
-  assert.equal(order.cause, "org-health");
-  assert.equal(order.subject, "stale-wait-2988");
-  assert.match(order.prompt, /#2988 declares `Waiting-for: closed #2867` and that condition is now TRUE/);
-  assert.match(order.prompt, /hold:ceo/);
-  assert.equal(holdExcused(pr, { facts: closed2867, now: NOW }), false, "the label no longer excuses it");
 });
 
-test("the SAME fixture with #2867 OPEN yields no stale-wait and keeps the hold excused; an unread reference is excused too, never released", () => {
+test("the SAME fixture with #2867 OPEN yields no stale-wait, and neither does an unread reference", () => {
   const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
   assert.deepEqual(staleWaits({ items: [waitItemOf(pr, "pr")], facts: open2867, now: NOW }), []);
-  assert.equal(holdExcused(pr, { facts: open2867, now: NOW }), true);
   assert.deepEqual(staleWaits({ items: [waitItemOf(pr, "pr")], facts: { items: {} }, now: NOW }), [], "a refused read is an unknown, not a resolution");
-  assert.equal(holdExcused(pr, { facts: { items: {} }, now: NOW }), true);
 });
 
 test("a `Waiting-for:` line on an item nothing holds is a leftover and stops nothing: it is not stale", () => {
@@ -199,14 +190,11 @@ test("a clock already in the past is not a wait field", () => {
   assert.deepEqual(waitFieldsOf(waitItemOf({ number: 1, body: "Not-before: 2026-10-01\nFleet-hold-until: 2026-10-01T00:00:00Z\n" }, "row"), NOW), []);
 });
 
-test("`Waiting-for: soon` is wait-without-reason, never a pass; `manual` is counted and not bare", () => {
+test("`Waiting-for: soon` is a bare wait, never a pass; `manual` is counted and not bare", () => {
   const soon = waitItemOf(heldPr([], { body: "Waiting-for: soon\n" }), "pr");
   const bare = bareWaits({ items: [soon], now: NOW });
   assert.equal(bare.length, 1);
   assert.deepEqual(bare[0].fields, ["hold:ceo"]);
-  const reading = waitWithoutReasonReading({ now: NOW, bare });
-  assert.equal(reading.status, "tripped");
-  assert.match(reading.detail, /#2988 \(hold:ceo, quiet 5 h\)/);
   assert.deepEqual(staleWaits({ items: [soon], facts: closed2867, now: NOW }), [], "and it is never read as resolved");
   const manual = waitItemOf(heldPr([], { body: "Waiting-for: manual\n" }), "pr");
   assert.deepEqual(bareWaits({ items: [manual], now: NOW }), []);

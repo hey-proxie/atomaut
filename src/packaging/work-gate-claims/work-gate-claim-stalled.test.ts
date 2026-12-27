@@ -104,6 +104,11 @@ test("#913 (1) a claim record by account A and a holder comment by account B mar
   assert.equal(commentMove([claim(300, { author: SCHEDULER }), marked({ minutesAgo: 200, role: "worker-7" }), marked({ minutesAgo: 90, role: "worker-7" })], record, "worker-7"), ago(90), "the newest one");
 });
 
+test("a decided-by marker names the session that wrote it, and a text without one names nobody", () => {
+  assert.equal(decidedBy("no marker here"), null);
+  assert.equal(decidedBy("x\n\n<!-- decided-by: worker-7 -->"), "worker-7", "the run-less spelling plugins/github/wrapper/gh writes when it has no run id");
+});
+
 test("#913 (2) a comment marked with ANOTHER session, one older than the claim record, and a record itself are not moves", () => {
   const record = claimRecordOf([claim(300, { author: SCHEDULER })])!;
   const base = claim(300, { author: SCHEDULER });
