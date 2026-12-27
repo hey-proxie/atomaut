@@ -31,6 +31,8 @@ const REFUSED = [
   { name: "inside $()", command: "echo $(agent-org ticket:pair)" },
   { name: "inside backquotes", command: "echo `agent-org ticket:pair`" },
   { name: "with its output redirected", command: "agent-org ticket:pair >code.txt" },
+  { name: "behind time -p", command: "time -p atomaut ticket:pair" },
+  { name: "behind env -a", command: "env -a n atomaut ticket:pair" },
 ];
 
 const LET_THROUGH = [
@@ -43,6 +45,8 @@ const LET_THROUGH = [
   { name: "a test run of its file", command: "pnpm exec rstest run src/ticket-mode/pair-command.test.ts" },
   { name: "a longer command name", command: "agent-org ticket:pair-check" },
   { name: "another command", command: "agent-org ticket:ui-served" },
+  { name: "behind time -p, a grep that names it", command: "time -p grep -rn \"atomaut ticket:pair\" src" },
+  { name: "a name env -a takes", command: "env -a atomaut ticket:pair" },
 ];
 
 for (const { kind, options } of RUNS) {

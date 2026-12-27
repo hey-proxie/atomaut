@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
 import { EXPOSURE_EVERY_MS, serveCheckBy } from "./pool-exposure.ts";
-import { duringBoardStop } from "./board-stop.ts";
+import { duringBoardStop, markBoardStopping, takingStopBack } from "./board-stop.ts";
+import { notingSignals } from "./serve-check-child/serve-check-child.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import type { RunResult } from "../../install/service/index.types.ts";
 import type { ServeCheck } from "../../install/service.ts";
 import type { AsyncBody } from "./pool-exposure.types.ts";
@@ -129,20 +131,27 @@ test("A11-279: after a check that could not read or serve a port, the next is fi
   assert.equal(run.held.asked, 2);
 });
 
-/** A serve check whose one `tailscale` call answers `result`, on a board that `stopping` says is stopping; `settled` counts the waits for the board's signal. */
+/** A serve check whose child makes one `tailscale` call that answers `result`, on a board that `stopping` says is stopping; `settled` counts the waits for the board's signal. */
 function serveCheckOver(result: RunResult, { stopping }: BoardState) {
   const waits = { settled: 0 };
   const check = serveCheckBy({
-    run: () => result,
-    check: async (run) => [{ service: "ui", state: "refused", port: 9443, why: run("tailscale", []).stderr }],
+    ask: async () => {
+      const calls = notingSignals(() => result);
+      const checks = [{ service: "ui", state: "refused", port: 9443, why: calls.run("tailscale", []).stderr }];
+      return { status: 0, stdout: `${JSON.stringify({ checks, isCut: calls.wasCut() })}\n`, stderr: "" };
+    },
     settle: async () => { waits.settled += 1; },
     isStopping: () => stopping,
   });
   return { check, waits };
 }
 
+/** A serve check whose child answers `result`, on a board that `stopping` says is stopping. */
+const childAnswering = (result: ExecResult, { stopping }: BoardState) => serveCheckBy({ ask: async () => result, settle: async () => {}, isStopping: () => stopping });
+
 const CUT: RunResult = { status: null, stdout: "", stderr: "stopped", signal: "SIGTERM" };
 const ABSENT: RunResult = { status: null, stdout: "", stderr: "spawnSync tailscale ENOENT" };
+const CHILD_ENDED: ExecResult = { status: null, stdout: "", stderr: "", signal: "SIGTERM" };
 
 test("HEY-410: a serve check the board's stop cut off says nothing and keeps the last checks", async () => {
   const cut = serveCheckOver(CUT, { stopping: true });
@@ -160,8 +169,26 @@ test("HEY-410: a serve check cut off while the board runs, and a missing tailsca
   assert.equal(absent.waits.settled, 0, "a call no signal ended costs no wait");
 });
 
+test("HEY-38: a child a signal ended says nothing on a stopping board, and is said to have failed on a running one", async () => {
+  assert.equal(await childAnswering(CHILD_ENDED, { stopping: true })(), null);
+  await assert.rejects(childAnswering(CHILD_ENDED, { stopping: false }), { message: "the serve check's child was ended by SIGTERM" });
+});
+
+test("HEY-38: a child that failed is said once in the log, and the last checks are kept", async () => {
+  const made = poolFixture({ keys: [] });
+  const pool = made.restart({ serveCheck: childAnswering({ status: 1, stdout: "", stderr: "cannot find module\nat x" }, { stopping: false }) });
+  assert.deepEqual(await logged(() => pool.tick()), ["ticket:serve: the serves could not be checked: cannot find module"]);
+});
+
 test("HEY-410: a pass of a stopping board asks for no serve check", async () => {
   const run = checked([UI_BACK]);
   await duringBoardStop(() => run.pool.tick());
   assert.equal(run.held.asked, 0);
+});
+
+test("HEY-38: a board told to stop while a serve check is out runs no more of that pass's look after the host", async () => {
+  const made = poolFixture({ keys: [] });
+  const pool = made.restart({ serveCheck: async () => { markBoardStopping(); return [{ service: "ui", state: "refused", port: 9443, why: "no name" }]; } });
+  await takingStopBack(() => logged(() => pool.tick()));
+  assert.deepEqual(pool.hostAlerts(), [], "the alerts are settled after the check, so a pass that stopped raises none");
 });

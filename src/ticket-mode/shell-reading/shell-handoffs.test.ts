@@ -27,7 +27,7 @@ testEach("a wrapper option's value is not taken for the program", runs([
   "sudo -u root rm x", "sudo -nu root rm x", "sudo -uroot rm x", "sudo --user root rm x", "sudo --user=root rm x", "env -u HOME rm x",
   "nice -n 10 rm x", "ionice -c 3 rm x", "ionice -c3 rm x", "timeout -s KILL 10 rm x", "timeout -k 5 10 rm x", "xargs -n 1 -P 4 rm",
   "xargs -I {} rm {}", "stdbuf -o L rm x", "exec -a name rm x", "flock /tmp/l rm x", "flock -w 5 /tmp/l rm x", "sudo -n env -u A rm x",
-  "env -a n rm x", "env --argv0 n rm x", "/usr/bin/time -f %e rm x", "time --format %e rm x", "time -o log rm x", "time --output log rm x",
+  "env -a n rm x", "nohup env -u HOME rm x", "env --argv0 n rm x", "/usr/bin/time -f %e rm x", "time --format %e rm x", "time -o log rm x", "time --output log rm x",
 ]), ({ command, expected }) => assert.equal(program(command), expected));
 
 testEach("the program behind a wrapper's flag is found when it is not rm", [{ name: "sudo -n cat", command: "sudo -n cat /path", expected: "cat" }], ({ command, expected }) =>

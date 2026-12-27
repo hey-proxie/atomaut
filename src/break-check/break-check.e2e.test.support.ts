@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
+import { isProcessRunning } from "../lib/processes/process-running.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
@@ -68,11 +69,10 @@ export const EMPTY = { "src/loops.ts": "export function loops(): void {}\n", "sr
 export const ENDLESS = { "src/loops.ts": looping("loops", "hang"), "src/hoards.ts": looping("hoards", "hoard") };
 
 export const copiesLeft = (): string[] => readdirSync(tmpdir()).filter((name) => name.startsWith("atomaut-break-check-"));
-export const isRunning = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
 /** The processes whose command or working directory is in a copy of a run of this test's temporary directory. */
 export const processesInCopies = (): string[] => readdirSync("/proc").filter((name) => /^\d+$/.test(name)).filter((name) => {
   try {
-    return isRunning(Number(name)) && readFileSync(`/proc/${name}/environ`, "utf8").includes(`${tmpdir()}/atomaut-break-check-`);
+    return isProcessRunning(Number(name)) && readFileSync(`/proc/${name}/environ`, "utf8").includes(`${tmpdir()}/atomaut-break-check-`);
   } catch {
     return false;
   }

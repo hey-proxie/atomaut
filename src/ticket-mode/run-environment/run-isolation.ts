@@ -7,6 +7,7 @@ import { requirePrivate } from "../../test-host/private-temporary.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { log } from "../pool/pool-state.ts";
@@ -17,9 +18,15 @@ export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryNa
 
 
 /**
- * The most entries one pass of the sweep removes. Removal is never one recursive `rm`, since a large directory operation is what took the host down, so a directory with thousands of entries goes over a few passes.
+ * The most entries one pass of the sweep removes, in the run directories and `/tmp` together. Removal is never one recursive `rm`, since a large directory operation is what took the host down, so a directory with thousands of entries goes over a few passes.
  */
 export const MAX_REMOVALS_PER_PASS = 500;
+
+/** The most of {@link MAX_REMOVALS_PER_PASS} that `/tmp` gets in a pool with a private base: it is swept first, and the run directories have what it does not use. */
+export const LEGACY_REMOVALS_PER_PASS = 100;
+
+/** The least time between two lines saying the run directories' sweep is behind: a pass runs every few seconds. */
+const BACKLOG_SAY_MS = 60 * 60_000;
 
 /** How long a directory must have gone unmodified before the sweep takes it: a run being started has made its directory and not yet recorded its workspace. */
 export const SWEEP_GRACE_MS = 10 * 60_000;
@@ -46,24 +53,42 @@ export function withRunTemporaryMade(context: PoolContext, environment: Record<s
  */
 const queuedNames = (context: PoolContext): Set<string> => new Set(context.store.get().entries.map((entry) => runTemporaryName(entry.batch ?? entry.ticket.key)));
 /**
- * Remove the run directories no held run or listed session owns, within {@link MAX_REMOVALS_PER_PASS} entries, and then the legacy entries in `/tmp` with what is left of them (`legacy-temporary.ts`). Does nothing for a run
- * directory when the pool gives runs no private directory (`context.runTmpBase` unset: every test, and an instance started without one), and nothing in `/tmp` when it names none. A directory that cannot be read or removed
- * is said, and tried at the next pass. Never throws. A pool with no private base has no run directory to list herdr for, so its pass takes no turn of the event loop for this.
+ * Sweep the legacy entries in `/tmp` (`legacy-temporary.ts`) and remove the run directories no held run or listed session owns, within {@link MAX_REMOVALS_PER_PASS} entries in all. Does nothing for a run directory when
+ * the pool gives runs no private directory (`context.runTmpBase` unset: every test, and an instance started without one), and nothing in `/tmp` when it names none. A directory that cannot be read or removed is said, and
+ * tried at the next pass. Never throws. A pool with no private base has no run directory to list herdr for, so `/tmp` has the whole budget and its pass takes no turn of the event loop.
  * @param context the pool's context
  */
 export function sweepRunTemporary(context: PoolContext): Promise<void> | void {
-  const budget = new Budget(MAX_REMOVALS_PER_PASS);
-  if (context.runTmpBase === undefined) return sweepLegacyTemporary(context, budget);
-  return sweepRunDirectoriesThenLegacy(context, context.runTmpBase, budget);
+  if (context.runTmpBase === undefined) return sweepLegacyTemporary(context, new Budget(MAX_REMOVALS_PER_PASS));
+  return sweepLegacyThenRunDirectories(context, context.runTmpBase);
 }
 
 /**
- * Sweep the run directories under `base`, then the legacy entries in `/tmp`, within `budget`.
+ * Sweep `/tmp` within {@link LEGACY_REMOVALS_PER_PASS}, then the run directories under `base` within what is left of the pass. `/tmp` goes first so that a backlog of run directories cannot take its turn.
  * @param context the pool whose run directories are swept
+ * @param base the directory the run directories are under
  */
-async function sweepRunDirectoriesThenLegacy(context: PoolContext, base: string, budget: Budget): Promise<void> {
+async function sweepLegacyThenRunDirectories(context: PoolContext, base: string): Promise<void> {
+  const legacy = new Budget(LEGACY_REMOVALS_PER_PASS);
+  sweepLegacyTemporary(context, legacy);
+  const share = MAX_REMOVALS_PER_PASS - LEGACY_REMOVALS_PER_PASS + legacy.left;
+  const budget = new Budget(share);
   await sweepRunDirectories(context, base, budget);
-  sweepLegacyTemporary(context, budget);
+  if (budget.left === 0) sayBehind(context, base, share);
+}
+
+/**
+ * Say, at most once every {@link BACKLOG_SAY_MS}, that a pass used all it had on the run directories.
+ * @param context the pool's context, for its clock and the time it was last said
+ * @param base the directory the run directories are under
+ * @param removed how many entries the pass removed there
+ */
+function sayBehind(context: PoolContext, base: string, removed: number): void {
+  const state = context.legacySweep;
+  const now = context.now();
+  if (state.backlogSaidAt !== undefined && now - state.backlogSaidAt < BACKLOG_SAY_MS) return;
+  state.backlogSaidAt = now;
+  log(levelLine(`the clean-up of ${base} removed ${removed} entries in this pass, all it may: anything left goes in the next passes`, "info"));
 }
 
 /**

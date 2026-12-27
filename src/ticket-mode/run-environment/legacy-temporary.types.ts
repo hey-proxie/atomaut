@@ -4,11 +4,11 @@ import type { PoolContext } from "../pool/pool-context.ts";
 /** Where the sweep looks and as whom: the directory (`/tmp`), the user whose entries it takes (the process's own when absent), and the `/proc` it asks which entries are open (the machine's when absent). */
 export type LegacyTemporary = Readonly<{ root: string; uid?: number; procRoot?: string }>;
 
-/** What the pool remembers of the sweep between passes: how far into the directory the last pass got, and the half-removed trees to finish first. */
-export type LegacySweepState = { skip: number; doomed: string[] };
+/** What the pool remembers of the sweeps between passes: how far into the directory the last pass of `/tmp` got, the half-removed trees to finish first, and when a backlog of run directories was last said. */
+export type LegacySweepState = { skip: number; doomed: string[]; backlogSaidAt?: number };
 
 /** What one pass has to hand a removal: the config, the clock and the budget, and the open entries, asked for once and only when an entry is there to take. */
-export type Pass = { config: LegacyTemporary; uid: number; dev: number; now: number; budget: Budget; keep: ReadonlySet<string>; open: () => Set<string> | null; guard: (path: string) => string };
+export type Pass = { config: LegacyTemporary; uid: number; dev: number; now: number; budget: Budget; isKept: KeptName; open: () => Set<string> | null; guard: (path: string) => string };
 
 /** One directory stream of `/tmp`, as `opendirSync` gives it. */
 export type DirectoryStream = ReturnType<typeof opendirSync>;
@@ -53,3 +53,9 @@ export type PoolLegacyDependencies = { legacyTmp: LegacyTemporary };
 export type ModeStep = () => void;
 /** The mode of the folder a set-aside tree holds, and the directory outside it that its symlink points at. */
 export type LockedTree = { mode: number; outside: string };
+
+/** Whether an entry of the swept directory is one a run owns, which the legacy sweep never takes. */
+export type KeptName = (name: string) => boolean;
+
+/** What one take of a list of names did: how many no longer stand under their names, and how many names it got through before the budget ran out. */
+export type Taken = { gone: number; reached: number };
