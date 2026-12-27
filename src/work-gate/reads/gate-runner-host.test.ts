@@ -2,7 +2,6 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { readRequiredContexts } from "../causes/pr-checks.ts";
 import { ghWithin } from "./read-memo-and-exit/gh-spawn.ts";
 
 afterEach(() => forgetActivation());
@@ -27,10 +26,7 @@ test("a call is made through the code host that is there when it is made, and th
   assert.deepEqual(asked, ["one:1000:true:pr list:o/r", "one:1000:true:issue list:-", "two:1000:true:pr list:-"]);
 });
 
-test("a code host that serves no row mode refuses the read by name, and the readers that fail open say so", () => {
+test("a code host that serves no row mode refuses the read by name", () => {
   substituteCodeHost({ ...createFakeCodeHost(), rows: undefined });
   assert.throws(() => ghWithin(1_000)(["pr", "list"]), /row mode needs a code host that implements rows: .+ does not/);
-  const required = readRequiredContexts(() => "");
-  assert.equal(required.contexts, null);
-  assert.match(required.diagnosis!, /^the code host could not be asked \(row mode needs a code host that implements rows: .+ does not\)\.$/, "the required checks are unknown, said with the reason, so the caller fails open and tells why");
 });

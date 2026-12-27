@@ -1,8 +1,8 @@
 /**
- * This file must stay pure of `gh`: it imports nothing whose closure carries a token, so `moveStatus` is injected and the entry points supply it. RESTING_STATUS and `statusContradictions` come from board-status-health.ts, the one module that spells their rules, and that module is pure of `gh` too.
+ * This file must stay pure of `gh`: it imports nothing whose closure carries a token, so `moveStatus` is injected and the entry points supply it. RESTING_STATUS comes from board-status-health.ts, the one module that spells its rule, and that module is pure of `gh` too.
  */
-import { RESTING_STATUS, statusContradictions } from "./board/board-status-health.ts";
-import type { AttemptedAndUnsettled, BoardItem, ClosedRowsToSettle, LogLine, MoveToRestingInput, ReadRefusal, Refusal, RefuseMoveInput, SettleBoardDependencies, SettleFromStatusInput, SettleOutcome, SettleRow, SettleableRow, SettleStatusDependencies, StatusRead, StatusReader, UnsettledVerdict } from "./settle-closed-status.types.ts";
+import { RESTING_STATUS } from "./board/board-status-health.ts";
+import type { LogLine, MoveToRestingInput, Refusal, RefuseMoveInput, SettleFromStatusInput, SettleOutcome, SettleStatusDependencies, StatusRead, StatusReader, UnsettledVerdict } from "./settle-closed-status.types.ts";
 
 export const PROJECT_UNREADABLE = "project-unreadable";
 
@@ -43,9 +43,7 @@ export function unsettledVerdict(unsettled: Refusal[]): UnsettledVerdict {
  * #2081: `prefix` NAMES WHICH PATH DID THE WORK, and defaults to the one both close paths have always
  * logged. `close-rows-sweep.ts`'s own header states the rule -- "which path did the work is a fact about
  * the pipeline's health" -- and this line was the one place it could not be honoured: the sweep prints
- * `SWEEP:` for everything it decides and `CLOSE-ROWS:` for everything settled here. The board-keyed pass
- * (`settle-closed-rows.ts`) is a third path, and a log that cannot tell it from a merge's settle cannot
- * answer whether the board pass is now doing all the work.
+ * `SWEEP:` for everything it decides and `CLOSE-ROWS:` for everything settled here. A log that cannot tell the two paths apart cannot say which one is doing the work.
  *
  * @param rowNumber the closed row whose Status is settled
  * @param given the callbacks and the log prefix the move is made with
@@ -108,158 +106,4 @@ function refuseMove({ rowNumber, reason, log, prefix }: RefuseMoveInput): Settle
 export function refusalCause(message: string): Refusal["cause"] {
   return /NOT_FOUND \(\w+\.projectV2\): Could not resolve to a ProjectV2 with the number \d+/.test(message)
     ? PROJECT_UNREADABLE : "other";
-}
-
-/**
- * #2081: SETTLE EVERY CLOSED ROW THE BOARD REPORTS AT SOMETHING OTHER THAN `Done` -- the whole pass, pure.
- *
- * `settle` is injected for the reason this file's header gives: the live one carries a `token`, and the
- * decision must be drivable by a test in the job that runs Acceptance commands. It takes the Status the
- * caller ALREADY HOLDS, because the board read that produced `items` is the same read `settleClosedStatus`
- * would otherwise make per row -- #1360's own header names that as the point of `currentStatus`.
- *
- * THE CENSUS IS PRINTED WHATEVER THE VERDICT, for `statusCensus`'s reason: "no closed row is drifted" and
- * "no item was examined" are the same empty result, and a pass that settled nothing must say which it was.
- *
- * @param items the board the caller read
- * @param given the settle callback and the log
- * @param given.settle moves one row's Status, given the Status the caller holds
- * @param given.log writes one line for the census and the outcome of each row
- * @returns every row a move was issued for, and the
- *   classified refusal for each one whose Status did not move
- */
-export function settleBoardRows(items: BoardItem[], { settle, log = console.log }: SettleBoardDependencies): AttemptedAndUnsettled {
-  const { atLiveStatus, withNoStatus } = closedRowsToSettle(items);
-  log(`SETTLE-BOARD: ${items.length} board item(s) read -- ${atLiveStatus.length} CLOSED at a live Status, `
-    + `${withNoStatus.length} CLOSED with no Status at all (#1228: counted apart, same repair).`);
-  return settleEachRow([...atLiveStatus, ...withNoStatus], settle);
-}
-
-function settleEachRow(rows: SettleableRow[], settle: SettleRow): AttemptedAndUnsettled {
-  const attempted: number[] = [];
-  const unsettled: Refusal[] = [];
-  for (const { number, status } of rows) {
-    attempted.push(number);
-    unsettled.push(...settle(number, status).refused);
-  }
-  return { attempted, unsettled };
-}
-
-/**
- * #2081: THE POPULATION, KEYED ON THE BOARD RATHER THAN ON A MERGED PR.
- *
- * Both settle paths that existed before this one are keyed on **a merged PR inside a window**:
- * `close-rows-for-merged-pr.ts` takes a PR number, and `close-rows-sweep.ts` walks
- * `gh pr list --state merged` over its window. A row closed with `gh issue close` is in NEITHER
- * population, so nothing looks at its Status again -- not CI, not the sweep, not a session running the
- * sweep with any window at all. Measured 2026-09-23: of the 7 boarded rows still drifted after a
- * hand-run sweep, **5 had been closed by hand** (`closedByPullRequestsReferences` empty) and 2 by a PR
- * outside the window. #1978 sat at `Backlog` and #1976 at `Fleet-gated` -- closed rows advertising
- * themselves as pickable work.
- *
- * So this asks the BOARD: every item GitHub reports `CLOSED` whose Status is not the resting state. A
- * hand-closed row is in it by construction, and a CI merge whose settle was refused is picked up on the
- * next pass.
- *
- * **IT NEVER INFERS THAT A ROW SHOULD BE CLOSED.** The population is rows GitHub ALREADY reports closed;
- * `state` comes from the board read, and this changes a Status and nothing else.
- *
- * **THE TWO LISTS STAY APART, and #1228 is why.** A closed row AT a live Status and a closed row with NO
- * Status at all are different facts about the board -- one is finished work a session will take as
- * available, the other is invisible to any check that reads Statuses -- so they are counted separately
- * even though the write that repairs both is the same one. Folding them into a single filter would undo
- * exactly the split that row paid for.
- *
- * NOTHING WITHOUT AN ISSUE NUMBER IS EVER EMITTED. `board-snapshot.ts` records a draft item -- one with
- * no linked issue -- as `number: null`, and `gh project item-edit --url` has no URL to name for it. Today
- * such an item is also `state: null`, so `statusContradictions` excludes it before this sees it; the
- * narrowing below is what makes that this function's own contract against its DECLARED input type, where
- * `number` and `state` are independently nullable, rather than an inherited property of one producer.
- *
- * @param items the board, as the caller read it
- */
-export function closedRowsToSettle(items: BoardItem[]): ClosedRowsToSettle {
-  const { closedButLive, closedUnboarded } = statusContradictions(items);
-  const withIssueNumber = (rows: BoardItem[]) => rows
-    .filter((i) => typeof i.number === "number")
-    .map((i) => ({ number: (i.number as number), status: i.status }));
-  return { atLiveStatus: withIssueNumber(closedButLive), withNoStatus: withIssueNumber(closedUnboarded) };
-}
-
-/**
- * #2081: WHAT AN UNREADABLE BOARD MEANS FOR THIS PASS -- pure, and exported because a decision that lives
- * only in `main()` is one no test holds (`worker-capture`'s #1357 review, which found the dispatch path's
- * exit 3 revertible with the suite still green).
- *
- * **THE READ IS THE REFUSAL IN CI, not the move.** Where the other two paths reach `settleClosedStatus`
- * with a row in hand and are refused per row, this pass asks for the whole board FIRST, so CI's
- * unreadable Project (#546) stops it before any row exists to refuse. That must stay exit `0` with a
- * DEGRADED line for the same reason `closeRowsExit`'s bridge does: this command runs in both contexts,
- * and turning trunk red for a ceiling it cannot lift would make the repair's own arrival the outage.
- *
- * Classified by `refusalCause` -- the same classifier, on `fetchBoardItems`'s own thrown message, which
- * carries GraphQL's `NOT_FOUND (<owner>.projectV2)` verbatim (`board-snapshot.ts` attaches it via
- * `graphqlErrorFromFailedRun`, #555).
- *
- * @param message the message `fetchBoardItems` threw
- * @returns `degraded` is "stop, but do not fail the run"
- */
-export function boardReadRefusal(message: string): ReadRefusal {
-  return refusalCause(message) === PROJECT_UNREADABLE
-    ? { degraded: true, line: "SETTLE-BOARD: DEGRADED -- the board could not be read, so no Status was "
-      + `examined: the token cannot read the Project (#546). ${message}` }
-    : { degraded: false, line: `SETTLE-BOARD: CANNOT ASK -- the board could not be read: ${message}` };
-}
-
-/**
- * #2081: THIS PASS'S OWN COMPLETENESS FLOOR -- which CLOSED rows GitHub reports on the board did the
- * board read not come back with?
- *
- * **IT REPLACES AN INHERITED FLOOR RATHER THAN REMOVING ONE, and the reason is which population each one
- * watches.** `fetchBoardItems`'s #747 floor reads the item list against OPEN `ready` rows: a population
- * this pass never touches. Measured 2026-09-23 08:50-08:56Z, live: `projectV2.items` did not return
- * #2083, #2084 or #2086 -- each of which `issue.projectItems` reported as an item on Project 1 at that
- * same moment, and `items.totalCount` agreed with the SHORT list (220) rather than with the board. A row
- * filed minutes earlier is therefore missing from every full board read until GitHub's project index
- * catches up, so that floor refused three runs in a row and no operator action could satisfy it. A guard
- * that only a wait can clear, over rows the pass does not act on, stops being a floor and becomes an
- * outage -- `fetchBoardItems`'s own #1219 comment states the trade: "a refusal that blocks the repair
- * path is not a stricter guard, it is an absent one."
- *
- * So the floor is keyed on the population this pass DOES act on. A closed row was boarded when it was
- * filed, long before the index window this lag opens, so this is satisfiable in a way the inherited one
- * is not -- and it is the STRONGER check for this pass, because a read missing a closed row is a read
- * that would silently leave that row drifted while reporting the pass complete.
- *
- * @param items the board, as the read returned it
- * @param closedRowsOnBoard closed rows GitHub itself reports as items on this Project
- * @returns the refusal, or `null` when the read accounts for every one of them
- */
-export function shortReadRefusal(items: BoardItem[], closedRowsOnBoard: number[]): string | null {
-  const seen = new Set(items.filter((i) => i.number !== null).map((i) => i.number));
-  const missing = closedRowsOnBoard.filter((n) => !seen.has(n));
-  if (missing.length === 0) return null;
-  return `the board read came back without ${missing.length} CLOSED row(s) GitHub reports as items on `
-    + `this Project -- refusing to settle from a partial read, which would report this pass complete `
-    + `having never examined them: #${missing.join(", #")}`;
-}
-
-/**
- * #2081, ADDED ON REVIEW: WHAT A FAILED **FLOOR** READ MEANS -- and it is deliberately NOT
- * `boardReadRefusal`.
- *
- * The board read is DEGRADED in CI: its cause is #546's unreadable Project, a ceiling no operator can
- * lift, and turning trunk red for it would make the repair's own arrival the outage. **The floor's
- * population is a plain `repository.issues` read, which CI's token can make**, so nothing here is a
- * ceiling and nothing here may borrow that exit-0 bridge -- including a page it could not read to the
- * end, whose whole purpose is to be louder than a silent partial population. Exported rather than left
- * inline in `main()` for `boardReadRefusal`'s reason: a decision that lives only in an entry point is one
- * no test holds.
- *
- * @param message the message the population read threw
- * @returns `degraded` is always false, and that is the decision
- */
-export function floorReadRefusal(message: string): ReadRefusal {
-  return { degraded: false, line: "SETTLE-BOARD: CANNOT ASK -- the floor's own population could not be "
-    + `read, so this pass cannot tell a complete board read from a partial one: ${message}` };
 }

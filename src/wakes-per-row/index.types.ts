@@ -23,9 +23,5 @@ export type Instance = { session: string, rows: RowRef[], spawnedAt: number | nu
 export type MergedRow = { row: number, key?: string, repo: string, firstOpenedAt: number, lastOpenedAt: number, mergedAt: number, pulls: number[] };
 /** A wake with the cause it was typed with, when it was typed, and its session. */
 export type SessionWake = Wake & { cause: string, typedAt: number, session: string };
-/**
- * a declared tracker whose claim records could not be read, and why: its rows fall back to "from the instance's start"
- */
-export type UnreadClaims = { tracker: string, reason: string };
 /** The wakes read on one merged row, and what they were: counts, bytes, causes, and whether the row could be measured. */
 export type RowReading = { row: number, key?: string, repo: string, measured: boolean, unmeasured?: string, wakes: number, workerWakes: number, reviewerWakes: number, afterOpened: number, afterMerged: number, stale: number, bytes: number, causes: Record<string, number>, mergedAt: number };

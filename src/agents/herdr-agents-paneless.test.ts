@@ -11,7 +11,6 @@ import type { DropTick, PaneFaults, PaneReadRefusals, Pane } from "./herdr-agent
 import { dropUnknownHandoffs, UNKNOWN_SESSION_MS } from "../wake/session-endings.ts";
 import { queueHandoff, readHandoffs, HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { WAKEABLE } from "../wake/exit-and-limits.ts";
-import { IDLE_STATUSES } from "../claims/idle-claimant.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -135,7 +134,6 @@ function assertKeptThenDropped(tick: DropTick, queuePath: string, orderId: strin
 
 test("(1) a paneless seat is not read as idle: `unknown` is in neither the statuses that may receive a prompt nor the statuses that mean nobody is working", () => {
   assert.equal(WAKEABLE.includes("unknown"), false);
-  assert.equal(IDLE_STATUSES.includes("unknown"), false);
 });
 
 test("(2) the one line says what was treated as ended, ONCE per change in the paneless set, and says nothing for a readable org", () => {

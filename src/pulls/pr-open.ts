@@ -16,7 +16,7 @@ import { writeAcceptanceFile } from "../specs/acceptance-file.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
-import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
+import { declarationRefusal } from "../pr-open/hand-fix-declaration.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check-program.ts";

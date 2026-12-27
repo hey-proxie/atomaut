@@ -52,8 +52,7 @@ const REQUIRED_SOURCES: RequiredSource[] = [
 ];
 
 /**
- * THE ONE READER OF "WHICH CHECKS CAN BLOCK A MERGE ON `main`" (#5020), shared by the gate's `requiredCheckNames` and `queue-table.ts`'s `requiredContexts`, which had each carried its own copy of the classic-only read
- * and so went blind together when classic protection was deleted.
+ * THE ONE READER OF "WHICH CHECKS CAN BLOCK A MERGE ON `main`" (#5020), so no caller carries its own copy of the classic-only read, which goes blind when classic protection is deleted.
  *
  * RULESETS FIRST, CLASSIC ONLY WHEN THE RULESET SOURCE GIVES NOTHING: a repository the rulesets do not cover (or a refused read of them) still answers from `branches/main`'s classic list. Neither -> `null`, which is
  * still UNKNOWN and still fails open at every caller -- never `[]`, which would read as "nothing blocks".

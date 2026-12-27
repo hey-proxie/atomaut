@@ -35,7 +35,7 @@ export type ListedPage<Row> = { rows: Row[] } | AuditUnreadable;
 /** A pull request that GitHub resolves as closing a row, as the audit reads it. */
 export type ClosingReference = { number: number; state: string; mergedAt: string | null };
 
-/** One event of a row's timeline as the unwaited-stock count reads it: what happened, when, and the label it names (`null` when it names none). */
+/** One event of a row's timeline as a count of unwaited stock reads it: what happened, when, and the label it names (`null` when it names none). */
 export type StockTimelineEvent = { event?: string; created_at?: string; label: { name?: string } | null };
 
 /** A merged pull request that names a row as the one it closes. */
@@ -57,7 +57,7 @@ export interface RowsAudit {
 
   /**
    * One page of the issues of `repo` in `state`, the newest `limit`, with `fields` of each (`milestone` keeps the rows of that milestone). THROWS when the read is refused; `{ unreadable }` (worded with `what`, the
-   * population asked for) when the answer is not a list, and when a label of a row has no name. From `ready-label-audit.ts` (its walk asks for more until a page is short) and `unwaited-stock-rows.ts`.
+   * population asked for) when the answer is not a list, and when a label of a row has no name. From `ready-label-audit.ts` (its walk asks for more until a page is short).
    * @param request the issues to list, the fields of each, and the runner that asks the code host
    * @param request.repo the repository whose issues are listed
    * @param request.state which issues are listed: open, closed, or all
@@ -148,7 +148,7 @@ export interface RowsAudit {
   blockedByAddedAtOf(request: { repo: string; holder: number; blocker: number; run: RowsRun }): string | null;
 
   /**
-   * The events of row `number` of `repo`, every page, each projected to its name, its time and the label it names. THROWS when the read is refused or a line of the answer is not JSON. From `unwaited-stock-rows.ts`.
+   * The events of row `number` of `repo`, every page, each projected to its name, its time and the label it names. THROWS when the read is refused or a line of the answer is not JSON. Core asks for it nowhere today.
    * @param request the row to read, and the runner that asks the code host
    * @param request.repo the repository the row is in
    * @param request.number the row's number

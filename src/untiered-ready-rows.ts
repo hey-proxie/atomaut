@@ -1,27 +1,7 @@
 // @ts-check
-/**
- * A leaf: relative imports of leaves only, because `org-retro.ts` imports this file and runs before any install.
- */
-import { READY_LABEL } from "./claims/claim-labels.ts";
-import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
-import { asListJson } from "./ticket-port/rows-since.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import type { EntryBody, ListedReadyRowsInput, ReadyRow, ReadyRowNote, ReadyRowsSource, TrackerKey, TrackerNote, TrackerReader, UntieredReady, UntieredRow } from "./untiered-ready-rows.types.ts";
-import { rows } from "./plugins/rows.ts";
-import { HOLD_LABEL_PREFIX } from "./claims/idle-claimant.ts";
-import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
+/** Whether a `ready` row has made its tier decision. A leaf: relative imports of leaves only. */
+import type { EntryBody, ReadyRow } from "./untiered-ready-rows.types.ts";
 import { HAIKU_TIER_LABEL } from "./worker-profile.ts";
-
-/** The `lane:` labels whose rows the Haiku rule excludes (`engineer-route.ts` refuses `lane:ceo` and `needs:chairman`; the orchestrator's rows reach the fleet). */
-const EXCLUDED_LABELS = new Set([`${LANE_PREFIX}ceo`, `${LANE_PREFIX}orchestrator`, NEEDS_CHAIRMAN_LABEL]);
-
-/** How many row names the printed line gives before it says how many more there are. */
-export const LISTED_ROWS = 10;
-
-/** More open `ready` rows than this in one tracker and the list may be cut short, which is a read the tool could not complete. */
-export const ROW_LIST_LIMIT = 500;
-const READ_TIMEOUT_MS = 90 * 1000;
-const MAX_BUFFER = 64 * 1024 * 1024;
 
 const FENCE = /^[ \t]*(```|~~~)/;
 /** A line OPENING `Tier: sonnet -- ` and then at least one non-blank character: the reason the chairman's direction asks for. */
@@ -29,75 +9,6 @@ const TIER_LINE = /^[ \t]*Tier:[ \t]+sonnet[ \t]+--[ \t]+\S/i;
 
 const labelNames = (row: ReadyRow): string[] => (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
 const textOf = (entry: EntryBody | string): string => (typeof entry === "string" ? entry : String(entry?.body ?? ""));
-
-/** @param row @returns {boolean} a label the Haiku rule already excludes the row by */
-const isExcluded = (row: ReadyRow): boolean => labelNames(row).some((label) => EXCLUDED_LABELS.has(label) || label.startsWith(HOLD_LABEL_PREFIX));
-
-/** @param error @returns {string} the first line, so a refusal is named and a stack is not printed */
-const firstLine = (error: unknown): string => String((error as any)?.message ?? error).split("\n", 1)[0];
-
-/**
- * The row's name as the list writes it: `#7` when the tracker's key is empty (the project's own), `agent-org#7` otherwise, so two rows 7 are never one.
- * @param tracker the tracker the row is in
- * @param number the row's number
- */
-const nameOf = (tracker: TrackerReader, number: number): string => `${tracker.key}#${number}`;
-
-/**
- * Every untiered `ready` row of every tracker, or `unknown` naming each read that was refused. All trackers are read before the verdict, so the unknown names every
- * unreadable one and not the first. Every declared tracker is read, because a row filed in a second tracker has a number the first one also has, so one tracker alone counts half the stock.
- * A read the tool could not make is `unknown`, never 0, because absence is not proof; so is a read with no declared tracker at all.
- * @param opts the declared trackers
- * @param opts.trackers the trackers to read, each with its row reader
- */
-export function untieredReadyRows({ trackers }: ReadyRowsSource): UntieredReady {
-  if (trackers.length === 0) return { status: "unknown", reads: ["the declared trackers (none is declared)"] };
-  const rows: UntieredRow[] = [];
-  const apart: UntieredRow[] = [];
-  const refused: string[] = [];
-  for (const tracker of trackers) noteTrackerReadyRows({ tracker, refused, rows, apart });
-  if (refused.length > 0) return { status: "unknown", reads: refused };
-  return { status: "read", count: rows.length, rows, apart };
-}
-
-function noteTrackerReadyRows({ tracker, refused, rows, apart }: TrackerNote): void {
-  const where = tracker.repo;
-  const listed = listedReadyRowsOf({ tracker, where, refused });
-  if (listed.length >= ROW_LIST_LIMIT) {
-    refused.push(`the ready rows of ${where} (${listed.length} rows reached the ${ROW_LIST_LIMIT} limit, so the list may be cut short)`);
-    return;
-  }
-  for (const row of listed) noteReadyRow({ row, tracker, refused, rows, apart });
-}
-
-function listedReadyRowsOf({ tracker, where, refused }: ListedReadyRowsInput): ReadyRow[] {
-  try {
-    return tracker.listRows();
-  } catch (error) {
-    refused.push(`the ready rows of ${where} (${firstLine(error)})`);
-    return [];
-  }
-}
-
-/**
- * A row the Haiku rule already excludes (`lane:ceo`, `lane:orchestrator`, `needs:chairman`, `hold:*`) is listed apart and not counted, and only one with no decision is listed, since a decided row is not one anybody needs to look at.
- * So the list answers what the count would be if the rule excluded nothing.
- * @param reading one row of one tracker, with the lists it fills
- * @param reading.row the row being noted
- * @param reading.tracker the tracker the row is in
- * @param reading.refused receives the reads that could not be made
- * @param reading.rows the untiered rows counted
- * @param reading.apart the untiered rows listed apart
- */
-function noteReadyRow({ row, tracker, refused, rows, apart }: ReadyRowNote): void {
-  if (!Array.isArray(row.labels) || !Array.isArray(row.comments)) {
-    refused.push(`the ${Array.isArray(row.labels) ? "comments" : "labels"} of ${nameOf(tracker, row.number)} in ${tracker.repo}`);
-    return;
-  }
-  if (!labelNames(row).includes(READY_LABEL) || hasTierDecision(row)) return;
-  const listedRow = { number: row.number, name: nameOf(tracker, row.number), title: String(row.title ?? "") };
-  (isExcluded(row) ? apart : rows).push(listedRow);
-}
 
 /**
  * The decision is a field, not a sentence, so the label or a `Tier: sonnet -- <reason>` line counts, and `Tier: sonnet --` with nothing after it is a decision nobody made.
@@ -118,43 +29,4 @@ function hasTierLine(text: string): boolean {
     else if (!isFenced && TIER_LINE.test(line)) return true;
   }
   return false;
-}
-
-const names = (rows: UntieredRow[]): string => rows.slice(0, LISTED_ROWS).map((r) => r.name).join(", ") + (rows.length > LISTED_ROWS ? `, and ${rows.length - LISTED_ROWS} more` : "");
-
-/**
- * The printed lines: the number and the first ten rows, or the reads that made it unknown.
- * @param ready `null` is a read nobody made, which is `unknown` too
- * @returns
- */
-export function untieredLines(ready: UntieredReady | null): string[] {
-  const label = `Ready rows with no tier decision (no \`${HAIKU_TIER_LABEL}\` label, no \`Tier: sonnet -- <reason>\` line)`;
-  if (ready === null) return [`- ${label}: unknown (the trackers were not read)`];
-  if (ready.status === "unknown") return [`- ${label}: unknown (could not read ${ready.reads.join("; ")})`];
-  const apart = ready.apart.length === 0 ? "" : `; listed apart, not counted (lane:ceo, lane:orchestrator, needs:chairman or hold:*): ${names(ready.apart)}`;
-  if (ready.count === 0) return [`- ${label}: 0${apart}`];
-  return [`- ${label}: ${ready.count}: first ${Math.min(ready.count, LISTED_ROWS)}: ${names(ready.rows)}${apart}`];
-}
-
-/**
- * The code host's own runner with this read's bound and buffer, its stderr kept to the failure.
- * @param arguments_ the code host's arguments
- * @returns the command's output
- */
-const ghRead: RowsRun = (arguments_) => rows().runnerWith({ timeoutMs: READ_TIMEOUT_MS, maxBuffer: MAX_BUFFER, echo: false })(arguments_);
-
-/**
- * THE REAL READER of one declared tracker: its open `ready` rows (a connection read), carrying the fields read. A failure throws; `untieredReadyRows` names it.
- * The ready list is a connection, never a search: `gh issue list --label` was sent as a GitHub search.
- * @param tracker `repo` is `owner/name` @returns {TrackerReader}
- * @param tracker.key the string
- * @param tracker.repo `repo` is `owner/name` @returns {TrackerReader}
- */
-export function ghReadyReader({ key, repo }: TrackerKey): TrackerReader {
-  return {
-    key,
-    repo,
-    listRows: () => readRowsByLabel({ label: READY_LABEL, state: "OPEN", repo, run: ghRead,
-      select: "number title body labels(first:50){nodes{name}} comments(first:100){nodes{body}}" }).map(asListJson) as ReadyRow[],
-  };
 }

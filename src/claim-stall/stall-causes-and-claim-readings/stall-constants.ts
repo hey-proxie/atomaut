@@ -22,6 +22,4 @@ export const CONTINUATION_CAUSES = Object.freeze([CLAIM_STALLED, "pr-checks-fail
  */
 export const MAX_CONTINUATIONS = 3;
 
-/** The nudge memory, the kept-worktree records and the last restart acted on: beside the wake ledger. */
-export const STALL_STATE_FILE = "claim-stalls.json";
 export const KEPT_CLAIMS_FILE = "kept-claims.json";

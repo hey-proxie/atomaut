@@ -51,8 +51,8 @@ export const SWEEP_WINDOW_RELEASED_KIND = "sweep-window-released";
 
 /**
  * The event kind of ONE SPEC-LINT REFUSAL, one line per finding: `<kind>\t<ts ms>\t#<row> <field> <rule>` (agent-org#1017), so a count of lines is a count of
- * refused findings. Not seeded in `FAILURE_KINDS`, for the reason `CLAIM_REFUSED_KIND` gives. Written by `row-file.ts`'s `recordSpecLintRefusals` and read by the
- * retro's "Rows refused by the spec lint (24h)" line (`org-retro.ts`): it lives here so both can name it without the other.
+ * refused findings. Not seeded in `FAILURE_KINDS`, for the reason `CLAIM_REFUSED_KIND` gives. Written by `row-file.ts`'s `recordSpecLintRefusals`;
+ * it lives here, with the ledger's other kinds, so a reader can name it without the writer.
  */
 export const SPEC_LINT_REFUSED_KIND = "spec-lint-refused";
 
