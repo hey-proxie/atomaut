@@ -49,7 +49,29 @@ export type { OutcomeRead } from "./hook/stop-types.types.ts";
  */
 const BOARD_MCP_WHY = "atomaut mcp acts with the person's board key, so a run never starts it or calls its tools";
 const COMMAND_START = String.raw`(?:^|[;&|(\x60]|\$\()\s*`;
-const WRAPPERS = String.raw`(?:(?:env(?:\s+(?:-u\s+\S+|-\S+|\w+=\S*))*|exec|nohup|command|time|npx|pnpm\s+exec|timeout\s+\S+|\w+=\S*)\s+)*`;
+/** One character of a word, or a quoted stretch of it, which may hold spaces. */
+const QUOTABLE = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'])`;
+/**
+ * The options of one wrapper, as a pattern source. A cluster ending in one of the letters `short`, or one of the `long` names, takes the next word; any other option stands alone. No option reads both ways: a value is never taken
+ * for the program, and a long run of options cannot make the match try every split. PURE.
+ */
+const optionsTaking = (short: string, long = ""): string => {
+  const longNames = long === "" ? "" : `|--(?:${long})`;
+  const valued = String.raw`(?:-[^-\s${short}]*[${short}]${longNames})\s`;
+  return String.raw`(?:\s+(?:${valued}\s*${QUOTABLE}+|(?!${valued})-${QUOTABLE}*))*`;
+};
+/** The directory a wrapper may be named by. No `=`, so an assignment is never also read as a wrapper. */
+const BY_PATH = String.raw`(?:[^\s;&|=]*\/)?`;
+/** `env -S` is left out on purpose, though `shell-handoffs.ts` lists it: its value is the command that runs, so it must not be skipped. */
+const ENV_WRAPPER = `${BY_PATH}env${optionsTaking("uCPa", "unset|chdir|argv0")}`;
+/** The duration never starts with `-`, so an option's value is not taken for the program. */
+const TIMEOUT_WRAPPER = String.raw`${BY_PATH}timeout${optionsTaking("ks", "kill-after|signal")}\s+(?!-)\S+`;
+/** An assignment after `env` is the last branch's: were it `env`'s too, a chain of them would split in exponentially many ways. */
+const WRAPPER = [
+  ENV_WRAPPER, TIMEOUT_WRAPPER, `${BY_PATH}time${optionsTaking("fo", "format|output")}`, `${BY_PATH}npx${optionsTaking("p", "package")}`, `${BY_PATH}nohup`,
+  `exec${optionsTaking("a")}`, String.raw`command(?:\s+-p)*`, String.raw`pnpm\s+exec`, String.raw`\w+=\S*`,
+].join("|");
+const WRAPPERS = String.raw`(?:(?:${WRAPPER})\s+)*`;
 /**
  * The pattern for a run STARTING one command of the tool, where a command begins, behind a wrapper (`env`, a bare `NAME=value`, `timeout`, `ssh <host>` ...). PURE.
  * @param name The command's name as the launcher takes it, as a pattern source (`mcp`, `ticket:pair`).

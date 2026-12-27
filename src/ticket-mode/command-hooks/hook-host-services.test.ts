@@ -21,6 +21,8 @@ const REFUSED = [
   { name: "a unit made with systemd-run", command: "systemd-run --user --unit=pages node server.mjs" },
   { name: "a unit made behind nohup", command: "nohup systemd-run --user node server.mjs" },
   { name: "a unit made before a scope", command: "systemd-run --user node server.mjs; systemd-run --user --scope true" },
+  { name: "behind time -p", command: "time -p systemctl --user stop pages" },
+  { name: "behind env -a", command: "env -a n systemctl --user stop pages" },
 ];
 
 const LET_THROUGH = [
@@ -36,6 +38,8 @@ const LET_THROUGH = [
   { name: "a grep that names it", command: "grep -rn \"systemctl --user stop\" src" },
   { name: "the ticket's own process", command: "atomaut process stop pages" },
   { name: "the ticket's own start", command: "atomaut process start --name=pages --limit=2h --port=8080 -- node server.mjs" },
+  { name: "a status behind time -p", command: "time -p systemctl --user status x" },
+  { name: "a scope behind env -a", command: "env -a n systemd-run --user --scope -- x" },
 ];
 
 testEach("HEY-261: a run may not manage a service, and is told what to use", REFUSED, ({ command }) => {

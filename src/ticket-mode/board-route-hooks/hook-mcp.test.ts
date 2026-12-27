@@ -25,6 +25,43 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "bin.ts run directly", command: "./src/bin.ts mcp" },
   { name: "the agent-org launcher", command: "agent-org mcp" },
   { name: "behind a bare assignment", command: "A=b atomaut mcp" },
+  { name: "behind time -p", command: "time -p atomaut mcp" },
+  { name: "behind time --", command: "time -- atomaut mcp" },
+  { name: "behind time -f", command: "time -f %e atomaut mcp" },
+  { name: "behind time -o", command: "time -o log atomaut mcp" },
+  { name: "behind time --format", command: "time --format %e atomaut mcp" },
+  { name: "behind time --output", command: "time --output log atomaut mcp" },
+  { name: "behind a quoted value", command: "time -f \"%e %U\" atomaut mcp" },
+  { name: "behind a quoted value after =", command: "time --format=\"%e %U\" atomaut mcp" },
+  { name: "behind env -a", command: "env -a n atomaut mcp" },
+  { name: "behind env -ia", command: "env -ia n atomaut mcp" },
+  { name: "behind env --argv0", command: "env --argv0 n atomaut mcp" },
+  { name: "behind env -C", command: "env -C /tmp atomaut mcp" },
+  { name: "behind env --chdir", command: "env --chdir /tmp atomaut mcp" },
+  { name: "behind env -P", command: "env -P /bin atomaut mcp" },
+  { name: "behind env --unset", command: "env --unset X atomaut mcp" },
+  { name: "behind env with a lone dash", command: "env - atomaut mcp" },
+  { name: "behind env -a with a quoted value", command: "env -a 'my name' atomaut mcp" },
+  { name: "behind env with options then an assignment", command: "env -i A=b atomaut mcp" },
+  { name: "behind exec -a", command: "exec -a n atomaut mcp" },
+  { name: "behind exec -c", command: "exec -c atomaut mcp" },
+  { name: "behind exec --", command: "exec -- atomaut mcp" },
+  { name: "behind command -p", command: "command -p atomaut mcp" },
+  { name: "behind timeout -k", command: "timeout -k 5 10 atomaut mcp" },
+  { name: "behind timeout -s", command: "timeout -s KILL 10 atomaut mcp" },
+  { name: "behind timeout --kill-after", command: "timeout --kill-after 5 10 atomaut mcp" },
+  { name: "behind timeout --signal", command: "timeout --signal KILL 10 atomaut mcp" },
+  { name: "behind timeout --foreground", command: "timeout --foreground 10 atomaut mcp" },
+  { name: "behind npx -y", command: "npx -y atomaut mcp" },
+  { name: "behind npx -p", command: "npx -p pkg atomaut mcp" },
+  { name: "behind npx --package", command: "npx --package pkg atomaut mcp" },
+  { name: "behind time by its path", command: "/usr/bin/time -v atomaut mcp" },
+  { name: "behind env by its path", command: "/usr/bin/env atomaut mcp" },
+  { name: "behind timeout by its path", command: "/usr/bin/timeout 5 atomaut mcp" },
+  { name: "behind nohup by its path", command: "/usr/bin/nohup atomaut mcp" },
+  { name: "behind npx by its path", command: "/usr/bin/npx atomaut mcp" },
+  { name: "behind a chain of wrappers", command: "time -p env -a n timeout -k 1 5 atomaut mcp" },
+  { name: "behind env -S, whose value is the command", command: "env -S atomaut mcp" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);
@@ -44,8 +81,29 @@ testEach("a command that only names the server's files or another mcp command is
   { name: "a diff of bin.ts and the mcp folder", command: "git diff -- bin.ts mcp/" },
   { name: "a workspace filter named agent-org", command: "pnpm --filter atomaut mcp" },
   { name: "a script with a longer name", command: "atomaut mcp-check" },
+  { name: "time -p grep atomaut mcp", command: "time -p grep atomaut mcp" },
+  { name: "env -a n grep -rn 'atomaut mcp' src", command: "env -a n grep -rn 'atomaut mcp' src" },
+  { name: "env -a atomaut mcp", command: "env -a atomaut mcp" },
+  { name: "time -o atomaut mcp", command: "time -o atomaut mcp" },
+  { name: "exec -a atomaut mcp", command: "exec -a atomaut mcp" },
+  { name: "timeout -k atomaut mcp", command: "timeout -k atomaut mcp" },
+  { name: "npx -p atomaut mcp", command: "npx -p atomaut mcp" },
+  { name: "command -v atomaut mcp", command: "command -v atomaut mcp" },
+  { name: "command -V atomaut mcp", command: "command -V atomaut mcp" },
+  { name: "time -p atomaut mcp-check", command: "time -p atomaut mcp-check" },
+  { name: "time -p npx eslint src/mcp/server.ts", command: "time -p npx eslint src/mcp/server.ts" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
+});
+
+testEach("a long run of wrapper words that leads to no refused command does not stall the hook", [
+  { name: "env -u over and over", command: `env${" -u".repeat(1000)} true` },
+  { name: "env and an assignment over and over", command: `${"env A=1 ".repeat(1000)}true` },
+  { name: "assignments that end in a wrapper's path", command: `${"A=/bin/env ".repeat(1000)}true` },
+], ({ command }) => {
+  const started = performance.now();
+  assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
+  assert.ok(performance.now() - started < 1000);
 });
 
 testEach("every tool of the server, registered as atomaut, is refused to a run whatever tickets.connectors allows", MCP_TOOL_NAMES.map((tool) => ({ name: tool, toolName: `mcp__atomaut__${tool}` })), ({ toolName }) => {
