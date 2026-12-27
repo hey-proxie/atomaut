@@ -4,15 +4,15 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { MAX_REMOVALS_PER_PASS, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary } from "./run-isolation.ts";
+import { LEGACY_REMOVALS_PER_PASS, MAX_REMOVALS_PER_PASS, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTemporary } from "./run-isolation.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { runEnvironmentOf } from "./run-environment.ts";
-import { newLegacySweepState } from "./legacy-temporary.ts";
+import { LEGACY_MIN_AGE_MS, newLegacySweepState } from "./legacy-temporary.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { SweepContextOptions } from "./run-isolation.types.ts";
+import type { Backlog, WatchedStep, SweepContextOptions } from "./run-isolation.types.ts";
 import assert from "node:assert/strict";
 
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
@@ -166,10 +166,12 @@ const herdrListing = (labels: readonly string[]) => (commandArguments: string[])
  * @param options.now the clock
  * @param options.listed the workspace labels herdr lists in the board's session
  * @param options.refused whether herdr refuses to list them
+ * @param options.legacyRoot the `/tmp` stand-in the sweep is given, or none
  */
-const sweepContext = (base: string | undefined, entries: readonly Partial<Entry>[], { now, listed = [], refused = false }: SweepContextOptions): PoolContext => {
+const sweepContext = (base: string | undefined, entries: readonly Partial<Entry>[], { now, listed = [], refused = false, legacyRoot }: SweepContextOptions): PoolContext => {
+  const dependencies = legacyRoot === undefined ? {} : { legacyTmp: { root: legacyRoot, procRoot: temporaryDirectory("run-isolation-proc-") } };
   const herdr = refused ? herdrRefusing : herdrListing(listed);
-  return ({ runTmpBase: base, now: () => now, store: { get: () => ({ entries }) }, herdr, herdrCall: async (commandArguments: string[]) => herdr(commandArguments), settings: { herdrSession: "tickets" }, deps: {}, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
+  return ({ runTmpBase: base, now: () => now, store: { get: () => ({ entries }) }, herdr, herdrCall: async (commandArguments: string[]) => herdr(commandArguments), settings: { herdrSession: "tickets" }, deps: dependencies, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
 };
 const ended = (key: string): Partial<Entry> => ({ ticket: { key } as Entry["ticket"], phase: "finished" });
 
@@ -286,4 +288,106 @@ test("A11-303: herdr that cannot be listed takes no directory a queue entry does
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-nbl-ui-7"], "no listing says nothing of the reviewer, so its directory is left; the ended run's is its queue entry's to say");
   await sweepRunTemporary(sweepContext(base, [], { now, listed: [] }));
   assert.deepEqual(readdirSync(base), [], "listed, and not there, it goes");
+});
+
+/**
+ * A base holding the directory of an ended run with `count` files, last modified long enough before `now` to be swept.
+ * @param count how many files the run left
+ * @param now the clock the directory's age is counted from
+ */
+function baseWithBacklog(count: number, now: number): Backlog {
+  const base = temporaryDirectory("run-isolation-");
+  const directory = runTemporaryDirectory(base, "A11-1");
+  mkdirSync(directory);
+  for (let at = 0; at < count; at++) writeFileSync(join(directory, `f${at}`), "");
+  const old = new Date(now - 3 * SWEEP_GRACE_MS);
+  utimesSync(directory, old, old);
+  return { base, directory };
+}
+
+/**
+ * A `/tmp` stand-in holding `count` files old enough at `now` for the legacy sweep to take.
+ * @param count how many files to make
+ * @param now the clock their ages are counted from
+ */
+function legacyWithOld(count: number, now: number): string {
+  const root = temporaryDirectory("run-isolation-legacy-");
+  const old = new Date(now - 2 * LEGACY_MIN_AGE_MS);
+  for (let at = 0; at < count; at++) {
+    writeFileSync(join(root, `ae-${at}`), "");
+    utimesSync(join(root, `ae-${at}`), old, old);
+  }
+  return root;
+}
+
+/**
+ * The lines logged about a backlog while `act` runs.
+ * @param act the sweeps to watch
+ */
+async function backlogLinesDuring(act: WatchedStep): Promise<string[]> {
+  const written: string[] = [];
+  await captureInto(written, act);
+  return written.filter((line) => line.includes("goes in the next passes"));
+}
+
+/**
+ * Run `act` with every write to standard error kept in `written`, and put standard error back when it ends.
+ * @param written where each write is kept
+ * @param act the sweeps to watch
+ */
+async function captureInto(written: string[], act: WatchedStep): Promise<void> {
+  const write = process.stderr.write;
+  try {
+    process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
+    await act();
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
+test("HEY-457: a backlog of run directories does not keep /tmp from its turn, and a pass removes MAX_REMOVALS_PER_PASS in all, at most LEGACY_REMOVALS_PER_PASS of them in /tmp", async () => {
+  const now = Date.now();
+  const { base, directory } = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
+  const legacyRoot = legacyWithOld(LEGACY_REMOVALS_PER_PASS + 50, now);
+  await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now, legacyRoot }));
+  assert.equal(readdirSync(legacyRoot).length, 50, "/tmp had its share and no more");
+  assert.equal(readdirSync(directory).length, MAX_REMOVALS_PER_PASS + 50 - (MAX_REMOVALS_PER_PASS - LEGACY_REMOVALS_PER_PASS), "the run directories had the rest");
+});
+
+test("HEY-457: what /tmp does not use of its share goes to the run directories", async () => {
+  const now = Date.now();
+  const clean = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
+  await sweepRunTemporary(sweepContext(clean.base, [ended("A11-1")], { now, legacyRoot: legacyWithOld(0, now) }));
+  assert.equal(readdirSync(clean.directory).length, 50, "a clean /tmp costs the run directories nothing");
+  const partly = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
+  await sweepRunTemporary(sweepContext(partly.base, [ended("A11-1")], { now, legacyRoot: legacyWithOld(30, now) }));
+  assert.equal(readdirSync(partly.directory).length, 80, "/tmp used 30, the run directories the other 470");
+});
+
+test("HEY-457: a pool with no private base gives /tmp the whole budget of a pass", async () => {
+  const now = Date.now();
+  const legacyRoot = legacyWithOld(LEGACY_REMOVALS_PER_PASS + 50, now);
+  await sweepRunTemporary(sweepContext(undefined, [], { now, legacyRoot }));
+  assert.deepEqual(readdirSync(legacyRoot), []);
+});
+
+test("HEY-457: a backlog is said once an hour, as info, with the base and what the pass removed there", async () => {
+  const start = Date.now();
+  let clock = start;
+  const { base, directory } = baseWithBacklog(3 * MAX_REMOVALS_PER_PASS, start);
+  const context = { ...sweepContext(base, [ended("A11-1")], { now: start }), now: () => clock };
+  const passAt = (at: number) => backlogLinesDuring(async () => {
+    clock = at;
+    utimesSync(directory, new Date(start - 3 * SWEEP_GRACE_MS), new Date(start - 3 * SWEEP_GRACE_MS));
+    await sweepRunTemporary(context);
+  });
+  const first = await passAt(start);
+  assert.equal(first.length, 1);
+  assert.ok(first[0]?.includes(`${base} removed ${MAX_REMOVALS_PER_PASS} entries`), first[0]);
+  assert.ok(first[0]?.endsWith(" level=info\n"), first[0]);
+  assert.deepEqual(await passAt(start + 60 * 60_000 - 1), [], "a second pass inside the hour says nothing");
+  const anHourLater = await passAt(start + 60 * 60_000);
+  assert.equal(anHourLater.length, 1, "an hour later it is said again");
+  assert.deepEqual(await passAt(start + 2 * 60 * 60_000), [], "a pass that ends with budget left says nothing");
+  assert.equal(existsSync(directory), false);
 });

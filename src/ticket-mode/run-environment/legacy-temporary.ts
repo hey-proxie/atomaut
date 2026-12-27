@@ -1,15 +1,16 @@
 // @ts-check
 /** The sweep never lists or removes a huge directory in one go: it reads the directory as a stream and takes a bounded number of entries a pass. */
-import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync } from "node:fs";
+import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, unlinkSync } from "node:fs";
 import type { Dirent, Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import type { Budget } from "./bounded-removal.ts";
 import type { Guard } from "./bounded-removal.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { RUN_TMP_PREFIX } from "../../test-host/session-temporary.ts";
 import { log } from "../pool/pool-state.ts";
 import { isRemovedWithin } from "./bounded-removal.ts";
 import { BOARD_SET_ASIDE_PREFIX, openOwnDirectory } from "../../lib/state-files/set-aside.ts";
-import type { LegacyTemporary, LegacySweepState, Pass, LegacySweepOptions, OpenEntriesRead, OpenEntriesMemo, OpenEntryNote, TakeOneOptions, LegacyJudge, IdleCheck, NamesRead, NamesReadOptions, NameReadOptions } from "./legacy-temporary.types.ts";
+import type { LegacyTemporary, LegacySweepState, Pass, LegacySweepOptions, OpenEntriesRead, OpenEntriesMemo, OpenEntryNote, TakeOneOptions, LegacyJudge, IdleCheck, NamesRead, NamesReadOptions, NameReadOptions, KeptName, Taken } from "./legacy-temporary.types.ts";
 
 /** The shared temporary directory of the host, which every session used before it had a private one. */
 export const LEGACY_TMP_ROOT = "/tmp";
@@ -62,13 +63,14 @@ function sweepOrLog({ context, config, uid, budget }: LegacySweepOptions): void 
 
 function sweepPass({ context, config, uid, budget }: LegacySweepOptions): void {
   const state = context.legacySweep;
-  const pass: Pass = { config, uid, dev: lstatSync(config.root).dev, now: context.now(), budget, keep: keptBase(config.root, context.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
+  const pass: Pass = { config, uid, dev: lstatSync(config.root).dev, now: context.now(), budget, isKept: keptFor(config.root, context.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
   finishDoomed(pass, state);
   if (budget.left === 0) return;
   const { names, ended } = namesFrom(config.root, state.skip, LEGACY_EXAMINED_PER_PASS);
-  const gone = takeLegacy(pass, names, state);
-  const next = state.skip + names.length - gone;
-  state.skip = ended || next > LEGACY_CURSOR_LIMIT ? 0 : next;
+  const { gone, reached } = takeLegacy(pass, names, state);
+  const next = state.skip + reached - gone;
+  const isRoundDone = ended && reached === names.length;
+  state.skip = isRoundDone || next > LEGACY_CURSOR_LIMIT ? 0 : next;
 }
 
 function finishDoomed(pass: Pass, state: LegacySweepState): void {
@@ -160,32 +162,44 @@ function unixSocketTableOf(procRoot: string): string | null {
 }
 
 /**
- * The entry of `root` that holds the pool's private base, when the base is inside `root`: it is the runs' own directory tree, whatever its age, and the run sweep alone clears it.
+ * Which entries of `root` are the runs' own, whatever their age, so that the run sweep alone clears them: the entry that holds the pool's private base, or each run directory when `root` is the base. The base is read both as
+ * it is written and where its links lead, since either may be inside `root`.
  * @param root the directory the sweep takes entries of
  * @param base the pool's private base, if it has one
  */
-function keptBase(root: string, base: string | undefined): ReadonlySet<string> {
-  const inside = base === undefined ? undefined : relative(resolve(root), resolve(base));
-  return inside === undefined || inside === "" || inside.startsWith("..") ? new Set() : new Set([inside.split(sep)[0]!]);
+function keptFor(root: string, base: string | undefined): KeptName {
+  if (base === undefined) return () => false;
+  const places = [relative(resolve(root), resolve(base)), relative(realPathOf(root), realPathOf(base))];
+  const holders = new Set(places.filter((place) => place !== "" && !place.startsWith("..")).map((place) => place.split(sep)[0]!));
+  const isBase = places.includes("");
+  return (name) => holders.has(name) || (isBase && name.startsWith(RUN_TMP_PREFIX));
+}
+
+function realPathOf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
 }
 
 /**
- * Take each of `names` that is legacy and open by no process, until the budget is spent. Returns how many no longer stand under their names.
+ * Take each of `names` that is legacy and open by no process, until the budget is spent. Answers how many no longer stand under their names, and how many names the pass got through: those after are still to be tried.
  * @param pass the pass's config, clock and budget
  * @param names the entries to consider, by name in the directory
  * @param state the sweep's state, which keeps the half-removed trees
  */
-function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepState): number {
+function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepState): Taken {
   const { budget } = pass;
   const legacy = names.filter((name) => isTakeable(name, pass));
   const open = legacy.length === 0 ? null : pass.open();
   let gone = 0;
   const orphans = legacy.filter((each) => open?.has(each) === false);
   for (const name of orphans) {
-    if (budget.left === 0) break;
+    if (budget.left === 0) return { gone, reached: names.indexOf(name) };
     if (didTakeOne({ pass, name, state })) gone += 1;
   }
-  return gone;
+  return { gone, reached: names.length };
 }
 
 function isTakeable(name: string, pass: Pass): boolean {
@@ -197,8 +211,8 @@ function isTakeable(name: string, pass: Pass): boolean {
 }
 
 function isTakeableEntry(name: string, info: Stats, pass: Pass): boolean {
-  const { config: { root }, uid, dev, now, keep } = pass;
-  const isOld = !keep.has(name) && isLegacy(name, info, { uid, dev, now });
+  const { config: { root }, uid, dev, now, isKept } = pass;
+  const isOld = !isKept(name) && isLegacy(name, info, { uid, dev, now });
   return isOld && !(info.isDirectory() && !name.startsWith(DOOMED_PREFIX) && isStillInUse(join(root, name), now));
 }
 

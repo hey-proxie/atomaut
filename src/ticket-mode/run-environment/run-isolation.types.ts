@@ -16,4 +16,10 @@ export type RunEndedOptions = { context: PoolContext; base: string; name: string
 export type NoteRemovalFailureOptions = { error: unknown; base: string; name: string; };
 
 /** The options of a test's sweep context: the clock, and the sessions herdr lists (null when it lists none). */
-export type SweepContextOptions = Readonly<{ now: number; listed?: readonly string[]; refused?: boolean }>;
+export type SweepContextOptions = Readonly<{ now: number; listed?: readonly string[]; refused?: boolean; legacyRoot?: string }>;
+
+/** A test's base with a backlog in it, and the ended run's directory that holds the backlog. */
+export type Backlog = { base: string; directory: string };
+
+/** A step a test runs while standard error is taken. */
+export type WatchedStep = () => Promise<void>;
