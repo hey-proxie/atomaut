@@ -29,6 +29,7 @@ import type { Generated } from "../generated-files/declared.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep } from "./pool-merge-queue.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
 
 
@@ -335,7 +336,7 @@ async function readFailureAt(context: PoolContext, url: string, groupCommit: str
   try {
     return (await context.codeHost.readQueueFailure?.(url, groupCommit)) ?? null;
   } catch (error) {
-    log(`the merge_group run behind the removal of ${url} could not be read: ${messageOf(error)}`);
+    log(lostLine(`the merge_group run behind the removal of ${url} could not be read: ${messageOf(error)}`));
     return null;
   }
 }

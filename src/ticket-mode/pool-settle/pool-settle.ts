@@ -34,6 +34,7 @@ import { attachBatch } from "./batch-attach.ts";
 import { isOutcomeWritten } from "./pool-outcome.ts";
 import type { Say, CheckedPushEnd, HeldLostPush, LostPushHandBack, ProposedEditOutcome, PullSettling, PlannerSettling, SettledEdit, TicketOnce, UndecidedRound, WrongRepositoryOutcome } from "./pool-settle.types.ts";
 import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
 export { headCommitsOf, pullHeadsOf, blockedPullsOf, pullFilesOf } from "./pull-reads.ts";
 export { recordReplacedRound } from "./round-records.ts";
 export { end, restoreStranded, restoreWorkingState, close } from "./run-end.ts";
@@ -110,7 +111,7 @@ function settleEndRungs(context: PoolContext, entry: Entry, outcome: Outcome): v
   if (outcome.kind !== "planned") return end(context, entry, outcome);
   if (!isPlanning(context, entry)) return refuseOnce(context, entry, { refusal: "the worker wrote a planned outcome, but its run was not a planning run" });
   const attach = entry.batch === undefined ? attachPlan(context, entry) : attachBatch(context, entry);
-  settleInBackground(attach, (error) => log(`${entry.batch ?? entry.ticket.key}'s plan: ${messageOf(error)}`));
+  settleInBackground(attach, (error) => log(lostLine(`${entry.batch ?? entry.ticket.key}'s plan: ${messageOf(error)}`)));
 }
 
 /**

@@ -68,7 +68,8 @@ export class RepeatedReads {
       if (isSaid) this.#failing.delete(each.miss.key);
       else this.#failing.set(each.miss.key, { ...each, isInOutage: false });
     }
-    if (isSaid) this.#info(`${SERVICE_NAMES[service]} answers again, after ${minutes(this.#dependencies.now() - since)}`);
+    const isEndSaid = this.#dependencies.outages?.isEndSaidSince(service, since) === true;
+    if (isSaid && !isEndSaid) this.#info(`${SERVICE_NAMES[service]} answers again, after ${minutes(this.#dependencies.now() - since)}`);
   }
 
   #inOutageOf(service: CallService): Failing[] {
@@ -123,9 +124,16 @@ export class RepeatedReads {
 
   #sayOutage(service: CallService, outage: Outage): void {
     if (outage.isSaid) return;
+    const lines = this.#dependencies.outages;
     this.#outages.set(service, { ...outage, isSaid: true });
-    const undone = new Set(this.#inOutageOf(service).filter((each) => !this.#isForgotten(each)).map(({ miss }) => miss.undone));
-    this.#error(`${SERVICE_NAMES[service]} has not answered for ${minutes(this.#dependencies.now() - outage.since)}, so meanwhile: ${[...undone].join("; ")}`);
+    if (lines?.isOn(service) === true) return lines.sayError();
+    lines?.errorSaid(service);
+    this.#error(`${SERVICE_NAMES[service]} has not answered for ${minutes(this.#dependencies.now() - outage.since)}, so meanwhile: ${this.undoneOf(service).join("; ")}`);
+  }
+
+  /** What is not being done while `service` is away, each thing once. */
+  undoneOf(service: CallService): string[] {
+    return [...new Set(this.#inOutageOf(service).filter((each) => !this.#isForgotten(each)).map(({ miss }) => miss.undone))];
   }
 
   #info(words: string): void {

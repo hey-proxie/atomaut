@@ -3,6 +3,7 @@
  * @module
  */
 import { callOutcomes } from "../outside-calls/call-outcomes.ts";
+import { githubOutages } from "../outside-calls/outage-lines.ts";
 import { log } from "../pool/pool-state.ts";
 import { RepeatedReads } from "./repeated-reads.ts";
 import type { Board, BoardReads, Miss } from "./repeated-reads.types.ts";
@@ -16,6 +17,9 @@ export const readMissed = (context: BoardReads, miss: Miss): void => readsOf(con
 /** The read counted under `key` answered, on the board of `context`. */
 export const readAnswered = (context: BoardReads, key: string): void => readsOf(context).answered(key);
 
+/** Starts the lines of GitHub's outages in the board's log, with what the board's own reads say is not being done meanwhile (HEY-503). */
+export const startOutageLines = (): void => githubOutages.start({ log, undone: () => boards.get(callOutcomes)?.reads.undoneOf("github") ?? [] });
+
 /** The reads of the board of `context`, on its clock (`now`), its ledger of calls (`calls`) and its log. */
 export function readsOf(context: BoardReads): RepeatedReads {
   const by = context.calls ?? context;
@@ -27,6 +31,8 @@ export function readsOf(context: BoardReads): RepeatedReads {
 
 /** A board first seen as `context`, whose reads are timed by the clock of whoever asked last. */
 function boardOn(context: BoardReads): Board {
-  const board: Board = { seen: context, reads: new RepeatedReads({ now: () => board.seen.now(), calls: context.calls ?? callOutcomes, log }) };
+  const calls = context.calls ?? callOutcomes;
+  const outages = context.outages ?? (calls === callOutcomes ? githubOutages : undefined);
+  const board: Board = { seen: context, reads: new RepeatedReads({ now: () => board.seen.now(), calls, log, outages }) };
   return board;
 }
