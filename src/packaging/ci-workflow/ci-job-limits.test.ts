@@ -15,6 +15,11 @@ import type { Job, JobPlace, Workflow, Workflows } from "./ci-job-limits.types.t
 const WORKFLOWS_DIR = fileURLToPath(new URL("../../../.github/workflows/", import.meta.url));
 const MAX_MINUTES = 60;
 const MS_PER_MINUTE = 60_000;
+const SECONDS_PER_MINUTE = 60;
+/**
+ * The slowest each lint job was measured, in seconds (HEY-485, job 161036892155 of run 52080825357): its lint step and the 23 s of setup and cleanup. `lint-types`'s step was stopped at 127 s, so 150 is a floor.
+ */
+const SLOWEST_LINT_SECONDS = { lint: 166 + 23, "lint-types": 127 + 23 } as const;
 /** The slowest setup of 210 `ui` jobs took 515 s before `ui:test` started, 476 s of it installing Chromium. */
 const SLOWEST_UI_SETUP_MINUTES = 9;
 
@@ -89,4 +94,20 @@ test("the generated workflow may have no limit, and one it has is still checked"
 test("the ui job outlasts a slow setup and the limit of ui:test, so what ui:test waited for is in its log", () => {
   const testMinutes = Number(limitOf({ CI: "true" })) / MS_PER_MINUTE;
   assert.ok(Number(real["ci.yml"].jobs.ui["timeout-minutes"]) >= SLOWEST_UI_SETUP_MINUTES + testMinutes);
+});
+
+function assertFiveMinutesRefused(job: string): void {
+  const copy = structuredClone(real);
+  copy["ci.yml"].jobs[job]["timeout-minutes"] = 5;
+  assert.deepEqual(tightLintLimits(copy), [job]);
+}
+
+/** The lint jobs of `workflows` whose limit does not leave room for a runner twice as slow as the slowest measured. */
+function tightLintLimits(workflows: Workflows): string[] {
+  return Object.entries(SLOWEST_LINT_SECONDS).filter(([job, seconds]) => !(Number(workflows["ci.yml"].jobs[job]?.["timeout-minutes"]) * SECONDS_PER_MINUTE > 2 * seconds)).map(([job]) => job);
+}
+
+test("each lint job's limit is more than twice its slowest measured time, and 5 minutes is refused for either", () => {
+  assert.deepEqual(tightLintLimits(real), []);
+  for (const job of Object.keys(SLOWEST_LINT_SECONDS)) assertFiveMinutesRefused(job);
 });
