@@ -92,7 +92,7 @@ export function poolFigures(context: Pick<PoolContext, "store" | "deps" | "fillS
   const now = context.now();
   const figures = notedRunFigures(context, now);
   const fill = context.fillState.read();
-  const times = { holdingForMs: sinceOrNull(fill.holdingSince, now), startableForMs: sinceOrNull(fill.startableSince, now), idleHeldForMs: sinceOrNull(fill.idleHeldSince, now), startableInAllMs: context.fillState.startableInAllMs(now) };
+  const times = { holdingForMs: sinceOrNull(fill.holdingSince, now) ?? undefined, startableForMs: sinceOrNull(fill.startableSince, now) ?? undefined, idleHeldForMs: sinceOrNull(fill.idleHeldSince, now) ?? undefined, startableInAllMs: context.fillState.startableInAllMs(now) };
   const reviewers = context.reviewerOn ? { reviewers: reviewerRestartFigures(context.reviewerMemory.starts, now) } : {};
   return { runs: { ...figures, ...times }, fill: fillFiguresOf(fill, now), ...reviewers };
 }
