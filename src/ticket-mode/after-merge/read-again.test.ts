@@ -54,3 +54,9 @@ test("HEY-469: the events that made a check due are carried forward, and none is
   const other = { ...WAIT, until: "released" } as const;
   assert.deepEqual(readAgain(fileOf(open), { ...verdict(open.id, NOW + DAY), waitsFor: other }, NOW).checks[open.id].waitsFor, other);
 });
+
+test("HEY-469: a read-again that names no event, on a check an event already woke, records no wait", () => {
+  const open = check({ readAgain: { times: 1, why: "earlier", woke: ["x merged"] } });
+  const again = readAgain(fileOf(open), verdict(open.id, NOW + DAY), NOW).checks[open.id];
+  assert.equal("waitsFor" in again, false);
+});

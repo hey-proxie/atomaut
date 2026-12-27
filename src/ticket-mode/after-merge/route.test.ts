@@ -187,3 +187,21 @@ test("HEY-469: check-now without confirm or with a bad name is refused and chang
   }
   assert.equal(readFileSync(made.path, "utf8"), before);
 });
+
+test("HEY-469: the queue view lists only open agent checks a read-again still holds, soonest first, each with what it waits for", async () => {
+  const made = board();
+  const base = loadChecks(made.path).checks["A11-235#1"];
+  const held = { ...base, dueAt: DAY, readAgain: { times: 1, why: "young" } };
+  const waitsFor = { pullRequest: "https://github.com/a11ign/control/pull/9", until: "merged" } as const;
+  const checks = [
+    { ...held, id: "A11-235#1", dueAt: 2 * DAY },
+    { ...held, id: "A11-235#2", waitsFor },
+    { ...held, id: "A11-235#3", state: "passed" as const },
+    { ...held, id: "A11-235#4", runner: "board" as const },
+    { ...held, id: "A11-235#5", readAgain: undefined },
+    { ...held, id: "A11-235#6", dueAt: 9_000 },
+  ];
+  saveChecks(made.path, { checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
+  const view = (await getOf(made, "/api/queue")) as PostponedView;
+  assert.deepEqual(view.afterMergePostponed, [{ id: "A11-235#2", dueAt: DAY, times: 1, why: "young", waitsFor }, { id: "A11-235#1", dueAt: 2 * DAY, times: 1, why: "young" }]);
+});

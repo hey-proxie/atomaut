@@ -66,6 +66,14 @@ testEach("HEY-469: a malformed waitsFor is not read", [
   { name: "no address", raw: { until: "merged" } },
   { name: "an address that is no pull request", raw: { pullRequest: "https://github.com/a11ign/control/issues/2", until: "merged" } },
   { name: "another event", raw: { pullRequest: PULL, until: "closed" } },
+  { name: "an address in a list", raw: { pullRequest: [PULL], until: "merged" } },
 ], ({ raw }) => {
   assert.equal(waitsForOf(raw), null);
+});
+
+test("HEY-469: both forms of a waitsFor are read, and a woken check leaves the others in the file", () => {
+  for (const one of [merged, released]) assert.deepEqual(waitsForOf({ ...one, extra: 1 }), one);
+  const other = check(released, { id: "HEY-33#2" });
+  const file = { checks: { ...fileOf(check(merged)).checks, [other.id]: other } };
+  assert.equal(dueByEvent(file, MERGED, NOW).checks[other.id], other);
 });

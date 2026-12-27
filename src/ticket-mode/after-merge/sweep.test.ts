@@ -312,6 +312,11 @@ test("HEY-469: a released wait on a merge into the tool's own repository is due 
   const [open] = Object.values(board.checks());
   const due = 10 * 60 * 60_000;
   const waitingFor = (number: number) => ({ ...open, verifier: undefined, dueAt: due, readAgain: { times: 1, why: "young" }, waitsFor: { pullRequest: `https://github.com/${TOOL_REPOSITORY}/pull/${number}`, until: "released" as const } });
+  const elsewhere = "https://github.com/a11ign/screenreader-worker/pull/232";
+  board.queue.runLog = { "A11-606": [...board.queue.runLog["A11-605"], { kind: "merged", url: elsewhere, commit: "0".repeat(40), at: 1 }] };
+  saveChecks(board.path, { checks: { [open.id]: { ...waitingFor(2323), waitsFor: { pullRequest: elsewhere, until: "released" } } } });
+  await answeringPrograms(git, board.sweep);
+  assert.equal(board.checks()[open.id].dueAt, due, "no release is known to hold it");
   saveChecks(board.path, { checks: { [open.id]: waitingFor(2324) } });
   await answeringPrograms(git, board.sweep);
   assert.equal(board.checks()[open.id].dueAt, due);

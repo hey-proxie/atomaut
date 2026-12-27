@@ -40,3 +40,9 @@ test("HEY-469: check_in shows no section when none is postponed or the board sen
   const text = await checkIn({}, { detail: true });
   assert.deepEqual(JSON.parse(text).postponedChecks, []);
 });
+
+test("HEY-469: check_in cuts a long reason", async () => {
+  const text = await checkIn({ afterMergePostponed: [{ id: "A11-9#1", dueAt: DUE, times: 1, why: "y".repeat(400) }] });
+  const line = text.split("\n").at(-1) ?? "";
+  assert.ok(line.startsWith("A11-9#1 postponed:") && line.length < 260, line);
+});
