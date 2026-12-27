@@ -3,7 +3,6 @@ A person parks their own After-merge check until a date at most 90 days on, with
 Acceptance:
 
 ```bash
-set -euo pipefail
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts \
   src/ticket-mode/after-merge/park.test.ts src/ticket-mode/after-merge/dispatch.test.ts src/mcp/tickets/record-check-tool.test.ts \
   src/mcp/attention/person-checks.test.ts src/mcp/check-in/person-checks.test.ts
