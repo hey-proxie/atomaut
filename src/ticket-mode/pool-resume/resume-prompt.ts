@@ -9,6 +9,9 @@ export const RESUME_PROMPT = "The agents host, herdr or the board restarted whil
   + "Check your worktree (`git status`, `git log -3`) and your background jobs, re-run whatever was interrupted, re-check anything you were waiting on (a fleet job, a CI run, a pull request), "
   + "and carry on with your plan. Write your outcome as usual when you finish.";
 
+/** The one line the board sends a new-ticket or publish run once it sits at its prompt after the resume menu (HEY-481). */
+export const CARRY_ON_PROMPT = "You were resumed from a summary after a restart, so your last step may have been cut off. Check what you already did (tickets written, messages posted) before you do anything again, then finish and write your outcome.";
+
 /**
  * A time as the board's log and its stored reasons say it: `15:22Z`, UTC. PURE.
  * @param at The moment of the note.

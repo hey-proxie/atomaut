@@ -43,7 +43,7 @@ import { outsideWaitAnswer } from "./outside-wait.ts";
 import { judgedBy, isTriedAgain, hasRefusedSince, isRestartable, hasResumedSince, isStillOwed } from "./owed-runs.ts";
 import { noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed, isOwed, isOwedAfterBoot } from "./restart-wake.ts";
 import { resumePrompt, utcClock } from "./resume-prompt.ts";
-import { answeredResumeMenu, onResumeMenu, watchForResumeMenu, MENU_WATCH_MS } from "./resume-menu.ts";
+import { answeredResumeMenu, onResumeMenu, watchForResumeMenu, watchBoardRunMenus, MENU_WATCH_MS } from "./resume-menu.ts";
 import { readScreen, SENT_AGAIN, SENT_ONCE } from "./agent-pane.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isUntoldDecline } from "./pool-decline.ts";
@@ -116,6 +116,7 @@ const isNothingToDo = ({ restart, owed }: RestartRead): boolean => restart === n
 function afterRestart(context: PoolContext, status: ReadonlyMap<string, string>, read: RestartRead): Promise<ReadonlySet<string>> {
   const { restart, reviewers } = read;
   if (restart !== null) lookAtReviewers(context, restart, reviewers);
+  if (restart === "boot" || restart === "herdr") watchBoardRunMenus(context);
   return promptAfter(context, status, read);
 }
 

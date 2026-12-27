@@ -1,6 +1,7 @@
 
 import { type PaneKey } from "./pane-input-limits.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 
 /** What a person or the board types into a pane. */
 export type PaneInput =
@@ -34,6 +35,9 @@ export type Refusal = { refusal: string };
 
 /** Whether a choice is the one asked for. */
 export type ChoiceMatch = (choice: string) => boolean;
+
+/** A run typed into: its name in the log, its place, and what records what was typed. */
+export type PaneRun = Readonly<{ key: string; place: RunPlace; record: (typed: PaneTyping) => void }>;
 
 /** What is recorded of a typing into a pane. */
 export type PaneTyping = { pane: string; sent: string; by: Typer; answersIdle: boolean };
