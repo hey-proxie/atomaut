@@ -70,7 +70,7 @@ async function watchOneWriter(context: PoolContext, listed: WriterRun, { status,
   if (overdue !== null) return endWriter(context, run, overdue);
   const seen = status.get(place.name);
   if (seen === undefined || seen === "unknown") return endIfWriterMissed(context, run, { seen, quick });
-  if (await wasDialogAnswered(context, place, seen) || await isHeldOnResumeMenu(context, { place, seen, quick, waiting: run.waiting !== undefined }) || !isUnderWay(context, run.id)) return;
+  if (await wasDialogAnswered(context, place, seen) || await isHeldOnResumeMenu(context, { place, seen, quick, waiting: run.waiting !== undefined, isUnderWay: () => isUnderWay(context, run.id) }) || !isUnderWay(context, run.id)) return;
   await settleWriterEnd(context, run, { seen, quick });
 }
 

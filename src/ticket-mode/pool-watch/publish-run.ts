@@ -44,7 +44,7 @@ export async function watchPublish(context: PoolContext, { status, quick }: List
   if (!quick && now() - (publish.startedAt ?? now()) > PUBLISH_LIMIT_MS) return endPublish(context, publish, { failure: `it did not finish within ${PUBLISH_LIMIT_MS / 60_000} minutes` });
   const seen = status.get(place.name);
   if (seen === undefined || seen === "unknown") return endIfPublishMissed(context, publish, { seen, quick });
-  if (await wasDialogAnswered(context, place, seen) || await isHeldOnResumeMenu(context, { place, seen, quick, waiting: false })) return;
+  if (await wasDialogAnswered(context, place, seen) || await isHeldOnResumeMenu(context, { place, seen, quick, waiting: false, isUnderWay: () => context.store.get().publish?.phase === "running" })) return;
   await settlePublishEnd(context, { publish, place, seen, quick });
 }
 

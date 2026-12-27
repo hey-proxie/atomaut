@@ -19,6 +19,9 @@ import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { BoardRunSeen, MenuState } from "./board-run-menu.types.ts";
 
+/** Whether each run waited for its person at the last look before the restart watch began, by run name: a restored session can read `working` before its menu shows, which clears the wait. */
+const waited = new WeakMap<PoolContext, Map<string, boolean>>();
+
 /** The runs each pool found on the menu, by run name. */
 const found = new WeakMap<PoolContext, Map<string, MenuState>>();
 
@@ -33,22 +36,26 @@ const heldBy = <T>(maps: WeakMap<PoolContext, Map<string, T>>, context: PoolCont
 
 /**
  * Whether the resume menu keeps this look from judging the run: its pane shows the menu, which is answered, or it sits at its prompt after the summary and is told to carry on. A held run is not ended for having no
- * outcome, nor marked as waiting. Only a pass reads a pane.
+ * outcome, nor marked as waiting. A grill run that waits is also held while its summary is made, which herdr reads as `working`, so its wait goes on. Only a pass reads a pane.
  * @param context the pool
  * @param run the run as this look read it
  */
 export async function isHeldOnResumeMenu(context: PoolContext, run: BoardRunSeen): Promise<boolean> {
+  if (!isWatchingBoardRunMenus(context)) heldBy(waited, context).set(run.place.name, run.waiting);
+  if (run.seen === "working") return run.waiting && heldBy(found, context).get(run.place.name)?.owesLine === false;
   if (run.quick || !isPaneRead(context, run)) return false;
   const screen = await readScreen(context, run.place);
+  if (!run.isUnderWay()) return true;
   const state = heldBy(found, context).get(run.place.name);
   if (screen === null) return state !== undefined;
   if (readSafetyPrompt(screen)?.kind === "resume-menu") return onMenu(context, run, state);
   if (state === undefined) return false;
-  return isToldToCarryOn(context, run, state);
+  return carryOn(context, run, state);
 }
 
 /**
- * Whether a pass reads the run's pane: herdr calls it blocked, or it stopped with no outcome and does not wait for its person yet. After a restart, or once found on the menu, it is read whenever it is not working.
+ * Whether a pass reads the pane of a run that is not working: herdr calls it blocked, or it stopped with no outcome and does not wait for its person yet. After a restart, or once found on the menu, a stopped one is read
+ * even when it waits. A stopped run that wrote its outcome is never read: it ends on it.
  * @param context the pool
  * @param run the run as this look read it
  * @param run.place where the run is
@@ -56,14 +63,14 @@ export async function isHeldOnResumeMenu(context: PoolContext, run: BoardRunSeen
  * @param run.waiting whether it waits for its person
  */
 function isPaneRead(context: PoolContext, { place, seen, waiting }: BoardRunSeen): boolean {
-  if (seen === "working") return false;
-  if (!isStoppedWorking(seen) || isWatchingBoardRunMenus(context) || heldBy(found, context).has(place.name)) return true;
-  return !waiting && !existsSync(join(place.dir, OUTCOME_FILE));
+  if (!isStoppedWorking(seen)) return true;
+  if (existsSync(join(place.dir, OUTCOME_FILE))) return false;
+  return !waiting || isWatchingBoardRunMenus(context) || heldBy(found, context).has(place.name);
 }
 
 /** The run of the pool `context` at `place` shows the menu: answered, and kept as found, with what was `known` of it; one `waiting` for its person owes no line. A menu that cannot be answered is said once in the board log. */
 async function onMenu(context: PoolContext, { place, waiting }: BoardRunSeen, known: MenuState | undefined): Promise<boolean> {
-  const state = known ?? { owesLine: !waiting, said: false };
+  const state = known ?? { owesLine: !(waiting || heldBy(waited, context).get(place.name) === true), said: false };
   heldBy(found, context).set(place.name, state);
   const answer = await answerMenu(context, menuRunOf(context, place));
   if (answer === "lane" && !state.said) log(`${place.name}: its resume menu is still there, so the run waits for a person at its terminal until its time limit`);
@@ -87,14 +94,15 @@ const menuRunOf = (context: PoolContext, place: RunPlace): MenuRun => ({
  * @param run.seen its status
  * @param state what the board kept of it on the menu
  */
-async function isToldToCarryOn(context: PoolContext, { place, seen }: BoardRunSeen, state: MenuState): Promise<boolean> {
+async function carryOn(context: PoolContext, { place, seen }: BoardRunSeen, state: MenuState): Promise<boolean> {
   if (!isStoppedWorking(seen)) return false;
-  if (!state.owesLine || existsSync(join(place.dir, OUTCOME_FILE))) {
+  if (!state.owesLine) {
     heldBy(found, context).delete(place.name);
     return false;
   }
   const refused = await sendToAgentAsync(context, place, CARRY_ON_PROMPT);
+  if (refused === null || !state.said) log(refused === null ? `${place.name} was told to carry on after its summary` : `${place.name} could not be told to carry on, and is tried again on each pass: ${refused}`);
   if (refused === null) heldBy(found, context).delete(place.name);
-  log(refused === null ? `${place.name} was told to carry on after its summary` : `${place.name} could not be told to carry on: ${refused}`);
+  else heldBy(found, context).set(place.name, { ...state, said: true });
   return true;
 }

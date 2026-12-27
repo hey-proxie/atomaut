@@ -14,7 +14,7 @@ import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import { MIN, movableReads, T0 } from "../pool-resume/pool-resume-fixture.ts";
 import { CARRY_ON_PROMPT } from "../pool-resume/resume-prompt.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { Kind, Refusing, Started } from "./board-run-menu.test.types.ts";
+import type { Kind, OnRead, Refusing, Started } from "./board-run-menu.test.types.ts";
 
 const MENU = paneFixture("resume-menu");
 const IDLE_PANE = paneFixture("idle");
@@ -43,8 +43,10 @@ function started(given: Started) {
   made.status.set(name, given.status);
   const refusing: Refusing = { verb: null };
   const answer = made.herdr.run;
+  const onRead: OnRead = { act: () => {} };
   const pool = made.restart({ restartReads: reads, herdr: (arguments_: string[]) => {
     if (arguments_[3] === refusing.verb) throw Object.assign(new Error("herdr exited 1"), { stderr: "no\n" });
+    if (arguments_[3] === "read") onRead.act();
     return answer(arguments_);
   } });
   const run = () => (given.kind === "publish" ? made.store.get().publish! : made.store.get().writers![0]!);
@@ -58,7 +60,7 @@ function started(given: Started) {
     await advance(30_000);
   };
   const sent = (verb: string): string[][] => made.herdr.calls.filter((arguments_) => arguments_[3] === verb).map((arguments_) => arguments_.slice(5));
-  return { ...made, held, setHerdr, refusing, name, dir: directory, run, advance, see, keys: () => sent("send-keys"), prompts: () => sent("prompt").flat(), reads: () => sent("read").length };
+  return { ...made, held, setHerdr, refusing, onRead, name, dir: directory, run, advance, see, keys: () => sent("send-keys"), prompts: () => sent("prompt").flat(), reads: () => sent("read").length };
 }
 
 testEach("HEY-481: a run on the resume menu gets one press of the summary and is not ended",
@@ -134,12 +136,57 @@ test("HEY-481: a carry-on line herdr refuses is sent on a later pass, and the ru
   const made = started({ kind: "quick", status: "idle" });
   await made.advance(30_000);
   made.refusing.verb = "prompt";
-  await made.see("idle");
+  const lines = await boardLogOf(async () => {
+    await made.see("idle");
+    await made.see("idle");
+  });
+  assert.equal(lines.filter((line) => line.includes("could not be told to carry on")).length, 1, lines.join(""));
   assert.deepEqual([made.prompts(), made.run().phase], [[], "running"]);
   made.refusing.verb = null;
   await made.see("idle");
   assert.deepEqual([made.prompts(), made.run().phase], [[CARRY_ON_PROMPT], "running"]);
 });
+
+test("HEY-481: a finished run restored onto the menu ends on its outcome, with no press", async () => {
+  const made = started({ kind: "publish", status: "working" });
+  await made.advance(30_000);
+  made.held.boot = "boot-2";
+  writeFileSync(join(made.dir, "outcome.json"), JSON.stringify({ kind: "published", links: ["https://example.invalid/1"] }));
+  writeFileSync(join(made.dir, "published.json"), JSON.stringify({ links: ["https://example.invalid/1"] }));
+  await made.see("idle", MENU);
+  assert.deepEqual([made.keys(), made.run().phase, made.run().failure], [[], "finished", undefined]);
+});
+
+test("HEY-481: a waiting grill run that reads working before its menu shows is still told nothing", async () => {
+  const made = started({ kind: "grill", status: "idle", waitingSince: T0, screen: IDLE_PANE });
+  await made.advance(30_000);
+  made.held.boot = "boot-2";
+  await made.see("working");
+  await made.see("blocked", MENU);
+  await made.see("idle");
+  assert.deepEqual([made.keys(), made.prompts()], [[["enter"]], []]);
+});
+
+test("HEY-481: the summary does not restart a waiting grill run's wait", async () => {
+  const made = started({ kind: "grill", status: "blocked", waitingSince: T0 });
+  await made.advance(30_000);
+  await made.see("working");
+  assert.equal((made.run() as WriterRun).waiting?.since, T0);
+  await made.see("idle");
+  await made.see("working");
+  assert.equal((made.run() as WriterRun).waiting, undefined, "the person's answer still resumes it");
+});
+
+testEach("HEY-481: a run stopped while its pane is read is neither pressed nor told anything",
+  [{ name: "a new-ticket run", kind: "quick" as const }, { name: "a publish run", kind: "publish" as const }], async ({ kind }) => {
+    const made = started({ kind, status: "idle" });
+    made.onRead.act = () => {
+      const queue = made.store.get();
+      made.store.set({ ...queue, writers: queue.writers?.map((run) => ({ ...run, phase: "finished" as const })), publish: queue.publish && { ...queue.publish, phase: "finished" } });
+    };
+    await made.advance(30_000);
+    assert.deepEqual([made.keys(), made.prompts()], [[], []]);
+  });
 
 test("HEY-481: a run with an outcome is told nothing after the menu, and ends on it", async () => {
   const made = started({ kind: "publish", status: "idle" });
