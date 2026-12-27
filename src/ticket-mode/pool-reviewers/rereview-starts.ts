@@ -1,6 +1,7 @@
 /**
  * The re-review of a head that already has a review: what a re-review is asked and what answered the review, when one is owed, and the per-pull-request look guard the sweeps share.
  */
+import { automaticAnswerSince } from "../auto-answers/person-decision.ts";
 import { answerableReview, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, reviewVerdict, standingBlock, canBeAnswered } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
@@ -180,10 +181,22 @@ export function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, a
   const { answered, look, block, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
   const sessionFrom = block === null ? sessionSince : keptAskSince(look) ?? sessionSince;
   return {
-    decided: decisionsChangeSince(decisionsLookOf(on.ctx, on.url, on.state), held),
+    decided: decidedSince(on, held, look),
     session: held !== undefined && isAnswerOwed(look, block) ? sessionAnswersSince(on.ctx, held, sessionFrom) : [],
   };
 }
+
+/**
+ * The lines of the Decisions that answer a review since the head's last look: what a person added, and the automatic answer of the run (HEY-52).
+ *
+ * @param on the pull request at the head, in the pool
+ * @param held the run that holds the pull request, if one does
+ * @param look the head's last look
+ */
+const decidedSince = (on: ReviewedHead, held: Entry | undefined, look: Look | undefined): ReviewBodyLine[] => {
+  const { ctx: context, url, state } = on;
+  return [...decisionsChangeSince(decisionsLookOf(context, url, state), held), ...automaticAnswerSince(held, { url, head: state.head, since: look?.at })];
+};
 
 /** Whether a person owes an answer over the head whose last look is `look`, and at which the `block` stands, or none does (HEY-146): its `needs a decision` is posted, or the door refused one over the block and the look kept it. PURE. */
 const isAnswerOwed = (look: Look | undefined, block: Review | null): boolean => block === null || look?.asked !== undefined;
@@ -286,7 +299,7 @@ export async function startRereview(on: ReviewedHead, answers: Answers): Promise
   const { ctx: context, url, state } = on;
   const brief = await briefOf(context, url, state);
   const held = heldBy(context, url);
-  const decided = decisionsChangeSince(decisionsLookOf(context, url, state), held);
+  const decided = decidedSince(on, held, context.reviewerMemory.looks.get(`${url}@${state.head}`));
   return startBriefedRereview(on, rereviewBrief(brief, held, { ...answers, decided }));
 }
 

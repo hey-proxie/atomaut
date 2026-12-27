@@ -26,8 +26,8 @@ export type EventChoice = Readonly<{ model: string; effort: string }>;
  */
 export type BaseMergeStep = "merging" | "behind" | "round" | "waiting" | "capped" | "held";
 
-/** What answered a run that needed a person: a person's Respond, approval or talk, their answer through the board's answer route (A11-250), or the run's own terminal. */
-export type AnsweredBy = "respond" | "approve" | "talk" | "answer" | "terminal";
+/** What answered a run that needed a person: a person's Respond, approval or talk, their answer through the board's answer route (A11-250), the run's own terminal, or a decision they added that answers a reviewer's ask (HEY-52). */
+export type AnsweredBy = "respond" | "approve" | "talk" | "answer" | "terminal" | "decision";
 
 /**
  * What came of a write of the run's result to the tracker that failed (A11-304): the board will try `retrying` again, the tracker `refused` it (a request that cannot succeed), or it kept failing for more than an hour and the board `gave-up`.

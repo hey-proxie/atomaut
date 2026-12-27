@@ -266,8 +266,11 @@ export function dateOf(at: number): string {
  * Whether a person's answer to `entry` overrules an automatic one (A11-438): the answerer answered the run's question, no person has answered the run since, the run is running or parked on something other than a new
  * question, and its ticket is not settled in the tracker. PURE.
  */
+/** The automatic answer on `entry` to a question of the run's own, which the answer route overrules; one to a reviewer's ask is overruled by a decision on the ticket (HEY-52). */
+const ownAnswerOf = (entry: Entry) => (entry.autoAnswer?.pull === undefined ? entry.autoAnswer : undefined);
+
 function isOverruling(entry: Entry | undefined): entry is OverrulableEntry {
-  if (entry === undefined || entry.talk === true || !isOpen(entry.autoAnswer)) return false;
+  if (entry === undefined || entry.talk === true || !isOpen(ownAnswerOf(entry))) return false;
   const live = entry.phase === "running" || (isParked(entry) && entry.outcome?.kind !== "needs-human");
   return live && !SETTLED.has(entry.trackerState ?? "");
 }

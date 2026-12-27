@@ -469,6 +469,8 @@ export type Entry = Readonly<{
   brokenBlockers?: readonly BrokenBlocker[];
   /** Set when the answerer answered this run's question from what is written down, instead of parking it for a person (A11-438): see {@link AutoAnswer}. The same question is never answered automatically twice while it is set; a round that builds the entry afresh drops it. */
   autoAnswer?: AutoAnswer;
+  /** The ticket's description as of the last decision of a person the answerer heard, so each counts once (HEY-52). */
+  decisionsHeard?: string;
 }>;
 
 /**

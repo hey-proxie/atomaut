@@ -44,7 +44,7 @@ export function movePlannerRead(queue: Queue, key: string, read: TicketRead): Qu
 export const logAnswered = (queue: Queue, key: string, now: number): Queue => logEvent(queue, key, { at: now, body: { kind: "answered", by: "answer" } });
 
 /**
- * Record that the answerer answered ticket `key`'s question, and log it, which counts it in the day's tally apart from a person's answers. A key not on the queue changes nothing. The agent was idle when it was told, so an idle pane with no new outcome is not a run that stopped until it is seen working on the answer (`stoppedWithNoOutcome`). PURE.
+ * Record that the answerer answered ticket `key`'s question, and log it, which counts it in the day's tally apart from a person's answers. A key not on the queue changes nothing. The agent was idle when it was told, so an idle pane with no new outcome is not a run that stopped until it is seen working on the answer (`stoppedWithNoOutcome`). An answer to a reviewer's ask (`pull`) is told to no agent, so it says nothing of the pane. PURE.
  *
  * @param queue the board's queue
  * @param key the ticket's key
@@ -52,7 +52,7 @@ export const logAnswered = (queue: Queue, key: string, now: number): Queue => lo
  */
 export function recordAutoAnswer(queue: Queue, key: string, answered: AutoAnswer): Queue {
   if (queue.entries.every((entry) => entry.ticket.key !== key)) return queue;
-  const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, seenWorking: false }));
+  const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, ...(answered.pull === undefined ? { seenWorking: false } : {}) }));
   return logEvent(recorded, key, { at: answered.at, body: { kind: "auto-answered", answer: shortReason(answered.answer) ?? answered.answer, confidence: answered.confidence, sources: answered.sources.map(({ label }) => label) } });
 }
 
