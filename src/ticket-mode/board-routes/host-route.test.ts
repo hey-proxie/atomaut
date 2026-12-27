@@ -7,7 +7,7 @@ import { SERVICE_NAMES, type ServiceName } from "../../install/service.ts";
 import { readUpdateStatus } from "../../install/update/update-safety.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostRoute, pressureRead, readHost } from "./host-route.ts";
-import type { HostDependencies, LeaseFigures } from "./host-route.types.ts";
+import type { HostDependencies, LeaseFigures, PressureFigures } from "./host-route.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 
@@ -146,4 +146,11 @@ test("HEY-451: the pressure read gives the share in use, whether the load holds,
   assert.deepEqual(read(0.3), { inUse: 0.3, isHolding: false, runnable: 54, most: { run: "HEY-7", runnable: 50 } });
   assert.equal(read(0.85)?.isHolding, true);
   assert.equal(read(0.85, ["load"])?.isHolding, false);
+});
+
+test("HEY-487: the pressure read gives what forces the saves, and leaves it out when there is nothing to give", () => {
+  const given = { sample: hostSample(), state: { state: "calm" as const, why: "", quiet: 0 }, ledger: [], held: [], frozen: [] };
+  const forcedSaves = { waiting: 0, programs: [] };
+  assert.deepEqual((pressureRead({ ...given, forcedSaves }) as PressureFigures).forcedSaves, forcedSaves);
+  assert.equal("forcedSaves" in pressureRead(given), false);
 });

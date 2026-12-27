@@ -31,12 +31,13 @@ const STATE_MS = 5_000;
  * @param given.share the board's share of the load, null for none
  * @param given.held the starts that wait to fit the host
  * @param given.frozen the runs frozen for the host
+ * @param given.forcedSaves what forces the disk's saves, absent on a calm disk
  */
-export function pressureRead({ sample, state, ledger, runs = 0, share, held, frozen }: PressureSource): PressureRead {
+export function pressureRead({ sample, state, ledger, runs = 0, share, forcedSaves, held, frozen }: PressureSource): PressureRead {
   const waiting = { held: held.map(({ run, wait, brief }) => ({ run, reason: wait, brief })), frozen: frozen.map((run) => ({ run: runLabel(run), since: run.since, bytes: run.bytes })) };
   if (state === null || "unavailable" in sample) return { ...waiting, unavailable: "unavailable" in sample ? sample.unavailable : "the host has not been judged yet" };
   const { psi, availableBytes, totalBytes, swapTotalBytes, swapFreeBytes, load, cores } = sample;
-  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share: share ?? null, setAside: state.setAside ?? [] }, ...processorRead(sample, state.setAside ?? []) };
+  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample), board: { share: share ?? null, setAside: state.setAside ?? [] }, ...processorRead(sample, state.setAside ?? []), ...(forcedSaves === undefined ? {} : { forcedSaves }) };
 }
 
 /** What the brake on the load goes by on the host of `sample`, with what was `setAside` as the board's own: nothing when the share in use is not known. PURE. */

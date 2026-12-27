@@ -1,6 +1,8 @@
 import type { BoardLoad } from "../board-load/board-load.ts";
 import type { startBoardThread } from "../board-thread.ts";
 import type { PressureRead } from "../board-routes/host-route.types.ts";
+import type { ForcedSaves } from "../host-pressure/forced-saves.ts";
+import type { Relief } from "../host-pressure/relief.ts";
 import type { startHealth } from "../health-route.ts";
 import type { Jobserver } from "../jobserver/service.ts";
 import type { servedFigures } from "../reliability/served.ts";
@@ -37,6 +39,9 @@ export type MadeBoardDependencies = Readonly<{ boardDeps: BoardDependencies; job
 
 /** The queue and choice files of a board, in its state directory. */
 export type BoardPaths = Readonly<{ queuePath: string; choicePath: string }>;
+
+/** What of the pressure guard the host's pressure is read from. */
+export type PressureParts = Readonly<{ jobserver: Pick<Jobserver, "hostView">; relief: Pick<Relief, "frozen">; forcedSaves: Pick<ForcedSaves, "read"> }>;
 
 /** The jobserver of a board, and the host's pressure as the board reads it. */
 export type GuardedBoard = Readonly<{ jobserver: Jobserver; pressure: () => PressureRead }>;

@@ -163,6 +163,14 @@ ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src
 
 ## On the board
 
+When the board's own host has I/O `full avg10` at 10% or more, the board looks at every 5 s for threads of its user's processes that wait for a forced save (`jbd2_log_wait_commit` in `/proc/<pid>/task/<tid>/wchan`), and `check_in` names them under `Pressure:`, by program and run, over the last minute (HEY-487):
+
+```
+Disk: 57 of 58 threads waiting for a forced save were chrome-headless (A11-1052 41, A11-1042 16)
+```
+
+The counts are sightings: a thread seen waiting at two looks counts twice. `no thread seen waiting for a forced save` means the pressure has another cause, or a process the board cannot look into. A calm host, or one with no pressure figures (macOS), has no such line. `GET /api/host` gives the same figures as `pressure.forcedSaves`.
+
 With `logs` set, `needs_attention` also lists the failed units of every other host that ships its journal to the store (HEY-330; see [A service stays failed](troubleshooting.md#a-service-stays-failed)). Each board writes a `units down:` line in its own log at its first refresh, at each change and every 10 minutes, and this board reads the newest one of each host from the last 24 hours. Items of a host that has been silent for 30 minutes say when it last spoke. Both hosts must run a release with this. The store's install need not be run again.
 
 The board reads the stack only when its host file says where it is, and each part is optional:

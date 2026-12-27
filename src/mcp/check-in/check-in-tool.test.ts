@@ -325,3 +325,24 @@ test("HEY-450: detail: true answers the waiting rounds", async () => {
   assert.deepEqual(record.waitingRounds, [{ key: "HEY-1", pulls: ["hey-proxie/atomaut #2922"], waitedMs: 9 * MINUTE, why: UNFIT.wait }]);
   assert.deepEqual(record.queued, []);
 });
+
+const withSaves = (forcedSaves: unknown) => ({ ...ROUTES, "GET /api/host": { ...HOST, pressure: { ...HOST.pressure, forcedSaves } } });
+const run = (name: string | null, threads: number) => ({ run: name, threads });
+const program = (name: string, ...runs: ReturnType<typeof run>[]) => ({ program: name, threads: runs.reduce((sum, { threads }) => sum + threads, 0), runs });
+const CHROME = program("chrome-headless", run("A11-1052", 41), run("A11-1042", 16));
+
+testEach("HEY-487: one line under Pressure names the programs that force the saves", [
+  { name: "one program", saves: { waiting: 58, programs: [CHROME] }, line: "Disk: 57 of 58 threads waiting for a forced save were chrome-headless (A11-1052 41, A11-1042 16)" },
+  { name: "a program outside every run, and one partly in a run", saves: { waiting: 9, programs: [program("postgres", run(null, 5)), program("node", run("HEY-1", 3), run(null, 1))] }, line: "Disk: 5 of 9 threads waiting for a forced save were postgres; 4 were node (HEY-1 3, no run 1)" },
+  { name: "more programs than are named", saves: { waiting: 10, programs: ["a", "b", "c", "d", "e"].map((name, index) => program(name, run(null, 4 - Math.min(index, 3)))) }, line: "Disk: 4 of 10 threads waiting for a forced save were a; 3 were b; 2 were c; 2 were other programs" },
+  { name: "none seen", saves: { waiting: 0, programs: [] }, line: "Disk: no thread seen waiting for a forced save" },
+  { name: "unreadable", saves: { unreadable: "EACCES" }, line: "Disk: what waits for a forced save cannot be read (/proc wchan: EACCES)" },
+], async ({ saves, line }) => {
+  const text = await textOf(withSaves(saves));
+  const lines = text.split("\n");
+  assert.equal(lines[lines.findIndex((each) => each.startsWith("Pressure:")) + 1], line);
+});
+
+test("HEY-487: a calm disk has no Disk line", async () => {
+  assert.doesNotMatch(await textOf(ROUTES), /^Disk:/m);
+});
