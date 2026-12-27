@@ -1,8 +1,10 @@
 /** What break-check prints: Markdown that can be pasted into a pull request body. PURE. */
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
-import type { Outcome, ResultOf, ResultWords, Skipping, Tried, TrialResults } from "./index.types.ts";
+import type { Outcome, ResultOf, ResultWords, Skipping, StoppedAt, Tried, TrialResults } from "./index.types.ts";
 
 const skippedWords = ({ isSkipped }: Skipping): string => (isSkipped ? " (a test was skipped with it)" : "");
+
+const UNKNOWN_RUNNER = "The test command's output is not one break-check knows, so its exit code decides: a fault whose tests did not run may count as caught. `--report <NAME>` compares test by test.";
 
 const WORDS: ResultWords = {
   caught: () => null,
@@ -21,21 +23,37 @@ const WORDS: ResultWords = {
  */
 export function reportOf(results: TrialResults, memoryBytes: number, notes: readonly string[]): string {
   const failing = results.alreadyFailing.length === 0 ? [] : [`Left out, failing with no fault: ${results.alreadyFailing.join("; ")}`];
-  const problems = results.problems.map((problem) => `${problem[0]!.toUpperCase()}${problem.slice(1)}.`);
-  return [...notes, ...failing, ...problems, ...tableOf(results.tried, memoryBytes), countWords(results.tried)].join("\n");
+  const problems = results.problems.map((problem) => `${problem[0]!.toUpperCase()}${problem.slice(1)}${problem.endsWith("\n```") ? "" : "."}`);
+  const unknown = results.tried.some(({ outcome }) => outcome.kind === "caught" && outcome.isUnknownRunner) ? [UNKNOWN_RUNNER] : [];
+  return [...notes, ...unknown, ...failing, ...problems, ...tableOf(results, memoryBytes), countWords(results.tried)].join("\n");
 }
 
-function tableOf(tried: readonly Tried[], memoryBytes: number): string[] {
-  const rows = tried.map((each) => rowOf(each, memoryBytes)).filter((row) => row !== null);
+function tableOf({ tried, isEveryRow }: TrialResults, memoryBytes: number): string[] {
+  const words: ResultOf = isEveryRow ? (outcome, bytes) => resultWords(outcome, bytes) ?? caughtWords(outcome) : resultWords;
+  const rows = tried.map((each) => rowOf(each, words(each.outcome, memoryBytes))).filter((row) => row !== null);
   return rows.length === 0 ? [] : ["| Where | Fault | Result |", "|---|---|---|", ...rows, ""];
 }
 
-function rowOf({ fault, outcome }: Tried, memoryBytes: number): string | null {
-  const result = resultWords(outcome, memoryBytes);
+const caughtWords = (outcome: Outcome): string | null => {
+  if (outcome.kind !== "caught") return null;
+  return outcome.exit === undefined ? "caught" : `caught (exit ${outcome.exit})`;
+};
+
+function rowOf({ fault }: Tried, result: string | null): string | null {
   return result === null ? null : `| ${fault.file}:${fault.line} | ${cell(fault.words)} | ${cell(result)} |`;
 }
 
-const cell = (text: string): string => text.replaceAll("|", String.raw`\|`);
+const cell = (text: string): string => text.replaceAll(/\s*\n\s*/g, " ").replaceAll("|", String.raw`\|`);
+
+/** The line that says, as each fault settles, how far a run of `total` faults is, `done` of them settled, with `jobs` of them tried at a time. */
+export function progressWords(done: number, total: number, jobs: number): string {
+  const underWay = Math.min(jobs, total - done);
+  return `break-check: ${done} of ${total} done, ${underWay} under way, ${total - done - underWay} left`;
+}
+
+/** What a run stopped with `done` of `total` faults settled says above its table. `isFresh` says the command has `--fresh`, which would start over. */
+export const stoppedWords = ({ done, total, isFresh }: StoppedAt): string =>
+  `Stopped: ${done} of ${total} done, ${total - done} left. Run the same command again${isFresh ? ", without `--fresh`," : ""} to go on.`;
 
 /** The result column of `outcome`, or null for a catch by a failing test, which is only counted. `memoryBytes` is the limit of one run. */
 export function resultWords(outcome: Outcome, memoryBytes: number): string | null {

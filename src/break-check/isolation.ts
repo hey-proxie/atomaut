@@ -21,6 +21,7 @@ const SANDBOX_HOME = "/tmp/home";
 /** The changed files whose tests are not to be run with a fault where there is no sandbox: they install, update and manage this host, or start programs. */
 const ACTS_ON_HOST = /^src\/(install\/|update|host-units)/;
 const STARTS_PROGRAMS = /\bchild_process\b/;
+const PYTHON_STARTS_PROGRAMS = /\bsubprocess\b|\bos\.(?:system|popen|exec\w*|spawn\w*)\b|\bmultiprocessing\b|\bpty\b/;
 
 /** Whether bubblewrap can make the sandbox here. */
 export async function canSandbox(): Promise<boolean> {
@@ -28,8 +29,8 @@ export async function canSandbox(): Promise<boolean> {
   return made.ok;
 }
 
-/** Make the folders of the job `job` under `directory`, and answer what its test command is started through: a sandbox of the checkout at `root` where `isSandboxed`, and the closed environment. */
-export async function isolationOf({ directory, root, job, isSandboxed }: Isolated): Promise<string[]> {
+/** Make the folders of the job `job` under `directory`, and answer what its test command is started through: a sandbox of the checkout at `root` where `isSandboxed`, which starts in `folder` and reads what is `linked`, and the closed environment. */
+export async function isolationOf({ directory, root, job, isSandboxed, folder, linked }: Isolated): Promise<string[]> {
   const standIns = await standInsIn(directory);
   const own = join(directory, `job-${job}`);
   const home = isSandboxed ? SANDBOX_HOME : join(own, "home");
@@ -37,7 +38,7 @@ export async function isolationOf({ directory, root, job, isSandboxed }: Isolate
   await mkdir(join(own, "home"), { recursive: true });
   await mkdir(join(own, "tmp"), { recursive: true });
   const environment = ["env", ...closedEnvironment(process.env, home, temporary), `PATH=${standIns}${delimiter}${process.env.PATH}`];
-  return isSandboxed ? [...sandboxOf({ directory, root, job }), ...environment] : environment;
+  return isSandboxed ? [...sandboxOf({ directory, root, job, folder, linked }), ...environment] : environment;
 }
 
 /** The environment changes, as `env` takes them, that close the ways out of `environment` and give a run `home` and `temporary`. PURE. */
@@ -56,18 +57,21 @@ async function standInsIn(directory: string): Promise<string> {
   return standIns;
 }
 
-/** The sandbox of job `job`: its copy and its folder under `directory` can be written; the packages of the checkout at `root`, which the copy links to, can be read even under `/tmp`. */
-function sandboxOf({ directory, root, job }: Readonly<Omit<Isolated, "isSandboxed">>): string[] {
+/** The sandbox of job `job`: its copy and its folder under `directory` can be written; what the copy links to, as `linked` names it in the checkout at `root`, can be read, even under `/tmp`. It starts in `folder`. */
+function sandboxOf({ directory, root, job, folder, linked }: Readonly<Omit<Isolated, "isSandboxed">>): string[] {
   const copy = join(directory, `copy-${job}`);
-  const packages = join(root, "node_modules");
-  const readable = [packages, join(directory, "stand-ins")].flatMap((path) => ["--ro-bind-try", path, path]);
+  const links = [...linked.packages, ...linked.paths].map((path) => join(root, path));
+  const readable = [...links, join(directory, "stand-ins")].flatMap((path) => ["--ro-bind-try", path, path]);
   const writable = [copy, join(directory, `job-${job}`)].flatMap((path) => ["--bind", path, path]);
-  return ["bwrap", ...CLOSED, "--dir", SANDBOX_HOME, ...readable, ...writable, "--chdir", copy, "--"];
+  return ["bwrap", ...CLOSED, "--dir", SANDBOX_HOME, ...readable, ...writable, "--chdir", join(copy, folder), "--"];
 }
+
+/** Whether the `source` of `file` starts programs, in the words of its language. */
+const isStartingPrograms = (file: string, source: string): boolean => (/\.pyw?$/.test(file) ? PYTHON_STARTS_PROGRAMS : STARTS_PROGRAMS).test(source);
 
 /** The files of `faults` in the checkout at `root` that are left out where there is no sandbox. */
 export async function unsafeWithoutSandbox(root: string, faults: readonly Fault[]): Promise<string[]> {
   const files = [...new Set(faults.map((fault) => fault.file))];
-  const isUnsafe = await Promise.all(files.map(async (file) => ACTS_ON_HOST.test(file) || STARTS_PROGRAMS.test(await readFile(join(root, file), "utf8"))));
+  const isUnsafe = await Promise.all(files.map(async (file) => ACTS_ON_HOST.test(file) || isStartingPrograms(file, await readFile(join(root, file), "utf8"))));
   return files.filter((_, at) => isUnsafe[at]);
 }

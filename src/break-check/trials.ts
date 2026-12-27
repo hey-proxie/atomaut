@@ -16,6 +16,7 @@ const NONE_PASSES = "no test that reaches it passes without the fault";
 const STOPPED: Readonly<Record<string, string>> = {
   host: "the host stopped the run",
   deadline: TIME_ENDED,
+  changed: "its file changed while break-check ran: run the command again",
   paused: "the host paused break-check during the run",
 };
 
@@ -44,6 +45,8 @@ async function work(shared: SharedTrials, job: number): Promise<void> {
 async function step(shared: SharedTrials, job: number, waiting: Waiting): Promise<void> {
   const { at, attempt, batches } = waiting;
   const [files, ...rest] = batches;
+  const { unrunnable } = attempt.fault;
+  if (unrunnable !== undefined) return settle(shared, at, { attempt, outcome: { kind: "not-run", why: unrunnable } });
   if (files === undefined) return settle(shared, at, { attempt, outcome: exhausted(attempt) });
   const verdict = await tryBatch(shared, { job, fault: attempt.fault }, files);
   if (verdict.kind !== "passed" && verdict.kind !== "blind") return settle(shared, at, { attempt, outcome: settledBy(verdict, attempt) });
@@ -54,7 +57,9 @@ async function step(shared: SharedTrials, job: number, waiting: Waiting): Promis
 
 function settle(shared: SharedTrials, at: number, { attempt, outcome }: Settled): void {
   const { tried } = shared;
-  tried[at] = { fault: attempt.fault, outcome };
+  const settled = { fault: attempt.fault, outcome };
+  tried[at] = settled;
+  shared.onSettled?.(settled);
 }
 
 /** `attempt` once `files` have said nothing against its fault, as `verdict` has it. */
@@ -93,7 +98,13 @@ async function tryBatch(shared: SharedTrials, { job, fault }: Turn, files: reado
   const end = await shared.run({ job, files, fault, timeLimitMs, bail: unbroken.observed.failed.size === 0 });
   if (end.stopped === "memory" || end.stopped === "time") return { kind: "limit", limit: end.stopped, limitMs: timeLimitMs };
   if (end.stopped !== null) return { kind: "not-run", why: STOPPED[end.stopped]! };
-  return verdictOf(unbroken.observed, observedOf(end.report));
+  return byExit(verdictOf(unbroken.observed, observedOf(end.report)), end);
+}
+
+/** `verdict`, with the code `exit` of the run on a catch that the exit code made, and `isUnknownRunner` where the runner is not known. */
+function byExit(verdict: Verdict, { exit, isUnknownRunner }: RunEnd): Verdict | Outcome {
+  if (exit === undefined || verdict.kind !== "caught") return verdict;
+  return { kind: "caught", exit, ...(isUnknownRunner ? { isUnknownRunner } : {}) };
 }
 
 const isLate = ({ now, deadline }: SharedTrials): boolean => now() >= deadline;
@@ -116,7 +127,8 @@ function unbrokenOf(shared: SharedTrials, job: number, files: readonly string[])
 async function runUnbroken(shared: SharedTrials, job: number, files: readonly string[]): Promise<Unbroken> {
   const end = await shared.run({ job, files, fault: null, timeLimitMs: null, bail: false });
   const observed = observedOf(end.report);
-  if (end.stopped !== null || observed.ran === 0) return unusable(shared, end, files);
+  const isBroken = end.tail !== undefined && observed.passed.size === 0;
+  if (isBroken || end.stopped !== null || observed.ran === 0) return unusable(shared, end, files);
   for (const test of observed.failed) shared.alreadyFailing.add(test);
   return { observed, wallMs: end.wallMs };
 }
@@ -124,12 +136,15 @@ async function runUnbroken(shared: SharedTrials, job: number, files: readonly st
 /** Why the unbroken run of `files`, which ended as `end`, cannot be compared with, noted in `shared` unless the whole run's time ended. */
 function unusable(shared: SharedTrials, end: RunEnd, files: readonly string[]): Unbroken {
   const why = unbrokenWhy(end, files);
-  if (end.stopped !== "deadline") shared.problems.add(why);
+  if (end.stopped !== "deadline") shared.problems.add(`${why}${tailWords(end)}`);
   return { why };
 }
+
+const tailWords = ({ tail }: RunEnd): string => (tail === undefined ? "" : `; the last lines it printed:\n\n\`\`\`\n${tail}\n\`\`\``);
 
 function unbrokenWhy(end: RunEnd, files: readonly string[]): string {
   if (end.stopped === "memory") return `the unbroken run of ${files.join(", ")} reached the memory limit: pass a larger --memory`;
   if (end.stopped !== null) return STOPPED[end.stopped] ?? "the unbroken run was stopped";
+  if (end.tail !== undefined) return `the unbroken run of ${files.join(", ")} failed or ran no test`;
   return `the unbroken run of ${files.join(", ")} gave no test result`;
 }

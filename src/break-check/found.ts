@@ -1,0 +1,94 @@
+/** What there is to try in a checkout, and what each copy of it needs, read before any copy, share or test is asked for. A string is why it cannot be done. */
+import { access, readFile } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
+import { attemptAsync } from "../lib/attempt.ts";
+import { packageDirectoriesOf } from "./copies.ts";
+import { gitIn } from "./git.ts";
+import type { BreakCheckDependencies, Changed, Fault, Found, Listed, Refused } from "./index.types.ts";
+import { listFaults, otherSourcesOf } from "./listing.ts";
+import { isOwnForm } from "./options.ts";
+import { checkoutFacts, ownFaultsOf } from "./own-faults.ts";
+import { sourceHashOf } from "./source-hash.ts";
+
+const SELECTOR = "scripts/tests-reaching.ts";
+const ROOT_PACKAGES = "node_modules";
+
+/** The faults of `checkout`, the worker's own or the change's, and what tries them; `dependencies` says where break-check was started. */
+export async function foundOf(dependencies: BreakCheckDependencies, checkout: Changed): Promise<Found | string> {
+  const { root, options } = checkout;
+  const faults = options.faultsFile === null ? await listFaults(root, checkout.since) : await ownFaults(dependencies.cwd, root, options.faultsFile);
+  if (typeof faults === "string") return faults;
+  const links = await linkedPaths(dependencies, root, options.links);
+  if (typeof links === "string") return links;
+  const found = await unselected(dependencies.cwd, checkout, { faults: await stamped(root, faults), links });
+  return faults.length === 0 || options.command !== null ? { ...found, selector: null } : withSelector(dependencies.cwd, found);
+}
+
+/** What `checkout` has to try, before a selector is asked for: its `faults`, and the `links` each copy gets, as started in `cwd`. */
+async function unselected(cwd: string, checkout: Changed, { faults, links }: Listed): Promise<Omit<Found, "selector">> {
+  const { root, options } = checkout;
+  return {
+    root, options, faults,
+    folder: await folderOf(cwd, options.command),
+    linked: { packages: isOwnForm(options) ? await packageDirectoriesOf(root) : [ROOT_PACKAGES], paths: links },
+    leftOut: options.faultsFile === null ? null : insideOf(root, resolve(cwd, options.faultsFile)),
+    notes: await otherSourceNotes(checkout),
+  };
+}
+
+/** `faults` of the checkout at `root`, each with the hash of the text it was placed in. */
+async function stamped(root: string, faults: readonly Fault[]): Promise<Fault[]> {
+  const files = [...new Set(faults.map(({ file }) => file))];
+  const hashes = new Map(await Promise.all(files.map(async (file) => [file, sourceHashOf(await readFile(join(root, file), "utf8"))] as const)));
+  return faults.map((fault) => ({ ...fault, sourceHash: hashes.get(fault.file) }));
+}
+
+async function ownFaults(cwd: string, root: string, file: string): ReturnType<typeof ownFaultsOf> {
+  const read = await attemptAsync(() => readFile(resolve(cwd, file), "utf8"));
+  return read.ok ? ownFaultsOf(read.value, checkoutFacts(root)) : `the faults file ${file} cannot be read`;
+}
+
+/** `path` from `root`, or null when it is not inside it. */
+function insideOf(root: string, path: string): string | null {
+  const from = relative(root, path);
+  return from === "" || from === ".." || from.startsWith(`..${sep}`) ? null : from;
+}
+
+/** The folder a given `command` runs in: the one of the checkout that `cwd`, where break-check was started, is. */
+async function folderOf(cwd: string, command: readonly string[] | null): Promise<string> {
+  if (command === null) return "";
+  const prefix = await gitIn(cwd, ["rev-parse", "--show-prefix"]);
+  return prefix.trim().replace(/\/$/, "");
+}
+
+/** The paths `--link` named in `links`, from `root`: each inside the checkout and ignored by git, and only where `canSandbox` says a sandbox keeps a fault from writing through the link. `cwd` is what they are relative to. */
+async function linkedPaths({ cwd, canSandbox }: BreakCheckDependencies, root: string, links: readonly string[]): Promise<string[] | string> {
+  if (links.length === 0) return [];
+  if (!(await canSandbox())) return "--link needs a bubblewrap sandbox: without one, a fault could write through the link into the checkout";
+  const checked = await Promise.all(links.map((link) => linkedPath(root, cwd, link)));
+  const wrong = checked.filter((each) => typeof each !== "string");
+  return wrong.length > 0 ? wrong.map(({ why }) => why).join("\n") : (checked as string[]);
+}
+
+/** The path of `link`, relative to `cwd`, from `root`, or why it cannot be linked. */
+async function linkedPath(root: string, cwd: string, link: string): Promise<string | Refused> {
+  const path = insideOf(root, resolve(cwd, link));
+  if (path === null) return { why: `--link ${link} is not inside the checkout` };
+  const ignored = await attemptAsync(() => gitIn(root, ["check-ignore", "--quiet", "--", path]));
+  return ignored.ok ? path : { why: `--link ${link} is not a path git ignores` };
+}
+
+/** With a command and no faults file, the changed sources of the checkout at `root` no fault is made from; `since` and `options` say which changed and what was asked. */
+async function otherSourceNotes({ root, since, options }: Changed): Promise<string[]> {
+  if (options.command === null || options.faultsFile !== null) return [];
+  const other = await otherSourcesOf(root, since);
+  return other.length === 0 ? [] : [`No fault is made from these changed sources, only from TypeScript: ${other.join(", ")}. Give faults for them with --faults.`];
+}
+
+/** `found` with the selector of the checkout or the one that was named, from `cwd`. */
+async function withSelector(cwd: string, found: Omit<Found, "selector">): Promise<Found | string> {
+  const { root, options } = found;
+  const selector = options.selector === null ? resolve(root, SELECTOR) : resolve(cwd, options.selector);
+  const isThere = await attemptAsync(() => access(selector));
+  return isThere.ok ? { ...found, selector } : `${selector} is missing: this repository does not say which tests reach a file. Give the test command: atomaut break-check -- <test command>`;
+}
