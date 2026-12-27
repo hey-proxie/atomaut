@@ -14,7 +14,9 @@ import { slotLease } from "../../suite-slots/parked-lease.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { lockedSlots, lockFileOf, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
 import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
 
+const UNLISTED = "a sandbox with a pid namespace of its own is shown no lock, so no ancestor is seen to hold one";
 const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold-program.ts", import.meta.url));
 
 const scratch = temporaryDirectoryForFile("suite-inside-");
@@ -53,7 +55,7 @@ writeFileSync(process.argv[2], "held");
 setInterval(() => {}, 1000);
 `);
 
-  test("with its slot variable taken out, it takes no second slot and waits for none, though both are held", async () => {
+  test("with its slot variable taken out, it takes no second slot and waits for none, though both are held", { skip: !locksAreListed(scratch) && UNLISTED }, async () => {
     const directory = fresh("inner");
     const [held, holds, runs] = ["held", "holds", "runs"].map((name) => join(directory, name));
     started.push(spawn(process.execPath, [OTHER, held!], { env: environment(directory), stdio: "ignore" }));

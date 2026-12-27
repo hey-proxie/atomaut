@@ -1,4 +1,5 @@
 import type { Start } from "./hold-ceiling.ts";
+import type { SlotLooks } from "./suite-slot-looks.ts";
 import type { SlotLease } from "./parked-lease.types.ts";
 import type { ChildProcess } from "node:child_process";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
@@ -18,7 +19,7 @@ export type WaitSetup = { command: string; args: string[]; env: Record<string, s
 export type PreparedWait = { slotDir: string; named: string; wait: WaitReport };
 
 /** A run's wait for a slot, and the lease it runs under. */
-export type Waited = Readonly<{ wait: WaitReport; lease: SlotLease | null }>;
+export type Waited = Readonly<{ wait: WaitReport; lease: SlotLease | null; looks: SlotLooks }>;
 
 /** The work a run does while it listens for the signals that end it: given the listener, it answers the run's status. */
 export type SlotWork = (interrupts: Interrupts) => Promise<number>;
@@ -27,7 +28,7 @@ export type SlotWork = (interrupts: Interrupts) => Promise<number>;
 export type SlotTools = { flock: string; nice: string; ionice: string; };
 
 /** What a wait for the slots is made of: the tools, the folder, the command and its name, the seams a test gives, and the report of the wait. */
-export type SlotTries = Readonly<{ tools: SlotTools; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: TextWriter; now: Clock; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; idleMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts; start: Start; lease: SlotLease | null }>;
+export type SlotTries = Readonly<{ tools: SlotTools; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: TextWriter; now: Clock; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; idleMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts; start: Start; lease: SlotLease | null; looks: SlotLooks }>;
 
 /** Called once a command has started in a slot with its process id, and answers what is called when it has closed. */
 export type OnStart = (pid: number) => CeilingEnd;

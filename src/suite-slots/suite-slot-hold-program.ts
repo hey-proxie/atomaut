@@ -14,8 +14,9 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import { slotLease } from "./parked-lease.ts";
+import { SlotLooks } from "./suite-slot-looks.ts";
 import type { SlotLease } from "./parked-lease.types.ts";
-import { HOLDER_NAME, isSlotLocked, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG, IDLE_ENDS_LOG } from "./suite-slot-record.ts";
+import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG, IDLE_ENDS_LOG } from "./suite-slot-record.ts";
 import type { FreeSlot, Hold, HoldRequest, LowRun, SlotReportOptions, TakenSlot, WaitSay } from "./suite-slot-hold.types.ts";
 import { CONFLICT_EXIT, END_GRACE_MS, IDLE_MS, isInsideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments } from "./suite-slots-program.ts";
 
@@ -118,29 +119,35 @@ async function endHolder(holder: ChildProcess): Promise<void> {
 
 /** The slot `hold` gets for this process. It says what `runUnderSlot` says while it waits, and has `lease` parked meanwhile. */
 async function takeSlot(hold: Hold, lease: SlotLease | null): Promise<TakenSlot> {
-  const { slotDir, write } = hold;
-  const wait = waitReport({ slotDir, slots: SLOT_COUNT, write, reportMs: WAIT_REPORT_MS, now: Date.now, label: hold.label });
-  let taken = await takeFreeSlot(hold);
-  while (taken === null) taken = await takeFreeSlotAfter(async () => {
-    wait.say();
-    await lease?.park();
-  }, hold);
-  const waited = wait.waited();
-  wait.taken();
-  return { ...taken, waited };
+  const wait = waitReport({ slotDir: hold.slotDir, slots: SLOT_COUNT, write: hold.write, reportMs: WAIT_REPORT_MS, now: Date.now, label: hold.label });
+  const looks = new SlotLooks({ directory: hold.slotDir, flock: hold.tools.flock });
+  const say = async (): Promise<void> => { wait.say(); await lease?.park(); };
+  try {
+    return { ...(await waitForFreeSlot(hold, looks, say)), waited: wait.waited() };
+  } finally {
+    wait.taken();
+    looks.stop();
+  }
 }
 
-/** One poll of a wait: `say` that all are held, pause, and try the slots of `hold` again. */
-async function takeFreeSlotAfter(say: WaitSay, hold: Hold): Promise<FreeSlot | null> {
+/** Try the slots of `hold` until one is taken, one round of `looks` after another, with `say` that all are held between them. */
+async function waitForFreeSlot(hold: Hold, looks: SlotLooks, say: WaitSay): Promise<FreeSlot> {
+  let taken = await takeFreeSlot(hold, looks);
+  while (taken === null) taken = await takeFreeSlotAfter(say, hold, looks);
+  return taken;
+}
+
+/** One poll of a wait: `say` that all are held, pause, and try the slots of `hold` again, as `looks` allows. */
+async function takeFreeSlotAfter(say: WaitSay, hold: Hold, looks: SlotLooks): Promise<FreeSlot | null> {
   await say();
   await new Promise((done) => setTimeout(done, hold.pollMs));
-  return takeFreeSlot(hold);
+  return takeFreeSlot(hold, looks);
 }
 
-/** Try each slot of `hold` once: the one taken, or null when all are held. */
-async function takeFreeSlot(hold: Hold): Promise<FreeSlot | null> {
+/** Try each slot of `hold` once that `looks` does not know to be held: the one taken, or null when all are held. */
+async function takeFreeSlot(hold: Hold, looks: SlotLooks): Promise<FreeSlot | null> {
   for (let index = 0; index < SLOT_COUNT; index += 1) {
-    const holder = isSlotLocked(hold.slotDir, index) ? null : await startHolder(hold, index);
+    const holder = await looks.attempt(index, () => startHolder(hold, index));
     if (holder) return { index, holder };
   }
   return null;

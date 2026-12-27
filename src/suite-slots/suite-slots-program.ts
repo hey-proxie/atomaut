@@ -14,8 +14,8 @@
  * **THE LOCK TRAVELS WITH THE COMMAND AND NOT WITH THIS PROCESS.** The command is `exec`ed by a shell that took the lock on its own fd (`HOLDER_SCRIPT`), so the process holding the lock IS
  * the suite, a signal this module forwards reaches the suite, and killing this wrapper's parent does not free a slot a suite is still using.
  *
- * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender looks in `/proc/locks` every `WAIT_POLL_MS` and starts
- * no program until a slot is shown free (HEY-506: a full host must not be given two programs a second by every waiter). It prints once at the start which slots are
+ * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender looks every `WAIT_POLL_MS`, starting no program
+ * while the slots are held (HEY-506, `suite-slot-looks.ts`). It prints once at the start which slots are
  * held, by what and for how long, and then every `WAIT_REPORT_MS`. It is not FIFO: whoever polls first after a release takes the slot, which is fair enough at two slots and a
  * minute-scale suite, and a queue would need a second piece of state a killed waiter could leave behind.
  *
@@ -49,7 +49,8 @@ import { EndOnSignal } from "./suite-slot-end.ts";
 import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
 import { waitReport } from "./suite-slot-wait-report.ts";
-import { isSlotLocked, labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { SlotLooks } from "./suite-slot-looks.ts";
+import { labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
 import { IDLE_MS } from "./idle-holder.ts";
 import { endAtCeiling } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
@@ -194,7 +195,8 @@ export async function runUnderSlot(options: RunUnderSlotOptions): Promise<number
   const tools = requiredTools(environment);
   const { slotDir, named, wait } = prepareWait({ command, args: arguments_, env: environment, dir: directory, label, slots, write, reportMs, now });
   const lease = slotLease(environment, { directories: [slotDir, slotDirectory({})], slots, write });
-  return await listeningForSignals({ wait, lease }, (interrupts) => waitForSlot({ lease, tools, slotDir, slots, command, args: arguments_, named, env: environment, cwd, output, write, now, sleep, pollMs, maxHoldMs, idleMs, graceMs, wait, interrupts, start }));
+  const looks = new SlotLooks({ directory: slotDir, flock: tools.flock });
+  return await listeningForSignals({ wait, lease, looks }, (interrupts) => waitForSlot({ looks, lease, tools, slotDir, slots, command, args: arguments_, named, env: environment, cwd, output, write, now, sleep, pollMs, maxHoldMs, idleMs, graceMs, wait, interrupts, start }));
 }
 
 /**
@@ -217,24 +219,26 @@ function prepareWait({ command, args, env, dir, label, slots, write, reportMs, n
 
 /**
  * The answer of `work`, run while this process listens for the signals that end a slot run, which it stops listening for, when `work` is over however it ends. The wait of `held` for a slot is ended then, and its lease let go.
- * @param held the run's wait for a slot, and the lease it runs under
+ * @param held the run's wait for a slot, its looks at the slots, and the lease it runs under
  * @param held.wait the wait
  * @param held.lease the lease, or null
+ * @param held.looks the looks
  * @param work what runs, given the signals' listener
  */
-async function listeningForSignals({ wait, lease }: Waited, work: SlotWork): Promise<number> {
+async function listeningForSignals({ wait, lease, looks }: Waited, work: SlotWork): Promise<number> {
   const interrupts = new Interrupts();
   try {
     return await work(interrupts);
   } finally {
     interrupts.stop();
-    endWait({ wait, lease });
+    endWait({ wait, lease, looks });
   }
 }
 
-/** End the `wait` for a slot, and let the `lease` go. */
-function endWait({ wait, lease }: Waited): void {
+/** End the `wait` for a slot and its `looks`, and let the `lease` go. */
+function endWait({ wait, lease, looks }: Waited): void {
   wait.taken();
+  looks.stop();
   lease?.drop();
 }
 
@@ -257,7 +261,7 @@ async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
   const interrupted = tries.interrupts.received();
   if (interrupted !== null) return signalStatus(interrupted);
   for (let index = 0; index < tries.slots; index += 1) {
-    const taken = isSlotLocked(tries.slotDir, index) ? null : await trySlotInTurn(tries, index);
+    const taken = await tries.looks.attempt(index, () => trySlotInTurn(tries, index));
     if (taken !== null) return taken;
   }
   tries.wait.say();
