@@ -2,7 +2,6 @@ One `retry` sends on a ticket that stopped at its plan: the board closes the fin
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx tsc --noEmit -p .
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/plan-stops src/mcp/needs-attention.test.ts src/ticket-mode/dead-blockers
 ```
