@@ -458,3 +458,12 @@ test("HEY-468: a record of holds that cannot be read once the decision is writte
   assert.deepEqual(answer, [502, { error: `the decision was recorded in A11-1's Decisions under "${HEADING}", but a11ign/lab#7 is still held: the record of held pull requests cannot be read` }]);
   assert.deepEqual(host.queues.holds, []);
 });
+
+test("HEY-468: the queue's three removals of this head still hold an unapproved one, and are named", async () => {
+  const entries = [runOf("finished", "ready-pr", { queueHeads: { [URL]: { head: HEAD, step: "held", removals: 3 } } } as Partial<Entry>)];
+  const { host, arm, holds } = disarmedBoard({ record: unapproved(), entries });
+  const [, answer] = await arm();
+  assert.equal((answer as StillHeldField).stillHeld, "it is held by hold:board (the merge queue removed it three times, which a new push lifts)");
+  const { byHand } = holds()[URL];
+  assert.deepEqual([host.queues.holds, byHand], [[], undefined]);
+});
