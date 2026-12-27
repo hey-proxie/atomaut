@@ -19,7 +19,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { isAskingForChanges, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
-import type { DeclaredMove, FedJudgement, FeedbackReadGiven, KeptReviewWait, PullAccount, PullRead, PullReads, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
+import type { DeclaredMove, FedJudgement, FeedbackReadGiven, JudgedRun, KeptReviewWait, PullAccount, PullRead, PullReads, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { FedTrouble } from "../../wait-on/index.types.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
@@ -204,8 +204,7 @@ async function endOnStandingBlock({ context, entry, troubles, fed }: StandingBlo
   const judged = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key)?.working;
   const block = await standingBlock({ context, entry, troubles, fed });
   const current = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
-  if (block === null || current === undefined || !isSameWaitingRun(context, entry, current)) return false;
-  if (!isSameIdleNote(judged, current.working)) return false;
+  if (block === null || current === undefined || !isSameWaitingRun(context, { read: entry, judged }, current)) return false;
   if (!freshAgentOnce(context, current, { site: "standing-block", why: block })) end(context, current, { kind: "needs-human", reason: escalationReason(undefined, block) });
   return true;
 }
@@ -233,19 +232,15 @@ async function tellWorker(context: PoolContext, entry: Entry, fresh: readonly (r
 }
 
 /**
- * Whether `current` is still the run that was read, and still waits.
+ * Whether `current` is still the run that was read, still waits, and has stayed idle on the note that was judged: asking for its replies takes a while, in which its worker may be woken or write a newer outcome.
  * @param context the pool's context
- * @param read the run whose pull requests were read
+ * @param before the run as it was judged
+ * @param before.read the run whose pull requests were read
+ * @param before.judged its note before the judgement
  * @param current the run as the store now has it
  */
-const isSameWaitingRun = (context: PoolContext, read: Entry, current: Entry): boolean => isSameRun(context, read) && isStillWaiting(context, current);
-
-/**
- * Whether the worker has stayed idle on the note that was judged: asking for its replies takes a while, in which it may be woken or write a newer outcome.
- * @param judged the note before
- * @param now the note after
- */
-const isSameIdleNote = (judged: Entry["working"], now: Entry["working"]): boolean => judged?.at === now?.at && judged?.idleSince === now?.idleSince;
+const isSameWaitingRun = (context: PoolContext, { read, judged }: JudgedRun, current: Entry): boolean =>
+  isSameRun(context, read) && isStillWaiting(context, current) && judged?.at === current.working?.at && judged?.idleSince === current.working?.idleSince;
 
 /**
  * Why a standing review is a person's: the first pull request whose changes-requested review has stood for {@link WAITED_BLOCK_MINUTES} minutes with the worker idle and no declared wait holding it off, with what was done about it. Null while none has.

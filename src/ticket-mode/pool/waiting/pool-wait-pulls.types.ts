@@ -79,3 +79,6 @@ export type TickingPool = Readonly<{ tick: () => unknown }>;
 
 /** Where a waiting run's outcome is written, and the pool that reads it. */
 export type WrittenTo = Readonly<{ directory: string; pool: TickingPool }>;
+
+/** A run as it was when a standing review was judged: the run read, and its note. */
+export type JudgedRun = Readonly<{ read: Entry; judged: Entry["working"] }>;
