@@ -73,5 +73,8 @@ test("HEY-467: only an oom-kill is said, and only a memory stop of the same pid 
   const timedOut = await pass([scope(UNIT, { result: "timeout" })]);
   assert.equal(timedOut.events.length, 0);
   const held = { at: 1, kind: "command-stopped", command: "sw", pid: 123, resource: "io", heldMs: 1, figure: "3.0 GB" };
-  for (const other of [held, { ...held, resource: "memory", pid: 9 }]) assert.equal((await pass([scope(UNIT)], { log: [other] })).events.length, 2);
+  for (const other of [held, { ...held, resource: "memory", pid: 9 }]) {
+    const { events } = await pass([scope(UNIT)], { log: [other] });
+    assert.equal(events.length, 2);
+  }
 });
