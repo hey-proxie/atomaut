@@ -23,4 +23,4 @@ export function judgeRun({ file, status, events }: FileRun): string[] {
 const isNotRun = ({ skip, todo }: TestEvent): boolean => (skip !== undefined && skip !== false) || (todo !== undefined && todo !== false);
 
 /** The runner reports a file with no test, or one that did not load, as a test at `nesting` 0 whose `name` is the path of the `file`. */
-const isFileItself = ({ name, nesting }: TestEvent, file: string): boolean => nesting === 0 && name !== "" && file.endsWith(name) && name.includes(".test.");
+const isFileItself = ({ name, nesting }: TestEvent, file: string): boolean => nesting === 0 && file.endsWith(name) && name.includes(".test.");
