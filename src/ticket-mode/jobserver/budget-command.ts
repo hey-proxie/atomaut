@@ -10,6 +10,7 @@
  */
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { commandKeyOf } from "./command-key.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
@@ -25,7 +26,7 @@ import type { ShareTold } from "./index.types.ts";
 import type { Share } from "./index.types.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
 import { capArguments, capOf, stoppedWords } from "./command-cap.ts";
-import type { Ask } from "./index.types.ts";
+import type { Ask, NextAllowed, StoppedAsk } from "./index.types.ts";
 import { holderWords, smallWords } from "./elastic.ts";
 import type { Answered, Capping, Scope, Shared, Verb } from "./budget-command.types.ts";
 import { waitingLine } from "./waiting.ts";
@@ -173,7 +174,8 @@ async function run(dependencies: CommandDependencies, request: BudgetRequest): P
   if (outer !== null) return nested(dependencies, outer);
   const unit = runUnitOf(dependencies);
   const oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
-  const ask = askOf(dependencies, oneProcess === null ? request : { ...request, single: true }, name);
+  const key = await commandKeyOf(command, dependencies);
+  const ask = { ...askOf(dependencies, oneProcess === null ? request : { ...request, single: true }, name), ...(key === undefined ? {} : { command: key }) };
   return runShared(dependencies, { ask, command, inRun: unit !== null, scope: await scopeFor(dependencies, unit), ...(oneProcess === null ? {} : { oneProcess }) });
 }
 
@@ -250,9 +252,16 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   const cap = scope.isCapped ? capArguments(capOf(share.memoryBytes)) : [];
   const code = await dependencies.run(scoped(scope.name, cap, command), environment);
   if (code !== KILLED_EXIT || !scope.isCapped) return code;
-  const why = await stoppedWords(dependencies, { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes });
+  const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined };
+  const why = await stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }));
   if (why !== null) dependencies.err(why);
   return code;
+}
+
+/** Tell the board of `dependencies` of the `stop`, and answer what the next run will be allowed; null when it does not answer or is of an earlier release. */
+async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk): Promise<NextAllowed | null> {
+  const told = await attemptAsync(() => onConnection(dependencies, (client) => client.stopped(stop)));
+  return told.ok && told.value.ok ? { nextBytes: told.value.nextBytes, isMost: told.value.isMost } : null;
 }
 
 /** What a command runs with over `dependencies`: the `jobs` and `memoryBytes` of its share (with `bookedBytes`, `perJobBytes` and `allowedPerJobBytes` when it has them), the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
@@ -261,7 +270,7 @@ function environmentUnder(dependencies: CommandDependencies, { jobs, memoryBytes
   const environment = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
   if (ask.elastic !== true) return environment;
   const most = ask.jobs === undefined ? {} : { most: ask.jobs };
-  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes }), ...(scope === null ? {} : { scope: scope.name }), ...most };
+  const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes }), ...(scope === null ? {} : { scope: scope.name }), ...(ask.command === undefined ? {} : { command: ask.command }), ...most };
   return { ...environment, [SHARE_ENV]: JSON.stringify(told) };
 }
 

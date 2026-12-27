@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { capArguments, capOf, raiseCap, scopeEnd, stoppedWords } from "./command-cap.ts";
-import type { UnitControl } from "./index.types.ts";
+import type { Capped } from "./command-cap.types.ts";
+import type { NextAllowed, UnitControl } from "./index.types.ts";
 
 const GB = 1024 ** 3;
 const SCOPE = "agent-org-run-HEY_1-cmd-1.scope";
@@ -66,13 +67,16 @@ test("HEY-294: a kill that was not for memory, or a scope that cannot be read, a
   assert.equal(await stoppedWords(control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
 });
 
-test("HEY-294: a scope that has not settled is read again, for 2 seconds and no longer", async () => {
+test("HEY-294: a scope that has not settled is read again, for 10 seconds after a kill and no longer", async () => {
   const settling = manager([{ ActiveState: "active", Result: "success" }, oom(3 * GB, 3 * GB)]);
   assert.match((await stoppedWords(settling.control, { name: "probe", scope: SCOPE, leasedBytes: GB }))!, /grew past 3\.0 GB/);
   assert.deepEqual(settling.pauses, [100]);
   const stuck = manager([{ ActiveState: "active", Result: "success" }]);
   assert.equal(await stoppedWords(stuck.control, { name: "probe", scope: SCOPE, leasedBytes: GB }), null);
-  assert.equal(stuck.pauses.reduce((total, ms) => total + ms, 0), 2000);
+  assert.equal(stuck.pauses.reduce((total, ms) => total + ms, 0), 10_000);
+  const broken = manager([{ ActiveState: "active", Result: "success" }]);
+  await scopeEnd(broken.control, SCOPE);
+  assert.equal(broken.pauses.reduce((total, ms) => total + ms, 0), 2000, "a break-check's scope is waited for no longer than before");
 });
 
 test("HEY-294: a cap rises to a larger lease's, is never lowered, and a scope with no cap gets none", async () => {
@@ -88,4 +92,32 @@ test("HEY-439: how a scope ended is answered as data, a failed one is forgotten,
   assert.deepEqual(await scopeEnd(made.control, SCOPE), { result: "timeout", peakBytes: 10, capBytes: 20 });
   assert.deepEqual(made.calls.at(-1), ["reset-failed", SCOPE]);
   assert.equal(await scopeEnd(manager([], "show").control, SCOPE), null);
+});
+
+test("HEY-467: a scope that settles after 5 seconds is cleared, and the board is told before that", async () => {
+  const running = Array.from({ length: 50 }, () => ({ ActiveState: "active", Result: "success" }));
+  const made = manager([...running, oom(3 * GB, 3 * GB)]);
+  const told: string[] = [];
+  const words = await stoppedWords(made.control, { name: "sw", scope: SCOPE, leasedBytes: GB }, async (figures) => {
+    told.push(`${figures.peakBytes} ${figures.capBytes} after ${made.calls.filter(([verb]) => verb === "reset-failed").length} resets`);
+    return null;
+  });
+  assert.match(words!, /grew past 3\.0 GB/);
+  assert.deepEqual(told, [`${3 * GB} ${3 * GB} after 0 resets`]);
+  assert.deepEqual(made.calls.at(-1), ["reset-failed", SCOPE]);
+});
+
+test("HEY-467: a refused reset-failed is tried once more", async () => {
+  const made = manager([oom(3 * GB, 3 * GB)], "reset-failed");
+  await stoppedWords(made.control, { name: "sw", scope: SCOPE, leasedBytes: GB });
+  assert.equal(made.calls.filter(([verb]) => verb === "reset-failed").length, 2);
+});
+
+test("HEY-467: a stop says what the next run is given, whether this run named memory, and when the host can give no more", async () => {
+  const words = async (next: NextAllowed, named: Pick<Capped, "isMemoryNamed">) =>
+    stoppedWords(manager([oom(3 * GB, 3 * GB)]).control, { name: "sw", scope: SCOPE, leasedBytes: GB, ...named }, async () => next);
+  const stopped = "budget: sw was stopped: it grew past 3.0 GB (1.0 GB leased and 2.0 GB of headroom). ";
+  assert.equal(await words({ nextBytes: 3.6 * GB, isMost: false }, {}), `${stopped}Run it again without --memory: the next try is given 3.6 GB and stopped past 5.6 GB. If that is more than it should take, find what grows`);
+  assert.equal(await words({ nextBytes: 3.6 * GB, isMost: false }, { isMemoryNamed: true }), `${stopped}The next try without --memory is given 3.6 GB and stopped past 5.6 GB; a --memory you name is kept as it is`);
+  assert.equal(await words({ nextBytes: 24 * GB, isMost: true }, {}), `${stopped}The host can give it no more than 24.0 GB: find what grows, or start fewer jobs`);
 });

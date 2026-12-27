@@ -1,3 +1,4 @@
+import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { KeySource } from "../host-pressure/run-keys.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
@@ -18,6 +19,8 @@ export type JobserverOptions = Readonly<{
   settleMs?: number;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
+  /** Told of a command of the run `unit` that was stopped at its cap (HEY-467). */
+  onStopped?: (unit: string, body: CommandStoppedBody) => void;
 }>;
 
 /** Learns of a look of the host: its sample of the host, once judged. */
@@ -30,7 +33,7 @@ export type SmallView = Readonly<{ heldMinutes?: number; couldHold?: number }>;
 export type ReadFile = (path: string) => string;
 
 /** The host a test moves: its memory pressure, its scopes' memory, whether it can be read, and the clock. */
-export type Host = { some: number; scopes: Record<string, number>; broken?: boolean; clock: number };
+export type Host = { some: number; scopes: Record<string, number>; broken?: boolean; clock: number; cores?: number };
 
 /** Whether a process lives, as a test says. */
 export type Alive = () => boolean;

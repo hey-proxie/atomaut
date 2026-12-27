@@ -16,3 +16,6 @@ export type CheckInReads = Readonly<{
   filings: Part<Awaited<ReturnType<typeof readFilings>>>; host: Part<HostRead>; changes: Part<RunChangesRead>; errors: Part<ErrorsRead>; budget: Part<BudgetView>;
   unqueued: Part<UnqueuedRead>; retro: Part<NewsRead>;
 }>;
+
+/** Where the window of a check-in starts, in ms, and whether the caller asked for that start or took the default. */
+export type CheckInWindow = Readonly<{ since: number; isAsked: boolean }>;

@@ -38,3 +38,6 @@ export type RequeuedEvent = Extract<TimelineEvent, { kind: "requeued" }>;
 
 /** The wake event of a run's log. */
 export type WakeEvent = Extract<TimelineEvent, { kind: "wake" }>;
+
+/** A command of a run that was stopped. */
+export type CommandStoppedEvent = Extract<TimelineEvent, { kind: "command-stopped" }>;

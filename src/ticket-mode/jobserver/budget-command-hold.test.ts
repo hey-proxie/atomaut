@@ -114,3 +114,19 @@ test("HEY-446: a restarted board is told what a booked run is allowed, by its ho
   };
   assert.equal(await main(["run", "--name=hey436", "--jobs=8", "--memory=16G", "--", "make"], { ...deps, run, pause: shortPause }), 0);
 });
+
+test("HEY-467: a restarted board is told what command a lease holds", async () => {
+  const { deps, desk, path } = await command({ served: false });
+  const first = await serveJobserver(path, desk);
+  const next = madeUpDesk();
+  const run: CommandDependencies["run"] = async () => {
+    const before = desk.leases()[0]!.command;
+    await first.close();
+    await serveOn(path, next);
+    await until(() => next.desk.leases().length === 1);
+    assert.match(before!, /^\/work:\.:[0-9a-f]{16}$/);
+    assert.equal(next.desk.leases()[0]!.command, before);
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=suite", "--", "make"], { ...deps, run, pause: shortPause }), 0);
+});

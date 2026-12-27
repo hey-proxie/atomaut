@@ -30,8 +30,11 @@ function dependenciesOf(host: Host, seen: Seen): CommandDependencies {
   const out = (line: string): void => {
     seen.out.push(line);
   };
-  return { ...seamsOf(seen), ...machineOf(host, seen), out, pid: 1, now: () => 77 };
+  return { ...seamsOf(seen), ...machineOf(host, seen), ...checkoutOf(host), out, pid: 1, now: () => 77 };
 }
+
+/** Where the command of `host` runs: the `folder` outside git, unless a `git` is given. */
+const checkoutOf = ({ folder = "/work", git = async () => { throw new Error("fatal: not a git repository"); } }: Host): Pick<CommandDependencies, "cwd" | "git"> => ({ cwd: () => folder, git });
 
 /** The machine part of the dependencies of the command on `host`: its `environment`, `scopes`, `exit`, `cgroup`, `systemctl` and what it runs, which is noted in `seen`. */
 function machineOf({ env: environment = {}, scopes = true, exit = 0, cgroup, systemctl = async () => "" }: Host, seen: Seen): Pick<CommandDependencies, "env" | "canScope" | "cgroup" | "systemctl" | "run"> {

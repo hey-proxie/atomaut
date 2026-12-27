@@ -34,7 +34,7 @@ const NAME_ROUND_AFTER_MS = 5 * 60_000;
 export function checkInOf(reads: CheckInReads, since: number, now: number): CheckIn {
   const queue = reads.queue.value;
   return {
-    since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null, paperworkHolds: reads.changes.value?.paperworkHolds, unqueued: reads.unqueued.value?.repositories ?? null, retro: reads.retro.value?.items ?? [],
+    since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null, autoAnswers: reads.changes.value?.autoAnswers, paperworkHolds: reads.changes.value?.paperworkHolds, unqueued: reads.unqueued.value?.repositories ?? null, retro: reads.retro.value?.items ?? [],
     running: queue === null ? [] : liveRuns(queue).map((entry) => runningRow(entry, reads, now)),
     ...queuedOf(reads, now),
     slotIdle: queue === null ? [] : slotIdleRows(queue, reads, now),

@@ -9,6 +9,7 @@ import { loadLine, versionLine } from "../logs/host-lines.ts";
 import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
 import { unreadWords } from "../read-tools.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
+import { autoAnswersPart } from "./check-in-auto-answers.ts";
 import type { RunningRow, CheckIn } from "./check-in-record.types.ts";
 import type { Part } from "./check-in-reads.types.ts";
 import type { PressureWithState, Said } from "./check-in-text.types.ts";
@@ -31,7 +32,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), slotIdlePart(said), waitingRoundsPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), autoAnswersPart(said.record), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), slotIdlePart(said), waitingRoundsPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */

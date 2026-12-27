@@ -23,16 +23,21 @@ const busctl = (commandArguments: readonly string[]): Promise<void> => new Promi
   });
 });
 
-/** The user manager's own text for every `agent-org-run-*` scope: its name and cgroup, one block each. Rejects with the first line it said. */
-const showScopes = (): Promise<string> => new Promise((done, failed) => {
-  execFile("systemctl", ["--user", "show", "--property=Id,ControlGroup", "agent-org-run-*.scope"], { timeout: BUSCTL_MS }, (error, stdout, stderr) => {
+/** The user manager's own text for every `agent-org-run-*` scope: its name, cgroup and how it ended, one block each. Rejects with the first line it said. */
+const showScopes = (): Promise<string> => systemctl(["show", "--property=Id,ControlGroup,ActiveState,Result,MemoryPeak,MemoryMax", "agent-org-run-*.scope"]);
+
+/** The user manager's `systemctl` with `commandArguments`; answers its stdout, and rejects with the first line it said. */
+const systemctl = (commandArguments: readonly string[]): Promise<string> => new Promise((done, failed) => {
+  execFile("systemctl", ["--user", ...commandArguments], { timeout: BUSCTL_MS }, (error, stdout, stderr) => {
     if (error === null) done(stdout);
     else failed(new Error(stderr.trim().split("\n", 1)[0] || error.message));
   });
 });
 
+const resetFailed = async (unit: string): Promise<void> => void (await systemctl(["reset-failed", unit]));
+
 export function liveScopeSeams(): ScopeSeams {
-  return { busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
+  return { resetFailed, busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
 }
 
 /** The variable herdr sets in every pane, which what runs there inherits: the herdr session the pane is in. */
@@ -45,13 +50,19 @@ export function scopesOf(shown: string, read: ReadText = readText): SliceScope[]
   return shown.split("\n\n").flatMap((block) => {
     const name = /^Id=(.+)$/m.exec(block)?.[1];
     const group = /^ControlGroup=(.*)$/m.exec(block)?.[1];
-    return name === undefined || group === undefined ? [] : [scopeOf(name, group, read)];
+    return name === undefined || group === undefined ? [] : [Object.assign(scopeOf(name, group, read), failureOf(block))];
   });
+}
+
+/** How the scope of the manager's `block` ended, when it ended failed. PURE. */
+function failureOf(block: string): Pick<SliceScope, "failed"> {
+  const shown = (property: string): string => new RegExp(`^${property}=(.*)$`, "m").exec(block)?.[1] ?? "";
+  return shown("ActiveState") === "failed" ? { failed: { result: shown("Result"), peakBytes: Number(shown("MemoryPeak")), capBytes: Number(shown("MemoryMax")) } } : {};
 }
 
 /** The scope `name` of the cgroup `group` as `read` shows it: none of its processes for a list that cannot be read, and nothing of a process whose file cannot be. */
 function scopeOf(name: string, group: string, read: ReadText): SliceScope {
-  const pids = (orNull(() => read(`${CGROUP_ROOT}${group}/cgroup.procs`)) ?? "").split("\n").filter(Boolean);
+  const pids = group === "" ? [] : (orNull(() => read(`${CGROUP_ROOT}${group}/cgroup.procs`)) ?? "").split("\n").filter(Boolean);
   const sessions = new Set(pids.flatMap((pid) => sessionsIn(orNull(() => read(`/proc/${pid}/environ`)) ?? "")));
   const commands = pids.flatMap((pid) => orNull(() => read(`/proc/${pid}/comm`).trim()) ?? []);
   return { name, processes: pids.length, sessions: [...sessions], commands };

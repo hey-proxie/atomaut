@@ -1,3 +1,5 @@
+import type { Late, Question } from "../decisions/answered-question.types.ts";
+
 /** A verdict word the reviewer's reviews carry: its approval, its requested changes, its `needs a decision` comment, or a review a person dismissed. */
 export type ReviewWord = "approved" | "changes requested" | "needs a decision" | "dismissed";
 
@@ -21,6 +23,10 @@ export type PullRead = Readonly<{
   rereview?: boolean;
   unclaimed?: Readonly<{ reason: string; started: boolean }>;
   dialog?: string;
-  /** The reviewer's `needs a decision` verdict a person has yet to answer, its whole text; absent on a look that finds none. */
+  /** The reviewer's `needs a decision` verdict a person has to act on: not answered yet, or answered with no re-review in time (`late`). Its whole text; absent on a look that finds none. */
   decision?: string;
+  /** Why `decision` is back although it was answered (HEY-466). */
+  late?: Late;
+  /** The standing `needs a decision` at the head, whether answered or not, so it can be judged again at the time it is flagged (HEY-466). */
+  question?: Question;
 }>;

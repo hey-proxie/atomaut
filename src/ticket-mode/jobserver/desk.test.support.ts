@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withPeak } from "../host-pressure/peaks.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
@@ -13,7 +14,7 @@ export const UNIT_A = "agent-org-run-HEY_1";
 export const UNIT_B = "agent-org-run-HEY_2";
 
 /** A calm host with two live runs: process 1 is in the first, process 2 in the second, and any other in none. */
-const calmWorld = (): World => ({ sample: hostSample(), state: { state: "calm", why: "nothing is stalling", quiet: 0 }, runs: 2, peaks: {}, now: 1000, units: { 1: UNIT_A, 2: UNIT_B }, services: {}, dead: new Set(), logged: [] });
+const calmWorld = (): World => ({ sample: hostSample(), state: { state: "calm", why: "nothing is stalling", quiet: 0 }, runs: 2, peaks: {}, now: 1000, units: { 1: UNIT_A, 2: UNIT_B }, services: {}, dead: new Set(), logged: [], stopped: [] });
 
 /** A desk on a {@link calmWorld}, and the world the test moves. */
 export function madeUpDesk(): MadeDesk {
@@ -23,13 +24,25 @@ export function madeUpDesk(): MadeDesk {
 
 /** A desk that reads `world`, numbering its leases. */
 function deskOn(world: World): Desk {
-  return new Desk({ ...readsOf(world), newId: numbered(), log: (line) => {
+  return new Desk({ ...readsOf(world), ...writesOf(world), newId: numbered(), log: (line) => {
     world.logged.push(line);
   } });
 }
 
+/** What the desk of `world` learns, and the stops it says. */
+const writesOf = (world: World): Pick<DeskSeams, "learn" | "stopped"> => ({
+  learn: (keys, peak) => {
+    let { peaks } = world;
+    for (const key of keys) peaks = withPeak(peaks, key, peak);
+    Object.assign(world, { peaks });
+  },
+  stopped: (unit, body) => {
+    world.stopped.push([unit, body]);
+  },
+});
+
 /** What the desk of `world` reads of the host, its runs, its processes and its clock. */
-function readsOf(world: World): Omit<DeskSeams, "newId" | "log"> {
+function readsOf(world: World): Omit<DeskSeams, "newId" | "log" | "learn" | "stopped"> {
   return {
     look: () => ({ sample: world.sample, state: world.state, runs: world.runs }),
     peaks: () => world.peaks,

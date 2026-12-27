@@ -1,3 +1,4 @@
+import type { Question } from "../decisions/answered-question.types.ts";
 import type { ReviewBlock, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import type { ReviewerStart } from "./reviewer-restarts.types.ts";
 
@@ -30,8 +31,9 @@ export type Blocked = ReviewBlock & Readonly<{
  * A re-review started again with that same brief keeps the look it stands in for (HEY-145), so what arrived since is still new to a later comparison, and `startedAt` then says when the reviewer that runs now was started.
  * `briefed` is the ticket's decisions the reviewer that runs NOW was started with (HEY-325), which `decisions` is not for a stand-in: absent for a reviewer the board only adopted, or one no run's ticket briefed.
  * `seat` is the label of the seat the reviewer was started in (HEY-341), absent for one only adopted. `asked` is the `needs a decision` the door would not post, kept for the card, and `askedAt` is when the board kept it (HEY-146): a session's answer counts for it only when it is newer than that. A look kept before then has `asked` and no `askedAt`, and its answers are counted from `at`.
+ * `answeredAt` is when the board first saw a person's answer to the head's question (HEY-466), and `answeredAsk` is a kept ask that a person's answer summoned this start over: it is still the question if the start ends with no verdict.
  */
-export type Look = { at: number; startedAt?: number; body: string; decisions?: string; briefed?: string; plan?: string; decided?: string; asked?: string; askedAt?: number; refusedOver?: string; rereview?: ReviewBrief["rereview"]; seat?: string };
+export type Look = { at: number; startedAt?: number; body: string; decisions?: string; briefed?: string; plan?: string; decided?: string; asked?: string; askedAt?: number; answeredAt?: number; answeredAsk?: Question; refusedOver?: string; rereview?: ReviewBrief["rereview"]; seat?: string };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.

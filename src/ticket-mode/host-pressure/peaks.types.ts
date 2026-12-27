@@ -4,7 +4,7 @@ import type { HostSample } from "./sample.types.ts";
 /** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. `jobs` is how many jobs a command's lease held, so its memory can be shared out for each (HEY-246); a peak from an earlier release has none. */
 export type Peak = Readonly<{ memoryBytes: number; cores: number; at: number; jobs?: number }>;
 
-/** Each key's peaks, oldest first. A key is `run:<role>:<kind>` or `cmd:<name>`. */
+/** Each key's peaks, oldest first. A key is `run:<role>:<kind>`, `cmd:<name>` or `command:<what it is>`. */
 export type Peaks = Readonly<Record<string, readonly Peak[]>>;
 
 /** What to expect a key to take, and from how many peaks. */

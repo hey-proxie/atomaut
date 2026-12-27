@@ -1,3 +1,4 @@
+import type { CheckoutReads } from "./command-key.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
 
@@ -11,7 +12,7 @@ export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; loc
 export type Share = Readonly<{ lease: string; jobs: number; memoryBytes: number; bookedBytes?: number; perJobBytes?: number; allowedPerJobBytes?: number; coreCut?: true; close: () => void }>;
 
 /** What the command reads and does on the machine: its share seams, its unit control and its own process figures. */
-export type CommandDependencies = ShareSeams & UnitControl & Readonly<{
+export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Readonly<{
   env: NodeJS.ProcessEnv;
   out: (line: string) => void;
   /** Whether a command can be started in a scope of its own, with these `systemd-run` property arguments. */
@@ -61,19 +62,28 @@ export type JobserverClient = Readonly<{
   acquire: (ask: Ask, onWaiting: (reason: string) => void) => Promise<Answer>;
   release: (lease: string) => Promise<Released>;
   hold: (ask: HoldAsk) => Promise<Released>;
+  stopped: (ask: StoppedAsk) => Promise<StoppedAnswer>;
   /** Resolves when the connection has closed, from either end. */
   closed: Promise<void>;
   close: () => void;
 }>;
 
-/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). */
-export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean }>;
+/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). `command` is what the command is, whatever it is named (`command-key.ts`, HEY-467). */
+export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean }>;
 
 /** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
-export type ShareAsk = Readonly<{ pid: number; name: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; running: number; jobs?: number }>;
+export type ShareAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; running: number; jobs?: number }>;
 
 /** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), and, for one that started on a local estimate, why (`estimated`). */
-export type HoldAsk = Readonly<{ pid: number; name: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string }>;
+export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string }>;
+
+/** What `budget run` tells of a command that was stopped at the cap of its scope (HEY-467). */
+export type StoppedAsk = Readonly<{ pid: number; scope: string; peakBytes: number; capBytes: number }>;
+
+/** What the next run that names no memory will be allowed. `isMost` says the host can give no more. */
+export type NextAllowed = Readonly<{ nextBytes: number; isMost: boolean }>;
+
+export type StoppedAnswer = (Readonly<{ ok: true }> & NextAllowed) | Readonly<{ ok: false; reason: string }>;
 
 export type HoldAnswer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string }>;
 
@@ -90,7 +100,7 @@ export type Message = Record<string, unknown>;
 /** A lease that holds far less than the host could give, with how long it has been held. */
 export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
 
-export type Lease = Readonly<{ id: string; unit: string | null; name: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true }>;
+export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true }>;
 
 /** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. */
 export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number }>;

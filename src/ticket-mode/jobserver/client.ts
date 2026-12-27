@@ -1,7 +1,7 @@
 // @ts-check
 /** The client of the jobserver's socket (HEY-143): one request at a time, on a connection whose closing gives back what it holds. */
 import { createConnection, type Socket } from "node:net";
-import type { Answer, ShareAnswer } from "./index.types.ts";
+import type { Answer, ShareAnswer, StoppedAnswer } from "./index.types.ts";
 import type { SmallLease } from "./index.types.ts";
 import type { Budget, BudgetAnswer, Held, JobserverClient, Released } from "./index.types.ts";
 import { readLines, sendLine } from "./lines.ts";
@@ -30,8 +30,8 @@ function clientOf(socket: Socket, send: Send): JobserverClient {
     acquire: async (ask, onWaiting) => (await send({ op: "acquire", ...ask }, onWaiting)) as Answer,
     release: async (lease) => (await send({ op: "release", lease })) as Released,
     hold: async (ask) => (await send({ op: "hold", ...ask })) as Released,
-    closed,
-    close: () => void socket.end(),
+    stopped: async (ask) => (await send({ op: "stopped", ...ask })) as StoppedAnswer,
+    closed, close: () => void socket.end(),
   };
 }
 

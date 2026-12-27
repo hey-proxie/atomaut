@@ -1,3 +1,4 @@
+import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
@@ -5,7 +6,7 @@ import type { Desk } from "./desk.ts";
 import type { Answer } from "./index.types.ts";
 
 /** What the desk of a test reads, each field moved by the test itself. `dead` processes are gone. */
-export type World = { sample: Sample; state: PressureState | null; runs: number; peaks: Peaks; now: number; units: Record<number, string>; services: Record<number, string>; dead: Set<number>; logged: string[] };
+export type World = { sample: Sample; state: PressureState | null; runs: number; peaks: Peaks; now: number; units: Record<number, string>; services: Record<number, string>; dead: Set<number>; logged: string[]; stopped: [string, CommandStoppedBody][] };
 
 /** A desk made up for a test, with the world it reads, which the test moves. */
 export type MadeDesk = Readonly<{ desk: Desk; world: World }>;
