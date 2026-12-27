@@ -86,3 +86,9 @@ test("HEY-497: Claude's windows are sent beside Codex's, each by the age of its 
   assert.deepEqual(valuesOf(sent, "atomaut_allowance_used_percent"), ["claude five_hour = 42"]);
   assert.deepEqual(valuesOf(sent, "atomaut_allowance_resets_at_seconds"), [`claude five_hour = ${claude.fiveHour.resetsAt / 1000}`]);
 });
+
+test("HEY-497: a Codex reading over 3 hours old sends no window", () => {
+  const reading = { at: PERIOD.until - 4 * 3_600_000, fiveHour: { usedPercent: 20, resetsAt: PERIOD.until + 3_600_000 }, week: { usedPercent: 40, resetsAt: PERIOD.until + 3_600_000 } };
+  const sent = figures({ limits: { limits: { kind: "read", ...reading }, fallback: false, pace: { fiveHour: "lasts", week: "lasts" } } });
+  assert.deepEqual(valuesOf(sent, "atomaut_allowance_used_percent"), []);
+});

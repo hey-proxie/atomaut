@@ -196,3 +196,20 @@ test("Claude's allowance is what the live runs' files say, read again for every 
   await assertSent(12);
   await assertSent(13);
 });
+
+test("a file of Claude's that cannot be read any more sends no old figure", async () => {
+  const pool = board({ now: NOW });
+  const file = join(ticketDirectory(pool.context.settings, "T-1"), LIMITS_FILE);
+  mkdirSync(dirname(file), { recursive: true });
+  pool.context.store.set(queueOf(pool.context.store.get(), ["T-1"]));
+  writeFileSync(file, statusText({ fiveHour: [12, NOW + HOUR] }));
+  utimesSync(file, NOW / 1000, NOW / 1000);
+  await read(pool);
+  assert.equal(flowReadsOf(pool.context).claude?.fiveHour?.usedPercent, 12);
+  await flowReadsSettled(pool.context);
+  rmSync(file);
+  mkdirSync(file);
+  const lines = await logged(() => read(pool));
+  assert.equal(lines.filter((line) => line.includes("Claude's limits could not be read")).length, 1);
+  assert.equal(flowReadsOf(pool.context).claude, null);
+});
