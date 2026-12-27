@@ -1,5 +1,6 @@
 // @ts-check
 import { PROVIDER_BLOCKS } from "./concerns.ts";
+import { trackerAnswersRead } from "./tracker-answers.ts";
 import { isActive } from "../ticket-mode/providers/providers.ts";
 import { loadDefault, loadEnabled } from "./loader.ts";
 import { messagingHelpers } from "../messaging/providers/plugin-helpers.ts";
@@ -68,7 +69,7 @@ async function loadedWithExposureDefault({ providers, catalog, deps, importModul
 function activeOf({ providers, loaded, blocks }: LoadedForBlocks): Active {
   return {
     loaded,
-    tracker: () => implementationOf<TicketSource>({ providers, loaded, concern: "tracker", label: "tracker" }),
+    tracker: () => trackerAnswersRead(implementationOf<TicketSource>({ providers, loaded, concern: "tracker", label: "tracker" })),
     codeHost: () => implementationOf<CodeHost>({ providers, loaded, concern: "codeHost", label: "code host" }),
     exposure: () => exposureOf({ providers, loaded, blocks }),
     publisher: () => optionalImplementationOf<Publisher>({ providers, loaded, block: "publish", blocks, label: "publisher" }),

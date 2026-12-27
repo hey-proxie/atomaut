@@ -4,9 +4,8 @@ export type Person = Readonly<{ id: string; name: string }>;
 /** The signed-in person, as `/api/config` names them: null when the tracker could not say. */
 export type Viewer = Person | null;
 
-/** The part of a ticket this module reads: its key, and its assignee, `null` for a ticket nobody has. Absent from a source that reads none. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker's answer: null when nobody is assigned (plugins/linear/ticket-fields.ts:46, plugins/github-issues/issues.ts:99), and absent from a source that does not read assignees (the same field in plugins/contracts/tracker-records.types.ts)
-export type Owned = Readonly<{ key: string; assignee?: Person | null }>;
+/** The part of a ticket this module reads: its key, and its assignee, absent for a ticket nobody has and from a source that reads none. */
+export type Owned = Readonly<{ key: string; assignee?: Person }>;
 
 /** Who holds the open tickets, as an instance counts them for an Assignee row whose list holds only the key's own. */
 export type Held = Readonly<{ people: readonly Readonly<{ id: string; name: string; count: number }>[]; unassigned: number; total: number }>;
