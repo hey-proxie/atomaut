@@ -3,20 +3,15 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GRAPHQL_SWEEP_MINUTES, pacedUnread, primaryRefusedLanes } from "../../work-gate/pacing.ts";
-import { readOpenRows } from "../../work-gate/reads.ts";
+import { GRAPHQL_SWEEP_MINUTES, primaryRefusedLanes } from "../../work-gate/pacing.ts";
 import { SIGNALS } from "../../org-health/thresholds.ts";
-import { orgHealthReadings } from "../../org-health/fleet-build-readings.ts";
 import { sweepOverdueReading } from "../../org-health/sweep-readings.ts";
-import { type CanaryIo } from "../../org-health.ts";
 import { EXIT as GATE_EXIT } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { offeredByShare } from "../../work-gate/causes/rows-offer.ts";
-import { tickLanes } from "../../work-gate-program.ts";
-import { exitPartial, outageThisTick } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { claimStallsNow } from "../../work-gate/claim-stall-tick.ts";
+import { exitPartial } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { loadAllowlist, normaliseLine } from "../../ticks/repeating-lines.ts";
 import { MINUTE, NOW } from "./pacing-fixture.ts";
-import type { ExitRecorder, LaneSplit, OfferLineOptions, PacedSkip, StandInBody, StateDirectoryBody, StderrRead, SweepRepository } from "./lanes.types.ts";
+import type { ExitRecorder, LaneSplit, OfferLineOptions, StandInBody, StateDirectoryBody, SweepRepository } from "./lanes.types.ts";
 
 /**
  * What `exitPartial` wrote and the code it exited with, with `process.exit` and stderr stood in for.
@@ -68,20 +63,6 @@ function standInExit(onExit: ExitRecorder): typeof process.exit {
 
 const PACED_LANES = ["the lanes of a11ign/control (no event named it, and it was read less than 15 minutes ago)", "the org-health reads"];
 
-test("agent-org#1414: tickLanes hands the refused and the paced lanes apart, and `unread` is still both", () => {
-  const io: CanaryIo = { read: () => null, write: () => {}, fileIncident: () => "https://example.test/1", log: () => {} };
-  const lanes = (prs: any[] | null, pacedSkips: PacedSkip[]) =>
-    tickLanes({ prs, readyRows: [], others: [], pacedSkips, unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, run: () => "", now: NOW, dir: "/state", io });
-  const allPaced = lanes([], [{ refused: pacedUnread({ paced: true, belowFloor: true, remaining: 10 }, { others: true }) }, { refused: [] }]);
-  assert.deepEqual(allPaced.refused, []);
-  assert.deepEqual(allPaced.paced, ["the other repositories' lanes", "the org-health reads"]);
-  assert.deepEqual(allPaced.unread, allPaced.paced, "PARTIAL still names every skipped lane");
-  const both = lanes(null, [{ refused: ["the org-health reads"] }]);
-  assert.deepEqual(both.refused, ["the pull-request list"]);
-  assert.deepEqual(both.paced, ["the org-health reads"]);
-  assert.deepEqual(both.unread, ["the pull-request list", "the org-health reads"]);
-});
-
 test("agent-org#1414: an all-paced PARTIAL says `skipped by pacing, none refused` and exits PACED; one refused lane keeps `could not read` and PARTIAL", () => {
   const paced = partialSaid({ refused: [], paced: PACED_LANES });
   assert.equal(paced.code, GATE_EXIT.PACED);
@@ -109,21 +90,6 @@ test("agent-org#1414: the repeating-lines allowlist matches BOTH all-paced lines
   assert.ok(!matched("one lane could not be read; see the gate's stderr"), "nor is the tick's refused reading");
 });
 
-test("agent-org#1401: a tick whose primary lanes the pacing SKIPPED reads none of them as refused: no OUTAGE, and no `could not be read -- NO claim` line", () => {
-  const nulls = { prs: [], readyRows: [], promotableRows: null, chairmanBlocked: null, openRows: null, claimedComments: [], offBoard: [], others: [] };
-  assert.equal(outageThisTick({ ...nulls, primaryRead: false }), false, "the primary was not asked, so its nulls are not a refusal");
-  assert.equal(outageThisTick({ ...nulls, primaryRead: true }), true);
-
-  const logged: string[] = [];
-  const log = (line: string) => { logged.push(line); };
-  claimStallsNow(null, [], { prs: [], openRowsPaced: true, log });
-  assert.ok(!logged.join("").includes("could not be read -- NO claim was evaluated"), "a skipped open-rows read is not `could not be read`");
-  assert.match(logged.join(""), /the open rows were skipped by pacing this tick -- NO claim was evaluated/);
-  logged.length = 0;
-  claimStallsNow(null, [], { prs: [], openRowsPaced: false, log });
-  assert.match(logged.join(""), /could not be read -- NO claim was evaluated/);
-});
-
 test("agent-org#1401: the offer says `PRODUCT ROW OFFER NOT READ` for rows the pacing skipped, and `NO PRODUCT ROW OFFERABLE` only for rows that were read", () => {
   const declaration = {
     code: [{ key: "", repo: "a11ign/a11ign" }],
@@ -143,42 +109,11 @@ test("agent-org#1401: the offer says `PRODUCT ROW OFFER NOT READ` for rows the p
   assert.match(lineFor({ paced: false }), /^NO PRODUCT ROW OFFERABLE \(share 0\/10\)/);
 });
 
-test("agent-org#1401: a refused primary lane is named on PARTIAL, and a skipped primary names none", () => {
-  const io: CanaryIo = { read: () => null, write: () => {}, fileIncident: () => "https://example.test/1", log: () => {} };
-  const lanes = (primaryRefused: string[]) =>
-    tickLanes({ prs: [], readyRows: [], others: [], pacedSkips: [], primaryRefused, unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, run: () => "", now: NOW, dir: "/state", io });
-  const refused = lanes(["the open rows"]);
-  assert.deepEqual(refused.refused, ["the open rows"]);
-  assert.deepEqual(refused.unread, ["the open rows"]);
-  assert.match(partialSaid({ refused: refused.refused, paced: refused.paced }).line, /^PARTIAL: could not read the open rows\. /);
-  assert.deepEqual(lanes([]).refused, []);
-});
-
 test("agent-org#1401: primaryRefusedLanes names each primary lane that was asked and came back null, and none when the primary was not asked", () => {
   const allNull = { promotableRows: null, chairmanBlocked: null, openRowsRead: null };
   assert.deepEqual(primaryRefusedLanes(allNull, { primaryRead: true }), ["the promotable rows", "the chairman-blocked rows", "the open rows"]);
   assert.deepEqual(primaryRefusedLanes(allNull, { primaryRead: false }), []);
   assert.deepEqual(primaryRefusedLanes({ promotableRows: [], chairmanBlocked: [], openRowsRead: [] }, { primaryRead: true }), []);
-});
-
-/** Runs `run` with stderr captured, and returns what it returned with what it wrote to stderr. */
-const stderrOf = (run: StderrRead) => {
-  const captured: string[] = [];
-  const write = standInStderr(captured);
-  try {
-    return { value: run(), said: captured.join("") };
-  } finally {
-    process.stderr.write = write;
-  }
-};
-
-test("agent-org#1401: a refused open-rows read says gh's reason on stderr and still returns null; a read that works says nothing", () => {
-  const refused = stderrOf(() => readOpenRows({ run: () => { throw new Error("HTTP 502: Bad Gateway\nmore"); }, conditional: null, home: false, webhook: false }) as unknown as string);
-  assert.equal(refused.value, null);
-  assert.equal(refused.said, "NOTE: the open rows could not be read (HTTP 502: Bad Gateway); read as refused\n");
-  const answered = stderrOf(() => readOpenRows({ run: () => "[]", conditional: null, home: false, webhook: false }) as unknown as string);
-  assert.deepEqual(answered.value, []);
-  assert.equal(answered.said, "");
 });
 
 test("agent-org#1418: a repository unread past the sweep plus one tick is tripped and named with its age; a fresh one is clear; a missing stamp is UNKNOWN", () => {
@@ -197,15 +132,6 @@ test("agent-org#1418: a repository unread past the sweep plus one tick is trippe
   const both = sweepOverdueReading(sweeps([{ name: "a11ign/a11ign", readAtMs: NOW - 40 * MINUTE }, { name: "a11ign/never-read" }]));
   assert.equal(both.status, "tripped");
   assert.match(both.detail, /a11ign\/a11ign \(last whole read 40 min ago\)/);
-});
-
-test("agent-org#1418: the production readings carry the sweep reading when the caller asks, and are silent when it does not", () => {
-  const base = { now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
-  const stale = { sweepMinutes: GRAPHQL_SWEEP_MINUTES, repos: [{ name: "a11ign/a11ign", readAtMs: NOW - 40 * MINUTE }] };
-  const asked = orgHealthReadings({ ...base, sweeps: stale }).find((r) => r.signal === SIGNALS.SWEEP_OVERDUE);
-  assert.equal(asked?.status, "tripped");
-  assert.match(asked?.detail ?? "", /a11ign\/a11ign \(last whole read 40 min ago\)/);
-  assert.equal(orgHealthReadings(base).some((r) => r.signal === SIGNALS.SWEEP_OVERDUE), false, "a caller that does not ask is silent");
 });
 
 function withOfferStateDirectory(run: StateDirectoryBody): void {

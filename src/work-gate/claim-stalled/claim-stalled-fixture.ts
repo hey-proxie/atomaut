@@ -2,44 +2,21 @@
  * Shared setup for the claim-stall tests: the clock and ids, the claim and comment writers, the fake tick and host, and the release and spawn fixtures.
  */
 
-
-import { claimStallTick } from "../claim-stall-tick.ts";
-
-
-import { ledgerLine } from "../../wake/session-endings.ts";
-
-
 import { spawnClaimer } from "../../wake/release-line-and-seats.ts";
-
 
 import { claimRecordComment } from "../../row-claim-program.ts";
 
-
-import { STALL_INTERVAL_MS, type StallState } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-
-
-import { nudgeKey } from "../../claims/claim-stall.ts";
-
-
-import { StallMemory } from "../../claim-stall/stall-memory.test.support.ts";
-
-
 import { substituteCodeHost } from "../../plugins/active.ts";
-
 
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 
-
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
-
 import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
-import type { Agent, Comment, CommentWriter, ExecCall, ExecOptions, Facts, GitAnswer, HostMember, LabelEdit, LabelEditRequest, Order, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest, ReleaseSeen, SaidOptions, SpawnExecCall, SpawnHostOptions, World, FixtureRowOptions } from "./claim-stalled-fixture.types.ts";
-
+import type { Agent, Comment, ExecCall, ExecOptions, GitAnswer, HostMember, LabelEdit, LabelEditRequest, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest, ReleaseSeen, SaidOptions, SpawnExecCall, SpawnHostOptions, World } from "./claim-stalled-fixture.types.ts";
 
 export const MIN = 60_000;
 export const NOW = Date.parse("2026-09-25T16:00:00Z");
-export const N_MIN = STALL_INTERVAL_MS / MIN;
 export const iso = (ms: number) => new Date(ms).toISOString();
 export const ago = (minutes: number) => NOW - minutes * MIN;
 
@@ -47,7 +24,6 @@ export const BRANCH = "agent/one-instance-one-row-2407";
 export const WORKTREE = "../wt-2407";
 export const REPO = "/home/agent/repos/a11y-witness";
 export const WT = "/home/agent/repos/wt-2407";
-
 
 /**
  * The claim record exactly as `row-claim.ts` writes it -- the REAL writer, so a change to its format breaks these.
@@ -63,28 +39,6 @@ export const said = ({ minutesAgo, author = "a11ign-ai-workers", body = "built t
   body, createdAt: iso(ref - minutesAgo * MIN), author: { login: author } });
 
 /**
- * A row as the code host holds it.
- * @param number the row's number
- * @param options the row's labels, and the fields it adds
- * @param options.labels the labels the row carries
- * @param options.extra fields spread over the row last
- */
-export const row = (number: number, { labels = ["in-progress", "session:worker-7"], extra = {} }: FixtureRowOptions = {}) => ({
-  number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "", blockedBy: { nodes: [] }, ...extra });
-
-
-/**
- * The wake ledger's line for the nudge `worker-7` was sent at `nudgedAt`, recorded as delivered at `deliveredAt` -- the REAL writer's format.
- * The ledger holds a delivered key for one window only, so a longer offer would send it twice.
- * @param nudgedAt when the nudge was sent, in ms
- * @param deliveredAt when the ledger recorded it as delivered, in ms
- * @param session the session the nudge is for
- */
-export const nudgeDelivered = (nudgedAt: number, deliveredAt: number, session = "worker-7") =>
-  ledgerLine(deliveredAt, nudgeKey(session, 2407, nudgedAt));
-
-
-/**
  * A claim that names no git object (a host act, a hand-claim), exactly as `postClaimRecord` writes it -- the REAL writer.
  * @param minutesAgo how many minutes before NOW the claim was written
  * @param options the claim's holder and the account that posted it
@@ -95,116 +49,7 @@ export const claimNothing = (minutesAgo: number, { session = "worker-7", author 
   body: claimRecordComment({ session, nothing: "the claim named no branch and no worktree" }), createdAt: iso(ago(minutesAgo)), author: { login: author },
 });
 export const released = (minutesAgo: number): Comment => ({ body: claimRecordComment({ session: "worker-7", released: true }), createdAt: iso(ago(minutesAgo)), author: { login: "x" } });
-/**
- * A holder past the interval, at its first tick: the memory that tick wrote, the comments it read, and the tick's reading.
- * @param claimComment writes the holder's claim comment, given how many minutes before NOW it was posted
- */
-export function firstTickOf(claimComment: CommentWriter) {
-  const comments = [claimComment(N_MIN * 3)];
-  const first = tickWith({}, comments);
-  return { memory: first.memory, comments, first };
-}
 
-/**
- * A whole tick over one claimed row. `memory` is the nudge memory the tick reads: a `StallMemory` survives between calls and holds what the tick wrote, as the state file
- * does; a plain record is only what the tick starts from, and is not changed. The result's `memory` is what the tick left.
- * @param world what the fake git and filesystem answer: commits, pushes, dirty files, and whether git breaks
- * @param comments the claimed row's comments, each with the account that wrote it
- * @param options the tick's inputs, each with the default the tests rely on
- * @param options.rows the open rows, with row 2407 claimed by default
- * @param options.memory the nudge memory the tick reads
- * @param options.prs the open pull requests of this repository
- * @param options.merged the merged pull requests, or `null` when they could not be read
- * @param options.restartAt when the gate last restarted, or `null`
- * @param options.now the clock the tick reads
- * @param options.blockedBy the open rows that block the claimed row 2407
- * @param options.ledger the wake ledger's text
- * @param options.elsewhere the other tracked code repository's open and merged pull requests; absent for a project with one code repository
- * @param options.agents herdr's listing of the sessions, or `null` for none; the gate is asked about the row's session only when a test gives a listing, never against the real `herdr` on the host that runs the suite
- * @param options.stateDir the directory the gate reads declarations from; `/state` does not exist, which reads as nobody has declared
- */
-export function tickWith(world: World, comments: Comment[], { rows = [row(2407)], memory = {} as Record<string, unknown> | StallMemory, prs = [] as object[],
-  merged = null as object[] | null, restartAt = null as number | null, now = NOW, blockedBy = [] as number[], ledger = "",
-  elsewhere = undefined as import("../../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs | undefined, agents = null as Agent[] | null,
-  stateDir: stateDirectory = "/state" } = {}) {
-  const fakeHost = host(world, now);
-  const log: string[] = [];
-  const kept = asStallMemory(memory);
-  const orders = claimStallTick({ rows: rowsBlockedBy(rows, blockedBy), claimedComments: claimedCommentsOf(rows, comments), openPrs: prs,
-    mergedPrs: merged, ...(elsewhere === undefined ? {} : { elsewhere }), io: fakeHost.io, repo: REPO, now, restartAt, agents, stateDir: stateDirectory, ledger: () => ledger,
-    log: (line: string) => { log.push(line); }, ...stallStoreOf(kept) });
-  return { orders: orders as Order[], log, memory: kept.read(), fakeHost };
-}
-
-function stallStoreOf(kept: StallMemory) {
-  return { read: () => kept.read() as StallState, write: (_p: string, s: object) => kept.write(s) };
-}
-
-function rowsBlockedBy(rows: ReturnType<typeof row>[], blockedBy: number[]) {
-  return rows.map((r) => (r.number === 2407 && blockedBy.length > 0
-    ? { ...r, blockedBy: { nodes: blockedBy.map((n) => ({ number: n, state: "OPEN" })) } } : r));
-}
-
-function claimedCommentsOf(rows: ReturnType<typeof row>[], comments: Comment[]) {
-  return rows.map((r) => ({ number: r.number, comments }));
-}
-
-function asStallMemory(memory: Record<string, unknown> | StallMemory) {
-  return memory instanceof StallMemory ? memory : new StallMemory(memory);
-}
-
-/**
- * A fake host: a tiny `git` and a filesystem, both answering from one `World`.
- * A merged release in another repository lists that clone's worktrees, and this world's clone holds none of the holder's, so the worktree list is empty.
- * @param world what the git and the filesystem answer, nothing by default
- * @param ref the clock the ages are measured from, NOW by default
- */
-export function host(world: World = {}, ref = NOW) {
-  const dirty = world.dirty ?? [];
-  const ago = (minutes: number) => ref - minutes * MIN;
-  const calls: string[] = [];
-  const git = (directory: string, arguments_: string[]) => {
-    calls.push(`${directory}: ${arguments_.join(" ")}`);
-    return gitAnswer(world, arguments_, ref);
-  };
-  const mtimes = new Map(dirty.map((d) => [`${WT}/${d.file}`, ago(d.ago)]));
-  return { calls, io: { git, exists: (p: string) => p === WT && world.worktreeExists !== false, mtime: (p: string) => mtimes.get(p) ?? null,
-    cloneOf: (key: string) => ({ clone: `/home/agent/repos/${key}` }) } };
-}
-
-function gitAnswer(world: World, arguments_: string[], ref: number): GitAnswer {
-  if (world.broken !== undefined) return { status: world.broken, out: "" };
-  if (arguments_[0] === "rev-parse") return revParseAnswer(world, arguments_);
-  if (arguments_[0] === "log") return logAnswer(world, arguments_, ref);
-  if (arguments_[0] === "status") return statusAnswer(world, arguments_);
-  if (arguments_[0] === "rev-list") return { status: 0, out: `${world.unpushed ?? 0}\n` };
-  if (arguments_[0] === "worktree") return { status: 0, out: "" };
-  throw new Error(`unexpected git ${arguments_.join(" ")}`);
-}
-
-function revParseAnswer(world: World, arguments_: string[]) {
-  const isRemote = String(arguments_.at(-1)).startsWith("refs/remotes/");
-  return { status: (isRemote ? world.originRef === true : world.refExists !== false) ? 0 : 1, out: "" };
-}
-
-function logAnswer(world: World, arguments_: string[], ref: number) {
-  const minutes = arguments_.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
-  return { status: 0, out: minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
-}
-
-function statusAnswer(world: World, arguments_: string[]) {
-  const dirty = world.dirty ?? [];
-  return { status: 0, out: arguments_.includes("-z") ? dirty.map((d) => ` M ${d.file}\0`).join("") : dirty.map((d) => ` M ${d.file}\n`).join("") };
-}
-
-export const CEO_ORCH = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
-/** A COMPLETE listing (both standing panes) that does NOT carry `worker-7`: the #2747 fixture -- a closed workspace. */
-export const GONE_LISTING = [...CEO_ORCH];
-export const OPEN_PR = { number: 9, headRefName: BRANCH, reviewDecision: null };
-/** `claimReading`'s facts for a row with ONE open pull request of its own and nothing else going on. */
-export const withOpenPr = (): Facts => ({ row: 2407, session: "worker-7", claimedAt: ago(1000), branch: BRANCH, worktree: WT, comment: null, commit: () => null,
-  push: () => null, file: () => null, work: () => ({ state: "none", dirty: 0, unpushed: 0 }), openPrs: 1, ownPrs: [OPEN_PR], mergedPr: null, waiting: null,
-  blockedBy: [] } as Facts);
 /**
  * A board for `declineRow`: the fake code host holding the row with these labels (the decline's `gh` is the code host's), and a `run` that is the decline's `git` only, which keeps the calls it was handed.
  * The fake is REACTIVE, as `writeDeclineLabels` re-reads the row after its edit to verify the write landed, so a fixed answer would fail that verify on every release.
@@ -275,6 +120,49 @@ export function releaseHost(options: ReleaseHostOptions = {}) {
   return { deps: dependencies, ...seen, fakeHost, comments, comment, decline };
 }
 
+/**
+ * A fake host: a tiny `git` and a filesystem, both answering from one `World`.
+ * A merged release in another repository lists that clone's worktrees, and this world's clone holds none of the holder's, so the worktree list is empty.
+ * @param world what the git and the filesystem answer, nothing by default
+ * @param ref the clock the ages are measured from, NOW by default
+ */
+export function host(world: World = {}, ref = NOW) {
+  const dirty = world.dirty ?? [];
+  const ago = (minutes: number) => ref - minutes * MIN;
+  const calls: string[] = [];
+  const git = (directory: string, arguments_: string[]) => {
+    calls.push(`${directory}: ${arguments_.join(" ")}`);
+    return gitAnswer(world, arguments_, ref);
+  };
+  const mtimes = new Map(dirty.map((d) => [`${WT}/${d.file}`, ago(d.ago)]));
+  return { calls, io: { git, exists: (p: string) => p === WT && world.worktreeExists !== false, mtime: (p: string) => mtimes.get(p) ?? null,
+    cloneOf: (key: string) => ({ clone: `/home/agent/repos/${key}` }) } };
+}
+
+function gitAnswer(world: World, arguments_: string[], ref: number): GitAnswer {
+  if (world.broken !== undefined) return { status: world.broken, out: "" };
+  if (arguments_[0] === "rev-parse") return revParseAnswer(world, arguments_);
+  if (arguments_[0] === "log") return logAnswer(world, arguments_, ref);
+  if (arguments_[0] === "status") return statusAnswer(world, arguments_);
+  if (arguments_[0] === "rev-list") return { status: 0, out: `${world.unpushed ?? 0}\n` };
+  if (arguments_[0] === "worktree") return { status: 0, out: "" };
+  throw new Error(`unexpected git ${arguments_.join(" ")}`);
+}
+
+function revParseAnswer(world: World, arguments_: string[]) {
+  const isRemote = String(arguments_.at(-1)).startsWith("refs/remotes/");
+  return { status: (isRemote ? world.originRef === true : world.refExists !== false) ? 0 : 1, out: "" };
+}
+
+function logAnswer(world: World, arguments_: string[], ref: number) {
+  const minutes = arguments_.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
+  return { status: 0, out: minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
+}
+
+function statusAnswer(world: World, arguments_: string[]) {
+  const dirty = world.dirty ?? [];
+  return { status: 0, out: arguments_.includes("-z") ? dirty.map((d) => ` M ${d.file}\0`).join("") : dirty.map((d) => ` M ${d.file}\n`).join("") };
+}
 
 function releaseDependenciesOf(parts: { run: ReturnType<typeof herdrRunner>; exec: ReturnType<typeof declineExec>; fakeHost: ReturnType<typeof host>; agents: Agent[]; options: ReleaseHostOptions; seen: ReleaseSeen }): ReleaseDependencies {
   const { kept } = parts.seen;
@@ -345,7 +233,6 @@ export function spawnHost(options: SpawnHostOptions = {}) {
   const claimer = spawnClaimer({ exec, exists: (p: string) => fs.has(p), kept: () => options.kept ?? null, forget: (r: number) => { forgotten.push(r); } });
   return { execs, forgotten, claimer, claimArgs: () => execs.find((entry) => entry.args[1] === "claim")!.args.slice(1) };
 }
-
 
 function spawnExec(options: SpawnHostOptions, execs: SpawnExecCall[], fs: Set<string>) {
   return (command: string, rawArguments: string[], { cwd }: ExecOptions) => {

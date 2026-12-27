@@ -1,6 +1,7 @@
 import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
 import type { CallFigures, CallFigure } from "../outside-calls/call-outcomes.types.ts";
 import type { LoopReading, LoopSpan } from "./loop-delay.types.ts";
+import type { LoopHoldFigures } from "../loop-holds/loop-holds.types.ts";
 
 /** A loop delay over a stretch: p50 and p99 in ms. */
 export type Percentiles = Readonly<{ p50Ms: number; p99Ms: number }>;
@@ -79,6 +80,8 @@ export type HealthFigures = Readonly<{
   uptimeMs: number;
   loop: Readonly<{ lastMinute: Percentiles; lastHour: Percentiles }>;
   syncHolds: Readonly<{ lastHour: number; holdMs: number }>;
+  /** The board thread's holds over a second in the last hour, and what ran in the longest (HEY-490). Absent from a figure of an instance from before it. */
+  loopHolds?: LoopHoldFigures;
   /** Each service's calls over the last hour: Linear, GitHub and herdr. */
   calls: CallFigures;
   /** The one failure figure (A11-436): every call to an outside service over the last hour, each counted once however often it was tried, and how many failed for good. */
@@ -90,7 +93,7 @@ export type HealthFigures = Readonly<{
 }>;
 
 /** What the loop, the holds and the calls gave: the part of the figures the board thread measures itself. */
-export type MeasuredFigures = Readonly<{ loop: LoopReading; hour: LoopSpan; holds: number; calls: CallFigures }>;
+export type MeasuredFigures = Readonly<{ loop: LoopReading; hour: LoopSpan; holds: number; calls: CallFigures; loopHolds?: LoopHoldFigures }>;
 
 /** When the instance started, and the time the figures are worked out at, in ms since the epoch. */
 export type StartedClock = { startedAt: number; now: number };

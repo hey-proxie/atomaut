@@ -3,15 +3,13 @@
  */
 import { MAX_ROW_ORDERS_PER_TICK } from "../vocabulary.ts";
 import { defaultRun, forgetReads, repositoryNow } from "../reads/read-memo-and-exit.ts";
-import { holdExcused } from "../../pulls/pr-hold-state.ts";
 import { subjectRef, subjectMention } from "../../review/review-attribution.ts";
-import { readReleaseFacts, remoteTagExists, umbrellaEdges, registryDistributionTags } from "../held-on-satisfied-orders.ts";
-import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, liftableHolds } from "../../holds/wait-condition.ts";
+import { referencesOf, liftableHolds } from "../../holds/wait-condition.ts";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { rows } from "../../plugins/rows.ts";
 import { epochOrNull, declaredRepositoryKeys } from "./tick-read-scope.ts";
-import type { HoldLiftPlan, HoldLiftReleaseSeams, RefFactReaderOptions, RefFactsByKey, RefFactsInput, ReferencedItem, WaitFactsInput, WaitRefLocation, WaitTickFactsInput } from "./wait-reads-and-hold-lifts.types.ts";
+import type { HoldLiftPlan, HoldLiftReleaseSeams, RefFactReaderOptions, RefFactsByKey, RefFactsInput, ReferencedItem, WaitFactsInput, WaitRefLocation } from "./wait-reads-and-hold-lifts.types.ts";
 import type { GhRun } from "../index.types.ts";
 
 /**
@@ -33,17 +31,6 @@ export function staleWaitOrders(stale: import("../../holds/wait-condition.types.
         + "a different reason, say so by writing the new `Waiting-for:` condition on it. Unanswered, `ceo` is told after 30 minutes.",
       causeKey: `${setter}/org-health/stale-wait-order@${discriminator}` };
   });
-}
-
-/**
- * #3364: THE WAIT READ AFTER THE GATE HAS LIFTED WHAT IT CAN, so the readings and the orders see only the stale waits a session still owes. `null` stays `null`.
- * @param waits the wait read, `null` when refused
- * @param opts the clock and the release seam
- * @param opts.now the tick's clock, in epoch milliseconds
- * @param opts.release releases a hold, `releaseHoldViaModule` by default
- */
-export function liftedWaits(waits: ReturnType<typeof waitTickFacts>, { now, release }: { now: number; release?: typeof releaseHoldViaModule; }) {
-  return waits === null ? null : { ...waits, stale: liftResolvedHolds(waits.stale, { now, release }) };
 }
 
 /**
@@ -110,36 +97,6 @@ const PR_HOLD_ENTRY = fileURLToPath(new URL("../../commands/pulls/pr-hold-cli.ts
  */
 export function liftableWaits(stale: import("../../holds/wait-condition.types.ts").StaleWait[], now: number, declared: ReadonlySet<string> = declaredRepositoryKeys()): HoldLiftPlan {
   return liftableHolds(stale, now, declared);
-}
-
-/**
- * WHAT THE TICK'S WAIT READ SAYS TO THE REST OF IT: whether a hold still excuses (`undefined` when the read was refused, which leaves the label's own excuse
- * as it was) and the waits that stand although their condition is true.
- * @param waits the wait read, `null` when refused
- * @param now the tick's clock, in epoch milliseconds
- */
-export function waitStanding(waits: ReturnType<typeof waitTickFacts>, now: number) {
-  if (waits === null) return { holdStands: undefined, stale: [] };
-  return { holdStands: (pr: any) => holdExcused(pr, { facts: waits.facts, now }), stale: waits.stale };
-}
-
-/**
- * #2996: EVERY WAIT THE OPEN ROWS AND PULL REQUESTS DECLARE, RE-READ AGAINST WHAT THEY WAIT FOR: the facts, the waits that stand although
- * their condition is true, the ones that name no reason, and the count that say `manual`. `null` when either list was refused.
- * #4005: THE RELEASE FACTS a wait names (a dist-tag, a tag) ARE READ HERE TOO, once each, and `umbrella` is the `ready` rows held by an edge onto a multi-done-when row that
- * names no condition. `readers` is the test's seam for the registry and the remote.
- * @param input the reads and the clock
- * @param input.prsRead the open pull requests, `null` when refused
- * @param input.openRowsRead the open rows, `null` when refused
- * @param input.now the tick's clock, in epoch milliseconds
- * @param input.run runs a `gh` command
- * @param input.readers the registry and remote seams for release facts
- */
-export function waitTickFacts({ prsRead, openRowsRead, now, run = defaultRun, readers = { distTags: registryDistributionTags, tagExists: (tag) => remoteTagExists(tag, { run, repo: repositoryNow }) } }: WaitTickFactsInput) {
-  if (prsRead === null || openRowsRead === null) return null;
-  const items = [...prsRead.map((pr) => waitItemOf(pr, "pr")), ...openRowsRead.map((row) => waitItemOf(row, "row"))];
-  const facts = { ...readWaitFacts({ items, open: [...prsRead, ...openRowsRead], run }), releases: readReleaseFacts({ items, readers }) };
-  return { facts, stale: staleWaits({ items, facts, now }), bare: bareWaits({ items, now }), manual: manualWaits({ items, now }), umbrella: umbrellaEdges({ items }) };
 }
 
 /**

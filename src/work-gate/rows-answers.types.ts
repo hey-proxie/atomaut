@@ -25,6 +25,3 @@ export type ClosedRowsCarryingOptions = { kind: "issues" | "pullRequests"; run: 
 
 /** The rows that owe an answer, as `rowsOwingAnswers` takes them: open rows, open pull requests, and the closed ones still owing. */
 export type RowsOwingAnswersInput = { openRows: any[]; openPrs: any[]; closedRows: any[]; };
-
-/** One order for a row whose `answer:` label has nothing said since it was applied: the holding session, the owed session, and when the label was set. */
-export type BareAnswerOrderInput = { row: any; holder: string; owed: string; labelledAt: string; };

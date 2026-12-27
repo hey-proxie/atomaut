@@ -11,7 +11,7 @@ import type {
   AskOrderInput, AskWindow, AskableClearingInput, ClearedDecision, Closings, ClearingDecisionInput, NewestClosing,
   PromotionOrderInput, PromotionPromptInput, RecentlyClosedRows, RefusedReadInput, StaleClearingInput, StaleClearingResult, UnclaimedAskOptions, UnclaimedClearing, UnclaimedOrder,
 } from "../rows-blocker-cleared.types.ts";
-import type { ClaimMoves } from "../claim-stall-tick.ts";
+import type { ClaimMoves } from "../claim-stall-tick/claim-row-readings.types.ts";
 
 /**
  * Whether a CLAIMED row is waiting on something, for the two readers that screen one (`blockerClearedOrders` and

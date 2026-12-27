@@ -28,6 +28,7 @@ const PERSONS: Readonly<Record<string, string>> = {
   "session-ask": "a person's session runs it",
   "trust-defect": "a person answers a dialog in the run's terminal",
   "needs-you": "a person decides",
+  "person-check": "a person runs the check and records its result",
   "claude-login": "access: the host's Claude login",
   "repo-held": "access: a held repository is released by a person (release_repo), or clears by itself",
   "request-failed": "a person decides whether to ask for the tickets again",

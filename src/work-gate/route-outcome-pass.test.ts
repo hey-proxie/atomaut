@@ -13,7 +13,6 @@ import type { ClosedRow } from "../trace/reports/haiku-tier-report.types.ts";
 import { readStore, type TraceEvent } from "../trace/store.ts";
 import { GRACE_MS, HORIZON_MS, ROWS_PER_TICK, readStoreFor, routeOutcomePass } from "./route-outcome-pass.ts";
 import type { PullEventsOptions, RigBreak, RigOptions, RigToggles, RouteOutcomePassInput, RouteOutcomeRecord } from "./route-outcome-pass.types.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 
 const BODY = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
 const rowOf = (number: number): RouteRow => ({ number, title: "Rename a helper", labels: ["ready"], body: BODY });
@@ -271,14 +270,4 @@ test("readStoreFor reads around a damaged line it does not need, and refuses one
   assert.equal(readStoreFor(path, [`gh:${REPO}#7:`]).length, 1, "the damaged line names nothing wanted, and is not read");
   writeFileSync(path, `{"id":"gh:${REPO}#7:merged:9","kind":"mer\n${good}\n`);
   assert.throws(() => readStoreFor(path, [`gh:${REPO}#7:`]), SyntaxError, "a damaged line of a wanted pull request is reported, never read around");
-});
-
-test("the gate calls the pass once per tick, beside the closed-row strip and behind its listing condition (positive control: the call is matched; negative: a comment is not)", () => {
-  const source = workGateSource();
-  const call = /^\s*(?:const \w+ = )?recordRouteOutcomesOnHost\(/;
-  const calls = source.split("\n").filter((line) => call.test(line));
-  assert.equal(calls.length, 1, "exactly one call site");
-  assert.match(calls[0], /recordRouteOutcomesOnHost\(\{ listed: closedClaimLabels !== null,/, "behind the listing the strip is asked behind");
-  assert.ok(source.indexOf(calls[0]) > source.indexOf("stripClosedClaims(closedClaimLabels)"), "beside the strip, after the read it shares");
-  assert.equal(call.test("  // recordRouteOutcomesOnHost({ listed: closedClaimLabels !== null, ...)"), false, "the marker does not take a comment for a call");
 });

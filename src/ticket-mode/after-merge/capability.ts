@@ -134,5 +134,7 @@ export function routeParked(file: ChecksFile, runners: readonly CheckRunner[] = 
  */
 export function capabilityRequest(capability: string, checks: readonly Pick<CheckRecord, "id" | "line" | "needs">[]): string {
   const listed = checks.map((check) => `- ${check.id}: ${check.line}\n  What the verifier said it lacked: ${check.needs?.why ?? ""}`);
-  return [`Runner needed: ${capability}.`, "", `These After-merge checks cannot run on this host because it lacks \`${capability}\`. They are parked, not failed. A runner that has it takes them; or the check is closed another way.`, "", ...listed].join("\n");
+  return [`Runner needed: ${capability}.`, "", `These After-merge checks cannot run on this host because it lacks \`${capability}\`. They are parked, not failed. A runner that has it takes them; or the check is closed another way.`, "", ...listed, "",
+    "A person who runs one of these checks by hand records its result with the `record_check` tool of the board's MCP server. The ticket and its ask name this call, not a raw POST:",
+    ...checks.map(({ id }) => `- record_check(id: "${id}", result: "passed" or "failed", evidence: "<one line saying what was seen>", confirm: true)`)].join("\n");
 }

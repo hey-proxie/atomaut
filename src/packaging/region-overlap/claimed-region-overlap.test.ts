@@ -41,13 +41,12 @@ const { REGION_FIXTURE_TREE, standInProjectTree } = await import("../../region-p
 standInProjectTree(REGION_FIXTURE_TREE);
 process.chdir(PROJECT);
 
-const { NO_CODE_LEFT_LABEL, claimedRegionOverlapReason, claimedRegionsOf, lookupClaimedRegions } = await import("../../row-claim/file-overlap-rule.ts");
+const { claimedRegionOverlapReason, claimedRegionsOf, lookupClaimedRegions } = await import("../../row-claim/file-overlap-rule.ts");
 const { forgetRefusedReads } = await import("../../ticket-port/rows-by-label.ts");
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 const { declaredRegionFiles } = await import("../../specs/region-paths.ts");
 const { reportB4, sessionEligibilityReason } = await import("../../row-claim-program.ts");
-const { partitionUnclaimed } = await import("../../work-gate/causes/rows-claims.ts");
 
 const TRACKER = "a11ign/a11ign";
 const AGENT_ORG = { key: "agent-org", repo: "a11ign/agent-org" };
@@ -82,14 +81,6 @@ const namedIn = (reason: string | null): string[] => {
 };
 
 const rowBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n`;
-/**
- * A Ready row's body with the template sections the gate shelves a row for lacking, so only B4 can shelve it.
- * @param number the row's number
- * @param files the entries the row's Region declares
- */
-const readyRow = (number: number, files: string[]) => ({
-  number, labels: [{ name: "ready" }], body: `${rowBody(...files)}\n## Acceptance\n\n\`\`\`bash\ntrue\n\`\`\`\n\n## Open-check\n\n\`\`\`\n$ true\n\`\`\`\n`,
-});
 const claimedRow = (number: number, files: string[], { blockedBy = [] as number[], labels = ["in-progress"] } = {}) => ({
   number, labels: labels.map((name) => ({ name })), body: rowBody(...files), blockedBy: { nodes: blockedBy.map((n) => ({ number: n })) },
 });
@@ -250,12 +241,6 @@ test("(7) `check` says the same: refused, could-not-ask, or clear -- never silen
   assert.match(say(() => []), /no row already claimed holds any file/);
 });
 
-test("(7) THE GATE treats an unread list as today: nothing is shelved, the row is offered, and the claim still asks", () => {
-  const ready = readyRow(3414, MILESTONES_REGION);
-  const { offerable, blocked } = partitionUnclaimed([ready], [], { rootFiles: new Set() });
-  assert.deepEqual([offerable.length, blocked.length], [1, 0]);
-});
-
 /**
  * The reason B4 gives for `mine` against `theirs`, or `null` when they do not overlap.
  * @param mine the asking row's entry
@@ -277,131 +262,9 @@ test("(8) a directory entry meets every entry under it, and the refusal names th
   assert.equal(claimedRegionOverlapReason(["agent-org:src/messaging/"], [{ number: 7, files: ["agent-org:src/other.mjs"] }], { rowNumber: 1 }), null);
 });
 
-/**
- * The options `partitionUnclaimed` takes for a set of open rows, with no root files.
- * @param openRows the open rows, as the claim reads them
- */
-const options = (openRows: unknown[]) => ({ rootFiles: new Set<string>(), openRows });
-
-test("(9) a Ready row whose Region shares a file with an `in-progress` row is SHELVED with that row's number, and offered once the holder is gone", () => {
-  const ready = readyRow(3414, MILESTONES_REGION);
-
-  const held = partitionUnclaimed([ready], [], options([claimedRow(3423, TELEGRAM_REGION)]));
-  assert.deepEqual(held.offerable, []);
-  assert.equal(held.blocked.length, 1);
-  assert.equal(held.blocked[0].number, 3414);
-  assert.match(held.blocked[0].reason, /#3423/);
-
-  const gone = partitionUnclaimed([ready], [], options([claimedRow(3423, TELEGRAM_REGION, { labels: ["ready"] })]));
-  assert.deepEqual([gone.offerable.length, gone.blocked.length], [1, 0], "released: the same row is offered");
-  const closed = partitionUnclaimed([ready], [], options([]));
-  assert.deepEqual([closed.offerable.length, closed.blocked.length], [1, 0], "closed: likewise");
-});
-
-test("(9) the gate counts a claimed row once: its open pull request's files decide, and its `blockedBy` edge excuses", () => {
-  const ready = readyRow(3414, MILESTONES_REGION);
-  const holder = claimedRow(3423, TELEGRAM_REGION);
-  const rootFiles = new Set<string>();
-  const clear = partitionUnclaimed([ready], [{ number: 148, files: ["somewhere/else.mjs"], changedFiles: 1, closes: [3423] }], { rootFiles, openRows: [holder] });
-  assert.deepEqual([clear.offerable.length, clear.blocked.length], [1, 0]);
-  const excused = partitionUnclaimed([ready], [], { rootFiles, openRows: [claimedRow(3423, TELEGRAM_REGION, { blockedBy: [3414] })] });
-  assert.deepEqual([excused.offerable.length, excused.blocked.length], [1, 0]);
-  const refused = partitionUnclaimed([ready], [], { rootFiles, openRows: [holder] });
-  assert.equal(refused.blocked.length, 1, "control: without the pull request or the edge, the same holder shelves the row");
-});
-
 test("the Regions in this file are read by the tree's own parser as the rules read them (the fixtures are not a second dialect)", () => {
   assert.deepEqual(declaredRegionFiles(rowBody(...MILESTONES_REGION), { rootFiles: new Set() }), MILESTONES_REGION);
   assert.deepEqual(declaredRegionFiles(rowBody(...TELEGRAM_REGION), { rootFiles: new Set() }), TELEGRAM_REGION);
-});
-
-/**
- * #3418's Region as it stood at 18:38Z (`userContentEdits`, measured 2026-10-04): one fenced entry, then the narrowing paragraph that NAMES a root file. The real
- * paragraph named `package.json`, which B4 no longer compares at all (agent-org#464), so `tsconfig.json` stands in: the prose-versus-fence reading is unchanged.
- */
-const NARROWING_3418 = "**Narrowed by `product-manager` 2026-10-04T18:45Z: done-when 1's code merged as agent-org#180 (`5617bff`), so the first Region "
-  + "(`watch-list.ts`, its test, `sources/watched.ts` and its test, `watch.ts`, `tsconfig.json`, `event.ts`, `core.ts`) outlived its commit. "
-  + "What is left is a LIVE watch and three ledger readings, which edit nothing.**";
-const BODY_3418 = (fence: string[]) => `## Region\n\n\`\`\`\n${fence.join("\n")}\n\`\`\`\n\n${NARROWING_3418}\n\n`
-  + "The repository is **`a11ign/agent-org`**; paths are relative to its root.\n";
-const ROOT = { rootFiles: new Set(["tsconfig.json"]) };
-const WATCH_LIST = "agent-org:src/messaging/watch/watch-list.ts";
-const holder = (body: string) =>
-  ({ number: 3418, labels: [{ name: "in-progress" }], body, blockedBy: { nodes: [] } });
-const shelvedBy = (ready: unknown, openRows: unknown[], prFiles: Parameters<typeof partitionUnclaimed>[1] = []) =>
-  partitionUnclaimed([ready], prFiles, { ...ROOT, openRows }).blocked;
-const offered = (ready: unknown, openRows: unknown[], prFiles: Parameters<typeof partitionUnclaimed>[1] = []) =>
-  partitionUnclaimed([ready], prFiles, { ...ROOT, openRows }).offerable.length;
-
-test("(10)(1) THE INCIDENT: a claimed row labelled `no-code-left` does not shelve a ready row on its Region; the same two rows without the label DO", () => {
-  const ready = readyRow(3509, TELEGRAM_REGION);
-  const unlabelled = claimedRow(3418, TELEGRAM_REGION);
-  const labelled = claimedRow(3418, TELEGRAM_REGION, { labels: ["in-progress", NO_CODE_LEFT_LABEL] });
-  assert.equal(shelvedBy(ready, [unlabelled]).length, 1, "control: without the label the holder shelves the row (the non-empty case)");
-  assert.deepEqual(shelvedBy(ready, [labelled]), []);
-  assert.equal(offered(ready, [labelled]), 1);
-  assert.equal(claimFor(3509, "worker-3509", ghFor({ own: { number: 3509, region: TELEGRAM_REGION }, claimedRows: [unlabelled] }))?.includes("#3418"), true, "control, at the claim");
-  assert.equal(claimFor(3509, "worker-3509", ghFor({ own: { number: 3509, region: TELEGRAM_REGION }, claimedRows: [labelled] })), null, "at the claim too");
-  assert.deepEqual(claimedRegionsOf([labelled]), [], "and the holder is not in the list the rule reads");
-});
-
-test("(10)(2) the label drops ONLY the claimed-row reservation: an open pull request declaring `Closes #<row>` still decides, naming the pull request", () => {
-  const ready = readyRow(3509, TELEGRAM_REGION);
-  const labelled = claimedRow(3418, TELEGRAM_REGION, { labels: ["in-progress", NO_CODE_LEFT_LABEL] });
-  const touching = { number: 148, repoKey: "agent-org", repo: "a11ign/agent-org", files: ["docs/messaging.md"], changedFiles: 1, closes: [3418] };
-  const blocked = shelvedBy(ready, [labelled], [touching]);
-  assert.equal(blocked.length, 1, "the pull request touches a file the ready row declares");
-  assert.match(blocked[0].reason, /#148/);
-  assert.doesNotMatch(blocked[0].reason, /already claimed/, "named by its pull request, not as a claimed row");
-  const elsewhere = { ...touching, files: ["somewhere/else.mjs"] };
-  assert.equal(offered(ready, [labelled], [elsewhere]), 1, "control: the same pull request touching nothing shared leaves the row offered");
-  const run = ghFor({ own: { number: 3509, region: TELEGRAM_REGION }, claimedRows: [labelled],
-    prs: [{ number: 148, changedFiles: 1, headRefName: "agent/x-3418", body: "Closes a11ign/a11ign#3418", files: [{ path: "docs/messaging.md" }], labels: [] }] });
-  assert.match(claimFor(3509, "worker-3509", run) ?? "", /overlaps #148 in a11ign\/agent-org/, "at the claim as well");
-});
-
-test("(10)(3) PROSE DOES NOT RESERVE: #3418's body, with `tsconfig.json` in the narrowing paragraph, does not shelve a row whose Region is `tsconfig.json`; inside the fence it does", () => {
-  const ready = readyRow(3509, ["tsconfig.json"]);
-  const prose = holder(BODY_3418([WATCH_LIST]));
-  const fenced = holder(BODY_3418([WATCH_LIST, "tsconfig.json"]));
-  assert.equal(shelvedBy(ready, [fenced]).length, 1, "control: the file INSIDE the fence is a declaration");
-  assert.match(shelvedBy(ready, [fenced])[0].reason, /tsconfig\.json/);
-  assert.deepEqual(shelvedBy(ready, [prose]), []);
-  assert.deepEqual(claimedRegionsOf([prose], ROOT), [{ number: 3418, files: [WATCH_LIST], blockedBy: [] }], "the fenced entry still declares");
-  assert.deepEqual(declaredRegionFiles(prose.body, ROOT)?.includes("tsconfig.json"), true, "control: the asking-side reader still reads the prose (not in scope)");
-});
-
-test("(10)(4) NO FENCE READS AS TODAY: a Region section with no fenced block still declares the root-level file its prose names", () => {
-  const ready = readyRow(3509, ["tsconfig.json"]);
-  const noFence = holder("## Region\n\nThis row edits `tsconfig.json` and nothing else.\n");
-  assert.equal(shelvedBy(ready, [noFence]).length, 1);
-  assert.deepEqual(claimedRegionsOf([noFence], ROOT)?.[0]?.files, ["tsconfig.json"]);
-  const inline = holder("Region: tsconfig.json\n");
-  assert.equal(shelvedBy(ready, [inline]).length, 1, "the inline `Region:` form has no fence either");
-});
-
-test("(10)(5) THE SHELVING REASON NAMES THE LABEL, and the name is the constant the filter reads -- not a second copy", () => {
-  const reason = claimedRegionOverlapReason(MILESTONES_REGION, [claimed3423], { rowNumber: 3414 }) ?? "";
-  assert.ok(reason.includes(`\`${NO_CODE_LEFT_LABEL}\``), "the pure rule's refusal names the label");
-  assert.match(reason, /holds no code/);
-  const gated = shelvedBy(readyRow(3414, MILESTONES_REGION), [claimedRow(3423, TELEGRAM_REGION)]);
-  assert.ok(gated[0].reason.includes(NO_CODE_LEFT_LABEL), "so does the gate's shelving line");
-  assert.equal(NO_CODE_LEFT_LABEL, "no-code-left", "the row's own spelling");
-  const filtered = claimedRegionsOf([claimedRow(3423, TELEGRAM_REGION, { labels: ["in-progress", NO_CODE_LEFT_LABEL] })]);
-  assert.deepEqual(filtered, [], "the filter honours exactly the constant the message names");
-  assert.equal(claimedRegionsOf([claimedRow(3423, TELEGRAM_REGION, { labels: ["in-progress", "no-code-left-yet"] })])?.length, 1,
-    "control: a label that merely starts with the name is not it");
-});
-
-test("(10)(6) A LABEL NOT ON THE CLAIMED ROW CHANGES NOTHING: on a ready row, or a row that is not `in-progress`, it is not read", () => {
-  const labelledReady = { ...readyRow(3509, TELEGRAM_REGION), labels: [{ name: "ready" }, { name: NO_CODE_LEFT_LABEL }] };
-  assert.equal(shelvedBy(labelledReady, [claimedRow(3418, TELEGRAM_REGION)]).length, 1, "the asking row's label excuses nothing");
-  const notClaimed = claimedRow(3418, TELEGRAM_REGION, { labels: ["ready", NO_CODE_LEFT_LABEL] });
-  assert.deepEqual(claimedRegionsOf([notClaimed]), [], "a labelled row that is not claimed is not a claimed row, with or without the label");
-  assert.equal(offered(readyRow(3509, TELEGRAM_REGION), [notClaimed]), 1);
-  assert.equal(lookupClaimedRegions({ run: () => { throw new Error("gh: 502"); }, repo: TRACKER }), null, "a failed read is still null, never []");
-  const body = connection([claimedRow(3418, TELEGRAM_REGION, { labels: ["in-progress", NO_CODE_LEFT_LABEL] })]);
-  assert.deepEqual(lookupClaimedRegions({ run: () => body, repo: TRACKER }), [], "control: a successful read of a labelled row is [] -- a different value from null");
 });
 
 test("a body with no Region section reads no root files of `origin/main`, and one with a section and no tree of its own does", () => {

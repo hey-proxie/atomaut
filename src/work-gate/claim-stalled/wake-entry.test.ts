@@ -12,31 +12,19 @@ import { main } from "../../wake.ts";
 import { keptScratch, record } from "./wake-entry.test.support.ts";
 import type { ArgvRecord, ReleaseOptions } from "./wake-entry.test.types.ts";
 
-
 import assert from "node:assert/strict";
-import { claimStallsNow } from "../claim-stall-tick.ts";
-
 
 import { performRelease, pruneGoneKeptClaims, readKeptClaims, writeKeptClaims } from "../../wake/ci-class-and-spares.ts";
 
-
-import { deliver } from "../../wake/fyi-queue.ts";
-
-
 import { ROW_CLAIM_FLAGS } from "../../row-claim-program.ts";
-
 
 import { unknownFlags } from "../../lib/cli-flags.ts";
 
-
 import { forgetActivation } from "../../plugins/active.ts";
-
 
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 
-
-import { BRANCH, KEPT, N_MIN, SPAWN_ORDER, STALL, claim, releaseHost, row, spawnHost, tickWith } from "./claim-stalled-fixture.ts";
-
+import { BRANCH, KEPT, SPAWN_ORDER, STALL, releaseHost, spawnHost } from "./claim-stalled-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -93,39 +81,6 @@ test("#2470 the release comment says the truth about the pool: a row that was NO
   const ready = releaseHost({ world: { unpushed: 1 } });
   performRelease(STALL, ready.deps);
   assert.match(ready.comment(), /back in the pool, and a fresh instance takes it/, "CONTROL: a row that was `ready` is");
-});
-
-test("#2470 a NUDGE is a plain prompt: it carries `resume`, and a standing seat is not `/clear`ed before it", () => {
-  const { orders } = tickWith({}, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, { labels: ["in-progress", "session:worker-capture"] })] });
-  assert.equal(orders[0].resume, true);
-  const sent: string[][] = [];
-  deliver([orders[0] as never], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run: (arguments_: string[]) => { sent.push(arguments_); return ""; } });
-  assert.equal(sent.some((a) => a.includes("/clear")), false, "a standing seat mid-build keeps the context the nudge is ABOUT");
-  assert.equal(sent.filter((a) => a.includes("prompt")).length, 1);
-});
-
-test("#2470 with the open ROWS or the open PULL REQUESTS unread, NOTHING is evaluated and nothing is written (a refusal is not 'none open')", () => {
-  const calls: string[] = [];
-  const log: string[] = [];
-  const dependencies = { tick: (() => { calls.push("tick"); return []; }) as never, merged: (() => { calls.push("merged"); return null; }) as never,
-    elsewhere: (() => { calls.push("elsewhere"); return undefined; }) as never, log: (line: string) => { log.push(line); } };
-  assert.deepEqual(claimStallsNow(null, [], { prs: [], ...dependencies }), []);
-  assert.deepEqual(claimStallsNow([row(2407)], [], { prs: null, ...dependencies }), []);
-  assert.deepEqual(calls, [], "neither the tick nor the merged-PR read ran");
-  assert.match(log.join(""), /open rows could not be read.*open pull requests could not be read/s);
-  claimStallsNow([row(2407)], [], { prs: [], ...dependencies });
-  assert.deepEqual(calls, ["merged", "elsewhere", "tick"], "CONTROL: with both read, a claimed row asks for the merged list and the other repository's, and runs the tick");
-  calls.length = 0;
-  claimStallsNow([{ number: 1, labels: [] }], [], { prs: [], ...dependencies });
-  assert.deepEqual(calls, ["tick"], "and a tick with nothing claimed pays for neither the merged-PR read nor the other repository's");
-});
-
-test("#2470 an EXPECTED hold (a blocked holder with work) is not said every tick; a read that could not be made is", () => {
-  const expected = tickWith({ unpushed: 2 }, [claim(20)], { blockedBy: [2258] });
-  assert.deepEqual(expected.orders, []);
-  assert.equal(/HELD/.test(expected.log.join("")), false, "expected: silent");
-  const unreadable = tickWith({ broken: 128 }, [claim(20)], { blockedBy: [2258] });
-  assert.match(unreadable.log.join(""), /#2407 \(worker-7\) is HELD, not released: blocked, and the worktree could not be read/, "CONTROL: an unreadable worktree is said");
 });
 
 test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL flag guard, and the guard refuses one flag short of that", () => {

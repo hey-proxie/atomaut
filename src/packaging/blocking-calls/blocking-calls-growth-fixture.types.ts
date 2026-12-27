@@ -1,7 +1,7 @@
 import type { BaseReads } from "../ratchets/shrinking-list-fixture.types.ts";
 
-/** The baseline file as it is written: the files it lists, and the commands it names with the reason for each. */
-export type BlockingBaseline = { files: string[]; commands: Record<string, string> };
+/** The baseline file as it is written: the files it lists, the commands it names with the reason for each, and each board module's synchronous calls. */
+export type BlockingBaseline = { files: string[]; commands: Record<string, string>; fileCalls?: Record<string, number> };
 
 /** What judging the baseline asks of git: the base, and the files renamed since it. */
 export type GrowthReads = BaseReads & Readonly<{ renamed: (repository: string, ref: string) => ReadonlyMap<string, string> }>;

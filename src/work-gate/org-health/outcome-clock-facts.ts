@@ -1,69 +1,9 @@
 /**
  * The outcome clock's facts: the claimed rows and open pull requests that have not moved, each named by the shape it is in and by whom it is held.
  */
-import { isUnreadable } from "../../lib/unreadable.ts";
-import { labelsOf, sessionOf } from "../vocabulary.ts";
-import { openBlockers } from "../causes/rows-amended.ts";
+import { labelsOf } from "../vocabulary.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { claimRecordOf } from "../../claims/claim-record.ts";
-import { idleClaimantReading } from "../../claims/idle-claimant.ts";
-import { familyNumber } from "../../pulls/arm-pr-program.ts";
-import { waitingOn, fleetWaitingOn, notBeforeDate, todayIso } from "../../holds/waiting-condition.ts";
-import { NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
-import { stallReasonOf, ownerOfPr } from "../pr-orders/pr-gate-readings.ts";
-import { epochOrNull } from "./tick-read-scope.ts";
-import type { ClaimedRowReadings, ClaimMoves, HoldersForClockInput, Holders, IdleShapeReason, IdleShapeUnknown, OverdueFacts, OverdueFactsInput, StalledPrClock, UntouchedMoves } from "./outcome-clock-facts.types.ts";
-
-export function claimedRowFacts(openRows: any[], claimedComments: any[], holders?: Holders): import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] {
-  return claimedRowReadings(openRows, claimedComments, holders).items;
-}
-
-/**
- * #3486: THE OUTCOME CLOCK'S FACTS: the PRs and, when the tick holds the claimed rows' comments, the rows. `claimedComments` is `undefined` for a caller
- * that does not ask (silent: the rows are not clocked), and `null` for a refused read (a stated unknown). An open list that was refused clocks
- * nothing and says so; a refused PR list is `items: null`. `holders` (slice 2b) is whom the rows are held by: omitted, the rows are named `claimed`/`held`
- * only; `moves: null` is a claim-stall tick that read no claim, and a listing herdr could not give is `unread` -- said when some row needed it.
- * @param input the rows, pull requests and claim facts the tick holds
- * @param input.prsRead the open pull requests, `null` when refused
- * @param input.openRowsRead the open rows, `null` when refused
- * @param input.claimedComments the claimed rows' comments, `undefined` when the caller does not ask
- * @param input.required the checks the gate requires
- * @param input.now the tick's clock, in epoch milliseconds
- * @param input.holders whom the claimed rows are held by, when the caller asks
- */
-export function overdueFacts({ prsRead, openRowsRead, claimedComments, required, now, holders }: OverdueFactsInput): OverdueFacts {
-  if (prsRead === null) return { items: null, unread: [] };
-  const prs = stalledPrFacts(prsRead, required, { now });
-  if (claimedComments === undefined) return { items: prs, unread: [] };
-  if (openRowsRead === null) return { items: prs, unread: ["the open rows"] };
-  if (isUnreadable(claimedComments)) return { items: prs, unread: ["the claimed rows' comments"] };
-  const rows = claimedRowReadings(openRowsRead, claimedComments, holders);
-  const unread = holders !== undefined && holders.moves === null && rows.items.length > 0 ? ["the claim-stall tick's reading of the claimed rows"] : [];
-  return { items: [...prs, ...rows.items], unread: rows.unknown.length > 0 ? [...unread, "the herdr listing"] : unread };
-}
-
-/**
- * #3486: EVERY CLAIMED ROW AS A CANDIDATE FOR THE OUTCOME CLOCK: the age runs from the NEWEST claim record (`claimRecordOf`, which is the claim and
- * not a release) and nothing but the row closing stops it. `claimedComments` is `readClaimedRowComments`'s page; a claimed row it does not carry, or
- * one with no claim record, is `since: null` -- an unknown, never young. The reason is `held` for a row carrying a `hold:` label and `claimed` otherwise,
- * and, when `holders` is given (slice 2b), the idle shape the row is in (`idleShapeOf`), which also gives the row ITS OWN bound, `OVERDUE_IDLE_CLAIM_MINUTES`
- * (#3569). `unknown` is why a shape could not be told, for `unread`.
- * @param openRows the open rows the tick read
- * @param claimedComments the comments of the claimed rows, one entry per row
- * @param holders whom the claimed rows are held by, when the caller asks
- */
-function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: Holders): ClaimedRowReadings {
-  const commentsOf = new Map(claimedComments.map((row) => [Number(row.number), row.comments ?? []]));
-  const unknown: string[] = [];
-  const items = openRows.filter((row) => labelsOf(row).includes(CLAIM_LABEL)).map((row) => {
-    const shape = holders === undefined ? null : idleShapeOf(row, holders);
-    if (shape !== null && "unknown" in shape) unknown.push(shape.unknown);
-    const base = labelsOf(row).some((label) => label.startsWith("hold:")) ? "held" : "claimed";
-    const item = { kind: "row" as const, number: row.number, reason: base, owner: sessionOf(row), since: claimRecordOf(commentsOf.get(Number(row.number)) ?? [])?.at ?? null };
-    return shape !== null && "reason" in shape ? { ...item, reason: shape.reason, boundMinutes: OVERDUE_IDLE_CLAIM_MINUTES } : item;
-  });
-  return { items, unknown };
-}
+import type { ClaimMoves, HoldersForClockInput, Holders, UntouchedMoves } from "./outcome-clock-facts.types.ts";
 
 /**
  * #3486 (slice 2b): HOW LONG A HOLDER MAY SIT IDLE ON A CLAIM THAT HAS MOVED NOTHING before the row is NAMED for it (`never-started`, `wait-premise-gone`).
@@ -83,84 +23,11 @@ function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: H
 export const OVERDUE_IDLE_CLAIM_MINUTES = 80;
 
 /**
- * ONE CLAIMED ROW'S IDLE SHAPE: `{ reason }` when its holder is idle on a row nothing has moved, with NO wait the gate can read, naming why; `{ unknown }` when
- * the listing could not say whether the holder is idle (a refused or partial one -- never a clear and never a trip); `null` when the row is not in
- * question or its holder is working, waiting on a declared field, gone, or A STANDING SEAT (`familyNumber` is `null` for it: a standing seat idle between
- * orders is waiting for its next one, the normal state and not a stall, #3569). `idleSince` is the row's last move, so `idleClaimantReading`'s stall is "idle
- * NOW and nothing has moved for the bound": herdr keeps no history, so the real idle run is at least as short, and a holder that is BUSY now is never named.
- * THE HOLDER'S PULL REQUESTS ARE PASSED (#3569), so a review requested, checks pending, an approval the queue owns, `awaiting-evidence` and a `hold:` read as
- * the wait they are rather than as `pr-owned` silence; the two clocks stay separate (the pull request is its own item at its own bound).
- * @param row one claimed row of the tick's open rows
- * @param holders the claim moves, the herdr listing and the clock the tick holds
- */
-function idleShapeOf(row: any, holders: Holders): IdleShapeReason | IdleShapeUnknown | null {
-  const touched = untouchedMoves(row.number, holders);
-  const holder = sessionOf(row);
-  if (touched === null || holder === null || familyNumber(holder) === null) return null;
-  const reading = idleClaimantReading({ session: holder, waitKinds: waitKindsOf(row, holder, holders.now), prs: touched.moves.openPrs },
-    { now: holders.now, agents: holders.agents, idleSince: touched.lastMove });
-  if (reading.kind === "unknown") return { unknown: reading.why };
-  return reading.kind === "stall" ? { reason: idleReasonOf(row, touched.moves) } : null;
-}
-
-/**
- * WHY AN IDLE HOLDER WITH NO READABLE WAIT IS NAMED: `wait-premise-gone` when the row still carries a `Not-before:` that `waitingOn` no longer holds (the
- * field is in the past, and it names the CAUSE, so it is asked first), `never-started` for a claim with no commit, push, comment or pull request of the
- * holder's, and `idle-no-wait` for every other holder that has moved before and then stopped with nothing declared.
- * @param row the claimed row, whose body may carry a `Not-before:` date
- * @param moves the holder's moves on the row
- * @param moves.commit the holder's last commit, `null` when it made none
- * @param moves.push the holder's last push, `null` when it made none
- * @param moves.comment the holder's last comment, `null` when it made none
- * @param moves.openPrs the holder's open pull requests
- */
-function idleReasonOf(row: any, { commit, push, comment, openPrs }: ClaimMoves): string {
-  if (notBeforeDate(row.body) !== null) return IDLE_CLAIM_REASON.WAIT_PREMISE_GONE;
-  const isNeverStarted = commit === null && push === null && comment === null && openPrs.length === 0;
-  return isNeverStarted ? IDLE_CLAIM_REASON.NEVER_STARTED : IDLE_CLAIM_REASON.NO_WAIT;
-}
-
-/**
  * The reasons an idle claimed row is NAMED for, besides `claimed` and `held`. A LABEL on the alarm and never a condition for raising it. `NO_WAIT` (#3569) is
  * the general one: the holder is idle, nothing has moved for the bound, and it declares NO wait the gate can read (a row field, or a kind on a pull request
  * it owns), whether or not it once moved -- the two named shapes are the cases where the CAUSE is known.
  */
 export const IDLE_CLAIM_REASON = Object.freeze({ NEVER_STARTED: "never-started", WAIT_PREMISE_GONE: "wait-premise-gone", NO_WAIT: "idle-no-wait" });
-
-/**
- * The wait kinds a claimed row DECLARES as fields, which `idleClaimantReading` counts: `claim-stall-tick.ts`'s `declaredWaitOf` plus its open `blockedBy`
- * edges, restated because that function is not exported and the file is not this row's Region. `answer:<the holder>` is not the holder's wait.
- * THE TICK'S `now` DECIDES WHETHER A `Not-before:` HOLDS, never the wall clock (`waitingOn` defaults to it), or a clock handed a time reads another day's wait.
- * @param row the claimed row
- * @param holder the holder's session, `null` when the row names none
- * @param now the tick's clock, in epoch milliseconds
- */
-function waitKindsOf(row: any, holder: string | null, now: number): string[] {
-  const today = todayIso(new Date(now));
-  const waiting = waitingOn({ ...row, blockedBy: { nodes: [] } }, today, now) ?? fleetWaitingOn(row, today, now);
-  const isNoKinds = waiting === null || (waiting.kind === "answer" && waiting.session === holder);
-  const kind = isNoKinds ? [] : [waiting.kind === "date" ? "not-before" : waiting.kind];
-  return [...kind, ...(labelsOf(row).includes(NEEDS_CHAIRMAN_LABEL) ? ["chairman"] : []), ...(openBlockers(row).length > 0 ? ["blocked-by"] : [])];
-}
-
-/**
- * #3486: EVERY OPEN PR AS A CANDIDATE FOR THE OUTCOME CLOCK, whatever state it is in -- held, drafted, armed, red, conflicted: NOTHING IS FILTERED OUT,
- * which is the point (the classifier's two "not a stall" answers used to drop exactly the PRs whose reason had gone). THE REASON IS `stallReasonOf`'s,
- * the same function that decides who is ordered, and it is only a LABEL on the alarm. The clock starts at the PR's `createdAt` and costs NO read:
- * `pr list` already carries it, where the quiet-time version it replaced asked one `gh api` call per quiet PR for the head commit's date. A PR with
- * no `createdAt` is `since: null`, an unknown and not an age.
- * @param prs the open pull requests
- * @param required the checks the gate requires, `null` when unknown
- * @param opts the clock
- * @param opts.now the tick's clock, in epoch milliseconds
- */
-export function stalledPrFacts(prs: any[], required: string[] | null, { now }: StalledPrClock): import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] {
-  return prs.map((pr) => {
-    const owner = ownerOfPr(pr);
-    return { kind: "pr", number: pr.number, reason: stallReasonOf(pr, required, now), owner: owner.source === "ceo" ? null : owner.session,
-      since: epochOrNull(pr.createdAt) };
-  });
-}
 
 /**
  * #3486: WHOM THE CLAIMED ROWS ARE HELD BY, for `overdueFacts`: the claim-stall tick's moves (`decideArgs.claimFacts`; `undefined` is a caller that did not

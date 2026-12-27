@@ -3,11 +3,15 @@
 import type { Json } from "../board-routes/local-http.types.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { checkNow } from "./check-now.ts";
+import { personCloseRefusal } from "./person-close.ts";
+import { parkCheck } from "./park.ts";
+import type { ParkRequest } from "./park.types.ts";
 import { log } from "../pool/journal-entry.ts";
 import { isBadName, WHO_CHARS } from "../decisions/answer-decision.ts";
 import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts } from "./checks.ts";
 import type { CheckRecord, CheckResult, ChecksFile } from "./checks.ts";
-import type { AfterMergeQueueView, AfterMergeTicketView, PostponedCheck, PostponedRecord, ActRequest, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition, CloseRequest } from "./route.types.ts";
+import type { CloseRequest, Transition } from "./checks.types.ts";
+import type { AfterMergeQueueView, AfterMergeTicketView, PostponedCheck, PostponedRecord, ActRequest, CheckAnswer, CheckRouteBoard, CheckRouteRequest, CheckTransition } from "./route.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
 /** `GET /api/after-merge/audit` (A11-302): whether any open check is still on the retired runner or is an org check past three days outside its window: the runnable form of the ticket's After-merge line. */
@@ -35,7 +39,7 @@ export function afterMergeRoute(board: CheckRouteBoard, request: CheckRouteReque
   const file = afterMergeChecksPath(board.stateDir);
   if (action === "/follow-up") return followUpAnswer(file, id, body);
   if (action === "/check-now") return checkNowAnswer(file, id, { body, now: board.now() });
-  return closeAnswer(file, id, { body, now: board.now() });
+  return (body.result === "later" ? parkAnswer : closeAnswer)(file, id, { body, now: board.now() });
 }
 
 /**
@@ -48,7 +52,32 @@ export function afterMergeRoute(board: CheckRouteBoard, request: CheckRouteReque
  */
 function closeAnswer(path: string, id: string, { body, now }: ActRequest): [number, unknown] {
   const close = closeOf(body);
-  return answerOf(path, (checks) => closeCheck(checks, id, { request: close, now }));
+  const answer = answerOf(path, (checks) => refusedOfPerson(checks, id, close) ?? closeCheck(checks, id, { request: close, now }));
+  if (answer[0] === 200 && close.who !== undefined) log(`the After-merge check ${id} is closed ${close.result}, by ${close.who}`);
+  return answer;
+}
+
+/**
+ * The park of check `id` in the file at `path` (HEY-493), with one line in the log when the call names who.
+ * @param path the checks file
+ * @param id the check's id
+ * @param request the request and when it came
+ * @param request.body the request's parsed JSON body
+ * @param request.now when it came
+ */
+function parkAnswer(path: string, id: string, { body, now }: ActRequest): [number, unknown] {
+  const park = parkOf(body);
+  const answer = answerOf(path, (checks) => parkCheck(checks, id, { request: park, now }));
+  if (answer[0] === 200 && park.who !== undefined) log(`the After-merge check ${id} is parked until ${park.until as string}, by ${park.who}`);
+  return answer;
+}
+
+/** The refusal of a close `by` a person of the open check `id` in `checks` that is not a person's, or null: {@link closeCheck} answers every other close, an unknown or closed check among them. PURE. */
+function refusedOfPerson(checks: ChecksFile, id: string, { by }: CloseRequest): Transition | null {
+  const check = checks.checks[id];
+  if (by !== "person" || check?.state !== "open") return null;
+  const error = personCloseRefusal(check);
+  return error === null ? null : { ok: false, status: 409, error };
 }
 
 function followUpAnswer(path: string, id: string, body: Json): [number, unknown] {
@@ -106,10 +135,24 @@ function writerOf(body: Json): string | null {
  * @param body the request's parsed JSON body
  */
 function closeOf(body: Json): CloseRequest {
-  if (!RESULTS.has(body.result)) throw new Error("result must be passed, failed or superseded");
+  if (!RESULTS.has(body.result)) throw new Error("result must be passed, failed, superseded or later");
+  if (body.until !== undefined) throw new Error("until goes with the result later only");
   if (typeof body.evidence !== "string") throw new TypeError("evidence must be one line saying what was seen, or why the check is superseded");
+  return { result: body.result as CheckResult, evidence: body.evidence, ...closerOf(body) };
+}
+
+/** The park a request `body` names. A missing reason is left for the park to refuse with its own words; an unknown `by` or `who` THROWS. */
+function parkOf(body: Json): ParkRequest {
+  const { evidence, until } = body;
+  return { result: "later", evidence: typeof evidence === "string" ? evidence : "", until, ...(closerOf(body) as Pick<ParkRequest, "by" | "who">) };
+}
+
+/** Who a request `body` says acts. A malformed one THROWS. */
+function closerOf(body: Json): Pick<CloseRequest, "by" | "who"> {
   if (!ROUTE_CLOSERS.has(body.by)) throw new Error("by must be agent or person: the person's session runs no check, and the board closes its own");
-  return { result: body.result as CheckResult, evidence: body.evidence, by: body.by as CloseRequest["by"] };
+  const { who } = body;
+  if (!isAbsentOrName(who)) throw new Error(`who is one line of at most ${WHO_CHARS} characters`);
+  return { by: body.by as CloseRequest["by"], ...(who === undefined ? {} : { who }) };
 }
 
 /**
@@ -139,7 +182,7 @@ function isPostponed(check: CheckRecord, now: number): check is PostponedRecord 
 export function afterMergeQueueView(stateDirectory: string, now: number): AfterMergeQueueView {
   try {
     const file = loadChecks(afterMergeChecksPath(stateDirectory));
-    return { afterMergeChecks: afterMergeChecks(file), afterMergeOrg: orgCounts(file, now), afterMergePostponed: postponedChecks(file, now) };
+    return { afterMergeChecks: afterMergeChecks(file, now), afterMergeOrg: orgCounts(file, now), afterMergePostponed: postponedChecks(file, now) };
   } catch (error) {
     return { afterMergeUnreadable: unreadableSentence(error) };
   }

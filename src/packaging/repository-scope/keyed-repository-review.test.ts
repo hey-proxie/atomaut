@@ -12,8 +12,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startedPanes } from "../started-programs/started-pane.ts";
-import type { CheckoutNote, CloneAnswer, HostFileReader, InstallRequest, InstallStep, KeyedLinkRequest, RefusalAnswer, ScopeOrder } from "./keyed-repository-review.test.types.ts";
+import type { CheckoutNote, CloneAnswer, HostFileReader, InstallRequest, InstallStep, KeyedLinkRequest, RefusalAnswer } from "./keyed-repository-review.test.types.ts";
 
 /** The clone the host file names, which `reviewCloneOf` reads back. */
 const CLONE = "/home/agent/repos/agent-org";
@@ -32,10 +31,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 const { scopesOf } = await import("../../work-gate/vocabulary.ts");
-const { readLanes, scopeTick } = await import("../../work-gate/tick/tick-decisions-and-flags.ts");
-const { ownerOfPr } = await import("../../work-gate/pr-orders/pr-gate-readings.ts");
 const { lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
-const { deliver } = await import("../../wake/fyi-queue.ts");
 const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf, linkKeyedDependencies, withReviewCheckout, repointedForReviewer, REPO_ROOT } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
 const { reviewerEnvironment } = await import("../../wake/pull-request-spawn-orders.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
@@ -67,49 +63,7 @@ test("(1) the declaration reads `agent-org` as a CODE scope with no tracker of i
   assert.deepEqual(scopes.slice(1).map((s) => s.key), ["agent-org"], "and nothing else is declared");
 });
 
-const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
 const HEAD = "abc12345deadbeefcafe000011112222";
-/** #1311: the pull requests here are the project's own and by a declared lead, so they are INSIDE: the identities are this file's, not the host's. */
-const DECLARED = { exact: ["a11ign-ai-leads"], pattern: [] };
-/**
- * A ready (not draft), green, unreviewed pull request, as `gh pr list` returns it.
- * @param number the pull request's number
- */
-const readyPr = (number: number) => ({ number, isDraft: false, headRefOid: HEAD, statusCheckRollup: GREEN, isCrossRepository: false, author: { login: "a11ign-ai-leads" },
-  comments: [], labels: [], reviews: [], reviewRequests: [] });
-/** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
-const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
-  tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
-
-/**
- * One scope's orders, made the way `main` makes them: the lanes through `readLanes`, then `scopeTick`. The gate's executor (`run`) answers the open
- * list and nothing else, under the arguments the code host builds for it (the fake's are a stand-in line), and records the repository each read was aimed at.
- * @param prs the open pull requests the executor answers the open list with
- */
-function ordersOf(prs: unknown[]) {
-  substituteCodeHost(createFakeCodeHost());
-  const scope = scopesOf([homeProjectDeclaration()]).find((s) => s.key === "agent-org")!;
-  const aimedAt: (string | undefined)[] = [];
-  const run = (arguments_: string[], repository?: string) => {
-    aimedAt.push(repository);
-    if (arguments_[0] === "fake-open-pull-list") return JSON.stringify(prs);
-    throw new Error(`the fake code host acts on its own state: no gh is run for ${arguments_.join(" ")}`);
-  };
-  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, run), readings: NO_READINGS, identities: DECLARED }).orders as ScopeOrder[];
-  return { orders, aimedAt };
-}
-
-test("(2) a ready, green, unreviewed pull request in the `agent-org` scope yields a reviewer order to `reviewer-agent-org-<n>`", () => {
-  const { orders, aimedAt } = ordersOf([readyPr(6), readyPr(3)]);
-  assert.ok(aimedAt.length > 0 && aimedAt.every((repository) => repository === "a11ign/agent-org"), `every read is aimed at the keyed repository: ${aimedAt}`);
-  const reviewer = orders.filter((o) => o.cause === "draft-awaiting-verdict");
-  assert.equal(reviewer.length, 2, "one per pull request");
-  assert.deepEqual(reviewer.map((o) => o.session).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["reviewer-agent-org-3", "reviewer-agent-org-6"]);
-  assert.equal(reviewer.find((o) => o.session === SESSION)!.causeKey, `${SESSION}/draft-awaiting-verdict/pr-agent-org#6/abc12345`);
-  assert.match(reviewer[0].prompt, /REPOSITORY `agent-org` \(code `a11ign\/agent-org`\)/, "and the prompt says which repository a bare number belongs to");
-});
-
 test("(2) `noReviewCheckoutFor` is `null` for a declared key whose clone the host names, and refuses every other keyed instance by name", () => {
   assert.equal(noReviewCheckoutFor(SESSION), null);
   assert.deepEqual(reviewCloneOf("agent-org"), { clone: CLONE }, "the host declares the clone this test names");
@@ -356,21 +310,6 @@ test("(3) the keyed reviewer's order and environment carry `GH_REPO=a11ign/agent
   assert.doesNotMatch(withReviewCheckout({ session: "reviewer-6", prompt: "p" }, { path: "/reviews-root/reviewer-6", head: HEAD }, 6).prompt, /GH_REPO/);
 });
 
-test("(3) end to end: `deliver` makes the keyed tree from the clone, starts the pane with `GH_REPO`, and types the door line", () => {
-  const git = fakeGit();
-  const sent: string[][] = [];
-  const pane = startedPanes();
-  const registered: string[] = [];
-  const order = ordersOf([readyPr(6)]).orders.find((o) => o.session === SESSION)!;
-  const out = deliver([order], { agents: [], roster: [] }, { run: (arguments_) => { sent.push(arguments_); return pane(arguments_) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
-    workspace: { workspace_id: "wB" } } }); }, checkout: git.seams, reviewerEnv: {}, registerReviewer: (s) => { registered.push(s); } });
-  assert.deepEqual(out.refused, []);
-  assert.deepEqual(registered, [SESSION], "POSITIVE CONTROL: an instance was started");
-  assert.deepEqual(git.calls.find((arguments_) => arguments_.includes("fetch")), ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
-  assert.ok(sent.some((arguments_) => arguments_.join(" ").includes("GH_REPO=a11ign/agent-org A11Y_REVIEWER_SESSION=reviewer-agent-org-6 $HOME/reviewer/bin/pr-review-verdict")),
-    "the order that was typed names the door with the repository");
-});
-
 test("the primary's instance is byte-identical to before: seat, fetch root, ref, prompt and environment", () => {
   const scopes = scopesOf([homeProjectDeclaration()]);
   assert.deepEqual(scopes[0], { key: "", code: { repo: "a11ign/a11ign" }, tracker: { repo: "a11ign/a11ign" } });
@@ -382,12 +321,6 @@ test("the primary's instance is byte-identical to before: seat, fetch root, ref,
     + "and the verdict line's `by` names you."), "the door line is the one it always was, with nothing after it");
   assert.deepEqual(Object.keys(reviewerEnvironment("reviewer-6")).toSorted((a, b) => (a < b ? -1 : Number(a > b))),
     ["A11Y_APP_TOKEN_DIR", "A11Y_REVIEWER_SESSION", "ATOMAUT_GH_ROLE", "GH_CONFIG_DIR", "npm_config_cache"]);
-});
-
-test("(4) a keyed pull request with no `session:` label and no row falls to `ceo`, never to nobody", () => {
-  const unowned = { ...readyPr(6), repoKey: "agent-org", repo: "a11ign/agent-org" };
-  assert.deepEqual(ownerOfPr(unowned), { session: "ceo", source: "ceo" });
-  assert.deepEqual(ownerOfPr({ ...unowned, labels: [{ name: "session:worker-9" }] }), { session: "worker-9", source: "label" }, "POSITIVE CONTROL: a label still wins");
 });
 
 test("a consequence of declaring it: a claim's file-overlap lookup reads the open pull requests of BOTH declared repositories (#2617)", () => {

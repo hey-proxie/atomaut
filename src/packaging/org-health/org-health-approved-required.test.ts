@@ -3,8 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { APPROVED_REQUIRED_FLAG, APPROVED_REQUIRED_MINUTES, APPROVED_REQUIRED_SIGNAL, approvedRequiredReading, approvedRequiredReadings } from "../../org-health/hold-and-rerun-readings.ts";
 import type { ApprovedRequiredPr } from "../../org-health/hold-and-rerun-readings.types.ts";
-import { orgHealthOrders, orgHealthReadings } from "../../org-health/fleet-build-readings.ts";
-import type { Reading } from "../../org-health/index.types.ts";
+import { orgHealthOrders } from "../../org-health/fleet-build-readings.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 9, 12, 12, 0);
@@ -86,22 +85,6 @@ test("ON, the reading reads its facts", () => {
   const on = approvedRequiredReadings({ now: NOW, enabled: true, prs: [pr()] });
   assert.deepEqual(on.map((r) => r.signal), [APPROVED_REQUIRED_SIGNAL]);
   assert.equal(on[0].status, "tripped");
-});
-
-const signals = (readings: Reading[]) => readings.map((r) => r.signal);
-
-test("orgHealthReadings adds nothing when approvedRequired is not passed or is off", () => {
-  const base = { now: NOW, lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null };
-  const without = signals(orgHealthReadings(base));
-  const off = signals(orgHealthReadings({ ...base, approvedRequired: { enabled: false, prs: [pr()] } }));
-  assert.deepEqual(off, without);
-  assert.equal(without.includes(APPROVED_REQUIRED_SIGNAL), false);
-});
-
-test("orgHealthReadings carries the reading when it is on", () => {
-  const base = { now: NOW, lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null };
-  const on = orgHealthReadings({ ...base, approvedRequired: { enabled: true, prs: [pr()] } });
-  assert.equal(on.find((r) => r.signal === APPROVED_REQUIRED_SIGNAL)?.status, "tripped");
 });
 
 test("a tripped reading orders its remedy, and it names the PR", () => {

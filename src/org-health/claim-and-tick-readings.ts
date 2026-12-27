@@ -3,13 +3,10 @@ import { createHash } from "node:crypto";
 import { stateEntryPath } from "../host/host-config.ts";
 import { CI_RERUN_LEDGER_FILE, rerunOn5xx } from "../ci/ci-rerun-on-5xx.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
-import { tickHealthLine, tickRecordUnwrittenLine, isTickWallHigh } from "../ticks/work-tick-health.ts";
+import { tickHealthLine, isTickWallHigh } from "../ticks/work-tick-health.ts";
 import { MAX_REASON_CHARS, MS_PER_MINUTE, SIGNALS, clear, isoOf, unknown } from "./thresholds.ts";
 import type { Reading, ReadText } from "./index.types.ts";
-import type {
-  ClaimRefusal, ClaimRefusalStormInput, FlagLine, FlagSwitchDetailInput, FlagSwitchInput, LedgerFileSource, ManualRerunsInput, PersonRerunInput, QueueHeadInput,
-  QueueNoRunInput, RequiredRedInput, RerunOn5xx, TickRecordReadingInput, TickWallReadingInput,
-} from "./claim-and-tick-readings.types.ts";
+import type { ClaimRefusal, ClaimRefusalStormInput, FlagLine, FlagSwitchDetailInput, FlagSwitchInput, LedgerFileSource, ManualRerunsInput, PersonRerunInput, QueueHeadInput, QueueNoRunInput, RequiredRedInput, RerunOn5xx, TickWallReadingInput } from "./claim-and-tick-readings.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { CLAIM_REFUSAL_STORM_MINUTES, CLAIM_REFUSAL_STORM_REFUSALS } from "./overdue-readings.ts";
 import { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";
@@ -107,21 +104,6 @@ function flagSwitchDetail({ unset, shipped, absent }: FlagSwitchDetailInput): st
 
 function flagLineText(flag: FlagLine): string {
   return `- \`${flag.key}\` (${flag.name} in ${flag.file}), merged ${flag.mergedAt === null ? "on a date git did not give" : flag.mergedAt.slice(0, 10)}${flag.pr === null ? "" : ` in #${flag.pr}`}`;
-}
-
-/**
- * SIGNAL: THE TICK RECORD IS UNWRITTEN (agent-org#1208). A slow tick wakes nobody and is recorded on one standing row; this is the line that says when it could not be
- * (a refused write, or no row declared), so a record that stopped is seen and the fallback is never a wake per overrun. `state` is the tick's own record state file, read by the
- * gate; an unreadable file is already `unwritten` there, so there is no unknown of this reading's own. Keyed on the day the write first failed, so one outage is one line.
- * @param given the clock and the tick's record state
- * @param given.now the time the reading is made at, in epoch ms
- * @param given.state the tick's own record state file, as the gate read it
- */
-export function tickRecordReading({ now, state }: TickRecordReadingInput): Reading {
-  const signal = SIGNALS.TICK_RECORD_UNWRITTEN;
-  const line = tickRecordUnwrittenLine(state, now);
-  if (line === null || state.unwritten === null) return clear(signal);
-  return { signal, status: "tripped", firstTrippedAt: state.unwritten.since, discriminator: `${signal}@${isoOf(state.unwritten.since).slice(0, 10)}`, detail: line };
 }
 
 /**

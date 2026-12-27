@@ -7,10 +7,7 @@ import { HOUR_MS, NONE } from "./parse-ledger.ts";
 import { writeFileSync, readdirSync, existsSync, readFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { rows } from "../plugins/rows.ts";
-import { poolFromHeaders } from "../gh/api-pool.ts";
 import type { AttemptDependencies, FollowUpTarget, PoolLeftOf, QueuedCall, RefusalKind, RequeueInput, RetryDependencies, RetryOutcome, RunQueued, RunResult } from "./retry-queue.types.ts";
-import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
-import { corePoolProbe } from "../ticket-port/core-pool-probe.ts";
 
 /** The exit status `plugins/github/wrapper/gh` returns for a call it has queued: "held, not sent", which is neither success nor failure (EX_TEMPFAIL). */
 export const QUEUED_EXIT = 75;
@@ -77,30 +74,6 @@ export const spawnQueued: RunQueued = (call, argv) => {
   const result = run(argv, { input: existsSync(stdinPath) ? readFileSync(stdinPath, "utf8") : "" });
   return { status: result.status, stderr: result.stderr, stdout: result.stdout };
 };
-
-/**
- * Reads the refused pool's `x-ratelimit-remaining` the way `plugins/github/wrapper/gh` does, and only when a refusal is diagnosed. The probe is sent through `run`, so it goes as the call's own account, and this file keeps its one spawn site; `null` when there is no answer.
- * @param run the runner that sends the probe
- */
-export function poolLeftOfQueued(run: RunQueued): PoolLeftOf {
-  return (call, stderr) => {
-    const probe = probeFor(stderr);
-    return probe === null ? null : poolFromHeaders(probe, (arguments_) => run(call, arguments_).stdout ?? "")?.remaining ?? null;
-  };
-}
-
-/**
- * The probe for the pool a refusal names, or `null` when it cannot be had: both pools' probes are the code host's (`corePoolProbe`, `graphqlPoolProbe`), and a code host that cannot be loaded is no answer, which the queue
- * retry reads as it reads a pool that gave none, and never as a reason to stop retrying what GitHub refused.
- * @param stderr the stderr of the refused call, which names the pool
- */
-function probeFor(stderr: string): string[] | null {
-  try {
-    return [...(/graphql/i.test(stderr) ? graphqlPoolProbe() : corePoolProbe())];
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Makes each due call, oldest first, at most `limit` per tick. Nothing here asks GitHub whether the limit

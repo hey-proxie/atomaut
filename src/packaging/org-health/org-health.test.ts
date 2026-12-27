@@ -6,23 +6,17 @@
  */
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import "../fixtures/org-health/scratch-project.ts";
-import type { HealthOrder, LastMerge, PullMergeRecord } from "./org-health.types.ts";
+import type { LastMerge } from "./org-health.types.ts";
 
-const { NO_MERGE_HOURS, RED_PR_MINUTES, REFUSED_TICKS, PRIMARY_STALE_MINUTES, noMergeReading } = await import("../../org-health/thresholds.ts");
+const { noMergeReading } = await import("../../org-health/thresholds.ts");
 const { redPrReading, refusedRowReading, primaryReading } = await import("../../org-health/overdue-readings.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 const { watchedRows } = await import("../../plugins/fakes/watched-rows.test.support.ts");
 const { primaryStandingSince, readLastMergedAt, readLatestMerge } = await import("../../org-health/sweep-readings.ts");
-const { orgHealthReadings, orgHealthOrders, orgHealthTick } = await import("../../org-health/fleet-build-readings.ts");
 const { CAUSES, JUDGMENT_CAUSES, START_CAUSES } = await import("../../failures/cause-declaration.ts");
 const { GH_READS } = await import("../../work-gate/reads/read-memo-and-exit.ts");
-const { UNCLAIMABLE_AFTER_TICKS } = await import("../../work-gate/causes/rows-claims.ts");
-const { decide } = await import("../../work-gate/tick/tick-decisions-and-flags.ts");
-const { withPrOwners } = await import("../../work-gate/pr-owners.ts");
-const { redPrFacts } = await import("../../work-gate/tick.ts");
 const { profileFor } = await import("../../worker-profile.ts");
 
 const MINUTE_MS = 60_000;
@@ -39,23 +33,6 @@ const WORK = { greenPrs: 1, claimableRows: 0 };
 const NO_WORK = { greenPrs: 0, claimableRows: 0 };
 const CURRENT = { behind: 0, ahead: 0, dirty: [] as string[] };
 const STALE = { behind: 4, ahead: 0, dirty: ["packages/agent-org/src/work-gate.ts"] };
-
-/**
- * The facts every signal reads, every one CLEAR, so a test names only the one it moves.
- * @param over the facts the test moves, over the clear ones
- */
-const quiet = (over: Record<string, unknown> = {}) => ({ now: NOW, lastMergedAt: NOW - HOUR_MS, work: WORK, redPrs: [], refusals: {}, drift: CURRENT, primarySince: null, autoOff: { refusal: null, readAt: NOW }, ...over });
-
-
-test("the constants are the table's: N = 3 h, M = 120 min, 75 ticks, 60 min, and the refused-row threshold sits above `product-manager`'s", () => {
-  assert.equal(NO_MERGE_HOURS, 3);
-  assert.equal(RED_PR_MINUTES, 120);
-  assert.equal(REFUSED_TICKS, 75);
-  assert.equal(PRIMARY_STALE_MINUTES, 60);
-  assert.equal(UNCLAIMABLE_AFTER_TICKS, 15, "the 75 is 15 plus one judgment window; if the 15 moves, re-read the row's table");
-  assert.ok(REFUSED_TICKS > UNCLAIMABLE_AFTER_TICKS, "ceo is told AFTER product-manager has had its window, never before");
-});
-
 
 test("no-merge: trips at exactly 3 h since the last merge with work waiting, and not one millisecond under", () => {
   const atThreshold = noMergeReading({ now: NOW, lastMergedAt: NOW - 3 * HOUR_MS, lastMergedIn: null, work: WORK });
@@ -80,27 +57,6 @@ test("no-merge: a refused read is an UNKNOWN, never a clear -- the merge read, a
   assert.equal(noMergeReading({ now: NOW, lastMergedAt: NOW - HOUR_MS, lastMergedIn: null, work: null }).status, "clear",
     "inside the window a refused work read cannot matter, so a healthy tick is not turned into an unknown");
 });
-
-test("no-merge: the offer names ceo, carries the hours and the first-tripped time, and is keyed on that hour so it HOLDS across ticks", () => {
-  const facts = quiet({ lastMergedAt: NOW - 25 * HOUR_MS, work: { greenPrs: 2, claimableRows: 1 } });
-  const [order] = orgHealthOrders(orgHealthReadings(facts as never)) as HealthOrder[];
-  assert.equal(order.session, "ceo");
-  assert.equal(order.cause, "org-health");
-  assert.match(order.prompt, /`no-merge-while-work-exists` HAS TRIPPED\. 25 h since the last merge/);
-  assert.match(order.prompt, /2 green unheld PR\(s\) and 1 claimable Ready row\(s\) exist/);
-  assert.match(order.prompt, /It first tripped at 2026-09-30T14:00:00Z/);
-  assert.equal(order.discriminator, "no-merge-while-work-exists@2026-09-30T14");
-  const later = orgHealthOrders(orgHealthReadings({ ...facts, now: NOW + 7 * MINUTE_MS } as never)) as HealthOrder[];
-  assert.equal(later[0].causeKey, order.causeKey, "three ticks later: the same key, so wake holds it instead of asking again");
-});
-
-test("no-merge: a signal that CLEARS stops being offered", () => {
-  const tripped = quiet({ lastMergedAt: NOW - 4 * HOUR_MS });
-  assert.equal(orgHealthOrders(orgHealthReadings(tripped as never)).length, 1);
-  assert.deepEqual(orgHealthOrders(orgHealthReadings({ ...tripped, lastMergedAt: NOW - 10 * MINUTE_MS } as never)), [], "a merge landed");
-  assert.deepEqual(orgHealthOrders(orgHealthReadings({ ...tripped, work: NO_WORK } as never)), [], "the work was done or withdrawn");
-});
-
 
 const redPr = (over: Record<string, unknown> = {}) => ({ number: 2901, owner: "worker-2901", redSince: NOW - 120 * MINUTE_MS, ownerCommentAts: [] as number[], ...over });
 
@@ -135,16 +91,6 @@ test("red-pr: a refused PR read, or a red PR with no check time, is an UNKNOWN a
     "an undated PR does not hide a dated one that has tripped");
 });
 
-test("red-pr: ONE order for the set, oldest first and capped at five, keyed on the OLDEST one's trip hour", () => {
-  const redPrs = [1, 2, 3, 4, 5, 6, 7].map((n) => redPr({ number: 2900 + n, redSince: NOW - (n + 2) * HOUR_MS }));
-  const [order, ...rest] = orgHealthOrders(orgHealthReadings(quiet({ redPrs }) as never)) as HealthOrder[];
-  assert.equal(rest.length, 0, "one order per tripped signal, however many PRs");
-  assert.match(order.prompt, /7 PR\(s\) red over 120 min with no comment from their owner since: #2907 \(red 9 h/);
-  assert.match(order.prompt, /, and 2 more/);
-  assert.equal(order.discriminator, "red-pr-unattended@2026-10-01T05", "the oldest went red at 03:00 (nine hours before NOW), so it tripped at 05:00");
-});
-
-
 /** The refused Ready row `2845` as the refusal counter reads it, after `ticks` ticks. */
 const seen = (ticks: number) => ({ "2845": { reason: "--worktree=../wt-2845 ALREADY EXISTS, stamped by `worker-9`", ticks } });
 
@@ -163,7 +109,6 @@ test("refused-row: the counter is READ, not recounted -- the key does not move a
   assert.notEqual(refusedRowReading({ refusals: { "2845": { reason: "r", ticks: 75 }, "2846": { reason: "r", ticks: 80 } } }).discriminator, key(75), "a second row is a new question");
   assert.equal(refusedRowReading({ refusals: null }).status, "unknown");
 });
-
 
 test("primary: trips at exactly 60 min off origin/main and not one millisecond under; a current primary is clear at any age", () => {
   const since = NOW - 60 * MINUTE_MS;
@@ -192,7 +137,6 @@ test("primary: the age is the OLDEST of the oldest missing commit and the oldest
   assert.equal(primaryStandingSince(null, { root: "/p" }), null);
 });
 
-
 test("readLastMergedAt: the latest merged_at, ONE call; a refusal, no merged PR and nonsense are all null -- never a long time ago", () => {
   const { host, calls } = watched();
   host.rowsWorld.reports.health.foreignPulls.set("a11ign/a11ign", [mergedPull(1, "2026-09-30T19:02:50Z"), mergedPull(2, "2026-10-01T07:25:01Z"), mergedPull(3, "2026-10-01T06:00:00Z")]);
@@ -205,7 +149,6 @@ test("readLastMergedAt: the latest merged_at, ONE call; a refusal, no merged PR 
   host.rowsWorld.failures.set("lastMergeTextOf", new Error("HTTP 403"));
   assert.equal(readLastMergedAt(unusedRun, "a11ign/a11ign"), null, "CONTROL: the read that answered above, refused, is unknown");
 });
-
 
 const PROJECT_REPO = "a11ign/a11ign";
 const TOOL_REPO = "a11ign/agent-org";
@@ -275,39 +218,6 @@ test("#4047: a refused read of EITHER repository is unknown, never the other's t
   assert.equal(readLatestMerge(mergesOf({}).run, []), null, "no repository to ask is no answer");
 });
 
-test("#4047: the tick's default reads every declared code repository through readLatestMerge, and hands its repository on", () => {
-  const source = workGateSource();
-  assert.match(source, /lastMergedAt = \(\) => readLatestMerge\(defaultRun, mergeRepositories\(\)\)/);
-  assert.match(source, /\.\.\.lastMerge\(inputs\.lastMergedAt\(\)\)/);
-});
-
-
-test("two tripped signals are TWO orders, each carrying the other, and unknowns and clears emit nothing", () => {
-  const facts = quiet({ lastMergedAt: NOW - 4 * HOUR_MS, drift: STALE, primarySince: NOW - 5 * HOUR_MS, refusals: null });
-  const readings = orgHealthReadings(facts as never);
-  assert.deepEqual(readings.map((r) => [r.signal, r.status]), [["no-merge-while-work-exists", "tripped"], ["red-pr-unattended", "clear"],
-    ["ready-row-refused", "unknown"], ["primary-not-at-main", "tripped"], ["fleet-auto-off-refusing", "clear"]]);
-  const orders = orgHealthOrders(readings) as HealthOrder[];
-  assert.deepEqual(orders.map((o) => o.subject), ["no-merge-while-work-exists", "primary-not-at-main"]);
-  assert.match(orders[0].prompt, /ALSO TRIPPED \(1\): primary-not-at-main\./);
-  assert.match(orders[1].prompt, /ALSO TRIPPED \(1\): no-merge-while-work-exists\./);
-});
-
-test("the tick SAYS each unknown on stderr and does not say a tripped signal; it never throws", () => {
-  const said: string[] = [];
-  const orders = orgHealthTick(quiet({ lastMergedAt: null, refusals: null, drift: null }) as never, { readRefusals: () => [], log: (line) => { said.push(line); } });
-  assert.deepEqual(orders, [], "three unknowns and one clear: nothing to offer");
-  assert.equal(said.length, 3);
-  assert.match(said.join(""), /org-health: no-merge-while-work-exists UNKNOWN -- the last merge could not be read.*not read as clear/);
-  const tripped: string[] = [];
-  assert.equal(orgHealthTick(quiet({ lastMergedAt: NOW - 4 * HOUR_MS }) as never, { readRefusals: () => [], log: (line) => { tripped.push(line); } }).length, 1);
-  assert.deepEqual(tripped, [], "a tripped signal's report is its order: a line written every tick would be offered by repeating-lines as a fault");
-  const broke: string[] = [];
-  assert.deepEqual(orgHealthTick(quiet({ redPrs: [null] }) as never, { readRefusals: () => [], log: (line) => { broke.push(line); } }), []);
-  assert.match(broke.join(""), /org-health: could not run/);
-});
-
-
 test("`org-health` is declared once: in CAUSES and JUDGMENT_CAUSES, NOT a START cause, with a profile that is not a refusal", () => {
   assert.ok(CAUSES.includes("org-health"));
   assert.ok(JUDGMENT_CAUSES.includes("org-health"), "durable: wake holds it for the judgment window instead of re-asking every twenty minutes");
@@ -317,110 +227,4 @@ test("`org-health` is declared once: in CAUSES and JUDGMENT_CAUSES, NOT a START 
   assert.equal(profile.model, "sonnet");
   assert.equal(profile.effort, "high");
   assert.ok(GH_READS.unconditional.some((r: string) => r.includes("readLastMergedAt")), "the one new read is counted where reads are counted");
-});
-
-
-/**
- * The latest merge of the list as the last-merge reading reads it: the list is the repository's pull requests on the fake code host, the closed unmerged one among them.
- * @param list the repository's pull requests, as the fake code host holds them
- */
-const lastMergedAtOf = (list: PullMergeRecord[]) => {
-  const { host } = watched();
-  host.rowsWorld.reports.health.foreignPulls.set("a11ign/a11ign", list.map((p) => (p.merged_at === null ? closedPull(p.number) : mergedPull(p.number, p.merged_at))));
-  return readLastMergedAt(unusedRun, "a11ign/a11ign");
-};
-
-/**
- * The pull requests merged around the 2026-10-01 idle window, newest-updated first as the list returned them, plus one closed unmerged.
- */
-const MERGES_AROUND_THE_IDLE_WINDOW = [
-  { number: 2844, merged_at: "2026-10-01T07:25:01Z" }, { number: 2843, merged_at: "2026-10-01T07:31:41Z" },
-  { number: 2839, merged_at: "2026-09-30T19:02:50Z" }, { number: 2838, merged_at: "2026-09-30T18:10:16Z" }, { number: 2837, merged_at: null },
-];
-
-test("POSITIVE CONTROL: at 05:30Z on 2026-10-01 the merge list says 10 h since #2839, a green PR waits, and the gap is OFFERED to ceo", () => {
-  const before = MERGES_AROUND_THE_IDLE_WINDOW.filter((p) => p.merged_at === null || p.merged_at < "2026-10-01T05:30:00Z");
-  const lastMergedAt = lastMergedAtOf(before);
-  assert.equal(lastMergedAt, Date.parse("2026-09-30T19:02:50Z"));
-  const orders = orgHealthTick({ ...quiet(), now: Date.parse("2026-10-01T05:30:00Z"), lastMergedAt, work: WORK } as never, { readRefusals: () => [], log: () => undefined }) as HealthOrder[];
-  assert.equal(orders.length, 1);
-  assert.equal(orders[0].session, "ceo");
-  assert.match(orders[0].prompt, /10 h since the last merge \(2026-09-30T19:02:50Z\); 1 green unheld PR\(s\)/);
-  assert.match(orders[0].prompt, /It first tripped at 2026-09-30T22:02:50Z/, "three hours after #2839");
-  const after = lastMergedAtOf(MERGES_AROUND_THE_IDLE_WINDOW);
-  assert.deepEqual(orgHealthTick({ ...quiet(), now: Date.parse("2026-10-01T07:40:00Z"), lastMergedAt: after, work: WORK } as never, { readRefusals: () => [], log: () => undefined }), [],
-    "the control: the same org after #2843 landed is healthy and is not offered");
-});
-
-const ROWS = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
-const redHead = { number: 2880, headRefOid: "24b0e94f00000000", isDraft: false, headRefName: "agent/some-slug", labels: [], closingIssuesReferences: [],
-  author: { login: "a11ign-ai-workers" },
-  statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-01T14:05:00Z", completedAt: "2026-10-01T14:40:00Z" }] };
-
-test("POSITIVE CONTROL: the #2880 shape, a red PR NO SESSION CAN BE NAMED FOR that its own account has commented on, is OFFERED once it is 120 min red", () => {
-  const prs = withPrOwners([{ ...redHead, comments: [{ author: { login: "a11ign-ai-workers" }, createdAt: "2026-10-01T15:00:00Z" }] }], ROWS, { stampOf: () => null });
-  const decided = decide({ prs, readyRows: [], openRows: ROWS });
-  assert.equal(decided.find((o: HealthOrder) => o.cause === "pr-checks-failing")!.session, "ceo", "the precondition: nobody could be named");
-  const facts = redPrFacts(prs, decided);
-  assert.deepEqual(facts, [{ number: 2880, owner: null, redSince: Date.parse("2026-10-01T14:40:00Z"), ownerCommentAts: [Date.parse("2026-10-01T15:00:00Z")] }],
-    "red since the FIRST failing check FINISHED, when the first order was given");
-  const at = (iso: string) => {
-    const now = Date.parse(iso);
-    return orgHealthOrders(orgHealthReadings(quiet({ now, lastMergedAt: now - HOUR_MS, redPrs: facts }) as never)) as HealthOrder[];
-  };
-  assert.equal(at("2026-10-01T16:39:59Z").length, 0, "119 min 59 s");
-  const [order] = at("2026-10-01T16:40:00Z");
-  assert.match(order.prompt, /#2880 \(red 2 h, NO OWNER\)/);
-  assert.equal(order.discriminator, "red-pr-unattended@2026-10-01T16");
-});
-
-test("redPrFacts consumes the orders `pr-checks-failing` gave: a PR whose red the gate excuses is not listed, an owned one carries its session and ONLY its own account's comments", () => {
-  const owned = { ...redHead, number: 2881, labels: [{ name: "session:worker-7" }], comments: [{ author: { login: "a11ign-ai-workers" }, createdAt: "2026-10-01T15:00:00Z" },
-    { author: { login: "reviewer-9" }, createdAt: "2026-10-01T15:30:00Z" }, { author: { login: "a11ign-ai-workers" }, createdAt: "garbage" }] };
-  const green = { ...redHead, number: 2882, statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }] };
-  const prs = withPrOwners([owned, green], ROWS, { stampOf: () => null });
-  const decided = decide({ prs, readyRows: [], openRows: ROWS });
-  assert.deepEqual(redPrFacts(prs, decided), [{ number: 2881, owner: "worker-7", redSince: Date.parse("2026-10-01T14:40:00Z"),
-    ownerCommentAts: [Date.parse("2026-10-01T15:00:00Z")] }]);
-  assert.deepEqual(redPrFacts(prs, []), [], "no pr-checks-failing order, no listing: the exclusions are the order's, not a second copy here");
-});
-
-
-const rollupCheck = (name: string, completedAt: string) => ({ name, status: "COMPLETED", conclusion: "FAILURE", startedAt: completedAt, completedAt });
-const HOLD_RED = [rollupCheck("deliberateRefusals", "2026-10-01T18:27:00Z"), rollupCheck("gate", "2026-10-01T18:30:00Z")];
-/**
- * An owned PR (`session:worker-7`) that `ceo` holds, with the hold's own red checks.
- * @param extra the checks added beside the hold's red
- */
-const heldByCeo = (extra: unknown[] = []) => ({ ...redHead, number: 2883, labels: [{ name: "session:worker-7" }, { name: "hold:ceo" }],
-  statusCheckRollup: [...HOLD_RED, ...extra] });
-
-/**
- * The facts the gate builds for `org-health`, and whether the signal is OFFERED three hours after the first red.
- * @param pr the pull request, as the gate reads it
- */
-function offeredFor(pr: object) {
-  const prs = withPrOwners([pr], ROWS, { stampOf: () => null });
-  const decided = decide({ prs, readyRows: [], openRows: ROWS });
-  const facts = redPrFacts(prs, decided);
-  const now = Date.parse("2026-10-01T21:45:00Z");
-  const orders = orgHealthOrders(orgHealthReadings(quiet({ now, lastMergedAt: now - HOUR_MS, redPrs: facts }) as never)) as HealthOrder[];
-  return { ordered: decided.some((o: HealthOrder) => o.cause === "pr-checks-failing"), facts, orders };
-}
-
-test("#2956/#2993 PRECONDITION: a PR held by `ceo` and owned by a worker is NOT ordered by `pr-checks-failing` while only the hold is red, and IS once a real job is -- org-health's decider is asked on its own", () => {
-  assert.equal(offeredFor(heldByCeo()).ordered, false, "the hold's own red is an answer, whoever placed it");
-  const realRed = heldByCeo([rollupCheck("ts / run", "2026-10-01T19:00:00Z")]);
-  assert.equal(offeredFor(realRed).ordered, true, "a real red under the same hold still orders its owner");
-});
-
-test("#2956: org-health does NOT offer a held PR whose only red is the hold's; it DOES offer a held PR with a REAL red, dated by THAT check; and still a PR with no owner", () => {
-  const held = offeredFor(heldByCeo());
-  assert.deepEqual(held.facts, [], "not even LISTED: listed with no time it would be an UNKNOWN said on stderr every tick, a repeating line about a decision");
-  assert.deepEqual(held.orders, [], "the hold's deliberateRefusals + gate: a decision, not a breakage");
-  const real = offeredFor(heldByCeo([rollupCheck("ts / run", "2026-10-01T19:00:00Z")]));
-  assert.equal(real.facts[0].redSince, Date.parse("2026-10-01T19:00:00Z"), "red since the REAL check, not the hold's gate at 18:30");
-  assert.match(real.orders[0].prompt, /#2883 \(red 3 h, owner worker-7\)/);
-  const ownerless = offeredFor({ ...redHead, number: 2880, statusCheckRollup: [rollupCheck("gate", "2026-10-01T18:00:00Z")] });
-  assert.match(ownerless.orders[0].prompt, /#2880 \(red 4 h, NO OWNER\)/, "the #2936 control, unchanged");
 });

@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
 import { HANG_CONF_PATH, PSTORE_ROOT, crashRecordsFindings, hangConfigFindings as hangConfigFindings, kdumpFindings, kernelFindings, newestPstoreRecords, stillOlderFinding, type HostReads } from "../host-kernel-program.ts";
-import { hostDriftOrders } from "../work-gate-program.ts";
 import { BOOT, HOUR, KDUMP, NOW, RECORD, cleanHost, refusal, scratchDirectory } from "./fake-host.test.support.ts";
 
 const scratch = scratchDirectory();
@@ -78,16 +77,14 @@ describe("kdump and the crash records, found and cleared", () => {
 });
 
 describe("the crash settings findings, as host:check raises them", () => {
-  test("the three are STANDING findings: manualFix, so the host-drift gate wakes nobody to run host:install, and a unit each, so one NOT READ is not another's key", () => {
+  test("the three are STANDING findings: manualFix, so nobody is told to run host:install for them, and a unit each, so one NOT READ is not another's key", () => {
     const dirty = cleanHost({ [HANG_CONF_PATH]: "kernel.softlockup_panic = 1\n", [KDUMP]: "0\n", [RECORD]: refusal(RECORD) });
     const found = [...hangConfigFindings(dirty), ...kdumpFindings(dirty), ...crashRecordsFindings(dirty)];
     assert.equal(found.length, 3);
     assert.ok(found.every((f) => f.manualFix === true));
     assert.equal(new Set(found.map((f) => f.unit)).size, 3);
-    assert.deepEqual(hostDriftOrders(found), [], "the gate emits nothing for a set of only manual findings");
     const reboot = stillOlderFinding({ at: NOW - 2 * HOUR, from: "a", to: "7.0.0-38-generic" }, { state: "newer", running: "7.0.0-34-generic", installed: "7.0.0-38-generic" }, NOW);
-    assert.notEqual(reboot?.manualFix, true, "the control: the loop guard is not manual, and still wakes the gate");
-    assert.equal(hostDriftOrders([...found, reboot as any]).length, 1);
+    assert.notEqual(reboot?.manualFix, true, "the control: the loop guard is not manual");
   });
 
   test("a host with no user systemd (crashSettings: false) is not told its kernel settings drifted; the same host with it on is", () => {

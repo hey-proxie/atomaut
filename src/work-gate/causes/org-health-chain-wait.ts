@@ -1,6 +1,7 @@
 import { subjectRef } from "../../review/review-attribution.ts";
 import { machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
-import { MAX_TICK_GAP_MS, type BlockingOrder } from "../../blocking-impact.ts";
+import { MAX_TICK_GAP_MS } from "../../blocking-impact.ts";
+import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
 import { declaredWaitsOf, isItemWait, waitItemOf } from "../../holds/wait-condition.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
@@ -22,7 +23,6 @@ export const CHAIN_WAIT_MINUTES = 30;
 export const CHAIN_WAIT_ESCALATION_SESSION = "orchestrator";
 
 const CHAIN_WAIT_MS = CHAIN_WAIT_MINUTES * 60 * 1000;
-
 
 /**
  * The repository an item is in, as `waitItemOf` reads it: empty for the home tracker's, whose bare `#n` carries none.

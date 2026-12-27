@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { openPane } from "../agents/herdr-agents.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -14,7 +14,7 @@ import type { ReviewClaimEntry } from "../plugins/contracts/code-host.types.ts";
 import type { ReviewerOpensCase, SpawnRecord } from "./session-temporary.types.ts";
 import { BASE_ENV } from "./private-temporary.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
-import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-temporary.ts";
+import { privateTemporaryEnvironment, runTemporaryDirectory, makeMemoryFolder } from "./session-temporary.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
@@ -152,9 +152,9 @@ test("A11-303: a publish run is opened with a TMPDIR of its own under the pool's
 });
 
 test("A11-303: the board's instance and the on-demand review command give their sessions the private base, and the instance names /tmp for the legacy sweep", () => {
-  assert.match(moduleSource("ticket-mode/server.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\) \}\)/, "the instance's reviewers are started under the private base");
+  assert.match(moduleSource("ticket-mode/server.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\), memoryFolders \}\)/, "the instance's reviewers are started under the private base");
   assert.match(moduleSource("ticket-mode/server.ts"), /privateTmpBase: privateBase\(\), legacyTmp: \{ root: LEGACY_TMP_ROOT \}/, "and its pool makes its runs' directories there and sweeps /tmp");
-  assert.match(moduleSource("ticket-mode/review-command.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\) \}\)/, "a reviewer started by `ticket:review` is started under it too");
+  assert.match(moduleSource("ticket-mode/review-command.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\), memoryFolders \}\)/, "a reviewer started by `ticket:review` is started under it too");
 });
 
 test("HEY-294: a session bus the caller names is left as it is", () => {
@@ -170,4 +170,31 @@ test("a reviewer the board starts, which is the async start, has its test runs i
     { run: async (commandArguments) => herdr.run(commandArguments), cwd: temporaryDirectory("session-tmp-tree-"), tmpBase: base });
   const [pane] = createdWith(herdr.calls);
   assert.deepEqual([pane!.TMPDIR, pane![BASE_ENV]], [runTemporaryDirectory(base, "reviewer-7"), runTemporaryDirectory(base, "reviewer-7")]);
+});
+
+test("HEY-487: a pane is given its memory folder beside its TMPDIR, keeps the NODE_OPTIONS it had, and starts without one that cannot be made", () => {
+  const base = temporaryDirectory("session-tmp-");
+  const memory = { base: temporaryDirectory("session-memory-"), preload: "/state/preload.cjs" };
+  const herdr = recordingHerdr();
+  openPane(herdr.run, "reviewer-7", { env: { NODE_OPTIONS: "--inspect" }, tmpBase: base, memory });
+  const environment = createdWith(herdr.calls)[0]!;
+  assert.equal(environment.ATOMAUT_MEMORY_FOLDER, join(memory.base, "run-t-reviewer-7"));
+  assert.equal(environment.ATOMAUT_SESSION_TMPDIR, join(base, "run-t-reviewer-7"));
+  assert.equal(environment.NODE_OPTIONS, "--inspect --require=/state/preload.cjs");
+  assert.ok(existsSync(environment.ATOMAUT_MEMORY_FOLDER!));
+  const boards = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = "--stack-trace-limit=20";
+  openPane(herdr.run, "reviewer-9", { env: {}, tmpBase: base, memory });
+  if (boards === undefined) delete process.env.NODE_OPTIONS;
+  else process.env.NODE_OPTIONS = boards;
+  assert.equal(createdWith(herdr.calls)[1]!.NODE_OPTIONS, "--stack-trace-limit=20 --require=/state/preload.cjs");
+  const blocked = join(temporaryDirectory("session-memory-"), "a-file");
+  writeFileSync(blocked, "");
+  const without = privateTemporaryEnvironment(base, "reviewer-8", { place: { ...memory, base: blocked }, nodeOptions: undefined });
+  assert.equal(without.env.TMPDIR, join(base, "run-t-reviewer-8"));
+  assert.equal("ATOMAUT_MEMORY_FOLDER" in without.env, false);
+  assert.match(without.memoryRefusal ?? "", /^[^\n]*(EEXIST|ENOTDIR|not this user's)[^\n]*$/);
+  const link = join(temporaryDirectory("session-memory-"), "a-link");
+  symlinkSync(temporaryDirectory("session-memory-"), link);
+  assert.match(makeMemoryFolder(link, "run-t-x") ?? "", /is not this user's directory/);
 });

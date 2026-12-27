@@ -1,7 +1,7 @@
 import type { ProcInfo } from "./end-left-processes.types.ts";
 
-/** The folders that say which processes are this board's, and how a process's command line is read: its worktree root, the base of its runs' `TMPDIR`s, and the read itself. */
-export type BrowserWorld = Readonly<{ root: string; tmpBase: string | undefined; read: (path: string) => string }>;
+/** The folders that say which processes are this board's, and how a process's command line is read: its worktree root, the bases of its runs' `TMPDIR`s and memory folders, and the read itself. */
+export type BrowserWorld = Readonly<{ root: string; tmpBase: string | undefined; memoryBase: string | undefined; read: (path: string) => string }>;
 
 /** A browser scope to stop: its name, what names it between passes, how many processes it holds, and the run its path names, when one does. */
 export type LeftBrowser = Readonly<{ scope: string; key: string; processes: number; run: string | null }>;

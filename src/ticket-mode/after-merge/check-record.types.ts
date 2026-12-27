@@ -41,8 +41,8 @@ export type CheckRecord = Readonly<{
   windowMs?: number;
   /** When the check is due (A11-361): its delay after the change was first read as installed. Until then it is shown as due and given to no verifier run. Absent while the change is not installed, or when the check has no delay. Also set when a verifier run said to read the check again (HEY-220). */
   dueAt?: number;
-  /** How many times a verifier run said to read the check again, and why the last did (HEY-220). Absent until one does. `woke` holds each event that has made the check due early, so none does twice (HEY-469). */
-  readAgain?: Readonly<{ times: number; why: string; woke?: readonly string[] }>;
+  /** How many times a verifier run said to read the check again, and why the last did (HEY-220), or how many times a person parked it and why (HEY-493, with `who` when they said). Absent until then. `woke` holds each event that has made the check due early, so none does twice (HEY-469). */
+  readAgain?: Readonly<{ times: number; why: string; woke?: readonly string[]; who?: string }>;
   /** What the last `read-again` said the check waits for (HEY-469): it is due once that has happened, and at `dueAt` at the latest. */
   waitsFor?: WaitsFor;
   /** The last time an operator made the check due with `check_now`, and who when the call said (HEY-469). */
@@ -65,6 +65,8 @@ export type CheckRecord = Readonly<{
   /** The one line of evidence a pass or a fail was closed with, or the reason a check was superseded. */
   result?: string;
   closedBy?: Closer;
+  /** The name a close through the route gave for who ran the check (HEY-491). */
+  closedWho?: string;
   closedAt?: number;
   /** True on a check the board closed failed because its verifier runs gave no result (HEY-328): nobody saw the line not hold, and its follow-up says so. */
   noResult?: true;

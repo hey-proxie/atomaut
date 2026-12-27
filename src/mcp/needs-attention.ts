@@ -25,6 +25,7 @@ import { withGroupedFilings } from "./attention/filing-items.ts";
 import { findingsBacklogItems } from "./attention/findings-backlog.ts";
 import { ATTENTION_LANES, laneOf } from "./attention/lanes.ts";
 import type { HealthRead, QueueRead } from "./board/board-reads.types.ts";
+import { personCheckItems } from "./attention/person-checks.ts";
 import { repositoryHeldItems } from "./attention/repository-held.ts";
 import type { AttentionItem, AttentionReads, LanedItem, RunFigures, StartingStall } from "./needs-attention.types.ts";
 import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.types.ts";
@@ -38,10 +39,13 @@ const MINUTE_MS = 60_000;
 
 /** The kinds of item, most urgent first: the order the list is in. */
 export const ATTENTION_KINDS = [
-  "session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "request-failed", "followed-pull", "review-hold-failed", "run-frozen", "reviewer-missing", "pressure-cause", "idle-at-prompt", "tracker-full", "findings-backlog", "crashed", "reviewer-stalled", "not-merging", "round-not-done", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "short-run-waiting", "release-failed", "scheduled-run-failed", "auto-update-stopped", "failure-repeats", "queue-held", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "followed-pull-waiting", "stalled", "long-wait", "board-load", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
+  "session-ask", "trust-defect", "needs-you", "person-check", "claude-login", "repo-held", "request-failed", "followed-pull", "review-hold-failed", "run-frozen", "reviewer-missing", "pressure-cause", "idle-at-prompt", "tracker-full", "findings-backlog", "crashed", "reviewer-stalled", "not-merging", "round-not-done", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "short-run-waiting", "release-failed", "scheduled-run-failed", "auto-update-stopped", "failure-repeats", "queue-held", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "followed-pull-waiting", "stalled", "long-wait", "person-check-parked", "board-load", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
+
+/** The kinds of item worked out here that never explain a stall. */
+const EXPLAINS_NO_STALL: ReadonlySet<string> = new Set(["idle-at-prompt", "person-check", "person-check-parked"]);
 
 const ENDED_TICKET: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 
@@ -112,7 +116,7 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
  */
 export function attentionItems({ asks, queue, health, signals = null, filings = null }: AttentionReads, now: number): LanedItem[] {
   const { entries } = queue;
-  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...repositoryHeldItems(queue), ...failedRequestItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health), ...shortRunWaitingItems(queue, health, now), ...queueHeldItems(queue, health),
+  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...personCheckItems(queue), ...repositoryHeldItems(queue), ...failedRequestItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health), ...shortRunWaitingItems(queue, health, now), ...queueHeldItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries), ...findingsBacklogItems(filings, now)];
   const laned = withGroupedFilings(withoutSignalledHold(withoutExplainedStalls(items), signals), filings).map((item): LanedItem => ({ ...item, lane: laneOf(item) }));
   return laned.toSorted((a, b) => unknown(a) - unknown(b) || ATTENTION_LANES.indexOf(a.lane) - ATTENTION_LANES.indexOf(b.lane) || rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
@@ -135,9 +139,9 @@ function idleItems(entries: readonly ViewEntry[], now: number): AttentionItem[] 
   });
 }
 
-/** `items` less each `stalled` item that another item already explains (A11-552): the specific detectors keep priority, and one stall is listed once. This catches what the board's own sweep cannot see, the items worked out here. An `idle-at-prompt` item explains none (HEY-5): the operator run may answer a stalled run, and not an idle one. PURE. */
+/** `items` less each `stalled` item that another item already explains (A11-552): the specific detectors keep priority, and one stall is listed once. This catches what the board's own sweep cannot see, the items worked out here. An `idle-at-prompt` item explains none (HEY-5): the operator run may answer a stalled run, and not an idle one. A `person-check` or `person-check-parked` item explains none either (HEY-491): a check left to run says nothing of why its ticket's run went quiet. PURE. */
 const withoutExplainedStalls = (items: readonly AttentionItem[]): AttentionItem[] => {
-  const explaining = items.filter((item) => item.kind !== "idle-at-prompt");
+  const explaining = items.filter((item) => !EXPLAINS_NO_STALL.has(item.kind));
   return items.filter((item) => item.kind !== "stalled" || item.target === undefined || !explainedBy(item.target, explaining));
 };
 

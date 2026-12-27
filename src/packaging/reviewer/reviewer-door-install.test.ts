@@ -22,7 +22,6 @@ const { reviewerDoorPath } = await import("../../reviewer/reviewer-door-path.ts"
 const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 const INSTALLER = here("../../../plugins/github/reviewer/install-reviewer-bin.sh");
 const WAKE = here("../../wake.ts");
-const PR_ORDERS = here("../../work-gate/pr-orders.ts");
 /** The door the active code host ships. Core's tests run on the fake code host, which posts nothing; the GitHub plugin's own door is tested in `plugins/github/verdict-door.test.ts`. */
 const REVIEWER_DOOR_SOURCE = activeCodeHost().verdictDoor!.source;
 /** The door as it stood before the fix: the file the reviewers were running when their posts failed. */
@@ -98,10 +97,8 @@ test("1. `host:check` is WIRED to it: hostUnitDrift carries the door finding, an
 
 test("the spelling orders print is the installer's default, read from the script", () => {
   assert.equal(installerDefault(), "$HOME/reviewer/bin/pr-review-verdict");
-  for (const [file, text] of [[WAKE, moduleSource("wake.ts")], [PR_ORDERS, moduleSource("work-gate/pr-orders.ts")]]) {
-    assert.equal(/const REVIEWER_DOOR = "([^"]+)"/.exec(text)?.[1], installerDefault(),
-      `${file} keeps the spelling it prints in step with the installer's default`);
-  }
+  assert.equal(/const REVIEWER_DOOR = "([^"]+)"/.exec(moduleSource("wake.ts"))?.[1], installerDefault(),
+    `${WAKE} keeps the spelling it prints in step with the installer's default`);
   const home = "/home/somebody";
   assert.equal(reviewerDoorPath({ host: { home } } as never), installerDefault().replace("$HOME", () => home),
     "host:check compares the file the installer writes, not a second opinion about where it is");
@@ -129,13 +126,13 @@ test("2. the detector refuses the bare name and accepts the installed path (both
   assert.equal(bareDoorName("post it as `A11Y_REVIEWER_SESSION=reviewer-6 $HOME/reviewer/bin/pr-review-verdict <n>`"), false);
 });
 
-test("2. every order in wake.ts and pr-orders.ts that tells a reviewer to post names the installed path", () => {
-  const orders = [[WAKE, moduleSource("wake.ts")], [PR_ORDERS, moduleSource("work-gate/pr-orders.ts")]].flatMap(([file, source]) => (source as string).split("\n").map((text, i) => ({ file, text, line: i + 1 })))
+test("2. every order in wake.ts that tells a reviewer to post names the installed path", () => {
+  const orders = moduleSource("wake.ts").split("\n").map((text, i) => ({ text, line: i + 1 }))
     .filter(({ text }) => instructsToPost(text));
-  assert.ok(orders.length >= 2, "positive control: both files carry an order that names the door");
-  for (const { file, text, line } of orders) {
-    assert.ok(text.includes("${REVIEWER_DOOR}"), `${file}:${line} tells a reviewer to post without the installed path: ${text.trim()}`);
-    assert.equal(bareDoorName(text), false, `${file}:${line} prints the bare name`);
+  assert.ok(orders.length > 0, "positive control: the file carries an order that names the door");
+  for (const { text, line } of orders) {
+    assert.ok(text.includes("${REVIEWER_DOOR}"), `${WAKE}:${line} tells a reviewer to post without the installed path: ${text.trim()}`);
+    assert.equal(bareDoorName(text), false, `${WAKE}:${line} prints the bare name`);
   }
 });
 

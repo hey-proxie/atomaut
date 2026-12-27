@@ -1,3 +1,4 @@
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import type { createGate } from "./preflight.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
@@ -200,6 +201,8 @@ export type PoolContext = Readonly<{
   claudeLogin: ClaudeLoginState;
   /** The directory each run's private `TMPDIR` is made under, or undefined when runs get none (A11-279). */
   runTmpBase: string | undefined;
+  /** Where the runs' memory folders are and the preload that fills them (HEY-487); absent where `/dev/shm` cannot be used. */
+  memory: MemoryFolderPlace | undefined;
   /** How far the sweep of the shared `/tmp` has got, and the trees it left half removed (A11-303). */
   legacySweep: LegacySweepState;
   /** The background reads of the queued runs' blockers, heads and plans, which a start is decided on (A11-364). */

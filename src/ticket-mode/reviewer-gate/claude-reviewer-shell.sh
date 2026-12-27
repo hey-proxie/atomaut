@@ -29,6 +29,8 @@ for file in "$claude/.credentials.json"* "$claude/.claude.json"* "$HOME/.claude.
 done
 
 if [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ]; then args+=(--bind "$TMPDIR" "$TMPDIR"); fi
+# The reviewer's own memory folder (HEY-487). `--dev /dev` gave the sandbox an empty /dev/shm, so nothing else of the host's is there.
+if [ -n "${ATOMAUT_MEMORY_FOLDER:-}" ] && [ -d "$ATOMAUT_MEMORY_FOLDER" ]; then args+=(--bind "$ATOMAUT_MEMORY_FOLDER" "$ATOMAUT_MEMORY_FOLDER"); fi
 # `.git` stays read-only: the board runs git in the checkout outside this sandbox, and a `.git` a command had replaced could name a program for it to run.
 args+=(--bind "$checkout" "$checkout" --ro-bind-try "$checkout/.git" "$checkout/.git")
 

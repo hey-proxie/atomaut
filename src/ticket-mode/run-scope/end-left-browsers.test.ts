@@ -14,6 +14,7 @@ import type { ScopeSeams } from "./scope.types.ts";
 
 const ROOT = "/w";
 const TMP_BASE = "/t/runs";
+const MEMORY_BASE = "/dev/shm/atomaut-1000";
 const SCOPE = "app-org.chromium.Chromium-200.scope";
 const CHROME = "app-com.google.Chrome-300.scope";
 
@@ -72,7 +73,7 @@ function board({ procs, cmdlines = {}, listFails = false, panesFail = false, ref
     if (panesFail) throw new Error("herdr is not answering");
     return JSON.stringify({ result: { panes: [] } });
   };
-  const context = { deps: { runScopes: scopes, strayProcesses: seams }, runTmpBase: TMP_BASE, settings: { stateDir: "/nonexistent-state", worktreeRoot: ROOT, herdrSession: "s" }, herdrCall, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
+  const context = { deps: { runScopes: scopes, strayProcesses: seams }, runTmpBase: TMP_BASE, memory: { base: MEMORY_BASE, preload: "/state/preload.cjs" }, settings: { stateDir: "/nonexistent-state", worktreeRoot: ROOT, herdrSession: "s" }, herdrCall, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
   return { ctx: context, stopped, procs };
 }
 
@@ -146,4 +147,15 @@ test("HEY-294: a pass that keeps failing is said once, however many minutes pass
     for (let pass = 0; pass < 3; pass += 1) await endLeftProcesses(made.ctx);
   });
   assert.equal(lines.filter((line) => line.includes("leftover browser scopes")).length, 1);
+});
+
+test("HEY-487: a browser whose profile is in a run's memory folder is stopped and named", async () => {
+  await assertStoppedByDataDirectory(`chrome\0--user-data-dir=${MEMORY_BASE}/run-t-HEY-2/playwright_chromiumdev_profile-x\0--headless`);
+});
+
+test("HEY-487: a browser whose profile is in another user's memory folder, or elsewhere in /dev/shm, is left alone", async () => {
+  for (const directory of ["/dev/shm/atomaut-1001/run-t-HEY-2/p", "/dev/shm/mine/p", `${MEMORY_BASE}/../atomaut-1001/run-t-HEY-2/p`]) {
+    const made = board({ procs: [proc(300, "/", { group: CHROME })], cmdlines: { 300: `chrome\0--user-data-dir=${directory}\0` } });
+    assert.deepEqual(await afterPasses(made), [], directory);
+  }
 });

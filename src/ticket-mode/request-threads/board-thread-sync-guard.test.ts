@@ -1,10 +1,15 @@
 /**
- * It does not scan a module outside `src/ticket-mode/` and `plugins/` that the board thread imports (`src/install/`, `src/wake/`, `src/lib/`): the run-time ledger sees those, since every synchronous call of `HOLD_MS` or more is a line of the journal (`blocking-ledger.ts`). `scripts/loop-load.ts` fails on any hold of the board thread under its slow stand-ins.
+ * It holds two things. The spawns and herdr calls of `src/ticket-mode/` and `plugins/` are each listed below. And every module the board loads, wherever it is, is held to a count of its synchronous disk, program and SQLite calls (`blocking-calls.baseline.json`, `fileCalls`), which only goes down (HEY-490). A difference the change took over from its merge base fails nothing (`base-counts.test.support.ts`). A count is of the module's own calls: a new call of another module's synchronous function adds none, and the hold lines of the journal name such a hold (`loop-holds/`).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { BASELINE_FILE, baselineIn } from "../../packaging/blocking-calls/blocking-calls-growth-fixture.ts";
+import { walkImports } from "./import-walk.test.support.ts";
+import { callCounts, judgeCounts } from "./synchronous-calls.test.support.ts";
+import { boardCounts, countsAtBase } from "./base-counts.test.support.ts";
 import { fileURLToPath } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
@@ -12,6 +17,10 @@ import type { Allowed } from "./board-thread-sync-guard.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SCANNED = ["src/ticket-mode", "plugins"];
+/** The folders whose modules the walk may reach. They are listed, so a change to any of them selects this test (`check:changed`). */
+const WALKED = ["src", "plugins"];
+/** The board thread, the request thread and the page service, which answers the pages' requests; each bundled plugin's entry, which the board activates, joins them. */
+const THREADS = ["src/ticket-mode/server.ts", "src/ticket-mode/request-thread.ts", "src/ticket-mode/ui-server.ts"];
 const SYNCHRONOUS = /\b(?:spawnSync|execFileSync|execSync)\s*\(|\bctx\.herdr\(|\bherdrRun\(|\b(?:readAgents|openPane|closedNote)\(/;
 const TEST_FILE = /\.test\.tsx?$|\.test\.support\.ts$/;
 /**
@@ -103,4 +112,71 @@ test("a one-off command or another process is listed as costing the board thread
   const ownProcess = Object.entries(ALLOWED).flatMap(([file, listed]) => listed.filter(({ loop }) => loop === OWN_PROCESS).map(() => file));
   assert.deepEqual(ownProcess.toSorted(compareCodeUnits), ["src/ticket-mode/hook.ts", "src/ticket-mode/hook.ts", "src/ticket-mode/review-command.ts"]);
   for (const file of ownProcess) assert.ok(ALLOWED[file].every(({ perHour }) => perHour === 0));
+});
+
+/** The synchronous calls of each module the board loads in this checkout. */
+function boardCallCounts(): Record<string, number> {
+  const listed = new Set(WALKED.flatMap((directory) => readdirSync(join(CHECKOUT, directory), { recursive: true, encoding: "utf8" }).map((path) => join(directory, path))));
+  const read = (file: string): string | null => (listed.has(file) ? readFileSync(join(CHECKOUT, file), "utf8") : null);
+  return boardCounts(boardSeeds(), read);
+}
+
+/** The entry modules the board's timers and requests run from. */
+function boardSeeds(): string[] {
+  const entries = defaultCatalog().plugins.filter((plugin) => plugin.dir !== null && plugin.entry !== null).map((plugin) => relative(CHECKOUT, join(plugin.dir!, plugin.entry!)));
+  return [...THREADS, ...entries];
+}
+
+test("no module the board's timers or requests run makes more synchronous calls than the baseline lists, and none that it does not list makes any", () => {
+  const { over, unneeded } = judgeCounts(boardCallCounts(), baselineIn(CHECKOUT).fileCalls ?? {}, () => countsAtBase(CHECKOUT, { seeds: boardSeeds() }));
+  assert.deepEqual(over, [], "a synchronous disk, program or SQLite call holds the board thread for as long as it takes: use `node:fs/promises`, `execFile` or a worker thread");
+  assert.deepEqual(unneeded, [], `${BASELINE_FILE} lists more calls than these modules make: lower each count, or take the module out, so that it cannot gain them back`);
+});
+
+test("the walk reaches the board's own modules, the shared ones and the plugins, so the counts are not of an empty set", () => {
+  const reached = Object.keys(boardCallCounts());
+  for (const file of ["src/ticket-mode/queue-store/database.ts", "src/ticket-mode/run-environment/bounded-removal.ts", "src/ticket-mode/ui-server.ts", "plugins/linear/key.ts"]) assert.ok(reached.includes(file), file);
+  assert.ok(reached.some((file) => file.startsWith("src/lib/")), "a module of src/lib/");
+});
+
+/**
+ * The counts of a repository in memory, walked from the board's entry, against what its baseline lists.
+ * @param files the repository's modules, by path, each with its text
+ * @param listed the counts its baseline lists
+ */
+function judgeMemory(files: Readonly<Record<string, string>>, listed: Readonly<Record<string, number>>) {
+  const read = (file: string): string | null => (Object.hasOwn(files, file) ? files[file]! : null);
+  return judgeCounts(callCounts(walkImports(["src/ticket-mode/server.ts"], { read }).reached, read), listed);
+}
+
+const ONE_READ = 'import { readFileSync } from "node:fs";\nexport const one = () => readFileSync("a");\n';
+
+test("NEGATIVE CONTROL: a new readFileSync in a listed module fails, naming the module", () => {
+  const listed = { "src/ticket-mode/server.ts": 1 };
+  assert.deepEqual(judgeMemory({ "src/ticket-mode/server.ts": ONE_READ }, listed), { over: [], unneeded: [] }, "CONTROL: what is listed passes");
+  const second = `${ONE_READ}export const two = () => readFileSync("b");\n`;
+  assert.deepEqual(judgeMemory({ "src/ticket-mode/server.ts": second }, listed).over, ["src/ticket-mode/server.ts: 2 synchronous calls, 1 listed"]);
+});
+
+test("NEGATIVE CONTROL: a new module with a synchronous call, reached only through src/lib/, fails", () => {
+  const files = {
+    "src/ticket-mode/server.ts": 'import { through } from "../lib/through.ts";\nthrough();\n',
+    "src/lib/through.ts": 'export const through = () => import("./new.ts");\n',
+    "src/lib/new.ts": ONE_READ,
+    "src/lib/unreached.ts": ONE_READ,
+  };
+  assert.deepEqual(judgeMemory(files, {}).over, ["src/lib/new.ts: 1 synchronous calls, 0 listed"]);
+});
+
+test("a count higher than its module needs, or of a module no longer reached, fails", () => {
+  const listed = { "src/ticket-mode/server.ts": 2, "src/lib/gone.ts": 1 };
+  assert.deepEqual(judgeMemory({ "src/ticket-mode/server.ts": ONE_READ }, listed).unneeded, ["src/ticket-mode/server.ts: 2 listed, 1 made", "src/lib/gone.ts: 1 listed, 0 made"]);
+});
+
+test("a module with no call is not counted, and a seed with no file is not reached", () => {
+  const files: Readonly<Record<string, string>> = { "src/ticket-mode/server.ts": 'import "./quiet.ts";\nimport "./gone.ts";\n', "src/ticket-mode/quiet.ts": "export const quiet = 1;\n" };
+  const read = (file: string): string | null => (Object.hasOwn(files, file) ? files[file]! : null);
+  const { reached } = walkImports(["src/ticket-mode/server.ts"], { read });
+  assert.deepEqual([...reached], ["src/ticket-mode/server.ts", "src/ticket-mode/quiet.ts"]);
+  assert.deepEqual(callCounts(reached, read), {});
 });

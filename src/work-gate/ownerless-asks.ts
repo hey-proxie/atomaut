@@ -2,130 +2,13 @@
  * The asks of open pull requests that no live session owns: which red or long-approved pull request is asked of `orchestrator`, and the order that carries each ask.
  * The flag that turns the asks on is read where the orders are decided, so this module makes an ask only when it is called.
  */
-import { subjectMention, subjectRef } from "../review/review-attribution.ts";
-import { approvedSince, UNQUEUED_MINUTES } from "../pulls/approved-unqueued-program.ts";
-import { OUTSIDE, declaredIdentities, reviewTrustOf } from "../review/review-trust.ts";
-import { CAUSE_OF_STALL, MS_PER_MINUTE, STALL_REASON, hungCheckOf, ownerOfPr, redStartedAt, stallReasonOf } from "./pr-orders/pr-gate-readings.ts";
-import type { ApprovedUnqueuedAskOptions, OwnerlessAsk, OwnerlessAskOptions, OwnerlessScanOptions, RedStallAskOptions, StalledSinceOptions, UnarmedOrder } from "./ownerless-asks.types.ts";
+import { CAUSE_OF_STALL, STALL_REASON } from "./pr-orders/pr-gate-readings.ts";
+import type { OwnerlessAsk, UnarmedOrder } from "./ownerless-asks.types.ts";
 
 /** The flag `prs.ownerlessAsk`, default off. With it on, a red pull request the chairman opened with no session on it keeps its red build's order, addressed to `OWNERLESS_ASK_SESSION` instead of being withheld. */
 export const OWNERLESS_ASK_FLAG = "prs.ownerlessAsk";
 /** The reader an ownerless red pull request is asked of: `orchestrator` can re-lane it to a session that should fix it, or close it. */
 export const OWNERLESS_ASK_SESSION = "orchestrator";
-/** The stall reasons that are a red build: the PR's own red check, the queue's ejection, and a build that never finished. */
-const RED_STALL_REASONS: readonly string[] = Object.freeze([STALL_REASON.RED, STALL_REASON.EJECTED, STALL_REASON.HUNG_CHECK]);
-/**
- * The owner sources the ask reaches: `ceo` is nobody named and `owner-gone` a dead owner, and `chairman-author` is a chairman's own pull request. A dependency
- * bot's pull request keeps its worker, and an automation writer's keeps its own rung.
- */
-const OWNERLESS_ASK_SOURCES: readonly string[] = Object.freeze(["chairman-author", "ceo", "owner-gone"]);
-
-/**
- * The open pull requests the ask reaches (`ownerlessAskOf` is not `null`). This is the population `ownerless-pr-unreached` counts. PURE.
- * @param prs the open pull requests
- * @param options the required checks, the clock and the identities the org declares
- * @param options.required the required checks, or `null`
- * @param options.nowMs the clock, in milliseconds
- * @param options.declared the identities the org declares
- */
-export function ownerlessRedPrs(prs: any[], { required, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions): any[] {
-  return prs.filter((pr) => ownerlessAskOf({ pr, required, nowMs, declared }) !== null);
-}
-
-/**
- * The ask for ONE pull request, or `null`. The pull request must carry no session (owner source `chairman-author`,
- * `ceo` or `owner-gone`) and be one of: red, ejected or hung (`RED_STALL_REASONS`), or approved and out of the queue for MORE than `UNQUEUED_MINUTES`.
- * An OUTSIDE pull request is never asked under `ceo` or `owner-gone`: its author is not ours to wake, and `reviewOnlyRefs` withholds it. PURE.
- * @param options the pull request, the required checks, the clock and the identities the org declares
- * @param options.pr the open pull request
- * @param options.required the required checks, or `null`
- * @param options.nowMs the clock, in milliseconds
- * @param options.declared the identities the org declares
- */
-export function ownerlessAskOf(options: OwnerlessAskOptions): OwnerlessAsk | null {
-  const { pr, required, nowMs, declared = declaredIdentities() } = options;
-  if (!pr) return null;
-  const { source } = ownerOfPr(pr);
-  if (!OWNERLESS_ASK_SOURCES.includes(source)) return null;
-  if (source !== "chairman-author" && reviewTrustOf(pr, declared) === OUTSIDE) return null;
-  const reason = stallReasonOf(pr, required, nowMs);
-  if (RED_STALL_REASONS.includes(reason)) return redStallAsk(pr, { reason, source, required, nowMs });
-  if (reason !== STALL_REASON.UNARMED) return null;
-  return approvedUnqueuedAsk(pr, { reason, source, nowMs });
-}
-
-/**
- * The ask for a red, ejected or hung pull request, timed from the moment its stall began.
- * @param pr the open pull request
- * @param options the stall reason, the owner rung and the required checks
- * @param options.reason the stall reason
- * @param options.source the owner rung the pull request was found under
- * @param options.required the required checks, or `null`
- * @param options.nowMs the clock, in milliseconds
- */
-function redStallAsk(pr: any, options: RedStallAskOptions): OwnerlessAsk {
-  const { reason, source, required, nowMs } = options;
-  const since = stalledSinceMs({ pr, reason, required, nowMs });
-  return { reason, source, minutes: since === null ? null : minutesBetween(since, nowMs), mention: subjectMention(pr), number: pr.number, repo: pr.repo };
-}
-
-/**
- * The ask for an approved pull request out of the queue for longer than `UNQUEUED_MINUTES`, or `null` while it has not been that long.
- * @param pr the open pull request
- * @param options the stall reason, the owner rung and the clock
- * @param options.reason the stall reason
- * @param options.source the owner rung the pull request was found under
- * @param options.nowMs the clock, in milliseconds
- */
-function approvedUnqueuedAsk(pr: any, options: ApprovedUnqueuedAskOptions): OwnerlessAsk | null {
-  const { reason, source, nowMs } = options;
-  const approved = approvedSince(pr.reviews);
-  if (approved === null || nowMs - approved <= UNQUEUED_MINUTES * MS_PER_MINUTE) return null;
-  return { reason, source, minutes: minutesBetween(approved, nowMs), mention: subjectMention(pr), number: pr.number, repo: pr.repo };
-}
-
-/**
- * Whole minutes from `sinceMs` to `nowMs`, never negative.
- * @param sinceMs the moment the wait began, in milliseconds
- * @param nowMs the clock, in milliseconds
- */
-function minutesBetween(sinceMs: number, nowMs: number): number {
-  return Math.max(0, Math.floor((nowMs - sinceMs) / MS_PER_MINUTE));
-}
-
-/**
- * The moment a red, ejected or hung pull request's stall began, in ms, or `null` when no time was read.
- * @param options the pull request, its stall reason, the required checks and the clock
- * @param options.pr the pull request
- * @param options.reason the stall reason
- * @param options.required the required checks, or `null`
- * @param options.nowMs the clock, in milliseconds
- */
-function stalledSinceMs(options: StalledSinceOptions): number | null {
-  const { pr, reason, required, nowMs } = options;
-  const at = reason === STALL_REASON.EJECTED ? pr.ejection?.removedAt
-    : (reason === STALL_REASON.HUNG_CHECK ? hungCheckOf(pr, required, nowMs)?.startedAt
-    : redStartedAt(pr, required));
-  const ms = Date.parse(String(at ?? ""));
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/**
- * The asks of one tick, keyed by the subject each order carries (`pr-<ref>`), so `withholdOutsideFollowUps` can re-address the order and
- * say why. PURE.
- * @param prs the open pull requests
- * @param options the required checks, the clock and the identities the org declares
- * @param options.required the required checks, or `null`
- * @param options.nowMs the clock, in milliseconds
- * @param options.declared the identities the org declares
- */
-export function ownerlessAsks(prs: any[], { required, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions): Map<string, OwnerlessAsk> {
-  return new Map(prs.flatMap((pr) => {
-    const ask = ownerlessAskOf({ pr, required, nowMs, declared });
-    return ask ? [[`pr-${subjectRef(pr.repoKey, pr.number)}`, ask] as const] : [];
-  }));
-}
-
 /**
  * The order re-addressed to the reader of an ownerless pull request. Its causeKey moves with the session, as `toDependencyBotWorker`'s
  * does, from the session the order was made to (`ceo`, or `product-manager` for a dead owner). Its prompt OPENS WITH the ask: the pull request, the owner source
@@ -166,4 +49,3 @@ export function ownerlessUnarmedOrders(asks: Map<string, OwnerlessAsk>): Unarmed
     causeKey: `${OWNERLESS_ASK_SESSION}/${cause}/${subject}`,
   }));
 }
-

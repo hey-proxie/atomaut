@@ -1,21 +1,16 @@
 import type { RunCommand } from "../org-health/index.types.ts";
-import type { ReadMemoCounts, ArmingAnswer, BranchNamed, BranchOfRow, BranchPullRequest, DueIndexArguments, ElsewherePrsOptions, LanePrs, MergedPr, ReadOpenRowsOptions, ReplaceableBranch, RowBranch, RunProgram } from "./reads.types.ts";
+import type { ReadMemoCounts, ArmingAnswer, BranchNamed, BranchOfRow, BranchPullRequest, ElsewherePrsOptions, LanePrs, MergedPr, ReplaceableBranch, RowBranch, RunProgram } from "./reads.types.ts";
 import { execFileSync } from "node:child_process";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
 import { LS_REMOTE_ARGS, rowBranchesInListing } from "../row-claim/row-branch-rule.ts";
-import { stateEntryPath } from "../host/host-config.ts";
-import { webhookMode } from "./event-gate.ts";
 import { armedFromApi, openPullRequestsQueryArguments } from "../pulls/auto-arm-sweep-program.ts";
 import { rows } from "../plugins/rows.ts";
 import { herdrRun as herdrProbe } from "../agents/herdr-agents.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
-import { recordDueInstants } from "./due-index-write.ts";
 import { NOT_STARTABLE, PARKED_LABEL, ROW_BLOCKED_BY, ROW_LABELS, type ScopeRepository, labelledRows, labelsOf, scopesOf, sessionOf, tagged } from "./vocabulary.ts";
-import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repositoryNow, runBatch } from "./reads/read-memo-and-exit.ts";
-export { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead, primaryDue, primaryLanes, rememberOtherScopesRead, unreadScopes, webhookMode } from "./event-gate.ts";
-export type { EventGate, GateFacts } from "./event-gate.types.ts";
+import { defaultRun, defaultSpawn, holdReadMemo, isGateProcess, readMemo, readMemoReading, readPrs, readWithFirstWaveTogether, releaseReadMemo, repositoryNow, runBatch } from "./reads/read-memo-and-exit.ts";
 
 /** The line the gate's process says as it ends: `hits` reads answered from memory, `held` distinct answers. */
 export const readMemoLineOf = ({ hits, held }: ReadMemoCounts): string =>
@@ -223,53 +218,6 @@ export function readReadyRows(run: RunCommand = defaultRun): any[] | null {
  */
 export function claimedCommentsForClock(openRows: any[], claimedComments: any[] | null): any[] | null {
   return claimedComments ?? (openRows.some((r) => labelsOf(r).includes(CLAIM_LABEL)) ? null : []);
-}
-
-/**
- * Every open row that carries an `answer:` label, and nothing else.
- *
- * SERVER-SIDE IS NOT AVAILABLE HERE. `gh issue list --label` matches one exact label, and this is a
- * PREFIX over eight possible names, so the filter is local. The read is still one call and asks only for
- * `number,labels` -- no bodies, which is what keeps a 500-row page cheap.
- *
- * EVERY OPEN ROW, not just the promotable ones. A question can sit on a `blocked` or `epic` row -- #914,
- * the row that cost 6.5 hours, is `fleet-gated` and would have been outside a promotable-only read. A
- * cause that could not see the row it was written for would be the same defect one level up.
- *
- *
- * @param options the read's scopes and the due index it records to, one field each below
- * @param options.run how commands run, defaulted to the real run
- * @param options.conditional the conditional reader, defaulted for a real `gh` run
- * @param options.home whether this is the ambient run's read, defaulted from `run`
- * @param options.webhook whether this host declares webhook events, defaulted from `home`
- * @param options.dueIndexPath the due-index file, defaulted under the state directory
- * @returns `null` when refused, never `[]`
- */
-export function readOpenRows({ run = defaultRun, conditional = isGhRun(run) ? conditionalFor(undefined) : null, home = isAmbientRun(run), webhook = home && webhookMode(), dueIndexPath }: ReadOpenRowsOptions = {}): any[] | null {
-  const rows = conditional === null ? readOpenRowsAsListed(run) : conditionalOpenRows({ run, conditional });
-  const isWebhookRows = webhook && rows !== null && rows.length > 0 && rows.length < OPEN_ROWS_LIMIT;
-  if (isWebhookRows) {
-    recordDueInstantsOrSay({ path: dueIndexPath ?? stateEntryPath(DUE_INDEX_ENTRY), repo: repositoryNow(), rows });
-  }
-  return rows;
-}
-
-/** The due-index file under the state directory. */
-const DUE_INDEX_ENTRY = "due-index.json";
-
-/** A failed write is said and the rows are still returned: the tick then reads an index that is older than the rows, which only makes it read more, never less than it did.
- *
- * @param dueIndex the index's path, the repository it is for, and the open rows
- * @param dueIndex.path the file the index is written to
- * @param dueIndex.repo the repository the index is for
- * @param dueIndex.rows the open rows the waits are recorded from
- */
-function recordDueInstantsOrSay(dueIndex: DueIndexArguments): void {
-  try {
-    recordDueInstants(dueIndex);
-  } catch (error) {
-    process.stderr.write(`work-gate: the due instants could not be recorded (${String((error as Error).message).split("\n", 1)[0]})\n`);
-  }
 }
 
 /**

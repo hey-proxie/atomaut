@@ -57,6 +57,3 @@ export type ReleaseRequest = { row: number, tracker?: string, session: string, w
 
 /** One order the stall tick gives: a nudge, a release or a notice, to one session about one row. */
 export type StallOrder = { session: string, cause: string, subject: string, discriminator: string, prompt: string, causeKey: string, title?: string, release?: ReleaseRequest, resume?: boolean };
-
-/** Puts back a stream writer a test replaced. */
-export type Restore = () => void;

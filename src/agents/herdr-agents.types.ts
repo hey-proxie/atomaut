@@ -1,9 +1,10 @@
+import type { MemoryFolderPlace } from "../ticket-mode/memory-folder/place.types.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 /** Which herdr session a call is made in. Absent means {@link ORG_SESSION}. */
 export type SessionOption = { session?: string };
 
 /** The options of {@link openPane}: the session, and the base the pane's private `TMPDIR` is made under (`session-temporary.ts`), when the caller gives its panes one. */
-export type PaneOption = SessionOption & { tmpBase?: string };
+export type PaneOption = SessionOption & { tmpBase?: string; memory?: MemoryFolderPlace };
 
 /** The options of {@link agentStartArguments}: the pane it starts in, what reaches the agent, and the session. */
 export type AgentStartOptions = SessionOption & { pane: string; agentTail: string[]; };
@@ -49,7 +50,7 @@ export type PaneRefusalCaused = { refusal: string; cause?: unknown; };
 export type NamedWorkspaceRefusal = { refusal: string; workspace?: string; };
 
 /** What a pane is created with: its label, environment, directory, session, and the base of its private `TMPDIR`. */
-export type PaneCreateOptions = { label: string; env: Record<string, string>; cwd: string | undefined; session: string; tmpBase?: string };
+export type PaneCreateOptions = { label: string; env: Record<string, string>; cwd: string | undefined; session: string; tmpBase?: string; memory?: MemoryFolderPlace };
 
 /** What `workspace create` answered, parsed, or the failure it was refused with. */
 export type CreateAnswer = { ok: true, value: unknown } | { ok: false, err: unknown };

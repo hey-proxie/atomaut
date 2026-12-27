@@ -33,8 +33,6 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { AUTO_OFF_MIRROR_PATH, AUTO_OFF_MIRROR_STALE_MINUTES, AUTO_OFF_RECORD_STALE_MINUTES, AUTO_OFF_REFUSAL_MINUTES, ORDER_STALL_MINUTES, SIGNALS } = await import("../../org-health/thresholds.ts");
 const { autoOffRefusalReading, parseAutoOffMirror, readAutoOffRefusal } = await import("../../org-health/overdue-readings.ts");
-const { orgHealthOrders, orgHealthReadings, orgHealthTick } = await import("../../org-health/fleet-build-readings.ts");
-
 const MINUTE_MS = 60_000;
 const NOW = Date.parse("2026-10-06T17:00:00Z");
 const SIGNAL = "fleet-auto-off-refusing";
@@ -227,40 +225,4 @@ test("reading the real path: a mirror written to `runs/fleet-auto-off-mirror.jso
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-const QUIET = { now: NOW, lastMergedAt: NOW - 60 * MINUTE_MS, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, claimRefusals: [],
-  drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
-
-test("the readings carry the signal only when the fact is given, and the order names the signal, the reason, the age and the bound", () => {
-  assert.equal(orgHealthReadings(QUIET as never).some((r) => r.signal === SIGNAL), false);
-  const readings = orgHealthReadings({ ...QUIET, autoOff: refusing(16) } as never);
-  const orders = orgHealthOrders(readings);
-  assert.equal(orders.length, 1);
-  assert.equal(orders[0].subject, SIGNAL);
-  assert.equal(orders[0].session, "ceo");
-  assert.match(orders[0].prompt, /ORG HEALTH: `fleet-auto-off-refusing` HAS TRIPPED\./);
-  assert.match(orders[0].prompt, /stale-checkout/);
-  assert.match(orders[0].prompt, /16 min/);
-  assert.match(orders[0].prompt, /It first tripped at 2026-10-06T16:59:/);
-  assert.match(orders[0].prompt, /orchestrator/);
-  assert.match(orders[0].prompt, /DO NOT RUN `fleet:\*`/);
-});
-
-test("the tick reads the record itself when the caller gives none: a standing refusal is offered, a record that cannot be read is said on stderr", () => {
-  const said: string[] = [];
-  const offered = orgHealthTick(QUIET as never, { log: (line) => { said.push(line); }, readAutoOff: () => refusing(16) as never });
-  assert.deepEqual(offered.map((o) => o.subject), [SIGNAL]);
-  assert.deepEqual(said, [], "a tripped signal's report is its order, and a line written every tick would be offered as a fault of its own");
-
-  const unread: string[] = [];
-  const none = orgHealthTick(QUIET as never, { log: (line) => { unread.push(line); }, readAutoOff: () => ({ unreadable: "the mirror is gone" }) });
-  assert.deepEqual(none, []);
-  assert.match(unread.join(""), /org-health: fleet-auto-off-refusing UNKNOWN -- the mirror is gone; it is not read as clear\./);
-});
-
-test("a caller's own `autoOff` fact wins over the reader, which is not asked", () => {
-  const orders = orgHealthTick({ ...QUIET, autoOff: { refusal: null, readAt: READ_AT } } as never,
-    { log: () => undefined, readAutoOff: () => { throw new Error("must not be asked"); } });
-  assert.deepEqual(orders, []);
 });

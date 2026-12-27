@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowTracker, trackerNamed } from "./row-tracker.ts";
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
-import { adopterRowKind } from "./work-gate/org-health.ts";
+import { adopterRowKind } from "./work-gate/org-health/milestone-clock-rows.ts";
 
 const HOME = { key: "", repo: "example/product", board: { owner: "example", number: 1 } };
 const ORG = { key: "agent-org", repo: "example/agent-org", board: { owner: "example", number: 9 } };

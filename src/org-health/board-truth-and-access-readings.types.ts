@@ -66,9 +66,6 @@ export type NotOwnPrInput = { pr: CirclePr; row: number; trackerRepo: string; };
 /** The input of the shelved-circle reading: the circles found, or `null` when the reads they need were refused. */
 export type ShelvedCircleReadingInput = { circles: ShelvedCircle[] | null; };
 
-/** One declared copy: where it came from and where it sits (both relative to the checkout), how many lines its own header says it changed (`null` when the header says none), the original's text (`null` when it could not be read) and the copy's text. */
-export type CopyPair = { original: string, copy: string, allowedLines: number | null, originalText: string | null, copyText: string, comparedIn?: string };
-
 /** The result of the tool-version read: the tool's agreement, from the child that read it. */
 export type ToolAgreementRead = { now: number; result: ToolAgreement; };
 

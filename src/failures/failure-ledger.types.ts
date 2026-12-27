@@ -63,9 +63,3 @@ export type MainRedEvents = { events: FailureEvent[], open: MainRedEpisode | nul
 
 /** The body of a test that runs in a scratch directory: the directory, and the ledger's path inside it. */
 export type ScratchBody = (directory: string, logPath: string) => void;
-
-/** The readings a test hands the tick: the home repository's red, the keyed repositories' readings, and the time. */
-export type LedgerAfterSeen = { trunkRed?: any; keyedTrunkReds?: { repo: string | undefined, red: any }[]; now?: number };
-
-/** A run of code while the standing stderr is redirected into a list. */
-export type RunWithStderr = () => void;

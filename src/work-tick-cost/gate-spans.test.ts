@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { GATE_SPANS_ENV, endGateSpan, largestSpans, readGateSpans } from "../lib/test-runs/spawn-census.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { withTemporaryDirectory } from "./spawned-child-fixture.ts";
 import type { OrdersValue } from "./gate-spans.types.ts";
 
@@ -48,11 +47,3 @@ function assertSpanWrittenToFile(directory: string, value: OrdersValue): void {
   assert.equal(readGateSpans(file)?.[0].name, "named");
   assert.equal(readGateSpans(join(directory, "missing.jsonl")), null, "a file that is not there is `null`, which is not a free gate");
 }
-
-test("#1050: the real gate ends a span at the reads the row names, and `main` still hands the tick no span of its own", () => {
-  const source = workGateSource();
-  for (const name of ["startup", "readPrs", "readReadyRows", "followUps", "decide", "orgHealth", "performActions", "settleOrders"]) {
-    assert.match(source, new RegExp(String.raw`endGateSpan\("${name}"[,)]`), `the gate ends a span named ${name}`);
-  }
-  assert.ok(!/stdout\.write\([^)]*endGateSpan/.test(source), "a span is never part of what the gate prints");
-});

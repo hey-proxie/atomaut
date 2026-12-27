@@ -32,10 +32,9 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { CanaryState } from "../../org-health/fleet-build-readings.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import type { CanaryLedgerOptions, DeclaredFlagKey, FlagSwitchReader, GateOrder, TrackerListing, TrackerRow } from "./flag-switch-ledger.types.ts";
+import type { CanaryLedgerOptions, DeclaredFlagKey, TrackerListing, TrackerRow } from "./flag-switch-ledger.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "flag-switch-ledger-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -51,11 +50,10 @@ const ledger = await import("../../flags/flag-switch-ledger.ts");
 const { discoverFlags, declaresKey, unsetFlags, readFlagLedger, readFlagSwitchesFor, readCanaryState, canaryAbsentFlags, otherTrackerRepos, owedRowsOf, CANARY_ABSENT_MS, FLAGS_WITH_ANOTHER_HOME } = ledger;
 const { SIGNALS } = await import("../../org-health/thresholds.ts");
 const { CANARY_STATE_FILE, flagSwitchReading } = await import("../../org-health/claim-and-tick-readings.ts");
-const { emptyCanaryState, orgHealthOrders, orgHealthReadings } = await import("../../org-health/fleet-build-readings.ts");
+const { emptyCanaryState } = await import("../../org-health/fleet-build-readings.ts");
 const { withMachineryFlag } = await import("../../org-health.ts");
 const { FLAG_REGISTRY } = await import("../../flags/machinery-flag.ts");
 const { ORG_HEALTH_CLASSES } = await import("../../work-gate/org-health-suppression.ts");
-const { orgHealthNow } = await import("../../work-gate/org-health.ts");
 
 const FLAG = (name: string, key: string, file = "src/x.ts") => ({ name, key, file });
 
@@ -174,7 +172,6 @@ test("(3) the real tree against a declaration that sets nothing names the flags 
   assert.deepEqual(decided.unset, [], "every key set `false` is decided, so nothing is counted");
 });
 
-const FACTS = { now: Date.parse("2026-10-12T09:30:00Z"), lastMergedAt: Date.parse("2026-10-12T09:00:00Z"), work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
 const UNSET = { shipped: 8, unset: [
   { name: "AUTO_UNPARK_FLAG", key: "rows.autoUnpark", file: "src/queue/unpark-satisfied.ts", mergedAt: "2026-10-12T08:01:58+00:00", pr: 1118 },
   { name: "HAIKU_BRIEF_FLAG", key: "workers.haikuBrief", file: "src/sessions/haiku-brief.ts", mergedAt: null, pr: null },
@@ -196,60 +193,9 @@ test("(5) the reading: unknown is never clear, a decided set is clear, and an un
   assert.equal(tripped.discriminator, `${signal}@2026-10-12:rows.autoUnpark,workers.haikuBrief`);
 });
 
-const readOrders = (now: number, ledger: unknown) => orgHealthOrders(orgHealthReadings({ ...FACTS, now, flagSwitches: ledger as never })).filter((order) => order.subject === SIGNALS.FLAG_WITHOUT_SWITCH);
-
-test("(5) the order goes to product-manager and ceo, names the keys, is the same all day and a new one the next day", () => {
-  const morning = readOrders(Date.parse("2026-10-12T09:30:00Z"), UNSET);
-  assert.deepEqual(morning.map((order) => order.session), ["product-manager", "ceo"], "the first reader and then ceo, who takes every signal");
-  assert.match(morning[0].prompt, /`rows\.autoUnpark`/);
-  assert.match(morning[0].prompt, /a11ign#928/, "the remedy names the chairman's rule");
-  assert.doesNotMatch(morning[0].prompt, /undefined/);
-  const evening = readOrders(Date.parse("2026-10-12T21:00:00Z"), UNSET);
-  assert.deepEqual(evening.map((order) => order.causeKey), morning.map((order) => order.causeKey), "the same set on the same day is one order however many ticks it lasts");
-  const nextDay = readOrders(Date.parse("2026-10-13T00:30:00Z"), UNSET);
-  assert.notEqual(nextDay[0].causeKey, morning[0].causeKey, "and the next day names it again: once a day");
-  const grown = readOrders(Date.parse("2026-10-12T21:00:00Z"), { ...UNSET, unset: [...UNSET.unset, { name: "B_FLAG", key: "rows.b", file: "src/b.ts", mergedAt: null, pr: null }] });
-  assert.notEqual(grown[0].causeKey, morning[0].causeKey, "a flag shipped that day is a new order that day");
-  assert.deepEqual(readOrders(Date.parse("2026-10-12T09:30:00Z"), { shipped: 8, unset: [] }), [], "nothing unset, no order");
-  assert.deepEqual(readOrders(Date.parse("2026-10-12T09:30:00Z"), undefined), [], "a caller that does not ask adds no reading");
-});
-
 test("(5) the class is declared in the suppression table, as a digest: it has a first reader, so `ceo` reading it again is a turn and not a decision", () => {
   assert.deepEqual(Object.keys(ORG_HEALTH_CLASSES).filter((cls) => cls === SIGNALS.FLAG_WITHOUT_SWITCH), ["flag-without-a-switch"]);
   assert.equal(ORG_HEALTH_CLASSES[SIGNALS.FLAG_WITHOUT_SWITCH].severity, "digest");
-});
-
-const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-/**
- * One gate tick with every other read stubbed.
- * @param readFlagSwitches the flag-switch reader, left out of the options when the caller does not ask
- */
-function gateTick(readFlagSwitches?: FlagSwitchReader) {
-  const now = Date.parse("2026-10-12T09:30:00Z");
-  const said: string[] = [];
-  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
-    { now, lastMergedAt: () => now, readCaptures: () => undefined, readLabJobs: () => [], log: (line: string) => { said.push(line); }, teamAccess: () => undefined, readCopies: () => null, readRefusals: () => [],
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readFlagSwitches && { readFlagSwitches }) } as never) as GateOrder[];
-  return { orders: orders.filter((order) => order.subject === SIGNALS.FLAG_WITHOUT_SWITCH), said };
-}
-
-test("(6) through the gate's `orgHealthNow`: a reader that finds unset flags yields the order, and a caller that does not ask is silent", () => {
-  const asked = gateTick(() => UNSET);
-  assert.deepEqual(asked.orders.map((order) => order.session), ["product-manager", "ceo"], "the fact reached the reading and the reading reached an order");
-  const unasked = gateTick();
-  assert.deepEqual(unasked.orders, [], "undefined is a caller that does not ask, which is every other test of the tick");
-  assert.equal(unasked.said.some((line) => line.includes(`${SIGNALS.FLAG_WITHOUT_SWITCH} UNKNOWN`)), false, "and it is SILENT: not asking is not a refused read");
-  assert.deepEqual(gateTick(() => undefined).orders, [], "a reader that answers undefined adds no fact either");
-  const refused = gateTick(() => null);
-  assert.deepEqual(refused.orders, []);
-  assert.ok(refused.said.some((line) => line.includes(`org-health: ${SIGNALS.FLAG_WITHOUT_SWITCH} UNKNOWN`)), `a null is a stated unknown: ${JSON.stringify(refused.said)}`);
-  assert.deepEqual(gateTick(() => ({ shipped: 8, unset: [] })).orders, [], "and a decided set orders nothing");
-});
-
-test("(6) WIRING: the gate's call site hands `orgHealthNow` the real reader, so the signal is not dead for want of a fact (#2980's lesson)", () => {
-  const gate = workGateSource();
-  assert.match(gate, /readFlagSwitches: readFlagSwitchesFor\(tick\.openRowsRead\),/, "agent-org#1324: the gate hands the open rows it read to the canary half, through the helper the next test runs");
-  assert.match(gate, /import \{ readFlagSwitchesFor \} from "\.\/flags\/flag-switch-ledger\.ts"/);
 });
 
 const PACING_TREE = tree("canary", { "src/g.ts": 'export const PACING_FLAG = "gate.graphqlPacing";\n' });

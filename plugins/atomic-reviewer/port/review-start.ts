@@ -98,7 +98,17 @@ function startedDecision({ seat, claimed }: StartedDecisionOptions): StartedDeci
 
 async function spawnSeat(context: Context, { ref: { pr, head }, start: { model: fallbackModel, seat, brief }, agents, tree, engine }: SpawnPlan) {
   return spawnOf(context)({ session: seat.label, cause: REVIEW_CAUSE, causeKey: `${pr}@${head}`, trust: gateOf(context).trust.INSIDE, ...engineOrderOf(context, engine), ...modelOrderOf(engine, { authorModels: brief?.authorModels, fallbackModel }) },
-    agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvironmentOf(context, seat), ...(boardOf(context).tmpBase === undefined ? {} : { tmpBase: boardOf(context).tmpBase }) });
+    agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvironmentOf(context, seat), ...temporaryOf(boardOf(context)) });
+}
+
+/**
+ * Where the reviewer's temporary folders are made. PURE.
+ * @param board the board the reviewer reads through
+ * @param board.tmpBase the base of its `TMPDIR`
+ * @param board.memoryFolders the place of its memory folder
+ */
+function temporaryOf({ tmpBase, memoryFolders }: ReturnType<typeof boardOf>) {
+  return { ...(tmpBase === undefined ? {} : { tmpBase }), ...(memoryFolders === undefined ? {} : { memoryFolders }) };
 }
 
 async function abandonStart(context: Context, plan: SpawnPlan, refusal: PortRefusal): ReturnType<ReviewerPort["start"]> {

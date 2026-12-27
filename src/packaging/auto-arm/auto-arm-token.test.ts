@@ -19,8 +19,6 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { greenUnheldPrNumbers } from "../../work-gate/causes/pr-checks.ts";
 import { readUnarmed } from "../../work-gate/reads.ts";
-import { greenUnarmedOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";
-import { CAUSES } from "../../failures/cause-declaration.ts";
 
 const WORKFLOWS = join(HOME_CHECKOUT, ".github/workflows");
 const WORKFLOW = join(WORKFLOWS, "auto-arm.yml");
@@ -311,26 +309,4 @@ test("#1969: a refused queue read is `null`, never an empty all-clear -- and a c
     + "request nothing looked at");
   assert.deepEqual(readUnarmed([], rateLimitedRead), [],
     "and with no candidates the read is never made, so it cannot be refused");
-});
-
-test("#1969 ACCEPTANCE: the order names every stranded PR, goes to product-manager, and is keyed on the "
-  + "SET so it clears itself", () => {
-  const [order] = greenUnarmedOrders([1958, 1949]);
-  assert.equal(order.session, "product-manager", "routing: first reader for the queue and merge close-outs");
-  assert.equal(order.cause, "pr-green-unarmed");
-  assert.ok(CAUSES.includes("pr-green-unarmed"), "or worker-profile refuses it at run time");
-  assert.match(order.prompt, /#1958, #1949/, "both, by number -- the shape is the finding");
-  assert.match(order.prompt, /SCOPE/,
-    "it points at arm-pr's own scope line, which is the one place that says whether this is one PR or all");
-  assert.equal(order.causeKey, "product-manager/pr-green-unarmed/1958.1949",
-    "keyed on the SET (fleetBatchOrders' rule): a count would collide two different pairs of PRs");
-  assert.notEqual(greenUnarmedOrders([1958, 1949])[0].causeKey, greenUnarmedOrders([1958, 1940])[0].causeKey,
-    "MUTATION TARGET: two different pairs of the same size must not share a key, or the second is "
-    + "swallowed by the wake ledger's dedupe");
-});
-
-test("#1969: no order for a refused read and none for an empty one -- the two silences are different "
-  + "states and neither may invent an alarm", () => {
-  assert.deepEqual(greenUnarmedOrders(null), [], "refused: nothing is known, so nothing is claimed");
-  assert.deepEqual(greenUnarmedOrders([]), [], "empty: every green unheld PR is armed, which is healthy");
 });

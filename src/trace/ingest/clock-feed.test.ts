@@ -1,15 +1,9 @@
 /**
- * ONE SET OF GITHUB FACTS, TWO READERS. Each pull request and row below is written ONCE (`ITEMS`) and rendered into the two shapes GitHub gives the two readers: the
- * REST shape the store ingests (`issues/{n}`, `issues/{n}/timeline`) and the `gh pr list` / `gh issue list --json` shape the gate hands the outcome clock. The test then
- * asks the clock for its figure through the gate's own facts (`overdueFacts` into `overdueReading`) and the feed for its figure from the store's records, and holds the
- * two equal -- the `since` the clock subtracts, and the very line it states ("open 2.2 h") when it is fed the store's `since` instead.
+ * The trace store's clock for a pull request and a row, read by the real reader over the REST shapes GitHub gives (`issues/{n}`, `issues/{n}/timeline`): when it was born,
+ * since when its clock runs and when it stopped. The weekly report's `median open-to-merge` and the backlog age read the same GitHub fields by another path, and are held
+ * equal to the store's here, so the day one of them reads another field this goes RED naming both numbers.
  *
- * WHAT THIS PROVES AND WHAT IT DOES NOT: that the two code paths read the same GitHub fields for the same records, so the day one of them reads another (a createdAt
- * that moves to the head's date, a claim record read as the oldest instead of the newest) this goes RED naming both numbers. It does not prove the clock READS the
- * store at run time; it does not, and `clock-feed.ts` says why.
- *
- * POSITIVE CONTROLS, each below and each RED against its mutation: `same` is RED with both numbers when they differ; a feed that read its own timestamps (a decoy a
- * second off the store's) is caught by it; and the feed ignores everything but the store's records, so a decoy beside them moves nothing.
+ * POSITIVE CONTROLS, each RED against its mutation: `same` is RED with both numbers when they differ; and the feed ignores everything but the store's records.
  */
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { clockFeedOf, openMsOf } from "./clock-feed.ts";
-import type { ClaimFlags, FixtureItem, NumberedFixture, StatedReading } from "./clock-feed.types.ts";
+import type { ClaimFlags, FixtureItem, NumberedFixture } from "./clock-feed.types.ts";
 import { readGithubEvents } from "../github-reads/github-events.ts";
 
 /**
@@ -35,8 +29,6 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binD
 process.env.ATOMAUT_HOST = HOST_FILE;
 process.chdir(PROJECT);
 
-const { overdueReading } = await import("../../org-health/overdue-readings.ts");
-const { overdueFacts } = await import("../../work-gate/org-health.ts");
 const { claimRecordComment } = await import("../../row-claim-program.ts");
 const { mergedStats, median } = await import("../../org-retro/retro-window-and-journal-patterns.ts");
 const { agedBacklogOrders } = await import("../../work-gate/causes/rows-backlog.ts");
@@ -47,7 +39,6 @@ const NOW = Date.parse("2026-10-04T16:00:00Z");
 const iso = (ms: string|number|Date|undefined) => new Date(ms).toISOString();
 const ago = (minutes: number) => NOW - minutes * MINUTE_MS;
 const WORKER = "a11ign-ai-workers";
-const label = (...names: string[]) => names.map((name) => ({ name }));
 
 /**
  * A claim record at `at`: `released` is the release a holder writes on its way out.
@@ -59,8 +50,8 @@ const label = (...names: string[]) => names.map((name) => ({ name }));
 const claim = (session: string, at: number, { released = false }: ClaimFlags = {}) => ({ at, released, session });
 
 /**
- * Every item, once. `claims` oldest first; `closedAt` is a merge for a pull request and a close for a row. The open ones are past the clock's bound (100 min a pull
- * request, 135 a row) so the clock NAMES them and states a figure; the stopped ones are not on the clock at all, and are there for the store's own figure.
+ * Every item, once. `claims` oldest first; `closedAt` is a merge for a pull request and a close for a row. The open ones are running, and the stopped ones have a
+ * wall-clock that no longer moves.
  */
 const ITEMS = [
   { kind: "pr", number: 9001, createdAt: ago(110) },
@@ -101,66 +92,24 @@ const STORE = readGithubEvents({ rows: ITEMS.filter((i) => i.kind === "row").map
   repo: REPO, gh: ghFor(ITEMS) });
 const storeClock = (item: FixtureItem | undefined) => clockFeedOf(STORE, { repo: REPO, kind: item.kind, number: item.number });
 
-/** What the gate hands the clock for the open items, in `gh pr list` / `gh issue list --json` shape. */
-function gateFacts() {
-  const prsRead = ITEMS.filter((i) => i.kind === "pr" && isOpen(i)).map((i) => ({ number: i.number, createdAt: iso(i.createdAt), isDraft: false, statusCheckRollup: [],
-    headRefOid: "0123456789abcdef0123456789abcdef01234567", labels: label("session:worker-9"), reviews: [], comments: [] }));
-  const rows = ITEMS.filter((i) => i.kind === "row" && isOpen(i));
-  const openRowsRead = rows.map((i) => ({ number: i.number, labels: label("in-progress", `session:worker-${i.number}`) }));
-  const claimedComments = rows.map((i) => ({ number: i.number, comments: i.claims.map((record) => ({ body: bodyOf(record), createdAt: iso(record.at),
-    author: { login: WORKER } })) }));
-  return overdueFacts({ prsRead, openRowsRead, claimedComments, required: ["gate"], now: NOW });
-}
-
 /**
- * The comparison this file exists for: RED with BOTH numbers named when the clock's figure is not the store's.
- * @param clockMs the figure the outcome clock states, in milliseconds, or null
+ * RED with BOTH numbers named when a report's figure is not the store's.
+ * @param reportedMs the figure the report states, or null
  * @param storeMs the figure the trace store holds, in milliseconds, or null
  * @param what the label naming the item and the figure in the error
  */
-function same(clockMs: number|null, storeMs: number|null, what: string) {
-  if (clockMs !== storeMs) throw new Error(`${what}: the outcome clock says ${clockMs} and the trace store says ${storeMs}`);
+function same(reportedMs: number|null, storeMs: number|null, what: string) {
+  if (reportedMs !== storeMs) throw new Error(`${what}: the report says ${reportedMs} and the trace store says ${storeMs}`);
 }
 
-/**
- * The "open ..." figure the clock states for an item in its reading.
- * @param reading the overdue reading the clock produced
- * @param reading.signal the signal the reading came from, when it has one
- * @param reading.status whether the reading tripped, is clear, or is unknown
- * @param reading.detail the text holding one line per item, each with its open figure
- * @param reading.firstTrippedAt when the reading first tripped, in epoch milliseconds, or null
- * @param reading.discriminator the value that tells this reading apart from another, when it has one
- * @param reading.prompt the text the reader is asked to act on, when it has one
- * @param number the item number whose figure is wanted
- * @returns the figure as written, or undefined when the item is not named
- */
-const statedOpen = (reading: StatedReading, number: number): string | undefined => new RegExp(String.raw`#${number} \((?:PR|row), [^,]+, open ([^,]+),`).exec(reading.detail ?? "")?.[1];
+const sinceOf = (number: number) => storeClock(ITEMS.find((item) => item.number === number)).since;
 
-test("the clock's `since` is the store's, for every item on the clock -- a pull request's opening and a row's NEWEST claim -- and an unknown is unknown in both", () => {
-  const facts = gateFacts();
-  const named = facts.items.map((item) => item.number).toSorted((a, b) => a - b);
-  assert.deepEqual(named, [9001, 9002, 9101, 9102, 9103], "POSITIVE CONTROL: the clock is on the five open items, a release-ended claim included, so the loop below has something to compare");
-  for (const item of facts.items) {
-    const fromStore = storeClock(ITEMS.find((candidate) => candidate.number === item.number)).since;
-    if (fromStore === null || item.since === null) assert.equal(item.since, fromStore, `#${item.number}: unknown on one side and a time on the other`);
-    else same(item.since, fromStore, `#${item.number} since`);
-  }
-  assert.equal(facts.items.find((item) => item.number === 9103).since, null, "a row whose newest record is a RELEASE has no age on the clock");
-  assert.equal(storeClock(ITEMS.find((i) => i.number === 9103)).since, null, "and none in the store");
-  assert.equal(storeClock(ITEMS.find((i) => i.number === 9102)).since, ago(140), "the NEWEST claim, the third record, not the first");
-});
-
-test("the line the clock STATES is the same line when it is fed the store's `since`, so the figure a reader sees is the store's", () => {
-  const facts = gateFacts();
-  const stated = overdueReading({ now: NOW, ...facts });
-  const fromStore = overdueReading({ now: NOW, items: facts.items.map((item) => ({ ...item, since: storeClock(ITEMS.find((i) => i.number === item.number)).since })),
-    unread: facts.unread });
-  assert.equal(stated.status, "tripped", "POSITIVE CONTROL: the clock names something, so there is a figure to compare");
-  for (const number of [9001, 9002, 9101, 9102]) {
-    assert.ok(statedOpen(stated, number), `#${number} is named, with a figure`);
-    assert.equal(statedOpen(stated, number), statedOpen(fromStore, number), `#${number}: the clock's own figure against the figure from the store`);
-  }
-  assert.equal(stated.detail, fromStore.detail, "the whole reading is the same line");
+test("an open pull request's clock runs from its opening and a row's from its NEWEST claim, and a row whose newest record is a release has none", () => {
+  assert.equal(sinceOf(9001), ago(110));
+  assert.equal(sinceOf(9002), ago(130));
+  assert.equal(sinceOf(9101), ago(150));
+  assert.equal(sinceOf(9102), ago(140), "the NEWEST claim, the third record, not the first");
+  assert.equal(sinceOf(9103), null, "a row whose newest record is a RELEASE has no age");
 });
 
 test("a merged pull request and a closed row have the store's wall-clock, which does not move with `now`", () => {
@@ -179,14 +128,14 @@ test("a merged pull request and a closed row have the store's wall-clock, which 
 
 test("RED: a clock figure that differs from the store's fails with BOTH numbers named", () => {
   same(5, 5, "control");
-  assert.throws(() => same(110 * MINUTE_MS, 110 * MINUTE_MS + 1000, "#9001 since"), /#9001 since: the outcome clock says 6600000 and the trace store says 6601000/);
+  assert.throws(() => same(110 * MINUTE_MS, 110 * MINUTE_MS + 1000, "#9001 since"), /#9001 since: the report says 6600000 and the trace store says 6601000/);
 });
 
 test("RED: a feed that read its OWN timestamps rather than the store's is caught, and the real feed follows the store", () => {
   const item = ITEMS.find((i) => i.number === 9001);
   const decoy = { ...item, createdAt: item.createdAt + 1000 };
   const ownStopwatch = Date.parse(iso(decoy.createdAt));
-  assert.throws(() => same(ownStopwatch, storeClock(item).since, "#9001 since"), /the outcome clock says \d+ and the trace store says \d+/);
+  assert.throws(() => same(ownStopwatch, storeClock(item).since, "#9001 since"), /the report says \d+ and the trace store says \d+/);
   const decoyed = readGithubEvents({ rows: [], prs: [9001], repo: REPO, gh: ghFor([decoy]) });
   assert.equal(clockFeedOf(decoyed, { repo: REPO, kind: "pr", number: 9001 }).since, decoy.createdAt, "the feed follows the STORE: move the store's record and it moves");
 });

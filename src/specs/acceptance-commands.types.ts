@@ -92,9 +92,6 @@ export type RowLabelsInput = { rowLabels?: unknown; };
 /** A seam result that carries only whether the report passed. */
 export type OkOnly = { ok: boolean; };
 
-/** A pull request that carries only its head commit. */
-export type HeadOnly = { headRefOid: string; };
-
 /** A refusal that carries only its reason. */
 export type ReasonOnly = { reason: string; };
 

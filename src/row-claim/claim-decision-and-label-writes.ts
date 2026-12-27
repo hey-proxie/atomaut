@@ -6,7 +6,7 @@ import { READY_LABEL, DECLINED_FROM_READY_LABEL } from "../queue/ready-label-aud
 import { testsFirstOf } from "../pulls/merge-guard.ts";
 import { runnerReason, laneReason, drainReason, oneRowReason } from "./runner-rule.ts";
 import { readStandIns } from "./lane-stand-in.ts";
-import { readWaitRef } from "../work-gate/org-health.ts";
+import { readWaitRef } from "../work-gate/org-health/wait-reads-and-hold-lifts.ts";
 import { EMERGENCY_PRIORITY_LABEL } from "../work-gate/causes/rows-offer.ts";
 import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
 import { unmetWaitingFor } from "../claim-stall/stall-causes-and-claim-readings.ts";

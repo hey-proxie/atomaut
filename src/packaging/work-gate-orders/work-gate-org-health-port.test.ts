@@ -13,7 +13,6 @@ import { overdueReading } from "../../org-health/overdue-readings.ts";
 import type { OverdueCandidate } from "../../org-health/overdue-readings.types.ts";
 import { OVERDUE_LAST_WRITTEN_FILE, OVERDUE_LIST_SWITCH_ENV, settleOverdueLists } from "../../work-gate/tick.ts";
 import type { FakePortOptions, PostedDecision } from "./work-gate-org-health-port.types.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { TicketPort } from "../../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 
@@ -182,11 +181,4 @@ test("an order that is not the overdue list is left alone, whoever it is for", (
     assert.deepEqual(delivered, others);
     assert.equal(writes.length, 0);
   });
-});
-
-test("the gate's `main` passes its orders through the settle, after the dead man's switch and before the suppression", () => {
-  const source = workGateSource();
-  const switchAt = source.indexOf("...deadMansSwitch({ orders: tick.orders,");
-  const callAt = source.indexOf("quietOrgHealth(settleOverdueLists(tick.orders, { portFor: portOf })");
-  assert.ok(switchAt > 0 && callAt > switchAt, "the call site exists, and sits after the dead man's switch has read the orders");
 });

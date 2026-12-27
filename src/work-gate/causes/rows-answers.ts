@@ -1,18 +1,12 @@
-import { waitingOn, todayIso, ANSWER_PREFIX, answersOwedBy, bareAnswerLabel } from "../../holds/waiting-condition.ts";
+import { waitingOn, todayIso, ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, BLOCKED_LABEL } from "../../project/project-vocabulary.ts";
 import { readUnlessRefused } from "../../ticket-port/rows-by-label.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
 import { conditionalFor, defaultRun, isGhRun, keptClosedAnswers, type ConditionalReads } from "../reads/read-memo-and-exit.ts";
-import { MAX_ROW_ORDERS_PER_TICK, REFUSAL_REASON_CHARS, labelsOf, sessionOf } from "../vocabulary.ts";
-import { withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
-import { readRowTimeline } from "../cause-parts/answer-given-orders.ts";
+import { MAX_ROW_ORDERS_PER_TICK, REFUSAL_REASON_CHARS, labelsOf } from "../vocabulary.ts";
 import type { GhRun } from "../index.types.ts";
-import type {
-  BareAnswerOrderInput, ClosedRowsCarryingOptions, ClosedRowsRead, ClosedRowsRefusal, GhFailureFields, GoneTestSource, RowsOwingAnswersInput,
-} from "../rows-answers.types.ts";
-export { endedAnswerSessionTest, endedSessionLabels, liveWorkspaceLabels, withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
-export { answerGivenOrders, answerGivenOrdersOrNone, readRowTimeline } from "../cause-parts/answer-given-orders.ts";
+import type { ClosedRowsCarryingOptions, ClosedRowsRead, ClosedRowsRefusal, GhFailureFields, GoneTestSource, RowsOwingAnswersInput } from "../rows-answers.types.ts";
 
 /**
  * Why a `gh` call threw, in one line: `gh`'s own first line of stderr when it was captured (`err.stderr`, or the lines after the first of
@@ -144,24 +138,6 @@ function closedRowsCarrying(names: string[], { kind, run }: ClosedRowsCarryingOp
 function refusedClosedRows(verb: string, reason: string): null {
   closedRowsRefusal.line = `${verb}: ${reason}`;
   return null;
-}
-
-/**
- * #2202: `readClosedAnswerRows` with its refusal SAID. Every other reader here degrades to `[]` silently, and
- * that is the one shape this row exists to end for this question -- an answer owed that stopped waking a
- * session with nothing saying it had -- so a refused read is a line, not an empty list.
- * (#3566, slice 5) HANDED THE READ, NOT MAKING IT: the read is one of the follow-ups asked together (`readOpenRowFollowUps`), and the refusal is still
- * said here, where it was, when the answer is used.
- * @param rows what `readClosedAnswerRows` answered
- */
-export function closedAnswerRows(rows: any[] | null): any[] {
-  if (rows === null) {
-    process.stderr.write("NOTE: could not read the closed rows that still owe an answer -- a question on a row "
-      + "a merge already closed -- or a pull request no longer open -- is NOT being chased this tick (#2202, #2641)."
-      + `${closedRowsRefusal.line === null ? "" : ` Refused at ${closedRowsRefusal.line}`}\n`);
-    return [];
-  }
-  return withoutEndedAnswerSessions(rows);
 }
 
 /**
@@ -383,76 +359,4 @@ function sessionsNamedBy(row: any): string[] {
     .filter((name) => name.startsWith(ANSWER_PREFIX))
     .map((name) => name.slice(ANSWER_PREFIX.length).trim())
     .filter((session) => session !== "");
-}
-
-export const bareAnswerOrdersOrNone = (orders: ReturnType<typeof bareAnswerLabelOrders> = []) => orders;
-
-/**
- * `answerOrders`'s natural neighbour (#2711): that one wakes the NAMED session to answer; this wakes the
- * LABELLING session, because the addressee has no way to tell a real question from a label applied out of
- * habit or by mistake, and the label alone cannot say which. Live evidence: `worker-2632` added
- * `answer:ceo` to its own PR #2649 twice with no comment either time, and `ceo` cleared it twice with
- * nothing to answer.
- *
- * THE ROW'S OWN `session:` LABEL IS THE LABELLING SESSION, not the timeline's `actor.login`. Every org
- * session shares one of a handful of GitHub accounts (`.claude/rules/gh-api-budget.md`), so the timeline
- * can say which ACCOUNT wrote the label and never which SESSION -- but every observed case is the row's
- * own holder setting `answer:` on the row they are stopped on, which `sessionOf` already names. A row with
- * no holder has no session this cause can wake, so it is skipped rather than guessed at.
- *
- * @param rowsOwingAnswers `withAnswerLabel`'s output -- open rows and open pull requests together
- *
- * @param run the `gh` runner the row's timeline is read through
- * @param [nowMs] the gate's clock, for the label's grace window (`ANSWER_LABEL_GRACE_MS`)
- */
-export function bareAnswerLabelOrders(rowsOwingAnswers: any[] = [], run: GhRun = defaultRun, nowMs: number = Date.now()) {
-  const orders = [];
-  for (const row of rowsOwingAnswers) {
-    orders.push(...bareAnswerLabelOrdersForRow(row, run, nowMs));
-    if (orders.length >= MAX_ROW_ORDERS_PER_TICK) return orders.slice(0, MAX_ROW_ORDERS_PER_TICK);
-  }
-  return orders;
-}
-
-/**
- * Every unexplained `answer:` label on ONE row/PR, turned into orders. PAID ONLY BY A ROW THAT ALREADY
- * CARRIES THE LABEL AT ALL: the timeline read happens after both cheap checks below have already refused.
- * @param row the row or pull request carrying the labels
- * @param run how `gh` is run, for the row's timeline
- * @param nowMs the gate's clock, in milliseconds
- */
-function bareAnswerLabelOrdersForRow(row: any, run: GhRun, nowMs: number) {
-  const holder = sessionOf(row);
-  const owedSessions = answersOwedBy(row);
-  if (!holder || owedSessions.length === 0) return [];
-  const timeline = readRowTimeline(Number(row.number), run);
-  const orders = [];
-  for (const owed of owedSessions) {
-    const bare = bareAnswerLabel(timeline, owed, nowMs);
-    if (bare) orders.push(bareAnswerLabelOrder({ row, holder, owed, labelledAt: bare.labelledAt }));
-  }
-  return orders;
-}
-
-/**
- * One order: wake `holder` because `owed`'s `answer:` label has nothing said on `row` since `labelledAt`.
- */
-function bareAnswerLabelOrder({ row, holder, owed, labelledAt }: BareAnswerOrderInput) {
-  return {
-    session: holder,
-    cause: "answer-label-unexplained",
-    subject: `row-${subjectRef(row.repoKey, row.number)}`,
-    discriminator: `${owed}/${labelledAt}`,
-    prompt: bareAnswerPrompt(row, owed, labelledAt),
-    causeKey: `${holder}/answer-label-unexplained/row-${subjectRef(row.repoKey, row.number)}/${owed}/${labelledAt}`,
-  };
-}
-
-function bareAnswerPrompt(row: any, owed: string, labelledAt: string): string {
-  const subject = isPullRequest(row) ? "pull request" : "row";
-  return `${subjectMention(row)} carries \`${ANSWER_PREFIX}${owed}\`, applied at ${labelledAt}, with `
-    + `NOTHING posted on this ${subject} since -- so ${owed} cannot tell a real question from a label `
-    + "applied out of habit or by mistake (#2711).\n"
-    + `POST THE QUESTION ${owed} is meant to answer, or remove the label if it no longer applies -- `
-    + "leaving it as it is asks the addressee to clear a label that means nothing.";
 }

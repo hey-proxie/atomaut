@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { APPROVED_DIRTY_FLAG, APPROVED_DIRTY_MINUTES, APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR, HOLDS_PER_PR_SIGNAL, SAME_WAY_RERUN_SIGNAL } from "../../org-health/claim-and-tick-readings.ts";
 import type { DirtyPr } from "../../org-health/claim-and-tick-readings.types.ts";
 import { approvedDirtyReading, approvedDirtyReadings, holdsPerPrReading, sameWayRerunReading } from "../../org-health/hold-and-rerun-readings.ts";
-import { orgHealthOrders, orgHealthReadings } from "../../org-health/fleet-build-readings.ts";
+import { orgHealthOrders } from "../../org-health/fleet-build-readings.ts";
 import type { Reading } from "../../org-health/index.types.ts";
 
 const MINUTE = 60_000;
@@ -89,15 +89,6 @@ test("the three readings are on when the flag is on and each reads its own facts
   });
   assert.deepEqual(on.map((r) => r.signal), [APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR_SIGNAL, SAME_WAY_RERUN_SIGNAL]);
   assert.ok(on.every((r) => r.status === "tripped"));
-});
-
-const signals = (readings: Reading[]) => readings.map((r) => r.signal);
-
-test("orgHealthReadings adds nothing when approvedDirty is not passed or is off", () => {
-  const base = { now: NOW, lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null };
-  const without = signals(orgHealthReadings(base));
-  const off = signals(orgHealthReadings({ ...base, approvedDirty: { enabled: false, prs: [pr()], holds: null, reruns: null } }));
-  assert.deepEqual(off, without);
 });
 
 test("holds: 3 holds on one PR trips and names it; 2 do not", () => {

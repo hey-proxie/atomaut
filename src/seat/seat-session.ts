@@ -2,17 +2,17 @@
  * HEY-103: WHICH HERDR SESSION THE SEATS LIVE IN, for the commands that reach a seat by name (`interrupt:session`, `prompt:session`, the listener's live
  * delivery and its drain).
  *
- * A host with a project roster runs its seats in `org`. A ticket-only host (HEY-101's shape rule, {@link hasTicketOnlyShape}) has no roster: its seats live in
- * the board's own herdr session, `tickets.herdrSession`, which is `tickets` when the key is absent, as `ticket-mode/settings/settings.ts` reads it.
+ * A host with a board (a `tickets` block) has its seats in the board's own herdr session, `tickets.herdrSession`, which is `tickets` when the key is absent, as
+ * `ticket-mode/settings/settings.ts` reads it. A host with no board has them in `org`.
  *
- * A LEAF, so `install/terminal.ts` can import it: it imports only `node:fs` and `ticket-mode/settings/ticket-only-shape.ts`. `ORG_SESSION` is restated from `herdr-agents.ts`,
+ * A LEAF, so `install/terminal.ts` can import it: it imports only `node:fs` and `ticket-mode/settings-view/json-value.ts`. `ORG_SESSION` is restated from `herdr-agents.ts`,
  * which would pull its process and plugin imports into a pure module, and `seat-session.test.ts` pins the two equal.
  * @module
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
+import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import type { SeatSessionSeams, HostFileReader, HostFileWithTickets, HostFileWithStateDirectory } from "./seat-session.types.ts";
 
 /** The herdr session a project host's seats run in: `herdr-agents.ts`'s `ORG_SESSION`, pinned equal by a test. */
@@ -54,6 +54,9 @@ function resolveHome({ env: environment = process.env, read = (path: string) => 
   return path === undefined || path === "" ? ORG_SESSION : seatSessionOf(parsedHostFile(path, read));
 }
 
+/** Whether the parsed host file `host` runs a board, which is what opens the liaison: it has a `tickets` block. */
+const hasBoard = (host: unknown): boolean => isObject(host) && isObject(host.tickets);
+
 /** The host file at `path` as `read` gives it, parsed; or a refusal naming `path`. */
 function parsedHostFile(path: string, read: HostFileReader): unknown {
   try {
@@ -66,11 +69,11 @@ function parsedHostFile(path: string, read: HostFileReader): unknown {
 /**
  * The herdr session the seats of the parsed host file `host` live in. PURE.
  *
- * A ticket-only host answers `tickets.herdrSession`, or {@link DEFAULT_HERDR_SESSION} when the key is absent, and refuses a value that is not a session name.
- * Every other host, a project host that also sets `tickets.herdrSession` included, answers {@link ORG_SESSION}: its liaison is the row-mode seat.
+ * A host with a board answers `tickets.herdrSession`, or {@link DEFAULT_HERDR_SESSION} when the key is absent, and refuses a value that is not a session name: the board opens the liaison there,
+ * with or without a project. A host with no board answers {@link ORG_SESSION}.
  */
 export function seatSessionOf(host: unknown): string {
-  if (!hasTicketOnlyShape(host)) return ORG_SESSION;
+  if (!hasBoard(host)) return ORG_SESSION;
   const named = (host as HostFileWithTickets).tickets.herdrSession;
   if (named === undefined) return DEFAULT_HERDR_SESSION;
   if (typeof named !== "string" || !HERDR_SESSION_NAME.test(named)) throw new SeatSessionRefusal(BAD_SESSION_NAME);
@@ -78,10 +81,10 @@ export function seatSessionOf(host: unknown): string {
 }
 
 /**
- * Where the Claude Code transcripts of a ticket host's liaison are, for the host file at `$ATOMAUT_HOST`: the project folder Claude Code keeps for the liaison's own folder
+ * Where the Claude Code transcripts of the liaison of a host with a board are, for the host file at `$ATOMAUT_HOST`: the project folder Claude Code keeps for the liaison's own folder
  * (`<stateDir>/liaison`), and nothing else. The size check before an order (`context-window.ts`) otherwise reads every transcript on the machine and takes the newest that
  * mentions "You are `liaison`" anywhere, so a session that only quoted the liaison was read as its window and the liaison was `/compact`ed before every spoken message.
- * Undefined, keeping that search, on a host with a project (row mode) or with no host file.
+ * Undefined, keeping that search, on a host with no board or with no host file.
  * @param seams what is read
  * @param seams.env where the host file, `HOME` and `CLAUDE_CONFIG_DIR` are read from
  * @param seams.read how the host file is read
@@ -90,7 +93,7 @@ export function liaisonTranscripts({ env: environment = process.env, read = (pat
   const path = environment[HOST_ENV];
   if (path === undefined || path === "") return undefined;
   const host = parsedHostFile(path, read) as HostFileWithStateDirectory;
-  if (!hasTicketOnlyShape(host)) return undefined;
+  if (!hasBoard(host)) return undefined;
   const home = environment.HOME ?? "";
   const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(home, ".local", "state", "atomaut");
   return join(environment.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects", claudeProjectFolder(join(stateDirectory, "liaison")));

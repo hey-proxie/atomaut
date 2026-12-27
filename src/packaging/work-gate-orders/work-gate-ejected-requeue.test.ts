@@ -12,31 +12,19 @@ import { join } from "node:path";
 import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../../org-health.ts";
 import { CLOSED_UNDER_HALF_FILE, CLOSED_UNDER_HALF_FLAG, closedUnderHalfOrders, rowsClosedUnderOpenHalf } from "../../work-gate/causes/rows-closed-under-half.ts";
-import { REENQUEUE_EJECTED_FLAG, failedEntriesSincePush, jobFailuresOf, mergeGroupGreenSince, ownershipOfFailure, requeueEjected, type EjectionEvidence } from "../../work-gate/causes/pr-ejected.ts";
-import { readArmingOf } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { type ArmingPort } from "../../work-gate/vocabulary.ts";
+import { REENQUEUE_EJECTED_FLAG, failedEntriesSincePush, jobFailuresOf, mergeGroupGreenSince, ownershipOfFailure } from "../../work-gate/causes/pr-ejected.ts";
 import { CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
-import { stalledPrOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import type { PostedDecision, TickInput, World } from "./work-gate-ejected-requeue.types.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 
 const HOME = "a11ign/a11ign";
-const NOW = Date.parse("2026-10-11T17:40:00Z");
 const REMOVED_AT = "2026-10-11T17:16:00Z";
 const PIN_GUARD = "packages/guards/src/docs-release-pin-currency.real-tree.test.ts";
 const PIN_GUARD_TEST_NAME = "no tracked doc pins an a11ign release more than one minor behind the release v0 points at";
 
 const ON = withMachineryFlag(emptyCanaryState(), { name: REENQUEUE_EJECTED_FLAG, on: true });
-const OFF = emptyCanaryState();
-
-const GREEN_AFTER = [{ head_branch: "gh-readonly-queue/main/pr-5123-aaa", conclusion: "success", created_at: "2026-10-11T17:30:00Z" }];
-const RED_AFTER = [{ head_branch: "gh-readonly-queue/main/pr-5130-ddd", conclusion: "failure", created_at: "2026-10-11T17:30:00Z" }];
-
 /**
  * The TAP failure of the pin guard, with the location its diagnostic block carries.
  */
@@ -55,189 +43,6 @@ const logFailed = (lines: string[]) => [
   ...lines.map((line) => `ts\tTest\t${line}`),
   "gate\tEvery job ran\t2026-10-11T17:15:00.0000000Z ##[error]a job reported 'ts', not success",
 ].join("\n");
-
-const QUEUE_EVENTS = (entries: number) => Array.from({ length: entries }, (_, at) => [
-  { __typename: "AddedToMergeQueueEvent", createdAt: `2026-10-11T16:${10 + at * 20}:00Z` },
-  { __typename: "RemovedFromMergeQueueEvent", createdAt: at === entries - 1 ? REMOVED_AT : `2026-10-11T16:${30 + at * 20}:00Z`, reason: "failed_checks" },
-]).flat();
-
-/**
- * The pull request as the tick's list carries it: green on `gate`, ready, not held, with its changed files and comments.
- * @param world the fixture's overrides, each field defaulting to a clean pull request
- */
-const prOf = (world: World = {}) => {
-  const files = world.changed ?? ["src/unrelated.ts"];
-  return {
-    number: world.number ?? 5124, isDraft: false, labels: (world.labels ?? []).map((name) => ({ name })), reviewDecision: "APPROVED", headRefOid: "deadbeef", body: world.body ?? "Closes: none -- test", files: files.map((path) => ({ path })), changedFiles: files.length,
-    comments: world.recorded === true ? [{ body: `<!-- ejected-unqueued: ${REMOVED_AT} -->` }] : [],
-    statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
-  };
-};
-
-function assertRequeuedWithoutHolder(what: string, labels: readonly string[], body: string) {
-  const { arming, gh, port, orders } = tick({ number: 5115, body, labels: [...labels], changed: [".agent-org/roles/product-manager.md", ".acceptance/agent~pm-brief-tests-first-5109.md"] });
-  assert.deepEqual(armCalls(gh), [`armPullAuto ${HOME}#5115`], `${what}: armed once, by the gate`);
-  assert.equal(arming.ejections.size, 0, `${what}: it left the ejected set`);
-  assert.deepEqual(orders, [], `${what}: no manager is woken`);
-  assert.deepEqual(port.comments.map((c) => c.decision.kind), ["pr-ejected-requeued"], `${what}: and the record says so`);
-}
-
-function assertStillEjectedNotArmed(name: string, groups: World["groups"]) {
-  const read = tick({ groups });
-  assert.deepEqual(read.arming.ejections.keys().toArray(), [5124], `${name}: still ejected`);
-  assert.deepEqual(armCalls(read.gh), [], `${name}: nothing armed`);
-}
-
-/**
- * One tick's arming read, as `decide` is handed it.
- * @param input the fixture's overrides, as the pull request and the queue hold them, with the tick's canary state and clock
- * @param input.state the canary state the flag is read from
- * @param input.now the clock in milliseconds
- */
-function tick(input: TickInput = {}) {
-  const { state = ON, now = NOW, ...world } = input;
-  const gh = seeded(world);
-  const port = fakePort();
-  const said: string[] = [];
-  const pr = prOf(world);
-  const arming = readArmingOf([pr], ["gate"], { scope: HOME, run: gh.run, portFor: port.portFor, env: {}, log: (line) => { said.push(line); }, state, now });
-  assert.ok(arming !== null, "the stubbed reads answer");
-  const stamped = [...arming.ejections].map(([number, ejection]) => ({ ...pr, number, ejection }));
-  const orders = stalledPrOrders(stamped, { required: ["gate"], nowMs: now });
-  return { arming, gh, port, said, orders };
-}
-
-function fakePort() {
-  const comments: PostedDecision[] = [];
-  const portFor = (): ArmingPort => ({
-    armMerge() { throw new Error("the code-host port's arm runs arm-pr, which refuses an ejected PR: the re-queue must not go through it"); },
-    postDecision(ref, decision) { comments.push({ ref, decision }); return "1"; },
-  });
-  return { portFor, comments };
-}
-
-/**
- * THE WORLD: the pull request in the fake code host (its arm takes unless `armRefused`), the row its body closes (closed, with no blockers), the merge-group runs and the failed run's log it holds, and a `run` for the
- * two reads core still parses itself, whose arguments the code host builds: the pull request's queue timeline and the open pull requests as the armed rule reads them. `armed` lists the arms asked for.
- * A closed row answers the blocker check like an open one.
- * @param world the fixture's overrides, as the world holds them
- */
-function seeded(world: World = {}) {
-  const number = world.number ?? 5124;
-  const host = createFakeCodeHost();
-  const held = host.rowsWorld;
-  held.repo = HOME;
-  held.pulls.set(number, { number, body: world.body ?? "Closes: none -- test", headRefName: "agent/some-slug", labels: world.labels ?? [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [], armTakes: world.armRefused !== true });
-  const closedNumbers = /Closes #(\d+)/.exec(world.body ?? "")?.slice(1) ?? [];
-  for (const closed of closedNumbers) held.rows.set(Number(closed), fakeRow(held, Number(closed), { state: "CLOSED" }));
-  held.gate.mergeGroupRuns = [{ id: 9001, head_branch: `gh-readonly-queue/main/pr-${number}-ccc`, conclusion: "failure", created_at: "2026-10-11T17:12:00Z" }, ...(world.groups ?? GREEN_AFTER)] as typeof held.gate.mergeGroupRuns;
-  held.ci.logs.set("9001", logFailed(world.log ?? tapFailure()));
-  substituteCodeHost(host);
-  const run = (arguments_: string[]): string => {
-    if (arguments_[0] === "fake-ejection-query") return JSON.stringify({ mergeQueueEntry: null, timelineItems: { nodes: [{ __typename: "PullRequestCommit" }, ...QUEUE_EVENTS(world.entries ?? 1)] } });
-    if (arguments_[0] === "fake-open-pull-nodes") return JSON.stringify(host.rows!.readOpenPullNodes({ repo: arguments_[1] }));
-    throw new Error(`no gh: ${arguments_.join(" ").slice(0, 120)}`);
-  };
-  return { run, host, get armed() { return held.calls.filter((call) => call.startsWith("armPullAuto ")); } };
-}
-
-const armCalls = (gh: ReturnType<typeof seeded>) => gh.armed;
-
-test("the #5124 shape: ejected by the pin guard, diff unrelated, is re-queued once main's newest merge group is green, and no owner is woken", () => {
-  const { arming, gh, port, orders, said } = tick();
-  assert.equal(arming.ejections.size, 0, "it left the ejected set: nobody is told to fix what is not theirs");
-  assert.deepEqual(arming.stranded, []);
-  assert.deepEqual(orders, [], "no order");
-  assert.deepEqual(armCalls(gh), [`armPullAuto ${HOME}#5124`], "armed once, by the gate, through the code host");
-  assert.equal(port.comments.length, 1, "and recorded on the pull request");
-  assert.equal(port.comments[0].decision.kind, "pr-ejected-requeued");
-  assert.match(port.comments[0].decision.text, /docs-release-pin-currency\.real-tree\.test\.ts, which the pull request does not change/);
-  assert.match(said.join(""), /re-armed #5124/);
-});
-
-test("a PR ejected by its own test wakes its holder with the failing test, and is not re-armed", () => {
-  const own = tick({ changed: ["packages/guards/src/docs-release-pin-currency.ts", "README.md"] });
-  assert.deepEqual(own.arming.ejections.keys().toArray(), [5124], "still ejected");
-  assert.deepEqual(armCalls(own.gh), [], "NOT armed: re-arming without a push fails the same way");
-  assert.equal(own.orders.length, 1, "the holder is woken");
-  assert.equal(own.orders[0].discriminator, "ejected");
-  assert.match(own.orders[0].prompt, new RegExp(`Failing subtests: .*${PIN_GUARD_TEST_NAME}`), "with the failing test named");
-  assert.match(own.said.join(""), /stays the owner's -- it fails in packages\/guards\/src\/docs-release-pin-currency\.real-tree\.test\.ts, which the pull request changes or covers/);
-  assert.equal(tick({ changed: ["src/unrelated.ts"] }).arming.ejections.size, 0);
-  assert.equal(tick({ changed: [PIN_GUARD] }).arming.ejections.size, 1);
-});
-
-test("the #5115 shape: ejected, its row CLOSED by a sibling pull request in the other repository, NO holder, green and approved, is re-queued within one tick", () => {
-  const body = "Closes #5109\n\nAcceptance: see .acceptance/agent~pm-brief-tests-first-5109.md";
-  for (const [what, labels] of [["no label at all", []], ["a `session:` label of a session that no longer exists", ["session:worker-5109"]]] as const) {
-    assertRequeuedWithoutHolder(what, labels, body);
-  }
-  const held = tick({ number: 5115, body, labels: ["hold:orchestrator"] });
-  assert.deepEqual(armCalls(held.gh), [], "a held pull request is not armed by the gate");
-  assert.equal(held.arming.ejections.size, 0, "it is not a candidate at all: the hold's own release is what brings it back");
-});
-
-test("main is not green yet, or not known to be: the PR stays ejected and nothing is armed", () => {
-  const running = [{ head_branch: "gh-readonly-queue/main/pr-5130-ddd", conclusion: null, created_at: "2026-10-11T17:30:00Z" }];
-  const older = [{ head_branch: "gh-readonly-queue/main/pr-5120-eee", conclusion: "success", created_at: "2026-10-11T16:00:00Z" }];
-  const cases = Object.entries({ red: RED_AFTER, running, older, none: [] });
-  for (const [name, groups] of cases) {
-    assertStillEjectedNotArmed(name, groups);
-  }
-});
-
-test("once per head: a second failed_checks entry on the same head is the owner's, whatever the log says", () => {
-  const twice = tick({ entries: 2 });
-  assert.deepEqual(twice.arming.ejections.keys().toArray(), [5124]);
-  assert.deepEqual(armCalls(twice.gh), []);
-  assert.match(twice.said.join(""), /failed the queue 2 times on this head/);
-});
-
-test("a log that names no file, or a diff that was not listed whole, is UNKNOWN, and unknown is today's order", () => {
-  const noFile = tick({ log: [`2026-10-11T17:14:00.0000000Z not ok 812 - ${PIN_GUARD_TEST_NAME}`] });
-  assert.equal(noFile.arming.ejections.size, 1);
-  assert.deepEqual(armCalls(noFile.gh), []);
-  assert.match(noFile.said.join(""), /names no file the failure is in/);
-  assert.equal(tick({}).arming.ejections.size, 0);
-  const gh = seeded();
-  const evidence = new Map<number, EjectionEvidence>([[5124, { failedEntries: 1, log: logFailed(tapFailure()), runs: GREEN_AFTER }]]);
-  const partial = { ...prOf(), changedFiles: 250 };
-  const outcome = requeueEjected(new Map([[5124, { removedAt: REMOVED_AT, runId: 9001, failingTests: null }]]),
-    { prs: [partial], scope: HOME, run: gh.run, portFor: fakePort().portFor, state: ON, now: NOW, log: () => {}, evidence });
-  assert.deepEqual(outcome.requeued, [], "250 changed files and 1 listed prove nothing about the file that failed");
-  assert.equal(outcome.remaining.size, 1);
-});
-
-test("an arm that does not read back as armed leaves the order to the owner, and records no re-queue", () => {
-  const refused = tick({ armRefused: true });
-  assert.equal(refused.arming.ejections.size, 1);
-  assert.deepEqual(refused.port.comments.map((c) => c.decision.kind), ["pr-ejected-unqueued"], "never `pr-ejected-requeued` for an arm that did not land; it is out of the queue past the clock, and that is said");
-  assert.match(refused.said.join(""), /does not read as armed/);
-});
-
-test("the flag is OFF by default, and off arms and records nothing: today's order, unchanged", () => {
-  const off = tick({ state: OFF });
-  assert.deepEqual(off.arming.ejections.keys().toArray(), [5124]);
-  assert.equal(off.orders.length, 1, "the owner's order, as before the change");
-  assert.deepEqual(armCalls(off.gh), [], "no arm");
-  assert.deepEqual(off.port.comments, [], "no record");
-  assert.deepEqual(off.arming.stranded, []);
-  assert.equal(tick({ state: ON }).arming.ejections.size, 0);
-});
-
-test("a not-own ejection still unqueued 15 minutes on is counted as approved-unqueued and said ONCE on the pull request", () => {
-  const stranded = tick({ groups: RED_AFTER });
-  assert.deepEqual(stranded.arming.stranded, [5124], "24 minutes after the removal");
-  assert.equal(stranded.port.comments.length, 1);
-  assert.equal(stranded.port.comments[0].decision.kind, "pr-ejected-unqueued");
-  assert.match(stranded.port.comments[0].decision.text, /<!-- ejected-unqueued: 2026-10-11T17:16:00Z -->/);
-  const again = tick({ groups: RED_AFTER, recorded: true });
-  assert.deepEqual(again.arming.stranded, [5124], "still counted");
-  assert.deepEqual(again.port.comments, [], "and not said twice");
-  const young = tick({ groups: RED_AFTER, now: Date.parse(REMOVED_AT) + 5 * 60_000 });
-  assert.deepEqual([young.arming.stranded, young.port.comments], [[], []]);
-  assert.deepEqual(tick({ groups: RED_AFTER, changed: [PIN_GUARD] }).arming.stranded, []);
-});
 
 const queueNode = (type: string, reason?: string) => ({ __typename: type, reason });
 const queueTimeline = (...nodes: object[]) => ({ timelineItems: { nodes } });

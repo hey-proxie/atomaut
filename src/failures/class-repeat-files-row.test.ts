@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
-import { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, FAILURE_CLASSES_PATH, classRowArgv, groupByClass, liveClassRepeatIo, readClassRepeat, type ClassRepeatFact } from "./class-repeat-program.ts";
-import { orgHealthOrders, classRepeatReadings } from "../org-health/fleet-build-readings.ts";
-import type { FilerOptions, RefusedFiling, TickInput, TrackerOptions } from "./class-repeat-files-row.types.ts";
+import { FAILURE_CLASSES_PATH, classRowArgv, groupByClass, liveClassRepeatIo, readClassRepeat } from "./class-repeat-program.ts";
+import type { TrackerOptions } from "./class-repeat-files-row.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { kindRefusal } from "../row-file/title-kind-and-label-refusals.ts";
@@ -17,9 +16,7 @@ afterEach(() => forgetActivation());
 
 const NOW = Date.parse("2026-10-09T09:00:00Z");
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
 const REPO = "a11ign/a11ign";
-const LEDGER = "/state/failure-ledger";
 const INDEX = JSON.stringify({ classes: [
   { id: "x", name: "the x failure", guard: "the x detector in CI", guardNote: null },
   { id: "y", name: "the y failure", guard: null, guardNote: "none in force; ordered on #9" },
@@ -31,43 +28,6 @@ const TWO_IN_X = [closed(10, ["class:x"], 5 * MINUTE), closed(11, ["class:x"], M
 
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH = (): string => { throw new Error("the fake code host runs nothing"); };
-
-/**
- * A filer that records what it was given and answers like `row-file` (the new row's URL on its last line), or throws what a refusal throws.
- * @param options the refusal and the row it answers with
- * @param options.refuse the refusal `row-file` gives, or empty for none
- * @param options.notice a line `row-file` writes before its refusal, or empty for none
- */
-function filer({ refuse = "", notice = "" }: FilerOptions = {}) {
-  const argvs: string[][] = [];
-  const fileRow = (argv: string[]) => {
-    argvs.push(argv);
-    if (refuse || notice) throw Object.assign(new Error(`Command failed: row-file\n${notice}${refuse}\nsecond line`), { stderr: `${notice}${refuse}\nsecond line\n` });
-    return `warning: a line before the url\nhttps://github.com/${REPO}/issues/4500\n`;
-  };
-  return { fileRow, argvs };
-}
-
-const ledgerText = (...lines: [string, number, string][]): string => lines.map(([kind, agoMs, ref]) => `${kind}\t${NOW - agoMs}\t${ref}\n`).join("");
-
-/**
- * One tick's read: a private state directory per call site, so the memory is the test's to keep or throw away.
- * @param options the rows and ledger of the tick
- * @param options.issues the closed rows of the fake code host's world
- * @param options.ledger the failure ledger's text, or an error to throw when it is read
- * @param options.state the directory holding `filed.json`
- * @param options.fileRow the filer, in place of the real `row-file`
- * @param options.labelFails the error the label creation refuses with, or empty for none
- */
-function tick({ issues = TWO_IN_X, ledger, state, fileRow, labelFails }: TickInput) {
-  const tracked = tracker(issues, { labelFails });
-  const logs: string[] = [];
-  const readLedger = () => { if (Error.isError(ledger)) throw ledger; return ledger ?? ""; };
-  const fact = readClassRepeat(tracked.run, REPO, {
-    root: "/project", read: () => INDEX, now: NOW, ledgerPath: LEDGER, readLedger, ...(fileRow ? { fileRow } : {}), statePath: join(state, "filed.json"), log: (line) => { logs.push(line); },
-  });
-  return { fact, logs, world: tracked.world, readings: classRepeatReadings({ now: NOW, classRepeat: fact }) };
-}
 
 /** The fake code host in place with `issues` as the rows of its world. `world.labelsCreated` is the labels it was asked to make sure of; `labelFails` makes that refuse. */
 function tracker(issues: Partial<FakeRow>[], { labelFails = "" }: TrackerOptions = {}) {
@@ -83,164 +43,12 @@ function tracker(issues: Partial<FakeRow>[], { labelFails = "" }: TrackerOptions
 const made: string[] = [];
 const scratch = (name: string): string => { const directory = mkdtempSync(join(tmpdir(), name)); made.push(directory); return directory; };
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
-const freshState = () => scratch("class-repeat-files-row-");
-const orders = (readings: Parameters<typeof orgHealthOrders>[0]) => orgHealthOrders(readings).map((o) => o.prompt);
-const filingsOf = (fact: ClassRepeatFact) => ("unreadable" in fact ? undefined : fact.filings);
-
-test("a class with two closed instances files ONE row naming both, with the kind and the milestone and NOT the class label (#570)", () => {
-  const state = freshState();
-  const { fileRow, argvs } = filer();
-  const { fact, world, readings } = tick({ state, fileRow });
-  assert.equal(argvs.length, 1, "exactly one row is filed");
-  const argv = argvs[0];
-  const after = (flag: string) => argv[argv.indexOf(flag) + 1];
-  assert.equal(after("--kind"), "defect");
-  assert.equal(after("--milestone"), CLASS_ROW_MILESTONE);
-  assert.equal(argv.includes("--label"), false, "the class row is the fix, not an occurrence of the class: no label (#570)");
-  assert.ok(argv.includes("--session=work-gate"));
-  const body = after("--body");
-  for (const linked of ["#10", "#11", "`x`", "the x failure", "the x detector in CI"]) assert.ok(body.includes(linked), `the body names ${linked}`);
-  assert.deepEqual(world.labelsCreated, ["class:x"], "the class label is still made sure of, for the rows that ARE occurrences and are labelled by hand");
-  assert.deepEqual(filingsOf(fact), { x: { filed: "#4500", covers: "11" } });
-  assert.deepEqual(orders(readings), [], "a class that has its row is not also offered to ceo");
-  assert.match(readings[0].detail, /class `x` repeated and was filed as #4500/);
-});
-
-test("the same class on the next tick files nothing (and with the memory gone it DOES: the memory is what stops it)", () => {
-  const state = freshState();
-  const first = filer();
-  tick({ state, fileRow: first.fileRow });
-  assert.equal(first.argvs.length, 1);
-  const second = filer();
-  const again = tick({ state, fileRow: second.fileRow });
-  assert.equal(second.argvs.length, 0, "negative control: a remembered class is not filed again");
-  assert.deepEqual(filingsOf(again.fact), { x: { filed: "#4500", covers: "11" } }, "and it still reads as filed, so the order stays quiet");
-  assert.deepEqual(orders(again.readings), []);
-  rmSync(join(state, "filed.json"));
-  const twin = filer();
-  tick({ state, fileRow: twin.fileRow });
-  assert.equal(twin.argvs.length, 1, "positive control: with the memory gone the same facts file again");
-});
-
-test("a THIRD instance after the row was filed is not a second row, and is still offered to ceo as a new offer", () => {
-  const state = freshState();
-  tick({ state, fileRow: filer().fileRow });
-  const later = filer();
-  const { readings, fact } = tick({ state, fileRow: later.fileRow, issues: [...TWO_IN_X, closed(12, ["class:x"], 0)] });
-  assert.equal(later.argvs.length, 0, "one row per class");
-  const [order] = orders(readings);
-  assert.ok(order, "the newer instance is not covered by the row, so it is offered");
-  assert.match(order, /#4500/);
-  assert.match(order, /earlier occurrence/);
-  assert.equal(readings[0].discriminator, "class-repeat/x@12");
-  assert.deepEqual(filingsOf(fact), { x: { filed: "#4500", covers: "11" } });
-});
-
-test("two ledger events with DIFFERENT refs file a row naming both; the same ref twice does not", () => {
-  const state = freshState();
-  const twoRefs = filer();
-  const { fact } = tick({ state, issues: [], fileRow: twoRefs.fileRow, ledger: ledgerText(["main-red", 20 * MINUTE, "run/1"], ["main-red", 10 * MINUTE, "run/2"]) });
-  assert.equal(twoRefs.argvs.length, 1, "two distinct refs are a repeat");
-  const body = bodyFromArgv(twoRefs.argvs[0]) as string;
-  assert.ok(body.includes("run/1") && body.includes("run/2"), "the body links every occurrence");
-  assert.equal(twoRefs.argvs[0].includes("--label"), false, "a ledger class's row carries no class label either (#570)");
-  assert.deepEqual(filingsOf(fact), { "main-red": { filed: "#4500", covers: "run/2" } });
-  const sameRef = filer();
-  const other = freshState();
-  const standing = tick({ state: other, issues: [], fileRow: sameRef.fileRow, ledger: ledgerText(["main-red", 20 * MINUTE, "run/1"], ["main-red", 10 * MINUTE, "run/1"]) });
-  assert.equal(sameRef.argvs.length, 0, "negative control: one red run seen twice is one event still standing");
-  assert.deepEqual(filingsOf(standing.fact), {});
-});
-
-test("a ledger kind counts beside the closed rows, and with no filer it is a repeat the order still offers", () => {
-  const { readings, fact } = tick({ state: freshState(), issues: [], ledger: ledgerText(["main-red", 20 * MINUTE, "run/1"], ["main-red", 10 * MINUTE, "run/2"]) });
-  assert.equal(filingsOf(fact), undefined, "no filer, no filings: today's fact");
-  const [order] = orders(readings);
-  assert.match(order, /main-red/);
-  assert.match(order, /run\/1, run\/2/);
-  assert.equal(readings[0].discriminator, "class-repeat/main-red@run/2");
-});
-
-test("a refused filing keeps the order to ceo, says it was refused and why, and is retried next tick", () => {
-  const state = freshState();
-  const refusing = filer({ refuse: "row-file: REFUSING to file -- missing Open-check" });
-  const { readings, fact, logs } = tick({ state, fileRow: refusing.fileRow });
-  assert.deepEqual(filingsOf(fact), { x: { refused: "row-file: REFUSING to file -- missing Open-check" } }, "the reason is stderr's first line, not the whole message");
-  const order = orders(readings)[0];
-  assert.ok(order, "the order to ceo stands");
-  assert.match(order, /THE CLASS ROW WAS NOT FILED/);
-  assert.match(order, /REFUSING to file -- missing Open-check/);
-  assert.ok(logs.some((line) => line.includes("could not file class x")), "and it is said on the log");
-  assert.equal(existsSync(join(state, "filed.json")), false, "a refusal is remembered nowhere");
-  const retry = filer();
-  tick({ state, fileRow: retry.fileRow });
-  assert.equal(retry.argvs.length, 1, "positive control: the next tick tries again");
-});
-
-const LAUNCH_NOTICE = "row-file: launched outside a linked worktree, proceeding anyway -- A11Y_POLICY_LAUNCH_REASON=\"class-repeat files the class row\"\n";
-
-test("a refusal that follows the launch notice is logged as the refusal, never as the notice (#4615)", () => {
-  const refusing = filer({ notice: LAUNCH_NOTICE, refuse: "row-file: REFUSING to file -- milestone 'Self-healing org' not found" });
-  const { fact, logs } = tick({ state: freshState(), fileRow: refusing.fileRow });
-  assert.deepEqual(filingsOf(fact), { x: { refused: "row-file: REFUSING to file -- milestone 'Self-healing org' not found" } }, "the first line after the notice");
-  assert.ok(logs.every((line) => !line.includes("proceeding anyway")), "the override notice is not the reason");
-  const bare = filer({ notice: LAUNCH_NOTICE });
-  const silent = tick({ state: freshState(), fileRow: (argv) => { try { return bare.fileRow(argv); } catch (error) { throw Object.assign(error as Error, { stderr: LAUNCH_NOTICE, status: 1 }); } } });
-  const [said] = Object.values(filingsOf(silent.fact) as Record<string, RefusedFiling>);
-  assert.match(said.refused, /wrote nothing after the launch notice/, "when only the notice was written, its absence of a reason is what is said");
-  assert.ok(!said.refused.includes("proceeding anyway"));
-});
-
-test("the class row is filed in the HOME tracker whatever Region its body names (#4615)", () => {
-  const { fileRow, argvs } = filer();
-  tick({ state: freshState(), fileRow });
-  assert.ok(argvs[0].includes("--tracker="), "row-file sends a `.agent-org/` Region to a11ign/agent-org unless told the home tracker, whose key is empty");
-});
-
-test("a label that cannot be made is a refused filing, and row-file is never called", () => {
-  const state = freshState();
-  const filing = filer();
-  const { fact, readings } = tick({ state, fileRow: filing.fileRow, labelFails: "HTTP 403: label create forbidden" });
-  assert.equal(filing.argvs.length, 0);
-  assert.deepEqual(filingsOf(fact), { x: { refused: "HTTP 403: label create forbidden" } });
-  assert.match(orders(readings)[0], /label create forbidden/);
-});
-
-test("a class with NO guard is filed whatever the age of its repeat; one WITH a guard only while the repeat is fresh", () => {
-  const oldPair = (label: string) => [closed(20, [label], 40 * DAY), closed(21, [label], 30 * DAY)];
-  const noGuard = filer();
-  const { readings } = tick({ state: freshState(), fileRow: noGuard.fileRow, issues: oldPair("class:y") });
-  assert.equal(noGuard.argvs.length, 1, "y has guard: null, so its old repeat is filed");
-  assert.deepEqual(orders(readings), [], "and an old repeat is not an order either way");
-  const guarded = filer();
-  tick({ state: freshState(), fileRow: guarded.fileRow, issues: oldPair("class:x") });
-  assert.equal(guarded.argvs.length, 0, "x has a guard in force and its repeat is a month old");
-  const edge = filer();
-  tick({ state: freshState(), fileRow: edge.fileRow, issues: [closed(30, ["class:x"], 60 * MINUTE), closed(31, ["class:x"], CLASS_REPEAT_WINDOW_MS)] });
-  assert.equal(edge.argvs.length, 1, "positive control: the window's edge is inside it");
-});
-
-test("one closed instance is not a repeat and files nothing", () => {
-  const filing = filer();
-  tick({ state: freshState(), fileRow: filing.fileRow, issues: [closed(10, ["class:x"], MINUTE)] });
-  assert.equal(filing.argvs.length, 0);
-});
-
 test("without a filer the fact is the closed-row fact; without a ledger path no ledger is read", () => {
   const tracked = tracker(TWO_IN_X);
   const fact = readClassRepeat(tracked.run, REPO, { root: "/project", read: () => INDEX, now: NOW });
   assert.deepEqual(Object.keys(fact).toSorted(compareCodeUnits), ["index", "rows"], "no `ledger` and no `filings` key unless asked for");
   const live = liveClassRepeatIo();
   assert.ok(live.ledgerPath?.endsWith("failure-ledger") && live.fileRow && live.statePath?.endsWith("class-repeat-filed.json"), "the live gate has one place to ask for all three");
-});
-
-test("a ledger that is absent is no events; one that cannot be read is UNKNOWN beside the closed-row reading, never 'no repeats'", () => {
-  const missing = tick({ state: freshState(), issues: [], ledger: Object.assign(new Error("no such file"), { code: "ENOENT" }) });
-  assert.deepEqual(("unreadable" in missing.fact) ? null : missing.fact.ledger, []);
-  assert.deepEqual(missing.readings.map((r) => r.status), ["clear"]);
-  const broken = tick({ state: freshState(), fileRow: filer().fileRow, ledger: "main-red\tnot-a-number\tref\n" });
-  assert.ok(broken.readings.some((r) => r.status === "unknown" && /failure ledger/.test(r.detail) && /no event kind is known to be free of a repeat/.test(r.detail)));
-  assert.ok(broken.readings.every((r) => r.status !== "tripped"), "x was filed, so there is no order; the gap is stated beside it");
 });
 
 function projectWithIndex(name: string): string {

@@ -4,20 +4,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, afterEach, test } from "node:test";
-import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
-import { StallMemory } from "../claim-stall/stall-memory.test.support.ts";
-import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { COMMANDS } from "../commands.ts";
-import { STOPPED_CLAIMANT_MINUTES } from "../claims/idle-claimant.ts";
-import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, writeDeclaration } from "./worker-state.ts";
+import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, writeDeclaration } from "./worker-state.ts";
 import type { Declaration } from "./worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import type { ParsedDeclaration, RefusedParse, RefusedWhy, Order } from "./worker-state.types.ts";
-import { MIN, NO_RUN, STANDING, T0, claimed, claimContextOf as context, declarationOf as declaration, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
+import type { ParsedDeclaration, RefusedParse, RefusedWhy } from "./worker-state.types.ts";
+import { MIN, T0, claimContextOf as context, declarationOf as declaration, parse, runMain, scratch } from "../worker-state/worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
-
-const stoppedMinutes = STOPPED_CLAIMANT_MINUTES;
 
 const refusalOf = (...words: string[]): string | undefined => {
   const parsed = parse(...words);
@@ -196,115 +190,6 @@ test("`lastDeliveredTo` reads deliveries TO the session from the wake ledger, an
   assert.equal(lastDeliveredTo("", "worker-9"), null);
 });
 
-const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
-
-const rowOf = (labels: string[] = []) => ({ number: 460, title: "row 460", body: "", blockedBy: { nodes: [] },
-  labels: ["in-progress", "session:worker-9", ...labels].map((name) => ({ name })) });
-
-const prOf = ({ pending = false } = {}) => ({ number: 9460, headRefName: "agent/x-460", reviewDecision: "REVIEW_REQUIRED", labels: [],
-  statusCheckRollup: [pending
-    ? { name: "gate", status: "IN_PROGRESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "0001-01-01T00:00:00Z" }
-    : { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "2026-10-10T08:55:00Z" }] });
-
-
-type World = { row?: ReturnType<typeof rowOf>; prs?: object[]; merged?: object[]; status?: string; stateDir: string; ledger?: string; log?: string[] };
-
-/**
- * The minutes, one per tick a minute apart from 0 to 60, at which this world nudges.
- * @param world the rows, pull requests and state directory the ticks read
- */
-function nudgedAt(world: World): number[] {
-  const memory = new StallMemory();
-  const at: number[] = [];
-  for (let m = 0; m <= 60; m++) if (tickAt(m, world, memory).length > 0) at.push(m);
-  return at;
-}
-
-/**
- * One tick at `minutes` after T0, with the nudge memory surviving between calls as the state file does; releases are filtered out, a release is not a nudge.
- * @param minutes the minutes after T0 the tick runs at
- * @param world the rows, pull requests and state directory the tick reads
- * @param memory the nudge memory the tick reads and writes
- */
-function tickAt(minutes: number, world: World, memory: StallMemory): Order[] {
-  const orders = claimStallTick({ rows: [world.row ?? rowOf()], claimedComments: [claimed(460, "worker-9")], openPrs: world.prs ?? [], mergedPrs: world.merged ?? null,
-    io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null, agents: [...STANDING, { label: "worker-9", status: world.status ?? "idle" }], stateDir: world.stateDir,
-    ledger: () => world.ledger ?? "", log: (line: string) => { world.log?.push(line); },
-    read: () => memory.read(), write: (_path: string, state: object) => memory.write(state),
-  } as never) as unknown as Order[];
-  return orders.filter((o) => o.release === undefined);
-}
-
 const cleanup: string[] = [];
 
-const worldIn = (directory: string, ledger = ""): World => ({ prs: [prOf({ pending: true })], stateDir: directory, ledger });
-
-const directoryOf = (declaration: Omit<Declaration, "session" | "at"> | null, minutesBefore = 5): string => {
-  const directory = declaration === null ? scratch("none") : declared(declaration, minutesBefore);
-  cleanup.push(directory);
-  return directory;
-};
-
 after(() => { for (const directory of cleanup) rmSync(directory, { recursive: true, force: true }); });
-
-test("NEGATIVE CONTROL: an idle worker with a fresh `waiting-ci` for an open PR is NOT nudged; with the PR gone it IS", () => {
-  const waiting = directoryOf({ state: "waiting-ci", pr: { number: 9460 } });
-  assert.deepEqual(nudgedAt({ prs: [prOf({ pending: true })], stateDir: waiting }), [], "declared, open, a check running: the wait the worker named");
-  assert.equal(nudgedAt({ prs: [], stateDir: waiting })[0], stoppedMinutes, "the same declaration once the pull request is no longer open: stalled, and told within the figure");
-  assert.deepEqual(nudgedAt({ prs: [prOf()], stateDir: waiting }), [], "agent-org#805: and once the checks have finished, an open pull request is still never a nudge");
-  const merged = { number: 9460, headRefName: "agent/x-460", mergedAt: "2026-10-10T08:58:00Z" };
-  const memory = { 460: { session: "worker-9", idleSince: T0 } };
-  const onMerge = claimStallTick({ rows: [rowOf()], claimedComments: [claimed(460, "worker-9")], openPrs: [], mergedPrs: [merged], io: noGit, repo: "/repo",
-    now: T0 + stoppedMinutes * MIN, restartAt: null, agents: [...STANDING, { label: "worker-9", status: "idle" }], stateDir: waiting, ledger: () => "", log: () => undefined,
-    read: () => memory, write: () => undefined } as never) as unknown as Order[];
-  assert.deepEqual(onMerge.map((o) => o.release?.why), ["merged"], "the declared PR merged: the worker is not left idle on a declaration that stopped being true");
-});
-
-test("an idle worker with NO declaration is nudged at #458's figure (`stoppedMinutes`), not at the 45-minute clock; a `done` herdr status is as idle as `idle`", () => {
-  const none = directoryOf(null);
-  assert.equal(nudgedAt({ stateDir: none })[0], stoppedMinutes, "no PR, no declaration");
-  assert.deepEqual(nudgedAt({ prs: [prOf({ pending: true })], stateDir: none }), [], "agent-org#805: an open PR with a pending check is never a nudge, declared or not");
-  assert.equal(nudgedAt({ stateDir: none, status: "done" })[0], stoppedMinutes);
-  assert.deepEqual(nudgedAt({ stateDir: none, status: "working" }), [], "twin: a working worker is not idle");
-  const [order] = tickAt(stoppedMinutes, { stateDir: none }, new StallMemory({ 460: { session: "worker-9", idleSince: T0 } }));
-  assert.equal(order.cause, "claim-stalled", "its ledger line is #458's `claimed-worker-stalled`, which the cause drives");
-  assert.match(order.prompt, /YOU DECLARED NOTHING/);
-  assert.match(order.prompt, /atomaut worker:state waiting-ci <pr>/);
-  assert.match(order.prompt, /atomaut worker:state blocked <row> <reason>/);
-});
-
-test("a declaration older than the worker's last turn, or made before its claim, is no excuse only for a CLOSED pull request (agent-org#805: an open one is never a nudge); with the PR closed the declaration lapses and the worker is nudged at M", () => {
-  const waiting = { state: "waiting-ci" as const, pr: { number: 9460 } };
-  const turnBegan = `${T0 - 2 * MIN}\tworker-9/claim-stalled/row-460/nudge-1\n`;
-  const old = directoryOf(waiting, 5);
-  assert.deepEqual(nudgedAt(worldIn(old, turnBegan)), [], "agent-org#805: declared 5 minutes ago, before the prompt that began the turn 2 minutes ago: the open PR is still never a nudge");
-  const fresh = directoryOf(waiting, 1);
-  assert.deepEqual(nudgedAt(worldIn(fresh, turnBegan)), [], "declared 1 minute ago, after that prompt: no nudge either");
-  const beforeClaim = directoryOf(waiting, 30);
-  assert.deepEqual(nudgedAt(worldIn(beforeClaim)), [], "agent-org#805: declared before the claim began: still an open PR, still never a nudge");
-  assert.equal(nudgedAt({ ...worldIn(old, turnBegan), prs: [] })[0], stoppedMinutes, "CONTROL: with the PR closed, the declaration is lapsed (its turn ended without declaring) and the worker is nudged at `stoppedMinutes`");
-  assert.deepEqual(tickAt(stoppedMinutes, worldIn(old, turnBegan), new StallMemory({ 460: { session: "worker-9", idleSince: T0 } })), [], "and no order at all for the open PR");
-});
-
-test("`blocked` APPLIES the answer label and posts the reason; the excuse stands while the label does and ends when it is removed", () => {
-  const { world, asked } = writableHost("a11ign/agent-org");
-  const row = world.rows.get(460)!;
-  const parsed = parse("blocked", "460", "the", "spelling", "is", "ambiguous");
-  assert.ok("declaration" in parsed);
-  const { lines } = applyBlocked(parsed.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: fakeWriter([]) });
-  const wanted = `${ANSWER_PREFIX}${DEFAULT_ANSWERER}`;
-  assert.deepEqual(row.labels, [wanted], "the label the gate reads as `answer:<session>`");
-  assert.deepEqual(world.labelsCreated, [wanted], "the label exists in the repository (the fake refuses to apply one that does not)");
-  assert.deepEqual(opsOf(asked), ["ensureTriageLabel", "addLabelToRowIn", "commentOnIssue"], "the label exists before it is applied, and the reason is posted");
-  assert.ok(row.comments.at(-1)?.body.includes("the spelling is ambiguous"), "the comment is the reason");
-  assert.match(lines.join("\n"), new RegExp(wanted));
-
-  const directory = directoryOf(parsed.declaration, 5);
-  const withLabel = { row: rowOf([...row.labels]), stateDir: directory };
-  assert.deepEqual(nudgedAt(withLabel), [], "the row carries the label: an answer is owed, and the worker is not stalled");
-  row.labels = row.labels.filter((label) => label !== wanted);
-  const removed = { row: rowOf([...row.labels]), stateDir: directory };
-  assert.equal(nudgedAt(removed)[0], stoppedMinutes, "the same declaration with the label removed: the excuse ended with it");
-  const order = tickAt(stoppedMinutes, removed, new StallMemory({ 460: { session: "worker-9", idleSince: T0 } }))[0];
-  assert.match(order.prompt, /NO LONGER TRUE/);
-});

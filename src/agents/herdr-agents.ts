@@ -9,6 +9,7 @@ import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/pa
 import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/processes/session-bus.ts";
 import { privateTemporaryEnvironment, TMPDIR_ENV } from "../test-host/session-temporary.ts";
+import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
 import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, ReadAgentsOptions, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, AgentsAndPanes, LabeledAgent, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
@@ -285,8 +286,8 @@ export function herdrAgentName(full: string): string {
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
 export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions): OpenedPane | PaneRefusal {
-  const { env, cwd, session = ORG_SESSION, tmpBase } = options;
-  const create = paneCreateArguments({ label, env, cwd, session, tmpBase });
+  const { env, cwd, session = ORG_SESSION, tmpBase, memory } = options;
+  const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory === undefined ? {} : { memory }) });
   const answer = createAnswer(run, create);
   if (!answer.ok) return paneRefusal(label, answer.err);
   const opened = openedPane(answer.value, label);
@@ -306,8 +307,8 @@ export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions)
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
 export async function openPaneAsync(run: HerdrRunAsync, label: string, options: OpenPaneOptions): Promise<OpenedPane | PaneRefusalCaused> {
-  const { env, cwd, session = ORG_SESSION, tmpBase } = options;
-  const create = paneCreateArguments({ label, env, cwd, session, tmpBase });
+  const { env, cwd, session = ORG_SESSION, tmpBase, memory } = options;
+  const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory === undefined ? {} : { memory }) });
   const answer = await createAnswerAsync(run, create);
   if (!answer.ok) return paneRefusal(label, answer.err);
   const opened = openedPane(answer.value, label);
@@ -353,10 +354,13 @@ async function createAnswerAsync(run: HerdrRunAsync, create: string[]): Promise<
  * @param options.cwd the directory the pane's shell starts in
  * @param options.session the herdr session
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
+ * @param options.memory the memory folders' place, for a pane that gets a memory folder (HEY-487)
  */
-function paneCreateArguments({ label, env, cwd, session, tmpBase }: PaneCreateOptions): string[] {
-  const temporary = env[TMPDIR_ENV] === undefined ? privateTemporaryEnvironment(tmpBase, label) : { env: {} };
+function paneCreateArguments({ label, env, cwd, session, tmpBase, memory }: PaneCreateOptions): string[] {
+  const given = memory === undefined ? undefined : { place: memory, nodeOptions: env[NODE_OPTIONS_ENV] ?? process.env[NODE_OPTIONS_ENV] };
+  const temporary = env[TMPDIR_ENV] === undefined ? privateTemporaryEnvironment(tmpBase, label, given) : { env: {} };
   if (temporary.refusal !== undefined) defaultSay(`${label} was started without a private TMPDIR: ${temporary.refusal}`);
+  if (temporary.memoryRefusal !== undefined) defaultSay(`${label} was started without a memory folder: ${temporary.memoryRefusal}`);
   return ["--session", session, "workspace", "create", "--label", label, "--no-focus",
     ...(cwd === undefined ? [] : ["--cwd", cwd]),
     ...Object.entries({ [SESSION_BUS_ENV]: NO_SESSION_BUS, ...env, ...temporary.env }).flatMap(([key, value]) => ["--env", `${key}=${value}`])];
