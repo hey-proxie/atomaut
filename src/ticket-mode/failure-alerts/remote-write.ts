@@ -64,7 +64,7 @@ function literalChunk(literal: Buffer): Buffer[] {
 
 /**
  * Send `samples` to the remote-write address under `metrics`, taken at `at`, in ms. THROWS when it is not reached or refuses them.
- * No connection is kept for the next send: the store closes an idle one after about as long as the board waits between sends, and `fetch` fails a send that meets one it is closing (HEY-507).
+ * No connection is kept for the next send: left to its default, the store closes an idle one after 1 minute, about as long as the board waits between sends, and `fetch` fails a send that meets one it is closing (HEY-507).
  */
 export async function sendSamples(metrics: string, samples: readonly Sample[], at: number): Promise<void> {
   const response = await fetch(`${metrics}/api/v1/write`, {
