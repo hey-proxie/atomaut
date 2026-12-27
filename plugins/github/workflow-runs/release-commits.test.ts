@@ -129,3 +129,16 @@ test("HEY-469: a full page of prereleases with no latest release publishes nothi
   const misshapenLatest = buried({ message: "no" });
   assert.equal(await readOver(misshapenLatest, "a"), null);
 });
+
+test("HEY-469: a full page with a published release among it does not ask for the latest", async () => {
+  const asked: string[] = [];
+  const page = Array.from({ length: 10 }, (_, n) => release(`v${n}`, n));
+  await readOver(ghOver(page, { "a...v9": "ahead" }, asked), "a");
+  assert.deepEqual(asked, [LIST, `repos/${REPOSITORY}/compare/a...v9`]);
+});
+
+test("HEY-469: a release with no tag, draft or prerelease field is another shape, and null", async () => {
+  const shapes = [null, { draft: false, prerelease: false }, { tag_name: "v1", prerelease: false }, { tag_name: "v1", draft: false }];
+  const answers = await Promise.all(shapes.map((shape) => readOver(ghOver([shape]), "a")));
+  assert.deepEqual(answers, [null, null, null, null]);
+});

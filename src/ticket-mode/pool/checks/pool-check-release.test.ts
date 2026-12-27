@@ -78,3 +78,31 @@ test("HEY-469: a watch for an event waits for no install, and no release is read
   await board.sweep();
   assert.deepEqual(board.codeHost.calls.filter((call) => call.startsWith("readReleasesHolding")), []);
 });
+
+/** The releases the sweep read for a board whose one check is `one`. */
+async function releaseReads(one: CheckRecord): Promise<readonly string[]> {
+  const board = world(one);
+  await board.sweep();
+  return board.codeHost.calls.filter((call) => call.startsWith("readReleasesHolding"));
+}
+
+const READ = [`readReleasesHolding ${REPOSITORY} abc`];
+const WINDOW = { kind: "merge-queue", repository: REPOSITORY, pass: "absent", windowMs: 24 * HOUR } as const;
+
+test("HEY-469: releases are read for an agent check no run holds and for a board window not begun, and for no other check", async () => {
+  assert.deepEqual(await releaseReads(check()), READ);
+  assert.deepEqual(await releaseReads(check({ verifier: { run: null, tries: 1 } })), READ);
+  assert.deepEqual(await releaseReads(check({ needs: { capability: "mac", why: "x", routedTo: "here" } })), READ);
+  assert.deepEqual(await releaseReads(check({ runner: "board", observe: { spec: WINDOW, from: MERGED_AT } })), READ);
+  assert.deepEqual(await releaseReads(check({ verifier: { run: "c1", tries: 1 } })), []);
+  assert.deepEqual(await releaseReads(check({ needs: { capability: "mac", why: "x" } })), []);
+  assert.deepEqual(await releaseReads(check({ runner: "board", observe: { spec: WINDOW, from: MERGED_AT, began: MERGED_AT } })), []);
+  assert.deepEqual(await releaseReads(check({ runner: "board" })), []);
+  assert.deepEqual(await releaseReads(check({ runner: "person" })), []);
+});
+
+test("HEY-469: a board check with a dueAt is not read as installed by it", async () => {
+  const board = world(check({ runner: "board", dueAt: MERGED_AT, observe: { spec: WINDOW, from: MERGED_AT } }));
+  await board.sweep();
+  assert.equal(board.checkNow().observe?.began, undefined);
+});

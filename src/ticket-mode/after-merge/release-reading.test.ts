@@ -194,3 +194,39 @@ test("HEY-469: a commit that could not be compared stays unread when the next as
   await assertAsked();
   assert.deepEqual(calls.slice(1), [`releases ${OTHER} b`, `releases ${OTHER} b`]);
 });
+
+test("HEY-469: a merge into the tool's own repository with no commit is not asked for one", async () => {
+  const { calls, read } = world();
+  await read({ url: "https://github.com/a11ign/agent-org/pull/1", at: 0 });
+  assert.deepEqual(calls, []);
+});
+
+test("HEY-469: a host that reads releases and no pull request says nothing of a merge with no commit", async () => {
+  const { context, calls } = world();
+  const released = await releaseReading({ ...context, codeHost: { readReleasesHolding: context.codeHost.readReleasesHolding } }, [merge(1)]);
+  assert.deepEqual([released(merge(1)), calls], [undefined, []]);
+});
+
+test("HEY-469: a failed read after an unread commit says nothing of either", async () => {
+  const { board, read } = world();
+  board.at += OTHER_REPOSITORY_GRACE_MS;
+  board.answer = { publishes: true, held: [], unread: ["a"] };
+  await read(merge(1, "a"), merge(2, "b", board.at));
+  board.at += RELEASES_EVERY_MS;
+  board.answer = null;
+  const released = await read(merge(1, "a"), merge(2, "b", board.at));
+  assert.deepEqual([released(merge(1, "a")), released(merge(2, "b"))], [undefined, undefined]);
+});
+
+test("HEY-469: a failed read is told in words that name the repository and why", async () => {
+  const { context, board } = world();
+  const words: string[] = [];
+  const reads = { missed: (miss: { words: string }) => void words.push(miss.words), answered: () => undefined };
+  board.answer = null;
+  await releaseReading({ ...context, reads }, [merge(1, "a")]);
+  board.at += RELEASES_EVERY_MS;
+  board.answer = new Error("HTTP 502");
+  await releaseReading({ ...context, reads }, [merge(1, "a")]);
+  assert.equal(words[0], `the releases of ${OTHER} could not be read for the After-merge checks that wait for one`);
+  assert.equal(words[1], `${words[0]}: HTTP 502`);
+});
