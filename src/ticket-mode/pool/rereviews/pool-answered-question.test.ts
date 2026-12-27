@@ -364,3 +364,15 @@ test("HEY-466: what a look keeps of an answer is read back, and a look that keep
   writeFileSync(path, JSON.stringify({ heads: {}, started: [], resumed: [], looks }));
   assert.deepEqual([...readReviewerMemory(path).memory.looks], [["good", good]]);
 });
+
+test("HEY-466: one more line under Decisions the reviewer already read is an answer", async () => {
+  const tracker = trackerWith(DECIDED);
+  const run = { ...(await standoffRun({ first: asking(HEAD, "Reading 1 or reading 2?"), descriptions: { "NBF-1": DECIDED }, tracker })), tracker };
+  await run.pool.watchFeedback();
+  await settled();
+  assert.equal(runStatus(run.entry()), "needs-you");
+  refuseStarts(run);
+  await run.decide(`${DECIDED}\n- And the limit is 400 KB.`);
+  await watch(run);
+  assert.equal(run.entry().handedBack, undefined);
+});
