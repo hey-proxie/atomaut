@@ -10,7 +10,7 @@ export type ForcedSaveSeams = Readonly<{
 /** The threads of one process seen waiting for a forced save: its program, and its run by the ticket's key or the unit, null outside every run. */
 export type Waiter = Readonly<{ program: string; run: string | null; threads: number }>;
 
-/** What one scan saw: the waiting processes, or why `wchan` could not be read. */
+/** What one scan saw: the waiting processes, or the refusal that left it unable to say there are none. */
 export type Scan = Readonly<{ waiters: readonly Waiter[] }> | Readonly<{ unreadable: string }>;
 
 /** A scan and when its look was taken. */
