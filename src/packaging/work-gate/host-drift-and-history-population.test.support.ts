@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { TOOL_ROOT } from "../tool-copy/copied-tool-fixture.ts";
 import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import type { CarriedAnswerLookup, HistoryScanOptions, LiveTreeCarryOptions } from "./host-drift-and-history-population.types.ts";
+import type { CarriedAnswerLookup, HistoryScanOptions, LiveTreeCarryOptions, LiveTreeScan } from "./host-drift-and-history-population.types.ts";
 import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
@@ -16,6 +16,16 @@ export function declaredNameOf(file: string): string {
   const folder = file.slice(0, file.indexOf("/"));
   const name = file.slice(file.lastIndexOf("/") + 1);
   return name.startsWith(`${folder}-`) ? name : `${folder}.test.ts`;
+}
+
+/**
+ * The population of the live tree at `liveDirectory` and the memo of its scan, which keeps only what each file's closure visited: all that `carriedFromLiveTree` reads.
+ */
+export function scanLiveTree(liveDirectory: string): LiveTreeScan {
+  const memo = createClosureMemo();
+  const current = historyChargedTests(liveDirectory, { memo });
+  releaseScanCaches(memo);
+  return { current, memo };
 }
 
 /**
@@ -62,9 +72,9 @@ export function carriedFromLiveTree({ liveDirectory, current, memo, touched }: L
 }
 
 /**
- * Drops everything a finished scan holds but what each file's closure visited, which is all `carriedFromLiveTree` reads. The sources, syntax trees and scopes of the live tree are over 1 GB, and the base's scan builds its own.
+ * The sources, syntax trees and scopes of the live tree are over 1 GB, and the base's scan builds its own.
  * @param memo the finished scan's memo
  */
-export function releaseScanCaches(memo: ReturnType<typeof createClosureMemo>): void {
+function releaseScanCaches(memo: ReturnType<typeof createClosureMemo>): void {
   for (const cache of [memo.sources, memo.parsed, memo.scopes, memo.edges, memo.texts]) cache.clear();
 }

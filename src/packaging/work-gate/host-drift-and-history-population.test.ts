@@ -12,7 +12,7 @@ import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-decl
 import { hostDriftOrders } from "../../work-gate-program.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { decide } from "./gate-builders-fixture.ts";
-import { declaredNameOf, historyChargedTests, carriedFromLiveTree } from "./host-drift-and-history-population.test.support.ts";
+import { declaredNameOf, historyChargedTests, carriedFromLiveTree, scanLiveTree } from "./host-drift-and-history-population.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -117,6 +117,26 @@ test("#3549: the memoised scan flags a file that joins the history population, a
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("HEY-459: the live tree's scan holds on to nothing but what each closure visited, and carries the same answers", () => {
+  const scratch = join(tmpdir(), "history-scan-");
+  const directory = realpathSync(mkdtempSync(scratch));
+  try {
+    writeHistoryScanTree(directory);
+    assertLiveScanIsReleased(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+function assertLiveScanIsReleased(directory: string) {
+  const { current, memo } = scanLiveTree(directory);
+  assert.deepEqual(current, historyChargedTests(directory));
+  assert.deepEqual([memo.sources, memo.parsed, memo.scopes, memo.edges, memo.texts].map((cache) => cache.size), [0, 0, 0, 0, 0],
+    "the base's scan builds its own caches, and the live tree's are over 1 GB");
+  assert.ok(memo.visited.size > 0, "what each closure visited is all the carried answers read");
+  assertCarriedAnswers(directory, memo);
+}
 
 function writeHistoryScanTree(directory: string) {
   const SHALLOW_CHECK = ["--is-shallow-repo", "sitory"].join("");

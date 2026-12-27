@@ -8,3 +8,6 @@ export type HistoryScanOptions = { memo?: ReturnType<typeof createClosureMemo>; 
 
 /** The live tree's scan state that carries answers over from the base: its directory, entries, memo and touched paths. */
 export type LiveTreeCarryOptions = { liveDirectory: string; current: string[]; memo: ReturnType<typeof createClosureMemo>; touched: Set<string> | null };
+
+/** A finished scan of the live tree: its history population and its released memo. */
+export type LiveTreeScan = { current: string[]; memo: ReturnType<typeof createClosureMemo> };
