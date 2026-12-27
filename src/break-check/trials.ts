@@ -1,5 +1,5 @@
 /** Each fault against the tests that reach its file, nearest first, until one fails or the time of the whole run ends. It runs nothing itself: `Trials.run` does. */
-import type { Attempt, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Trials, TrialResults, Turn, Unbroken, Verdict, Waiting } from "./index.types.ts";
+import type { Attempt, Broken, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Trials, TrialResults, Turn, Unbroken, Verdict, Waiting } from "./index.types.ts";
 import { observedOf, verdictOf } from "./verdict.ts";
 
 /** The most test files of one run: the nearest are tried before the rest are loaded. */
@@ -20,14 +20,25 @@ const STOPPED: Readonly<Record<string, string>> = {
   paused: "the host paused break-check during the run",
 };
 
-/** Try every fault of `trials`, so many at a time as it has jobs, each against its nearest tests before any against farther ones. A fault the time does not reach is `not-run`. */
+/** Try every fault of `trials`, so many at a time as it has jobs, each against its nearest tests before any against farther ones. A fault the time does not reach is `not-run`. A whole command whose unbroken run cannot be used ends the trials before any fault is settled. */
 export async function runTrials(trials: Trials): Promise<TrialResults> {
   const shared: SharedTrials = { ...trials, waiting: trials.faults.map((fault, at) => waitingOf(trials, fault, at)), tried: [], unbroken: new Map(), alreadyFailing: new Set(), problems: new Set() };
+  const broken = trials.isWholeCommand ? await brokenCommandOf(shared) : undefined;
+  if (broken !== undefined) return { tried: [], alreadyFailing: [], problems: [], broken };
   const jobs = await Promise.allSettled(Array.from({ length: trials.jobs }, (_, job) => work(shared, job)));
-  const broken = jobs.find((job) => job.status === "rejected");
-  if (broken !== undefined) throw broken.reason;
+  const failed = jobs.find((job) => job.status === "rejected");
+  if (failed !== undefined) throw failed.reason;
   const alreadyFailing = [...shared.alreadyFailing].toSorted((a, b) => a.localeCompare(b));
   return { tried: shared.tried, alreadyFailing, problems: [...shared.problems] };
+}
+
+/** Why the command of `shared` cannot be tried against its faults, by its unbroken run, which is kept for them. None is made where no fault needs one, and the end of the whole run's time says nothing of the command. */
+async function brokenCommandOf(shared: SharedTrials): Promise<Broken | undefined> {
+  const files = shared.waiting.find(({ attempt }) => attempt.fault.unrunnable === undefined)?.batches[0];
+  if (files === undefined || isLate(shared)) return undefined;
+  const unbroken = await unbrokenOf(shared, 0, files);
+  if (!("why" in unbroken) || unbroken.end?.stopped === "deadline" || isLate(shared)) return undefined;
+  return { why: unbroken.why, tail: unbroken.end?.tail ?? "" };
 }
 
 /** `fault`, numbered `at`, before any of the tests of `trials` has run with it. */
@@ -137,7 +148,7 @@ async function runUnbroken(shared: SharedTrials, job: number, files: readonly st
 function unusable(shared: SharedTrials, end: RunEnd, files: readonly string[]): Unbroken {
   const why = unbrokenWhy(end, files);
   if (end.stopped !== "deadline") shared.problems.add(`${why}${tailWords(end)}`);
-  return { why };
+  return { why, end };
 }
 
 const tailWords = ({ tail }: RunEnd): string => (tail === undefined ? "" : `; the last lines it printed:\n\n\`\`\`\n${tail}\n\`\`\``);

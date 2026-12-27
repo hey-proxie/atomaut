@@ -227,3 +227,11 @@ test("HEY-383: when a host:install unit names the fallback host file, the sentin
   for (const host of [own, project]) writeFileSync(host, "{}");
   assert.deepEqual(changed().toSorted(compareCodeUnits), [own, project].toSorted(compareCodeUnits));
 });
+
+test("HEY-505: the run is given a folder of suite slots of its own, whatever the caller named, so no test takes one of the host's", () => {
+  const environment: NodeJS.ProcessEnv = { HOME: "/home/someone", ATOMAUT_SUITE_SLOT_DIR: "/tmp/agent-org-suite-slots-1000" };
+  const remove = layTestHost(environment, git);
+  const folder = environment.ATOMAUT_SUITE_SLOT_DIR;
+  remove();
+  assert.equal(folder, join(dirname(environment.ATOMAUT_HOME!), "slots"));
+});

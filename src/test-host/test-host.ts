@@ -13,6 +13,8 @@
  *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`ATOMAUT_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
  *     agents host a test run otherwise read the machine's `~/.cache/atomaut` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
  *     So are the variables the host's `gh` wrapper routes by (`GH_ROUTING_ENV`, HEY-133), so that the wrapper refuses a `gh` call that inherits the run's environment, and sends nothing.
+ *   - THE SUITE SLOTS (HEY-505): a folder of the run's too. A test that takes a slot in its own process held one of the host's two until it ended, and two such tests waited for each
+ *     other's while every run on the host waited for them. The run itself took its host slot before this is named.
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
  *     catches a write through a path the override did not cover.
  *
@@ -33,6 +35,7 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/state-files/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
+import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record.ts";
 import { markRunRefused } from "./run-refusal.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
@@ -238,6 +241,7 @@ function layTestHostIn(scratch: string, environment: NodeJS.ProcessEnv, git: Git
   Object.assign(environment, { ATOMAUT_HOST: hostFile, ATOMAUT_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, ATOMAUT_UNDER_TEST: "1" });
   giveRunHome(environment, join(scratch, "user-home"));
   giveRunStateDirectory(environment, hostFile, join(scratch, "state"));
+  Object.assign(environment, { [SLOT_DIR_ENV]: join(scratch, "slots") });
   dropAgentRunVariables(environment);
 }
 
