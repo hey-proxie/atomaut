@@ -3,8 +3,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { main } from "./budget-command.ts";
 import { command, GB } from "./budget-command.test.support.ts";
+import { liveDependencies } from "./budget-host.ts";
+import { sliceOf } from "./command-cap.ts";
+import { UNIT_A } from "./desk.test.support.ts";
 import type { CommandDependencies } from "./index.types.ts";
 
+const SCOPE = `${UNIT_A}-cmd-771.scope`;
+const NO_PEAK = `LoadState=loaded\nActiveState=failed\nResult=oom-kill\nMemoryPeak=[not set]\nMemoryMax=${4 * GB}\n`;
+const NAMED_NEXT = "The next try without --memory is given 3.0 GB and stopped past 5.0 GB; a --memory you name is kept as it is";
 const RUN = ["run", "--name=probe", "--", "make"];
 const UNCAPPED_LINE = "budget: probe was killed (exit code 137), and why is not known: it ran without a memory cap";
 
@@ -23,20 +29,59 @@ test("HEY-483: a 137 with no scope, or with a scope that has no cap, is told it 
   await assertToldUncapped(async (properties) => properties.length === 0);
 });
 
-test("HEY-483: a rise of the slice's oom count while the command ran reaches the line and the board", async () => {
-  const shown = `LoadState=loaded\nActiveState=failed\nResult=oom-kill\nMemoryPeak=[not set]\nMemoryMax=${4 * GB}\n`;
-  const made = await command({ exit: 137, systemctl: async (commandArguments) => (commandArguments[0] === "show" ? shown : "") });
-  let count = 5;
-  const run: CommandDependencies["run"] = async (argv, environment) => {
-    count += 1;
-    return made.deps.run(argv, environment);
-  };
+/** Run a command given 2 GB, as `flags` say, whose scope was stopped with no peak kept, its slice showing `events` at each read in turn; answers the last line, what the board was told and the scopes asked about. */
+async function stoppedWithNoPeak(events: readonly (string | null)[], flags: readonly string[] = []) {
+  const shownScopes = new Set<string>();
+  const made = await command({ exit: 137, systemctl: async ([verb, scope]) => {
+    if (verb !== "show") return "";
+    shownScopes.add(scope!);
+    return NO_PEAK;
+  } });
   const stops: unknown[] = [];
   const connect: CommandDependencies["connect"] = async () => {
     const client = await made.deps.connect();
-    return { ...client, stopped: async (stop) => { stops.push([stop.peakBytes, stop.capBytes]); return client.stopped(stop); } };
+    return { ...client, stopped: async (stop) => {
+      stops.push([stop.scope, stop.peakBytes, stop.capBytes]);
+      return { ok: true, nextBytes: 3 * GB, isMost: false };
+    } };
   };
-  await main(["run", "--name=probe", "--jobs=2", "--memory=2G", "--", "make"], { ...made.deps, run, connect, sliceMemoryEvents: () => `oom ${count}\n` });
-  assert.match(made.err.at(-1)!, /^budget: probe was stopped: it grew past 4\.0 GB /);
-  assert.deepEqual(stops, [[4 * GB, 4 * GB]]);
+  const left = [...events];
+  await main(["run", "--name=probe", "--jobs=2", "--memory=2G", ...flags, "--", "make"], { ...made.deps, connect, sliceMemoryEvents: () => left.shift() ?? null });
+  return { said: made.err.at(-1)!, stops, shownScopes: [...shownScopes] };
+}
+
+test("HEY-483: a rise of the slice's oom count while the command ran reaches the line and the board, for the command's own scope and lease", async () => {
+  const { said, stops, shownScopes } = await stoppedWithNoPeak(["oom 5\n", "oom 6\n"]);
+  assert.equal(said, `budget: probe was stopped: it grew past 4.0 GB (2.0 GB leased and 2.0 GB of headroom). ${NAMED_NEXT}`);
+  assert.deepEqual(stops, [[SCOPE, 4 * GB, 4 * GB]]);
+  assert.deepEqual(shownScopes, [SCOPE]);
+});
+
+test("HEY-483: an elastic command stopped with no peak kept is told its cap without a lease figure", async () => {
+  const { said } = await stoppedWithNoPeak(["oom 5\n", "oom 6\n"], ["--elastic"]);
+  assert.equal(said, `budget: probe was stopped: it grew past 4.0 GB, its lease and headroom. ${NAMED_NEXT}`);
+});
+
+test("HEY-483: an oom count that did not rise while the command ran is the host out of memory", async () => {
+  const { said, stops } = await stoppedWithNoPeak(["oom 5\n", "oom 5\n"]);
+  assert.equal(said, "budget: probe was stopped by the kernel: the host was out of memory (systemd kept no peak for it)");
+  assert.deepEqual(stops, []);
+});
+
+/** Assert that a stop with no peak, the slice showing `events`, says the count could not be read and tells the board nothing. */
+async function assertNoRiseKnown(events: readonly (string | null)[]): Promise<void> {
+  const { said, stops } = await stoppedWithNoPeak(events);
+  assert.match(said, /its peak memory and its slice's oom count could not be read/);
+  assert.deepEqual(stops, []);
+}
+
+test("HEY-483: an oom count that could not be read before or after the command is not taken for a rise", async () => {
+  await assertNoRiseKnown([null, "oom 5\n"]);
+  await assertNoRiseKnown(["oom 5\n", null]);
+});
+
+const ownSlice = sliceOf(liveDependencies().cgroup());
+
+test("HEY-483: the live read of the slice's memory events has its oom line", { skip: ownSlice === null && "this process is in no slice" }, () => {
+  assert.match(liveDependencies().sliceMemoryEvents!()!, /^oom \d+$/m);
 });

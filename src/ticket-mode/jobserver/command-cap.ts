@@ -5,7 +5,7 @@
  *
  * EVERY COMMAND THAT ENDS KILLED IS TOLD SOMETHING (HEY-483). systemd before 256 removes a failed scope's cgroup without saving its `MemoryPeak`, so a first read that comes after that finds none. The parent slice
  * stays, and the `oom` count of its `memory.events` rises when a cgroup below it hits its own limit (a host out of memory raises `oom_kill` only), so a rise stands for the missing peak. KNOWN LIMIT: if the peak is
- * missing, the host ran out of memory, and another command of the slice hit its cap during this one's life, the line names the cap wrongly, and the next try is given more memory than it needs.
+ * missing, the host ran out of memory, and anything else under the slice (or the slice itself) hit a limit during this one's life, the line names the cap wrongly, and the next try is given more memory than it needs.
  *
  * A STOPPED COMMAND'S FAILED SCOPE IS FORGOTTEN (HEY-467), after the board is told of the stop, so clearing it never loses why it ended.
  */
