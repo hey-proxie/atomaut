@@ -9,8 +9,8 @@ const ENDED = `${UNENDED}, to avoid holding up an unattended session`;
 /** What the board reads of a dialog asking a question, with `lines` above its choices. */
 function read(...lines: readonly string[]) {
   const prompt = readSafetyPrompt(["─".repeat(60), ...lines, "❯ 1. Postgres", "  2. SQLite", "Enter to confirm"].join("\n"));
-  assert.equal(prompt?.kind, "unrecognised");
-  return prompt as Extract<typeof prompt, { kind: "unrecognised" }>;
+  assert.ok(prompt?.kind === "unrecognised");
+  return prompt;
 }
 
 test("HEY-471: a line under the notice's last words stays in the dialog", () => {
