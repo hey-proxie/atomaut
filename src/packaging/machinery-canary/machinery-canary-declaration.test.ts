@@ -30,7 +30,7 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
   assert.match(machineryDeclarationProblems(WHOLE.replace("claims-refused, wakes-held", "claims-refused, wakes-held, blind-ticks, release-failures"))[0], /names 4/);
 
   assert.deepEqual(machineryFilesIn(["src/work-gate.test.ts", "docs/a.md", ".changeset/x.md", ".acceptance/a.md", "src/packaging/machinery-canary/machinery-canary.test.ts"]), [], "tests, docs, changesets and acceptance records are not machinery");
-  assert.deepEqual(machineryFilesIn(["src/work-gate/org-health.ts", "src/claim-offer.ts", "src/wake.ts", "src/pulls/arm-pr.ts", "src/release-pr.ts"]).length, 5);
+  assert.deepEqual(machineryFilesIn(["src/work-gate/org-health.ts", "src/claim-offer.ts", "src/pulls/arm-pr.ts", "src/release-pr.ts"]).length, 4);
   assert.deepEqual(machineryFilesIn(["src/org-health.ts", "src/pulls/pr-open.ts", "src/packaging/org-health/org-health-release-failed.test.ts", "src/pulls/pr-open.test.ts", "src/org-health-other.ts"]), ["src/org-health.ts", "src/pulls/pr-open.ts"],
     "the canary and its own enforcement are machinery (their tests are not, and a sibling that merely shares the prefix is not)");
   assert.deepEqual(machineryFilesIn(["src/lib/git/diff-base.ts"]), ["src/lib/git/diff-base.ts"], "the base the enforcement reads its diff against is part of it, though it lives outside pr-open.ts (HEY-131)");

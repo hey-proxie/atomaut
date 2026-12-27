@@ -8,8 +8,8 @@ import { forgetActivation } from "../../plugins/active.ts";
 afterEach(() => forgetActivation());
 
 test("#3769 (2): in a PROCESS, the clock reaches the real blocking sleep: `clearContext` with no injected sleep returns at once", () => {
-  const wake = fileURLToPath(new URL("../../wake/fyi-queue.ts", import.meta.url));
-  const probe = `import(${JSON.stringify(wake)}).then(({ clearContext, CLEAR_SETTLE_MS }) => {`
+  const reset = fileURLToPath(new URL("../../ticket-mode/seat-prompt/context-reset.ts", import.meta.url));
+  const probe = `import(${JSON.stringify(reset)}).then(({ clearContext, CLEAR_SETTLE_MS }) => {`
     + " const at = Date.now(); const refused = clearContext(() => '', 'probe');"
     + " console.log(JSON.stringify({ refused, ms: Date.now() - at, real: CLEAR_SETTLE_MS })); });";
   const ran = spawnSync(process.execPath, ["-e", probe], { encoding: "utf8", env: { ...process.env, [SETTLE_TEST_CLOCK_ENV]: "0" } });

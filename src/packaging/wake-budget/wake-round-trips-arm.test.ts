@@ -6,17 +6,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
-import { claimOrdersIn } from "../../wake/merge-queue-wait/claim-orders-record.ts";
 import { armOf, tripsArmOf, ARM, TRIPS_ARM, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH } from "../../worker-profile.ts";
-import type { ArmedDelivery, CausedOrder } from "./wake-round-trips-arm.types.ts";
 
 const AT = 1_791_000_000_000;
-const NO_TRANSCRIPTS = join(tmpdir(), "a11y-4182-no-transcripts");
 const FIRST_SENTENCE = "Every tool call is a round trip";
 /** One row of each cell: row mod 4 is 0 calm+batched, 1 control+batched, 2 calm+control, 3 control+control. */
 const CELLS = { calmBatched: 4048, controlBatched: 4049, calmControl: 4046, controlControl: 4047 };
@@ -86,55 +79,3 @@ test("#4182 an order that is not a row's first contact carries neither paragraph
     assertFollowUpCarriesNoFirstContact(row);
   }
 });
-
-const herdr = () => {
-  const calls: string[][] = [];
-  const prompted = new Set<string>();
-  const run = (arguments_: string[]) => {
-    calls.push(arguments_);
-    const verb = arguments_.slice(2, 4).join(" ");
-    if (verb === "agent prompt") {
-      prompted.add(arguments_[4]);
-    } else if (verb === "agent get") {
-      return JSON.stringify({ result: { agent: { agent_status: prompted.has(arguments_[4]) ? "working" : "idle", interactive_ready: true, state_change_seq: 1 } } });
-    }
-    if (arguments_.join(" ").includes("workspace create")) {
-      return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
-    }
-    return "{}";
-  };
-  const typed = (label: string) => calls.filter((c) => c.slice(2, 4).join(" ") === "agent prompt" && c[4] === label && c[5] !== "/clear").map((c) => c[5]);
-  return { run, typed };
-};
-const fakeClaimer = { claim: (order: CausedOrder) => claimed(Number(order.causeKey.split("/").at(-1))), release: () => "" };
-
-test("#4182 through deliver: the typed order ends as addressed says, and the arm record carries both arms for a claimed row, once", () => {
-  for (const [name, row] of Object.entries(CELLS)) {
-    assertArmsForRow(name, row);
-  }
-});
-
-function assertArmsForRow(name: string, row: number) {
-  const directory = mkdtempSync(join(tmpdir(), "wake-round-trips-arm-"));
-  try {
-    assertDeliveredArms({ dir: directory, name, row });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function assertDeliveredArms({ dir, name, row }: ArmedDelivery) {
-  const fakeHerdr = herdr();
-  const got = deliver([readyOrder(row)], { agents: [], roster: [] }, { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
-    now: () => AT, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
-  assert.deepEqual(got.refused, [], name);
-  const typed = fakeHerdr.typed(`worker-${row}`)[0];
-  assert.ok(typed, `THE POSITIVE CONTROL: the order for ${name} WAS typed`);
-  assert.equal(typed.endsWith(ROUND_TRIPS_PARAGRAPH), tripsArmOf(row) === TRIPS_ARM.BATCHED, name);
-  assert.deepEqual(claimOrderLinesIn(dir), [{ kind: "arm", at: AT, session: `worker-${row}`, row, arm: armOf(row), tripsArm: tripsArmOf(row), model: "sonnet" }], name);
-}
-
-function claimOrderLinesIn(directory: string) {
-  const path = join(directory, "claim-orders");
-  return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
-}

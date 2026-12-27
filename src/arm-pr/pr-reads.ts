@@ -1,5 +1,5 @@
 import { reads } from "./code-host-reads.ts";
-import type { PullRead, PullReadWithError, PullView, UnreadPrInput } from "./pr-reads.types.ts";
+import type { PullReadWithError, PullView, UnreadPrInput } from "./pr-reads.types.ts";
 
 /**
  * Pure: is there anything left to arm on a PR in this state?
@@ -16,22 +16,6 @@ import type { PullRead, PullReadWithError, PullView, UnreadPrInput } from "./pr-
  */
 /** Is there anything left to arm on a pull request in this state? PURE, and the code host's (#1022): `MERGED` and `CLOSED` are the states with nothing left to arm; `null` is never one. */
 export const { settledReason } = reads;
-
-/**
- * The PR's `state` right now, or `null` if it cannot be read -- never a guess, and never a default.
- * @param args the pull request to read
- * @param args.number the pull request's number
- * @param args.repo the repository it lives in
- * @param args.run the caller's `gh` runner, or absent when the code host runs it
- */
-export function prState({ number, repo, run }: PullRead): string | null {
-  try {
-    return reads.pullStateOf({ repo, number, run });
-  } catch (error) {
-    console.error(`arm-pr: could not read #${number}'s state: ${(error as Error).message}`);
-    return null;
-  }
-}
 
 /**
  * The PR's labels, body and state in ONE read, or all three null when the read fails -- never a guess.

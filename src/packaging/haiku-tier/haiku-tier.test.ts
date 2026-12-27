@@ -3,14 +3,11 @@
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { haikuTierProfile, readHaikuSwitch, agentArguments, AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS,
-  HAIKU_PROMPT_CEILING_TOKENS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL, DECLARED_CLAUDE_MODELS, profileFor, HAIKU_TIER_SWITCH_PATH, AUTOCOMPACT_WINDOW_TOKENS, } from "../../worker-profile.ts";
-import type { Fixture, FixtureGroup, FixtureTweak, TieredResult } from "./haiku-tier.types.ts";
-import { spawnInvocation } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
-import { spawnClaimer } from "../../wake/release-line-and-seats/claim-spawner.ts";
+import { HAIKU_PROMPT_CEILING_TOKENS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
+import type { Fixture, FixtureGroup, FixtureTweak } from "./haiku-tier.types.ts";
 import { repriceEvents, type TraceEvent } from "../../trace/store.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -23,117 +20,8 @@ import { closedRowOf, readClosedRows, windowStartOf, measuresOf, reportLines, st
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "haiku-tier-"));
 after(() => { rmSync(SCRATCH, { recursive: true, force: true }); });
-const BODY = "## Region\n\n```\nsrc/a.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n";
-const ROW = { number: 4999, labels: ["ready", "tier:haiku"], body: BODY };
-
-function switchFile(name: string, content: string | null): string {
-  const path = join(SCRATCH, name);
-  if (content !== null) writeFileSync(path, content);
-  return path;
-}
-const ON = switchFile("on.json", '{ "enabled": true }');
-
-function tiered(row = ROW, switchPath = ON): TieredResult {
-  const logs: string[] = [];
-  return { profile: haikuTierProfile(row, { switchPath, log: (line) => { logs.push(line); } }), logs };
-}
-
-test("the shipped switch is ON, and a tier:haiku row gets a claude-haiku-5-5 launch whose autocompact trigger is inside the prompt ceiling", () => {
-  assert.deepEqual(readHaikuSwitch(HAIKU_TIER_SWITCH_PATH), { enabled: true });
-  const { profile, logs } = tiered();
-  assert.ok(profile, "a clean tier:haiku row must get the Haiku profile");
-  assert.deepEqual(logs, []);
-  const commandArguments = agentArguments(profile);
-  assert.equal(commandArguments[commandArguments.indexOf("--model") + 1], HAIKU_MODEL_ID);
-  const window = Number(commandArguments[commandArguments.indexOf("--autocompact") + 1]);
-  assert.equal(window, HAIKU_AUTOCOMPACT_WINDOW_TOKENS);
-  assert.ok(window - AUTO_COMPACT_TRIGGER_MARGIN_TOKENS <= HAIKU_PROMPT_CEILING_TOKENS, `trigger ${window - AUTO_COMPACT_TRIGGER_MARGIN_TOKENS} is past the ceiling`);
-  const ordinary = profileFor("ready-row-unclaimed");
-  assert.ok(!("refusal" in ordinary));
-  assert.equal(commandArguments[commandArguments.indexOf("--effort") + 1], ordinary.effort, "a Haiku worker runs at the ordinary worker's effort");
-  assert.equal(commandArguments[commandArguments.indexOf("--effort") + 1], "high");
-  assert.notEqual(commandArguments[commandArguments.indexOf("--effort") + 1], "low", "negative control: the assumed floor is not what it starts at");
-});
 
 const TURN_TOKENS = { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
-const effortOf = (commandArguments: string[]) => commandArguments[commandArguments.indexOf("--effort") + 1];
-
-test("a Haiku launch and an ordinary launch for the same cause carry the SAME --effort value, so changing one moves the other or fails", () => {
-  const ordinary = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1" });
-  const haiku = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1", override: {}, tier: tiered().profile ?? undefined });
-  assert.ok(!("refusal" in ordinary) && !("refusal" in haiku));
-  assert.equal(effortOf(haiku.args), effortOf(ordinary.args));
-  assert.equal(effortOf(haiku.args), DECLARED_CLAUDE_MODELS.sonnet.effortLevel);
-  assert.equal(HAIKU_MODEL_ID, "claude-haiku-5-5");
-});
-
-test("the same row WITHOUT the label carries the ordinary Sonnet profile byte for byte, and says nothing", () => {
-  const { profile, logs } = tiered({ ...ROW, labels: ["ready"] });
-  assert.equal(profile, null);
-  assert.deepEqual(logs, [], "an unlabelled row is the common case and must not log");
-  const ordinary = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1" });
-  assert.ok(!("refusal" in ordinary));
-  assert.deepEqual(spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1", override: {} }), ordinary);
-  assert.ok(ordinary.args.includes(String(AUTOCOMPACT_WINDOW_TOKENS)));
-  assert.ok(!ordinary.args.includes(HAIKU_MODEL_ID));
-  const haiku = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1", override: {}, tier: tiered().profile ?? undefined });
-  assert.ok(!("refusal" in haiku));
-  assert.ok(haiku.args.includes(HAIKU_MODEL_ID) && !haiku.args.includes(String(AUTOCOMPACT_WINDOW_TOKENS)));
-});
-
-function assertFailsSafe(name: string, got: TieredResult) {
-  assert.equal(got.profile, null, `${name} must fail safe to the ordinary profile`);
-  assert.equal(got.logs.length, 1, `${name} must log exactly one reason`);
-  assert.match(got.logs[0], /#4999 is tier:haiku but gets the ordinary profile/);
-}
-
-test("enabled:false, a missing file and a malformed file each give the ordinary profile and log a reason", () => {
-  const off = tiered(ROW, switchFile("off.json", '{ "enabled": false }'));
-  const missing = tiered(ROW, switchFile("absent.json", null));
-  const malformed = tiered(ROW, switchFile("bad.json", "{ enabled: "));
-  const untyped = tiered(ROW, switchFile("untyped.json", '{ "enabled": "yes" }'));
-  const results = Object.entries({ off, missing, malformed, untyped });
-  for (const [name, got] of results) assertFailsSafe(name, got);
-  assert.match(off.logs[0], /switch is off/);
-  assert.match(missing.logs[0], /missing or unreadable/);
-  assert.match(malformed.logs[0], /not valid JSON/);
-  assert.match(untyped.logs[0], /no boolean "enabled"/);
-});
-
-function assertTierRefused(name: string, got: TieredResult) {
-  assert.equal(got.profile, null, `${name} must not get the Haiku profile`);
-  assert.equal(got.logs.length, 1, `${name} must log its reason`);
-}
-
-test("a tier label never lowers what a row may touch: lane:ceo, needs:chairman, .github/workflows/ and no Acceptance each get the ordinary profile", () => {
-  const refused = {
-    "lane:ceo": { ...ROW, labels: [...ROW.labels, "lane:ceo"] },
-    "needs:chairman": { ...ROW, labels: [...ROW.labels, "needs:chairman"] },
-    workflows: { ...ROW, body: BODY.replace("src/a.ts", ".github/workflows/ci.yml") },
-    "no acceptance": { ...ROW, body: "## Region\n\n```\nsrc/a.ts\n```\n" },
-    "acceptance none": { ...ROW, body: BODY.replace(/## Acceptance[\s\S]*$/, "Acceptance: none -- a docs row\n") },
-  };
-  for (const [name, row] of Object.entries(refused)) assertTierRefused(name, tiered(row));
-  assert.match(tiered(refused["lane:ceo"]).logs[0], /lane:ceo/);
-  assert.match(tiered(refused["needs:chairman"]).logs[0], /needs:chairman/);
-  assert.match(tiered(refused.workflows).logs[0], /\.github\/workflows\//);
-  assert.match(tiered(refused["no acceptance"]).logs[0], /no Acceptance/);
-  assert.ok(tiered().profile, "positive control: the row without any of them gets the profile");
-});
-
-test("the claimer's tier reads the claimed row; a row it cannot read gets the ordinary profile", () => {
-  const claimed = { row: 4999, branch: "b", worktree: "w", launchDir: "l" };
-  const labelled = spawnClaimer({ readRow: () => ({ labels: ROW.labels, body: BODY }), switchPath: ON });
-  assert.equal(labelled.tier?.(claimed)?.model, HAIKU_MODEL_ID);
-  const plain = spawnClaimer({ readRow: () => ({ labels: ["ready"], body: BODY }), switchPath: ON });
-  assert.equal(plain.tier?.(claimed), null);
-  const unreadable = spawnClaimer({ readRow: () => { throw new Error("gh: HTTP 502"); }, switchPath: ON });
-  assert.equal(unreadable.tier?.(claimed), null);
-  const opencode = spawnClaimer({ readRow: () => ({ labels: ["ready", "agent:opencode/local/qwen3-coder-30b"], body: BODY }), switchPath: ON });
-  assert.deepEqual([opencode.tier?.(claimed)?.kind, opencode.tier?.(claimed)?.model], ["opencode", "local/qwen3-coder-30b"]);
-  const refusedAgent = spawnClaimer({ readRow: () => ({ labels: ["ready", "agent:opencode", HAIKU_TIER_LABEL], body: BODY }), switchPath: ON });
-  assert.equal(refusedAgent.tier?.(claimed), null, "a label with no model gets the ordinary profile -- and never the Haiku one beside it, though the row carries tier:haiku and the switch is on");
-});
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 9, 10);

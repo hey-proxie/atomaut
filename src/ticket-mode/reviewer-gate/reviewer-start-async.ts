@@ -2,7 +2,7 @@
 
 /**
  * Only the sequencing of awaited calls is written twice: every pure piece the two forms share is exported from the file it lives in and called by both, and `reviewer-start-async.test.ts` holds each pair to the same program calls, in the same order, and the same answer for a success and for each refusal.
- * The synchronous forms stay: row mode (`wake.ts`) still starts its reviewers through them.
+ * The synchronous forms are in `reviewer-gate-sync.ts`.
  */
 
 import { runTemporaryName } from "../../test-host/session-temporary.ts";

@@ -60,11 +60,10 @@ function toolExitingAsTold(): string {
   return tool;
 }
 
-test("HEY-79: waking ceo with an order `prompt:session` queued is no failure, and one it refused is", () => {
+test("HEY-79: waking ceo with an order `prompt:session` did not send is a failure, since nothing holds it", () => {
   const tool = toolExitingAsTold();
   wakeCeoThrough(tool, tool, "0");
-  wakeCeoThrough(tool, tool, "2");
   const recorded = readFileSync(join(tool, "src/args"), "utf8");
-  assert.deepEqual(JSON.parse(recorded), ["prompt:session", "ceo", "2", "--needs-decision"]);
+  assert.deepEqual(JSON.parse(recorded), ["prompt:session", "ceo", "0", "--needs-decision"]);
   assert.throws(() => wakeCeoThrough(tool, tool, "1"), (error: ExitStatusError) => error.status === 1);
 });

@@ -1,11 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
-import { ledgerLine } from "../../wake/delivery-ledger.ts";
 import { CONTEXT_ACTION } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
 
@@ -13,69 +9,39 @@ const AT = 1_791_000_000_000;
 const LATER = AT + 60_000;
 const SEAT = "worker-tooling";
 const INSTANCE = "worker-4068";
-const ROSTER = ["worker-capture", "worker-judge", SEAT];
 const BODY = "#2537 at `b778b0cb` has FAILING checks and is blocked.";
-/** An EMPTY transcript root, so a real org label this file reuses is never compacted by a coincidence of a live session's own transcript. */
-const NO_TRANSCRIPTS = join(tmpdir(), "a11y-4068-no-transcripts");
-const order = (session: any, extra = {}) => ({ session, cause: "pr-checks-failing", causeKey: `${session}/pr-checks-failing/pr-2537/b778b0cb`, prompt: BODY, ...extra });
+const order = (session: string) => ({ session, cause: "pr-checks-failing", causeKey: `${session}/pr-checks-failing/pr-2537/b778b0cb`, prompt: BODY });
 
 /**
- * One delivery through `deliver`, with the clock fixed and every ledger write collected rather than made. It goes through `deliver`, not
- * `addressed` alone, because `addressed` passes even when `deliver` never hands it an id.
- *
- * @param orderToSend the order to deliver
+ * A follow-up order's text as it is typed to `label`, with its order id.
  * @param label the seat or instance the order is typed to
- * @param options how the delivery reads its clock
- * @param options.now returns the instant the delivery is stamped with
+ * @param at the instant the order id names
  */
-function delivered(orderToSend: any, label: any, { now = () => AT } = {}) {
-  const fakeHerdr = recorder();
-  const recorded: any[] = [];
-  const got = deliver([orderToSend], { agents: [{ label, status: "idle" }], roster: ROSTER }, { run: fakeHerdr.run, now, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: (key, delivery) => { recorded.push({ key, ...delivery }); } });
-  assert.deepEqual(got.refused, [], `${label}: the order was delivered`);
-  const [typed] = fakeHerdr.ordered(label);
-  assert.ok(typed, `${label}: the order WAS typed, so the assertions below are not about an empty run`);
-  return { typed, recorded };
-}
-
-/** A `run` that records every herdr call; `ordered(label)` is what was TYPED to `label` as the order, the `/clear` not being one. */
-function recorder() {
-  const calls: any[] = [];
-  const run = (arguments_: any) => {
-    calls.push(arguments_);
-    return "{}";
-  };
-  const ordered = (label: any) => calls.filter((c) => c[2] === "agent" && c[3] === "prompt" && c[4] === label && c[5] !== "/clear").map((c) => c[5]);
-  return { run, ordered };
-}
+const followUpTo = (label: string, at: number = AT) => addressed(order(label), label, { followUp: true, orderId: wakeIdOf(label, at) });
 
 test("#4068 a standing seat's follow-up begins with the order header and contains no `You are` sentence", () => {
-  const { typed } = delivered(order(SEAT, { resume: true }), SEAT);
+  const typed = followUpTo(SEAT);
   assert.ok(typed.startsWith(`[order:wake:${SEAT}:${AT} session:${SEAT} cause:pr-checks-failing]`), typed.slice(0, 160));
   assert.ok(typed.endsWith(`\n\n${BODY}`), "and the order follows (a kept seat's staleness clause sits between, pinned below)");
   assert.ok(!typed.includes("You are"), "no identity sentence");
   assert.ok(!typed.includes("a follow-up order to your session"), "and not the old header's wording either");
 });
 
-test("#4068 the order id IS the wake id the ledger records for that delivery, and moves with the delivery", () => {
-  const first = delivered(order(SEAT, { resume: true }), SEAT);
-  const [line] = first.recorded;
-  assert.equal(line.at, AT, "`deliver` hands the ledger writer the instant it named in the header");
-  assert.equal(first.typed.match(/^\[order:(\S+) /)?.[1], wakeIdOf(SEAT, line.at), "the header's id is the wake id of that very instant");
-  assert.equal(ledgerLine(line.at, line.key).split("\t", 1)[0], String(AT), "and that instant is the ledger line's first field, the number `wake:<session>:<ms>` is made of");
-  const second = delivered(order(SEAT, { resume: true }), SEAT, { now: (() => LATER) as any });
-  assert.notEqual(second.typed.match(/^\[order:(\S+) /)?.[1], first.typed.match(/^\[order:(\S+) /)?.[1], "CONTROL: a later delivery names a different id, so the match above is not a constant");
+const idIn = (typed: string) => /^\[order:(\S+) /.exec(typed)?.[1];
+
+test("#4068 the order id IS the wake id, and moves with the delivery", () => {
+  assert.equal(idIn(followUpTo(SEAT)), wakeIdOf(SEAT, AT), "the header's id is the wake id of that very instant");
+  assert.equal(idIn(followUpTo(SEAT, LATER)), wakeIdOf(SEAT, LATER), "CONTROL: a later delivery names a different id, so the match above is not a constant");
 });
 
 test("#4068 a per-row instance's follow-up carries the same header (the instance form, not only the standing seat's)", () => {
-  const { typed, recorded } = delivered(order(INSTANCE), INSTANCE);
+  const typed = followUpTo(INSTANCE);
   assert.ok(typed.startsWith(`[order:wake:${INSTANCE}:${AT} session:${INSTANCE} cause:pr-checks-failing]`));
-  assert.equal(recorded[0].at, AT);
 });
 
 test("#4068 sessionOf attributes a transcript opening on the new header AND one opening on the old phrase", () => {
-  const { typed } = delivered(order(SEAT, { resume: true }), SEAT);
-  assert.equal(sessionOf(typed), SEAT, "the new header, as a delivery really writes it");
+  const typed = followUpTo(SEAT);
+  assert.equal(sessionOf(typed), SEAT, "the new header, as `addressed` writes it");
   assert.equal(sessionOf(`[order:wake:${INSTANCE}:${AT} session:${INSTANCE} cause:none]\n\nx`), INSTANCE);
   assert.equal(sessionOf(`[session:${INSTANCE} cause:none]\n\nx`), INSTANCE, "a header with no order id (a `prompt:session` order)");
   assert.equal(sessionOf(`You are \`${INSTANCE}\` -- a follow-up order to your session.\n\nx`), INSTANCE, "the OLD follow-up phrase, from a transcript written before this change");
@@ -108,7 +74,7 @@ test("#4068 the clause is still absent where it was: a per-row instance, and a s
 });
 
 test("#4068 a first-contact order (the preamble form) still opens on the identity sentence and carries no order header", () => {
-  const { typed } = delivered(order(SEAT), SEAT);
+  const typed = addressed(order(SEAT), SEAT);
   assert.ok(typed.startsWith(`You are \`${SEAT}\`, an org session in this repository. Use that name wherever a command asks which session you are (\`--session=${SEAT}\`).\n\n`), typed.slice(0, 200));
   assert.ok(typed.includes("Work autonomously to the end"), "and the preamble that follows the order is still there");
   assert.ok(!typed.includes("[order:"), "CONTROL: the order header is the follow-up's alone, so the tests above are not met by giving it to everyone");

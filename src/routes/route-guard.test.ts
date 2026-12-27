@@ -15,7 +15,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import {
-  ROUTE_FIRST_PASS_GAP, ROUTE_FIRST_PASS_GAP_POINTS, TUNING, firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows,
+  ROUTE_FIRST_PASS_GAP, ROUTE_FIRST_PASS_GAP_POINTS, firstPassByRoute, formatRouteGuard, guardEvents, guardVerdicts, postRouteGuard, providerRoutedRows,
   renderRouteGuardPost, routeShares, routeStartsIn, type Route,
 } from "./route-guard-program.ts";
 import type { EpicComment, OutcomeOptions, RowResult, TierRowsOptions, TrackerDelivery } from "./route-guard.types.ts";
@@ -183,19 +183,11 @@ test("two tiers in breach file two incidents, each naming its tier; a second day
   assert.ok(FAILURE_LEDGER_FILE.length > 0);
 });
 
-test("an incident names the constants to change, in the direction that sends fewer rows down, and every one is a constant engineer-route.ts exports", () => {
-  const source = readFileSync(new URL("./engineer-route-program.ts", import.meta.url), "utf8");
-  const isExported = (name: string): boolean => new RegExp(`^export const ${name} =`, "m").test(source);
-  const named = Object.values(TUNING).flatMap((text) => text.match(/[A-Z][A-Z_]{6,}/g) ?? []);
-  assert.deepEqual([...named].toSorted((a, b) => Number(a > b) - Number(a < b)), ["HAIKU_MIN_P_MECHANICAL", "HAIKU_MIN_P_SCORE", "MEDIUM_MAX_P_SUBSYSTEMS", "MEDIUM_MIN_P_SCORE"], "the four the row names");
-  for (const name of named) assert.ok(isExported(name), `${name} is not exported by engineer-route.ts`);
-  assert.ok(!isExported("HAIKU_MIN_P_NOTHING"));
-  assert.match(TUNING["sonnet/medium"], /lower MEDIUM_MAX_P_SUBSYSTEMS/);
-  assert.match(source, /MEDIUM_MAX_P_SUBSYSTEMS = 0\.5;/);
+test("an incident's ref names the tier and the line it is over, with no tab or newline", () => {
   const verdicts = guardVerdicts(reading([tierRows("sonnet/high", 1, { rowCount: 50, firstPass: 50 }), tierRows("sonnet/medium", 100, { rowCount: 50, firstPass: 40 })]), MIN_ROWS);
-  const ceiling = guardEvents(verdicts)[0].ref;
-  assert.match(ceiling, /raise MEDIUM_MIN_P_SCORE and lower MEDIUM_MAX_P_SUBSYSTEMS in engineer-route\.ts$/);
-  assert.ok(!/[\t\r\n]/.test(ceiling), "a ledger ref carries no tab or newline");
+  const { ref } = guardEvents(verdicts)[0];
+  assert.match(ref, /^sonnet\/medium first-pass merge over 5 points under sonnet\/high$/);
+  assert.ok(!/[\t\r\n]/.test(ref), "a ledger ref carries no tab or newline");
 });
 
 const FIXTURE = (() => {
@@ -208,7 +200,7 @@ test("the reading prints the starts and the guard; a first-pass read that failed
   const text = formatRouteGuard(FIXTURE);
   assert.match(text, /haiku\/high 1 \(100%\)/);
   assert.match(text, /not the provider's: refused 1/);
-  assert.match(text, /sonnet\/medium: OVER THE LINE, 20 points under sonnet\/high; raise MEDIUM_MIN_P_SCORE and lower MEDIUM_MAX_P_SUBSYSTEMS/);
+  assert.match(text, /sonnet\/medium: OVER THE LINE, 20 points under sonnet\/high/);
   assert.match(text, /haiku\/high: not readable -- haiku\/high has 0 merged rows, under 8/);
   const unread = formatRouteGuard({ ...FIXTURE, unread: "gh could not be reached" });
   assert.match(unread, /NOT READ: gh could not be reached/);

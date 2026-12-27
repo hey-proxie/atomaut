@@ -1,6 +1,6 @@
 /**
  * THE PRODUCTS BESIDE CLAUDE: what is particular to a codex or an opencode worker -- its effort vocabulary, the model shape its CLI resolves, and the arguments it is started
- * with. A leaf: `worker-profile.ts` reads these into its tables and `agent-label.ts` checks a row's label against them, and neither is imported here.
+ * with. A leaf: `worker-profile.ts` reads these into its tables, and it is not imported here.
  */
 /**
  * OpenCode has NO effort flag: thinking is part of the MODEL, spelled in the model string's `#variant`
@@ -23,7 +23,7 @@ export const OPENCODE_EFFORTS = Object.freeze(["none"]);
  */
 const OPENCODE_MODEL_SHAPE = /^[A-Za-z0-9][\w.-]*\/[^\s#]+(#[\w.-]+)?$/;
 
-/** Why `model` cannot be a worker's of the given `kind`, or `null` when it can. Shared by `worker-profile.ts`'s `profileFor` and `agent-label.ts`'s `agentTierProfile`. */
+/** Why `model` cannot be a worker's of the given `kind`, or `null` when it can. Used by `worker-profile.ts`'s `profileFor`. */
 export function modelRefusal(kind: "claude" | "codex" | "opencode", model: string): string | null {
   if (kind === "opencode" && !OPENCODE_MODEL_SHAPE.test(model)) {
     return `"${model}" is not an opencode model -- write provider/model[#variant] as \`opencode models\` prints them`;
@@ -59,7 +59,7 @@ export function codexArguments(profile: ProfileModel, launch: ClaimedLaunch): st
  *
  * `--model` IS NOT PASSED BECAUSE IT COULD NOT BE VERIFIED: it is not in the TUI's documented flags, and a non-tty `opencode` prints help for ANY flag (`--model x` and `--zzz-bogus`
  * alike), so no reading of this CLI can tell acceptance from refusal. The model reaches the session through the host's own opencode config, and an `agent:`-labelled row's model is
- * the row's declared expectation of it (`agent-label.ts`). FOLLOW-UP: measure `--model` on a real tty; if it is accepted, pass the profile's model here and say so with the date.
+ * the row's declared expectation of it. FOLLOW-UP: measure `--model` on a real tty; if it is accepted, pass the profile's model here and say so with the date.
  */
 export function opencodeArguments(): string[] {
   return ["--auto"];

@@ -170,7 +170,7 @@ function membersNamedDirectly(source: string, accessors: string): string[] {
  * (`fileReviewGatedHuman` and `chairman-ask-orders.ts`), the row-mode tick (`writeHeartbeatVariable` and `conditionalProbeOf`), the resend of refused writes (`answeringRunnerWith`), and the work gate (every other one). The contract keeps them, with its plugin, fakes and conformance suite, until ADR 0019 step 7
  * removes `rows`; a delegate with no caller would be dead code, so they are named here instead. An entry that a file of src reaches again, or that the
  * rows no longer have, fails below, so the list cannot outlive its reason.
- * The first fifteen lost their last caller with `queue:table`, `org-retro`, `board:settle` and the other unused commands.
+ * The first fifteen lost their last caller with `queue:table`, `org-retro`, `board:settle` and the other unused commands, and the last eighteen with `work:wake`.
  */
 const KEPT_FOR_THE_CONTRACT = [
   "readRequiredContexts", "firstCommentTimeStartingWith", "readRestJson", "rowSnapshotOf", "openRowLabelsOf", "openPullsNamingRowsOf",
@@ -190,6 +190,9 @@ const KEPT_FOR_THE_CONTRACT = [
   "pullMergedAtOf", "openPullBehindBy", "updatePullBranch", "fileSharedFailureRow", "sharedFailureRowsOf", "closedClassRowsOf",
   "closedRowsTitledOf", "publishedReleasesOf", "pathCommitsPageOf", "commitFilesOf", "commitPullsOf",
   "answeringRunnerWith",
+  "commentOnRow", "addLabelToRow", "openRowsOf", "titleAndCommentsOf", "labelNamesOfRow", "labelsBodyTitleOf", "closeHomeRowWithComment",
+  "fileRowWithLabels", "lastLabelEventOf", "markedCommentsOf", "isPullQueued", "pullStateWordOf", "issueStateAndLabelsOf", "redCheckOf",
+  "recentRunsOf", "pullDepthFactsOf", "pullFilenamesPageOf", "restRowBodyOf",
 ];
 
 test("A11-160 the delegates and the code host's `rows` cover each other: an operation nobody delegates to, or a delegate to none, fails", () => {

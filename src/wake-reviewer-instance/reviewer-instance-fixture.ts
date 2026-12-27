@@ -2,37 +2,17 @@
  * The seams the reviewer-instance tests share: the order a gate emits for a pull request, a herdr and a git that record each
  * call in one event log, and the stub `git` a test that runs the tick as a process puts on PATH.
  */
-import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, chmodSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { INSIDE } from "../review/review-trust.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import type { CheckoutFailures, CheckoutLinkRequest, CheckoutState, Events, FakeCheckoutOptions } from "./reviewer-instance-fixture.types.ts";
+import type { CheckoutLinkRequest, CheckoutState, Events, FakeCheckoutOptions } from "./reviewer-instance-fixture.types.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("review-removal-log-"), "worktree-removals");
 
-/**
- * The door's spelling as the INSTALLER writes it (`${A11Y_REVIEWER_BIN:-$HOME/reviewer/bin}/pr-review-verdict`), read from the script and not
- * restated and not imported from `wake.ts`: a pin that reads the order's own constant agrees with whatever the order prints (#3316).
- */
-export const DOOR_SPELLING = (() => {
-  const line = readFileSync(fileURLToPath(new URL("../../plugins/github/reviewer/install-reviewer-bin.sh", import.meta.url)), "utf8").split("\n").find((scriptLine) => scriptLine.startsWith("dest="));
-  const spelled = /\$\{A11Y_REVIEWER_BIN:-([^}]+)\}\/(pr-review-verdict)\}?"?$/.exec(line ?? "");
-  assert.ok(spelled, `could not read the installer's default out of: ${line}`);
-  return `${spelled[1]}/${spelled[2]}`;
-})();
-export const escapedForRegex = (text: string) => RegExp.escape(text);
-
 export const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
-/** `engineerRoles()` since #2505: the three standing engineers are retired and the spares are a FAMILY, so no address is listed. */
-export const ROSTER: string[] = [];
-/** The mode of the stub commands: the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
-export const STUB_MODE = 0o755;
-export const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 
 /**
  * The order the gate emits for PR `prNumber`: addressed to `reviewer-<prNumber>`, the name `parityOwner` returns.
@@ -43,30 +23,11 @@ export const reviewOrder = (prNumber: number, cause = "draft-awaiting-verdict") 
   session: `reviewer-${prNumber}`, cause, causeKey: `reviewer-${prNumber}/${cause}/pr-${prNumber}/abc12345`,
   prompt: `Draft #${prNumber} is green with no verdict at its head.`, trust: INSIDE,
 });
-/** No engineer process runs and no standing address is listed, so a row's spare is named for the ROW: `worker-2131` (#2469). */
-export const NO_ENGINEERS = agents({});
-export const ROW_ORDER = {
-  session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
-  prompt: "Ready row #2131 is unclaimed.",
-};
 
 export const REVIEW_ROOT = "/reviews-root";
 export const PRIMARY = "/primary";
 /** A head for pull request `pr` -- a 40-hex string, `gen` being which push it is. */
 export const headOf = (pr: number, gen = 1) => `${String(gen).padStart(8, "d")}${String(pr).padStart(32, "0")}`;
-
-/**
- * The reviewer path's seams for one test: herdr, git and the tree set, sharing an event log.
- * @param over the checkout failure this test asks for: `failFetch` or `failLink`, both off by default
- * @param over.failFetch make the fetch of the pull request's head fail
- * @param over.failLink make the dependency step fail
- */
-export function world(over: CheckoutFailures = {}) {
-  const events: Events = [];
-  const fakeHerdr = recordingHerdr(events);
-  const co = fakeCheckout({ events, ...over });
-  return { herdr: fakeHerdr, co, events, deps: { run: fakeHerdr.run, checkout: co.seams } };
-}
 
 /**
  * A `git` and a filesystem that behave as the checkout path needs and record what was asked, in the same event log
@@ -157,27 +118,4 @@ function herdrAnswer(arguments_: string[], answered: string | null) {
     return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
   }
   return "{}";
-}
-
-/**
- * A `git` on PATH for the process tests: it logs every call, answers the head, makes a tree on `worktree add` and
- * removes it on `worktree remove` -- so the checkout the tick makes is a real directory the test can look for.
- * @param directory the directory the stub is written into, which the test puts on PATH
- */
-export function writeGitStub(directory: string) {
-  writeFileSync(join(directory, "git"), gitStubScript(directory));
-  chmodSync(join(directory, "git"), STUB_MODE);
-}
-
-function gitStubScript(directory: string) {
-  return `#!/bin/sh
-echo "$*" >> ${join(directory, "git-calls")}
-case "$*" in
-  *"rev-parse --verify"*) echo 0123456789abcdef0123456789abcdef01234567 ;;
-  *"rev-parse HEAD"*) echo 0123456789abcdef0123456789abcdef01234567 ;;
-  *"worktree add"*) for a; do p2=$p1; p1=$a; done; mkdir -p "$p2/packages/a" && echo '{"name":"@a11ign/a"}' > "$p2/packages/a/package.json" ;;
-  *"worktree remove"*) for a; do last=$a; done; rm -rf "$last" ;;
-  *) : ;;
-esac
-`;
 }

@@ -15,18 +15,3 @@ export type SendOptions = {
   run: (commandArguments: string[]) => string;
   labels?: string[];
 };
-
-/** A queued handoff as the tests write it to the queue file. */
-export type Queued = { id: string; session: string; prompt: string; queuedAt: number; decision: boolean; fyi: boolean };
-
-/** The options `entry` takes: whether the order declares a decision, and its text. */
-export type EntryOptions = { decision: boolean; prompt?: string };
-
-/** The options `tick` takes: the queued handoffs and the stdin the wake reads. */
-export type TickOptions = { queued: Queued[]; stdin?: string };
-
-/** The arguments `runTick` takes: the queued handoffs and the stdin the wake reads. */
-export type TickRunInput = { queued: Queued[]; stdin: string };
-
-/** A queue entry reduced to the identifier the tests compare. */
-export type HandoffId = { id: string };

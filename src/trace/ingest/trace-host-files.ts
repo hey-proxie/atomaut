@@ -11,7 +11,7 @@ import { join } from "node:path";
 export const ghLedgerFiles = (home: string = homedir()) => [join(home, "workers", "gh"), join(home, "leads", "gh"), join(home, ".config", "gh")].map((directory) => join(directory, "gh-calls.tsv"));
 
 /**
- * The two logs of `prompt:session` sends, beside the wake ledger: a delivery to an idle seat (`prompt-session.ts`, `DIRECT_RECORD_FILE`) and one queued for a busy seat (`wake.ts`,
+ * The two logs of `prompt:session` sends, beside the wake ledger: a delivery to an idle seat (`prompt-session.ts`, `DIRECT_RECORD_FILE`) and one queued for a busy seat (`handoff-queue.ts`,
  * `HANDOFF_QUEUE_FILE`). The names are written out here because both modules are the gate's and heavy to load; `trace-wake-outcome.test.ts` fails when either moves.
  */
 export const PROMPT_LOG_FILES = ["prompt-session-direct", "prompt-session-handoffs"];

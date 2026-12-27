@@ -169,7 +169,7 @@ function workerInstance(name: string, trackerKeys: TrackerKeysReader): WorkerIns
 
 /**
  * The model id a roster `model` stands for, or `null` when this file knows no id for it. The launcher passes the value to `--model` UNCHANGED
- * (`seatStartFlags`, wake.ts) and the `claude` CLI resolves it, so what can be resolved here is what the org itself names: a full id as written,
+ * (`seatStartFlags`) and the `claude` CLI resolves it, so what can be resolved here is what the org itself names: a full id as written,
  * `haiku` as `HAIKU_MODEL_ID`, and the aliases `declared` is keyed by. A context suffix (`opus[1m]`) names a window, not a model, so it is dropped before comparing (not checked against a live transcript).
  * @param model @param {Record<string, { id: string }>} declared
  * @returns

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { laneReason } from "./runner-rule.ts";
 import { decideClaim } from "../row-claim-program.ts";
-import { readStandIns, writeStandIn, STAND_IN_MAX_AGE_MS } from "./lane-stand-in.ts";
+import { readStandIns, STAND_IN_MAX_AGE_MS } from "./lane-stand-in.ts";
 
 const NOW = Date.parse("2026-10-11T12:00:00Z");
 const live = ["ceo", "product-manager", "orchestrator", "liaison"];
@@ -69,12 +69,11 @@ test("through decideClaim: the seat proceeds with its record and is refused with
   assert.equal(without.proceed, false);
 });
 
-test("the record file round-trips, and an unreadable file is no record", () => {
+test("the records are read from their file, and an absent or unreadable file is no record", () => {
   const path = join(temporaryDirectory("stand-in-"), "lane-stand-ins.json");
   assert.deepEqual(readStandIns(path), []);
-  writeStandIn({ seat, row: 832, owner: "orchestrator" }, { path, now: NOW });
-  writeStandIn({ seat, row: 832, owner: "orchestrator" }, { path, now: NOW + 5 });
-  assert.deepEqual(readStandIns(path), [{ seat, row: 832, owner: "orchestrator", writtenAt: NOW + 5 }]);
+  writeFileSync(path, JSON.stringify([{ ...record, writtenAt: NOW + 5 }, { seat, row: "832" }]));
+  assert.deepEqual(readStandIns(path), [{ seat, row: 832, owner: "orchestrator", writtenAt: NOW + 5 }], "a record with a field missing is not one");
   writeFileSync(path, "{not json");
   assert.deepEqual(readStandIns(path), []);
 });

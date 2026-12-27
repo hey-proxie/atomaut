@@ -2,7 +2,7 @@
  * `src/agents/herdr-agents.ts`: EVERY herdr CALL TAKES A `session`, AND EVERY ONE DEFAULTS TO THE ORG'S.
  *
  * The org's callers pass nothing, so each call must still name `--session org` when the option is absent: that is
- * the half that proves the move out of `wake.ts` changed nothing. Ticket mode passes its own session, so each call
+ * the half that proves the default session is unchanged. Ticket mode passes its own session, so each call
  * must name exactly that one and never `org`: that is the half that keeps its workers out of the org's listing.
  */
 import { test } from "node:test";

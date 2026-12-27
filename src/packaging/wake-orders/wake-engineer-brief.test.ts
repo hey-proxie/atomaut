@@ -6,11 +6,8 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { addressed, engineerRoles } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
-import { engineerBrief } from "../../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { startedPanes } from "../started-programs/started-pane.ts";
 import type { SessionsFile } from "./wake-engineer-brief.types.ts";
 
 const ROOT = HOME_CHECKOUT;
@@ -19,6 +16,8 @@ const SESSIONS = JSON.parse(read(".agent-org/roles/sessions.json")) as SessionsF
 /** Derived, not listed: a role the project adds is a singleton without this file being edited. */
 const SINGLETONS = new Set(SESSIONS.live.filter((s) => s.role !== "engineer" && s.family === undefined).map((s) => s.name));
 const ROLES_DIR = ".agent-org/roles";
+/** The engineer brief's path from the repository root, which every order names under the checkout's own root. */
+const engineerBrief = () => `${ROLES_DIR}/engineer.md`;
 const ORDER = { session: "engineers", prompt: "claim row 1 as `<you>`" };
 const BRIEF_LINE = new RegExp(engineerBrief().replaceAll(".", String.raw`\.`));
 
@@ -27,7 +26,6 @@ const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture project has no engineer brief, no packages/lab or packages/judge CLAUDE.md, and a roster of its own: these assert a11ign's own briefs and live roster, which only the a11ign checkout carries";
 
 test("an engineer label's first message names the engineer brief", { skip: SKIP_FIXTURE }, () => {
-  assert.equal(engineerBrief(), `${ROLES_DIR}/engineer.md`);
   assert.ok(existsSync(`${ROOT}/${engineerBrief()}`), "the file the line names exists");
   const message = addressed(ORDER, "worker-6", { engineers: ["worker-6"] });
   assert.match(message, BRIEF_LINE);
@@ -71,34 +69,11 @@ test("#2505: sessions.json lists NO standing engineer address, so the roster REA
   }
 });
 
-test("the delivery path carries the line: what herdr is handed is the addressed text", () => {
-  const prompts: string[][] = [];
-  const pane = startedPanes();
-  const run = (commandArguments: string[]) => {
-    prompts.push(commandArguments);
-    const answered = pane(commandArguments);
-    if (answered !== null) return answered;
-    return commandArguments.join(" ").includes("workspace create")
-      ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
-  };
-  const held = ["worker-capture", "worker-judge", "worker-tooling"].map((label) => ({ label, status: "working" }));
-  const rowOrder = { session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
-    prompt: "Ready row #2131 is unclaimed." };
-  const got = deliver([rowOrder], { agents: held, roster: ["worker-capture", "worker-judge", "worker-tooling"] }, { run });
-  assert.deepEqual(got.sent, [`worker-2131 <- ${rowOrder.causeKey} (STARTED sonnet/high)`], `it was delivered: ${JSON.stringify(got)}`);
-  const prompt = prompts.find((a) => a[3] === "prompt" && a[4] === "worker-2131" && a[5] !== "/clear");
-  assert.match(String(prompt?.[5]), BRIEF_LINE);
-});
-
 test("#2538 the brief line is the FIRST order's: a follow-up to a live instance does not repeat it", () => {
-  const prompts: string[][] = [];
-  const run = (commandArguments: string[]) => { prompts.push(commandArguments); return "{}"; };
   const engineerOrder = { session: "worker-4", causeKey: "worker-4/rework/1", prompt: "rework #1" };
-  const got = deliver([engineerOrder], { agents: [{ label: "worker-4", status: "idle" }], roster: engineerRoles() }, { run });
-  assert.deepEqual(got.sent, [`worker-4 <- ${engineerOrder.causeKey} (no clear)`], `it was delivered: ${JSON.stringify(got)}`);
-  const prompt = prompts.find((a) => a[3] === "prompt" && a[4] === "worker-4" && a[5] !== "/clear");
-  assert.ok(prompt, "the order was typed, so the absence below is not an empty run");
-  assert.doesNotMatch(String(prompt[5]), BRIEF_LINE);
+  const followUp = addressed(engineerOrder, "worker-4", { followUp: true });
+  assert.match(followUp, /rework #1/, "the order's own text is there, so the absence below is not an empty text");
+  assert.doesNotMatch(followUp, BRIEF_LINE);
   assert.match(addressed(engineerOrder, "worker-4"), BRIEF_LINE, "CONTROL: the full form for the same label DOES carry it");
 });
 

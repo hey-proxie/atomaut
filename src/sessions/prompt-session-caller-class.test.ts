@@ -16,7 +16,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ClassKeyed, SendOptions } from "./prompt-session-caller-class.types.ts";
 
 const NOW = Date.UTC(2026, 9, 9, 12);
-const agents = (status: string) => [{ label: "worker-4452", status }];
+const agents = (status: string) => [{ label: "liaison", status }];
 const keys = (entries: ClassKeyed[]) => entries.map((event) => event.classKey).toSorted(compareCodeUnits);
 function assertNotChairmanCorrection(text: string) {
   const { entries } = send(text);
@@ -39,7 +39,7 @@ function send(text: string, options: SendOptions = {}) {
 function sendInto(directory: string, text: string, { sender, status = "working", append }: SendOptions) {
   const reported: string[] = [];
   const path = join(directory, "queue");
-  const code = promptOrQueue({ run: () => "{}", label: "worker-4452", text, agents: agents(status), path, stance: STANCE.ORDER, sender: sender ?? null, sleep: () => {}, now: NOW,
+  const code = promptOrQueue({ run: () => "{}", label: "liaison", text, agents: agents(status), path, stance: STANCE.ORDER, sender: sender ?? null, sleep: () => {}, now: NOW,
     ledger: { report: (line) => { reported.push(line); }, ...(append ? { append: append as never } : {}) } });
   const entries = ledgerEntriesAt(path);
   const queued = (() => { try { return readFileSync(path, "utf8").trim().length > 0; } catch { return false; } })();
@@ -64,7 +64,7 @@ test("an order from an unidentified caller is recorded as `unidentified-caller-o
   const proxy = entries.find((event) => event.classKey === "unidentified-caller-order");
   assert.ok(proxy, `recorded: ${JSON.stringify(entries)}`);
   assert.equal(proxy.at, NOW);
-  assert.match(proxy.ref, /^worker-4452\/\d+-[0-9a-f]{8}$/);
+  assert.match(proxy.ref, /^liaison\/\d+-[0-9a-f]{8}$/);
 });
 
 test("negative control: a TEXT that claims to be the chairman, from an unidentified caller, is NOT `chairman-correction`", () => {

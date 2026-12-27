@@ -1,15 +1,8 @@
 /**
  * a11ign/agent-org#828 (Phase 1b of a11ign/a11ign#4505, CAPABILITY ONLY): WHICH ROLE BRIEF A SPAWNED SEAT IS SENT TO READ.
  *
- * A spawned seat knows nothing, so its first message carries one sentence that sends it to a role brief. That sentence was
- * `wake.ts`'s `ENGINEER_BRIEF_SENTENCE` and named `engineer.md` for every spawn. It lives here now, beside the one list of
- * briefs a spawned seat may be sent to, so a caller can ask for another and the default stays the engineer's.
- *
- * ONE LANE ROUTES THROUGH THIS, BEHIND A FLAG THAT IS OFF (#832): with `workers.orchestratorOneShot` on, a ready `lane:orchestrator`
- * row's order carries `briefRole: "orchestrator"` (`orchestrator-one-shot.ts`) and `promptTarget` hands it to `addressed`. With it
- * off no order carries a role and every caller gets the engineer's, as before. THE CEO'S LANE ROUTES THROUGH IT THE SAME WAY (#914,
- * `ceo-one-shot.ts`: `briefRole: "ceo"`, behind `workers.ceoOneShot`). `SPAWN_CAUSES` is untouched: the one-shot cause is
- * its sibling, and the one-run-at-a-time guard while a fleet or lab command is in the Acceptance is that module's.
+ * A spawned seat knows nothing, so its first message carries one sentence that sends it to a role brief. The sentence lives here, beside
+ * the one list of briefs a spawned seat may be sent to: the default is the engineer's, and an order that carries a `briefRole` asks for another.
  *
  * AN UNKNOWN ROLE IS REFUSED BY NAME, never defaulted to the engineer's: a seat briefed for the wrong role is told the wrong
  * resource rules, and the list is a rule rather than a path test (`"../engineer"` is not a role).
@@ -22,7 +15,7 @@ import { roleBriefPath } from "../project/project-roles.ts";
 /** The briefs a spawned seat can be sent to, by role name (the brief is `<role>.md` in the project's roles directory). */
 export const SPAWN_BRIEF_ROLES: readonly string[] = Object.freeze(["engineer", "orchestrator", "ceo"]);
 
-/** What each role's brief holds, as the sentence says it; the engineer's text is `wake.ts`'s original, byte for byte. */
+/** What each role's brief holds, as the sentence says it. */
 const BRIEF_CONTENTS: Readonly<Record<string, string>> = Object.freeze({
   engineer: "the resource ban, the acceptance standard and the habits every engineer is held to",
   orchestrator: "what the role owns, the judgements that cannot be delegated and the habits every orchestrator is held to",
@@ -41,10 +34,7 @@ const sentenceFor = (role: string, brief: string) =>
   `Before you start, read \`${absoluteBrief(brief)}\`: ${BRIEF_CONTENTS[role]}. Nothing else tells you them.`;
 
 /**
- * The engineer's sentence for the brief path `wake.ts` already holds (`ENGINEER_BRIEF`), made absolute; no file is read.
- *
- * It is a function, not a constant, because `wake.ts` sits in an import cycle with `project-config.ts` (`HOME_CHECKOUT`):
- * a top-level `roleBriefPath` call here ran before `HOME_CHECKOUT` was initialized.
+ * The engineer's sentence for a brief path the caller already holds, made absolute; no file is read.
  * @param brief the engineer's brief path, relative or absolute
  */
 export const engineerBriefSentence = (brief: string): string => sentenceFor("engineer", brief);

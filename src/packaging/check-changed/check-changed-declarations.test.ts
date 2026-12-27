@@ -181,9 +181,9 @@ test("a listed directory that cannot be read keeps the reader on the whole tree"
 
 test("`moduleSource` reads the module and its folder, and nothing else", () => {
   const helper = { "src/lib/source-reading/source-text-reads.ts": "export const moduleSource = (file: string) => file;\n" };
-  const body = 'import { moduleSource } from "./lib/source-reading/source-text-reads.ts";\nmoduleSource("wake.ts");\n';
-  assert.equal(isReaderSelected(body, "src/wake/part.ts", helper), true);
-  assert.equal(isReaderSelected(body, "src/wake.ts", helper), true);
+  const body = 'import { moduleSource } from "./lib/source-reading/source-text-reads.ts";\nmoduleSource("host-units.ts");\n';
+  assert.equal(isReaderSelected(body, "src/host-units/part.ts", helper), true);
+  assert.equal(isReaderSelected(body, "src/host-units.ts", helper), true);
   assert.equal(isReaderSelected(body, "src/other/part.ts", helper), false);
 });
 

@@ -333,7 +333,7 @@ export function hostConfigPath({ env: environment = process.env, root = HOME_CHE
  * Where one of the org's state entries lives on THIS host: under `host.json`'s `stateDir`. REFUSED when the host declares none, and
  * never answered with the default `~/.cache/atomaut` -- the directory a host uses is a value of its `host.json`, not a fact of the tool.
  * @param host the host whose `stateDir` holds the file
- * @param name a file name in the state directory, as `wake.ts` and `work-gate.ts` spell it
+ * @param name a file name in the state directory, as its writer spells it
  */
 export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) {
   if (host.stateDir === undefined) throw new HostConfigRefusal("stateDir", "it is missing; the host declares no state directory", { source: HOST_DECLARATION_PATH });

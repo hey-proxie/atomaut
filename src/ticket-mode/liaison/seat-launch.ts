@@ -1,6 +1,6 @@
 /**
  * How a persistent seat is started, in a module of its own that imports nothing, so the board of a ticket-only host (`seat.ts`) starts the liaison without loading
- * row mode, which resolves a project's checkout when it is imported (HEY-104). `wake/release-line-and-seats.ts` re-exports all three.
+ * row mode, which resolves a project's checkout when it is imported (HEY-104).
  * @module
  */
 

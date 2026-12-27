@@ -11,7 +11,7 @@ const LITERAL_CALL = /\bmoduleSource\s*\(\s*["']([\w./-]+)\.ts["']\s*\)/g;
 const IMPORT_OF_IT = /import\s*\{\s*moduleSource\s*\}\s*from\s*["'][./]*(lib\/source-reading\/)?source-text-reads\.ts["']/;
 
 /**
- * `moduleSource("wake.ts")` reads `src/wake.ts` and `src/wake/`. Null when `source` takes anything else from a module of `readers`, or uses it any way but calling it with a literal.
+ * `moduleSource("row-claim.ts")` reads `src/row-claim.ts` and `src/row-claim/`. Null when `source` takes anything else from a module of `readers`, or uses it any way but calling it with a literal.
  */
 export function moduleSourcePlaces(source: SourceText, readers: readonly string[]): Place[] | null {
   const others = readers.filter((module) => !module.endsWith(HELPER)).map((module) => module.slice(module.lastIndexOf("/") + 1));

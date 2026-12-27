@@ -5,24 +5,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision-provider.ts";
-import { QUESTIONS, type Answers, type Route, type RouteRow } from "../routes/engineer-route-program.ts";
+import type { Question } from "../decisions/decision-provider.types.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
+import { ABSENT_ROUTING } from "../project/project-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
-import type { BodyOptions, CountCall, FakeInit, Given, LogEntry, PostedQuestion, QuestionsBody, RepliedBody, RigDependencies, RigDependencyInput, RigOptions, Schema } from "./engineer-route-fixture.types.ts";
-
-export const SECRET_BODY_TEXT = "SECRET-BODY-TEXT-never-sent";
+import type { Answers, CountCall, FakeInit, Given, PostedQuestion, QuestionsBody, RigDependencies, RigDependencyInput, RigOptions, Schema } from "./engineer-route-fixture.types.ts";
 export const HOST = JSON.stringify({
   schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],
   gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] },
 });
 export const withTriage = (triage?: unknown) => parseHostConfig(triage === undefined ? HOST : JSON.stringify({ ...JSON.parse(HOST), triage }));
 export const JEV = { provider: "jev", keyPath: "/fake/key", minConfidence: 0.9 };
-
-export const bodyOf = ({ region = ["src/a.ts", "src/a.test.ts"], acceptance = "pnpm test", doneWhen = ["1. The Acceptance passes."], extra = "" }: BodyOptions = {}) =>
-  `${extra}## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n\n## Acceptance\n\n${acceptance === "" ? "Acceptance: none -- a docs row" : `\`\`\`bash\n${acceptance}\n\`\`\``}\n\n## Done-when\n\n${doneWhen.join("\n")}\n`;
-export const rowOf = (over: Partial<RouteRow> = {}): RouteRow => ({ number: 4999, title: "Rename a helper", labels: ["ready"], body: bodyOf(), ...over });
 
 export const CLEAN_HAIKU = { mechanical: "yes", subsystems: "no", debugging: "no", score: 2 };
 /**
@@ -57,27 +51,6 @@ export const kindOf = (value: unknown): string => (value === null ? "null" : (Ar
 export const ON = JSON.stringify({ "model-routing": true });
 
 export const choice = (value: string) => ({ type: "choice", choice: value, confidence: 0.95, probabilities: { [value]: 0.975, [value === "yes" ? "no" : "yes"]: 0.025 } });
-/**
- * A reply with one question's distribution emptied: an answer that was well formed and carried no probabilities, which is "not given" and never a probability of zero.
- * @param body the reply to change
- * @param body.answers the reply's answers, by question
- * @param name the question whose probabilities are emptied
- */
-export const withoutProbabilities = (body: RepliedBody, name: string) => ({ ...body, answers: { ...body.answers, [name]: { ...body.answers[name], probabilities: {} } } });
-
-/**
- * The OUTCOME line, as against the REQUEST line: a request line's `outcome` is the provider having been asked, not a route.
- * @param entry a decision-log line
- * @param entry.outcome the line's outcome, when it has one
- * @param entry.answers the provider's answers, which a request line carries
- */
-export const isOutcomeLine = (entry: LogEntry): boolean => entry.outcome !== undefined && entry.answers === undefined;
-
-/**
- * The outcome line `routeEngineer` appended for the row, as a person reads it.
- * @param r the rig whose log is read
- */
-export const outcomeOf = (r: ReturnType<typeof rig>): string => r.log().findLast(isOutcomeLine).outcome;
 
 /**
  * A fake provider: with `validates`, a body the API's schema would refuse gets HTTP 422, as the API answers it. The routing is pinned to the absent declaration, because routeEngineer otherwise reads the home project's routing block.
@@ -137,6 +110,19 @@ function readFakeKey(reads: string[], path: string): string {
 function readLog(logPath: string) {
   return existsSync(logPath) ? readFileSync(logPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 }
+
+/**
+ * The questions the fake provider is asked: three yes/no choices and a score of five levels, the two kinds `decide` sends.
+ */
+export const QUESTIONS: Readonly<Record<keyof Answers, Question>> = Object.freeze({
+  mechanical: { type: "choice", criteria: { yes: "every edit is stated", no: "something is left to design" }, fallback: "no", instructions: "Is this row mechanical?" },
+  subsystems: { type: "choice", criteria: { yes: "it spans modules that interact", no: "it stays in one module" }, fallback: "yes", instructions: "Does this row need reasoning across subsystems?" },
+  debugging: { type: "choice", criteria: { yes: "the cause is not stated", no: "the cause is stated" }, fallback: "yes", instructions: "Does this row require debugging an unknown failure?" },
+  score: { type: "score", fallback: 5, levels: ["one edit", "a few edits", "a new unit", "several subsystems", "an open design"], instructions: "Complexity of the row." },
+});
+
+/** What the fake provider is told of the row in question. */
+export const STATE = { title: "Rename a helper", region: ["src/a.ts", "src/a.test.ts"], acceptance: "pnpm test", doneWhen: ["The Acceptance passes."] };
 
 /**
  * The provider's reply for a set of answers; `low` names the one question answered under the floor, and `p` sets a question's probabilities outright.
@@ -241,22 +227,4 @@ export function noneOfAlternatives(value: unknown, alternatives: Schema[], at: s
 export function itemMismatch(value: unknown[], schema: Schema, at: string): string | null {
   if (value.length < (schema.minItems ?? 0)) return `${at}: needs at least ${schema.minItems} items`;
   return value.map((item, i) => mismatch(item, schema.items ?? {}, `${at}[${i}]`)).find((found) => found !== null) ?? null;
-}
-
-export const CHOICE: RoutingDeclaration = { ...ABSENT_ROUTING, question: "choice" };
-
-/**
- * The route question's reply: P(route) set outright, the pick the likeliest, its confidence what TypeSafe's formula gives of three options.
- * @param given the probability of each route, keyed by route
- * @param over the other answers, as `reply` takes them
- */
-export function routeReply(given: Record<string, number>, over: Given = {}) {
-  const [pick, pMax] = Object.entries(given).toSorted(([, a], [, b]) => b - a)[0];
-  const route = { type: "choice", choice: pick, confidence: confidenceOf(pMax, 3), probabilities: given };
-  return { answers: { ...reply(over).answers, route } };
-}
-/** Probabilities over the three routes with `route` at `probability` and the remainder split 2:1 over the others, so `route` is the likeliest for any `probability` over 0.4. */
-export function at(route: Route, probability: number): Record<string, number> {
-  const others = (["haiku/high", "sonnet/medium", "sonnet/high"] as Route[]).filter((r) => r !== route);
-  return { [route]: probability, [others[0]]: (1 - probability) * (2 / 3), [others[1]]: (1 - probability) / 3 };
 }

@@ -27,6 +27,7 @@ const promptOrQueue: typeof settlingPromptOrQueue = (order) =>
 
 
 const agents = [{ label: "reviewer-2376", status: "idle" }, { label: "reviewer-2377", status: "working" },
+  { label: "liaison", status: "working" },
   { label: "product-manager", status: "done" }];
 
 const ORDER = "PR #2376 head is now b7fd42fe (was 4bacba26). Please re-review.";
@@ -201,8 +202,8 @@ test("a direct delivery leaves the QUEUE byte-identical, so the gate cannot deli
 
 test("TWIN CONTROL: a busy target queues the order and leaves NO direct line", () => {
   inLedgerDirectory((queue, direct) => {
-    const { value } = quietly(() => promptOrQueue({ run: accepting, label: "reviewer-2377", text: ORDER, agents,
-      path: queue, stance: STANCE.UNDECLARED, sender: "worker-tooling" }));
+    const { value } = quietly(() => promptOrQueue({ run: accepting, label: "liaison", text: ORDER, agents,
+      path: queue, stance: STANCE.ORDER, sender: "worker-tooling" }));
     assert.equal(value, EXIT.QUEUED);
     assert.equal(readHandoffs(queue).length, 1, "the queue entry is the non-empty case");
     assert.deepEqual(lines(direct), []);
@@ -211,12 +212,24 @@ test("TWIN CONTROL: a busy target queues the order and leaves NO direct line", (
 
 test("TWIN CONTROL: a prompt refused at the last moment queues it and leaves NO direct line", () => {
   inLedgerDirectory((queue, direct) => {
-    const { value } = quietly(() => promptOrQueue({ run: refusingPrompt, label: "reviewer-2376", text: ORDER, agents,
-      path: queue, stance: STANCE.UNDECLARED, sender: "worker-tooling" }));
+    const { value } = quietly(() => promptOrQueue({ run: refusingPrompt, label: "liaison", text: ORDER, agents: [{ label: "liaison", status: "idle" }],
+      path: queue, stance: STANCE.ORDER, sender: "worker-tooling" }));
     assert.equal(value, EXIT.QUEUED);
     assert.equal(readHandoffs(queue).length, 1);
     assert.deepEqual(lines(direct), [], `no ${PROMPT_REFUSED_PREFIX.trim()} order is also a delivered one`);
   });
+});
+
+test("a busy target nothing delivers a queue to is refused, with no queue entry and NO direct line; so is one whose prompt is refused at the last moment", () => {
+  for (const [label, run] of [["reviewer-2377", accepting], ["reviewer-2376", refusingPrompt]] as const) {
+    inLedgerDirectory((queue, direct) => {
+      const { value, err } = quietly(() => promptOrQueue({ run, label, text: ORDER, agents, path: queue, stance: STANCE.UNDECLARED, sender: "worker-tooling" }));
+      assert.equal(value, EXIT.REFUSED, label);
+      assert.match(err, /THIS ORDER WAS NOT SENT/);
+      assert.equal(existsSync(queue), false);
+      assert.deepEqual(lines(direct), []);
+    });
+  }
 });
 
 test("a failed append does not fail the delivery, and says so on stderr", () => {
@@ -239,11 +252,14 @@ test("recordDirectDelivery reports whether it wrote", () => {
   });
 });
 
-test("a queued order says what will deliver it: the chat listener for the liaison, and nothing by itself for any other seat", () => {
+test("a queued order says what will deliver it, the chat listener; an order nothing would deliver is refused and never promised", () => {
   const busy = [{ label: "liaison", status: "blocked" }, { label: "product-manager", status: "working" }];
   inLedgerDirectory((queue) => {
-    const saidFor = (label: string) => quietly(() => promptOrQueue({ run: accepting, label, text: ORDER, agents: busy, path: queue, stance: STANCE.DECISION, sender: "worker-tooling" })).err;
-    assert.match(saidFor("liaison"), /the chat listener tries "liaison" again every minute/);
-    assert.match(saidFor("product-manager"), /it waits for "product-manager" until `atomaut work:wake` is run/);
+    const saidFor = (label: string) => quietly(() => promptOrQueue({ run: accepting, label, text: ORDER, agents: busy, path: queue, stance: STANCE.DECISION, sender: "worker-tooling" }));
+    const [queued, refused] = [saidFor("liaison"), saidFor("product-manager")];
+    assert.deepEqual([queued.value, refused.value], [EXIT.QUEUED, EXIT.REFUSED]);
+    assert.match(queued.err, /the chat listener tries "liaison" again every minute/);
+    assert.match(refused.err, /run it again when "product-manager" is between tasks/);
+    assert.deepEqual(readHandoffs(queue).map((entry) => entry.session), ["liaison"]);
   });
 });

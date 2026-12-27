@@ -27,7 +27,6 @@ writeFileSync(HOST_FILE, hostFile({ ".github": DOT_CLONE, "agent-org": "/repos/a
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { cloneOfKey } = await import("../../claim-stall/stall-causes-and-claim-readings.ts");
-const { noReviewCheckoutFor } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
 const { prepareReviewCheckout, removeReviewCheckout } = await import("../../reviewer/reviewer-gate-sync.ts");
 const { reviewCloneOf } = await import("../../ticket-mode/reviewer-gate/review-checkout.ts");
 const { cloneOfDeclared } = await import("../../project/declared-clone.ts");
@@ -76,7 +75,6 @@ test("A11-292: a reviewer of .github is checked out from clones[\".github\"]: th
   const fetched = git.calls.find((commandArguments) => commandArguments.includes("fetch"));
   assert.deepEqual(fetched, ["-C", DOT_CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/github/pr-6"], "fetched from the clone the host lists under `.github`, into the key's ref");
   assert.ok(git.calls.some(ranInDotClone("worktree", "add")), "the worktree is added IN that clone");
-  assert.equal(noReviewCheckoutFor(SESSION), null);
   assert.equal(removeReviewCheckout({ pr: 6, session: SESSION, key: "github", ...git.seams, record: () => {} }), null);
   assert.ok(git.calls.some(ranInDotClone("update-ref", "refs/review/github/pr-6")), "and taken down from the same clone");
 });

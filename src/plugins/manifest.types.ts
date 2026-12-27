@@ -375,7 +375,7 @@ export type ReviewerGate = Readonly<{
     reviewerAppOf(): unknown;
     /**
      * The same steps without holding the loop (A11-379, reviewer contract 2.0): each answers what the member above answers, as a promise, over the async runners (`git`, the install, the mint and `herdr` run through `execAsync`). The port makes no
-     * synchronous spawn; the members above stay for row mode (`wake.ts`). `expected` is the pull request's reported head and its branch: the async checkout alone takes it, and fetches the branch when the pull reference cannot be (HEY-262). `order`, `agents` and `options` are what the member above takes.
+     * synchronous spawn; the members above are the synchronous forms. `expected` is the pull request's reported head and its branch: the async checkout alone takes it, and fetches the branch when the pull reference cannot be (HEY-262). `order`, `agents` and `options` are what the member above takes.
      */
     spawnReviewerAsync(order: Readonly<{ session: string; cause?: string; causeKey?: string; trust?: ReviewTrust; model?: string; engine?: "claude"; hidden?: string }>, agents: { label: string; status: string }[],
       options: Readonly<{ run?: (commandArguments: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string; memoryFolders?: MemoryFolderPlace | undefined }>): Promise<Readonly<{ label: string; workspace: string; profile: Readonly<{ kind: string; model: string; effort: string }> }> | Readonly<{ refusal: string }>>;

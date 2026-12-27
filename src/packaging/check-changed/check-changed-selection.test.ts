@@ -261,13 +261,12 @@ test("a source change does not select a test that lists a temporary directory, a
   assert.deepEqual(selectedFiles(select({ ...files, "src/brand-new.ts": "export {};\n" }, ["src/brand-new.ts"])), []);
 });
 
-/** A tree whose one reader of temporary directories may still run what the tool loads at run time: a plugin by its entry, a decision class, a host unit. */
+/** A tree whose one reader of temporary directories may still run what the tool loads at run time: a plugin by its entry, a host unit. */
 const LOADING: Tree = {
   "plugins/x/index.ts": 'import "./step.ts";\nimport "../../src/shared.ts";\n',
   "plugins/x/step.ts": "export const step = 1;\n",
   "plugins/x/command.ts": "export const command = 1;\n",
   "src/shared.ts": "export const shared = 1;\n",
-  "src/decision-run/classes/answer.ts": "export default {};\n",
   "host/tick.service.in": "[Service]\n",
   "src/names-unit.test.ts": 'const unit = "host/tick.service.in";\nunit;\n',
   "src/loads.test.ts": `${IMPORTS}${TEMPORARY}readdirSync(temporaryDirectory("x-"));\n`,
@@ -277,7 +276,6 @@ testEach("a change to what is loaded at run time by a built path still selects a
   { name: "a plugin's entry", changed: "plugins/x/index.ts" },
   { name: "a module a plugin's entry imports", changed: "plugins/x/step.ts" },
   { name: "a source module only a plugin imports", changed: "src/shared.ts" },
-  { name: "a decision class", changed: "src/decision-run/classes/answer.ts" },
   { name: "a host unit", changed: "host/tick.service.in" },
 ], ({ changed }) => {
   assert.ok(selectedFiles(select(LOADING, [changed])).includes("src/loads.test.ts"));

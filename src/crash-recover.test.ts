@@ -119,9 +119,8 @@ test("the production launch wiring takes the host path from host-config.ts, so a
   const tool = mkdtempSync(join(tmpdir(), "crash-tool-"));
   made.push(tool);
   mkdirSync(join(tool, "src"), { recursive: true });
-  writeFileSync(join(tool, "src/wake.ts"), "export {};\n");
-  mkdirSync(join(tool, "src/wake"));
-  writeFileSync(join(tool, "src/wake/release-line-and-seats.ts"), "export {};\n");
+  mkdirSync(join(tool, "src/ticket-mode/liaison"), { recursive: true });
+  writeFileSync(join(tool, "src/ticket-mode/liaison/seat-launch.ts"), "export {};\n");
   writeFileSync(join(tool, "src/worker-profile.ts"), "export {};\n");
   mkdirSync(join(tool, "src/host"), { recursive: true });
   writeFileSync(join(tool, "src/host/host-config.ts"), "export function hostConfigPath() { return \"/fixture/tool/host.json\"; }\n");

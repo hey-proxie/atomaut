@@ -30,7 +30,7 @@ import type { DeclaredKeysReader, FamilyMember, SessionRoster, SpareFamily } fro
  *
  * #1951: `live` LISTS ROLES, AND A NAME HERE IS A ROUTING ADDRESS RATHER THAN A PROCESS HANDLE. Each entry used to
  * carry a `workspace` naming a herdr pane; nothing read it, so the roster lied whenever a pane moved, and it is gone.
- * The pane a session currently holds is herdr's answer at runtime (`wake.ts` asks for the workspace list and matches
+ * The pane a session currently holds is herdr's answer at runtime (the caller asks for the workspace list and matches
  * by LABEL), never this file's to remember -- which is why the type below names `name` and nothing else.
  */
 const SESSIONS = (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? { live: [], retired: [] }

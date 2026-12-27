@@ -8,7 +8,7 @@ import { profileFor, agentArguments } from "../../worker-profile.ts";
 import { herdrStartRefusal, herdrReason, agentStartArguments } from "../../agents/herdr-agents.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import { OUTSIDE, outsideReviewerEnvironment, INSIDE, outsideReviewArguments } from "../../review/review-trust.ts";
-import type { Depth } from "../../review/review-depth.ts";
+import type { Depth } from "../../review/review-depth.types.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -27,7 +27,7 @@ import type { AgentStatusHolder, CauseOrder, CodexConfigRead, InvocationResult, 
  */
 export const REVIEWER_CAUSES = Object.freeze(["draft-awaiting-verdict", "verdict-comment-unreviewed"]);
 
-/** The instances `wake.ts` STARTED and has not ended: `{ "reviewer-<n>": { spawnedAt } }`. `wake` writes, this reads. */
+/** The record of started instances that have not ended: `{ "reviewer-<n>": { spawnedAt } }`. */
 export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
 
 /**
@@ -196,7 +196,7 @@ function claudeInvocation(order: StartOrder, session: string, pane: string): Inv
  * @param [options.override.model] the model to start the worker with, when given
  * @param [options.override.effort] the effort to start the worker with, when given
  * @param [options.tier] the Haiku profile of a `tier:haiku` row (a11ign/a11ign#4382), which replaces the cause's profile; the cause must still HAVE one
- * @param [options.claimedWorktree] the claimed row tree this spawn's pane starts in (`ClaimedRow`, `pull-request-spawn-orders.ts`), which marks a codex worker as an ENGINEER that commits, pushes and opens pull requests rather than a reviewer that reads -- see `AgentLaunch` in `worker-profile.ts`; a claude worker ignores it and a caller with no claim passes nothing
+ * @param [options.claimedWorktree] the claimed row tree this spawn's pane starts in (`ClaimedRow`), which marks a codex worker as an ENGINEER that commits, pushes and opens pull requests rather than a reviewer that reads -- see `AgentLaunch` in `worker-profile.ts`; a claude worker ignores it and a caller with no claim passes nothing
  */
 export function spawnInvocation(order: CauseOrder, name: string, options: SpawnInvocationOptions): InvocationResult {
   const { pane, override = {}, tier, claimedWorktree } = options;
@@ -269,15 +269,13 @@ export function spawnableReviewer(order: ReviewerInstanceOrder, agents: Labelled
 
 function heldRefusal(session: string, holder: AgentStatusHolder): string {
   return `no reviewer spawn: a workspace labelled "${session}" already exists`
-    + `${hasNoAgent(holder) ? ` and holds NO agent (${holder.status}): the teardown closes it after ${REVIEWER_DEAD_AFTER_TICKS} ticks of a COMPLETE listing that shows it so, then the next tick starts a fresh one (#2534)` : ""}`;
+    + `${hasNoAgent(holder) ? ` and holds NO agent (${holder.status}): a fresh one can start once that workspace is closed (#2534)` : ""}`;
 }
 
 function startedRefusal(session: string, started: StartedReviewer): string {
   return `no reviewer spawn: "${session}" was started at ${new Date(started.spawnedAt).toISOString()} `
     + "and herdr does not list it now (a partial workspace list, or the instance died) -- not starting a second "
-    + `under the same label; if it died, the teardown clears it after ${REVIEWER_DEAD_AFTER_TICKS} ticks of a COMPLETE `
-    + `listing that lacks it (reviewer-absences says where it stands), or delete its key from ${REVIEWER_REGISTRY_FILE} `
-    + "now; either way the next tick starts a fresh one";
+    + `under the same label; if it died, delete its key from ${REVIEWER_REGISTRY_FILE} so that a fresh one can start`;
 }
 
 /**
@@ -294,7 +292,6 @@ export function hasNoAgent(agent: AgentStatusHolder) {
 
 /**
  * Is this an order a reviewer INSTANCE may be started for: a reviewer cause addressed to `reviewer-<n>`.
- * Asked before `isPilotOrder` (`wake/pull-request-spawn-orders.ts`), which is the engineer's question and stays exactly as it was.
  * @param order the order to check
  * @param order.session the order's session, the label herdr names the pane
  * @param order.cause the order's cause, when it has one
@@ -302,11 +299,3 @@ export function hasNoAgent(agent: AgentStatusHolder) {
 export function isReviewerOrder(order: SessionCauseOrder) {
   return reviewerInstance(order.session) !== null && REVIEWER_CAUSES.includes(String(order.cause));
 }
-
-/**
- * How many CONSECUTIVE complete listings must lack a registered reviewer, under a pull request that is still open,
- * before it is called dead (#2465). A tick is two minutes, so this is about six: past a workspace that is between
- * being created and being listed, and short enough that a dead reviewer costs minutes and not the seven hours it
- * cost on 2026-09-25.
- */
-export const REVIEWER_DEAD_AFTER_TICKS = 3;

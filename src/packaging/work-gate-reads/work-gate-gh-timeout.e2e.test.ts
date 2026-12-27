@@ -7,7 +7,7 @@
  *       names the subcommand in one line. Without the bound the same call is still sleeping when the test gives up on it.
  *   (2) the other lanes' reads are intact: a reader whose `gh` hung answers `null`, and the next call, to a `gh` that answers, is read as ever.
  *   (3) the cut is not a way of silencing a fast `gh`: an answer inside the bound is returned, and a refusal that is not a timeout is rethrown unannounced.
- *   (4) the bound is the named constant, and it is the one `wake.ts`'s `defaultGh` cuts at.
+ *   (4) the bound is the named constant.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

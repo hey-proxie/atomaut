@@ -26,9 +26,9 @@ const BOTH = ["REVIEWER_STATE_DIR", "ledgerPathFrom([])"] as const;
 
 const READER = `
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
-  const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
+  const queue = await import(${JSON.stringify(`${SRC}ticket-mode/seat-prompt/handoff-queue.ts`)});
   process.stdout.write(JSON.stringify({ REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
-    "ledgerPathFrom([])": wake.ledgerPathFrom([]) }));`;
+    "ledgerPathFrom([])": queue.ledgerPathFrom([]) }));`;
 
 const undeclaredReading: LazyBoth = {};
 
@@ -69,8 +69,8 @@ function writeHostFile(directory: string, hostJson: string): string {
 /** Both as this process resolves them, which found its project through the run's laid host. */
 async function bothHere(): Promise<Both> {
   const vocabulary = await import("../../work-gate/vocabulary.ts");
-  const wake = await import("../../wake/seat-reset.ts");
-  return { REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, "ledgerPathFrom([])": wake.ledgerPathFrom([]) };
+  const queue = await import("../../ticket-mode/seat-prompt/handoff-queue.ts");
+  return { REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, "ledgerPathFrom([])": queue.ledgerPathFrom([]) };
 }
 
 test("#2799: with no `stateDir` each of the two resolves to exactly today's string", () => {

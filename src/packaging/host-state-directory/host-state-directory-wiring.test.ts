@@ -23,7 +23,7 @@ test("#2799: `stateEntryPath` is `stateFilePath`'s answer under a declared `stat
 test("#2799: neither site spells the state directory in code, and the documented default is spelled once", () => {
   const CODE = /^\s*(?!\/\/|\*|\/\*)\S.*\.cache\/(?:a11ign|atomaut)/;
   const spelling = (file: string) => readFileSync(join(SRC, file), "utf8").split("\n").filter((line) => CODE.test(line));
-  const sites = ["ticket-mode/seat-prompt/reenqueue-state.ts", "wake.ts"];
+  const sites = ["ticket-mode/seat-prompt/reenqueue-state.ts", "ticket-mode/seat-prompt/handoff-queue.ts"];
   assert.equal(sites.length, 2, "POSITIVE CONTROL: the reviewer state and the wake ledger are scanned, so an empty offender list is not a scan of nothing");
   const offenders = sites.flatMap((file) => spelling(file).map((line) => `${file}: ${line.trim()}`));
   assert.deepEqual(offenders, [], "each of these still names the state directory instead of reading the host's");

@@ -9,7 +9,7 @@
  * `reset-failed` fourth, so the tick units failed by the broken files start again; the announcement last, so it lists what was actually repaired.
  *
  * THIS FILE DOES NOT IMPORT `host-config.ts` OR `project-config.ts` AT THE TOP, and reads `host.json` as plain JSON: a recovery that needs the
- * declarations it exists to restore would crash on exactly the boot it was written for. `wake.ts` and `worker-profile.ts` (launch flags) are imported
+ * declarations it exists to restore would crash on exactly the boot it was written for. `seat-launch.ts` and `worker-profile.ts` (launch flags) are imported
  * by `resumeFlags`' default, which runs only after the files are back.
  */
 
@@ -28,7 +28,7 @@ import type { LaunchModules } from "./crash-recover/launch-flags.types.ts";
 import { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
 import type { LaunchProfile } from "./crash-recover/pane-plan.types.ts";
 import { repairGit, restoreTruncated } from "./crash-recover/git-repair.ts";
-import type { BootReadings, CrashStep, Detection, GitReading, HostFile, HostStateOptions, IncidentRecord, PaneNote, Ports, Report, SessionRoster, StatePortsOptions, UnitSpawner, ExitStatusError } from "./crash-recover.types.ts";
+import type { BootReadings, CrashStep, Detection, GitReading, HostFile, HostStateOptions, IncidentRecord, PaneNote, Ports, Report, SessionRoster, StatePortsOptions, UnitSpawner } from "./crash-recover.types.ts";
 
 export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./crash-recover/git-repair.ts";
 export { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
@@ -60,7 +60,7 @@ export async function main(): Promise<number> {
 }
 
 /**
- * Launch flags need `wake.ts`, which reads the declarations: imported only here, after the files are restored. The host path comes from `host-config.ts`, the resolver `spawnEnvironment` calls, for the same reason.
+ * Launch flags need `seat-launch.ts` and `worker-profile.ts`, which read the declarations: imported only here, after the files are restored. The host path comes from `host-config.ts`, the resolver `spawnEnvironment` calls, for the same reason.
  * @param ports the ports the recovery runs on, with the launch flags and the host path added
  * @param tool the tool checkout whose modules are imported
  */
@@ -214,19 +214,12 @@ export async function recoveryStateDirectory(host: HostFile, home: string): Prom
   return stateEntryPath("", { host, home });
 }
 
-/** `prompt:session`'s exit code for an order it queued, as `prompt-session.ts`'s `EXIT` names it: not imported, because importing it reads the host's declaration. */
-const PROMPT_QUEUED = 2;
-
 /**
- * Orders `ceo` to act on `text` through the `tool`'s own `prompt:session`, run in `cwd`. An order it queued is sent (HEY-79: a busy `ceo`, or one out of
- * usage allowance), since the tick delivers it, so that exit code is no failure.
+ * Orders `ceo` to act on `text` through the `tool`'s own `prompt:session`, run in `cwd`. Throws when it was not sent (a busy `ceo`, or one out of usage
+ * allowance): nothing holds such an order, so the recovery logs the failure.
  */
 export function wakeCeoThrough(tool: string, cwd: string, text: string): void {
-  try {
-    runToolVerb(tool, cwd, ["prompt:session", "ceo", text, "--needs-decision"]);
-  } catch (error) {
-    if ((error as ExitStatusError).status !== PROMPT_QUEUED) throw error;
-  }
+  runToolVerb(tool, cwd, ["prompt:session", "ceo", text, "--needs-decision"]);
 }
 
 /**

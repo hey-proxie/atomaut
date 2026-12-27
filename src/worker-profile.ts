@@ -1,14 +1,9 @@
 // @ts-check
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
 import { modelRefusal, OPENCODE_EFFORTS, codexArguments, opencodeArguments } from "./agents/agent-kinds.ts";
-import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
-import { extractRegionSection } from "./specs/region-paths.ts";
-import { extractAcceptanceSection } from "./acceptance-commands/suite-and-checkout-commands.ts";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { PROFILES } from "./failures/cause-declaration.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import type { AgentLaunch, AgentProfile, HaikuSwitchReading, HaikuTierOptions, HeadlessCaps, LabelledRow, OrdinaryTierInput, ProfileEntry, ProfileOverride, ProfileRefusal, ResolvedProfile, SwitchFileJson, SwitchFileText, TierProfile, TierRow } from "./worker-profile.types.ts";
+import type { AgentLaunch, AgentProfile, HeadlessCaps, ProfileEntry, ProfileOverride, ProfileRefusal, ResolvedProfile } from "./worker-profile.types.ts";
 export { PROFILES } from "./failures/cause-declaration.ts";
 export type { TierProfile } from "./worker-profile.types.ts";
 
@@ -78,132 +73,6 @@ export const HAIKU_TRIGGER_HEADROOM_TOKENS = 5_000;
  */
 export const HAIKU_AUTOCOMPACT_WINDOW_TOKENS =
   HAIKU_PROMPT_CEILING_TOKENS - HAIKU_TRIGGER_HEADROOM_TOKENS + AUTO_COMPACT_TRIGGER_MARGIN_TOKENS;
-
-/** The switch `ceo` flips (and nothing else does): `{ "enabled": true }`. */
-export const HAIKU_TIER_SWITCH_PATH = fileURLToPath(new URL("./haiku-tier.json", import.meta.url));
-
-/** Labels a tier label never overrides: a tier lowers cost, never what a row is allowed to touch. */
-const TIER_REFUSING_LABELS = Object.freeze([`${LANE_PREFIX}ceo`, NEEDS_CHAIRMAN_LABEL]);
-
-/** The cause whose profile is "the ordinary worker": the Sonnet workers' build. A Haiku worker's effort is read from it, never typed a second time. */
-const ORDINARY_WORKER_CAUSE = "ready-row-unclaimed";
-
-/** What `--effort` a Haiku worker is started with: the Sonnet workers' own (`high` today), read from their profile, ON PURPOSE -- the #4382 trial changes the model and nothing else, so a Haiku failure is a model failure and not an effort one. Haiku output is cheap, so the thinking costs far less than one wrong PR. A `medium` arm is a later, separate step. */
-const HAIKU_EFFORT = ordinaryWorkerEffort();
-
-/** The ordinary workers' effort, read from their profile; THROWS when that profile is refused, which no shipped table does. */
-export function ordinaryWorkerEffort(): string {
-  const ordinary = profileFor(ORDINARY_WORKER_CAUSE);
-  if ("refusal" in ordinary) throw new Error(`worker-profile: the Haiku effort is read from "${ORDINARY_WORKER_CAUSE}" and that profile is refused: ${ordinary.refusal}`);
-  return ordinary.effort;
-}
-
-/**
- * A large row that touches many files compacted mid-edit in the ordinary window, so the larger rungs add working room above the floor, to be tuned from the per-route compaction log rather than measured.
- */
-export const LARGE_WINDOW_TOKENS = AUTOCOMPACT_WINDOW_TOKENS + 200_000;
-export const LARGEST_WINDOW_TOKENS = AUTOCOMPACT_WINDOW_TOKENS + 400_000;
-/** The Sonnet windows a route may take, smallest first; a reading moves a row one rung and never off either end. The ordinary window is the floor, since a smaller one brings back the compaction thrash of #2717. */
-export const SONNET_WINDOW_RUNGS: readonly number[] = Object.freeze([AUTOCOMPACT_WINDOW_TOKENS, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS]);
-
-/**
- * The ordinary Sonnet worker's model and effort at a window of the route's choosing: how a Sonnet/high row takes a non-ordinary window without changing what it is.
- * @param input the route's window and reason
- * @param input.autocompactWindow the window the route asks for, before the model's ceiling
- * @param input.why the reason the route is taken, kept on the profile
- */
-export function ordinaryTierProfile({ autocompactWindow, why }: OrdinaryTierInput): TierProfile {
-  const ordinary = profileFor(ORDINARY_WORKER_CAUSE);
-  if ("refusal" in ordinary) throw new Error(`worker-profile: the ordinary profile is read from "${ORDINARY_WORKER_CAUSE}" and that profile is refused: ${ordinary.refusal}`);
-  return { kind: "claude", model: ordinary.model, effort: ordinary.effort, autocompactWindow: clampWindow(ordinary.model, autocompactWindow), why };
-}
-
-/**
- * `tokens`, held to {@link windowCeiling}. The one place a route's window is bounded, so no caller restates the Haiku ceiling.
- * @param model the model the window is for
- * @param tokens the window asked for, in tokens
- */
-export function clampWindow(model: string, tokens: number): number {
-  return Math.min(tokens, windowCeiling(model));
-}
-
-/**
- * The most window a model may be given: a Haiku worker's is its prompt ceiling (see the Haiku tier above), whatever a provider says about the row.
- * @param model the model id or alias
- */
-export function windowCeiling(model: string): number {
-  return /haiku/i.test(model) ? HAIKU_AUTOCOMPACT_WINDOW_TOKENS : LARGEST_WINDOW_TOKENS;
-}
-
-/**
- * The Haiku profile for a row, or `null` for the ordinary one. A row without the label returns `null` SILENTLY (the common case, byte-identical to before);
- * every other `null` is said through `log` with its reason.
- * @param row the object with `number`, `labels`, `body`
- * @param row.number the number
- * @param row.labels the readonly list of string
- * @param row.body the string
- * @param [deps]
- * @param deps.switchPath the string
- * @param deps.log every other `null` is said through `log` with its reason.
- */
-export function haikuTierProfile(row: TierRow, { switchPath = HAIKU_TIER_SWITCH_PATH, log = () => {} }: HaikuTierOptions = {}): TierProfile | null {
-  if (!row.labels.includes(HAIKU_TIER_LABEL)) return null;
-  const switched = readHaikuSwitch(switchPath);
-  const reason = switched.enabled ? whyLoweringRefused(row) : switched.reason;
-  if (reason !== null) {
-    log(`worker-profile: #${row.number} is ${HAIKU_TIER_LABEL} but gets the ordinary profile: ${reason}`);
-    return null;
-  }
-  return { kind: "claude", model: HAIKU_MODEL_ID, effort: HAIKU_EFFORT, autocompactWindow: HAIKU_AUTOCOMPACT_WINDOW_TOKENS,
-    why: `${HAIKU_TIER_LABEL} trial (${homeProjectDeclaration().tracker[0].repo}#4382): a mechanical row with a command Acceptance, in about 30,000 tokens of working room` };
-}
-
-/**
- * Why a labelled `row` is refused the lowering its label asks for, or `null` when nothing refuses it. THE ONE RULE, in the chairman's words for the Haiku trial: a lowering "lowers cost,
- * never what a row is allowed to touch" -- so a label no tier may override, a Region that touches CI, and a row with no Acceptance command to verify the result with refuse it. SHARED by
- * the Haiku trial ({@link haikuTierProfile}) and the `agent:` label (`agent-label.ts`'s `agentTierProfile`), and it matters MORE for an agent: an OpenCode worker is started with `--auto` and approves
- * every permission itself (PR review, 2026-12-06), so a `needs-chairman` row handed to one is a rule broken by a less trusted product, not only by a cheaper one.
- */
-export function whyLoweringRefused(row: LabelledRow): string | null {
-  const refusing = TIER_REFUSING_LABELS.find((label) => row.labels.includes(label));
-  if (refusing !== undefined) return `the row carries ${refusing}`;
-  if ((extractRegionSection(row.body) ?? "").includes(".github/workflows/")) return "its Region names .github/workflows/";
-  if (extractAcceptanceSection(row.body).kind !== "commands") return "it has no Acceptance command";
-  return null;
-}
-
-/**
- * The switch, read. A MISSING OR MALFORMED FILE IS `enabled: false`, with the reason: the tier fails SAFE to the ordinary (Sonnet) profile,
- * and the caller logs the reason so a deleted file is seen rather than silently turning a spend experiment off.
- * @param path the switch file to read, by default the one beside this file
- */
-export function readHaikuSwitch(path: string = HAIKU_TIER_SWITCH_PATH): HaikuSwitchReading {
-  const text = readSwitchText(path);
-  if (typeof text !== "string") return text;
-  return parseHaikuSwitch(text, path);
-}
-
-function readSwitchText(path: string): SwitchFileText {
-  try {
-    return readFileSync(path, "utf8");
-  } catch (error) {
-    return { enabled: false, reason: `${path} is missing or unreadable (${(error as Error).message.split("\n", 1)[0]})` };
-  }
-}
-
-function parseHaikuSwitch(text: string, path: string): HaikuSwitchReading {
-  try {
-    return switchReading(JSON.parse(text), path);
-  } catch (error) {
-    return { enabled: false, reason: `${path} is not valid JSON (${(error as Error).message.split("\n", 1)[0]})` };
-  }
-}
-
-function switchReading(parsed: SwitchFileJson, path: string): HaikuSwitchReading {
-  if (parsed?.enabled === true) return { enabled: true };
-  if (parsed?.enabled === false) return { enabled: false, reason: "the switch is off (enabled: false)" };
-  return { enabled: false, reason: `${path} has no boolean "enabled"` };
-}
 
 /**
  * A bare tool name on `--disallowedTools` removes that tool's full definition from the prompt, and a per-row engineer never needs these: publishing, feedback on Claude Code itself, orchestrating other agents, a code-review report, and the list of agents, since this org's channel between sessions is the GitHub row. `Agent` stays, since disallowing it would cut against the subagent routing rule in `agent-practices.md`.
@@ -291,40 +160,6 @@ export const ROUND_TRIPS_PARAGRAPH = "Every tool call is a round trip that reads
  */
 
 /**
- * The profile for a cause, or a refusal. Its key is the cause, which a script derives from GitHub state, so choosing costs no model turn: a router that had to think would rebuild the spend it removes.
- *
- * REFUSES AN UNKNOWN CAUSE rather than defaulting. Both defaults are wrong in a way that hides: falling
- * back to opus/xhigh silently restores exactly the spend this table exists to end, and falling back to
- * haiku/low silently gives hard work to a tier that cannot do it. A refusal is the only answer that
- * makes a new cause someone's decision -- and `work-gate` adding one is the moment to make it.
- *
- * @param cause the cause name, a key of PROFILES
- * @param [override] operator override, both fields optional
- * @param override.model the string
- * @param override.effort the string
- */
-export function profileFor(cause: string, override: ProfileOverride = {}): ResolvedProfile | ProfileRefusal {
-  const base = (PROFILES as Record<string, ProfileEntry>)[cause];
-  if (!base) return { refusal: `no profile for cause "${cause}" -- add one to PROFILES with the reason. `
-    + `Known causes: ${Object.keys(PROFILES).join(", ")}` };
-  const model = override.model ?? base.model;
-  const effort = override.effort ?? base.effort;
-  const refusal = refusalOfProfile(base.kind, model, effort);
-  if (refusal !== null) return { refusal };
-  return { kind: base.kind, model, effort,
-    why: override.model || override.effort ? `${base.why} [OVERRIDDEN]` : base.why };
-}
-
-function refusalOfProfile(kind: ProfileEntry["kind"], model: string, effort: string): string | null {
-  if (kind === "claude" && !MODELS.includes(model) && !model.includes("-")) return `model "${model}" is not a known claude alias (${MODELS.join(", ")}) or a full id`;
-  const badModel = modelRefusal(kind, model);
-  if (badModel !== null) return badModel;
-  const allowed = EFFORTS[kind];
-  if (!allowed.includes(effort)) return `effort "${effort}" is not one of ${allowed.join(", ")} for a ${kind} worker`;
-  return null;
-}
-
-/**
  * What a spawn hands an agent's arguments beside the profile: the headless caps (#4075), and `claimedWorktree` -- the claimed tree a codex worker starts in, which marks it as an
  * ENGINEER that commits and pushes rather than a reviewer that reads (`agent-kinds.ts`'s `codexArguments` says why that changes its sandbox). A claude worker ignores it.
  */
@@ -356,6 +191,40 @@ function profileFromFlags(cause: string) {
     model: flagValue(process.argv, "model") ?? undefined,
     effort: flagValue(process.argv, "effort") ?? undefined,
   });
+}
+
+/**
+ * The profile for a cause, or a refusal. Its key is the cause, which a script derives from GitHub state, so choosing costs no model turn: a router that had to think would rebuild the spend it removes.
+ *
+ * REFUSES AN UNKNOWN CAUSE rather than defaulting. Both defaults are wrong in a way that hides: falling
+ * back to opus/xhigh silently restores exactly the spend this table exists to end, and falling back to
+ * haiku/low silently gives hard work to a tier that cannot do it. A refusal is the only answer that
+ * makes a new cause someone's decision -- and `work-gate` adding one is the moment to make it.
+ *
+ * @param cause the cause name, a key of PROFILES
+ * @param [override] operator override, both fields optional
+ * @param override.model the string
+ * @param override.effort the string
+ */
+export function profileFor(cause: string, override: ProfileOverride = {}): ResolvedProfile | ProfileRefusal {
+  const base = (PROFILES as Record<string, ProfileEntry>)[cause];
+  if (!base) return { refusal: `no profile for cause "${cause}" -- add one to PROFILES with the reason. `
+    + `Known causes: ${Object.keys(PROFILES).join(", ")}` };
+  const model = override.model ?? base.model;
+  const effort = override.effort ?? base.effort;
+  const refusal = refusalOfProfile(base.kind, model, effort);
+  if (refusal !== null) return { refusal };
+  return { kind: base.kind, model, effort,
+    why: override.model || override.effort ? `${base.why} [OVERRIDDEN]` : base.why };
+}
+
+function refusalOfProfile(kind: ProfileEntry["kind"], model: string, effort: string): string | null {
+  if (kind === "claude" && !MODELS.includes(model) && !model.includes("-")) return `model "${model}" is not a known claude alias (${MODELS.join(", ")}) or a full id`;
+  const badModel = modelRefusal(kind, model);
+  if (badModel !== null) return badModel;
+  const allowed = EFFORTS[kind];
+  if (!allowed.includes(effort)) return `effort "${effort}" is not one of ${allowed.join(", ")} for a ${kind} worker`;
+  return null;
 }
 
 /**

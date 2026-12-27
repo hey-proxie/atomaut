@@ -25,12 +25,14 @@ if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 export const OTHER_CHAIRMAN = Object.freeze({ userId: 4243, chatId: 4243 });
 /**
- * The liaison and ceo are working by default: `promptOrQueue` types into a seat between tasks and queues for one that is not, so every case written for the queue keeps a busy seat.
+ * The liaison and ceo are working by default: `promptOrQueue` types into a seat between tasks; for one that is not, it queues for the liaison and refuses for any other. Every case written for the queue keeps a busy liaison.
+ * `CEO_FREE` is the same roster with a ceo that can be typed into, which is the only way an order reaches it.
  * `IDLE_ROSTER` is the roster the direct-delivery cases name.
  */
 export const ROSTER: Roster = [{ label: "liaison", status: "working" }, { label: "ceo", status: "working" }, { label: "worker-7", status: "idle" }, { label: "reviewer-3", status: "idle" }];
 export const IDLE_ROSTER: Roster = ROSTER.map((agent) => ({ ...agent, status: "idle" }));
-export const WITHOUT_LIAISON: Roster = ROSTER.filter((agent) => agent.label !== RECIPIENT);
+export const CEO_FREE: Roster = ROSTER.map((agent) => (agent.label === FALLBACK_RECIPIENT ? { ...agent, status: "idle" } : agent));
+export const WITHOUT_LIAISON: Roster = CEO_FREE.filter((agent) => agent.label !== RECIPIENT);
 export const DEEP = 10;
 export const START = Date.parse("2026-10-02T10:00:00Z");
 
@@ -104,6 +106,7 @@ export const fakeQueue = {
   readHandoffs: (path: string) => entries(path),
   queueOrLose(order: QueueOrder): number {
     if (!order.agents?.some((agent) => agent.label === order.label)) return refuseUnknownSession(order.label);
+    if (order.label !== RECIPIENT) return refuseUndeliverable(order.label, order.text);
     const waiting = entries(order.path).filter((entry) => entry.session === order.label).length;
     if (waiting >= DEEP) return refuseDeepQueue(order.label, waiting, order.text);
     appendOrder({ path: order.path, label: order.label, text: order.text, sender: order.sender ?? null });
@@ -114,6 +117,11 @@ export const fakeQueue = {
 
 function refuseUnknownSession(label: string): number {
   process.stderr.write(`${NOT_QUEUED_PREFIX}no session named "${label}". Fix the name and run it again.\n`);
+  return EXIT.REFUSED;
+}
+
+function refuseUndeliverable(label: string, text: string): number {
+  process.stderr.write(`${NOT_QUEUED_PREFIX}"${label}" is working. THIS ORDER WAS NOT SENT.\nYOUR ORDER, UNCHANGED:\n${text}\n`);
   return EXIT.REFUSED;
 }
 

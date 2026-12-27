@@ -7,11 +7,7 @@ import { after, test } from "node:test";
 import { haikuBriefEnabled, haikuBriefTail, PUBLISHED_TEXT_SHA256, QUOTE_LINE, STOP_EARLY_TEXT, VERIFY_TEXT } from "../../sessions/haiku-brief.ts";
 import { HOST_CONFIG_ENV, parseHostConfig } from "../../host/host-config.ts";
 import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
-import { startedPanes } from "../started-programs/started-pane.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
-import { type SpawnClaimer } from "../../wake/pull-request-spawn-orders/spawn-seams.types.ts";
-import { HAIKU_MODEL_ID, type TierProfile } from "../../worker-profile.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { HostBody } from "./wake-haiku-brief.types.ts";
 
@@ -123,38 +119,6 @@ test("the text is the page's: the three published strings hash to the digest rea
   assert.match(VERIFY_TEXT, /^When you change code that can be run, built, or type-checked, run a real check/);
 });
 
-
-const ROW_ORDER = {
-  session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
-  prompt: "Ready row #2131 is unclaimed. Claim it with `--session=<you>`.",
-};
-const HAIKU_TIER: TierProfile = { kind: "claude", model: HAIKU_MODEL_ID, effort: "high", why: "test", autocompactWindow: 95_000 };
-
-/**
- * One tick that STARTS an engineer for the row and what herdr was told to prompt it with. `deliver` hands `addressed` the model the seat was started on.
- * @param tier the profile the engineer is started on, or `null` for the ordinary one
- * @param declaration the host file's contents, as `withHost` takes them
- */
-function firstOrder(tier: TierProfile | null, declaration: unknown) {
-  const calls: string[][] = [];
-  const pane = startedPanes();
-  const run = startRun(calls, pane);
-  const claimer: SpawnClaimer = { claim: () => ({ row: 2131, branch: "agent/x-2131", worktree: "../wt-2131", launchDir: "/tmp/wt-2131" }), release: () => "", tier: () => tier };
-  const got = withHost(declaration, () => deliver([ROW_ORDER], { agents: [{ label: "ceo", status: "working" }], roster: ["worker-capture"] }, { run, claimer, record: () => {}, sleep: () => {} }));
-  const prompts = calls.filter((arguments_) => arguments_.slice(2, 4).join(" ") === "agent prompt");
-  assert.equal(prompts.length, 1, `the started seat is prompted once (sent: ${JSON.stringify(got.sent)}, refused: ${JSON.stringify(got.refused)})`);
-  return { sent: got.sent, text: prompts[0][5] };
-}
-
-function startRun(calls: string[][], pane: ReturnType<typeof startedPanes>) {
-  return (arguments_: string[]) => {
-    calls.push(arguments_);
-    const answered = pane(arguments_);
-    if (answered !== null) return answered;
-    return arguments_.join(" ").includes("workspace create") ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
-  };
-}
-
 /**
  * Runs `body` with `$ATOMAUT_HOST` naming a host file that says `declaration` (a string is written as is, `undefined` is a path with no file).
  * @param declaration what the host file says, or `undefined` for a path with no file
@@ -181,20 +145,3 @@ function runThenRestoreHostConfig<T>(previous: string | undefined, body: HostBod
     else process.env[HOST_CONFIG_ENV] = previous;
   }
 }
-
-test("deliver: a STARTED Haiku seat's first order carries the text with the flag on, and the same tick's Sonnet start does not", () => {
-  const haiku = firstOrder(HAIKU_TIER, flagOn);
-  assert.match(haiku.sent[0], new RegExp(`STARTED ${HAIKU_MODEL_ID}/high`), "the start really was a Haiku one");
-  assert.ok(hasPublishedText(haiku.text), "POSITIVE CONTROL: the order herdr was told to deliver carries the three strings");
-
-  const sonnet = firstOrder(null, flagOn);
-  assert.match(sonnet.sent[0], /STARTED sonnet\//);
-  assert.ok(hasNoPublishedText(sonnet.text), "NEGATIVE CONTROL: the Sonnet start's order carries none of them");
-  assert.equal(haiku.text, `${sonnet.text}${haikuBriefTail({ model: HAIKU, enabled: () => true })}`, "the Haiku order is the Sonnet order plus the tail and nothing else");
-});
-
-test("deliver: a STARTED Haiku seat's first order with the flag off is byte-identical to the start before the flag existed", () => {
-  const off = firstOrder(HAIKU_TIER, flagOff);
-  assert.ok(hasNoPublishedText(off.text));
-  assert.equal(off.text, firstOrder(HAIKU_TIER, HOST).text, "a declaration with no `workers` block is the same order");
-});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
-import { converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, chairmanUpdate, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import { CEO_FREE, converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, chairmanUpdate, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
 import type { PromptOrder, CaseKit } from "./converse-fixture.test.support.types.ts";
 
 /**
@@ -12,17 +12,16 @@ import type { PromptOrder, CaseKit } from "./converse-fixture.test.support.types
  */
 function reportedToChairman({ test, ready }: CaseKit): void {
   test("done-when 2: what he is told after \"Got it\" for a rerouted message holds none of the queue's words, a handoff, a path, an error class or a session he does not know", async () => {
-    for (const setup of [() => ready({ roster: WITHOUT_LIAISON }), () => { const run = ready(); fillQueue(run.queuePath, DEEP); return run; }]) await assertToldPlainly(setup());
+    for (const setup of [() => ready({ roster: WITHOUT_LIAISON }), () => { const run = ready({ roster: CEO_FREE }); fillQueue(run.queuePath, DEEP); return run; }]) await assertToldPlainly(setup());
     assert.equal(PASSED_SEAT_ABSENT, "The liaison isn't running; I've passed this to ceo.");
     assert.throws(() => plain("NOT PROMPTED, AND NOT QUEUED: no session named \"liaison\""), "the matcher notices the old refusal text (it can fail)");
     assert.throws(() => plain("sent to worker-7"), "and a session he does not know");
   });
 
-  test("done-when 2: ceo's queue refusing too is the one case a message is lost: he is told so in plain words and asked to send it again, and the ledger says refused", async () => {
+  test("done-when 2: ceo's seat refusing too is the one case a message is lost: he is told so in plain words and asked to send it again, and the ledger says refused", async () => {
     const absent = ready({ roster: ROSTER.filter((agent) => agent.label !== RECIPIENT && agent.label !== FALLBACK_RECIPIENT) });
     const full = ready();
     fillQueue(full.queuePath, DEEP);
-    fillQueue(full.queuePath, DEEP, FALLBACK_RECIPIENT);
     for (const run of [absent, full]) await assertMessageLost(run);
   });
 
@@ -66,56 +65,56 @@ async function assertMessageLost(run: ReturnType<typeof harness>) {
  * @param kit.queue the queue port the cases drive
  */
 function liaisonRefused({ test, ready, queue }: CaseKit): void {
-  test("done-when 1: the liaison seat ABSENT from the roster -- the message is queued for ceo, with its provenance and a line saying why, and the ledger says so", async () => {
+  test("done-when 1: the liaison seat ABSENT from the roster -- the message is typed into an idle ceo, with its provenance and a line saying why, and the ledger says so", async () => {
     const run = ready({ roster: WITHOUT_LIAISON });
     const result = await run.converse.forward(run.accept(chairmanUpdate(5)));
     assert.equal(result.outcome, "rerouted-to-ceo");
-    assert.notEqual(result.outcome, "refused");
-    const [entry] = run.queued();
-    assert.equal(run.queued().length, 1, "one entry, read back from the queue file");
-    assert.equal(entry.session, FALLBACK_RECIPIENT);
+    const [sent, ...others] = run.delivered();
+    assert.deepEqual([sent.label, others], [FALLBACK_RECIPIENT, []], "one prompt, to ceo");
+    assert.deepEqual(run.queued(), [], "ceo has no queue anything delivers from");
     for (const line of [SOURCE_LINE, "This is the chairman speaking, not a session.", "Telegram message: 105 (update 5)", CHAIRMAN_SENDER, "why did the merge queue stall?",
       `It came to you, ${FALLBACK_RECIPIENT}, and not to the ${RECIPIENT}, because the ${RECIPIENT}'s queue refused it: NOT PROMPTED, AND NOT QUEUED:`]) {
-      assert.ok(entry.prompt.includes(line), `ceo's entry carries ${JSON.stringify(line)}`);
+      assert.ok(sent.text.includes(line), `ceo's prompt carries ${JSON.stringify(line)}`);
     }
-    assert.ok(entry.prompt.endsWith("\nwhy did the merge queue stall?"), "the chairman's words are still last");
+    assert.ok(sent.text.includes("\n\nwhy did the merge queue stall?"), "the chairman's words come after what is said about them");
     const line = converseLineOf(run.ledgerLines());
-    assert.ok(line, "the ledger holds the converse line");
-    assert.equal(line.verdict, "rerouted-to-ceo");
-    assert.equal(line.taker, FALLBACK_RECIPIENT);
-    assert.equal(line.handoff, entry.id, "the ledger carries ceo's handoff id");
+    assert.deepEqual([line.verdict, line.delivery, line.taker, line.handoff], ["rerouted-to-ceo", "delivered", FALLBACK_RECIPIENT, null]);
     assert.equal(run.ledgerLines().filter((candidate) => candidate.origin === "converse").length, 1, "one line per message");
     assert.match(line.refusals[0], /^NOT PROMPTED, AND NOT QUEUED: /, "the queue's refusal is kept in the ledger, first line");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, PASSED_SEAT_ABSENT]);
   });
 
-  test("done-when 1: the liaison's inbox FULL -- the message is queued for ceo, the liaison's queue is no deeper, and the ledger says so", async () => {
-    const run = ready();
+  test("done-when 1: the liaison's inbox FULL -- the message is typed into an idle ceo, the liaison's queue is no deeper, and the ledger says so", async () => {
+    const run = ready({ roster: CEO_FREE });
     fillQueue(run.queuePath, DEEP);
     const result = await run.converse.forward(run.accept(chairmanUpdate(6)));
     assert.equal(result.outcome, "rerouted-to-ceo");
-    assert.equal(run.queued().filter((entry) => entry.session === RECIPIENT).length, DEEP, "the refused message did not join the queue it was refused for joining");
-    const entry = run.queued().find((candidate) => candidate.session === FALLBACK_RECIPIENT);
-    assert.ok(entry, "the fallback recipient was queued");
-    assert.ok(entry.prompt.includes("why did the merge queue stall?") && entry.prompt.includes(SOURCE_LINE));
-    assert.ok(entry.prompt.includes(`because the ${RECIPIENT}'s queue refused it: NOT PROMPTED, AND NOT QUEUED: "liaison" already has ${DEEP} order(s) waiting`), "the line names the reason");
-    assert.ok(entry.prompt.split("why did the merge queue stall?").length === 2, "the refusal text, which repeats the message, is cut to its first line: the words appear once");
+    assert.equal(run.queued().length, DEEP, "the refused message did not join the queue it was refused for joining");
+    const [sent] = run.delivered();
+    assert.equal(sent.label, FALLBACK_RECIPIENT);
+    assert.ok(sent.text.includes("why did the merge queue stall?") && sent.text.includes(SOURCE_LINE));
+    assert.ok(sent.text.includes(`because the ${RECIPIENT}'s queue refused it: NOT PROMPTED, AND NOT QUEUED: "liaison" already has ${DEEP} order(s) waiting`), "the line names the reason");
+    assert.ok(sent.text.split("why did the merge queue stall?").length === 2, "the refusal text, which repeats the message, is cut to its first line: the words appear once");
     const line = converseLineOf(run.ledgerLines());
-    assert.ok(line, "the ledger holds the converse line");
-    assert.deepEqual([line.verdict, line.taker, line.handoff], ["rerouted-to-ceo", FALLBACK_RECIPIENT, entry.id]);
+    assert.deepEqual([line.verdict, line.taker, line.handoff], ["rerouted-to-ceo", FALLBACK_RECIPIENT, null]);
     assert.ok(!JSON.stringify(line).includes("why did the merge queue stall?"), "the ledger holds refs and a verdict, never the chairman's words");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, PASSED_REFUSED]);
   });
 
   test("done-when 1: a liaison queue that says QUEUED and holds nothing (or cannot be written) is a refusal too, and goes to ceo", async () => {
     const forgetful = { ...queue, promptOrQueue: (order: PromptOrder) => (order.label === RECIPIENT ? queue.EXIT.QUEUED : queue.promptOrQueue(order)) };
-    const run = harness({ queue: forgetful });
+    const run = harness({ queue: forgetful, roster: CEO_FREE });
     const result = await run.converse.forward(run.accept(chairmanUpdate(7)));
     assert.equal(result.outcome, "rerouted-to-ceo");
-    assert.deepEqual(run.queued().map((entry) => entry.session), [FALLBACK_RECIPIENT]);
-    const line = converseLineOf(run.ledgerLines());
-    assert.ok(line, "the ledger holds the converse line");
-    assert.match(line.refusals[0], /not in the queue file/);
+    assert.deepEqual(run.delivered().map((sent) => sent.label), [FALLBACK_RECIPIENT]);
+    assert.match(converseLineOf(run.ledgerLines()).refusals[0], /not in the queue file/);
+  });
+
+  test("a BUSY ceo cannot take what the liaison's queue refused: nothing is queued for it, and the chairman is asked to send the message again", async () => {
+    const absent = ready({ roster: ROSTER.filter((agent) => agent.label !== RECIPIENT) });
+    const full = ready();
+    fillQueue(full.queuePath, DEEP);
+    for (const run of [absent, full]) await assertMessageLost(run);
   });
 }
 

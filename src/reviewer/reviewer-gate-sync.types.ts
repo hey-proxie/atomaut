@@ -1,6 +1,6 @@
 import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from "node:child_process";
 import type { AppIdentity } from "../host/host-config.ts";
-import type { Depth } from "../review/review-depth.ts";
+import type { Depth } from "../review/review-depth.types.ts";
 import type { ReviewTrust } from "../review/review-trust.ts";
 import type { TreeInstall } from "../ticket-mode/reviewer-gate/review-install.types.ts";
 import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";

@@ -4,10 +4,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
-import { engineerBrief } from "../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { SPAWN_BRIEF_ROLES, engineerBriefSentence, briefRoleSentence } from "./spawn-role-brief.ts";
-import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import type { SpawnOverrides } from "./spawn-role-brief.types.ts";
 
 const ORDER = { session: "engineers", prompt: "claim row 1 as `<you>`", cause: "ready-row-unclaimed" };
@@ -34,7 +32,7 @@ function fixtureRoot(files: string[]): string {
 
 test("the default is the engineer's, and its sentence is the text at origin/main, byte for byte", () => {
   assert.ok(Buffer.byteLength(MAIN_SENTENCE) > 100, "the pinned sentence is not empty, so an empty sentence cannot pass");
-  assert.equal(engineerBriefSentence(engineerBrief()), MAIN_SENTENCE);
+  assert.equal(engineerBriefSentence(".agent-org/roles/engineer.md"), MAIN_SENTENCE);
   assert.equal(briefRoleSentence(), MAIN_SENTENCE);
   assert.equal(briefRoleSentence("engineer"), MAIN_SENTENCE);
   assert.equal(spawn(), spawn({ briefRole: "engineer" }));
@@ -82,27 +80,4 @@ test("the standing-seat branch is byte-identical with and without the option", (
   for (const briefRole of ["orchestrator", "engineer", "ceo"]) {
     assert.equal(addressed(ORDER, "worker-6", { engineers: ["worker-6"], briefRole }), without, briefRole);
   }
-});
-
-/**
- * What the routing must still be, read from a copy of `wake.ts`'s text; the problems found, none when it holds.
- * @param source the text of `wake.ts`
- */
-function routingProblems(source: string): string[] {
-  const problems: string[] = [];
-  if (!source.includes('export const SPAWN_CAUSES = Object.freeze(["ready-row-unclaimed"]);')) problems.push("SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]");
-  const start = source.indexOf("export function spawnableRole(");
-  const body = start === -1 ? "" : source.slice(start, source.indexOf("\n}\n", start));
-  if (!body.includes('if (order.session !== "engineers") {')) problems.push("spawnableRole no longer refuses an order not addressed to engineers");
-  return problems;
-}
-
-test("no routing moved: SPAWN_CAUSES and spawnableRole's engineers test are untouched", () => {
-  const source = moduleSource("wake.ts");
-  assert.deepEqual(routingProblems(source), []);
-  const widened = source.replace('Object.freeze(["ready-row-unclaimed"])', 'Object.freeze(["ready-row-unclaimed", "orchestrator-row"])');
-  assert.notEqual(widened, source, "the negative control's fixture really differs");
-  assert.deepEqual(routingProblems(widened), ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"], "a copy that adds a cause fails");
-  const reopened = source.replace('if (order.session !== "engineers") {', 'if (order.session === "") {');
-  assert.deepEqual(routingProblems(reopened), ["spawnableRole no longer refuses an order not addressed to engineers"]);
 });

@@ -12,9 +12,6 @@ export type CheckoutState = {
   failLink: boolean;
 };
 
-/** The checkout failures a test asks for, both off by default. */
-export type CheckoutFailures = { failFetch?: boolean; failLink?: boolean };
-
 /** The options of `fakeCheckout`: the event log to share, and the failures to inject, all off by default. */
 export type FakeCheckoutOptions = { events?: Events; failFetch?: boolean; failRemove?: boolean; failLink?: boolean };
 

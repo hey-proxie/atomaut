@@ -70,7 +70,7 @@ function workerHooks({ hook, ticketDir, writer, renamed }: HookSettingsInput): R
 
 /**
  * The flags after the first prompt. `resume` is a Claude session to continue, the worker's own conversation, rather than a new one. `hostFile` is the host file the run is handed.
- * `--disallowedTools` is last, so a list never swallows a flag after it (`wake.ts`'s seat flags say why).
+ * `--disallowedTools` is last, so a list never swallows a flag after it.
  * @param given the flags' inputs, as one object
  * @param given.name the run's name
  * @param given.model the model the worker runs on

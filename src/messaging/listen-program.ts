@@ -11,7 +11,7 @@
  * (#2908), which checks it with `isAccepted` and writes the chairman-attributed comment and the labels; the chairman is told what happened.
  * What is NOT an answer (a message that replies to nothing the organisation asked) goes to row 10's `converse`, which queues it for the `liaison` and nobody else.
  *
- * **THE QUEUE LOADS ON THE FIRST MESSAGE, AND ONLY `converse.ts` NAMES IT.** `prompt-session.ts` and `wake.ts` read the project's declaration when they are
+ * **THE QUEUE LOADS ON THE FIRST MESSAGE, AND ONLY `converse.ts` NAMES IT.** `prompt-session.ts` and `handoff-queue.ts` read the project's declaration when they are
  * imported and REFUSE without it (the `chairman-listen` unit sets `$ATOMAUT_HOST`, #3064). A message `converse` could not queue for that reason is TOLD to the
  * chairman (a send) and ledgered `refused` by `tellingWhenUndelivered`, never dropped. When that send fails too, the notice is sent again every minute, up to
  * three times (`retryUndeliveredNotices`, A11-502), and a last failure is said on the journal.

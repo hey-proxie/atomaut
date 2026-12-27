@@ -21,7 +21,6 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReviewerOrder } from "./wake-keyed-first-review.types.ts";
 
 /** The clone the recorded keyed project's host names for the key `agent-org`. */
 const CLONE = "/home/agent/repos/agent-org";
@@ -35,11 +34,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-
-const { deliver } = await import("../../wake/fyi-queue/order-delivery.ts");
 const { linkKeyedDependencies } = await import("../../reviewer/reviewer-gate-sync.ts");
-const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
-const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
+const { forgetActivation } = await import("../../plugins/active.ts");
 
 afterEach(() => forgetActivation());
 
@@ -79,92 +75,4 @@ test("(1) a clone WITH a manifest still gets the old text, unchanged", () => {
   assert.doesNotMatch(reason, /--ignore-scripts|ERR_PNPM_NO_PKG_MANIFEST/, "and none of the new one");
   const reasonWithoutManifest = String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: linkFs(TREE_MANIFEST, []), install: offline }));
   assert.doesNotMatch(reasonWithoutManifest, OLD_REMEDY);
-});
-
-const HEAD = "abc12345deadbeefcafe000011112222";
-
-const NOT_READY = 'agent_not_ready: agent "reviewer-agent-org-6" is blocked during startup';
-/**
- * The refusals `deliver` reports for the keyed (or primary) reviewer order when herdr refuses with `stderr` and the codex config reads `config`.
- * The trust note is made from the clone the host declares for `key`, so the primary (`""`) gets none.
- * @param stderr herdr's own words for the refusal
- * @param config the text of the codex config, or null when it cannot be read
- * @param key the scope key of the reviewer order, `agent-org` by default
- */
-function refusedWith(stderr: string, config: string | null, key = "agent-org"): string {
-  const out = deliver([reviewerOrder(key)], { agents: [], roster: [] }, { run: herdrRefusing(stderr), checkout: fakeGit(), reviewerEnv: {}, codexConfig: () => config });
-  assert.equal(out.refused.length, 1, "the order was refused (a delivery here would make every assertion below vacuous)");
-  return JSON.stringify(out.refused);
-}
-/** A herdr that opens the workspace and then refuses `agent start` with `stderr`, the way `execFileSync` throws it: the command on line one, herdr's own words on stderr. */
-function herdrRefusing(stderr: string) {
-  return (arguments_: string[]) => {
-    if (arguments_.includes("workspace") && arguments_.includes("create")) return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
-    if (arguments_.includes("workspace") && arguments_.includes("close")) return "";
-    throw Object.assign(new Error("Command failed: herdr agent start"), { stderr });
-  };
-}
-
-/** A `git` answering as a repository whose pull request 6 is at `HEAD`, with every tree it makes recorded. */
-function fakeGit() {
-  const trees = new Set<string>();
-  const git = (_command: string, arguments_: string[]) => {
-    const line = arguments_.join(" ");
-    if (line.includes(" fetch ")) return "";
-    if (line.includes("rev-parse --verify") || line.endsWith("rev-parse HEAD")) return `${HEAD}\n`;
-    if (line.includes("worktree add")) { trees.add(arguments_.at(-2)!); return ""; }
-    if (line.includes("worktree remove")) { trees.delete(arguments_.at(-1)!); return ""; }
-    if (line.includes("update-ref -d")) return "";
-    throw new Error(`unexpected git ${line}`);
-  };
-  return { git, exists: (p: string) => trees.has(p), root: "/reviews-root", link: () => null };
-}
-
-/**
- * The reviewer order for pull request 6 of scope `key` (`""` is the primary), made the way `main` makes it.
- * The gate's executor answers the open list under the arguments the fake code host builds for it, and nothing else.
- * @param key the scope key, or `""` for the primary
- */
-function reviewerOrder(key: string): ReviewerOrder {
-  substituteCodeHost(createFakeCodeHost());
-  const session = `reviewer-${key}-6`;
-  return { session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-${key}#6/${HEAD.slice(0, 8)}`,
-    prompt: `Draft ${key}#6 awaits your verdict.`, trust: "inside" };
-}
-
-/**
- * The gate's executor: it answers the open list of the fake code host, and runs no other `gh`.
- * @param arguments_ the arguments the gate passes to its executor
- */
-
-const ENTRY = `[projects."${CLONE}"]`;
-const TRUSTED = `[tui]\nx = 1\n\n${ENTRY}\ntrust_level = "trusted"\n\n[features]\n`;
-
-test("(2) a keyed reviewer herdr will not start, whose clone has NO trust entry, names the file and the entry to add", () => {
-  const refused = refusedWith(NOT_READY, `[projects."/somewhere/else"]\ntrust_level = "trusted"\n`);
-  assert.match(refused, /blocked during startup/, "herdr's own reason is still quoted");
-  assert.ok(refused.includes(`codex does not trust \`${CLONE}\``), "names the directory codex wants trusted: the CLONE, which a worktree resolves to");
-  assert.ok(refused.includes("config.toml has no trusted entry for it"), "names the file and what is wrong with it");
-  assert.ok(refused.includes(`\`[projects.\\"${CLONE}\\"]\` with \`trust_level = \\"trusted\\"\``), "and the entry to add");
-});
-
-test("(2) the same refusal with the entry PRESENT carries no trust note, so the note is the entry's absence and nothing else", () => {
-  const refused = refusedWith(NOT_READY, TRUSTED);
-  assert.match(refused, /blocked during startup/, "POSITIVE CONTROL: the refusal is the same one, so the missing note below is the entry's doing");
-  assert.doesNotMatch(refused, /codex does not trust/);
-  assert.match(refusedWith(NOT_READY, `${ENTRY}\ntrust_level = "untrusted"\n`), /codex does not trust/);
-  assert.match(refusedWith(NOT_READY, `${ENTRY}\n\n[other]\ntrust_level = "trusted"\n`), /codex does not trust/, "a `trust_level` after the table closed is not its own");
-});
-
-test("(2) an unreadable config is named as unreadable, not as an absent entry", () => {
-  const refused = refusedWith(NOT_READY, null);
-  assert.ok(refused.includes("config.toml could not be read"));
-  assert.doesNotMatch(refused, /has no trusted entry/);
-});
-
-test("(2) a refusal for ANY OTHER reason keeps its current text, whatever the config says", () => {
-  const other = refusedWith("invalid model: gpt-0", `[tui]\nx = 1\n`);
-  assert.match(other, /herdr refused to start \\"reviewer-agent-org-6\\" \(invalid model: gpt-0\)/);
-  assert.doesNotMatch(other, /codex does not trust/);
-  assert.doesNotMatch(refusedWith(NOT_READY, `[tui]\nx = 1\n`, ""), /codex does not trust/);
 });

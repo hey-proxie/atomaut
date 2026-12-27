@@ -11,3 +11,5 @@ export type TemporaryDirectoryBody = (directory: string) => void;
 
 /** A queue file to write: its path, how many orders it holds, and the age of the oldest in hours. */
 export type AgedOrderQueue = { path: string; count: number; oldestHours: number };
+/** What a test of a refused order changes about it. */
+export type RefusedOrder = Partial<Parameters<typeof import("../../sessions/prompt-session-program.ts").queueOrLose>[0]>;

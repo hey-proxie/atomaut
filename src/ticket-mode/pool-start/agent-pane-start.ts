@@ -14,7 +14,7 @@ import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import type { ClaudeLaunch, HerdrFailure, OpenedPane, ShellSetup, StartOptions, StartPlace } from "./agent-pane-start.types.ts";
 
-/** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */
+/** herdr waits on Claude's start; a slow one has been measured past 30 s, so a start gets 90. */
 const START_TIMEOUT_MS = 90_000;
 
 /** How long a start waits for one of herdr's other calls (the pane, the listing, a close), in ms: the cut a synchronous call had, which holds no loop now (A11-282). */

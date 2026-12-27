@@ -11,7 +11,7 @@ import type { CanaryState } from "./canary-state.types.ts";
 import type { LogLine } from "./reenqueue-state.types.ts";
 
 /**
- * Where the org's runtime state lives -- beside `wake.ts`'s ledger, which defaults to the same directory.
+ * Where the org's runtime state lives -- beside the wake ledger, which defaults to the same directory.
  * It is read when this module is imported, and `work-gate/vocabulary.ts` re-exports it, so only what loaded `vocabulary.ts` before loads this.
  */
 export const REVIEWER_STATE_DIR = stateEntryPath("");

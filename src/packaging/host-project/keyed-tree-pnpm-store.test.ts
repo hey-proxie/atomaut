@@ -1,5 +1,5 @@
 /**
- * `wake.ts` reads the project it serves from `$ATOMAUT_HOST` at import, so this file sets it before `../../wake/reviewer-tokens-and-checkouts.ts` is imported below.
+ * The tool reads the project it serves from `$ATOMAUT_HOST` at import, so this file sets it before the import below.
  * Nothing here reads a11ign's checkout.
  */
 import { test, after } from "node:test";

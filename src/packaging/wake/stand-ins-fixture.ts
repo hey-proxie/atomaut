@@ -2,34 +2,16 @@
  * The stand-ins the wake tests share: the delivery wrappers that skip the clear's settle, the agent list, a recording herdr, the handoff and order fixtures, and the fake code host.
  */
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { deliver as settlingDeliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { handoffId } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
-import { deliverHandoffs as settlingDeliverHandoffs } from "../../wake/session-endings.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { RouteRefusal } from "../index.types.ts";
-import type { BacklogOptions, QueuedOrder, RecordingRunner, RefusalCheck } from "./index.types.ts";
-import { substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
+import type { BacklogOptions, QueuedOrder, RefusalCheck } from "./index.types.ts";
 
 /**
  * #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay.
  * The settle exists because `agent prompt` returns before the agent consumes the text, and `/clear` moves nothing observable, so it is a fixed delay rather than a wait.
  */
 export const noSettle = () => {};
-
-export const deliver: typeof settlingDeliver = (orders, targets, seams) => settlingDeliver(orders, targets, { ...seams, sleep: noSettle });
-
-export const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, seats, dependencies) =>
-  settlingDeliverHandoffs(handoffs, seats, { ...dependencies, sleep: noSettle });
-
-/**
- * Builds the agent list `route` reads. `route` picks an engineer by liveness alone: whether a row is yours is `row-claim.ts`'s question, so the pool only picks someone free to go and ask it.
- * @param spec a map of session label to the status herdr reports for it
- */
-export const agents = (spec: Record<string, string>) =>
-  Object.entries(spec).map(([label, status]) => ({ label, status }));
 
 export const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
 
@@ -69,24 +51,11 @@ function herdrAnswer(pane: ReturnType<typeof startedPanes>, shouldRefuse: Refusa
   return "{}";
 }
 
-export const ROW_ORDER = {
-  session: "engineers",
-  cause: "ready-row-unclaimed",
-  causeKey: "engineers/ready-row-unclaimed/2131",
-  prompt: "Ready row #2131 is unclaimed. Claim it with `--session=<you>`.",
-};
-
 /**
  * A handoff's identity is its target and text, since there is no GitHub state to derive a causeKey from, so the same words sent twice share an id. A refused handoff stays queued, because the author is gone and nothing else holds a copy.
  */
 export const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
   prompt: "Draft #1963", queuedAt: 1_000 };
-
-/** A `run` that records every herdr invocation and never refuses. */
-export function recorder(): RecordingRunner {
-  const calls: string[][] = [];
-  return { run: (a: string[]) => { calls.push(a); return ""; }, calls };
-}
 
 /** `count` orders for one session, `gap` minutes apart, oldest first.
  * @param session the session every order is addressed to
@@ -103,30 +72,4 @@ export function backlogOf(session: string, count: number, { now, gap = 10 }: Bac
     prompt: `report ${index}`,
     queuedAt: now - (count - index) * gap * 60_000,
   }));
-}
-
-export const WAKE_ENTRY = fileURLToPath(new URL("../../commands/wake-cli.ts", import.meta.url));
-
-/** The tick invokes `herdr` as a command, so the stub has to be runnable. */
-export const STUB_MODE = 0o755;
-
-/**
- * herdr answering with one session in `status`, or refusing outright when `status` is null.
- * @param status the state herdr reports for the one session, or null to refuse outright
- */
-export const herdrStub = (status: string | null) => (status === null
-  ? "#!/bin/sh\nexit 1\n"
-  : "#!/bin/sh\ncase \"$*\" in\n  *'workspace list') printf '%s' "
-    + `'{"result":{"workspaces":[{"label":"product-manager","agent_status":"${status}"}]}}'`
-    + " ;;\n  *) : ;;\nesac\n");
-
-/**
- * The fake code host the escalation and the drop ask (A11-160, step 9): the rows of `numbers`, open and bare. The label and the comment are written to the world, and the run a caller hands is not consulted, so a test says nothing of GitHub's own answers.
- * @param numbers the row numbers to create, each open and bare
- */
-export function forge(...numbers: number[]): FakeRowsWorld {
-  const host = createFakeCodeHost();
-  for (const number of numbers) host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number));
-  substituteCodeHost(host);
-  return host.rowsWorld;
 }

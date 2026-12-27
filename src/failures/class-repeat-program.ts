@@ -7,7 +7,6 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-export { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH } from "../class-repeat/failure-class-index.ts";
 
 /** Why `row-file` may run from the primary checkout the gate lives in: `launchGate` prints this, so the exception is in the log and not in somebody's memory. */
 const LAUNCH_REASON = "class-repeat files the class row from the gate's own checkout (" + homeProjectDeclaration().tracker[0].repo + "#4451)";

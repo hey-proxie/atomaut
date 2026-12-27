@@ -24,7 +24,6 @@ import { CHAIN_WAIT_FLAG } from "../../work-gate/causes/org-health-chain-wait.ts
 import { CLOSED_UNDER_HALF_FLAG } from "../../work-gate/causes/rows-closed-under-half.ts";
 import { CHAIRMAN_REFUSAL_FLAG } from "../../work-gate/causes/rows-offer.ts";
 import { OWNERLESS_ASK_FLAG } from "../../work-gate/ownerless-asks.ts";
-import { VERDICT_DELIVERY_FLAG } from "../../review/review-trust.ts";
 import { SESSION_PR_OUTSIDE_FLAG } from "../../work-gate/outside-session-pr.ts";
 import { PACING_FLAG } from "../../work-gate/pacing.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../gh/gh-author-fallback.ts";
@@ -86,20 +85,19 @@ const READ_THROUGH_OWN_FLAG = [
   { name: "prs.ownerlessAsk", flag: OWNERLESS_ASK_FLAG, message: "prs.ownerlessAsk is switched by the command, which `ownerlessAskFlagOn` then reads (agent-org#1648)" },
   { name: "queue.reenqueueInfra", flag: REENQUEUE_INFRA_FLAG, message: "queue.reenqueueInfra is switched by the command, which `requeueEjected` then reads (agent-org#1647)" },
   { name: "gh.refuseFallbackAuthor", flag: REFUSE_AUTHOR_FALLBACK_FLAG, message: "gh.refuseFallbackAuthor is switched by the command, which the wrapper's `author_refusal_on` then reads (agent-org#1666)" },
-  { name: "reviews.verdictDelivery", flag: VERDICT_DELIVERY_FLAG, message: "reviews.verdictDelivery is switched by the command, which `wake` then reads (agent-org#1649)" },
   { name: "reviews.outsideSessionPr", flag: SESSION_PR_OUTSIDE_FLAG, message: "reviews.outsideSessionPr is switched by the command, which `outsideSessionPrFlagOn` then reads (agent-org#1667)" },
   { name: "orgHealth.boardTruthPairKey", flag: BOARD_TRUTH_PAIR_FLAG, message: "orgHealth.boardTruthPairKey is switched by the command, which `boardTruthPairOffers` then reads (agent-org#1670)" },
 ];
 
 testEach("(1) the other registered flags are switched on and read through their own readers' flag name", READ_THROUGH_OWN_FLAG, (testCase) => {
   const directory = temporaryDirectory("machinery-flag-switch-");
-  for (const name of [REENQUEUE_INFRA_FLAG, CHAIN_WAIT_FLAG, CLOSED_UNDER_HALF_FLAG, AUTO_UNPARK_FLAG, QUEUE_ENTRY_NO_RUN_FLAG, RECHECK_FLAG, OPEN_PR_HOLD_FLAG, REFUSE_ASKING_ANNOUNCEMENTS_FLAG, ROW_REVIEW_SKILL_FLAG, SAME_HEAD_REFAIL_FLAG, CHAIRMAN_REFUSAL_FLAG, OWNERLESS_ASK_FLAG, REFUSE_AUTHOR_FALLBACK_FLAG, VERDICT_DELIVERY_FLAG, SESSION_PR_OUTSIDE_FLAG, BOARD_TRUTH_PAIR_FLAG]) assert.equal(run(directory, ["on", name, `--session=${SESSION}`]).code, 0);
+  for (const name of [REENQUEUE_INFRA_FLAG, CHAIN_WAIT_FLAG, CLOSED_UNDER_HALF_FLAG, AUTO_UNPARK_FLAG, QUEUE_ENTRY_NO_RUN_FLAG, RECHECK_FLAG, OPEN_PR_HOLD_FLAG, REFUSE_ASKING_ANNOUNCEMENTS_FLAG, ROW_REVIEW_SKILL_FLAG, SAME_HEAD_REFAIL_FLAG, CHAIRMAN_REFUSAL_FLAG, OWNERLESS_ASK_FLAG, REFUSE_AUTHOR_FALLBACK_FLAG, SESSION_PR_OUTSIDE_FLAG, BOARD_TRUTH_PAIR_FLAG]) assert.equal(run(directory, ["on", name, `--session=${SESSION}`]).code, 0);
   const state = JSON.parse(readFileSync(join(directory, CANARY_STATE_FILE), "utf8")) as CanaryState;
   assert.equal(machineryFlagOn(state, testCase.flag), true, testCase.message);
 });
 
 test("(1) the registry is the nineteen flags a module reads", () => {
-  assert.deepEqual(FLAG_REGISTRY, [REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG, CHAIN_WAIT_FLAG, CLOSED_UNDER_HALF_FLAG, AUTO_UNPARK_FLAG, QUEUE_ENTRY_NO_RUN_FLAG, RECHECK_FLAG, OPEN_PR_HOLD_FLAG, REFUSE_ASKING_ANNOUNCEMENTS_FLAG, PACING_FLAG, ROW_REVIEW_SKILL_FLAG, ACCOUNT_LIMIT_FLAG, SAME_HEAD_REFAIL_FLAG, PR_OWNER_ROUTING_FLAG, CHAIRMAN_REFUSAL_FLAG, OWNERLESS_ASK_FLAG, REFUSE_AUTHOR_FALLBACK_FLAG, VERDICT_DELIVERY_FLAG, SESSION_PR_OUTSIDE_FLAG, BOARD_TRUTH_PAIR_FLAG], "the registry is the nineteen flags a module reads");
+  assert.deepEqual(FLAG_REGISTRY, [REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG, CHAIN_WAIT_FLAG, CLOSED_UNDER_HALF_FLAG, AUTO_UNPARK_FLAG, QUEUE_ENTRY_NO_RUN_FLAG, RECHECK_FLAG, OPEN_PR_HOLD_FLAG, REFUSE_ASKING_ANNOUNCEMENTS_FLAG, PACING_FLAG, ROW_REVIEW_SKILL_FLAG, ACCOUNT_LIMIT_FLAG, SAME_HEAD_REFAIL_FLAG, PR_OWNER_ROUTING_FLAG, CHAIRMAN_REFUSAL_FLAG, OWNERLESS_ASK_FLAG, REFUSE_AUTHOR_FALLBACK_FLAG, SESSION_PR_OUTSIDE_FLAG, BOARD_TRUTH_PAIR_FLAG], "the registry is the nineteen flags a module reads");
 });
 
 test("(2) a name no module reads is refused, and nothing is written", () => {

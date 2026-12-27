@@ -3,7 +3,7 @@ import { stateEntryPath } from "../host/host-config.ts";
 import type { Delivery, PathReader, Verdict } from "./order-verify.types.ts";
 
 /**
- * Verifying records nothing: it reads the wake ledger the tick already writes. This module must not import `wake.ts`, which pulls in the whole tick, so its test writes lines with the real `ledgerLine` instead.
+ * Verifying records nothing: it reads the wake ledger. The tick that wrote it is gone, so an order made after it has no line here.
  * PURE: the ledger's text comes in as an argument, and only `repeatedOrdersTick` reads the real switch and ledger.
  */
 

@@ -32,7 +32,7 @@ export const NOT_QUEUED_PREFIX = "NOT PROMPTED, AND NOT QUEUED: ";
  * `QUEUED <id>` is true and tells the author nothing about whether anyone will ever read it. On
  * 2026-09-23 the same line was printed to fifty-seven successive authors, each of whom was correctly told
  * their order was held and none of whom was told that it was fifty-seventh in a queue whose oldest entry
- * had been waiting ten hours. The tick reports the same backlog to the org ({@link backlogReport}); this
+ * had been waiting ten hours. This
  * reports it to the only person who can still choose to put the thing on the row instead.
  *
  * A FAILED READ IS A DIAGNOSTIC, NEVER A FAILURE. The order is already on disk by the time this runs, so
@@ -87,8 +87,7 @@ export function queueDepth(label: string, path: string): QueueDepth {
  * ## Why a refusal rather than delivering faster
  *
  * Delivery CLEARS its target first, so a larger or more eager delivery wipes work in progress -- the
- * defect #912 fixed and the reason `deliver()` refuses a second order to a session it already woke this
- * tick. Capacity cannot come from the delivery path. It comes from not sending what a row can carry.
+ * defect #912 fixed. Capacity cannot come from the delivery path. It comes from not sending what a row can carry.
  *
  * ## The escape hatch is the whole design, not a concession to it
  *
@@ -119,7 +118,7 @@ function deepQueueMessage({ label, text, mine }: DeepQueueMessage): string {
 function deepQueueHead({ label, mine }: DeepQueueHead): string {
   return `${NOT_QUEUED_PREFIX}"${label}" already has ${mine.waiting} order(s) waiting and the oldest has `
     + `waited ${waitedFor(mine.oldestMs)}. Yours would be number ${mine.waiting + 1}. An order is `
-    + "delivered only when the gate judges its target BETWEEN TASKS, so a queue this deep is a session "
+    + "delivered only when its target is BETWEEN TASKS, so a queue this deep is a session "
     + "that is not reading its inbox at all -- joining it is not sending a message.\n";
 }
 

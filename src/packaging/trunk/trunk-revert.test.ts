@@ -26,25 +26,11 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { newestVerdictRun } from "../../trunk/trunk-red.ts";
-import { JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
-import { routeWithFallback } from "../../wake/exit-and-limits.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import type { RoutingRefusal } from "./trunk-revert.types.ts";
 
 afterEach(() => forgetActivation());
 
 const TOOL_SRC = fileURLToPath(new URL("../..", import.meta.url));
-
-test("an order with NO fallback behaves exactly as `route` always did", () => {
-  const routed = routeWithFallback({ session: "ceo" }, [], { roster: ["worker-judge"] });
-  assert.ok("refusal" in routed);
-  assert.doesNotMatch(String((routed as RoutingRefusal).refusal), /fallback/);
-});
-
-test("it is an ACTION cause: wake re-offers it on the twenty-minute expiry until main is green", () => {
-  assert.ok(!JUDGMENT_CAUSES.includes("trunk-red"),
-    "a judgment cause is keyed on state and not re-asked, which is the wrong shape for a red main");
-});
 
 test("newestVerdictRun looks THROUGH a cancelled or running run, so neither hides a red nor raises one", () => {
   const runs = { workflow_runs: [

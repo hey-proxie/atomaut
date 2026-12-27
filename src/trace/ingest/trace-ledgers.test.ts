@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DEFERRAL_LOG_FILE, deferralLogText } from "../../queue/deferral-log.ts";
+import { DEFERRAL_LOG_FILE } from "../../queue/deferral-log.ts";
 import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, openTraceIndex, readStore } from "../store.ts";
 import { ingestDeferrals, ingestTranscripts, render } from "../trace.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { LEDGER, ORCHESTRATOR, ROW_REPO, WORKER, at } from "../trace-fixture.ts";
 import type { EndedDeferral } from "../../queue/deferral-log.types.ts";
 import type { GhCallOptions, OutcomesOfReport } from "./trace-ledgers.types.ts";
+
+/**
+ * The deferral log's text for these spans, one tab-separated line each, as the hosts' logs hold them.
+ * @param ended the spans the log holds
+ */
+const deferralLogText = (ended: EndedDeferral[]): string => ended.map(({ key, startMs, endMs, how }) => `${key}\t${startMs}\t${endMs}\t${how}\n`).join("");
 
 /**
  * A directory holding one worker's transcript, `projects/p/worker-9001.jsonl`, as a run's `root` reads it under `projects/`.

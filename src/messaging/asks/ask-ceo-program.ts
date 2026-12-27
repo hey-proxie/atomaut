@@ -11,12 +11,12 @@ export const RECIPIENT = "ceo";
 /** What `prompt:session` is told, so the order is recorded as one that asks for an answer and is exempt from the deep-queue refusal. */
 const DECISION_FLAG = "--needs-decision";
 /** `prompt:session`'s own exit codes, as `prompt-session.ts`'s `EXIT` names them: not imported, because importing it reads the host's declaration. */
-const PROMPT_EXIT = Object.freeze({ delivered: 0, refused: 1, queued: 2 });
+const PROMPT_EXIT = Object.freeze({ delivered: 0, refused: 1 });
 /** The kinds of wait whose condition is about a row and can be read: `manual` and `unreadable` say nothing that would end. */
 const READABLE_WAITS = Object.freeze(["closed", "merged", "labelled", "unlabelled"]);
 
 /**
- * Returns the exit code. `parseArgs` is strict, so an argument this file does not declare is refused before anything is queued. Exit codes are `chairman:record`'s: 0 sent or queued, 2 refused (nothing was sent), 1 `prompt:session` could not be run or died.
+ * Returns the exit code. `parseArgs` is strict, so an argument this file does not declare is refused before anything is sent. Exit codes are `chairman:record`'s: 0 sent, 2 refused (nothing was sent), 1 `prompt:session` could not be run or died.
  * @param argv the command-line arguments after the script name
  * @param dependencies the collaborators, each optional
  */
@@ -111,13 +111,12 @@ export function orderText({ ref, row, text, from }: OrderTextFields): string {
 }
 
 /**
- * What `prompt:session` did, in its own words: a refusal is not paraphrased, and exit 2 is a success. Exit 2 is queued, not a failure, and is never retried: a retry is a second copy, and for a standing seat it wipes the work the first interrupted.
+ * What `prompt:session` did, in its own words: a refusal is not paraphrased. A busy `ceo` is a refusal, because nothing holds an order for it, so the liaison is told to ask again.
  * @param ran what the command printed and returned
  */
 function outcomeOf(ran: Ran): Outcome {
   const said = (ran.stderr + ran.stdout).trim();
   if (ran.error !== undefined || ran.status === null) return { outcome: "failed", say: `could not run prompt:session (${ran.error?.message ?? "it was killed"}); nothing is known to have been sent, so do not assume it was` };
-  if (ran.status === PROMPT_EXIT.queued) return { outcome: "done", say: `queued for ${RECIPIENT} (prompt:session exit 2 is QUEUED, not a failure; do not retry): ${said}` };
   if (ran.status === PROMPT_EXIT.delivered) return { outcome: "done", say: `delivered to ${RECIPIENT}: ${said}` };
   return { outcome: "refused", say: `prompt:session refused it, and nothing was sent: ${said}` };
 }

@@ -93,7 +93,7 @@ A spoken correction is no use minutes late, and before HEY-69 a message for a wo
 "messaging": { "liveDelivery": ["liaison"] }
 ```
 
-`liaison` is the only name it takes; any other value is refused by name. With it on, a chat message (or a button's order) for a liaison that herdr reports `working` is typed into its seat at once with one `herdr agent prompt`, and Claude Code folds it into the running turn. Nothing is cleared or compacted first, since that would wipe the work the message is about. This is the one exception to the rule that typing into a live turn interleaves with it ([ADR 0020](adr/0020-a-live-seat-takes-chat-while-busy.md)): no other seat gets it, `ceo` included, and no command-line flag asks for it. An idle liaison is prompted as before. A `blocked` one, or a prompt herdr refuses, is queued. A seat or an account out of its usage allowance is typed into by neither path, for this or any other `prompt:session` order: the order is queued, and the tick (or, for the liaison, the early drain below) delivers it once the allowance is back. A message typed live overtakes orders already queued for the liaison, so it says how many are still to come, and that they are older.
+`liaison` is the only name it takes; any other value is refused by name. With it on, a chat message (or a button's order) for a liaison that herdr reports `working` is typed into its seat at once with one `herdr agent prompt`, and Claude Code folds it into the running turn. Nothing is cleared or compacted first, since that would wipe the work the message is about. This is the one exception to the rule that typing into a live turn interleaves with it ([ADR 0020](adr/0020-a-live-seat-takes-chat-while-busy.md)): no other seat gets it, `ceo` included, and no command-line flag asks for it. An idle liaison is prompted as before. A `blocked` one, or a prompt herdr refuses, is queued. A seat or an account out of its usage allowance is typed into by neither path, for this or any other `prompt:session` order: one for the liaison is queued, and the drain below delivers it once the allowance is back; one for any other seat is refused, because nothing would deliver it later. A message typed live overtakes orders already queued for the liaison, so it says how many are still to come, and that they are older.
 
 **The fallback.** When a message for the liaison is queued (live delivery off, or not usable), the listener waits for the seat with `herdr agent wait` (`idle` or `done`, for at most 10 minutes, without blocking its loop) and then delivers the liaison's queued orders, with the usual batching, keep-or-clear and drop. Every minute it looks at the queue again, and starts another wait when an order is still there: after a wait that timed out, a herdr that failed, a seat or an account out of its usage allowance, or a restart of the listener. Why an order still waits is one line in the journal, said again only when the reason changes. A listener that stops ends its waits.
 
@@ -169,7 +169,7 @@ decision 8).
   session can produce it. **The liaison reaches `ceo` in one way**: `chairman:ask-ceo`, which runs `prompt:session ceo --needs-decision` and refuses a
   question that names nothing that clears it (below). **One exception, and it is the chairman's (2026-10-04, `a11ign/a11ign#3538`): a message the
   liaison's queue refuses (the seat is not running, its inbox is full) is passed to `ceo` and the chairman is told so in plain words, because his message
-  is never dropped.** `converse.ts` holds the two recipients as constants, and a test scans every file under `src/messaging/` for a second caller of the queue.
+  is never dropped without his knowing.** It is typed into an idle `ceo`; a busy one refuses it, since nothing delivers from a queue to `ceo`. `converse.ts` holds the two recipients as constants, and a test scans every file under `src/messaging/` for a second caller of the queue.
   **When neither queue takes it, he is told it was not delivered** (`tellingWhenUndelivered`, `listen.ts`), and when that notice cannot be sent either, the
   listener sends it again every minute, as a reply to his message, up to three times (`retryUndeliveredNotices`, A11-502). Each try is one `converse-notice`
   ledger line; a refusal more than a day old is not replayed at start, and the third failure is said once on the journal. Only the notice is sent again: the
@@ -253,9 +253,8 @@ press, and the closing message says what it unblocked. **The walk's memory is th
 ## Where it runs
 
 The host executes the tool from the monorepo copy today and from this repository's checkout after the cut-over
-(`a11ign/a11ign#2623`). **Nothing here edits `work-gate.ts` or `wake.ts`**: events
-come from a SEPARATE watcher unit (the `fleet-watch` / `lab-watch` pattern) that reads GitHub and the ledger, never from inside the
-tick.
+(`a11ign/a11ign#2623`). Events
+come from a SEPARATE watcher unit (the `fleet-watch` / `lab-watch` pattern) that reads GitHub and the ledger.
 
 ## What this design CANNOT promise
 
@@ -605,14 +604,14 @@ that the gate reads**. The predicate is `parseWaits` (`wait-condition.ts`), the 
 `labelled` or `unlabelled` on a row. So `Waiting-for: unlabelled answer:ceo #3490` passes (the label coming off the row is the answer), and `Waiting-for: soon`, `Waiting-for: manual`,
 a bare `#3490` in a sentence and a `Waiting-for:` line inside a code fence do not.
 
-**Why this one of the candidates.** A waiting condition is data, not a sentence: a ruling asked in prose has nothing that ends the wait, so it is queued and left to stall. The
+**Why this one of the candidates.** A waiting condition is data, not a sentence: a ruling asked in prose has nothing that ends the wait, so it is left to stall. The
 candidates were a row reference plus the decision asked (prose, which no reader of the gate parses), or a named field the answer would set. The second is chosen, and it is
 the `Waiting-for:` grammar and not a new field, because that is the one the gate already reads and already reports as `wait-without-reason` when it cannot. What passes here is therefore
 what the gate can later find true. It is not a promise that the condition is a good one, or that the row named exists: `ask-ceo` checks the grammar and not the tracker.
 
 **The target is `ceo` and nothing else** (`RECIPIENT`; `parseArgs` is strict, so a `--to` is refused). **The order is sent by running `prompt:session`, not by importing its queue**, so it has
-the same refusals, the same `decision: true` entry and a sender derived from the caller's herdr workspace, which is `liaison` only when it is run in the liaison's seat; the order's first line
-names the liaison either way. **Exit `2` of `prompt:session` is QUEUED, reported as queued and never retried.** One consequence to know: `converse.test.ts` bounds the callers of the queue under
+the same refusals, the same declared decision and a sender derived from the caller's herdr workspace, which is `liaison` only when it is run in the liaison's seat; the order's first line
+names the liaison either way. **A busy `ceo` is a refusal** (nothing delivers a queued order to it): nothing was sent, exit 2, and the liaison asks again later. One consequence to know: `converse.test.ts` bounds the callers of the queue under
 `src/messaging/` by scanning for the queue's functions and `prompt-session.ts`, and `ask-ceo.ts` runs the command by name, so the scan does not see it. It is a second sender to a session
 other than the liaison, from a command the liaison runs and not from a chat message, which is the path that scan exists to bound; `ask-ceo.test.ts` pins its own single target.
 

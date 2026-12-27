@@ -5,9 +5,7 @@
 import type { ClosedRef } from "./row-readings.types.ts";
 
 /**
- * THE ROWS A PULL REQUEST BODY CLOSES: `close-rows-for-merged-pr.ts`'s `declaredRowsFromBody`, COPIED because that module's graph reaches `wake.ts`, which imports
- * `org-health.ts`, which imports this: a cycle that left test files unable to load (`Cannot access 'ORDER_STALL_MINUTES' before initialization`). The test pins the
- * two equal on the same fixtures. It stays unqualified-only for that reason: `closedRefsOf` reads the qualified form too.
+ * THE ROWS A PULL REQUEST BODY CLOSES: `close-rows-for-merged-pr.ts`'s `declaredRowsFromBody`, COPIED so that this file stays a leaf. The test pins the two equal on the same fixtures. It stays unqualified-only for that reason: `closedRefsOf` reads the qualified form too.
  * @param body the pull request's body
  */
 export function closesOf(body: string | null): number[] {

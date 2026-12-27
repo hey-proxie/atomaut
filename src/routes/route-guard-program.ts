@@ -57,11 +57,6 @@ const LOWER_TIERS: readonly LowerTier[] = Object.freeze(["haiku/high", "sonnet/m
 export const ROUTE_FIRST_PASS_GAP_POINTS = 5;
 /** The failure-ledger class key (an event kind, like `main-red`). */
 export const ROUTE_FIRST_PASS_GAP = "route-first-pass-gap";
-/** What a breach of each tier tells its reader to change in `engineer-route.ts`, in the direction that sends fewer rows to the tier. Pinned to the source by the test. */
-export const TUNING: Readonly<Record<LowerTier, string>> = Object.freeze({
-  "haiku/high": "raise HAIKU_MIN_P_MECHANICAL and HAIKU_MIN_P_SCORE",
-  "sonnet/medium": "raise MEDIUM_MIN_P_SCORE and lower MEDIUM_MAX_P_SUBSYSTEMS",
-});
 /** The trailing window of a reading: a week, because a lower tier rarely has 8 merged rows in a day. `--since` sets another. */
 export const DEFAULT_WINDOW_MS = 7 * 86_400_000;
 const PERCENT = 100;
@@ -302,7 +297,7 @@ function verdictText(verdict: GuardVerdict): string {
   if (verdict.state === "not-readable") return `  ${verdict.route}: not readable -- ${verdict.why}`;
   const gap = `${verdict.gapPoints.toFixed(0)} points under ${BASELINE}`;
   return verdict.state === "ok" ? `  ${verdict.route}: ok, ${gap} (the line is more than ${ROUTE_FIRST_PASS_GAP_POINTS})`
-    : `  ${verdict.route}: OVER THE LINE, ${gap}; ${TUNING[verdict.route]} in engineer-route.ts (nothing is edited here)`;
+    : `  ${verdict.route}: OVER THE LINE, ${gap}`;
 }
 
 function tierText(tier: TierReading): string {
@@ -327,7 +322,7 @@ export function renderRouteGuardPost(reading: Parameters<typeof formatRouteGuard
 /** The ledger events: one per breaching tier, its ref naming the tier and what to change. No day in the ref, so a standing breach is one line. `verdicts` are the guard's verdicts. */
 export function guardEvents(verdicts: readonly GuardVerdict[]): FailureEvent[] {
   return verdicts.filter((verdict) => verdict.state === "breach").map(({ route }) => ({ classKey: ROUTE_FIRST_PASS_GAP,
-    ref: `${route} first-pass merge over ${ROUTE_FIRST_PASS_GAP_POINTS} points under ${BASELINE}: ${TUNING[route as LowerTier]} in engineer-route.ts` }));
+    ref: `${route} first-pass merge over ${ROUTE_FIRST_PASS_GAP_POINTS} points under ${BASELINE}` }));
 }
 
 /** THE GUARD: one verdict per lower tier. A tier (or the baseline) under `minRows` merged rows is not readable and decides nothing. `readings` are the tiers by route. */

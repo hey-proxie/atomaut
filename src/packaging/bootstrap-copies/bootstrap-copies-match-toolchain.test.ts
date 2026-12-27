@@ -1,7 +1,7 @@
 /**
  * agent-org#715: THE TICK KEEPS SEVEN OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
  *
- * `work-gate.ts` and `wake.ts` run from the host's installed checkout BEFORE any install, so nothing they reach can be a bare
+ * `row-claim.ts` runs from the host's installed checkout BEFORE any install, so nothing they reach can be a bare
  * `@hey-proxie/toolchain` import: a tick that cannot load raises nothing and the org sleeps (#2174, #535). The ceo ruled on agent-org#522 that
  * the stems they reach stay declared copies. A copy with no check is the `cross-repo-copies` defect (chairman, #4425), so: after install,
  * compare each copy with the toolchain's `lib/<stem>` at the version `package.json` declares. The comparison reads NAMES and BEHAVIOUR,

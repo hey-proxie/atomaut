@@ -1,34 +1,13 @@
 // @ts-check
-import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
 import type { LaneStandIn } from "./index.types.ts";
-import type { StandInQuery, StandInWriteOptions } from "./lane-stand-in.types.ts";
-
+import type { StandInQuery } from "./lane-stand-in.types.ts";
 
 /** A record older than this is not honoured: a seat is ended when its row closes, so a day is longer than any one-shot lives. */
 export const STAND_IN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const FILE = "lane-stand-ins.json";
-
-/**
- * Writes (or replaces, per seat+row+owner) one record, by rename so a reader never sees a half-written file.
- *
- * @param record the seat, row and owner the stand-in is for
- * @param options where the records are kept, and the time the record is written at
- * @param options.path the file the records live in; defaults to this host's records file
- * @param options.now the time the record is written at, in epoch milliseconds; defaults to the clock
- */
-export function writeStandIn(record: Omit<LaneStandIn, "writtenAt">, { path = standInPath(), now = Date.now() }: StandInWriteOptions = {}): void {
-  const kept = readStandIns(path).filter((r) => !(r.seat === record.seat && r.row === record.row && r.owner === record.owner));
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify([...kept, { ...record, writtenAt: now }], null, 2)}\n`);
-  renameSync(temporary, path);
-}
-
-/** Where the records live on this host. */
-export function standInPath(): string {
-  return stateEntryPath(FILE);
-}
 
 /**
  * The records on disk. A missing or unreadable file is NO records (the rule stays inert, so a claim is refused
@@ -43,6 +22,11 @@ export function readStandIns(path: string = standInPath()): LaneStandIn[] {
   } catch {
     return [];
   }
+}
+
+/** Where the records live on this host. */
+export function standInPath(): string {
+  return stateEntryPath(FILE);
 }
 
 /** The records that `parsed`, the file's JSON, holds. */

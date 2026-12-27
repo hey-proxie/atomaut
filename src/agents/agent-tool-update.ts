@@ -18,7 +18,7 @@ const PREFIX = "agent-tool:update:";
 const DEFAULT_WAIT_MS = 30 * 60_000;
 const DEFAULT_POLL_MS = 30_000;
 
-/** A plain text check for a screen that stops a session until a person answers: the shapes `PROMPT_SCREENS` (`wake.ts`, #3458) names, plus the ones an update itself raises. */
+/** A plain text check for a screen that stops a session until a person answers: the shapes of #3458, plus the ones an update itself raises. */
 const PLAIN_DIALOGS: readonly PlainDialog[] = [
   { name: "a trust prompt", any: [/do you trust (?:the )?(?:files|contents)/i] },
   { name: "Codex's working-directory picker", any: [/working directory[\s\S]*(?:use|resume)[^\n]*(?:session|current) directory/i] },

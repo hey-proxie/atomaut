@@ -1,4 +1,4 @@
-/** The one case that runs the package's shim. `wake.ts` reads `$ATOMAUT_HOST` at import, so this file sets it before it is imported. */
+/** The one case that runs the package's shim. The tool reads `$ATOMAUT_HOST` at import, so this file sets it before it is imported. */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

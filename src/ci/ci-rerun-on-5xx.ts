@@ -3,31 +3,10 @@
  * The import of ci-log-lines.ts is a leaf that reads no project declaration, because ticket mode's pool imports this file.
  */
 import { ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE } from "./ci-log-lines.ts";
-import type { CiRerunFlags, RerunJob, RerunLedgerOptions, Rerun5xxDecision } from "./ci-rerun-on-5xx.types.ts";
-
-/** Shipped ON (agent-org#1180, the switch row a11ign#5230): a required check red on a GitHub 5xx is rerun once. The explicit OFF, passed as `flags`, is today's route, byte for byte. */
-export const CI_RERUN_ON_5XX: CiRerunFlags = Object.freeze({ enabled: true });
+import type { RerunJob, Rerun5xxDecision } from "./ci-rerun-on-5xx.types.ts";
 
 /** A GitHub server error as the last error line names it: `HTTP 5xx`, or the `Server Error` text `gh` prints. A 4xx is the caller's own mistake and stays `owner`. */
 const SERVER_ERROR = /\bHTTP 5\d\d\b|\bServer Error\b/;
-
-/**
- * THE TICK'S DECISION. With {@link CI_RERUN_ON_5XX} off it answers `owner`: today's order, byte for byte. With it on, it is {@link rerunOn5xx}; a `rerun` is
- * carried out by the port, and the tick writes {@link rerunLedgerLine} once it has. If the port refuses, the tick answers `owner` itself.
- * @param given the job's log, its conclusion and whether this head has been rerun
- * @param given.log the job's log text
- * @param given.conclusion the job's conclusion, null when none
- * @param given.rerunsOnThisHead whether this head has been rerun already
- * @param flags the switch, shipped ON
- * @param flags.enabled whether the 5xx rerun is on
- */
-export function rerunRedOn5xx(
-  { log, conclusion, rerunsOnThisHead }: RerunJob,
-  flags: CiRerunFlags = CI_RERUN_ON_5XX,
-): Rerun5xxDecision {
-  if (!flags.enabled) return { action: "owner", reason: "ci.rerunOn5xx is off" };
-  return rerunOn5xx({ log, conclusion, rerunsOnThisHead });
-}
 
 /**
  * THE DECISION. `rerun` only when the job failed, this head has had no rerun, and its last error line is a GitHub 5xx; anything else is `owner`, today's route.
@@ -54,17 +33,3 @@ export function lastErrorLine(log: string): string | null {
   const lines = log.split("\n").map((line) => line.replace(LOG_TIMESTAMP, "").trim()).filter((line) => ERROR_LINE.test(line) && !NOT_THE_FAILURE.test(line));
   return lines.at(-1) ?? null;
 }
-
-/** The file beside the delivery ledger that holds {@link rerunLedgerLine}s, one `<epochMs>\t<line>` each: not the delivery ledger, whose lines the restart recovery reads as deliveries to a session. */
-export const CI_RERUN_LEDGER_FILE = "ci-reruns-on-5xx";
-
-/**
- * The one line a rerun writes to the ledger, counted by the org health signal `required-red-on-5xx` (`checks rerun on 5xx`). The log's own error text may carry a tab, so the line is kept to one.
- * @param repository the repository as owner/name
- * @param runId the failed run's id
- * @param options the head and the rerun decision
- * @param options.head8 the first eight characters of the head's commit
- * @param options.decision the rerun decision, whose reason is written
- */
-export const rerunLedgerLine = (repository: string, runId: number, options: RerunLedgerOptions): string =>
-  `checks rerun on 5xx: ${repository} run ${runId} head ${options.head8}: ${options.decision.reason}`.replaceAll(/\s+/g, " ");

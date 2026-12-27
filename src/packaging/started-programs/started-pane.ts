@@ -22,11 +22,3 @@ export function startedPanes() {
       agent_status: prompted.has(arguments_[4]) ? "working" : "idle", interactive_ready: true, state_change_seq: 1 } } });
   };
 }
-
-/**
- * The same pane for a `herdr` that is a SHELL STUB on `PATH` (a test that runs the real entry point as a process): the `case` arms
- * to put before its `*) : ;;`. A file beside the stub (`$0.prompted`, `$0` being the stub itself) is what remembers the prompt.
- */
-export const STUB_STARTED_PANE = "  *'agent prompt'*) : > \"$0.prompted\" ;;\n"
-  + "  *'agent get'*) if [ -e \"$0.prompted\" ]; then s=working; else s=idle; fi; "
-  + "printf '{\"result\":{\"agent\":{\"agent_status\":\"%s\",\"interactive_ready\":true}}}' \"$s\" ;;\n";
