@@ -9,7 +9,7 @@ import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
 import { WITHOUT_MESSAGING, staleWithIdentity, directories, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, hasLine } from "./host-units-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { shippedUnits, SHIPPED_DIR, execCommands, entriesFromCommand, opaqueCommands } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { shippedUnits, SHIPPED_DIR, execCommands, entriesFromCommand, opaqueCommands, programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { type Finding, unitState, unitDrift, orphanedUnits, ghSpawnReachedFrom, identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport } from "../../host-units.ts";
 
@@ -30,11 +30,11 @@ test("#1974: every shipped unit that spawns `gh` declares which account -- over 
 testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, and names its entry point", [
   { name: "the unit", check: (f: Finding) => assert.equal(f.unit, "a11ign-spends.service") },
   { name: "the problem", check: (f: Finding) => assert.equal(f.problem, "NO IDENTITY DECLARED") },
-  { name: "the entry point", check: (f: Finding) => assert.match(f.detail, /work-tick\.ts/, "it names the entry point, not just the unit") },
+  { name: "the entry point", check: (f: Finding) => assert.match(f.detail, /work-gate\.ts/, "it names the entry point, not just the unit") },
   { name: "the line to add", check: (f: Finding) => assert.match(f.detail, /Environment=GH_CONFIG_DIR=/,
     "and the line to add -- a refusal nobody can follow is a refusal nobody acts on") },
 ], (testCase) => {
-  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/work-tick.ts\n";
+  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/work-gate.ts\n";
   const [finding] = identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
@@ -44,7 +44,7 @@ testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, a
 });
 
 test("#1974 NEGATIVE CONTROL: the SAME unit with the declaration line is not a finding", () => {
-  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/work-tick.ts\n";
+  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/work-gate.ts\n";
   assert.deepEqual(identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
@@ -154,7 +154,7 @@ test("#1993: an Exec command this repository cannot follow is OPAQUE, not clean"
   assert.deepEqual(opaqueCommands("[Service]\nExecStart=/home/agent/.local/bin/board-report-dispatch.sh\n"),
     ["/home/agent/.local/bin/board-report-dispatch.sh"]);
   assert.deepEqual(opaqueCommands("[Service]\nExecStartPre=-/usr/bin/npm run primary:update\n"
-    + "ExecStart=/usr/bin/node packages/agent-org/src/work-tick.ts\n"), [],
+    + "ExecStart=/usr/bin/node packages/agent-org/src/work-gate.ts\n"), [],
   "POSITIVE CONTROL: `npm` and `node` are exactly the two this repository CAN follow into a file, so "
   + "charging them here would put the warning on every unit and therefore on none");
 });
@@ -254,4 +254,11 @@ test("#2000: the unit passes `--apply`, or the clock runs a REPORT and the backl
     "and the service has NO [Install]: `WantedBy=default.target` would also prune at boot, while `herdr` "
     + "is restoring sessions into trees that have by definition been git-quiet for longer than "
     + "ACTIVITY_WINDOW_MS. Install and the calendar are the two entry points; boot is not one of them");
+});
+
+test("#3038: a unit's script is still found behind node's own leading options, and `bash -c` is still read as nothing", () => {
+  const found = programCandidates("/usr/bin/node --import=./src/lib/preload.ts src/work-gate.ts", { repoRoot: "/r", scripts: {} });
+  assert.deepEqual(found, ["/r/src/work-gate.ts"], "without this the unit leaves `unitsSpendingGh`'s population, silently");
+  assert.deepEqual(programCandidates("/usr/bin/bash -c 'echo hi'", { repoRoot: "/r", scripts: {} }), []);
+  assert.deepEqual(programCandidates("/usr/bin/node src/update-tool.ts", { repoRoot: "/r", scripts: {} }), ["/r/src/update-tool.ts"]);
 });

@@ -100,7 +100,14 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
   return {
     orderLiaison: (order: LiaisonOrder) => orderLiaisonWith(converse, order),
     forward: (accepted: Readonly<Record<string, any>>) => forwardWith(converse, accepted),
+    deliverQueued: () => deliverQueuedWith(converse),
   };
+}
+
+/** Tries again to deliver what is queued for the liaison, through the `port` to the queue and on the conversation's `route`: for a message whose first wait ended, or whose listener was restarted. */
+async function deliverQueuedWith({ port, route }: Pick<ReturnType<typeof converseState>, "port" | "route">): Promise<void> {
+  const queuePort = await port();
+  await queuePort.drainWhenFree?.(RECIPIENT, pathOf(queuePort, route), route.until);
 }
 
 function converseState({ chairman, queuePath, ledger, send, maxText, agents, now, queue, live, until, spoken, acknowledges }: ConverseStateFields) {

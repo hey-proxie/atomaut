@@ -8,14 +8,13 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DUE_INDEX_ENTRY as GATE_DUE_INDEX_ENTRY, readOpenRows } from "../../work-gate/reads.ts";
-import { MAX_UNCHANGED_SECONDS, OPEN_ROWS_LIMIT, defaultRun, isAmbientRun, isGhRun, readPrs, readWithFirstWaveTogether, standingFor } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { readOpenRows } from "../../work-gate/reads.ts";
+import { MAX_UNCHANGED_SECONDS, OPEN_ROWS_LIMIT, defaultRun, isAmbientRun, isGhRun, readPrs, readWithFirstWaveTogether, standingFor, TICK_SCOPES_ENV } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { readPrList, writePrList, type PrEntry } from "../../pulls/pr-list-memory.ts";
 import { writeTickScopes } from "../../ticks/tick-scopes.ts";
 import { dueRepos, readDueIndex, writeDueIndex } from "../../readings/due-index.ts";
 import type { DueEntry } from "../../readings/due-index.types.ts";
 import { dueEntriesOf, recordDueInstants } from "../../work-gate/due-index-write.ts";
-import { DUE_INDEX_ENTRY, TICK_SCOPES_ENV } from "../../work-tick-program.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { BACKLOG_LABEL } from "../../project/project-vocabulary.ts";
 import { AGED_BACKLOG_MS } from "../../work-gate/causes/rows-backlog.ts";
@@ -258,7 +257,7 @@ function overrideTickScopesEnvironment(value: string) {
   };
 }
 
-test("the tick's variable is read from the environment, under the name the tick hands it", () => {
+test("the scopes file is read from the environment when no path is given", () => {
   const root = directory();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
@@ -266,15 +265,9 @@ test("the tick's variable is read from the environment, under the name the tick 
     const { run, calls } = recorder({ list: [], views: { 5: { ...pr(5), state: "OPEN" } } });
     readPrs({ run, home: true, memoryPath, nowMs: NOW });
     // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-    // Mutation: the gate reads a different variable name than `work-tick.ts` hands it -> a whole `pr list` appears here and the test is red.
+    // Mutation: the gate stops reading the variable -> a whole `pr list` appears here and the test is red.
     assert.deepEqual(named(calls), ["view 5"]);
   });
-});
-
-test("the due-index file is the one the tick reads", () => {
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: the gate writes its due-index under another name -> the tick never sees a dated wait come due and the test is red.
-  assert.equal(DUE_INDEX_ENTRY, "due-index.json");
 });
 
 test("a dated wait's instant reaches the due-index and comes due at that instant", () => {
@@ -358,12 +351,6 @@ const open = (rows: OpenRowSeed[]): void => {
   for (const row of rows) fake.host.rowsWorld.rows.set(row.number, { ...row, state: "OPEN", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
 };
 const DATED: OpenRowSeed[] = [{ number: 11, title: "t", labels: [], body: "Not-before: 2026-10-12T16:00:00Z", createdAt: "2026-10-01T00:00:00Z" }];
-
-test("the due-index file the gate names is the one the tick reads", () => {
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-  // Mutation: the gate's copy of the name drifts from `work-tick.ts` -> the tick reads an index nothing writes and this is red.
-  assert.equal(GATE_DUE_INDEX_ENTRY, DUE_INDEX_ENTRY);
-});
 
 test("POSITIVE CONTROL: in webhook mode the open rows the gate reads reach the due-index, and the tick's dueRepos reads them back", () => {
   const root = directory();

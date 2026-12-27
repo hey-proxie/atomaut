@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { absentSeats } from "../../agents/herdr-agents.ts";
-import type { HerdrRun } from "../../agents/herdr-agents.types.ts";
 import { persistentRoles, roleBriefPath } from "../../project/project-roles.ts";
-import { startAbsentSeats, SEAT_START_FLAGS, seatFirstPrompt } from "../../wake/release-line-and-seats.ts";
+import { SEAT_START_FLAGS } from "../../wake/release-line-and-seats.ts";
 import { persistentSeatDrift, driftReport } from "../../host-units.ts";
 import { persistentSeatNotes } from "../../host-units/gh-wrapper-and-notes.ts";
 import { RECIPIENT } from "../../messaging/converse.ts";
@@ -15,7 +14,6 @@ import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 const scratch = temporaryDirectoryForFile("seat-3539-");
 
 const BRIEF = ".agent-org/roles/liaison.md";
-const CHECKOUT = "/srv/project-checkout";
 
 /**
  * A roster with one persistent seat and the non-persistent roles that must NOT be read as seats.
@@ -36,60 +34,6 @@ const ROSTER = rosterFile("sessions.json", [
 ]);
 
 const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]];
-
-function assertPresentSeatGetsNoWrite(status: string): void {
-  const herdr = fakeHerdr([...STANDING, ["liaison", status]]);
-  assert.deepEqual(start(herdr.run), [], status);
-  assert.deepEqual(herdr.writes(), [], `${status}: no create, no start, no prompt, no clear`);
-}
-
-/**
- * A herdr that remembers: `workspace list` answers what was created, so the read-back is a real one.
- * @param labels the workspaces and their statuses that herdr lists at the start
- * @param options how the fake herdr answers an agent start
- * @param options.refuseStart whether starting an agent throws
- */
-function fakeHerdr(labels: [string, string][], { refuseStart = false } = {}) {
-  const calls: string[][] = [];
-  const live = new Map(labels);
-  const opened = new Map<string, string>();
-  const run = (arguments_: string[]): string => {
-    calls.push(arguments_);
-    const [group, verb] = [arguments_[2], arguments_[3]];
-    if (group === "workspace" && verb === "list") {
-      return JSON.stringify({ result: { workspaces: [...live].map(([label, agent_status]) => ({ label, agent_status })) } });
-    }
-    if (group === "workspace" && verb === "create") return createdWorkspace(arguments_, live, opened);
-    if (group === "workspace" && verb === "close") {
-      live.delete(opened.get(arguments_[4]) ?? "");
-      return "{}";
-    }
-    if (group === "agent" && verb === "start") {
-      if (refuseStart) throw new Error("herdr: refused to start");
-      return startedAgent(arguments_, live);
-    }
-    throw new Error(`unexpected herdr call ${arguments_.join(" ")}`);
-  };
-  const writes = () => calls.filter((c) => !(c[2] === "workspace" && c[3] === "list"));
-  const of = (group: string, verb: string) => calls.filter((c) => c[2] === group && c[3] === verb);
-  return { run, calls, writes, of };
-}
-
-function createdWorkspace(arguments_: string[], live: Map<string, string>, opened: Map<string, string>): string {
-  const label = arguments_[arguments_.indexOf("--label") + 1];
-  const id = `w${opened.size + 100}`;
-  opened.set(id, label);
-  live.set(label, "unknown");
-  return JSON.stringify({ result: { workspace: { workspace_id: id }, root_pane: { pane_id: `${id}:p1` } } });
-}
-
-function startedAgent(arguments_: string[], live: Map<string, string>): string {
-  live.set(arguments_[4], "idle");
-  return "{}";
-}
-
-const start = (run: HerdrRun, sessionsPath: string | URL = ROSTER) =>
-  startAbsentSeats({ run, env: {}, checkout: CHECKOUT, sessionsPath });
 
 /** The fixture's roster does not mark the liaison persistent, so the routing tie is checked only in the project's own roster. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
@@ -130,73 +74,6 @@ test("2: an unreadable roster or an unreadable herdr is UNKNOWN by name, never c
   assert.match(noRoster[0].detail, /the roster \(sessions\.json\) could not be read/);
   assert.deepEqual(persistentSeatDrift({ seats: { unreadable: "the roster (sessions.json)" }, agents: [] }), [], "an unknown is not a finding to wake anyone for");
   assert.deepEqual(persistentSeatNotes({ seats: ["liaison"], agents: [] }), [], "the control: when both read, there is nothing to note");
-});
-
-test("3: an absent seat gets exactly one workspace create and one agent start, with the label, the checkout and the brief", () => {
-  const herdr = fakeHerdr(STANDING);
-  const lines = start(herdr.run);
-  assert.equal(herdr.of("workspace", "create").length, 1);
-  assert.equal(herdr.of("agent", "start").length, 1);
-  const create = herdr.of("workspace", "create")[0];
-  assert.equal(create[create.indexOf("--label") + 1], "liaison");
-  assert.equal(create[create.indexOf("--cwd") + 1], CHECKOUT);
-  const startCall = herdr.of("agent", "start")[0];
-  assert.equal(startCall[4], "liaison");
-  assert.deepEqual(startCall.slice(startCall.indexOf("--") + 1), [seatFirstPrompt("liaison", BRIEF), ...SEAT_START_FLAGS]);
-  assert.ok(seatFirstPrompt("liaison", BRIEF).includes(BRIEF));
-  assert.match(lines.join("\n"), /SEAT STARTED liaison .* herdr lists it/, "read back: the seat is listed");
-  assert.deepEqual(start(herdr.run), [], "the next tick finds it present and says nothing");
-});
-
-test("3: a present seat gets no write at all, in ANY status", () => {
-  for (const status of ["idle", "working", "blocked", "unknown", "done"]) assertPresentSeatGetsNoWrite(status);
-});
-
-test("3: a start herdr refuses is a line that repeats next tick, and the workspace it opened is closed", () => {
-  const herdr = fakeHerdr(STANDING, { refuseStart: true });
-  const first = start(herdr.run);
-  assert.match(first.join("\n"), /SEAT NOT STARTED liaison: herdr refused to start it/);
-  assert.equal(herdr.of("workspace", "close").length, 1, "nothing half-open: the workspace created and not started is closed");
-  assert.deepEqual(herdr.of("agent", "start").length, 1);
-  const second = start(herdr.run);
-  assert.match(second.join("\n"), /SEAT NOT STARTED liaison/, "the line repeats, which is what lets the gate offer it");
-  assert.equal(herdr.of("workspace", "create").length, 2, "and the next tick tries once more, never two at once");
-});
-
-/** A herdr that cannot be asked: every call throws. */
-const dead = (): string => { throw new Error("herdr down"); };
-
-test("3: nothing is started when the tick cannot tell", () => {
-  const partial = fakeHerdr([["worker-capture", "working"]]);
-  assert.match(start(partial.run).join("\n"), /SEATS NOT STARTED: liaison .* may be partial/);
-  assert.deepEqual(partial.writes(), [], "a listing without the standing panes may be partial: a start could be a second seat");
-  assert.match(start(dead).join("\n"), /SEATS NOT CHECKED: herdr could not be asked/);
-  const rosterless = fakeHerdr(STANDING);
-  assert.match(start(rosterless.run, join(scratch, "no-such-roster.json")).join("\n"), /SEATS NOT CHECKED: the roster could not be read/);
-  assert.deepEqual(rosterless.writes(), []);
-});
-
-test("3: a non-persistent role absent from the listing is never started", () => {
-  const herdr = fakeHerdr([...STANDING, ["liaison", "idle"]]);
-  start(herdr.run);
-  assert.deepEqual(herdr.writes(), [], "worker-capture and reviewer-3539 are absent from this listing and are no seat's business");
-});
-
-test("3: a seat that appears between the two readings is present, and nothing is written", () => {
-  const herdr = fakeHerdr(STANDING);
-  let lists = 0;
-  const appears = (arguments_: string[]): string => {
-    if (arguments_[2] === "workspace" && arguments_[3] === "list" && ++lists === 2) herdr.run(["--session", "org", "workspace", "create", "--label", "liaison"]);
-    return herdr.run(arguments_);
-  };
-  const lines = start(appears);
-  assert.match(lines.join("\n"), /SEAT NOT STARTED liaison: herdr lists it on a second reading/);
-  assert.equal(herdr.of("agent", "start").length, 0, "the seat that appeared is not given a second agent");
-  const unconfirmed = fakeHerdr(STANDING);
-  let reads = 0;
-  const failsSecond = (arguments_: string[]): string => { if (arguments_[2] === "workspace" && arguments_[3] === "list" && ++reads === 2) throw new Error("herdr down"); return unconfirmed.run(arguments_); };
-  assert.match(start(failsSecond).join("\n"), /could not be confirmed at the moment of the start/);
-  assert.deepEqual(unconfirmed.writes(), [], "the control: with no second reading there is no write");
 });
 
 test("4: the start flags are ceo's hand-start values, in one constant", () => {

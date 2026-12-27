@@ -15,7 +15,6 @@ import { promptWithContext } from "../../sessions/prompt-session-program.ts";
 import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../../org-health.ts";
 import { tellBlocked } from "../../agents/worker-state.ts";
-import { tidyRoster } from "../../work-tick-program.ts";
 import { clearContext, promptTarget, readAgent } from "../../wake/fyi-queue.ts";
 import { hostSeams } from "../../agent-tool-update/host-seams.ts";
 import { assistantTimestamps, performRelease } from "../../wake/ci-class-and-spares.ts";
@@ -25,7 +24,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO as TRACKER } from "../../project/project-identity.ts";
 import { freeLimitMenuSeats, paneReader, sessionAllowance } from "../../wake/exit-and-limits.ts";
 import { outsidePaneReader } from "../../wake/fyi-delivery-and-limits.ts";
-import type { CallsRecorder, HerdrRun, PhaseRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
+import type { CallsRecorder, HerdrRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
 
 /**
  * herdr answers `invalid_agent_name` to a name over 32 characters, so every call sends the shortened name.
@@ -148,13 +147,12 @@ function madeDirectory(prefix: string): string {
   return directory;
 }
 
-test("A11-241: a blocked seat is told the declare-or-decide instruction, and its pane read, by the short name (work-tick's tidyRoster, worker-state's paneOf)", () => {
+test("A11-241: a blocked seat is told the declare-or-decide instruction, and its pane read, by the short name (worker-state's paneOf)", () => {
   const herdr = fakeHerdrOnPath();
   const state = madeDirectory("long-name-state-");
   const shadow = enterShadowState(state);
   try {
     assertBlockedSeatIsTold(herdr, state);
-    assertTidyPromptsShortName(herdr, state);
   } finally {
     herdr.restore();
     if (shadow === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
@@ -173,23 +171,6 @@ function assertBlockedSeatIsTold(herdr: CallsRecorder, state: string): void {
   tellBlocked({ roster: [{ label: LONG, status: "blocked" }], path: join(state, "told.json"), send: () => {} });
   assert.ok(herdr.calls().includes(`--session org agent read ${SHORT} --source recent --lines 40`), herdr.calls().join("\n"));
   assert.ok(herdr.calls().every((line) => !line.includes(` ${LONG} `)), "no call names the long label");
-}
-
-function assertTidyPromptsShortName(herdr: CallsRecorder, state: string): void {
-  const before = herdr.calls().length;
-  mkdirSync(join(state, "ledger"), { recursive: true });
-  tidyRosterQuietly(join(state, "ledger", "l.jsonl"));
-  const sent = herdr.calls().slice(before).filter((line) => line.includes("agent prompt"));
-  assert.ok(sent.length > 0 && sent.every((line) => line.startsWith(`--session org agent prompt ${SHORT} `)), herdr.calls().slice(before).join("\n"));
-}
-
-function tidyRosterQuietly(ledger: string): void {
-  const meter = { phase: (_name: string, body: PhaseRun) => body() } as never;
-  try {
-    tidyRoster([{ label: LONG, status: "blocked" }], ledger, meter);
-  } catch {
-    // the tear-downs after the tell need a project; only the tell is read
-  }
 }
 
 test("A11-241: the Escape that stops a closed row's instance (performRelease, interruptHolder) is sent by the short name", () => {

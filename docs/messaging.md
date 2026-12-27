@@ -85,7 +85,7 @@ whether the key is present: a host with a project reads only its `project.json`,
 
 ## Live delivery and the stop path (HEY-69)
 
-A spoken correction is no use minutes late, and before HEY-69 a message for a working liaison waited for the next `work:tick` (every 2 minutes, longer under load).
+A spoken correction is no use minutes late, and before HEY-69 a message for a working liaison waited minutes for a scheduled pass.
 
 **Live delivery** is off unless a project turns it on:
 
@@ -95,7 +95,7 @@ A spoken correction is no use minutes late, and before HEY-69 a message for a wo
 
 `liaison` is the only name it takes; any other value is refused by name. With it on, a chat message (or a button's order) for a liaison that herdr reports `working` is typed into its seat at once with one `herdr agent prompt`, and Claude Code folds it into the running turn. Nothing is cleared or compacted first, since that would wipe the work the message is about. This is the one exception to the rule that typing into a live turn interleaves with it ([ADR 0020](adr/0020-a-live-seat-takes-chat-while-busy.md)): no other seat gets it, `ceo` included, and no command-line flag asks for it. An idle liaison is prompted as before. A `blocked` one, or a prompt herdr refuses, is queued. A seat or an account out of its usage allowance is typed into by neither path, for this or any other `prompt:session` order: the order is queued, and the tick (or, for the liaison, the early drain below) delivers it once the allowance is back. A message typed live overtakes orders already queued for the liaison, so it says how many are still to come, and that they are older.
 
-**The fallback.** When a message for the liaison is queued (live delivery off, or not usable), the listener waits for the seat with `herdr agent wait` (`idle` or `done`, for at most 10 minutes, without blocking its loop) and then runs the tick's own delivery over the liaison's queued orders: the same batching, keep-or-clear and drop. An account or a seat out of its usage allowance is left queued, as the tick leaves it. A wait that times out or a herdr that fails is one line in the journal, and the tick delivers as it always did; a listener that stops ends its waits. A tick that delivers the same entry at the same moment can make the liaison read it twice, and the second copy, sent on what the tick read before the first, can land in the running turn even with live delivery off. That is accepted rather than locked against.
+**The fallback.** When a message for the liaison is queued (live delivery off, or not usable), the listener waits for the seat with `herdr agent wait` (`idle` or `done`, for at most 10 minutes, without blocking its loop) and then delivers the liaison's queued orders, with the usual batching, keep-or-clear and drop. Every minute it looks at the queue again, and starts another wait when an order is still there: after a wait that timed out, a herdr that failed, a seat or an account out of its usage allowance, or a restart of the listener. Why an order still waits is one line in the journal, said again only when the reason changes. A listener that stops ends its waits.
 
 **`interrupt:session liaison`** (`pnpm run interrupt:session liaison`, or `atomaut interrupt:session liaison`) sends Escape to the liaison, and takes no other name. It prints what it did:
 

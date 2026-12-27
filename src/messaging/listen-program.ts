@@ -40,7 +40,7 @@ import { interruptSession } from "../sessions/interrupt-session-program.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, TICKET_HOST_SETS_MESSAGING, doesTicketHostSetMessaging } from "./config.ts";
 import type { MessagingOn } from "./config.types.ts";
 import type { LineSink } from "./chats.types.ts";
-import type { AcceptedConsumer, AcceptedHandler, AnswerWiring, Chairman, ClearKeyboard, ConversePorts, ForwarderPorts, ListenerWiringSite, MainDependencies, NotWrittenFailure, NotWrittenPorts, OutgoingMessage, PollingStart, ProjectSite, RefusalMarked, StopFunction, Streams, TellPorts } from "./listen.types.ts";
+import type { AcceptedConsumer, AcceptedHandler, AnswerWiring, Chairman, ClearKeyboard, ConversePorts, ForwarderPorts, ListenerWiringSite, MainDependencies, NotWrittenFailure, NotWrittenPorts, OutgoingMessage, PollingStart, ProjectSite, QueuedDelivery, QueuedRetry, RefusalMarked, StopFunction, Streams, TellPorts } from "./listen.types.ts";
 import { converseFor, heardFrom, inboundRef, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
 import { createInbound } from "./inbound.ts";
@@ -132,14 +132,20 @@ const noRetries: StopFunction = async () => {};
 async function pollForMessages({ config, paired, state, keepStop }: PollingStart, dependencies: ListenerDependencies): Promise<void> {
   const { now, sleep, err, signal } = dependencies;
   const { ledger, chairman, inbound, provider, send, conversation, answers, ending } = await wireListener({ config, paired }, dependencies);
-  if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
+  retryQueuedEveryMinute(conversation, { until: ending.signal, log: err });
   const stopping = stoppableBy(signal);
   keepStop(endingWaits(ending, startNoticeRetries({ ledger, send, now, log: err, signal: stopping })));
-  await listenUntilReplaced(provider, {
+  await listenUntilReplaced(listeningProvider(provider, config), {
     inbound, offsets: createOffsetStore(offsetPathOf(state, config, provider), { log: err }), chairman, sleep, log: err, signal: stopping,
     onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: dependencies.interruptSeat }),
     onForward: forwarderOf(dependencies, { answers, ledger, send, conversation, provider }),
   }, { state, now, started: { entry: dependencies.entry, loaded: dependencies.loaded } });
+}
+
+/** The `provider`, REFUSED when it cannot listen, naming the one `config` asks for. */
+function listeningProvider(provider: MessagingProvider, config: Pick<MessagingOn, "provider">): MessagingProvider {
+  if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
+  return provider;
 }
 
 /**
@@ -166,6 +172,22 @@ function offsetPathOf(state: string, config: MessagingOn, provider: Pick<Messagi
 /** A `provider` with an `identity` numbers its own events, far above Telegram's update ids, so the one `config` names keeps its offset apart: Telegram asked from it would forget every update. */
 function offsetFileOf(config: MessagingOn, provider: Pick<MessagingProvider, "identity">): string {
   return provider.identity === undefined ? OFFSET_FILE : `offset-${config.provider}.json`;
+}
+
+/** How often the listener looks again for an order the liaison has not been given. */
+const RETRY_QUEUED_MS = 60_000;
+
+/**
+ * Asks `conversation` every minute to deliver what is queued for the liaison, until `until` ends, and says a try that failed on `log`. Nothing else on the machine delivers it, so a message whose
+ * first wait ended would otherwise lie in the queue until the next message came.
+ */
+export function retryQueuedEveryMinute(conversation: QueuedDelivery, { until, log }: QueuedRetry): void {
+  const attempt = async (): Promise<void> => {
+    const tried = await attemptAsync(() => conversation.deliverQueued());
+    if (!tried.ok) log(`messaging:listen: the queue could not be tried again: ${describeError(tried.error)}`);
+  };
+  const timer = setInterval(() => void attempt(), RETRY_QUEUED_MS);
+  until.addEventListener("abort", () => clearInterval(timer), { once: true });
 }
 
 /** `stop`, after ending the drain's waits through `ending`: a `herdr agent wait` left running would keep a listener that has ended alive. */

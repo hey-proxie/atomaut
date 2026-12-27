@@ -53,7 +53,7 @@ export type CaseKit = {
 };
 
 /** The converse object as a JavaScript caller reaches it. */
-export type JsConverse = { forward(accepted: unknown): ReturnType<Converse["forward"]>; orderLiaison: Converse["orderLiaison"]; };
+export type JsConverse = { forward(accepted: unknown): ReturnType<Converse["forward"]>; orderLiaison: Converse["orderLiaison"]; deliverQueued: Converse["deliverQueued"]; };
 
 /** One line of a ledger, as `readLedgerLines` reads it. */
 export type LedgerLine = ReturnType<typeof readLedgerLines>[number];

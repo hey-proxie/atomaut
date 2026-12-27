@@ -1,7 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -363,53 +363,6 @@ describe("the command", () => {
   });
 });
 
-/** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
-let wake: WakeLoad;
-try {
-  wake = { module: await import("../../wake.ts") };
-} catch (error) {
-  wake = { reason: String((error as Error).message).split("\n", 1)[0] };
-}
-/** The one place a report can reach `ceo`'s queue, because `src/messaging/` may not name the queue. */
-const checkChairmanPathModule = await import("../../wake/release-line-and-seats.ts");
-/** Where wake.ts does not load, the cases below skip with the refusal as the reason, and the 'wake.ts loaded' test says which it was: a skip that fires always is a check that never runs. */
-const skipUnlessLoaded ="reason" in wake ? `wake.ts cannot load here: ${wake.reason}` : false;
-
-const spawned = (answer: Record<string, any>, status = 0) => (() => ({ status, stdout: `noise\n${JSON.stringify(answer)}\n`, stderr: "" }));
-
-describe("the tick step queues a report for ceo and for nobody else", () => {
-
-  test("wake.ts loaded whenever the host declaration it needs exists (the skips below are for a bare checkout only)", () => {
-    const declared = process.env.ATOMAUT_HOST !== undefined && existsSync(process.env.ATOMAUT_HOST);
-    assert.ok(skipUnlessLoaded === false || !declared, String(skipUnlessLoaded));
-  });
-
-  test("a report is appended to the queue as an order for ceo, and the child's lines are returned", { skip: skipUnlessLoaded }, () => {
-    const queueFile = join(scratch, "tick-step-queue");
-    const lines = (checkChairmanPathModule).checkChairmanPath({ spawn: spawned({ lines: ["messaging selftest RED at queue for v1.0.0"], report: "RED at the queue stage" }), ask: () => ({ spawn: true, line: null }), queueFile, now: START });
-    assert.deepEqual(lines, ["messaging selftest RED at queue for v1.0.0"]);
-    const [entry, ...rest] = entries(queueFile);
-    assert.deepEqual(rest, []);
-    assert.equal(entry.session, "ceo");
-    assert.equal(entry.prompt, "RED at the queue stage");
-    assert.equal(entry.fyi, false, "an order, not an FYI a lead seat would hold");
-  });
-
-  test("no report, no entry; a child that failed or printed nothing readable is a line and no entry", { skip: skipUnlessLoaded }, () => {
-    const queueFile = join(scratch, "tick-step-quiet");
-    const step = (spawn: any) => (checkChairmanPathModule).checkChairmanPath({ spawn, ask: () => ({ spawn: true, line: null }), queueFile, now: START });
-    assert.deepEqual(step(spawned({ lines: ["not run"], report: null })), ["not run"]);
-    assert.match(step(spawned({}, 2))[0], /^MESSAGING SELFTEST NOT RUN: exit 2/);
-    assert.match(step(() => ({ status: 0, stdout: "not json", stderr: "" }))[0], /^MESSAGING SELFTEST NOT RUN/);
-    assert.match(step(() => ({ error: new Error("spawn ETIMEDOUT"), status: null, stdout: "", stderr: "" }))[0], /ETIMEDOUT/);
-    assert.deepEqual(entries(queueFile), []);
-  });
-});
-
-const noSpawn = (() => { throw new Error("a process was started on a quiet tick"); });
-
-const step = (ask: any) => (checkChairmanPathModule).checkChairmanPath({ spawn: noSpawn, ask });
-
 describe("a quiet tick starts no process and asks no model", () => {
   const empty = readState(join(scratch, "no-such-state"));
 
@@ -440,15 +393,19 @@ describe("a quiet tick starts no process and asks no model", () => {
     assert.equal(worthAChild({ state, current: "v1.0.0", now: rig.now() }).spawn, false);
     assert.equal(worthAChild({ state, current: "v1.0.1", now: rig.now() }).spawn, true, "the next release asks again");
   });
-
-  test("the step in wake.ts starts no process when the question says there is nothing to do, and says so when it cannot ask", { skip: skipUnlessLoaded }, () => {
-    assert.deepEqual(step(() => ({ spawn: false, line: null })), []);
-    assert.deepEqual(step(() => ({ spawn: false, line: "messaging selftest still RED at seat for v1.0.0; retrying after 60 s" })), ["messaging selftest still RED at seat for v1.0.0; retrying after 60 s"]);
-    assert.match(step(() => { throw new Error("git is gone"); })[0], /^MESSAGING SELFTEST NOT RUN: it could not be asked/);
-  });
 });
 
-/** `checkChairmanPath` spawns this file as a process; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
+/** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
+let wake: WakeLoad;
+try {
+  wake = { module: await import("../../wake.ts") };
+} catch (error) {
+  wake = { reason: String((error as Error).message).split("\n", 1)[0] };
+}
+/** Where wake.ts does not load, the case below that needs its queue skips with the refusal as the reason. */
+const skipUnlessLoaded = "reason" in wake ? `wake.ts cannot load here: ${wake.reason}` : false;
+
+/** The entry is run as a process here; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
 const ENTRY = fileURLToPath(new URL("../../commands/messaging/selftest/selftest-cli.ts", import.meta.url));
 /** Node exits 13 when a top-level await closes an import cycle on a module still waiting. */
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
@@ -462,7 +419,7 @@ function runTick(): import("node:child_process").SpawnSyncReturns<string> {
   return spawnSync(process.execPath, [ENTRY, "--tick"], { env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() }, encoding: "utf8", timeout: 60_000 });
 }
 
-describe("the entry run as a process, which is how the tick starts it", () => {
+describe("the entry run as a process", () => {
 
   test("--tick settles a waiting run through the real queue port: it does not exit 13, and its last stdout line is JSON", { skip: skipUnlessLoaded }, () => {
     const child = runTick();

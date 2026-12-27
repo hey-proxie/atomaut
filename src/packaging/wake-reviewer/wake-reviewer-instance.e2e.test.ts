@@ -13,7 +13,7 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { STUB_STARTED_PANE } from "../started-programs/started-pane.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
-import { STUB_MODE, TICK_ENTRY, reviewOrder, writeGitStub } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
+import { STUB_MODE, WAKE_ENTRY, reviewOrder, writeGitStub } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 
 test("#2401 (7e): the checkout is REAL git, not only a fake -- fetched from `refs/pull/<n>/head`, re-pointed on a push, "
@@ -90,7 +90,7 @@ function assertStartRegistersInOwnFile(directory: string) {
   chmodSync(join(directory, "gh"), STUB_MODE);
   writeGitStub(directory);
   const before = Date.now();
-  const ran = spawnSync(process.execPath, [TICK_ENTRY.replace("work-tick.ts", "commands/wake-cli.ts"), `--ledger=${ledger}`,
+  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`,
     "--roster=worker-4"], { input: `${JSON.stringify(reviewOrder(2398))}\n`, encoding: "utf8",
     env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(directory) } });
   assert.match(ran.stdout, /WOKE reviewer-2398 <- reviewer-2398\/draft-awaiting-verdict\/pr-2398\/abc12345 \(STARTED gpt-5\.6-luna\/medium\)/, ran.stderr);
