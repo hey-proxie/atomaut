@@ -14,3 +14,6 @@ export type ActivationStandIn = (providers: unknown, catalog: unknown, options: 
 
 /** One way the plugins are activated: the board's, or `ticket:review`'s. */
 export type Activation = (settings: TicketSettings, seams: ActivationSeams) => Promise<unknown>;
+
+/** What a reviewer board holds of what the board remembers of its reviewers. */
+export type ReviewersRemembered = { heads?: unknown; seen?: unknown };

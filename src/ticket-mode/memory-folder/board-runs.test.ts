@@ -14,7 +14,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { startAgent } from "../pool-start/agent-pane-start.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { boardDependenciesOf } from "../server/instance.ts";
-import type { Activation, ActivationStandIn, InstanceParts, ReviewersPlace } from "./board-runs.test.types.ts";
+import type { Activation, ActivationStandIn, InstanceParts, ReviewersPlace, ReviewersRemembered } from "./board-runs.test.types.ts";
 
 const TMPFS = 0x01_02_19_94;
 const GIB = 1024 ** 3;
@@ -90,6 +90,18 @@ test("HEY-487: a host whose memory cannot be used is said by the board once, not
   await activeWithReviewing({ stateDir: stateDirectory, clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, { heads: new Map(), seen: new Map() }, seams);
   process.stderr.write = write;
   assert.deepEqual(said.filter((line) => line.includes("no memory folders")), []);
+});
+
+test("HEY-487: the board's reviewing helpers are given what the board remembers of its reviewers", async () => {
+  const [heads, seen] = [new Map<string, string>(), new Map<string, number>()];
+  const given: unknown[] = [];
+  const seams = { activate: (async (_providers, _catalog, { deps }) => {
+    const board = deps.reviewing.board() as ReviewersRemembered;
+    given.push(board.heads, board.seen);
+    return { codeHost: () => null, reviewer: () => null };
+  }) satisfies ActivationStandIn, memoryHost: { place: { root: "/nowhere/shm" } } } as unknown as ActivationSeams;
+  await activeWithReviewing({ stateDir: socketStateDirectory(), clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, { heads, seen }, seams);
+  assert.ok(given[0] === heads && given[1] === seen);
 });
 
 const ACTIVATIONS: readonly (readonly [string, Activation])[] = [
