@@ -9,18 +9,16 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildReport, ledgerEntries, ledgerStats, idleStats, journalLines, releaseStats, redPrStats, tokenStats, NUMBERS, READINGS_FILE, previousReading, parseReadings, readReadings, undeclaredDirections, verdictFor } from "../../org-retro/journal-stats-and-verdicts.ts";
-import { renderReport, retrospectiveDue, retrospectiveOrder, retrospectiveKey, retrospectiveTick, CLASS_FIX_INSTRUCTION, PAUSED_NUMBER_INSTRUCTION, RETRO_DESTINATION, compareReadings, recordReading } from "../../org-retro.ts";
-import { mergedStats, RETRO_CAUSE, UNKNOWN, utcDate } from "../../org-retro/retro-window-and-journal-patterns.ts";
-import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
+import { renderReport, compareReadings } from "../../org-retro.ts";
+import { mergedStats, UNKNOWN, utcDate } from "../../org-retro/retro-window-and-journal-patterns.ts";
+import { isBrokenRed, isHeldRed } from "../../pulls/red-pr.ts";
 import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../../failures/hand-fix-ledger.ts";
-import { HOLD_RED_JOBS } from "../../work-gate/pr-orders/pr-gate-readings.ts";
-import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
-import { HAND_FIXES_ONE, HOUR_MS, NOW, SKIP_FIXTURE } from "./org-retro-fixture.ts";
-import type { ReadingsStateAt, ReportFixture, SourceFile } from "./org-retro.types.ts";
+import { HAND_FIXES_ONE, HOUR_MS, NOW } from "./org-retro-fixture.ts";
+import type { ReportFixture, SourceFile } from "./org-retro.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -123,15 +121,6 @@ test("isBrokenRed: a hold's own two red jobs are HELD, not red; a real red besid
   assert.equal(isHeldRed(heldGreen), false, "...so the held line is for held RED PRs");
 });
 
-test("the hold's two jobs are the jobs ci.yml defines, and the same two the gate's own exemption uses", { skip: SKIP_FIXTURE }, () => {
-  const ci = readFileSync(join(HOME_CHECKOUT, ".github/workflows/ci.yml"), "utf8");
-  assert.deepEqual([...HOLD_OWN_JOBS], [...HOLD_RED_JOBS], "red-pr.ts is a leaf and cannot import pr-orders.ts, so the copy is pinned here");
-  for (const job of HOLD_OWN_JOBS) assert.match(ci, new RegExp(String.raw`\n {2}${job}:\n`), `${job} is a job in ci.yml`);
-  const from = ci.indexOf("\n  deliberateRefusals:\n");
-  const next = ci.slice(from + 1).search(/\n {2}[\w-]+:\n/);
-  assert.match(ci.slice(from, from + 1 + next), /merge-guard\.(mjs|ts) --ci-gate/, "the job that runs the hold refusal is deliberateRefusals");
-});
-
 test("redPrStats counts the broken and LISTS the held, with who holds it; the report prints both lines", () => {
   const prs = [{ ...labelled([HOLD], holdsOwnRed), number: 2883 }, { ...OPEN_PRS[2], labels: [] }];
   const red = redPrStats(prs, NOW)!;
@@ -157,7 +146,7 @@ test("the hand-fix line is the ledger's own: one human-authored change prints 1,
 
 const ATOMAUT_SRC = new URL("../../", import.meta.url);
 /** The scan's own subject: it reads files and is not the writer it looks for. Excluded in CODE, here, and not by an entry in a list it also matches. */
-const SELF = "org-retro.ts";
+const SELF = "journal-stats-and-verdicts.ts";
 const WRITE_CALL = /\b(writeFileSync|appendFileSync|renameSync)\(/;
 
 /**
@@ -184,8 +173,8 @@ function readButNeverWritten(names: string[], writers: SourceFile[]): string[] {
   return names.filter((name) => writers.every((w) => !(blankComments(w.text).includes(name) && WRITE_CALL.test(blankComments(w.text)))));
 }
 
-test("every file org-retro.ts reads from the state directory is written by some module in agent-org (#2954)", () => {
-  const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
+test("every file the retro reads from the state directory is written by some module in agent-org (#2954)", () => {
+  const source = readFileSync(new URL(`org-retro/${SELF}`, ATOMAUT_SRC), "utf8");
   const writers = sourceFiles();
   const read = stateFilesRead(source);
   assert.ok(read.includes("wake-ledger"), "POSITIVE CONTROL: the scan finds the wake ledger, so the population is not empty");
@@ -194,7 +183,7 @@ test("every file org-retro.ts reads from the state directory is written by some 
 });
 
 test("the scan notices the fault it exists for, and stops complaining when it is remedied", () => {
-  const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
+  const source = readFileSync(new URL(`org-retro/${SELF}`, ATOMAUT_SRC), "utf8");
   const writers = sourceFiles();
   const restored = `${source}\nconst x = readText(\`\${stateDir}/hand-fix-ledger\`);\n`;
   assert.deepEqual(readButNeverWritten(stateFilesRead(restored), writers), ["hand-fix-ledger"], "the read #2954 removed, restored, goes red");
@@ -258,67 +247,9 @@ test("POSITIVE CONTROL: the 2026-10-01 window (zero merges, #2824 refused for 21
 const OFFER_NOW = at("2026-10-02T01:00:00Z");
 const LATER_SAME_DATE = at("2026-10-02T17:30:00Z");
 const NEXT_DATE = at("2026-10-03T00:05:00Z");
-const fixtureRead = () => ({ merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: HAND_FIXES_ONE, readings: parseReadings("") });
-
-test("the order is keyed on the UTC DATE: one key for the whole day, a new one at the next midnight", () => {
-  assert.equal(retrospectiveKey("2026-10-02"), "ceo/org-retrospective/2026-10-02");
+test("the report is dated by the UTC DATE: one date for the whole day, a new one at the next midnight", () => {
   assert.equal(utcDate(OFFER_NOW), utcDate(LATER_SAME_DATE), "01:00 and 17:30 are one date");
   assert.notEqual(utcDate(LATER_SAME_DATE), utcDate(NEXT_DATE));
-  const first = retrospectiveOrder(utcDate(OFFER_NOW), "report");
-  const later = retrospectiveOrder(utcDate(LATER_SAME_DATE), "report");
-  assert.equal(first.causeKey, later.causeKey, "a key on the HOUR would offer it 24 times a day");
-  assert.equal(first.discriminator, "2026-10-02");
-  assert.equal(first.session, "ceo");
-  assert.equal(first.cause, RETRO_CAUSE);
-});
-
-test("due once per UTC date: owed until the ledger records its delivery, then not again that date, and owed again the next date", () => {
-  const delivered = ledgerLine("2026-10-02T01:00:03Z", "ceo/org-retrospective/2026-10-02", "ceo");
-  assert.equal(retrospectiveDue(OFFER_NOW, ""), "2026-10-02", "an empty ledger: owed");
-  assert.equal(retrospectiveDue(OFFER_NOW, delivered), null, "delivered this date");
-  assert.equal(retrospectiveDue(LATER_SAME_DATE, delivered), null, "16 hours later, SAME date: not twice in one date");
-  assert.equal(retrospectiveDue(NEXT_DATE, delivered), "2026-10-03", "the next UTC date is a new day");
-  assert.equal(retrospectiveDue(OFFER_NOW, ledgerLine("2026-10-02T01:00:03Z", "RESET", "ceo/org-retrospective/2026-10-02")), "2026-10-02",
-    "a RESET marker is not a delivery");
-  assert.equal(retrospectiveDue(OFFER_NOW, null), null, "a ledger that cannot be read is CANNOT TELL, not 'not yet': offering blind would repeat it every tick");
-});
-
-test("the gate's tick offers once per date through the ledger: the same date later is quiet, the next date offers again", () => {
-  const offered = retrospectiveTickWith(OFFER_NOW, "");
-  assert.equal(offered.length, 1);
-  assert.equal(offered[0].causeKey, "ceo/org-retrospective/2026-10-02");
-  const ledgerAfter = ledgerLine("2026-10-02T01:00:03Z", offered[0].causeKey, "ceo");
-  assert.equal(retrospectiveTickWith(LATER_SAME_DATE, ledgerAfter).length, 0, "same UTC date, delivered: not twice");
-  assert.equal(retrospectiveTickWith(NEXT_DATE, ledgerAfter).length, 1, "next UTC date: offered again");
-  assert.equal(retrospectiveTickWith(LATER_SAME_DATE, "").length, 1, "an offer the wake could not deliver is offered again, not lost");
-});
-
-function retrospectiveTickWith(now: number, ledger: string) {
-  return retrospectiveTick({ now, stateDir: "/nonexistent", read: fixtureRead, log: () => undefined, readLedger: () => ledger, readUntiered: () => null });
-}
-
-test("a report that throws offers nothing and says so on stderr, rather than stopping the orders behind it", () => {
-  const said: string[] = [];
-  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: () => { throw new Error("boom\nsecond line"); }, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null });
-  assert.deepEqual(orders, []);
-  assert.match(said.join(""), /org-retro: could not build today's retrospective \(boom\) -- no org-retrospective order this tick\./);
-});
-
-test("the prompt carries the numbers, the class-fix instruction and the #928 destination", () => {
-  const order = retrospectiveOrder("2026-10-02", "THE NUMBERS");
-  assert.match(order.prompt, /THE NUMBERS/);
-  assert.ok(order.prompt.includes(CLASS_FIX_INSTRUCTION), "the class-fix instruction, verbatim");
-  assert.match(order.prompt, /Acceptance is a test that covers the class and not the instance/);
-  assert.match(order.prompt, /positive control/);
-  assert.ok(order.prompt.includes(RETRO_DESTINATION) && RETRO_DESTINATION === "#928", "the reading and the filed rows are posted on #928");
-  assert.match(order.prompt, /nothing tripped/, "a quiet day is posted with its numbers, never silence");
-});
-
-test("the prompt names the paused line after the class-fix instruction: a paused number is not a class to file a row for", () => {
-  const order = retrospectiveOrder("2026-10-02", "THE NUMBERS");
-  assert.ok(order.prompt.includes(PAUSED_NUMBER_INSTRUCTION), "the paused-number instruction, verbatim");
-  assert.ok(order.prompt.indexOf(PAUSED_NUMBER_INSTRUCTION) > order.prompt.indexOf(CLASS_FIX_INSTRUCTION), "appended after the class-fix instruction");
-  assert.match(PAUSED_NUMBER_INSTRUCTION, /^A number marked `paused` is not a class to file a row for/);
 });
 
 /** The hand-checked yesterday: `ceo`'s 2026-10-02 retrospective numbers, every one a literal. */
@@ -407,58 +338,6 @@ test("the baseline is the latest line BEFORE today, however old, and a corrupt l
   assert.deepEqual(previous, { status: "read", date: "2026-09-30", numbers: { prsMerged: 2 } });
 });
 
-test("delivering the offer appends exactly one line per UTC date, and a manual run appends none", () => {
-  const directory = temporaryDirectory("org-retro-");
-  const path = join(directory, READINGS_FILE);
-  const read = ({ now, stateDir }: ReadingsStateAt) => ({ ...fixtureRead(), readings: readReadings(join(stateDir, READINGS_FILE)), now });
-  const tickAt = (now: number) => retrospectiveTick({ now, stateDir: directory, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null });
-  const lines = () => readFileSync(path, "utf8").split("\n").filter((line) => line !== "");
-  assert.equal(tickAt(OFFER_NOW).length, 1);
-  assert.equal(lines().length, 1, "the first offer of the date writes one line");
-  const first = JSON.parse(lines()[0]);
-  assert.deepEqual(Object.keys(first), ["date", "numbers"]);
-  assert.equal(first.date, "2026-10-02");
-  assert.equal(tickAt(LATER_SAME_DATE).length, 1, "the offer repeats until the ledger shows it delivered");
-  assert.equal(lines().length, 1, "and the same date does not write a second line");
-  assert.equal(tickAt(NEXT_DATE).length, 1);
-  assert.deepEqual(lines().map((line) => JSON.parse(line).date), ["2026-10-02", "2026-10-03"], "the next UTC date writes its own");
-  assert.match(retrospectiveTick({ now: NEXT_DATE, stateDir: directory, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null })[0].prompt, /Against the previous reading, 2026-10-02:/,
-    "and the order the model reads carries the comparison with the line just written");
-  assert.equal(readReadings(path).entries.length, 2);
-  assert.equal(recordReading({ stateDir: directory, date: "2026-10-03", numbers: {} }), "already recorded");
-  const blocked = temporaryDirectory("org-retro-");
-  mkdirSync(join(blocked, READINGS_FILE));
-  assert.equal(recordReading({ stateDir: blocked, date: "2026-10-09", numbers: {} }), "not recorded");
-});
-
-test("a readings file with no line that parses is left as it is, not appended to (#2985)", () => {
-  const directory = temporaryDirectory("org-retro-");
-  const path = join(directory, READINGS_FILE);
-  writeFileSync(path, "not json\n");
-  assert.equal(recordReading({ stateDir: directory, date: "2026-10-09", numbers: { prsMerged: 1 } }), "not recorded");
-  assert.equal(readFileSync(path, "utf8"), "not json\n", "the corruption is not masked by a valid line beside it");
-  assert.equal(readReadings(path).status, "unreadable", "so the next report still says unknown, never a baseline built on the line we wrote");
-  writeFileSync(path, `not json\n${JSON.stringify({ date: "2026-10-01", numbers: { prsMerged: 5 } })}\n`);
-  assert.equal(recordReading({ stateDir: directory, date: "2026-10-09", numbers: { prsMerged: 1 } }), "recorded");
-});
-
-test("a failing write does not stop the offer, and says so", () => {
-  const said: string[] = [];
-  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: fixtureRead as never, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
-    record: () => { throw new Error("ENOSPC: no space left\nsecond line"); } });
-  assert.equal(orders.length, 1, "the order still goes out");
-  assert.match(said.join(""), /today's reading was not recorded \(ENOSPC: no space left\)/);
-});
-
-test("a readings file that could not be read does not stop the offer, and says so (twin: the failing write above)", () => {
-  const said: string[] = [];
-  const orders = retrospectiveTick({ now: OFFER_NOW, stateDir: "/nonexistent", read: fixtureRead as never, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
-    record: () => "not recorded" });
-  assert.equal(orders.length, 1, "the order still goes out");
-  assert.match(said.join(""), /could not be read, so today's reading was not recorded\.\n/);
-  assert.doesNotMatch(said.join(""), /today's reading was not recorded \(/, "nothing was thrown, so no error is named");
-});
-
 test("a manual run of the CLI reads the previous line and writes nothing", () => {
   const home = temporaryDirectory("org-retro-home-");
   const stateDirectory = join(home, ".cache", "atomaut");
@@ -471,4 +350,3 @@ test("a manual run of the CLI reads the previous line and writes nothing", () =>
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
   assert.deepEqual(readdirSync(stateDirectory), [READINGS_FILE], "not even another file");
 });
-

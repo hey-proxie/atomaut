@@ -6,10 +6,10 @@
 export { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 export { DECLARED_STATES } from "../worker-state/declaration-shapes.ts";
 export { WORKER_STATE_DIR, declarationPath, readDeclarations, writeDeclaration } from "../worker-state/declaration-store.ts";
-export { declarationReading, lastDeliveredTo } from "../worker-state/declaration-reading.ts";
+export { lastDeliveredTo } from "../worker-state/declaration-reading.ts";
 export { isLimitMenu, isWorkerSession } from "../worker-state/tell-blocked.ts";
 export { closingComment, ghRowLook, resolveBlockedRow, resolveDone } from "../worker-state/row-resolution.ts";
 export { applyBlocked, rulingOn } from "../worker-state/blocked-application.ts";
 export { parseDeclaration, parseMet, splitArguments } from "../worker-state/declare-parse.ts";
 export { main } from "../worker-state/command.ts";
-export type { ClaimContext, Declaration, DeclarationReading, DeclaredState, DoneWhenReading, Gh, PrFact, PrRef, Refusal, RowComment, RowFact, RowLook } from "../worker-state/index.types.ts";
+export type { Declaration, DeclarationReading, DeclaredState, DoneWhenReading, Gh, PrRef, Refusal, RowComment, RowFact, RowLook } from "../worker-state/index.types.ts";

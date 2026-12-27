@@ -1,5 +1,5 @@
 import { reads } from "./code-host-reads.ts";
-import type { ArmedReadInput, PullRead, PullReadWithError, PullView, UnreadPrInput } from "./pr-reads.types.ts";
+import type { PullRead, PullReadWithError, PullView, UnreadPrInput } from "./pr-reads.types.ts";
 
 /**
  * Pure: is there anything left to arm on a PR in this state?
@@ -29,34 +29,6 @@ export function prState({ number, repo, run }: PullRead): string | null {
     return reads.pullStateOf({ repo, number, run });
   } catch (error) {
     console.error(`arm-pr: could not read #${number}'s state: ${(error as Error).message}`);
-    return null;
-  }
-}
-
-/**
- * #2046: HAS SOMEBODY ELSE ALREADY ARMED THIS PR? -- the question `state` structurally cannot answer.
- *
- * `prState` above asks `gh pr view --json state`, and a pull request sitting at position 1 of the merge
- * queue answers `OPEN` to it forever. That is not a gap in the read, it is a gap in REST: `mergeQueueEntry`
- * is a GraphQL-only object, which is why `pr-armed-state.ts` exists and why this asks it instead.
- *
- * UNREADABLE IS NOT ARMED. A throw here returns `null`, and `null` re-throws the original merge failure --
- * `armDecision`'s "Unreadable is not unheld" pointed at the other predicate. The direction matters: a false
- * `null` costs one red check on a PR that merges anyway, and a false "armed" hides a PR nobody is merging.
- *
- * @returns which armed state it is in, or `null` for neither-armed-nor-readable
- * @param args the pull request to read
- * @param args.number the pull request's number
- * @param args.repo the repository it lives in
- * @param args.run the caller's `gh` runner, or absent when the code host runs it
- * @param args.error the seam a read failure is said through
- */
-export function armedAlready({ number, repo, run, error = console.error }: ArmedReadInput): string | null {
-  try {
-    return reads.armedReasonOf({ repo, number, run });
-  } catch (error_) {
-    error(`arm-pr: could not read whether #${number} is already armed: `
-      + `${(error_ as Error).message}`);
     return null;
   }
 }

@@ -427,6 +427,7 @@ test("HEY-487: a run whose memory folder cannot be made is started without any o
   assert.ok(environment.TMPDIR);
 });
 
+<<<<<<< HEAD
 /** The one folder of `base` set aside for removal. */
 function setAsideIn(base: string): string {
   const [name, ...others] = readdirSync(base).filter((each) => each.startsWith(REMOVING_PREFIX));
@@ -479,3 +480,16 @@ function makeOldFolder(directory: string): void {
   writeFileSync(join(directory, "kept"), "");
   utimesSync(directory, new Date(0), new Date(0));
 }
+=======
+test("HEY-494: the sweep removes an ended run's links, to a folder outside and to nothing, and follows neither", async () => {
+  const base = temporaryDirectory("run-isolation-");
+  const outside = temporaryDirectory("run-isolation-outside-");
+  writeFileSync(join(outside, "kept"), "");
+  mkdirSync(join(base, "run-t-A11-1"));
+  symlinkSync(outside, join(base, "run-t-A11-1", "playwright_chromiumdev_profile-x"));
+  symlinkSync(join(outside, "gone"), join(base, "run-t-A11-1", "git-fixture-x"));
+  await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now: Date.now() + SWEEP_GRACE_MS + 1 }));
+  assert.deepEqual(readdirSync(base), []);
+  assert.deepEqual(readdirSync(outside), ["kept"]);
+});
+>>>>>>> origin/main

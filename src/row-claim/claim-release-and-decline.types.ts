@@ -2,7 +2,7 @@ import type { defaultRun } from "./claim-runners-and-vocabulary.ts";
 import type { moveProjectStatus } from "./claim-project-status.ts";
 import type { fetchClaimComments } from "./claim-record-reading.ts";
 import type { removeClaimedWorktree, recordPredecessorGone } from "./claim-worktree-removal.ts";
-import type { runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
+import type { runBatch } from "../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import type { IssueClaim, Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import type { ClaimStatus } from "./claim-record-reading.types.ts";
 import type { TrackerDeclaration } from "./index.types.ts";

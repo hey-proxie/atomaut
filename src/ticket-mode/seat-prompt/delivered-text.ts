@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr-program.ts";
-import { blastTail } from "../../trunk/blast-tail.ts";
 import { escalationNote } from "../../routes/engineer-escalation.ts";
 import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../../project/project-config.ts";
@@ -84,8 +83,6 @@ export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim 
  * @param given.followUp whether the target was neither started nor cleared for this order
  * @param given.context what the delivery did to the window; absent reads as a clear
  * @param given.orderId the wake id the follow-up header names and the ledger line records
- * @param given.blocking the gate's last count of shelved rows, which becomes a spawned order's claim line; absent, no line
- * @param given.now the clock
  * @param given.engineers the engineer roles, read from the roster by default
  * @param given.families the spare-instance families
  * @param given.briefRole the role brief a spawned seat is sent to, the engineer's by default
@@ -93,14 +90,14 @@ export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim 
  * @param given.launch the host's facts for the launch advice, for a test to replace
  */
 export function addressed(order: AddressedOrder, label: string,
-  { spawned, followUp = false, context, orderId, blocking, now = Date.now(), engineers = engineerRoles(), families = SPARE_FAMILIES,
+  { spawned, followUp = false, context, orderId, engineers = engineerRoles(), families = SPARE_FAMILIES,
     briefRole = "engineer", model, ...launch }: AddressedOptions = {}) {
   const prompt = spawned ? spawnedPrompt(order, spawned) : orderPrompt({ order, label, context, launch });
   if (followUp && !spawned) return `${FOLLOW_UP_HEADER(label, { orderId, cause: order.cause })}${staleReadingsClause(label, context)}\n\n${prompt}`;
   const identity = identityLine(label);
   if (spawned) {
     const brief = briefRole === "engineer" ? engineerBriefSentenceOfHome() : briefRoleSentence(briefRole);
-    return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${blastTail(spawned.row, blocking ?? null, now)}${haikuBriefTail({ model })}`;
+    return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${haikuBriefTail({ model })}`;
   }
   return `${identity}${prompt}\n\n${engineerBriefLine(label, engineers, families)}${autonomyParagraphs(order, label)}`;
 }

@@ -19,9 +19,6 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
-import { WAIT_MARKER, waitItemOf, staleWaits } from "../holds/wait-condition.ts";
-import { applyHoldLifts, liftResolvedHolds, liftableWaits } from "./org-health/wait-reads-and-hold-lifts.ts";
-import type { Fact } from "./org-health-reads.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,26 +26,6 @@ const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-03T16:00:00Z");
 const ISO = (ms: number) => new Date(ms).toISOString();
 const REPO = "a11ign/a11ign";
-
-const resolved = (): Fact => ({ state: "closed", labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
-
-const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - 3 * HOUR_MS), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
-
-/**
- * A pull request held by `labels`, declaring `waits` in its hold marker (or none).
- *
- * @param labels the label names on the pull request
- * @param waits the `Waiting-for:` items its hold marker declares, or none
- */
-function heldPr(labels: string[], waits: string[]) {
-  return { number: 3155, labels: labels.map((name) => ({ name })), body: "", comments: waits.length > 0 ? [marker(waits.map((w) => `Waiting-for: ${w}`).join("\n"))] : [],
-    updatedAt: ISO(NOW - 2 * HOUR_MS) };
-}
-
-/** What the gate would find stale for `raw`, with `facts` as the referenced items. */
-function staleOf(raw: Record<string, unknown>, facts: Record<string, Fact>) {
-  return staleWaits({ items: [waitItemOf(raw, "pr")], facts: { items: facts }, now: NOW });
-}
 
 /** The operations of the code host's rows that WRITE (a comment, a label, a Discussion, a release): a read step may call none of them. */
 const WRITES = new Set(["commentOnIssue", "addLabelToRowByApi", "addLabelToRow", "removeLabelFromRow", "setRowBody", "createDiscussion", "updateDiscussion", "createDraftRelease", "uploadReleaseAsset", "closeRowWithComment", "createRow"]);
@@ -64,58 +41,6 @@ function recorder() {
   substituteCodeHost(watched.host);
   return { calls: watched.calls, writes: () => watched.calls.filter((call) => WRITES.has(call.op)), world: () => JSON.stringify(host.rowsWorld.rows.values().toArray()), host: watched.host };
 }
-
-test("the lift's READ STEP performs no release: it names the lifts from the waits alone, and the same reading twice is the same reading", () => {
-  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved() });
-  const first = liftableWaits(stale, NOW, new Set([REPO]));
-  const second = liftableWaits(stale, NOW, new Set([REPO]));
-  assert.deepEqual(first, second, "a read is a function of its inputs, with nothing released between two readings");
-  assert.equal(first.lifts.length, 1, "POSITIVE CONTROL: the read names the one hold whose Waiting-for is true");
-  assert.equal(first.lifts[0].holders.join(","), "ceo");
-  assert.equal(first.remaining.length, 0);
-});
-
-test("the read step leaves a stale wait it may not lift in `remaining`, unreleased, as `liftResolvedHolds` always did", () => {
-  const stale = staleOf(heldPr(["answer:ceo"], ["closed #3220"]), { "#3220": resolved() });
-  const read = liftableWaits(stale, NOW, new Set([REPO]));
-  assert.equal(read.lifts.length, 0, "an answer label is the session's to give, so the read names no lift");
-  assert.equal(read.remaining.length, 1, "and the wait stays in remaining for a session");
-});
-
-test("the effect step releases each held lift once per holder, in the order the read named them, and logs each lift that held", () => {
-  const stale = staleOf(heldPr(["hold:ceo", "hold:orchestrator"], ["closed #3220"]), { "#3220": resolved() });
-  const { lifts, remaining } = liftableWaits(stale, NOW, new Set([REPO]));
-  const asked: [number, string][] = [];
-  const said: string[] = [];
-  const left = applyHoldLifts({ lifts, remaining }, { release: (n: number, s: string) => { asked.push([n, s]); return true; }, log: (line: string) => { said.push(line); } });
-  assert.deepEqual(asked, [[3155, "ceo"], [3155, "orchestrator"]], "one release per holder, in the holder order the read named");
-  assert.equal(said.length, 1, "one line for the one pull request that lifted");
-  assert.match(said[0], /^DID lift-hold pr-.* \(ceo, orchestrator\)/);
-  assert.deepEqual(left, [], "nothing is left for a session");
-});
-
-test("a release that fails keeps its stale wait in `remaining`, after the waits the read never lifted, and logs nothing for it", () => {
-  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved() });
-  const { lifts, remaining } = liftableWaits(stale, NOW, new Set([REPO]));
-  const said: string[] = [];
-  const left = applyHoldLifts({ lifts, remaining }, { release: () => false, log: (line: string) => { said.push(line); } });
-  assert.equal(left.length, 1, "the failed lift is ordered to a session instead");
-  assert.deepEqual(said, [], "no lift is logged for a release that did not hold");
-});
-
-test("`liftResolvedHolds` is the read step then the effect step, the same calls, the same log and the same return", () => {
-  const stale = staleOf(heldPr(["hold:ceo", "answer:ceo"], ["closed #3220"]), { "#3220": resolved() });
-  const viaComposed: [number, string][] = [];
-  const logComposed: string[] = [];
-  const composed = liftResolvedHolds(stale, { now: NOW, release: (n: number, s: string) => { viaComposed.push([n, s]); return true; }, log: (line: string) => { logComposed.push(line); }, declared: new Set([REPO]) });
-  const viaSplit: [number, string][] = [];
-  const logSplit: string[] = [];
-  const { lifts, remaining } = liftableWaits(stale, NOW, new Set([REPO]));
-  const split = applyHoldLifts({ lifts, remaining }, { release: (n: number, s: string) => { viaSplit.push([n, s]); return true; }, log: (line: string) => { logSplit.push(line); } });
-  assert.deepEqual(viaComposed, viaSplit);
-  assert.deepEqual(logComposed, logSplit);
-  assert.deepEqual(composed, split);
-});
 
 const noRunner = () => assert.fail("the code host's rows are asked, not a runner");
 const readerWithEffect = () => { rows().commentOnIssue({ repo: REPO, issue: 4001, body: "a post", run: noRunner }); return {}; };

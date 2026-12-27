@@ -1,6 +1,4 @@
 /** One pull-request read the fake code host records: the branch it was asked for and the page limit it was given. */
-export type PullsReadCall = { branch: string; limit: number };
-
 /** The tree the previous holder left, and the account stamped on it, if any. */
 export type TreeHost = { treeDir: string; owner: string | null };
 

@@ -9,7 +9,6 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FleetBuildIncident } from "./org-health-fleet-build.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-fleet-build-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -22,106 +21,10 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SIGNALS, FLEET_BUILD_MIXED_HOURS, FLEET_BUILD_INCIDENT_LINE } = await import("../../org-health/thresholds.ts");
-const { fleetBuildMixedReading, readFleetBuildIncidents } = await import("../../org-health/fleet-build-readings.ts");
 
 const SIGNAL = "fleet-build-mixed-over-4h";
-const REPO = "a11ign/a11ign";
-const NOW = Date.parse("2026-10-11T12:00:00Z");
-const HOUR = 60 * 60_000;
-
-const TITLE = "Mixed Windows build across the fleet: 3 boxes behind 26100.2033";
-const incident = (number: number, createdAt: string, title = TITLE): FleetBuildIncident => ({ number, title, createdAt });
-const reading = (list: FleetBuildIncident[] | null) => fleetBuildMixedReading({ now: NOW, incident: list });
-
 test("the bound is four hours and the line is the one the control row files, verbatim", () => {
   assert.equal(FLEET_BUILD_MIXED_HOURS, 4);
   assert.equal(FLEET_BUILD_INCIDENT_LINE, "Incident: incident:fleet-build-mixed");
   assert.equal(SIGNALS.FLEET_BUILD_MIXED, SIGNAL);
-});
-
-test("POSITIVE CONTROL: an incident open 4 h 30 min trips, names its number, box count and age, and first tripped four hours after it opened", () => {
-  const opened = "2026-10-11T07:30:00Z";
-  const outcome = reading([incident(4410, opened)]);
-  assert.equal(outcome.status, "tripped");
-  assert.equal(outcome.signal, SIGNAL);
-  assert.equal(outcome.discriminator, `${SIGNAL}@4410`);
-  assert.equal(outcome.firstTrippedAt, Date.parse(opened) + FLEET_BUILD_MIXED_HOURS * HOUR);
-  assert.match(outcome.detail, /1 build incident\(s\) have stood open over 4 h/);
-  assert.match(outcome.detail, /#4410 \(3 boxes behind, open 5 h\)/, "4 h 30 min rounds to 5 h, as every age in the tick does");
-});
-
-test("NEGATIVE CONTROL: an incident open 3 h 50 min is clear, and so is no incident at all", () => {
-  assert.equal(reading([incident(4411, "2026-10-11T08:10:00Z")]).status, "clear");
-  assert.equal(reading([]).status, "clear");
-});
-
-test("the bound is inclusive: an incident open exactly four hours trips", () => {
-  assert.equal(reading([incident(4412, "2026-10-11T08:00:00Z")]).status, "tripped");
-});
-
-test("the discriminator is the OLDEST over-bound incident, and the detail names every one, capped", () => {
-  const newer = incident(4420, "2026-10-11T06:00:00Z");
-  const older = incident(4419, "2026-10-11T05:00:00Z");
-  const fresh = incident(4421, "2026-10-11T11:00:00Z");
-  const outcome = reading([newer, fresh, older]);
-  assert.equal(outcome.status, "tripped");
-  assert.equal(outcome.discriminator, `${SIGNAL}@4419`);
-  assert.equal(outcome.firstTrippedAt, Date.parse("2026-10-11T05:00:00Z") + FLEET_BUILD_MIXED_HOURS * HOUR);
-  assert.match(outcome.detail, /2 build incident\(s\) have stood open over 4 h/);
-  assert.doesNotMatch(outcome.detail, /#4421/, "an incident under the bound is not named");
-
-  const many = reading(Array.from({ length: 7 }, (_, i) => incident(4500 + i, "2026-10-11T05:00:00Z")));
-  assert.match(many.detail, /7 build incident\(s\)/);
-  assert.match(many.detail, /, and 2 more$/);
-});
-
-test("a box count the title does not name says so, and does not invent one", () => {
-  const outcome = reading([incident(4430, "2026-10-11T05:00:00Z", "Mixed Windows build across the fleet")]);
-  assert.match(outcome.detail, /#4430 \(box count not in its title, open 7 h\)/);
-});
-
-test("a read it cannot make is UNKNOWN, never clear: a refused list is null, and an incident with no creation time is unknown", () => {
-  const refused = reading(null);
-  assert.equal(refused.status, "unknown");
-  assert.match(refused.detail, /could not be read/);
-  const undated = reading([incident(4440, "not a date")]);
-  assert.equal(undated.status, "unknown");
-  assert.match(undated.detail, /1 open incident\(s\) carry no creation time/);
-  assert.equal(reading([incident(4441, "not a date"), incident(4442, "2026-10-11T05:00:00Z")]).status, "tripped", "a tripped incident wins over an undated one");
-});
-
-/**
- * A fake `gh` that answers by URL and records every call; nothing here reaches GitHub.
- * @param answer the text the fake returns, or the error it throws
- */
-function fakeGh(answer: string | Error) {
-  const calls: string[][] = [];
-  const gh = (arguments_: string[]) => {
-    calls.push(arguments_);
-    if (Error.isError(answer)) throw answer;
-    return answer;
-  };
-  return { gh, calls };
-}
-const BODY_WITH_LINE = `The fleet is mixed.\n\n${FLEET_BUILD_INCIDENT_LINE}\n`;
-
-test("the reader makes ONE call for the open incident issues, filtered to the label and the repository, and keeps those carrying the line", () => {
-  const fake = fakeGh(JSON.stringify([
-    { number: 4450, title: TITLE, createdAt: "2026-10-11T05:00:00Z", body: BODY_WITH_LINE },
-    { number: 4451, title: "Unrelated outage", createdAt: "2026-10-11T05:00:00Z", body: "Incident: incident:something-else" },
-    { number: 4452, title: "Prose mention", createdAt: "2026-10-11T05:00:00Z", body: `Do not confuse this with ${FLEET_BUILD_INCIDENT_LINE} in prose.` },
-  ]));
-  assert.deepEqual(readFleetBuildIncidents(fake.gh, REPO), [{ number: 4450, title: TITLE, createdAt: "2026-10-11T05:00:00Z" }]);
-  assert.equal(fake.calls.length, 1);
-  const [arguments_] = fake.calls;
-  assert.ok(arguments_.includes(`repos/${REPO}/issues`) && arguments_.includes("labels=incident") && arguments_.includes("state=open"));
-  assert.ok(arguments_.some((a) => a.includes("select(.pull_request | not)")), "a pull request is not an incident");
-});
-
-test("the reader's refusals are nulls, never an empty answer: a failed call, text that is not JSON, and an object where a list was projected", () => {
-  const refusal = new Error("HTTP 403");
-  assert.equal(readFleetBuildIncidents(fakeGh(refusal).gh, REPO), null);
-  assert.equal(readFleetBuildIncidents(fakeGh("not json").gh, REPO), null);
-  assert.equal(readFleetBuildIncidents(fakeGh("{}").gh, REPO), null);
-  assert.deepEqual(readFleetBuildIncidents(fakeGh("[]").gh, REPO), [], "an empty list is a true answer: no incident");
 });

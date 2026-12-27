@@ -17,8 +17,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../../host/host-config.ts";
-import { readWithFirstWaveTogether } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { readElsewherePrs } from "../../work-gate/reads.ts";
+import { readWithFirstWaveTogether } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
@@ -124,17 +123,6 @@ test("a refused call replays as the throw `execFileSync` made: its status, stder
   assert.equal(thrown.status, 1);
   assert.equal(thrown.stderr, "refused");
   assert.match(thrown.message, /^Command failed: gh fake-open-pull-list/);
-});
-
-test("the merged lists of the other repositories go out together too, and the result is the one-at-a-time result", () => {
-  served.host.rowsWorld.pulls.set(77, { number: 77, body: "", headRefName: "agent/x", labels: [], isDraft: false, armed: false, merged: true, mergedAt: "2026-10-01T00:00:00Z", createdAt: "2026-10-01T00:00:00Z", comments: [] });
-  const sequential = readElsewherePrs({ run: sequentialRun([]) });
-  const batches: Call[][] = [];
-  const batched = readElsewherePrs({ run: sequentialRun([]), known: [], batch: fakeBatch(batches) });
-  assert.equal(batches.length, 1);
-  assert.equal(batches[0].filter((call) => call.args[0] === "fake:newestMergedPulls").length, OTHER_CODE.length);
-  assert.ok(sequential !== undefined && sequential.merged !== null && sequential.merged.length > 0, "the control: the answer is not empty, so equality says something");
-  assert.deepEqual(batched, sequential);
 });
 
 test("a call the rehearsal did not foresee runs on its own, and an answer is handed out ONCE", () => {

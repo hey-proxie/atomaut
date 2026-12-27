@@ -8,13 +8,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import type { AskedRead, GateRead, HeldRow, MergedRecorder, NumberedItem } from "./no-search-reads.types.ts";
+import type { AskedRead, HeldRow, MergedRecorder, NumberedItem } from "./no-search-reads.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
-import { readClaimedRowComments, readPromotableRows, readReadyRows } from "../../work-gate/reads.ts";
-import { readClosedAnswerRows } from "../../work-gate/causes/rows-answers.ts";
-import { readClosedClaimLabelRows } from "../../work-gate/causes/rows-claims-closed.ts";
-import { readRecentlyClosed } from "../../work-gate/causes/rows-blocker-cleared.ts";
 import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
 import { ghReadyReader } from "../../untiered-ready-rows.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -141,56 +137,6 @@ test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--lab
   assert.deepEqual(searchBackedLists(`const make = (run) => run(["issue", "create", "--title", t, "--label", "shared-failure"]);\n`), [],
     "and a label on a WRITE is not a read: the guard names the list shape, not the flag");
 });
-
-/**
- * The `run` a gate reader is handed when the code host acts on its own rows: a call to it would be a call to a `gh` nobody has.
- *
- * @param commandArguments the command the reader tried to run
- */
-const noGh = (commandArguments: string[]): string => { throw new Error(`no gh is run here: ${commandArguments.join(" ")}`); };
-
-/** The gate's readers, each with the one call it makes, so a test can drive them all through one code host. */
-const GATE_READS: GateRead[] = [
-  { name: "readPromotableRows", read: () => readPromotableRows(noGh) },
-  { name: "readReadyRows", read: () => readReadyRows(noGh) },
-  { name: "readClaimedRowComments", read: () => readClaimedRowComments(noGh, TRACKER) },
-  { name: "readClosedClaimLabelRows", read: () => readClosedClaimLabelRows((commandArguments) => noGh(commandArguments), [undefined]).rows },
-  { name: "readClosedAnswerRows", read: () => readClosedAnswerRows(noGh) },
-  { name: "readRecentlyClosed", read: () => readRecentlyClosed(noGh) },
-];
-
-test("POSITIVE CONTROL: every list the gate reads answers from the code host's rows (that none is a search is the plugin's: rows-by-label.test.ts)", () => {
-  trackerOfTheGate();
-  for (const { name, read } of GATE_READS) assert.notEqual(read(), null, `${name} answered`);
-  assert.deepEqual((readReadyRows(noGh) ?? []).map((row) => row.number), [7], "the ready list is the open rows carrying `ready`");
-  assert.deepEqual((readClaimedRowComments(noGh, TRACKER) ?? []).map((row) => row.number), [7], "and the claimed rows' comments are those of the open rows carrying the claim label");
-});
-
-test("NEGATIVE CONTROL: a gate list read that FAILS is `null`, never `[]` -- for every reader", () => {
-  for (const reader of GATE_READS) assertFailedReadIsNull(reader);
-});
-
-/**
- * Fails the tracker's reads and asserts that the reader answers null, never an empty list.
- * @param reader the gate read to fail, with its name
- * @param reader.name the name of the read, named in a failure
- * @param reader.read the gate read to call
- */
-function assertFailedReadIsNull({ name, read }: GateRead): void {
-  const world = trackerOfTheGate();
-  for (const operation of ["readRowsByLabel", "closedRowsCarryingLabels", "labelNamesWithPrefix", "recentlyClosedRowsOf", "closedClaimedRowsOf"]) world.failures.set(operation, new Error("gh: 502"));
-  assert.equal(read(), null, `${name} answers null for a failed read`);
-}
-
-/** The tracker as the gate reads it: an open row on every lane it lists, and a closed row carrying a claim label and an answer label. */
-function trackerOfTheGate() {
-  const host = createFakeCodeHost();
-  const { rowsWorld: world } = host;
-  world.rows.set(7, fakeRow(world, 7, { labels: ["ready", "backlog", "needs:chairman", "in-progress"] }));
-  world.rows.set(3, fakeRow(world, 3, { state: "CLOSED", closedAt: "2026-10-11T10:00:00Z", labels: ["in-progress", "answer:ceo"] }));
-  substituteCodeHost(host);
-  return world;
-}
 
 /**
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.

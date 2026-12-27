@@ -15,12 +15,9 @@ import assert from "node:assert/strict";
 import { escalateStuck, ESCALATION_LABEL } from "../../wake/merge-queue-wait.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
-import { answerOrders, rowsOwingAnswers } from "../../work-gate/causes/rows-answers.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { Labelled, Order } from "./stuck-escalation-goes-to-ceo.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -84,21 +81,4 @@ test("#2462 is kept: an escalated key stays off, and an outage is not escalated"
 
   const control = escalate([`${key}: delivered 6 times`], { escalated: new Set(["some/other/row-1"]) });
   assert.deepEqual(control.calls, [[1234, "answer:ceo"]], "CONTROL: another key's mark changes nothing");
-});
-
-test("an escalation label on an open PR, or an open row, reaches ceo as an answer-owed order", () => {
-  const [[, label]] = escalate(["worker-9/verdict-not-convinced/pr-2376/deadbeef: delivered 6 times"]).calls;
-  const pr: Labelled = { number: 2376, isDraft: false, headRefOid: "deadbeef", labels: [{ name: label }] };
-  const issue: Labelled = { number: 1234, state: "OPEN", labels: [{ name: label }] };
-
-  const orders: Order[] = answerOrders(rowsOwingAnswers({ openRows: [issue], openPrs: [pr], closedRows: [] }));
-  assert.deepEqual(orders.map((o) => [o.session, o.cause, o.causeKey]).toSorted((left, right) => compareCodeUnits(String(left), String(right))), [
-    ["ceo", "answer-owed", "ceo/answer-owed/row-1234"],
-    ["ceo", "answer-owed", "ceo/answer-owed/row-2376"],
-  ]);
-  assert.match(orders.find((o) => o.subject === "row-2376")?.prompt ?? "", /IS A PULL REQUEST/);
-
-  const unlabelled = { ...pr, labels: [] };
-  assert.deepEqual(answerOrders(rowsOwingAnswers({ openRows: [], openPrs: [unlabelled], closedRows: [] })), [],
-    "CONTROL: the same PR without the label owes nobody an answer");
 });

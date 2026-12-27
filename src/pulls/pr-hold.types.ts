@@ -1,23 +1,4 @@
 import type { HeldPr } from "../pr-hold/host-reads.types.ts";
-import type { HolderAgent, HolderDeclaration, HolderMemory } from "./pr-hold-state.types.ts";
-
-/** The fields of a held pull request the test's fixture can set. */
-export type HeldPrOver = { number?: number; holders?: string[]; approved?: boolean; marked?: boolean };
-
-/** A held pull request as the fixture builds it: its labels, its comments and its decision. */
-export type HeldPrFixture = { number: number; labels: { name: string }[]; comments: { body: string; createdAt: string }[]; reviewDecision: string };
-
-/** The memory of every hold, keyed by the hold's key. */
-export type MemoryByHold = Record<string, HolderMemory>;
-
-/** The inputs one tick of the test takes: the pull requests, the agents listing, the declarations, the memory, and the minute. */
-export type TickOver = { prs?: HeldPrFixture[]; agents?: HolderAgent[]; refused?: boolean; declarations?: Map<string, HolderDeclaration>; memory?: MemoryByHold; at: number };
-
-/** The inputs the test's ticks share across minutes. */
-export type TicksOver = { agents?: HolderAgent[]; declarations?: Map<string, HolderDeclaration>; prs?: HeldPrFixture[] };
-
-/** A declared pull request, named by its number only. */
-export type DeclaredPullRequest = { number: number };
 
 /** The pull request a cycle take runs over: the closer's and the held pull request's bodies, and whether the closer can be read. */
 export type CycleShape = { closerBody?: string, heldBody?: string, closer?: boolean };

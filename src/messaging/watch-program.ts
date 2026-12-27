@@ -8,7 +8,6 @@ import type { Readers } from "./placeholders.types.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "./ledger/state.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { pluginProviders } from "./providers/plugin.ts";
-import { observeEmergencyUses } from "./sources/emergency-priority.ts";
 import { observeIncidents } from "./sources/incidents.ts";
 import type { Observation } from "./sources/stall.types.ts";
 import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sources/milestones.ts";
@@ -126,24 +125,12 @@ export const WATCHED: Source = {
 };
 
 /**
- * The gate decides and writes one failure-ledger line per use, and this source only reads those lines.
- */
-export const EMERGENCY_PRIORITY: Source = {
-  name: "emergency-priority",
-  async observe({ github, now, readers }) {
-    const readLedger = readers.readFailureLedger;
-    if (typeof readLedger !== "function") return { events: [], notes: [] };
-    return observed(await observeEmergencyUses({ readLedger: () => readLedger(), readRow: ({ repo: where, number }) => github.api(`repos/${where}/issues/${number}`), now: () => now }));
-  },
-};
-
-/**
  * The sources this program asks, in order. `summary` is not among them: it is added only for a configuration that declares one (`sourcesFor`). `requests.ts` keeps `requestEvent` for `chairman:correct`, which still validates a brief.
  */
 export const DEFAULT_SOURCES: readonly Source[] = Object.freeze([]);
 
 /** The sources that read the host (systemd, files) as well as GitHub, asked only when the caller hands over the `readers` they need. */
-export const HOST_SOURCES = Object.freeze([INCIDENTS, EMERGENCY_PRIORITY]);
+export const HOST_SOURCES = Object.freeze([INCIDENTS]);
 
 /** The most one `gh api` call returns (GitHub's own cap), so a first read of a repository with a long history records all of it in one call. */
 const RELEASES_PER_PAGE = 100;

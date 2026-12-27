@@ -39,15 +39,6 @@ export function ejectionVerdict(ask: ArmedAsk): ArmVerdict {
 }
 
 /**
- * Whether a person holds the pull request `ask` names, for a write that readies it without arming it. `cannot-ask` is a refusal, as for {@link ejectionVerdict}.
- * @param ask the pull request, with the caller's own `run` when it has one
- */
-export function personHoldVerdict(ask: ArmedAsk): ArmVerdict {
-  const read = readEjectionOr(ask);
-  return "kind" in read ? read : heldVerdict(ask.number, read.ejection);
-}
-
-/**
  * The merge queue's history of pull request `number` of `repo`, read through `run`, or the refusal for a read that failed.
  * @param ask the pull request
  * @param ask.number the pull request's number

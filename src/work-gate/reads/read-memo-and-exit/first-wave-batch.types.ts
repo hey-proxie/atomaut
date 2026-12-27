@@ -9,9 +9,6 @@ export type BatchAnswer = { stdout: string; } | { failed: true; stdout: string; 
 /** The answer of a batch that refused its call. */
 export type FailedBatchAnswer = Extract<BatchAnswer, { failed: true; }>;
 
-/** The shape an answer must have to be kept in the read memo: its standard output, with a refusal marked `failed`. */
-export type AnswerShape = { stdout: string; } | { failed: true; stdout: string; };
-
 /** Asks a list of calls together, and answers them in the same order. */
 export type BatchRunner = (calls: ReadCall[]) => BatchAnswer[];
 
@@ -36,17 +33,8 @@ export type WholeOpenList = { key: string; list: OpenRowsList; };
 /** The fields a GraphQL selection asks of its row, and the word still being read when the text ended. */
 export type TopLevelWords = { names: string[]; word: string; };
 
-/** The answers of a batch, with the calls that must still be sent, where each was sent, and which call was sent for each key. */
-export type HeldAnswers<A> = { answers: (A | undefined)[]; sentAt: Map<string, number>; toSend: number[]; };
-
-/** The arguments of `planSend`: the key of one call, its place, the places sent by key and the places to send. */
-export type PlanSendInput = { key: string | null; at: number; sentAt: Map<string, number>; toSend: number[]; };
-
 /** The inputs of `askTogether`: the calls still to ask, the batch seam, the answers so far by key and where the note goes. */
 export type AskTogetherInput = { calls: ReadCall[]; batch: BatchRunner; waiting: Map<string, unknown>; log: LineSink; };
 
 /** The calls a first wave sends, and the folded calls answered from a list among them. */
 export type FoldedCalls = { send: ReadCall[]; derived: DerivedCalls; };
-
-/** The sender of a batch: given the calls that are not answered from memory, in order, it returns their answers. */
-export type BatchSend<A extends AnswerShape> = (sent: ReadCall[]) => A[];

@@ -36,7 +36,6 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { recordClaimRefusal } = await import("../../row-claim-program.ts");
 const { openClaimHome, runRowClaim } = await import("../../row-claim/command-in-process.test.support.ts");
-const { readClaimRefusals, claimRefusalStormReading } = await import("../../org-health/claim-and-tick-readings.ts");
 const { CLAIM_REFUSED_KIND, parseFailureLedger } = await import("../../failures/failure-ledger.ts");
 
 const NOW = Date.UTC(2026, 9, 11, 9, 0);
@@ -93,16 +92,6 @@ test("the reason keeps only the first line of a multi-line refusal, and spaces o
   const path = join(SCRATCH, "multi-line-ledger");
   recordClaimRefusal("first\tline of a refusal\nsecond line the ledger never holds", { logPath: path, now: NOW });
   assert.deepEqual(parseFailureLedger(readFileSync(path, "utf8")), [{ classKey: CLAIM_REFUSED_KIND, at: NOW, ref: "first line of a refusal" }]);
-});
-
-test("eleven refusals inside the window trip the storm, and ten do not, read back through readClaimRefusals", () => {
-  const path = join(SCRATCH, "storm-ledger");
-  const record = (count: number) => {
-    for (let i = 0; i < count; i += 1) recordClaimRefusal(REFUSAL, { logPath: path, now: NOW - i * MINUTE });
-    return readClaimRefusals({ path });
-  };
-  assert.equal(claimRefusalStormReading({ now: NOW, refusals: record(10) }).status, "clear", "ten do not trip");
-  assert.equal(claimRefusalStormReading({ now: NOW, refusals: record(1) }).status, "tripped", "the eleventh does");
 });
 
 test("an unwritable ledger is said on stderr, and the verdict and exit code are what they were", () => {

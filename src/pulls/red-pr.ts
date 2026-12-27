@@ -4,7 +4,7 @@
  */
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { holdersOf } from "../holds/hold-label.ts";
-import type { BrokenChecksOptions, CheckedPr, LabelledPr, RedCheck, RollupPr, WaitingPr } from "./red-pr.types.ts";
+import type { BrokenChecksOptions, CheckedPr, LabelledPr, RedCheck, RollupPr } from "./red-pr.types.ts";
 
 /** The conclusions that make a check red. A check still running, skipped or neutral is not red. */
 export const RED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
@@ -93,40 +93,9 @@ export function brokenChecks(pr: CheckedPr, { holdStands = hasHolder }: BrokenCh
 }
 
 /**
- * PURE. Is this pull request's row WAITING on an open native `blockedBy` edge, at the head the wait was recorded at? `withWaitingEdges`
- * (`work-gate/pr-waits.ts`) stamps `waitingOn: { edges, head }` on a PR whose owning row has an open edge; this is the other half of
- * `isHeldRed`'s shape, a wait carried as DATA (`.claude/rules/waiting-conditions.md`) read as an answer the way a `hold:*` label is (#4606).
- *
- * THE EXEMPTION ENDS WITH EITHER KEY: the edge closes (`edges` is empty or the stamp is absent) or the head moves (a push is new work, and a
- * real defect on it must still reach its owner). A stamp with no head, or a PR with no head, excuses nothing: absent is not equal.
- * @param pr the pull request, with its wait stamp and its head
- * @param pr.headRefOid the head commit the PR is at
- * @param pr.waitingOn the wait stamp, if the row is waiting
- * @param pr.waitingOn.edges the open edges the wait is on
- * @param pr.waitingOn.head the head the wait was recorded at
- */
-export function isWaitingRed(pr: WaitingPr): boolean {
-  const { edges, head } = pr.waitingOn ?? {};
-  return Array.isArray(edges) && edges.length > 0 && typeof head === "string" && head !== "" && head === pr.headRefOid;
-}
-
-/**
  * @param pr @returns {string[]} the `hold:<session>` labels, whole
  * @param pr.labels the list
  */
 export function holdsOn(pr: LabelledPr): string[] {
   return holdersOf(labelNames(pr));
-}
-
-/**
- * THE PR AS IT WOULD STAND WITH ITS HOLD LIFTED: no `hold:*` label and without the hold's own two jobs, which are red only because of the label. For a
- * hold that no longer excuses (#2996), so "could this merge" is asked of the PR a person would find once they removed it.
- * @param pr the pull request, with its labels and checks
- * @param pr.labels the labels on it
- * @param pr.statusCheckRollup the checks on its head
- */
-export function withoutHold(pr: CheckedPr) {
-  return { ...pr,
-    labels: (pr.labels ?? []).filter((label: any) => holdersOf([String(label?.name ?? label)]).length === 0),
-    statusCheckRollup: newestPerName(pr.statusCheckRollup ?? []).filter((c: any) => !HOLD_OWN_JOBS.includes(nameOf(c))) };
 }

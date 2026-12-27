@@ -2,10 +2,9 @@
 /**
  * It imports no org-health or work-gate name, so a recorder in any module can call it.
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type { EpisodeSettlement, FailureEntry, FailureRef, KindRepeat, LedgerIo, MainRedEpisode, MainRedReadingsOptions, RecordFailureOptions, RecordFailuresOptions, MainRedEvents, MainRedReadings, RecordResult, RepeatWindow, SaveEpisodesOptions, StandingRedsWrite, TrunkReading, TrunkRedFacts } from "./failure-ledger.types.ts";
+import type { FailureEntry, FailureRef, LedgerIo, RecordFailureOptions, RecordFailuresOptions, RecordResult } from "./failure-ledger.types.ts";
 
 /** The log's file name, beside `wake-deferral-log`. */
 export const FAILURE_LEDGER_FILE = "failure-ledger";
@@ -30,36 +29,22 @@ export const UNCLASSIFIED_KIND = "unclassified";
 export const MESSAGING_AUDIENCE_MISUSE_KIND = "messaging-audience-misuse";
 
 /**
- * What the work gate records (#730): a `priority:chairman` label put on by a login that is not the chairman's. Not seeded in `FAILURE_KINDS` or the index, for the reason
- * above. The ref is `<repo>#<row>:<actor>`, `unknown` where the row's history names none, so the same actor on the same row is one incident however many ticks see it.
- */
-export const CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND = "chairman-label-not-chairman";
-
-/**
- * #5032: what the gate records of `priority:emergency`. `emergency-priority-used` (ref `<repo>#<row>:<incident>`) is a label the gate HONOURED, one line per row and incident: the daily
- * retro counts uses by it and `messaging/sources/emergency-priority.ts` tells the chairman from it. `emergency-priority-not-honoured` (ref `<repo>#<row>:<actor>:<why>`) is misuse.
- * Neither is seeded in `FAILURE_KINDS`, for the reason the one above is not.
- */
-export const EMERGENCY_PRIORITY_USED_KIND = "emergency-priority-used";
-export const EMERGENCY_PRIORITY_NOT_HONOURED_KIND = "emergency-priority-not-honoured";
-
-/**
  * The event kind for ONE REFUSED CLAIM: `<kind>\t<ts, ms>\t<ref>` with the REASON as the ref, one line of it, so that a storm is a count of lines and "the most frequent reason" is a
  * group by ref. Not seeded in `FAILURE_KINDS`, for the reason `MESSAGING_AUDIENCE_MISUSE_KIND` gives: `repeatsIn` and the daily pass read any key. Written by `row-claim.ts`'s
- * `recordClaimRefusal` (agent-org#972) and read by `org-health.ts`'s `readClaimRefusals` (agent-org#889): it lives here so both can name it without the other.
+ * `recordClaimRefusal` (agent-org#972).
  */
 export const CLAIM_REFUSED_KIND = "claim-refused";
 
 /**
  * The event kind for ONE REFUSAL THAT IS THE CLAIM GUARD WORKING (agent-org#1262, a11ign/a11ign#5282): the worktree cap, a B4 overlap, a tree or branch that already exists, and a
- * rate-limited read (one outage, not N repeats). Same line shape as `CLAIM_REFUSED_KIND`, so `readClaimRefusals` reads both and signal 26 still counts every refusal. It is no class
- * and no repeat: `class-repeat.ts` leaves it out of `groupByClass`, for the reason `UNCLASSIFIED_KIND` is left out.
+ * rate-limited read (one outage, not N repeats). Same line shape as `CLAIM_REFUSED_KIND`. It is no class
+ * and no repeat.
  */
 export const CLAIM_GUARD_HELD_KIND = "claim-guard-held";
 
 /**
  * The event kind for ONE SWEEP OVERRUN THAT THE GUARD RELEASED: a sweep past its window whose lock `holdingAt` let go (agent-org#1314). The overrun comment on the row is the
- * record; this line counts it. It is no class and no repeat: `class-repeat.ts` leaves it out of `groupByClass`, like `CLAIM_GUARD_HELD_KIND`. The `sweep-overrun` kind is
+ * record; this line counts it. It is no class and no repeat, like `CLAIM_GUARD_HELD_KIND`. The `sweep-overrun` kind is
  * kept for the refusal that follows an overrun (a claim refused on the swept Region), which is the failure.
  */
 export const SWEEP_WINDOW_RELEASED_KIND = "sweep-window-released";
@@ -71,31 +56,9 @@ export const SWEEP_WINDOW_RELEASED_KIND = "sweep-window-released";
  */
 export const SPEC_LINT_REFUSED_KIND = "spec-lint-refused";
 
-
 const reportToStderr = (line: string) => process.stderr.write(`${line}\n`);
 const firstLine = (cause: unknown): string => String((cause as Error)?.message ?? cause).split("\n", 1)[0].slice(0, 160);
 const lineOf = ({ classKey, at, ref }: FailureEntry): string => `${classKey}\t${at}\t${ref}\n`;
-
-/**
- * Every class key seen with TWO OR MORE DISTINCT refs, newest ref last. `windowMs` looks back from `now` (default: the newest entry's time, so the answer is a function of the log alone).
- * The same ref twice is NOT a repeat.
- * @param entries @param {{ windowMs: number, now?: number }} window
- */
-export function repeatsIn(entries: FailureEntry[], { windowMs, now }: RepeatWindow): KindRepeat[] {
-  const end = now ?? Math.max(0, ...entries.map((entry) => entry.at));
-  const refsByKey = new Map<string, string[]>();
-  const oldestFirst = entries.toSorted((a, b) => a.at - b.at);
-  for (const { classKey, at, ref } of oldestFirst) {
-    if (at < end - windowMs || at > end) continue;
-    addDistinctRef(refsByKey, classKey, ref);
-  }
-  return [...refsByKey].filter(([, refs]) => refs.length >= 2).map(([classKey, refs]) => ({ classKey, refs }));
-}
-
-function addDistinctRef(refsByKey: Map<string, string[]>, classKey: string, ref: string): void {
-  const refs = refsByKey.get(classKey) ?? [];
-  if (!refs.includes(ref)) refsByKey.set(classKey, [...refs, ref]);
-}
 
 /**
  * Record what one tick saw. AN EVENT ALREADY IN THE LOG (same key, same ref) IS NOT WRITTEN AGAIN: a red `main` is seen by every tick until it is fixed, and one standing event
@@ -207,138 +170,4 @@ function appendMakingFolder(logPath: string, text: string, append: typeof append
  */
 function unwritable({ classKey, ref }: FailureRef): string | null {
   return [classKey, ref].every((field) => field !== "" && !/[\t\r\n]/.test(field)) ? null : `a failure-ledger field must be non-empty and free of tabs and newlines: ${JSON.stringify({ classKey, ref }).slice(0, 160)}`;
-}
-
-/**
- * The ledger's name for the run a red reading names; `undefined` for a red that names none.
- * @param red the red reading, with its run's url or run id
- */
-const refOfRed = (red: TrunkRedFacts): string | undefined => red.url ?? (red.runId === undefined ? undefined : `${red.repo ?? "primary"}/runs/${red.runId}`);
-/**
- * The jobs a red is made of: the run's failed jobs, and the cross-repo leg's name where a green run is red only by it. Sorted and distinct, so a set compares as an array.
- * @param red the red reading, with its failed jobs and leg
- */
-const jobsOfRed = (red: TrunkRedFacts): string[] => [...new Set([...(red.failedJobs ?? []), ...(red.leg === undefined ? [] : [red.leg])])].toSorted(compareCodeUnits);
-
-/**
- * Where the standing reds are kept between ticks (each is a fresh process), beside the ledger. Its own file: the ledger's format is `<classKey>\t<ts>\t<ref>` and has no room for a state.
- * @param logPath the ledger's file
- */
-export const mainRedEpisodesPath = (logPath: string): string => `${logPath}-main-red`;
-
-/**
- * Read what each repository's `main` said this tick against the reds already standing. `repo` names the repository a reading is of: a green carries no repository of its own, so the
- * caller says which one it ended. A reading with no `repo` (a scope with no code repository) is skipped.
- * @returns `events` for `recordFailures`; `commit` to call once they are written, so a ledger line that was refused is retried and not forgotten (never throws)
- * @param opts what the tick read, and where the standing reds are kept
- * @param opts.episodesPath the file the standing reds are kept in
- * @param opts.readings each repository's reading, with its `main` red
- * @param opts.read reads the standing reds
- * @param opts.write writes the standing reds
- * @param opts.report receives the line for a file that cannot be read or written
- */
-export function readMainRedReadings({ episodesPath, readings, read = (path) => readFileSync(path, "utf8"), write = writeFileSync, report = reportToStderr }: MainRedReadingsOptions): MainRedReadings {
-  const before = readMainRedEpisodes(episodesPath, { read, report });
-  let settled: EpisodeSettlement = { episodes: { ...before }, events: [] };
-  for (const { repo, red } of readings) {
-    if (repo !== undefined) settled = settleReading(settled, repo, red);
-  }
-  return { events: settled.events, commit: () => saveChangedEpisodes({ episodesPath, before, after: settled.episodes, write, report }) };
-}
-
-function settleReading(settled: EpisodeSettlement, repository: string, red: TrunkReading): EpisodeSettlement {
-  const seen = mainRedEvents(red, settled.episodes[repository] ?? null);
-  const episodes = { ...settled.episodes };
-  if (seen.open === null) delete episodes[repository];
-  else episodes[repository] = seen.open;
-  return { episodes, events: [...settled.events, ...seen.events] };
-}
-
-function saveChangedEpisodes({ episodesPath, before, after, write, report }: SaveEpisodesOptions): void {
-  if (JSON.stringify(after) === JSON.stringify(before)) return;
-  writeStandingReds({ episodesPath, text: `${JSON.stringify(after)}\n`, write, report });
-}
-
-function writeStandingReds({ episodesPath, text, write, report }: StandingRedsWrite): void {
-  try {
-    mkdirSync(dirname(episodesPath), { recursive: true });
-    write(episodesPath, text);
-  } catch (error) {
-    report(`failure-ledger: NOT RECORDED the standing red of ${episodesPath}: ${firstLine(error)}`);
-  }
-}
-
-/**
- * The standing reds by repository; a file that is missing is none, one that cannot be read is REPORTED and read as none (the red is recorded again, which `recordFailures` skips when the ref is the same).
- * @param path the file the standing reds are kept in
- * @param opts the reader and the reporter
- * @param opts.read reads the file
- * @param opts.report receives the line for a file that cannot be read
- */
-function readMainRedEpisodes(path: string, { read, report }: Required<Pick<LedgerIo, "read" | "report">>): Record<string, MainRedEpisode> {
-  try {
-    return episodesOf(JSON.parse(read(path)));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") report(`failure-ledger: could not read ${path} (${firstLine(error)}); reading no red as standing`);
-    return {};
-  }
-}
-
-function episodesOf(parsed: unknown): Record<string, MainRedEpisode> {
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object of repositories");
-  return Object.fromEntries(Object.entries(parsed).filter(([, episode]) => {
-    const { ref, jobs } = (episode ?? {}) as Partial<MainRedEpisode>;
-    return typeof ref === "string" && ref !== "" && Array.isArray(jobs) && jobs.every((job) => typeof job === "string");
-  })) as Record<string, MainRedEpisode>;
-}
-
-/**
- * `main-red` from the reading the tick already makes (`readTrunkRed`), given the red already standing for that repository (`open`, `null` for none).
- * THE REF IS THE RUN THAT OPENED THE RED, and A STANDING RED IS COUNTED ONCE, NOT ONCE PER RUN: a red `checks (cross-repo)` leg on lab is red on every push and
- * each push is a new run, so a ref per run made one red that no push can fix trip `class-repeat` on every push. What continues a red and what does not:
- *   - a red read while one is `open` for the repository CONTINUES it, and records nothing, when it names no failed job the standing red did not: the same set, or fewer (something got
- *     fixed, and the red now says only what is still red, so the open one SHRINKS to that and a job that fails again later is new). A reading with no job names, or an open one with none
- *     (the jobs read was refused), cannot show a different job and continues too: a blip must not be a second red.
- *   - a red naming a job the standing red did not -- a DIFFERENT failed job while the first is still red -- is a new red and a new ref, so a standing red cannot hide a second one.
- *   - a GREEN (`null`) ends it: a later red is a new ref, even for the same job.
- *   - NOT READ (`undefined`) changes nothing: it is not a green, and counting it as one would reopen the same noise after every API blip. `readTrunkRed` tells the two apart; read
- *     its header for what is "not read".
- * A red that names no run (no `url`, no `runId`) is no event and leaves the open one as it was.
- * (The row named `org-watch.ts`'s `mainColour`; the tick does not call that, it calls `readTrunkRed`, so this takes the reading the tick has.)
- * @param reading the reading the tick makes of `main`
- * @param open the red standing for the repository, or `null` for none
- * @returns the events to record, and the red standing after this reading (`null` for none)
- */
-export function mainRedEvents(reading: TrunkReading, open: MainRedEpisode | null = null): MainRedEvents {
-  if (reading === undefined) return { events: [], open };
-  if (reading === null) return { events: [], open: null };
-  const ref = refOfRed(reading);
-  if (ref === undefined) return { events: [], open };
-  const jobs = jobsOfRed(reading);
-  if (open === null) return { events: [{ classKey: "main-red", ref }], open: { ref, jobs } };
-  const isUnknown = jobs.length === 0 || open.jobs.length === 0;
-  if (isUnknown || jobs.every((job) => open.jobs.includes(job))) return { events: [], open: { ref: open.ref, jobs: jobs.length === 0 ? open.jobs : jobs } };
-  return { events: [{ classKey: "main-red", ref }], open: { ref, jobs } };
-}
-
-/**
- * When a recorder's marker file says it last ran; a missing marker is "never" (0), an unreadable one throws. Here and not beside the recorder: a source that writes a file is read as ITS writer (`org-retro.test.ts`).
- * @param markerPath the marker file
- */
-export function lastRun(markerPath: string): number {
-  try {
-    return Number(readFileSync(markerPath, "utf8")) || 0;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return 0;
-    throw error;
-  }
-}
-
-/**
- * Stamp the marker with the time of this run.
- * @param markerPath the marker file to stamp
- * @param now the time of this run, in epoch milliseconds
- */
-export function markRun(markerPath: string, now: number): void {
-  writeFileSync(markerPath, String(now));
 }

@@ -21,7 +21,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { firstErrorLine } = await import("../../org-health/sweep-readings.ts");
+const { firstErrorLine } = await import("../../lib/text/first-error-line.ts");
 const ESCAPE = "\u{1B}";
 const QUOTE = 'ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "changeset" not found';
 /** A job log as GitHub prints it: stamped lines, an earlier green step that says "error" in passing, and the failing step with its command echoed. */

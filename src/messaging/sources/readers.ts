@@ -6,9 +6,7 @@ import { readCompletion } from "../../lib/state-files/tick-completion.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { ifTheProjectHasIt, ifTheRepositoryHasIt } from "./absent.ts";
 import type { FleetDriftDifference, FleetDriftReading, GateUnitReading } from "./incidents.types.ts";
-import type { CapturedWorker, CiRunsQuery, CompletionOption, EpisodeQuery, ErrorWithCode, FixRowQuery, FixRowReading, FleetCaptures, FleetRoster, FleetRosterOptions,
-  FleetStateReading, GateUnitOptions, LabelledItem, OrgComment, PathOption, ReadersOptions, Repository, RosterEntry, RosterSource, RowCommentsQuery,
-  RowRef, RunAnnotations, RunAnnotationsQuery, RunRef, TickReading, TrunkRunsQuery, WaitingRow } from "./readers.types.ts";
+import type { CapturedWorker, CiRunsQuery, CompletionOption, EpisodeQuery, FixRowQuery, FixRowReading, FleetCaptures, FleetRoster, FleetRosterOptions, FleetStateReading, GateUnitOptions, LabelledItem, OrgComment, PathOption, ReadersOptions, Repository, RosterEntry, RosterSource, RowCommentsQuery, RowRef, RunAnnotations, RunAnnotationsQuery, RunRef, TickReading, TrunkRunsQuery, WaitingRow } from "./readers.types.ts";
 import { stillReading } from "./stall.ts";
 
 const MERGED_PULLS_WINDOW = 30;
@@ -195,7 +193,6 @@ const incidentLine = (key: string): RegExp => new RegExp(String.raw`^Incident:[ 
 /**
  * The readers, bound to one repository, one state directory and one set of outside reads. Everything that reaches outside the process comes in as a dependency, so a test
  * replaces it, and the files this layer keeps live under `stateDir`. Each reader throws on failure, and the source turns that throw into `cannot-ask`, never into an all-clear.
- * The failure ledger is read only when `failureLedgerPath` is given, so a caller that names none is never read for it.
  * @param options what the readers are bound to
  * @param options.github the GitHub reads
  * @param options.repo the repository the reads are for
@@ -205,31 +202,16 @@ const incidentLine = (key: string): RegExp => new RegExp(String.raw`^Incident:[ 
  * @param options.systemctl the systemctl call that reads the unit
  * @param options.completionPath where `work-tick.ts` records a completed tick
  * @param options.ledgerPath the delivery ledger, which defaults to its file in `stateDir`
- * @param options.failureLedgerPath the gate's failure ledger, when there is one
  * @param options.fleetDriftPath the mirrored drift record
  */
-export function createReaders({ github, repo, stateDir, fleetStatePath, unit, systemctl, completionPath, ledgerPath = join(stateDir, LEDGER_FILE), failureLedgerPath, fleetDriftPath }: ReadersOptions) {
+export function createReaders({ github, repo, stateDir, fleetStatePath, unit, systemctl, completionPath, ledgerPath = join(stateDir, LEDGER_FILE), fleetDriftPath }: ReadersOptions) {
   return {
     readLastMerge: () => readLastMerge({ github, repo }), readTrunkRuns: () => readTrunkRuns({ github, repo }),
     readCiRuns: () => readCiRuns({ github, repo, stateDir }), readGateUnit: () => readGateUnit({ unit, systemctl, recordPath: completionPath }),
     readFleetState: () => ifTheProjectHasIt(fleetStatePath, () => readFleetState({ path: fleetStatePath })),
     readFleetDrift: () => ifTheProjectHasIt(fleetDriftPath, () => readFleetDrift({ path: fleetDriftPath })),
     readFixRow: (key: string) => readFixRow({ github, repo, key }), readEpisodeStart: (key: string) => readEpisodeStart({ ledgerPath, key }),
-    ...(failureLedgerPath === undefined ? {} : { readFailureLedger: () => readFailureLedgerText(failureLedgerPath) }),
   };
-}
-
-/**
- * The failure ledger's text, or `null` when the file does not exist (nothing has been recorded). Any other failure to read it throws: that is not "nothing recorded".
- * @param path the failure ledger's file
- */
-function readFailureLedgerText(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch (error) {
-    if ((error as ErrorWithCode)?.code === "ENOENT") return null;
-    throw error;
-  }
 }
 
 /**

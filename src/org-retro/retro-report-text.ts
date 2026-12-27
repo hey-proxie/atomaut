@@ -5,7 +5,6 @@
 import { ACCOUNT_LIMIT_LOG } from "../accounts/account-limit.ts";
 import { ledgerLine as handFixLine } from "../failures/hand-fix-ledger.ts";
 import { correctionsLine } from "../decisions/found-by-chairman.ts";
-import { BLOCKING_FILE } from "../blocking-impact.ts";
 import { renderDora, doraDeclarations } from "../readings/dora.ts";
 import { unwaitedLines } from "../unwaited-stock-rows.ts";
 import { untieredLines } from "../untiered-ready-rows.ts";
@@ -14,11 +13,10 @@ import { IDLE_CLAIM_INCIDENT_MINUTES, incidentSummary } from "../claims/idle-cla
 import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenSummary } from "../failures/merged-row-open-incident.ts";
 import { INERT_OPTION_MINUTES, inertOptionSummary } from "../failures/inert-option-incident.ts";
 import { safetyCheckDenialSummary } from "../failures/safety-check-denial-incident.ts";
-import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, emergencyPriorityLines, previousReading, redPrStats, specLintRefusedLines, verdictFor } from "./journal-stats-and-verdicts.ts";
+import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, previousReading, redPrStats, specLintRefusedLines, verdictFor } from "./journal-stats-and-verdicts.ts";
 import type { SharedFailures } from "./shared-failure-reading.types.ts";
-import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration } from "./retro-window-and-journal-patterns.ts";
+import { MERGED_READ_LIMIT, TICK_MINUTES, UNKNOWN, duration } from "./retro-window-and-journal-patterns.ts";
 import type { IdleClaimedHours, PauseReading } from "./retro-window-and-journal-patterns.types.ts";
-import type { ReadClass, RetroReads } from "./retro-read-seams.types.ts";
 import type { CompareOptions } from "./retro-report-text.types.ts";
 
 /** @param n @returns {string} */
@@ -36,7 +34,7 @@ export function renderReport(report: ReturnType<typeof buildReport>): string {
   const from = new Date(report.window.since).toISOString();
   const to = new Date(report.window.until).toISOString();
   return [`ORG RETROSPECTIVE ${report.date} -- the 24 hours ${from} to ${to}`, "", pauseLine(report.pause), "",
-    ...mergedLines(report), ...stallLines(report), ...journalDerivedLines(report), ...redLines(report.red), ...blockingLines(report.blocking), ...circularWaitLines(report.circularWaits), ...idleClaimLines(report.idleClaims), ...idleClaimedHoursLines(report.idleClaimedHours), ...mergedRowOpenLines(report.mergedRowOpen), ...inertOptionLines(report.inertOptions), ...safetyDenialLines(report.safetyDenials), ...sharedFailureLines(report.sharedFailures), ...spendLines(report), ...unwaitedLines(report.unwaited), ...untieredLines(report.untiered), ...underspecifiedLines(report.underspecified ?? null), ...specLintRefusedLines(report.specLintRefused), ...emergencyPriorityLines(report.emergencyPriority), ...doraLines(report.dora), ...trendLines(report), ""].join("\n");
+    ...mergedLines(report), ...stallLines(report), ...journalDerivedLines(report), ...redLines(report.red), ...idleClaimLines(report.idleClaims), ...idleClaimedHoursLines(report.idleClaimedHours), ...mergedRowOpenLines(report.mergedRowOpen), ...inertOptionLines(report.inertOptions), ...safetyDenialLines(report.safetyDenials), ...sharedFailureLines(report.sharedFailures), ...spendLines(report), ...unwaitedLines(report.unwaited), ...untieredLines(report.untiered), ...underspecifiedLines(report.underspecified ?? null), ...specLintRefusedLines(report.specLintRefused), ...doraLines(report.dora), ...trendLines(report), ""].join("\n");
 }
 
 /**
@@ -199,22 +197,6 @@ function doraLines(report: ReturnType<typeof buildReport>["dora"]): string[] {
   return ["", ...renderDora(report)];
 }
 
-/** @param blocking @returns {string[]} */
-function blockingLines(blocking: ReturnType<typeof buildReport>["blocking"]): string[] {
-  if (blocking === undefined) return [`- Top blocker: ${UNKNOWN} (${BLOCKING_FILE} could not be read, so "nothing was shelved" cannot be said)`];
-  if (blocking === null) return ["- Top blocker: none (nothing was shelved behind a claim in the window)"];
-  const row = blocking.row === null ? "" : ` holding #${blocking.row}`;
-  return [`- Top blocker: ${blocking.holder}${row}; shelved up to ${blocking.rows} rows for ${duration(blocking.minutes)} (${grouped(Math.round(blocking.rowMinutes))} row-minutes; measured from the gate's per-tick count)`];
-}
-
-/** @param circularWaits @returns {string[]} */
-function circularWaitLines(circularWaits: ReturnType<typeof buildReport>["circularWaits"]): string[] {
-  if (circularWaits === undefined) return [`- Circular waits: ${UNKNOWN} (${BLOCKING_FILE} could not be read, so "no cycle was found" cannot be said)`];
-  if (circularWaits.found === 0) return ["- Circular waits: 0 found"];
-  const longest = Math.max(...circularWaits.standing.map((c) => c.minutes), ...circularWaits.broken.map((c) => c.minutes));
-  return [`- Circular waits: ${circularWaits.found} found (${circularWaits.broken.length} broken, longest ${longest} minutes; ${circularWaits.standing.length} standing)`];
-}
-
 /**
  * THE WORKER-HOURS IDLE ON A CLAIMED ROW (#4957): the number, and how it was read, so a reader can set it beside a hand count. `null` is a population nobody could read.
  * @param reading @returns {string[]}
@@ -280,13 +262,6 @@ function safetyDenialLines(summary: ReturnType<typeof safetyCheckDenialSummary>)
 const minuteAt = (ms: number) => `${new Date(ms).toISOString().slice(0, 16)}Z`;
 
 /**
- * One part of the retro reads line: a class of read, its label, and its count and seconds.
- * @param kind the class of read
- * @param label the part's label
- */
-const partAt = (kind: ReadClass, label: string) => `${label} ${RETRO_TALLY[kind].n} in ${(RETRO_TALLY[kind].ms / MS_PER_SECOND).toFixed(1)} s`;
-
-/**
  * THE SHARED-FAILURE COUNTS (agent-org#997): red PRs the gate held for a shared-failure incident and then released, and incident rows closed as "not the same failure",
  * each with its first refs. `null` in either is a read nobody made or that was refused, and says `unknown`, never 0.
  * @param shared @returns {string[]}
@@ -322,17 +297,4 @@ function pauseLine(pause: PauseReading | null): string {
   const minutes = pause.intervals.reduce((sum, { from, to }) => sum + (to - from), 0) / 60000;
   const last = pause.intervals.at(-1);
   return `Claude work paused ${duration(minutes)} of 24h (${minuteAt(pause.intervals[0].from)} to ${minuteAt(last?.to ?? 0)})`;
-}
-
-/**
- * THE RETRO READS LINE (agent-org#1081): the reads a due tick made, by class, with the seconds each class took, and the notes the memory earns: a repository read in
- * full, and a memory that was missing or unreadable. The journal keeps one per due tick, so the cost before and after the memory is in the record.
- * @param memory the reads the due tick made
- */
-export function retroReadsLine(memory: RetroReads): string {
-  const notes = [
-    memory.unreadable ? "the state entry is missing or unreadable, so the merged lists and acceptance contents are read in full" : null,
-    memory.fullReads.length > 0 ? `read in full, the mark missing or unreadable: ${[...new Set(memory.fullReads)].join(", ")}` : null,
-  ].filter((note): note is string => note !== null);
-  return `RETRO READS: ${partAt("pages", "pages")}, ${partAt("lists", "lists")}, ${partAt("contents", "acceptance contents")}${notes.map((note) => `; ${note}`).join("")}`;
 }

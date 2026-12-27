@@ -29,7 +29,6 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const { cloneOfKey } = await import("../../claim-stall/stall-causes-and-claim-readings.ts");
 const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
 const { cloneOfDeclared } = await import("../../project/declared-clone.ts");
-const { verifyCheckoutOf } = await import("../../specs/verify-stamp.ts");
 const { reviewerInstance, reviewerSeat } = await import("../../review/review-attribution.ts");
 
 const SESSION = "reviewer-github-6";
@@ -102,11 +101,4 @@ test("A11-292: a repository name that is another declared repository's key finds
   assert.deepEqual(cloneOfDeclared({ lib: "/repos/other" }, "lib", code), { clone: "/repos/other" });
   assert.deepEqual(cloneOfDeclared({ ".github": DOT_CLONE }, "github", [{ key: "github", repo: "a11ign/.github" }]), { clone: DOT_CLONE });
   assert.deepEqual(cloneOfDeclared(undefined, "github", [{ key: "github", repo: "a11ign/.github" }]), { tried: ["github", ".github"] });
-});
-
-const githubCode = () => [{ key: "github", repo: "a11ign/.github" }];
-test("A11-292: the verify stamps of a .github pull request are looked for in the same clone", () => {
-  assert.equal(verifyCheckoutOf("github", () => ({ clones: { ".github": DOT_CLONE } }), githubCode), DOT_CLONE);
-  assert.equal(verifyCheckoutOf("github", () => ({ clones: {} }), githubCode), undefined, "no clone is no checkout, never a guess");
-  assert.equal(verifyCheckoutOf("agent-org", () => ({ clones: { "agent-org": "/repos/agent-org" } }), () => []), "/repos/agent-org", "a declaration that names nothing leaves the key's own clone found, as before");
 });

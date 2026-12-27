@@ -9,7 +9,7 @@ export const POSTED = "posted";
 export const ESCALATE = "escalate";
 export const ALLOWED = [POSTED, ESCALATE] as const;
 
-/** The number of the tracker's record issue the day's table is posted on (`board-truth-audit.ts` `TABLE_ROW`, kept equal by the test). */
+/** The number of the tracker's record issue the day's table is posted on. */
 export const RECORD_ID = 928;
 
 /**

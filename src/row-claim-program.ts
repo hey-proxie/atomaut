@@ -12,7 +12,7 @@ import { moveProjectStatus } from "./row-claim/claim-project-status.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project/project-identity.ts";
 import { readTestsFirstFlag } from "./pulls/merge-guard.ts";
-import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
+import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
 
 import { STARTED_LABEL } from "./claims/claim-labels.ts";

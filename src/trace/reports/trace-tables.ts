@@ -3,9 +3,6 @@
  */
 import { CLIENT_CACHE_READ_RATE, DEFINITIONS, type Duplicates, type OutcomeRow, outcomeSplit } from "../store.ts";
 import type { CostRows, CostReading, CostTable, OutcomeSplitExtra } from "./trace-tables.types.ts";
-import { TICK_COST_FILE, tickHealthLine, tickHealthOf } from "../../ticks/work-tick-health.ts";
-import { join } from "node:path";
-import { readFileSync } from "node:fs";
 import { MAX_DUPLICATES_SHOWN } from "../trace-arguments.ts";
 import { COST_DECIMALS } from "./trace-row-report.ts";
 
@@ -73,26 +70,6 @@ function costTableLines({ by, rows, total }: CostTable): string[] {
   const widths = table[0].map((_, column) => Math.max(...table.map((cells) => cells[column].length)));
   const layout = (cells: string[]) => cells.map((cell, column) => (column === 0 ? cell.padEnd(widths[column]) : cell.padStart(widths[column]))).join("  ");
   return table.map(layout);
-}
-
-/**
- * agent-org#1208 (a11ign#928): THE TICK'S TWO HEALTH SIGNALS, tick wall p50/p95 and `tick-overran` wakes per day, read from the SAME cost file and ledger the standing row's table is drawn
- * from (`tickHealthOf`), so the weekly report and `org-health` print one measurement. A slow tick wakes nobody, so that case reads 0; a file that cannot be read is said, never a zero.
- * @param cache the directory the wake ledger and the cost file are in
- * @param now the time the health is read at
- * work-tick-health.ts is a leaf module: the tick's own record, read here for its two health signals.
- */
-export function tickHealthFooter(cache: string, now: number): string[] {
-  const read = (file: string): string | null => {
-    try {
-      return readFileSync(join(cache, file), "utf8");
-    } catch {
-      return null;
-    }
-  };
-  const costText = read(TICK_COST_FILE);
-  if (costText === null) return [`TICK HEALTH: not read: ${join(cache, TICK_COST_FILE)} could not be read`];
-  return [`TICK HEALTH (last 24 h, the record's own cost file): ${tickHealthLine(tickHealthOf({ costText, ledgerText: read("wake-ledger"), now }))}`];
 }
 
 /**

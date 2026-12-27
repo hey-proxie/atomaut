@@ -47,12 +47,6 @@ export type CleanVerdict = { verdict: "clean"; };
 /** One change's verdict: counted, excluded, unread or clean. */
 export type ChangeVerdict = CountedVerdict | ExcludedVerdict | UnreadVerdict | CleanVerdict;
 
-/** The inputs of {@link recordHandReroutes}. */
-export type RecordHandReroutesInput = { logPath: string; markerPath: string; now: number; read?: ChangeReader; report?: LineWriter; };
-
-/** The inputs of the recording of one read, once the marker says it is due. */
-export type RerouteRecording = { logPath: string; markerPath: string; now: number; read: ChangeReader; report: LineWriter; };
-
 /** The inputs of {@link readLedger}. */
 export type ReadLedgerInput = { read: ChangeReader; now?: Date; days?: number; lists?: ChangeLists; };
 

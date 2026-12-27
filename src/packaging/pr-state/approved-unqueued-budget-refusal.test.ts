@@ -16,7 +16,7 @@ const NOW = Date.parse("2026-10-11T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * MIN).toISOString();
 const REPO = "o/home";
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
-/** The words `gh-conditional.ts` refuses a read past the tick's cap with (`BUDGET_REFUSAL` in `unpark-satisfied.ts`). */
+/** The words of a read refused past a cap on points. */
 const BUDGET_MESSAGE = "gate-budget: refused `gh api graphql` at 53/60 points";
 
 const approvedAgo = (minutes: number): ReviewRead[] => [{ state: "APPROVED", submittedAt: ago(minutes) }];

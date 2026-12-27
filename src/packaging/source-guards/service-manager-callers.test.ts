@@ -37,7 +37,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
   "src/ticket-mode/host-memory/reading.ts": "reads: `show`",
   "src/ticket-mode/jobserver/budget-host.ts": "changes only the scopes it made itself",
   "src/ticket-mode/run-scope/live.ts": "reads: `show`",
-  "src/work-gate/reads.ts": "reads: `show`",
 };
 
 /** A program started by its literal name. One held in a variable is not seen: `ROUTED` names those that are known. */

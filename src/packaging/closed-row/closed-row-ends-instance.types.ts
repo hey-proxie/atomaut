@@ -3,6 +3,3 @@ export type PerformerOptions = { spare?: boolean; interruptFails?: boolean };
 
 /** One spare-ledger line a release writes: the role it is for, and the release reason, when there is one. */
 export type SpareCycle = { role: string; released?: string };
-
-/** A row a listed worker's fixture holds in the fake code host: its state, labels, and the pull requests that cross-reference it. */
-export type IssueFixture = { number: number; labels: string[] };

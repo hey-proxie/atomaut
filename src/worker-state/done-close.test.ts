@@ -3,13 +3,12 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { claimRecordComment } from "../row-claim-program.ts";
-import { VERIFIED_CLOSE_MINUTES, verifiedCloseOrder } from "../claims/idle-claimant.ts";
-import { DEFAULT_ANSWERER, WORKER_STATE_DIR, declarationReading, closingComment, ghRowLook, parseDeclaration, parseMet, readDeclarations, resolveBlockedRow, resolveDone, splitArguments, type ClaimContext, type Declaration, type RowComment, type DoneWhenReading, type DeclarationReading } from "../agents/worker-state.ts";
+import { WORKER_STATE_DIR, closingComment, ghRowLook, parseDeclaration, parseMet, readDeclarations, resolveBlockedRow, resolveDone, splitArguments, type RowComment } from "../agents/worker-state.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-import { CLAIM_LABEL, MIN, NO_RUN, T0, TRACKERS, blockedOn, byNumber, claimContextOf, declarationOf, reads, refusalNamed, refusalOfClose, resolve, runMain, scratch, writableHost } from "./worker-state.test.support.ts";
+import { CLAIM_LABEL, MIN, NO_RUN, T0, TRACKERS, blockedOn, byNumber, reads, refusalNamed, refusalOfClose, resolve, runMain, scratch, writableHost } from "./worker-state.test.support.ts";
 import type { CountingHost, LoadCount } from "./done-close.types.ts";
 
 afterEach(() => forgetActivation());
@@ -37,62 +36,12 @@ test("`ghRowLook` asks the code host for the row (state, labels, comments, body)
   assert.throws(() => ghRowLook(NO_RUN)("a11ign/a11ign", 460), /HTTP 502/);
 });
 
-test("a `blocked` declaration for the row of ANOTHER repository does not excuse this claim (twin: its own repository does)", () => {
-  const own = { ...declarationOf({ state: "blocked", pr: undefined, row: 460, to: DEFAULT_ANSWERER }), repo: "a11ign/agent-org" };
-  assert.equal(declarationReading(own, claimContextOf({ answersOwed: [DEFAULT_ANSWERER], repo: "a11ign/agent-org" })).kind, "excused");
-  assert.equal(declarationReading(own, claimContextOf({ answersOwed: [DEFAULT_ANSWERER], repo: "a11ign/a11ign" })).kind, "lapsed", "row 460 of a11ign/a11ign is another row");
-  assert.equal(declarationReading({ ...own, repo: undefined }, claimContextOf({ answersOwed: [DEFAULT_ANSWERER], repo: "a11ign/a11ign" })).kind, "excused", "a declaration written before the repository was recorded is read as before");
-});
-
 const DONE_WHEN = ["the gate reads the reading", "the close comment names each item"];
 
 const READ_AT = (item: number) => ({ item, comment: `https://github.com/a11ign/agent-org/issues/1536#issuecomment-${item}` });
 
 /** Both Done-when items read as met, each by its own comment. */
 const BOTH_READ = [READ_AT(1), READ_AT(2)];
-
-/** Only the first Done-when item read as met. */
-const ONE_READ = [READ_AT(1)];
-
-const readingContext = (over: Partial<ClaimContext> = {}): ClaimContext => claimContextOf({ nothing: true, doneWhen: DONE_WHEN, ...over });
-
-const doneRead = (met?: DoneWhenReading[]): Declaration => declarationOf({ state: "done", pr: undefined, ...(met === undefined ? {} : { row: 460, met }) });
-
-const whyOf = (reading: DeclarationReading): string => ("why" in reading ? reading.why : "");
-
-test("POSITIVE CONTROL (a): `done` on a `Claimed-nothing:` claim with every Done-when item read as met is EXCUSED, and the reading is named (twin: no reading named is lapsed)", () => {
-  assert.deepEqual(declarationReading(doneRead(BOTH_READ), readingContext()), { kind: "excused", state: "done", why: "the reading is recorded and the row is closed" });
-  assert.equal(declarationReading(doneRead(), readingContext()).kind, "lapsed", "the twin: the same `done` with no reading says nothing was read, so it is not an excuse");
-});
-
-test("POSITIVE CONTROL (b): one Done-when item left unmet is LAPSED, naming the item (twin: the same reading with both items is excused)", () => {
-  const one = declarationReading(doneRead(ONE_READ), readingContext());
-  assert.equal(one.kind, "lapsed");
-  assert.match(whyOf(one), /Done-when 2 \(the close comment names each item\)/);
-  assert.doesNotMatch(whyOf(one), /Done-when 1 /, "item 1 is read, so it is not named");
-  const both = declarationReading(doneRead(BOTH_READ), readingContext());
-  assert.equal(both.kind, "excused");
-});
-
-test("NEGATIVE CONTROL (c): `done` on a claim WITH a pull request reads exactly as before, and a reading does not stand in for the merge (twin: the merged one is excused)", () => {
-  const open = readingContext({ nothing: false, ownPrs: [{ number: 9001, reviewDecision: null }] });
-  const withPr = declarationReading(doneRead(BOTH_READ), open);
-  assert.equal(withPr.kind, "lapsed");
-  assert.equal(whyOf(withPr), "the row is still open and no pull request of it has merged", "the same sentence as today");
-  const merged = readingContext({ nothing: false, mergedPr: { number: 9001 } });
-  assert.equal(declarationReading(doneRead(BOTH_READ), merged).kind, "excused");
-  const mergedNothing = readingContext({ nothing: true, mergedPr: null });
-  assert.equal(declarationReading(doneRead(BOTH_READ), mergedNothing).kind, "excused", "the reading's own claim, not a merge, is what excuses it");
-});
-
-test("the reading is for the row the claim holds: a reading of ANOTHER row lapses, and a claim with no Done-when items has nothing to read as met", () => {
-  const other = { ...doneRead(BOTH_READ), row: 999 };
-  const otherWhy = whyOf(declarationReading(other, readingContext()));
-  assert.match(otherWhy, /it names #999, and the row you hold is #460/);
-  const noItems = readingContext({ doneWhen: [] });
-  const noItemsReading = declarationReading(doneRead(ONE_READ), noItems);
-  assert.match(whyOf(noItemsReading), /has no Done-when items/);
-});
 
 test("`done <row> --met=<item>:<comment>,...` is accepted; the bare `done` is as before; each malformed form is REFUSED by name (twin: the well-formed one is accepted)", () => {
   const read = parseDeclaration(["done", "1536"], { session: "worker-9", now: T0, met: "1:IC_1,2:IC_2" });
@@ -168,31 +117,6 @@ test("the closing comment names each Done-when item and the comment that holds i
   assert.match(text, /^Closed by `worker-agent-org-1536`/);
   assert.match(text, /1\. the gate reads the reading — read as met in https:\/\/github\.com\/a11ign\/agent-org\/issues\/1536#issuecomment-1$/m);
   assert.match(text, /2\. the close comment names each item — read as met in https:\/\/github\.com\/a11ign\/agent-org\/issues\/1536#issuecomment-2$/m);
-});
-
-const noteAt = (minutesBefore: number, body = "VERIFIED: both items hold", login = "claimant-account") => ({ url: `note-${minutesBefore}`, body, createdAt: new Date(T0 - minutesBefore * MIN).toISOString(), author: { login } });
-
-const closeFacts = (over: Partial<Parameters<typeof verifiedCloseOrder>[0]> = {}) => ({ row: 1536, labels: ["in-progress"], claimant: "worker-agent-org-1536", claim: { at: T0 - 60 * MIN, author: "claimant-account" }, comments: [noteAt(16)], idleSince: T0 - 30 * MIN, ...over });
-
-test("POSITIVE CONTROL (d): an idle claimant's VERIFIED note 16 minutes old orders the row closed, to `product-manager`, naming the note (twin: at 14 minutes it does not)", () => {
-  assert.equal(VERIFIED_CLOSE_MINUTES, 15);
-  const order = verifiedCloseOrder(closeFacts(), { now: T0 });
-  assert.deepEqual(order && { kind: order.kind, row: order.row, to: order.to, note: order.note, claimant: order.claimant }, { kind: "close", row: 1536, to: "product-manager", note: "note-16", claimant: "worker-agent-org-1536" });
-  const fourteen = closeFacts({ comments: [noteAt(14)] });
-  assert.equal(verifiedCloseOrder(fourteen, { now: T0 }), null, "the twin: 14 minutes has not stood long enough");
-});
-
-test("the detector's other conditions each hold it back: the row is not in progress, the claimant is not idle, the note is not the claimant's, is older than the claim, or does not say VERIFIED (twins: each accepted)", () => {
-  assert.equal(verifiedCloseOrder(closeFacts({ labels: [] }), { now: T0 }), null, "a row that is not in progress is not the gate's to close");
-  assert.equal(verifiedCloseOrder(closeFacts({ idleSince: null }), { now: T0 }), null, "a claimant that is working is not idle");
-  const otherAccount = closeFacts({ comments: [noteAt(16, "VERIFIED", "someone-else")] });
-  assert.equal(verifiedCloseOrder(otherAccount, { now: T0 }), null, "another account's note is not the claimant's");
-  const beforeClaim = closeFacts({ comments: [noteAt(70)] });
-  assert.equal(verifiedCloseOrder(beforeClaim, { now: T0 }), null, "a note from before the claim is an earlier claim's");
-  const notVerified = closeFacts({ comments: [noteAt(16, "looks good")] });
-  assert.equal(verifiedCloseOrder(notVerified, { now: T0 }), null, "a note that says nothing of verified is not a reading");
-  const doneWhenReading = closeFacts({ comments: [noteAt(16, "Done-when items 1 and 2 met")] });
-  assert.ok(verifiedCloseOrder(doneWhenReading, { now: T0 }), "the Done-when reading counts too");
 });
 
 /** A code host whose `rows` are read through a counter, and which has none: asking for them is the thing counted. Installed; the state directory is a shadow copy the test makes, so nothing real is written. */

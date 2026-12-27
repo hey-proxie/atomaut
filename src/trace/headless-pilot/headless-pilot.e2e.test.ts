@@ -16,8 +16,7 @@ import type { BuiltCache } from "./headless-pilot.types.ts";
 import { CLAUDE_VERSION, EVEN_ROW, NAMED_ON, SESSION_ID, TRANSCRIPT, folders, options, seededHost, streamOf, validIssues } from "./headless-pilot.test.support.ts";
 
 /** The fake `claude`: tries to push, records its launch, and ends as the FAKE_* environment variables say. */
-// eslint-disable-next-line unicorn/prefer-string-raw -- the template writes a JS newline escape into the fake program, which String.raw would double
-const FAKE_CLAUDE = `#!/usr/bin/env node
+const FAKE_CLAUDE = String.raw`#!/usr/bin/env node
 const { appendFileSync, mkdirSync, writeFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
@@ -28,7 +27,7 @@ process.stdin.on("end", () => {
   appendFileSync(process.env.FAKE_DIR + "/calls.jsonl", JSON.stringify({
     cwd: process.cwd(), pushExit: push.status,
     env: { count: process.env.GIT_CONFIG_COUNT, key: process.env.GIT_CONFIG_KEY_0, value: process.env.GIT_CONFIG_VALUE_0 },
-  }) + "\\n");
+  }) + "\n");
   if (process.env.FAKE_ACCEPT === "pass") writeFileSync("accept.ok", "ok");
   const dir = join(process.env.CLAUDE_CONFIG_DIR, "projects", "-fake-cwd");
   mkdirSync(dir, { recursive: true });

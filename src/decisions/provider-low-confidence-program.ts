@@ -39,7 +39,7 @@ export const questionKey = (row: Pick<ConfidenceRow, "use" | "question">): strin
 /** The module that asks each use's questions, so the row's Region names the file whose criteria the work changes. A use not listed gets the shared adapter alone. */
 const MODULE_OF_USE: Readonly<Record<string, string>> = {
   "model-routing": "routes/engineer-route", "wake-triage": "routes/triage-provider", "ci-failure-class": "ci/ci-failure-class",
-  "failure-class-match": "failures/class-match", "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
+  "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
 };
 const ADAPTER = "decisions/decision-provider";
 

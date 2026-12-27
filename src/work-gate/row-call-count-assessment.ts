@@ -4,24 +4,6 @@ import type { RowCallCountVerdict } from "./row-call-count-assessment.types.ts";
  * made at -- `CLAIM_RECORD_MARKER`'s shape, a structured marker rather than prose, because nothing
  * re-parses every comment on every tick to recover a number written in English. */
 export const ROW_CALL_COUNT_ASSESSED_MARKER = "<!-- row-call-count-signal: split assessment -->";
-const ASSESSED_CALLS = /\bcalls=(\d+)\b/;
-
-/**
- * The call count `product-manager` last assessed this row at, from the newest comment carrying
- * `ROW_CALL_COUNT_ASSESSED_MARKER` -- `null` for no such comment, or one whose count cannot be read
- * (`claimRecordOf`'s own rule: an assessment that cannot be read is never guessed at, so it signals again
- * rather than staying silent).
- * @param comments the row's comments, as the host returns them
- */
-export function rowCallCountAssessedCalls(comments: any[]): number | null {
-  const newest = comments.findLast((c) => String(c?.body ?? "").includes(ROW_CALL_COUNT_ASSESSED_MARKER));
-  if (newest === undefined) return null;
-  const match = ASSESSED_CALLS.exec(String(newest.body));
-  if (match === null) return null;
-  const assessedCalls = Number(match[1]);
-  return Number.isFinite(assessedCalls) ? assessedCalls : null;
-}
-
 /**
  * The body of the verdict comment `product-manager` posts on a row-call-count signal (#2762): the WRITER the
  * marker and `rowCallCountAssessedCalls` were specified without, so the marker and `calls=N` were typed by

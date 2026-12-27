@@ -19,7 +19,6 @@ import type { TestBody } from "../../lib/stand-ins/environment-fixture.types.ts"
 import type { Restore } from "../suite-slots/suite-slot-hold.types.ts";
 import type { NotFound } from "../../lib/test-runs/runner-comparison.types.ts";
 import type { AgreementOverrides, CiRunVersion, NullableCiRunVersion, PinnedCiRun, ResolvedWorktree, UnreadableCiRun, UnreadableCopy, WorktreeReadOptions } from "./tool-version-agreement.types.ts";
-import { isUnreadable } from "../../lib/unreadable.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-agreement-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -32,7 +31,6 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const library = await import("../../lib/versions/tool-version-agreement-program.ts");
 const { NOT_FOUND } = await import("../../lib/test-runs/runner-comparison.ts");
-const { readToolAgreement } = await import("../../org-health/board-truth-and-access-readings.ts");
 const { agreement, agreementReport, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = library;
 
 const MINUTE = 60_000;
@@ -174,15 +172,6 @@ test("(6) the released-tag comparison puts v0.9.0 below v0.22.0, and a pre-relea
   assert.equal(read([tool("v0.9.0")]).signals.length, 1, "v0.9.0 is behind v0.22.0 (a lexical sort gets this backwards)");
   assert.equal(read([tool("v0.22.0")], { tags: ["v0.9.0", "v0.22.0", "v0.23.0-rc.1"] }).newest, "v0.22.0");
   assert.equal(read([worktree("/w/a", "0.22.0")]).readings[0].verdict, "current", "`0.22.0` (a package.json) and `v0.22.0` (a tag) are the same release");
-});
-
-test("(6) the tick's reader asks a child, says `not asked` for a host with no tool and never throws", () => {
-  const asked = readToolAgreement(() => JSON.stringify({ now: NOW, result: read([tool("v0.22.0")]) }));
-  assert.ok(asked !== undefined && !isUnreadable(asked), "the agreement was read");
-  assert.equal(asked.result.newest, "v0.22.0");
-  assert.equal(readToolAgreement(() => JSON.stringify({ asked: false })), undefined);
-  assert.deepEqual(readToolAgreement(() => { throw new Error("timed out"); }), { unreadable: "the tool version agreement" });
-  assert.deepEqual(readToolAgreement(() => "not json"), { unreadable: "the tool version agreement" });
 });
 
 test("the worktree reader reads THROUGH node_modules, tells none from unreadable, and the project's `main` says whether the dependency is declared", () => {

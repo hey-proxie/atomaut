@@ -13,7 +13,6 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { holderOrdersOf } from "../../pulls/pr-hold-state.ts";
 import { AT_2328, HEAD, PERSON_READIED } from "../../holds/person-hold.fixtures.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 
@@ -49,10 +48,4 @@ test("HEY-305: `arm-pr` does not arm a ready pull request a person took out of t
   assert.match(held.said, /NOT arming #2603 -- #2603 is held by DanBeckDev/);
   const lifted = drive([...AT_2328, PERSON_READIED]);
   assert.deepEqual(lifted.writes, [`armPullAuto ${REPO}#2603`], `CONTROL: the lifted one is armed: ${lifted.said}`);
-});
-
-test("HEY-305: no session is asked about the board's own hold", () => {
-  const prs = [{ number: 2603, labels: [{ name: "hold:board" }], reviewDecision: null }];
-  const asked = holderOrdersOf({ prs, agents: [], declarations: new Map(), memory: {}, now: Date.parse("2026-12-23T00:00:00Z") });
-  assert.deepEqual(asked, { orders: [], memory: {} });
 });

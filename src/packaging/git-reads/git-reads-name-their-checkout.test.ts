@@ -136,7 +136,6 @@ const UNNAMED_CALLS: UnnamedCallReason[] = [
   { file: "src/worktree/stash-whose.ts", call: '"git"', kind: "session", reason: "the `stash:whose` CLI reads the stash of the repository the operator stands in; no importer" },
   { file: "src/worktree/stranded-branches.ts", call: '"git"', kind: "session", reason: "the `branches:stranded` CLI, run by an operator in the project tree; no importer" },
   { file: "src/trunk/trunk-revert-guard.ts", call: '"git"', kind: "session", reason: "a CLI `trunk.yml` runs on the project checkout; no importer" },
-  { file: "src/specs/verify-stamp.ts", call: '"git"', kind: "param", reason: "its only caller prepends `-C <checkout>` (`verifyCheckoutOf`, `HOME_CHECKOUT`) to every argv" },
 ];
 
 const sources = toolSources();

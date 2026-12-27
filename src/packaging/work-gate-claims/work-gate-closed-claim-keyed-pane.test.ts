@@ -23,26 +23,11 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { closedClaimDebris } = await import("../../work-gate/causes/rows-claims-closed.ts");
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 const { forgetActivation } = await import("../../plugins/active.ts");
 afterEach(() => forgetActivation());
 
 const AGENT_ORG = "a11ign/agent-org";
-const KEYED = "worker-agent-org-730";
-const BARE = "worker-4877";
-const idle = (label: string) => [{ label, status: "idle" }];
-
 test("positive control: the fixture project DECLARES agent-org, so a keyed pane names a row and not a stranger", () => {
   assert.equal(homeProjectDeclaration().tracker.find((t) => t.key === "agent-org")?.repo, AGENT_ORG);
-});
-
-test("agent-org#757 a keyed pane's closed row is DEBRIS ten minutes after the close, as a bare-number one's is -- not a standing seat's day", () => {
-  const closedAt = "2026-10-10T19:49:39Z";
-  const row = (session: string) => ({ number: 730, closedAt, labels: ["in-progress", "started", `session:${session}`], repo: AGENT_ORG });
-  const nowMs = Date.parse("2026-10-10T20:01:00Z");
-  assert.deepEqual(closedClaimDebris([row(KEYED)], idle(KEYED), nowMs).strip.map((r) => r.number), [730], "idle keyed pane, past the worker grace: stripped");
-  assert.deepEqual(closedClaimDebris([row(BARE)], idle(BARE), nowMs).strip.map((r) => r.number), [730], "the bare-number pane, as it already was");
-  assert.deepEqual(closedClaimDebris([row(KEYED)], [{ label: KEYED, status: "working" }], nowMs).kept.map((r) => r.number), [730], "CONTROL: a working keyed pane may be mid-turn on it");
-  assert.deepEqual(closedClaimDebris([row(KEYED)], idle(KEYED), Date.parse("2026-10-10T19:55:00Z")).kept.map((r) => r.number), [730], "CONTROL: inside the ten minutes it is held");
 });

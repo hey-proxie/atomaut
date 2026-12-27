@@ -14,15 +14,12 @@ const CASES: readonly Case[] = [
   ["a block comment holding // and closing on its line", "/* see http://x.test */ run();", ["/* see http://x.test */"]],
   ["a line comment holding /*", "// --branches=agent/*\nrun();\n/* real */", ["// --branches=agent/*", "/* real */"]],
   ["an apostrophe and a backtick inside comments", "// it's `\nrun('//'); /* it's ` */ // real", ["// it's `", "/* it's ` */", "// real"]],
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
-  ["an escaped quote in a string", "a(\"\\\" /*\"); // real", ["// real"]],
+  ["an escaped quote in a string", String.raw`a("\" /*"); // real`, ["// real"]],
   ["a string continued over a line break", "a('x\\\n/*'); // real", ["// real"]],
   ["a regex holding a backtick", "const r = /`/; // real", ["// real"]],
   ["a regex holding a quote", "const r = /'/g; // real", ["// real"]],
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
-  ["a regex holding //", "const r = /a\\//; // real", ["// real"]],
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
-  ["a regex holding /*", "const r = /\\/*/; /* real */", ["/* real */"]],
+  ["a regex holding //", String.raw`const r = /a\//; // real`, ["// real"]],
+  ["a regex holding /*", String.raw`const r = /\/*/; /* real */`, ["/* real */"]],
   ["a regex with a slash and a bracket in a class", "const r = /[\\]/`]/; // real", ["// real"]],
   ["a regex after return", "return /'/.test(s); // real", ["// real"]],
   ["a regex after typeof", "typeof /`/; // real", ["// real"]],
@@ -71,8 +68,7 @@ const JSX_CASES: readonly Case[] = [
   ["comments between a tag's attributes", "const p = <a // one\n  b=\"1\" /* two */>it's</a /* three */>; // real", ["// one", "/* two */", "/* three */", "// real"]],
   ["a self-closing tag after a comment that ends in /", "const p = <a /* b */>it's</a>; // real", ["/* b */", "// real"]],
   ["an attribute string over two lines that holds //", "const p = <a title=\"one\n// two\">x</a>; // real", ["// real"]],
-  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
-  ["an attribute string that ends in a backslash", "const p = <a title=\"\\\">it's</a>; // real", ["// real"]],
+  ["an attribute string that ends in a backslash", String.raw`const p = <a title="\">it's</a>; // real`, ["// real"]],
   ["an element as an attribute's value", "const p = <a icon=<b>it's</b>>x</a>; // real", ["// real"]],
   ["type arguments on a tag", "const p = <Select<() => Map<string, \">\">> a=\"1\">it's</Select>; // real", ["// real"]],
   ["nested elements and a fragment", "const p = <><ul><li>it's</li><br /></ul><a.b>`</a.b></>; // real", ["// real"]],

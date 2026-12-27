@@ -4,45 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { instanceCacheRead } from "../wake/fyi-delivery-and-limits.ts";
-import { LIVE_TRANSCRIPT_HORIZON_MS, liveClaudeTurns } from "../work-gate/row-call-count-orders.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { withTemporaryDirectory } from "./spawned-child-fixture.ts";
-import type { TranscriptFile, TranscriptTiming } from "./transcript-reads.types.ts";
-
-test("#3566: liveClaudeTurns does not read a transcript no write has touched within the horizon, and reads one that has", () => {
-  withTemporaryDirectory("live-turns-", (root) => assertStaleTranscriptIsNotRead(root));
-});
-
-function assertStaleTranscriptIsNotRead(root: string): void {
-  const now = Date.now();
-  mkdirSync(join(root, "project"));
-  transcript(join(root, "project"), "recent", { session: "worker-1", ageMs: LIVE_TRANSCRIPT_HORIZON_MS / 2, now });
-  transcript(join(root, "project"), "stale", { session: "worker-2", ageMs: LIVE_TRANSCRIPT_HORIZON_MS * 2, now });
-  assert.deepEqual(liveClaudeTurns({ root, now }).map((turn) => turn.session), ["worker-1"], "the control: the recent one IS read, so the empty side is not an empty root");
-  assert.deepEqual(liveClaudeTurns({ root, now, horizonMs: LIVE_TRANSCRIPT_HORIZON_MS * 3 }).map((turn) => turn.session).toSorted(compareCodeUnits), ["worker-1", "worker-2"], "a wider horizon reads both");
-}
-
-/**
- * One line of a transcript: the record as JSON, and its newline.
- * @param record the record written on the line
- */
-const line = (record: object) => `${JSON.stringify(record)}\n`;
-
-/**
- * One transcript under `root` whose newest write was `ageMs` ago, holding one billed turn for `session`.
- * @param root the directory the transcript is written in
- * @param name the file's name, without its extension
- * @param given the session and timing of the transcript
- * @param given.session the session the one billed turn is for
- * @param given.ageMs how long before `now` the last write is, in milliseconds
- * @param given.now the time the reading is taken at, in epoch milliseconds
- */
-function transcript(root: string, name: string, { session, ageMs, now }: TranscriptTiming) {
-  const file = join(root, `${name}.jsonl`);
-  writeFileSync(file, line({ type: "user", message: { content: `You are \`${session}\`.` } })
-    + line({ timestamp: new Date(now - ageMs).toISOString(), message: { id: `m-${name}`, usage: { input_tokens: 1, output_tokens: 1 } } }));
-  utimesSync(file, new Date(now - ageMs), new Date(now - ageMs));
-}
+import type { TranscriptFile } from "./transcript-reads.types.ts";
 
 /**
  * One transcript line: the wake prompt, or a billed assistant turn with this cache-read figure.
