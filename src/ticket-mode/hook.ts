@@ -49,8 +49,8 @@ export type { OutcomeRead } from "./hook/stop-types.types.ts";
  */
 const BOARD_MCP_WHY = "atomaut mcp acts with the person's board key, so a run never starts it or calls its tools";
 const COMMAND_START = String.raw`(?:^|[;&|(\x60]|\$\()\s*`;
-/** One character of a word, or a quoted stretch of it, which may hold spaces. */
-const QUOTABLE = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'])`;
+/** One character of a word, an escaped one, or a quoted stretch, which may hold spaces. Unquoted, a word ends at `;`, `&` or `|`, so an option never swallows the next command. */
+const QUOTABLE = String.raw`(?:"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S]|[^\s"'\\;&|])`;
 /**
  * The options of one wrapper, as a pattern source. A cluster ending in one of the letters `short`, or one of the `long` names, takes the next word; any other option stands alone. No option reads both ways: a value is never taken
  * for the program, and a long run of options cannot make the match try every split. PURE.
@@ -60,8 +60,8 @@ const optionsTaking = (short: string, long = ""): string => {
   const valued = String.raw`(?:-[^-\s${short}]*[${short}]${longNames})\s`;
   return String.raw`(?:\s+(?:${valued}\s*${QUOTABLE}+|(?!${valued})-${QUOTABLE}*))*`;
 };
-/** The directory a wrapper may be named by. No `=`, so an assignment is never also read as a wrapper. */
-const BY_PATH = String.raw`(?:[^\s;&|=]*\/)?`;
+/** The directory a wrapper may be named by. No `=` and no leading `-`, so neither an assignment nor an option is also read as a wrapper: a word read both ways doubles the match's time. */
+const BY_PATH = String.raw`(?:(?!-)[^\s;&|=]*\/)?`;
 /** `env -S` is left out on purpose, though `shell-handoffs.ts` lists it: its value is the command that runs, so it must not be skipped. */
 const ENV_WRAPPER = `${BY_PATH}env${optionsTaking("uCPa", "unset|chdir|argv0")}`;
 /** The duration never starts with `-`, so an option's value is not taken for the program. */

@@ -62,6 +62,9 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "behind npx by its path", command: "/usr/bin/npx atomaut mcp" },
   { name: "behind a chain of wrappers", command: "time -p env -a n timeout -k 1 5 atomaut mcp" },
   { name: "behind env -S, whose value is the command", command: "env -S atomaut mcp" },
+  { name: "behind an escaped quote in a value", command: "env -u a\\\"b atomaut mcp" },
+  { name: "behind an escaped quote in a quoted value", command: "env -u \"a\\\"b c\" atomaut mcp" },
+  { name: "behind an escaped space in a value", command: "env -a my\\ name atomaut mcp" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);
@@ -92,6 +95,9 @@ testEach("a command that only names the server's files or another mcp command is
   { name: "command -V atomaut mcp", command: "command -V atomaut mcp" },
   { name: "time -p atomaut mcp-check", command: "time -p atomaut mcp-check" },
   { name: "time -p npx eslint src/mcp/server.ts", command: "time -p npx eslint src/mcp/server.ts" },
+  { name: "a grep after an option that ends its command", command: "time -p;grep atomaut mcp f" },
+  { name: "a grep after a value that is piped", command: "time -o x|grep atomaut mcp" },
+  { name: "an echo after a value that ends its command", command: "time -f %e&echo atomaut mcp" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
@@ -100,6 +106,8 @@ testEach("a long run of wrapper words that leads to no refused command does not 
   { name: "env -u over and over", command: `env${" -u".repeat(1000)} true` },
   { name: "env and an assignment over and over", command: `${"env A=1 ".repeat(1000)}true` },
   { name: "assignments that end in a wrapper's path", command: `${"A=/bin/env ".repeat(1000)}true` },
+  { name: "options that look like a wrapper's path", command: `env${" -/env".repeat(1000)} true` },
+  { name: "env and its option's value over and over", command: `${"env -a x ".repeat(1000)}true` },
 ], ({ command }) => {
   const started = performance.now();
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
