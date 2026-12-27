@@ -34,8 +34,8 @@ function quotedEntry(line: string): string | null {
 }
 
 function isQuotedPath(path: string): boolean {
-  const needsBackticks = !isPlainPath(path) && /[/.]/.test(path);
-  return needsBackticks && isPathText(path) && isWithinRepository(path);
+  const requiresBackticks = !isPlainPath(path) && /[/.]/.test(path);
+  return requiresBackticks && isPathText(path) && isWithinRepository(path);
 }
 
 /** A glob, a `.` or `..` segment and a leading `/` (a URL after its scheme) in `path` name no path of the repository. */
