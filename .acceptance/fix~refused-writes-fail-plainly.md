@@ -5,5 +5,5 @@ Acceptance:
 ```bash
 set -euo pipefail
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts \
-  src/gh-ledger/wrapper-refused-writes.e2e.test.ts src/pulls/pr-open.test.ts plugins/github/app-token.test.ts
+  src/gh-ledger/wrapper-refused-writes.e2e.test.ts src/pulls/pr-open.test.ts plugins/github/app-token.test.ts plugins/github/checks/doctor-gh.test.ts
 ```
