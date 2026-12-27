@@ -62,9 +62,9 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "behind npx by its path", command: "/usr/bin/npx atomaut mcp" },
   { name: "behind a chain of wrappers", command: "time -p env -a n timeout -k 1 5 atomaut mcp" },
   { name: "behind env -S, whose value is the command", command: "env -S atomaut mcp" },
-  { name: "behind an escaped quote in a value", command: "env -u a\\\"b atomaut mcp" },
-  { name: "behind an escaped quote in a quoted value", command: "env -u \"a\\\"b c\" atomaut mcp" },
-  { name: "behind an escaped space in a value", command: "env -a my\\ name atomaut mcp" },
+  { name: "behind an escaped quote in a value", command: String.raw`env -u a\"b atomaut mcp` },
+  { name: "behind an escaped quote in a quoted value", command: String.raw`env -u "a\"b c" atomaut mcp` },
+  { name: "behind an escaped space in a value", command: String.raw`env -a my\ name atomaut mcp` },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);

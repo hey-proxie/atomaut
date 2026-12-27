@@ -122,7 +122,8 @@ function wrappersBefore(words: readonly string[]): number[] {
   let nearest = -1;
   for (const [at, word] of words.entries()) {
     before.push(nearest);
-    if (WRAPPERS.has(baseName(word)) && (nearest === -1 || !doesTakeValue(baseName(words[nearest]), words[at - 1]))) nearest = at;
+    const isValue = nearest !== -1 && doesTakeValue(baseName(words[nearest]), words[at - 1]);
+    if (WRAPPERS.has(baseName(word)) && !isValue) nearest = at;
   }
   return before;
 }
