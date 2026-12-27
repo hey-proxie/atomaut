@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, chmodSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prepareContext } from "../../wake/fyi-queue.ts";
-import { stateFileVerdict, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, STATE_FILE_MAX_BYTES } from "../../wake/fyi-delivery-and-limits.ts";
-import { orderClockIn } from "../../wake/merge-queue-wait.ts";
+import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { stateFileVerdict, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, STATE_FILE_MAX_BYTES } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { DecideOptions } from "./wake-clear-instead-of-compact.types.ts";
 

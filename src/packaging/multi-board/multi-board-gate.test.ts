@@ -17,11 +17,13 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { scopesOf } from "../../work-gate/vocabulary.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { ledgerLine, readLedger } from "../../wake/session-endings.ts";
-import { readLedgerDeliveries, stuckRowOf } from "../../wake/merge-queue-wait.ts";
-import { reviewerMismatch, orderPullRequest, orderPullRequestRef, noReviewCheckoutFor, isReviewerOrder, liveReviewers } from "../../wake/reviewer-tokens-and-checkouts.ts";
-import { isPerRowInstance } from "../../wake/fyi-delivery-and-limits.ts";
-import { codeRepositoryOf } from "../../wake/exit-and-limits.ts";
+import { ledgerLine, readLedger } from "../../wake/delivery-ledger.ts";
+import { readLedgerDeliveries } from "../../wake/merge-queue-wait/ledger-deliveries-reading.ts";
+import { stuckRowOf } from "../../wake/merge-queue-wait/stuck-cause-keys.ts";
+import { reviewerMismatch, orderPullRequest, orderPullRequestRef, noReviewCheckoutFor, liveReviewers } from "../../wake/reviewer-tokens-and-checkouts.ts";
+import { isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { isPerRowInstance } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { parityOwner, reviewerSeat, reviewerInstance, reviewerInstanceNumber, seatName, subjectRef, subjectMention }
   from "../../review/review-attribution.ts";
 

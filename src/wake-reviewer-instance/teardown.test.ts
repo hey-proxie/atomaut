@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { endFinishedReviewers } from "../wake/seat-reset.ts";
+import { endFinishedReviewers } from "../wake/reviewer-teardown.ts";
 import { agents } from "./reviewer-instance-fixture.ts";
 import type { TeardownRecord, TeardownSetup } from "./teardown.types.ts";
 

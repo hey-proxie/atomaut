@@ -3,10 +3,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliver } from "../../wake/fyi-queue.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { deliverHandoffs } from "../../wake/session-endings.ts";
 import { reviewerMismatch } from "../../wake/reviewer-tokens-and-checkouts.ts";
-import { handoffId } from "../../wake/seat-reset.ts";
+import { handoffId } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 

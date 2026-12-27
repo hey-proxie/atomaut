@@ -4,7 +4,8 @@
 import { ONE_SHOT_SPAWN_CAUSES } from "../../sessions/orchestrator-one-shot.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES } from "../../sessions/ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../../pulls/arm-pr-program.ts";
-import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder, rowMention } from "../exit-and-limits.ts";
+import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder } from "../exit-and-limits.ts";
+import { rowMention } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { rowRefOfOrder } from "./order-row-ref.ts";
 import type { PilotOrder, RosterOptions, RosterSeats, RoleChoice, SpareLabelRow, SpareSeat, SpawnOrderFacts } from "./spawn-role-choice.types.ts";
 import type { LiveAgent } from "../index.types.ts";

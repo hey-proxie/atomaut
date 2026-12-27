@@ -1,6 +1,8 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { escalateStuck, sessionStateOf, REASK_AFTER_MS } from "../../wake/merge-queue-wait.ts";
+import { escalateStuck } from "../../wake/merge-queue-wait/stuck-escalation.ts";
+import { sessionStateOf } from "../../wake/merge-queue-wait/row-label-reask.ts";
+import { REASK_AFTER_MS } from "../../wake/merge-queue-wait/stuck-cause-keys.ts";
 import { escalationMemory } from "../../wake/ci-class-and-spares.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

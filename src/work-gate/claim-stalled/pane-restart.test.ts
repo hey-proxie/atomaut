@@ -3,10 +3,10 @@
  */
 import { afterEach, test } from "node:test";
 import { existsSync } from "node:fs";
-import { readLedger } from "../../wake/session-endings.ts";
+import { readLedger } from "../../wake/delivery-ledger.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
-import { keptClaimsPath } from "../../wake/ci-class-and-spares.ts";
-import { deliver } from "../../wake/fyi-queue.ts";
+import { keptClaimsPath } from "../../wake/ci-class-and-spares/claim-releases.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { deliveryCounts, VOIDED } from "../../wake/seat-reset.ts";
 import { gitInvocation } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { forgetActivation } from "../../plugins/active.ts";

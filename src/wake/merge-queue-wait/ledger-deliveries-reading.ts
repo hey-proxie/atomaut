@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { ESCALATED, RESET, VOIDED, ledgerKeyOf } from "../seat-reset.ts";
-import { NO_CLEAR_FIELD } from "../session-endings.ts";
+import { NO_CLEAR_FIELD } from "../delivery-ledger.ts";
 import type { LedgerDelivery, LedgerLine } from "./ledger-deliveries-reading.types.ts";
 
 /**

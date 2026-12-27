@@ -27,7 +27,9 @@ writeFileSync(HOST_FILE, hostFile({ ".github": DOT_CLONE, "agent-org": "/repos/a
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { cloneOfKey } = await import("../../claim-stall/stall-causes-and-claim-readings.ts");
-const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
+const { noReviewCheckoutFor } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
+const { prepareReviewCheckout, removeReviewCheckout } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { reviewCloneOf } = await import("../../ticket-mode/reviewer-gate/review-checkout.ts");
 const { cloneOfDeclared } = await import("../../project/declared-clone.ts");
 const { reviewerInstance, reviewerSeat } = await import("../../review/review-attribution.ts");
 

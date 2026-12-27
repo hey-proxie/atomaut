@@ -3,7 +3,8 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { escalateStuck, ESCALATION_LABEL, REASK_AFTER_MS } from "../../wake/merge-queue-wait.ts";
+import { escalateStuck } from "../../wake/merge-queue-wait/stuck-escalation.ts";
+import { ESCALATION_LABEL, REASK_AFTER_MS } from "../../wake/merge-queue-wait/stuck-cause-keys.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 import { PARKED_LABEL } from "../../holds/wait-condition.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

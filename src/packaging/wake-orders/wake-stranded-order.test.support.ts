@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handoffId } from "../../wake/seat-reset.ts";
+import { handoffId } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { OrderOptions, ScratchBody } from "./wake-stranded-order.types.ts";
 
 export const HOUR = 3_600_000;

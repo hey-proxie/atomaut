@@ -11,9 +11,10 @@ import { withOrchestratorOneShot } from "../../sessions/orchestrator-one-shot.ts
 import { withCeoOneShot } from "../../sessions/ceo-one-shot.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { rows } from "../../plugins/rows.ts";
-import { defaultGh, rowMention, type RowRef } from "../exit-and-limits.ts";
-import { rowRefOfOrder } from "../pull-request-spawn-orders.ts";
-import { trackerRepositoryOf } from "../fyi-queue.ts";
+import { defaultGh } from "../exit-and-limits.ts";
+import { rowMention, trackerRepositoryOf } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { type RowRef } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
+import { rowRefOfOrder } from "../pull-request-spawn-orders/order-row-ref.ts";
 import type { RouteKey, OrderCause } from "./spawn-claimability-and-refusals.types.ts";
 import type { LaneOrder, OneShotLanesOptions, RoutesForStartsOptions, RowForTier, RowReader, StartRouting, TierOfRowOptions } from "./tier-and-route-of-rows.types.ts";
 /**

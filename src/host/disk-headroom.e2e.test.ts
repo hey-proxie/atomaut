@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
+import { SETTLE_TEST_CLOCK_ENV } from "../ticket-mode/seat-prompt/context-reset.ts";
 import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { STUB_MODE } from "./disk-headroom.test.support.ts";
 

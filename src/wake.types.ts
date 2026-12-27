@@ -1,8 +1,10 @@
-import type { escalateStuck } from "./wake/merge-queue-wait.ts";
-import type { deliver, ridingGateOrders } from "./wake/fyi-queue.ts";
+import type { escalateStuck } from "./wake/merge-queue-wait/stuck-escalation.ts";
+import type { deliver } from "./wake/fyi-queue/order-delivery.ts";
+import type { ridingGateOrders } from "./wake/fyi-queue/fyi-drops-and-riding.ts";
 import type { routeOrders } from "./routes/triage-route-program.ts";
 import type { deliverHandoffs, sparePathsFrom } from "./wake/session-endings.ts";
-import type { RouteKey, spawnClaimer } from "./wake/release-line-and-seats.ts";
+import type { RouteKey } from "./wake/release-line-and-seats/spawn-claimability-and-refusals.types.ts";
+import type { spawnClaimer } from "./wake/release-line-and-seats/claim-spawner.ts";
 import type { Routed } from "./routes/engineer-route-program.ts";
 import type { AccountLimit } from "./accounts/account-limit.ts";
 import type { GateTick, HandoffsTick, QueuedTick, ReadyTick, ReviewerTick, RoutedTick, TickPaths, WithStalls } from "./wake.ts";

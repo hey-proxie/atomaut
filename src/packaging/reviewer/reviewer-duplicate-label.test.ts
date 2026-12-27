@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { endFinishedReviewers } from "../../wake/seat-reset.ts";
+import { endFinishedReviewers } from "../../wake/reviewer-teardown.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { PassOverrides, RecordedLine, Workspace } from "./reviewer-duplicate-label.types.ts";
 

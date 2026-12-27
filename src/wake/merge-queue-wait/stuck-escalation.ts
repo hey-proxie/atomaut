@@ -1,7 +1,8 @@
 /**
  * Escalating a stuck cause: each stuck line is taken to the row that asks `ceo` about it, labelled or filed, and recorded so it is asked once per run.
  */
-import { guardedGh, codeRepositoryOf } from "../exit-and-limits.ts";
+import { guardedGh } from "../exit-and-limits.ts";
+import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";

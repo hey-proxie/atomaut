@@ -3,8 +3,8 @@
  */
 import { join } from "node:path";
 import { worktreeOwner } from "../../worktree/worktree-owner-program.ts";
-import { trackerRepositoryOf } from "../fyi-queue.ts";
-import { reviewCloneOf } from "../reviewer-tokens-and-checkouts.ts";
+import { trackerRepositoryOf } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { reviewCloneOf } from "../../ticket-mode/reviewer-gate/review-checkout.ts";
 import type { ClaimTarget, ClaimTargetInput, KeptClaim, KeptTreeReadOptions, KeyedCloneResult, ReplacingOrder, RowClaimArgumentsInput, SettledKeptClaim, SettleGoneKeptOptions, WorktreeBlockInput } from "./kept-trees-and-claim-target.types.ts";
 import { verdictLine } from "./claim-launch-and-release.ts";
 /** A branch slug is a hint to a human reading the branch list, so a few words of the title are enough. */

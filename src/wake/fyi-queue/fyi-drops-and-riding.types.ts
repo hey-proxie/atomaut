@@ -1,4 +1,4 @@
-import type { dropHandoffs } from "../seat-reset.ts";
+import type { dropHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { QueuedItem } from "./index.types.ts";
 
 /** The seams of dropping expired FYIs: the retirement, the line said for each, and the clock. */

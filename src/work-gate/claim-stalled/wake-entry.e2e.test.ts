@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pruneGoneKeptClaims, readKeptClaims } from "../../wake/ci-class-and-spares.ts";
+import { pruneGoneKeptClaims } from "../../wake/ci-class-and-spares.ts";
+import { readKeptClaims } from "../../wake/ci-class-and-spares/claim-releases.ts";
 import { keptScratch } from "./wake-entry.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 

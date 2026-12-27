@@ -12,7 +12,8 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { escalateStuck, ESCALATION_LABEL } from "../../wake/merge-queue-wait.ts";
+import { escalateStuck } from "../../wake/merge-queue-wait/stuck-escalation.ts";
+import { ESCALATION_LABEL } from "../../wake/merge-queue-wait/stuck-cause-keys.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

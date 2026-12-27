@@ -3,7 +3,8 @@ import type { DoorRun } from "../review/review-trust.ts";
 import type { AccountLimit } from "../accounts/account-limit.ts";
 import type { OrchestratorOneShot } from "../sessions/orchestrator-one-shot.types.ts";
 import type { CeoOneShot } from "../sessions/ceo-one-shot.types.ts";
-import type { ClaimRefused, ClaimedRow, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders.ts";
+import type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.types.ts";
+import type { ClaimedRow } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 import type { ReviewerDependencies } from "./reviewer-tokens-and-checkouts.types.ts";
 import type { ReleaseRequest } from "../claims/claim-stall.types.ts";
 

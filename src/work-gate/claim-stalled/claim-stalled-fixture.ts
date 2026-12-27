@@ -2,7 +2,7 @@
  * Shared setup for the claim-stall tests: the clock and ids, the claim and comment writers, the fake tick and host, and the release and spawn fixtures.
  */
 
-import { spawnClaimer } from "../../wake/release-line-and-seats.ts";
+import { spawnClaimer } from "../../wake/release-line-and-seats/claim-spawner.ts";
 
 import { claimRecordComment } from "../../row-claim-program.ts";
 

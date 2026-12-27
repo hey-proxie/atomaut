@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import { firstLine } from "../agents/herdr-agents.ts";
 import { rows } from "../plugins/rows.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
-import { HANDOFF_STALE_MS } from "./seat-reset.ts";
-import { authorOf, waitedFor } from "./fyi-queue.ts";
+import { HANDOFF_STALE_MS, waitedFor } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { authorOf } from "./fyi-queue.ts";
 import type { DropUnknownArguments, OrderText, RecordDropOptions, SweepUnknownArguments, TellRowArguments, UnknownDropDependencies, UnknownOrder, UnknownSession, UnknownSweep } from "./dropped-orders.types.ts";
 
 /**

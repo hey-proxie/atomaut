@@ -3,9 +3,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed } from "../../wake/fyi-queue.ts";
+import { addressed, engineerBriefAbsolute } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { engineerBrief } from "../../wake/session-endings.ts";
-import { engineerBriefAbsolute } from "../../wake/pull-request-spawn-orders.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
 import { CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
 import type { SpawnedOrderOptions } from "./wake-order-shape.test.types.ts";

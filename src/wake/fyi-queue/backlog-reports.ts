@@ -1,8 +1,8 @@
 /**
  * The backlog of the queue as the tick reports it: the stale-order lines, the per-session backlog lines with their advice, and whether a session has a workspace.
  */
-import { HANDOFF_STALE_MS, staleHandoffs } from "../seat-reset.ts";
-import { waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { HANDOFF_STALE_MS, waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { staleHandoffs } from "../seat-reset.ts";
 import type { AgentLabel } from "../session-endings.types.ts";
 import type { QueuedItem } from "./index.types.ts";
 import type { SessionBacklog } from "./backlog-reports.types.ts";

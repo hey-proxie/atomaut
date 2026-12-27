@@ -1,8 +1,7 @@
 /**
  * The FYIs that are dropped when they go stale, and the held FYIs that ride a gate order to the seat it is addressed to, with the text they add.
  */
-import { FYI_STALE_MS, dropHandoffs } from "../seat-reset.ts";
-import { waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { FYI_STALE_MS, dropHandoffs, waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { fitBatch } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
 import type { QueuedItem } from "./index.types.ts";
 import type { ExpiredFyiSeams, RetireRiddenFyisOptions, RideableOrder, RideInput, RiddenOrders } from "./fyi-drops-and-riding.types.ts";

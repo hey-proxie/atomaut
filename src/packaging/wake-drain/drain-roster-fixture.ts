@@ -39,10 +39,12 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 export const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 export const { copyToolAndProject, importClosure, toolFile } = await import("../tool-copy/copied-tool-fixture.ts");
-const { deliver: settlingDeliver } = await import("../../wake/fyi-queue.ts");
+const { deliver: settlingDeliver } = await import("../../wake/fyi-queue/order-delivery.ts");
 export const { route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN } = await import("../../wake/exit-and-limits.ts");
-export const { engineerRoles, spawnableRole } = await import("../../wake/pull-request-spawn-orders.ts");
-export const { activeDrain, drainedRoles, drainInForce, cyclesReport, spawnClaimability, rowOfOrder, CLEAN_CYCLES_TARGET } = await import("../../wake/release-line-and-seats.ts");
+export const { engineerRoles } = await import("../../ticket-mode/seat-prompt/delivered-text.ts");
+export const { spawnableRole } = await import("../../wake/pull-request-spawn-orders/spawn-role-choice.ts");
+export const { activeDrain, drainedRoles, drainInForce, cyclesReport, CLEAN_CYCLES_TARGET } = await import("../../wake/release-line-and-seats/drain-and-cycle-count.ts");
+export const { spawnClaimability, rowOfOrder } = await import("../../wake/release-line-and-seats/spawn-claimability-and-refusals.ts");
 export const { readSpareCycles, sparePathsFrom } = await import("../../wake/session-endings.ts");
 export const { drainReason } = await import("../../row-claim/runner-rule.ts");
 export const { claimRow } = await import("../../row-claim-program.ts");

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { instanceCacheRead } from "../wake/fyi-delivery-and-limits.ts";
+import { instanceCacheRead } from "../ticket-mode/seat-prompt/context-window.ts";
 import type { TranscriptFile } from "./transcript-reads.types.ts";
 
 /**

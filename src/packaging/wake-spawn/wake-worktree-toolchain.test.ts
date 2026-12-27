@@ -4,7 +4,7 @@
  */
 import { test, after, afterEach } from "node:test";
 import type { LabelledAgent } from "../../index.types.ts";
-import type { ToolchainGate } from "../../wake/pull-request-spawn-orders.ts";
+import type { ToolchainGate } from "../../wake/pull-request-spawn-orders/spawn-seams.types.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,8 +22,10 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { deliver, HOST_REPOS } = await import("../../wake/fyi-queue.ts");
-const { spawnClaimer, isRebuildCheckOn, worktreeToolchainReason, sayToolchainRefusal, REBUILD_CHECK_SWITCH } = await import("../../wake/release-line-and-seats.ts");
+const { deliver } = await import("../../wake/fyi-queue/order-delivery.ts");
+const { HOST_REPOS } = await import("../../ticket-mode/seat-prompt/delivered-text.ts");
+const { spawnClaimer } = await import("../../wake/release-line-and-seats/claim-spawner.ts");
+const { isRebuildCheckOn, worktreeToolchainReason, sayToolchainRefusal, REBUILD_CHECK_SWITCH } = await import("../../wake/release-line-and-seats/toolchain-and-rebuild-checks.ts");
 const { startedPanes } = await import("../started-programs/started-pane.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");

@@ -19,9 +19,9 @@ import { promptable, clearThenPrompt as settlingClearThenPrompt, queueable, queu
   deepQueueRefusal, DEEP_QUEUE, NEEDS_DECISION_FLAG, EXIT, senderName, resolveSender, attributed,
   deliveredText }
   from "../../sessions/prompt-session-program.ts";
-import { readHandoffs } from "../../wake/seat-reset.ts";
-import { handoffOrder } from "../../wake/session-endings.ts";
-import { addressed } from "../../wake/fyi-queue.ts";
+import { readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 import { readLoadedRules } from "../documentation/rules-files.ts";
 import type { RunBody, QuietRun, StderrCapture } from "../index.types.ts";

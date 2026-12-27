@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveEndedHandoffs } from "../../wake/session-endings.ts";
-import { handoffId } from "../../wake/seat-reset.ts";
+import { handoffId } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { HandoffReadings, HolderFacts } from "./wake-orphaned-handoff.types.ts";
 
 const HOUR = 3_600_000;

@@ -2,8 +2,8 @@
  * The comments and label of a stuck row, read and written on the row: the question an escalation asks, and the re-ask once a cleared label is still owed one.
  */
 import { rows } from "../../plugins/rows.ts";
-import { defaultRun } from "../exit-and-limits.ts";
-import { readAgent } from "../fyi-queue.ts";
+import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
+import { readAgent } from "../fyi-queue/start-readiness.ts";
 import { herdrReason } from "../../agents/herdr-agents.ts";
 import { MAX_DELIVERIES } from "../fyi-delivery-and-limits.ts";
 import { ESCALATION_LABEL, REASK_AFTER_MS, escalationMarker, reaskMarker, sessionOfKey } from "./stuck-cause-keys.ts";

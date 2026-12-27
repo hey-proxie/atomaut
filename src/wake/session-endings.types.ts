@@ -1,7 +1,7 @@
 import type { writeFileSync } from "node:fs";
-import type { CheckoutDeps as CheckoutDependencies } from "./reviewer-tokens-and-checkouts.ts";
-import type { OrderClock } from "./fyi-delivery-and-limits.ts";
-import type { dropHandoffs } from "./seat-reset.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import type { OrderClock } from "../ticket-mode/seat-prompt/order-clock.types.ts";
+import type { dropHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { CommandRunner, LiveAgent } from "./index.types.ts";
 
 /** What the ended-session reader is given: the spare and reviewer cycle lines, the endings, and the registries of each start path. */

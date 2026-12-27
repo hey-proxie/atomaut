@@ -12,7 +12,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliver, READY_BOUND_MS, SUBMIT_BOUND_MS, ENTER_BOUND_MS } from "../../wake/fyi-queue.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
+import { READY_BOUND_MS, SUBMIT_BOUND_MS, ENTER_BOUND_MS } from "../../wake/fyi-queue/start-readiness.ts";
 import type { Pane } from "./wake-confirms-first-prompt.types.ts";
 
 const ORDER = {

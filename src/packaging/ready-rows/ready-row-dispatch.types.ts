@@ -1,4 +1,4 @@
-import type { deliver } from "../../wake/fyi-queue.ts";
+import type { deliver } from "../../wake/fyi-queue/order-delivery.ts";
 
 /** The arguments of the test's delivery: the orders, the agents and roster it sees, and the seams it is given. */
 export type DeliverArguments = { orders: Parameters<typeof deliver>[0]; agents: Parameters<typeof deliver>[1]["agents"]; roster: Parameters<typeof deliver>[1]["roster"]; deps?: Parameters<typeof deliver>[2] };

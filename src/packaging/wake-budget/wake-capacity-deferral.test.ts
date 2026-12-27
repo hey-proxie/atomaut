@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { finishTick } from "../../wake.ts";
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { spentSeen } from "../../wake/exit-and-limits.ts";
-import { splitRefusals, refusalReport } from "../../wake/merge-queue-wait.ts";
+import { splitRefusals, refusalReport } from "../../wake/merge-queue-wait/refusal-reading.ts";
 import { CAPACITY_WAIT_LIMIT_MS } from "../../wake/session-endings.ts";
 import type { TemporaryDirectoryBody } from "./wake-capacity-deferral.types.ts";
 

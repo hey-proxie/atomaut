@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ensureReviewerToken } from "../wake/reviewer-tokens-and-checkouts.ts";
+import { ensureReviewerToken } from "../reviewer/reviewer-gate-sync.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { APP, APP_KEY, NOW_MS } from "./app-tokens.test.support.ts";
 

@@ -13,7 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
+import { deliver as settlingDeliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../sessions/prompt-session-program.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";

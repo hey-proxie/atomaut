@@ -10,9 +10,9 @@ import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { deliver } from "../../wake/fyi-queue.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
-import { escalateStuck } from "../../wake/merge-queue-wait.ts";
+import { escalateStuck } from "../../wake/merge-queue-wait/stuck-escalation.ts";
 import { seedWorld, noGh } from "../work-gate/gate-builders-fixture.ts";
 
 afterEach(() => forgetActivation());

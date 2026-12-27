@@ -4,12 +4,13 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { route, WAKEABLE, EXIT } from "../../wake/exit-and-limits.ts";
+import { route, EXIT } from "../../wake/exit-and-limits.ts";
+import { WAKEABLE } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
 import { undelivered, parseOrders } from "../../wake/seat-reset.ts";
-import { readLedger } from "../../wake/session-endings.ts";
+import { readLedger } from "../../wake/delivery-ledger.ts";
 import { readAgents } from "../../agents/herdr-agents.ts";
-import { addressed } from "../../wake/fyi-queue.ts";
-import { CLEAR_TIMEOUT_MS } from "../../wake/fyi-delivery-and-limits.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { CLEAR_TIMEOUT_MS } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliver, agents, ROSTER, refusalText } from "./stand-ins-fixture.ts";
 import type { RouteRefusal } from "../index.types.ts";

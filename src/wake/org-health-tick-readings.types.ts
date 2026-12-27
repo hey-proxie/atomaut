@@ -1,4 +1,4 @@
-import type { handoffBacklog } from "./fyi-queue.ts";
+import type { handoffBacklog } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { CommandRunner } from "./index.types.ts";
 
 /** A pane that is at a prompt its order has not been answered at: the session, the pane and the prompt it shows. */

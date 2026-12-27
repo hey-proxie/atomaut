@@ -32,8 +32,10 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 const { scopesOf } = await import("../../work-gate/vocabulary.ts");
 const { lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
-const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf, linkKeyedDependencies, withReviewCheckout, repointedForReviewer, REPO_ROOT } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
-const { reviewerEnvironment } = await import("../../wake/pull-request-spawn-orders.ts");
+const { noReviewCheckoutFor, withReviewCheckout } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
+const { prepareReviewCheckout, removeReviewCheckout, linkKeyedDependencies, repointedForReviewer } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { reviewCloneOf, REPO_ROOT } = await import("../../ticket-mode/reviewer-gate/review-checkout.ts");
+const { reviewerEnvironment } = await import("../../ticket-mode/reviewer-gate/reviewer-environment.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 

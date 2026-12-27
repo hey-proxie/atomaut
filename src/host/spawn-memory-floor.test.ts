@@ -8,14 +8,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
 import {
   holdForMemory, parseMemAvailableKb, readMemAvailable, spawnMemoryGate, SPAWN_MEMORY_FLOOR_KB, MEMINFO_PATH, MEMINFO_ENV,
 } from "./spawn-memory-floor.ts";
 import type { ClaimOrder } from "./spawn-memory-floor.types.ts";
 import { DEFAULT_MEMORY_MAX } from "@hey-proxie/toolchain/lib/test-memory-cap";
-import { deliver } from "../wake/fyi-queue.ts";
+import { deliver } from "../wake/fyi-queue/order-delivery.ts";
 import { INSIDE } from "../review/review-trust.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";
@@ -23,7 +23,6 @@ import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.ty
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { main } from "../wake.ts";
-import { pathToFileURL } from "node:url";
 import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 
 const KB_PER_MB = 1024;

@@ -2,11 +2,11 @@
  * Typing one order into its seat: the prompt, the window it is sent into, a started seat's undo when its start did not land, and the follow-up check.
  */
 import { firstLine, herdrAgentName, closedNote, ORG_SESSION } from "../../agents/herdr-agents.ts";
-import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { prepareContext, sleepSync } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { AGENT_ABSENT } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
-import { spawnEnvironment } from "../pull-request-spawn-orders.ts";
-import { CONTEXT_ACTION, sleepSync } from "../fyi-delivery-and-limits.ts";
+import { spawnEnvironment } from "../pull-request-spawn-orders/spawn-environment.ts";
+import { CONTEXT_ACTION } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { notReadyWhy, untakenWhy } from "./start-readiness.ts";
 import type { ContextOrder, ContextOutcome, ContextSeams, GateOrder, ModelProfile, PromptSeams, PromptTarget, TypePromptSeams } from "./prompt-delivery.types.ts";
 

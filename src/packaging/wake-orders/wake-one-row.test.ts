@@ -14,10 +14,11 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { route, withSpareInstances, engineerEligibility, spentSeen } from "../../wake/exit-and-limits.ts";
-import { deliver } from "../../wake/fyi-queue.ts";
-import { engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
-import { spawnClaimer, consecutiveClean, cyclesReport } from "../../wake/release-line-and-seats.ts";
-import { isSpareRole } from "../../wake/merge-queue-wait.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
+import { engineerRoles } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { spawnClaimer } from "../../wake/release-line-and-seats/claim-spawner.ts";
+import { consecutiveClean, cyclesReport } from "../../wake/release-line-and-seats/drain-and-cycle-count.ts";
+import { isSpareRole } from "../../wake/merge-queue-wait/spare-instances.ts";
 import { readSpareCycles, sparePathsFrom } from "../../wake/session-endings.ts";
 import { registerSpawn, settleAbsentInstance } from "../../wake/fyi-delivery-and-limits.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";

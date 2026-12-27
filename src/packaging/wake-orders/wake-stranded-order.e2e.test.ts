@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { readHandoffs, handoffQueuePath } from "../../wake/seat-reset.ts";
+import { readHandoffs, handoffQueuePath } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { HOUR, AT_TEARDOWN, queueWith, scratch, order } from "./wake-stranded-order.test.support.ts";
 

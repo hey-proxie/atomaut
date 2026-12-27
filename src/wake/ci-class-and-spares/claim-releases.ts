@@ -10,15 +10,15 @@ import type { LiveAgent } from "../index.types.ts";
 import type { ReleasePlan } from "./release-row-comments.types.ts";
 import { statMtime, writeJsonObject, doesPathExist } from "../../claims/claim-stall.ts";
 import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
-import { guardedGh, rowMention } from "../exit-and-limits.ts";
+import { guardedGh } from "../exit-and-limits.ts";
+import { rowMention, trackerRepositoryOf } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import type { SpareInstance } from "../exit-and-limits.types.ts";
 import { CLAIM_LANDED, ROW_CLAIM, defaultExec } from "../release-line-and-seats/claim-spawner.ts";
 import { keyedClone } from "../release-line-and-seats/kept-trees-and-claim-target.ts";
 import type { KeptClaim } from "../release-line-and-seats/kept-trees-and-claim-target.types.ts";
 import { launchWorktree, verdictLine } from "../release-line-and-seats/claim-launch-and-release.ts";
-import { trackerRepositoryOf } from "../fyi-queue.ts";
-import { spawnEnvironment } from "../pull-request-spawn-orders.ts";
-import { isSpareRole } from "../merge-queue-wait.ts";
+import { spawnEnvironment } from "../pull-request-spawn-orders/spawn-environment.ts";
+import { isSpareRole } from "../merge-queue-wait/spare-instances.ts";
 import { appendSpareCycle, readSpareRegistry } from "../fyi-delivery-and-limits.ts";
 import { sparePathsFrom } from "../session-endings.ts";
 import { rows } from "../../plugins/rows.ts";
@@ -26,12 +26,8 @@ import { attempt } from "../../lib/attempt.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { workspaceIdOf } from "./workspace-id.ts";
 import { releaseComment } from "./release-row-comments.ts";
-import type {
-  CloseWorkspaceInput, DeclineInput, DeclineResult, FinishReleaseInput, GuardedStep, KeepInstanceInput, KeptRecordInput, MergedClaimPart,
-  PerformClaimReleasesOptions, PerformedLineInput, PerformedReleases, PerformReleasesOptions, ReleasableOrder, ReleaseCycleFacts, ReleaseContext,
-  ReleaseDependencies, ReleaseHold, ReleaseOutcome, ReleaseRefusal, ReleaseRequest, RememberKeptTreeInput, SettleReleaseInput,
-  ReleaseSite, ReleaseStep, ReleaseStepAtSite,
-} from "./claim-releases.types.ts";
+import type { CloseWorkspaceInput, DeclineInput, DeclineResult, FinishReleaseInput, GuardedStep, KeepInstanceInput, KeptRecordInput, MergedClaimPart, PerformClaimReleasesOptions, PerformedLineInput, PerformedReleases, PerformReleasesOptions, ReleasableOrder, ReleaseCycleFacts, ReleaseContext, ReleaseDependencies, ReleaseHold, ReleaseOutcome, ReleaseRefusal, RememberKeptTreeInput, SettleReleaseInput, ReleaseSite, ReleaseStep, ReleaseStepAtSite } from "./claim-releases.types.ts";
+import type { ReleaseRequest } from "../../claims/claim-stall.types.ts";
 
 /**
  * The claim releases in this tick's orders, PERFORMED, and the orders that are left. A release is an order that carries a `release`: it

@@ -8,9 +8,10 @@ import { ORDER_STALL_MINUTES, SIGNALS } from "../../org-health/thresholds.ts";
 import { orderStallReading } from "../../org-health/overdue-readings.ts";
 import { BUSY_SEAT_DEFERRAL_MS } from "../../wake/exit-and-limits.ts";
 import { CAPACITY_WAIT_LIMIT_MS } from "../../wake/session-endings.ts";
-import { refusalReport, deferralAges, stalledOrdersOf } from "../../wake/merge-queue-wait.ts";
-import { handoffBacklog } from "../../wake/fyi-queue.ts";
-import { orderStallOrdersNow } from "../../wake.ts";
+import { refusalReport } from "../../wake/merge-queue-wait/refusal-reading.ts";
+import { deferralAges, stalledOrdersOf } from "../../wake/merge-queue-wait/deferral-history.ts";
+import { handoffBacklog } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { orderStallOrdersNow } from "../../wake/org-health-tick-readings.ts";
 import type { Stalled } from "./deferred-order-is-a-stall.types.ts";
 
 const MINUTE = 60_000;

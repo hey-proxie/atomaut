@@ -1,11 +1,13 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { WAKEABLE, blockedSessions } from "../../wake/exit-and-limits.ts";
+import { WAKEABLE } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
+import { blockedSessions } from "../../wake/exit-and-limits.ts";
 import { deliveryCounts, RESET } from "../../wake/seat-reset.ts";
-import { endedRuns } from "../../wake/session-endings.ts";
+import { endedRuns } from "../../wake/delivery-ledger.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
-import { addressed } from "../../wake/fyi-queue.ts";
-import { stuckRowOf, escalateStuck } from "../../wake/merge-queue-wait.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { stuckRowOf } from "../../wake/merge-queue-wait/stuck-cause-keys.ts";
+import { escalateStuck } from "../../wake/merge-queue-wait/stuck-escalation.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliver, forge } from "./stand-ins-fixture.ts";
 

@@ -3,8 +3,8 @@
  */
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
-import { handoffId } from "../../wake/seat-reset.ts";
+import { deliver as settlingDeliver } from "../../wake/fyi-queue/order-delivery.ts";
+import { handoffId } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { deliverHandoffs as settlingDeliverHandoffs } from "../../wake/session-endings.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { RouteRefusal } from "../index.types.ts";

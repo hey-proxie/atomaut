@@ -1,4 +1,4 @@
-import type { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
+import type { deliver as settlingDeliver } from "../wake/fyi-queue/order-delivery.ts";
 import type { AccountLimit, AccountLimits } from "./account-limit-record.types.ts";
 
 /** One line per entering or leaving: the record the chairman's line is written from. */

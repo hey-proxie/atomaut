@@ -6,7 +6,7 @@ import { declaredRegionFiles, declaresNoCommit } from "../specs/region-paths.ts"
 import { STAND_IN_MAX_AGE_MS, readStandIns, standInPath, writeStandIn } from "../row-claim/lane-stand-in.ts";
 import type { LaneStandIn } from "../row-claim/index.types.ts";
 import { briefRoleSentence } from "./spawn-role-brief.ts";
-import type { SpawnClaimer } from "../wake/pull-request-spawn-orders.ts";
+import type { SpawnClaimer } from "../wake/pull-request-spawn-orders/spawn-seams.types.ts";
 import { fleetHoldUntil } from "../holds/waiting-condition.ts";
 import type { HostWorkersSection } from "./haiku-brief.types.ts";
 import type { OneShotRow, OneShot, OneShotLane, CreateOptions, ClaimerOptions, OrderLike, WithOneShotOptions, LaneFlagOptions, ClaimGuard, Seams, HoldCall, HoldReason, LaneAndCauses, ClaimerSeams, ClaimRefusal, RowBodyOrRefusal, DeclaredValue, DeclaredReadSeams, LineSink, RowReader, RootFilesOption, LaneGate, WithCeoOneShotOptions, PathRowSeams, CeoOneShotFactory } from "./ceo-one-shot.types.ts";

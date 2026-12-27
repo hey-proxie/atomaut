@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimOrdersIn } from "../../wake/merge-queue-wait.ts";
+import { claimOrdersIn } from "../../wake/merge-queue-wait/claim-orders-record.ts";
 
 const continuation = (claim: string) => `${JSON.stringify({ kind: "continuation", claim })}\n`;
 

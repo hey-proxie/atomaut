@@ -2,7 +2,7 @@
  * How a tick's refusals are read: which are a seat waiting its turn, which are faults, and the limit each kind of wait is held to.
  */
 import { BUSY_SEAT_REFUSAL, CAPACITY_REFUSAL, CAPACITY_WAIT_LIMIT_MS, MERGE_QUEUE_WAIT_PHRASE } from "../session-endings.ts";
-import { START_BUDGET_DEFERRED } from "../pull-request-spawn-orders.ts";
+import { START_BUDGET_DEFERRED } from "../pull-request-spawn-orders/start-budget.ts";
 import { BUSY_SEAT_DEFERRAL_MS } from "../exit-and-limits.ts";
 import type { AgeReader, BusyRefusal, RefusalReport, SplitRefusals } from "./refusal-reading.types.ts";
 

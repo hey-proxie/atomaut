@@ -1,5 +1,5 @@
 import type { writeStandIn } from "../row-claim/lane-stand-in.ts";
-import type { SpawnClaimer } from "../wake/pull-request-spawn-orders.ts";
+import type { SpawnClaimer } from "../wake/pull-request-spawn-orders/spawn-seams.types.ts";
 /** A row and the tracker it is in, as `wake.ts`'s `RowRef`: `key` is `""` for the first tracker. */
 export type OneShotRow = { key: string; number: number; };
 /** What the spawn path asks of a one-shot run. */

@@ -1,7 +1,10 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { addressed, handoffBacklog, fitBatch, staleReport, BATCH_WRAPPER_BYTES } from "../../wake/fyi-queue.ts";
-import { handoffOrder, handoffBatches, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES, targetLabelBytes } from "../../wake/session-endings.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { handoffBacklog } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { fitBatch, BATCH_WRAPPER_BYTES, handoffOrder, handoffBatches, HANDOFF_BATCH_BYTES, targetLabelBytes } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { staleReport } from "../../wake/fyi-queue/backlog-reports.ts";
+import { PROMPT_ARG_MAX } from "../../wake/session-endings.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliverHandoffs, agents, ROSTER, HANDOFF, recorder, backlogOf } from "./stand-ins-fixture.ts";
 

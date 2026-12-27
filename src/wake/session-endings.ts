@@ -6,7 +6,10 @@ import { rows } from "../plugins/rows.ts";
 import { roleBriefPath } from "../project/project-roles.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
-import { authorOf, deliver, isAbsent, readReviewerEndings, waitedFor } from "./fyi-queue.ts";
+import { authorOf, readReviewerEndings } from "./fyi-queue.ts";
+import { deliver } from "./fyi-queue/order-delivery.ts";
+import { isAbsent } from "./fyi-queue/backlog-reports.ts";
+import { waitedFor, dropHandoffs, queueHandoff } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { readSpareRegistry } from "./fyi-delivery-and-limits.ts";
 import type { SpareCycle } from "./fyi-delivery-and-limits.types.ts";
 import type { CommandRunner } from "./index.types.ts";
@@ -16,8 +19,8 @@ import type {
   RoutedTo, Settlement, StartedEntry, UnnamedRefs,
 } from "./session-endings.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { dropHandoffs, queueHandoff } from "./seat-reset.ts";
-import { defaultGh, defaultRun } from "./exit-and-limits.ts";
+import { defaultGh } from "./exit-and-limits.ts";
+import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { HANDOFF_BATCH_BYTES, handoffBatches } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 export { HANDOFF_BATCH_BYTES, MAX_LISTED_DECISIONS, decisionHeader, handoffBatches, handoffOrder, targetLabelBytes } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 import { readTextIfPresent } from "./delivery-ledger.ts";

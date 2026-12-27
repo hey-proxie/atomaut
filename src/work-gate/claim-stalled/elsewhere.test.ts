@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 
 import assert from "node:assert/strict";
 
-import { performRelease } from "../../wake/ci-class-and-spares.ts";
+import { performRelease } from "../../wake/ci-class-and-spares/claim-releases.ts";
 
 import { forgetActivation } from "../../plugins/active.ts";
 

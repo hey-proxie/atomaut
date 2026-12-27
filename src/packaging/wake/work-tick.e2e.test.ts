@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { copyToolAndProject, importClosure } from "../tool-copy/copied-tool-fixture.ts";
-import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
+import { SETTLE_TEST_CLOCK_ENV } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import type { SessionsFile, WakeCopy } from "./work-tick.e2e.types.ts";

@@ -16,10 +16,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
-import { resolveEndedHandoffs, targetState, endedSessions, namedRefs, holderOf, deliverHandoffs as settlingDeliverHandoffs } from "../../wake/session-endings.ts";
-import { readHandoffs, HANDOFF_STALE_MS } from "../../wake/seat-reset.ts";
-import { handoffBacklog, backlogReport, authorOf } from "../../wake/fyi-queue.ts";
+import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
+import { resolveEndedHandoffs, targetState, endedSessions, holderOf, deliverHandoffs as settlingDeliverHandoffs } from "../../wake/session-endings.ts";
+import { namedRefs } from "../../wake/dropped-orders.ts";
+import { readHandoffs, HANDOFF_STALE_MS, handoffBacklog } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { backlogReport } from "../../wake/fyi-queue/backlog-reports.ts";
+import { authorOf } from "../../wake/fyi-queue.ts";
 import { HOUR, NOW, AT_TEARDOWN, queueWith, scratch, order } from "./wake-stranded-order.test.support.ts";
 import type { DeliverTo } from "./wake-stranded-order.types.ts";
 

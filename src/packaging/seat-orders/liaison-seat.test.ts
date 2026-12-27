@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { COMPACT_THRESHOLD_TOKENS, isPersistentRole, keepsContext } from "../../wake/fyi-delivery-and-limits.ts";
-import { CONTEXT_ACTION, overThreshold } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
+import { isPersistentRole, keepsContext, CONTEXT_ACTION, overThreshold } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { DRAINED_SEEN, PERSISTENT_SEEN, engineerEligibility, route } from "../../wake/exit-and-limits.ts";
 import { clearBeforeOrder } from "../../wake/merge-queue-wait.ts";
 import { persistentRoles } from "../../project/project-roles.ts";

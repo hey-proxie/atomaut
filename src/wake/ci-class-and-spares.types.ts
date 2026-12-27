@@ -3,9 +3,9 @@ import type { Gh } from "../ci/ci-failure-class.types.ts";
 import type { Depth, readDepthState, reviewDepth } from "../review/review-depth.ts";
 import type { redPullRequestOf } from "./exit-and-limits.ts";
 import type { Enrichable } from "./exit-and-limits.types.ts";
-import type { Exec } from "./release-line-and-seats.ts";
+import type { Exec } from "./release-line-and-seats/claim-spawner.types.ts";
 import type { EnrichDependencies } from "./release-line-and-seats/enrich-and-rerun.types.ts";
-import type { readHandoffs } from "./seat-reset.ts";
+import type { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 
 /** The seams a CI enrichment takes beside its dependencies: the reader, the classifier, the clock and the rerun's switch. */
 export type CiEnrichSeams = { read?: typeof readCiFailure; classify?: typeof classifyCiFailure; now?: number; rerunFlags?: { readonly enabled: boolean } };

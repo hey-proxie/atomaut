@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addressed, deliver, wakeIdOf } from "../../wake/fyi-queue.ts";
-import { ledgerLine } from "../../wake/session-endings.ts";
-import { CONTEXT_ACTION } from "../../wake/fyi-delivery-and-limits.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
+import { wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
+import { ledgerLine } from "../../wake/delivery-ledger.ts";
+import { CONTEXT_ACTION } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
 
 const AT = 1_791_000_000_000;

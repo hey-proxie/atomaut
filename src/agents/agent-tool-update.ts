@@ -67,12 +67,12 @@ function commandOptions(argv: string[]): Options {
 async function liveDependencies(argv: string[]): Promise<Dependencies> {
   const seams = hostSeams();
   const worker = await import("../worker-profile.ts");
-  const seatResetModule = await import("../wake/seat-reset.ts");
-  const wakeModule = await import("../wake.ts");
+  const handoffQueueModule = await import("../ticket-mode/seat-prompt/handoff-queue.ts");
+  const panePromptModule = await import("../wake/org-health-tick-readings.ts");
   return {
     ...seamsDependencies(seams, argv, worker),
-    ...recordAndClockDependencies(ledgerFile(seatResetModule.ledgerPathFrom(argv))),
-    dialogOf: wakeModule.promptOnScreen,
+    ...recordAndClockDependencies(ledgerFile(handoffQueueModule.ledgerPathFrom(argv))),
+    dialogOf: panePromptModule.promptOnScreen,
   };
 }
 

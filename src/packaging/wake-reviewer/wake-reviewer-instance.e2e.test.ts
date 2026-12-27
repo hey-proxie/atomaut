@@ -7,7 +7,8 @@ import { readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync, realpath
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { prepareReviewCheckout, removeReviewCheckout, reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
+import { prepareReviewCheckout, removeReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
+import { reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

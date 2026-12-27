@@ -14,15 +14,19 @@ import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { firstLine } from "../agents/herdr-agents.ts";
-import type { Escalation } from "./ci-class-and-spares.ts";
-import { workspaceIdOf } from "./ci-class-and-spares.ts";
-import { CONTEXT_ACTION, TRANSCRIPT_READER, newestTranscriptRead } from "./fyi-delivery-and-limits.ts";
-import { claimOrdersPath, instanceCounts } from "./merge-queue-wait.ts";
-import type { ClaimedRow, SpawnClaimer } from "./pull-request-spawn-orders.ts";
-import { spawnEnvironment, spawnWorker } from "./pull-request-spawn-orders.ts";
+import type { Escalation } from "./ci-class-and-spares.types.ts";
+import { workspaceIdOf } from "./ci-class-and-spares/workspace-id.ts";
+import { CONTEXT_ACTION, TRANSCRIPT_READER, newestTranscriptRead } from "../ticket-mode/seat-prompt/context-window.ts";
+import { claimOrdersPath } from "./merge-queue-wait/claim-orders-record.ts";
+import { instanceCounts } from "./merge-queue-wait.ts";
+import type { ClaimedRow } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
+import type { SpawnClaimer } from "./pull-request-spawn-orders/spawn-seams.types.ts";
+import { spawnEnvironment } from "./pull-request-spawn-orders/spawn-environment.ts";
+import { spawnWorker } from "./pull-request-spawn-orders.ts";
 import { SPAWN_CAUSES } from "./exit-and-limits.ts";
-import { promptTarget, wakeIdOf } from "./fyi-queue.ts";
-import type { RouteKey } from "./release-line-and-seats.ts";
+import { promptTarget } from "./fyi-queue/prompt-delivery.ts";
+import { wakeIdOf } from "../ticket-mode/seat-prompt/seat-delivery.ts";
+import type { RouteKey } from "./release-line-and-seats/spawn-claimability-and-refusals.types.ts";
 
 
 

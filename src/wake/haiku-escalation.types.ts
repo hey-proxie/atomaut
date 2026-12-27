@@ -1,8 +1,8 @@
 import type { CommandRunner, SeatCountsReader } from "./index.types.ts";
 import type { AccountLimit } from "../accounts/account-limit.ts";
 import type { Caps } from "../routes/engineer-escalation.types.ts";
-import type { Escalation } from "./ci-class-and-spares.ts";
-import type { LaunchFacts } from "./fyi-delivery-and-limits.ts";
+import type { Escalation } from "./ci-class-and-spares.types.ts";
+import type { LaunchFacts } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 
 /** The evidence a Haiku-default start moves up on beyond the caps: the flag, and whether a session's transcript ends in a refusal. */
 export type HaikuDefaultEvidence = { on?: boolean; refused?: (label: string) => boolean };

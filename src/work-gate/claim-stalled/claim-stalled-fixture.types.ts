@@ -1,4 +1,4 @@
-import type { performRelease } from "../../wake/ci-class-and-spares.ts";
+import type { performRelease } from "../../wake/ci-class-and-spares/claim-releases.ts";
 
 /** A claim comment as the code host holds it: its body, when it was posted, and who posted it. */
 export type Comment = { body: string; createdAt: string; author: { login: string } };

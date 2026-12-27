@@ -37,13 +37,18 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { deliver, spawnedPrompt, HOST_REPOS, PRIMARY_CHECKOUT } = await import("../../wake/fyi-queue.ts");
-const { spawnClaimer, slugOf, spawnClaimability } = await import("../../wake/release-line-and-seats.ts");
+const { deliver } = await import("../../wake/fyi-queue/order-delivery.ts");
+const { spawnedPrompt, HOST_REPOS, PRIMARY_CHECKOUT } = await import("../../ticket-mode/seat-prompt/delivered-text.ts");
+const { spawnClaimer } = await import("../../wake/release-line-and-seats/claim-spawner.ts");
+const { slugOf } = await import("../../wake/release-line-and-seats/kept-trees-and-claim-target.ts");
+const { spawnClaimability } = await import("../../wake/release-line-and-seats/spawn-claimability-and-refusals.ts");
 const { registerSpawn } = await import("../../wake/fyi-delivery-and-limits.ts");
 const { sparePathsFrom, readSpareCycles } = await import("../../wake/session-endings.ts");
-const { spawnableRole, spareLabelForRow, rowRefOfOrder, WORKERS_GH_CONFIG_DIR } = await import("../../wake/pull-request-spawn-orders.ts");
+const { spawnableRole, spareLabelForRow } = await import("../../wake/pull-request-spawn-orders/spawn-role-choice.ts");
+const { rowRefOfOrder } = await import("../../wake/pull-request-spawn-orders/order-row-ref.ts");
+const { WORKERS_GH_CONFIG_DIR } = await import("../../wake/pull-request-spawn-orders/spawn-environment.ts");
 const { withSpareInstances } = await import("../../wake/exit-and-limits.ts");
-const { isSpareRole } = await import("../../wake/merge-queue-wait.ts");
+const { isSpareRole } = await import("../../wake/merge-queue-wait/spare-instances.ts");
 const { familyMember, isLiveSession } = await import("../../pulls/arm-pr-program.ts");
 const { claimNames } = await import("../../row-claim-program.ts");
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");

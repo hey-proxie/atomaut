@@ -36,8 +36,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { deliver } = await import("../../wake/fyi-queue.ts");
-const { linkKeyedDependencies } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
+const { deliver } = await import("../../wake/fyi-queue/order-delivery.ts");
+const { linkKeyedDependencies } = await import("../../reviewer/reviewer-gate-sync.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 

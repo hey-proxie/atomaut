@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
+import { SETTLE_TEST_CLOCK_ENV } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());

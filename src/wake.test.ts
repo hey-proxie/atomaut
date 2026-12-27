@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
+import { deliver as settlingDeliver } from "./wake/fyi-queue/order-delivery.ts";
 import { MAX_SPAWNS_PER_TICK } from "./wake/pull-request-spawn-orders.ts";
-import { withOneShotLanes } from "./wake/release-line-and-seats.ts";
+import { withOneShotLanes } from "./wake/release-line-and-seats/tier-and-route-of-rows.ts";
 import { startedPanes } from "./packaging/started-programs/started-pane.ts";
 import type { BriefedSeat } from "./wake.types.ts";
 

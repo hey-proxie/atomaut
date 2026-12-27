@@ -3,7 +3,8 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import assert from "node:assert/strict";
-import { escalateStuck, ESCALATION_LABEL } from "../../wake/merge-queue-wait.ts";
+import { escalateStuck } from "../../wake/merge-queue-wait/stuck-escalation.ts";
+import { ESCALATION_LABEL } from "../../wake/merge-queue-wait/stuck-cause-keys.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 import type { Row } from "./stuck-row-answered.types.ts";
 

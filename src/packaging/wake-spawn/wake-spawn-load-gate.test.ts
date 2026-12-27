@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import type { DeliveryCheck } from "../../index.types.ts";
 import assert from "node:assert/strict";
-import { CLEAR_SETTLE_MS, deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
+import { CLEAR_SETTLE_MS } from "../../ticket-mode/seat-prompt/context-reset.ts";
+import { deliver as settlingDeliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { MAX_SPAWNS_PER_TICK } from "../../wake/pull-request-spawn-orders.ts";
 import { hostLoadRefusal } from "../../wake/fyi-delivery-and-limits.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";

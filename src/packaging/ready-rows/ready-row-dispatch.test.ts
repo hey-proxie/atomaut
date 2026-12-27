@@ -6,11 +6,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
+import { deliver as settlingDeliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { engineerEligibility } from "../../wake/exit-and-limits.ts";
 import { poolEngineerReason } from "../../wake/ci-class-and-spares.ts";
-import { splitRefusals } from "../../wake/merge-queue-wait.ts";
-import { spareLabelForRow } from "../../wake/pull-request-spawn-orders.ts";
+import { splitRefusals } from "../../wake/merge-queue-wait/refusal-reading.ts";
+import { spareLabelForRow } from "../../wake/pull-request-spawn-orders/spawn-role-choice.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { ClaimedRow, DeliverArguments, OrderToClaim } from "./ready-row-dispatch.types.ts";
 

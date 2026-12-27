@@ -1,5 +1,6 @@
-import type { LaunchFacts, OrderClock } from "../fyi-delivery-and-limits.ts";
-import type { ClaimedRow, SpawnClaimer } from "../pull-request-spawn-orders.ts";
+import type { LaunchFacts, ClaimedRow } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
+import type { OrderClock } from "../../ticket-mode/seat-prompt/order-clock.types.ts";
+import type { SpawnClaimer } from "../pull-request-spawn-orders/spawn-seams.types.ts";
 import type { CommandRunner } from "../index.types.ts";
 import type { sleepSync } from "../../ticket-mode/seat-prompt/context-reset.ts";
 

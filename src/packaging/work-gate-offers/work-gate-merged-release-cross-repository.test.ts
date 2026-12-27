@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { performRelease } from "../../wake/ci-class-and-spares.ts";
+import { performRelease } from "../../wake/ci-class-and-spares/claim-releases.ts";
 import { holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import type { ReleaseRequest } from "../../claims/claim-stall.types.ts";
 import type { DeclineInput, ExecCall, ExecOptions, Tree, World } from "./work-gate-merged-release-cross-repository.types.ts";

@@ -1,4 +1,4 @@
-import type { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
+import type { deliver as settlingDeliver } from "../../wake/fyi-queue/order-delivery.ts";
 import type { deliverHandoffs as settlingDeliverHandoffs } from "../../wake/session-endings.ts";
 
 /** One order delivery as the test drives it: the orders, the agents, the roster and the dependencies. */

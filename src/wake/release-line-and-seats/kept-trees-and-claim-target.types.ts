@@ -1,6 +1,5 @@
 /** The types of kept-trees-and-claim-target.ts. */
-import type { RowRef } from "../exit-and-limits.ts";
-import type { ClaimedRow } from "../pull-request-spawn-orders.ts";
+import type { RowRef, ClaimedRow } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
 import type { Exec } from "./claim-spawner.types.ts";
 
 /** A tree a release left behind, and whose it was -- what the respawn's claim adopts. */

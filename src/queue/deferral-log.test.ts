@@ -9,8 +9,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFERRAL_LOG_FILE, deferralLogText, endedDeferrals, parseDeferralLog, recordEndedDeferrals } from "./deferral-log.ts";
 import type { DeliveryRead } from "./deferral-log.types.ts";
-import { deferralAges } from "../wake/merge-queue-wait.ts";
-import { ledgerLine } from "../wake/session-endings.ts";
+import { deferralAges } from "../wake/merge-queue-wait/deferral-history.ts";
+import { ledgerLine } from "../wake/delivery-ledger.ts";
 import { T0, KEY, inTemporary, logOf } from "./deferral-log.test.support.ts";
 
 const MINUTE = 60_000;

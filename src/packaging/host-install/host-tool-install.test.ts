@@ -13,8 +13,8 @@ import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-un
 import { identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
   from "../../host/host-config.ts";
-import { handoffQueuePath, ledgerPathFrom } from "../../wake/seat-reset.ts";
-import { keptClaimsPath } from "../../wake/ci-class-and-spares.ts";
+import { handoffQueuePath, ledgerPathFrom } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { keptClaimsPath } from "../../wake/ci-class-and-spares/claim-releases.ts";
 import { reviewerPathsFrom } from "../../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";

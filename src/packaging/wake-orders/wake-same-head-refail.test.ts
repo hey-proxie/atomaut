@@ -55,7 +55,7 @@ test("a re-fail whose log could not be read is the gate's order as written, whic
 });
 
 test("a re-fail beyond the per-tick classification cap still carries the failing assertion, and the cap still holds for everything else", async () => {
-  const { ENRICH_AHEAD } = await import("../../wake/release-line-and-seats.ts");
+  const { ENRICH_AHEAD } = await import("../../wake/release-line-and-seats/enrich-and-rerun.ts");
   const plain = Array.from({ length: ENRICH_AHEAD }, (_, i) => ({ ...FIRST, causeKey: `worker-7/pr-checks-failing/pr-${100 + i}/abcdef1${i}`, prompt: `PR ${100 + i} has FAILING checks.` }));
   const beyond = { ...FIRST, causeKey: "worker-7/pr-checks-failing/pr-200/abcdef20", prompt: "PR 200 has FAILING checks." };
   const refail = { ...AGAIN, causeKey: "worker-7/pr-checks-failing/pr-201/abcdef21/refail-1", prompt: "PR 201 FAILED AGAIN at this same head." };

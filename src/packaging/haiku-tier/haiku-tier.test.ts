@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { haikuTierProfile, readHaikuSwitch, agentArguments, AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS,
   HAIKU_PROMPT_CEILING_TOKENS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL, DECLARED_CLAUDE_MODELS, profileFor, HAIKU_TIER_SWITCH_PATH, AUTOCOMPACT_WINDOW_TOKENS, } from "../../worker-profile.ts";
 import type { Fixture, FixtureGroup, FixtureTweak, TieredResult } from "./haiku-tier.types.ts";
-import { spawnInvocation } from "../../wake/pull-request-spawn-orders.ts";
-import { spawnClaimer } from "../../wake/release-line-and-seats.ts";
+import { spawnInvocation } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { spawnClaimer } from "../../wake/release-line-and-seats/claim-spawner.ts";
 import { repriceEvents, type TraceEvent } from "../../trace/store.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

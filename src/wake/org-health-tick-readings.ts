@@ -5,12 +5,12 @@ import type { CommandRunner } from "./index.types.ts";
 import type { NoteRaisedInput, PaneSince, PromptOrdersInput, PromptOrdersOptions, PromptPane, StalledOrderOptions, StalledOrderReadingInput } from "./org-health-tick-readings.types.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { defaultRun } from "./exit-and-limits.ts";
+import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { orgHealthOrders } from "../org-health/fleet-build-readings.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { orderStallReading, panePromptReading } from "../org-health/overdue-readings.ts";
 import { persistentRoles } from "../project/project-roles.ts";
-import { readDeferralHistory, stalledOrdersOf } from "./merge-queue-wait.ts";
+import { readDeferralHistory, stalledOrdersOf } from "./merge-queue-wait/deferral-history.ts";
 
 /**
  * THE SCREENS THAT STOP A PANE UNTIL A PERSON ANSWERS, each as the words that must ALL be on the visible screen at once. One phrase alone is

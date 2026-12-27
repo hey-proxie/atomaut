@@ -21,9 +21,10 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { deliver, HOST_REPOS } = await import("../../wake/fyi-queue.ts");
-const { spawnClaimer } = await import("../../wake/release-line-and-seats.ts");
-const { whyNoBrief } = await import("../../wake/pull-request-spawn-orders.ts");
+const { deliver } = await import("../../wake/fyi-queue/order-delivery.ts");
+const { HOST_REPOS } = await import("../../ticket-mode/seat-prompt/delivered-text.ts");
+const { spawnClaimer } = await import("../../wake/release-line-and-seats/claim-spawner.ts");
+const { whyNoBrief } = await import("../../wake/pull-request-spawn-orders/spawn-preconditions.ts");
 const { roleBriefPath } = await import("../../project/project-roles.ts");
 const { startedPanes } = await import("../started-programs/started-pane.ts");
 /** The row the tier check reads: an ordinary one, so the claim never reaches the real `gh` for its labels (`readRowForTier`'s default). */

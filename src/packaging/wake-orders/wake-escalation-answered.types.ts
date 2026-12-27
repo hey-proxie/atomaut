@@ -1,4 +1,4 @@
-import type { deliver } from "../../wake/fyi-queue.ts";
+import type { deliver } from "../../wake/fyi-queue/order-delivery.ts";
 
 /** Puts back the process exit and write functions that a test held. */
 export type ExitRestore = () => void;

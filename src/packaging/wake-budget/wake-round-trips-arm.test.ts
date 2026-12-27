@@ -9,8 +9,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addressed, deliver } from "../../wake/fyi-queue.ts";
-import { claimOrdersIn } from "../../wake/merge-queue-wait.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
+import { claimOrdersIn } from "../../wake/merge-queue-wait/claim-orders-record.ts";
 import { armOf, tripsArmOf, ARM, TRIPS_ARM, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH } from "../../worker-profile.ts";
 import type { ArmedDelivery, CausedOrder } from "./wake-round-trips-arm.types.ts";
 

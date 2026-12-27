@@ -9,11 +9,13 @@ import { lookupBlockedByEdge, blockedByEdgeReason } from "../../row-claim/blocke
 import { fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles } from "../../row-claim/file-overlap-rule.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { rows } from "../../plugins/rows.ts";
-import { defaultGh, guardedGh, rowMention, type RowRef } from "../exit-and-limits.ts";
-import { rowRefOfOrder, type ClaimRefused } from "../pull-request-spawn-orders.ts";
+import { defaultGh, guardedGh } from "../exit-and-limits.ts";
+import { rowMention, trackerRepositoryOf } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { type RowRef } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
+import { rowRefOfOrder } from "../pull-request-spawn-orders/order-row-ref.ts";
+import { type ClaimRefused } from "../pull-request-spawn-orders/spawn-seams.types.ts";
 import { MERGE_QUEUE_WAIT_PHRASE } from "../session-endings.ts";
-import { trackerRepositoryOf } from "../fyi-queue.ts";
-import { rowComments } from "../merge-queue-wait.ts";
+import { rowComments } from "../merge-queue-wait/row-label-reask.ts";
 import { attempt } from "../../lib/attempt.ts";
 import type { B4HoldOptions, BlockedHoldOptions, ChairmanRowOptions, ClaimabilityInput, ClaimCheck, ClaimHold, ClaimHoldOptions, ClaimRefusalOptions, MergeQueueOptions, OpenPrsReader, OpenPrsReaderOptions, OrderCause, OverlapHoldInput, OverlapOfInput, PrOverlap, PullRequestNumber, PullRequestRepository, ReadOpenPrsAtInput, SpawnClaimabilityOptions } from "./spawn-claimability-and-refusals.types.ts";
 /**

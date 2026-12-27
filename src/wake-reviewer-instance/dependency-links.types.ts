@@ -1,4 +1,4 @@
-import type { deliver } from "../wake/fyi-queue.ts";
+import type { deliver } from "../wake/fyi-queue/order-delivery.ts";
 import type { world } from "./reviewer-instance-fixture.ts";
 
 /** The scenes the unprepared-tree checks look at: the refused order, the existing instance and the control. */

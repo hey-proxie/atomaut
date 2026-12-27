@@ -1,4 +1,4 @@
-import type { OrderClock } from "./fyi-delivery-and-limits.ts";
+import type { OrderClock } from "../ticket-mode/seat-prompt/order-clock.types.ts";
 
 /** The options of {@link clearBeforeOrder}: the sleep, the context root, the sessions file and the clock. */
 export type ClearBeforeOptions = { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; };

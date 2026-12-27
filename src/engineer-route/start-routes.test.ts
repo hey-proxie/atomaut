@@ -6,7 +6,9 @@ import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { type Routed } from "../routes/engineer-route-program.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { ROUTE_AHEAD, routesForStarts, spawnClaimer, type RouteKey } from "../wake/release-line-and-seats.ts";
+import { ROUTE_AHEAD, routesForStarts } from "../wake/release-line-and-seats/tier-and-route-of-rows.ts";
+import { spawnClaimer } from "../wake/release-line-and-seats/claim-spawner.ts";
+import { type RouteKey } from "../wake/release-line-and-seats/spawn-claimability-and-refusals.types.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";
 import { bodyOf, isOutcomeLine, withTriage } from "./engineer-route-fixture.ts";
 

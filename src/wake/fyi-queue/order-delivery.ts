@@ -4,12 +4,13 @@
 import { armOf, tripsArmOf } from "../../worker-profile.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { isAbsentReviewerSeat } from "../../seat/seat-retire-reset.ts";
-import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, targetFor, whyUnavailable } from "../fyi-delivery-and-limits.ts";
-import { startBudgetOf } from "../pull-request-spawn-orders.ts";
+import { CONTEXT_ACTION } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, targetFor, whyUnavailable } from "../fyi-delivery-and-limits.ts";
+import { startBudgetOf } from "../pull-request-spawn-orders/start-budget.ts";
 import type { ReviewerDependencies } from "../reviewer-tokens-and-checkouts.types.ts";
 import type { CommandRunner } from "../index.types.ts";
 import type { ClaimOrders } from "../fyi-delivery-and-limits.types.ts";
-import { defaultRun } from "../exit-and-limits.ts";
+import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { AGENT_ABSENT, NO_CLEAR_NOTE, wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
 import { contextBefore, promptTarget } from "./prompt-delivery.ts";
 import type { ArmNote, ClearedContext, ContinuationNote, Continuation, DeliverDependencies, DeliverResult, DeliverySeats, DeliveryState, DeliveryTail, GateOrder, GoneSeatInput, LandedNote, LiveSeat, RefusedSeat, RoutedOrder, RoutedTarget } from "./order-delivery.types.ts";

@@ -8,19 +8,19 @@ import { afterEach, test } from "node:test";
 
 
 import assert from "node:assert/strict";
-import { performRelease } from "../../wake/ci-class-and-spares.ts";
+import { performRelease } from "../../wake/ci-class-and-spares/claim-releases.ts";
 
 
 
 
 
-import { consecutiveClean, drainInForce, isReleaseLine, cyclesReport } from "../../wake/release-line-and-seats.ts";
+import { consecutiveClean, drainInForce, isReleaseLine, cyclesReport } from "../../wake/release-line-and-seats/drain-and-cycle-count.ts";
 
 
 
 
 
-import { spawnedPrompt } from "../../wake/fyi-queue.ts";
+import { spawnedPrompt } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 
 

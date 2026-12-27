@@ -12,9 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { queueOrLose, deepQueueRefusal, DEEP_QUEUE, DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE,
   parseStance, stanceNote } from "../sessions/prompt-session-program.ts";
-import { handoffId, readHandoffs, queueHandoff, declaresDecision } from "../wake/seat-reset.ts";
-import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES } from "../wake/session-endings.ts";
-import { handoffBacklog, backlogReport, addressed } from "../wake/fyi-queue.ts";
+import { handoffId, readHandoffs, queueHandoff, declaresDecision, handoffBacklog } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, HANDOFF_BATCH_BYTES } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+import { PROMPT_ARG_MAX } from "../wake/session-endings.ts";
+import { backlogReport } from "../wake/fyi-queue/backlog-reports.ts";
+import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import type { BacklogOptions, BacklogOrder, CapturedStderr, DecisionFlagged, StderrBody, StderrHolder, StderrWrite, TemporaryDirectoryBody } from "./decision-declaration.types.ts";
 
 const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",

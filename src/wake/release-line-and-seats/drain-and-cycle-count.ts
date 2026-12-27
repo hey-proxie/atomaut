@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
-import { sessionsFile } from "../seat-reset.ts";
+import { sessionsFile } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { EXIT } from "../exit-and-limits.ts";
 import { readSpareCycles } from "../session-endings.ts";
 import type { CleanRun, CyclesReport, DrainPaths, RosterDrain } from "./drain-and-cycle-count.types.ts";

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
-import { PRIMARY_CHECKOUT } from "../../wake/fyi-queue.ts";
+import { PRIMARY_CHECKOUT } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { STUB_STARTED_PANE } from "../started-programs/started-pane.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import type { TemporaryDirectoryBody } from "../index.types.ts";

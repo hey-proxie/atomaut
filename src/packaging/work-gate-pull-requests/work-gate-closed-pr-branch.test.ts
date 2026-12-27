@@ -37,8 +37,8 @@ writeFileSync(join(PROJECT, "docs", "tracked"), "");
 after(standInForFile(trackedProjectStandIn(PROJECT)));
 process.chdir(PROJECT);
 
-const { spawnClaimer } = await import("../../wake/release-line-and-seats.ts");
-const { spawnedPrompt } = await import("../../wake/fyi-queue.ts");
+const { spawnClaimer } = await import("../../wake/release-line-and-seats/claim-spawner.ts");
+const { spawnedPrompt } = await import("../../ticket-mode/seat-prompt/delivered-text.ts");
 const { writeFileSync: stamp } = await import("node:fs");
 const { forgetActivation } = await import("../../plugins/active.ts");
 after(() => forgetActivation());

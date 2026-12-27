@@ -1,9 +1,9 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { JUDGMENT_TTL_MS, deliveryCounts, RUN_IDLE_RESET_MS } from "../../wake/seat-reset.ts";
-import { readLedger, WAKE_TTL_MS } from "../../wake/session-endings.ts";
-import { MAX_DELIVERIES, CLEAR_TIMEOUT_MS } from "../../wake/fyi-delivery-and-limits.ts";
-import { clearContext, CLEAR_SETTLE_MS } from "../../wake/fyi-queue.ts";
+import { readLedger, WAKE_TTL_MS } from "../../wake/delivery-ledger.ts";
+import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
+import { CLEAR_TIMEOUT_MS, clearContext, CLEAR_SETTLE_MS } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { noSettle, deliver, agents, ROSTER } from "./stand-ins-fixture.ts";
 

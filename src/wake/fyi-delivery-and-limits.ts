@@ -15,8 +15,13 @@ import { isOneShotOrder, standInClaimer } from "../sessions/orchestrator-one-sho
 import { isCeoOneShotOrder } from "../sessions/ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr-program.ts";
 import { CONTINUATION_CAUSES, MAX_CONTINUATIONS } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, isStartingFresh } from "./pull-request-spawn-orders.ts";
-import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget } from "./reviewer-tokens-and-checkouts.ts";
+import { MAX_SPAWNS_PER_TICK, isPilotOrder, ownRowOnly, spawnWorker, isStartingFresh } from "./pull-request-spawn-orders.ts";
+import { isPullRequestSpawnOrder } from "./pull-request-spawn-orders/spawn-role-choice.ts";
+import { reviewerEnvironment } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
+import { rowRefOfOrder } from "./pull-request-spawn-orders/order-row-ref.ts";
+import { isReviewerOrder } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
+import { reviewerMismatch, reviewerTarget } from "./reviewer-tokens-and-checkouts.ts";
 import { relaneTarget, routeWithFallback, withSpareInstances } from "./exit-and-limits.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
 import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";

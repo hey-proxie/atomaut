@@ -14,8 +14,7 @@ import type { ResumeAction } from "../crash-recover.types.ts";
  */
 export async function importLaunchModules(modules: LaunchModules, tool: string): Promise<void> {
   const load = (module: string) => import(pathToFileURL(join(tool, module)).href);
-  await load("src/wake.ts");
-  Object.assign(modules, { release: await load("src/wake/release-line-and-seats.ts") });
+  Object.assign(modules, { seatLaunch: await load("src/ticket-mode/liaison/seat-launch.ts") });
   Object.assign(modules, { profile: await load("src/worker-profile.ts") });
   Object.assign(modules, { hostConfig: await load("src/host/host-config.ts") });
 }
@@ -29,8 +28,8 @@ export function launchFlags(modules: LaunchModules, action: ResumeAction): strin
   return action.role === "seat" ? seatFlags(modules, action) : oneShotFlags(modules, action);
 }
 
-function seatFlags({ release }: LaunchModules, { profile: launch }: ResumeAction): string[] {
-  return release.seatStartFlags({ model: launch.model, effort: launch.effort, autocompact: launch.autocompact });
+function seatFlags({ seatLaunch }: LaunchModules, { profile: launch }: ResumeAction): string[] {
+  return seatLaunch.seatStartFlags({ model: launch.model, effort: launch.effort, autocompact: launch.autocompact });
 }
 
 function oneShotFlags({ profile }: LaunchModules, { profile: launch }: ResumeAction): string[] {

@@ -17,8 +17,9 @@ import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostConfig } from "../host/host-config.types.ts";
-import { deliver } from "../wake/fyi-queue.ts";
-import { spawnInvocation, reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";
+import { deliver } from "../wake/fyi-queue/order-delivery.ts";
+import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { reviewerEnvironment } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import { postOutsideVerdictsOf } from "../wake/fyi-delivery-and-limits.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";

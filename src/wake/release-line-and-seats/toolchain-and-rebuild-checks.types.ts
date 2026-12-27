@@ -1,5 +1,5 @@
 /** The types of toolchain-and-rebuild-checks.ts. */
-import type { ToolchainGate } from "../pull-request-spawn-orders.ts";
+import type { ToolchainGate } from "../pull-request-spawn-orders/spawn-seams.types.ts";
 import type { GhCommandRunner } from "./spawn-claimability-and-refusals.types.ts";
 
 /** The seams the toolchain check goes through: whether a path exists, and what the claim reported doing to the tree. */

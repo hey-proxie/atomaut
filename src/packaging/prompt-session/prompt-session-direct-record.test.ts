@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promptOrQueue as settlingPromptOrQueue, recordDirectDelivery, directRecordPath, DIRECT_RECORD_FILE, STANCE, EXIT,
   PROMPT_REFUSED_PREFIX } from "../../sessions/prompt-session-program.ts";
-import { COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
-import { handoffQueuePath, readHandoffs, HANDOFF_QUEUE_FILE } from "../../wake/seat-reset.ts";
+import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
+import { handoffQueuePath, readHandoffs, HANDOFF_QUEUE_FILE } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { RunBody, QuietRun } from "../index.types.ts";
 import type { StreamMute, WritableStreams, LedgerDirectoryBody } from "./prompt-session-direct-record.types.ts";

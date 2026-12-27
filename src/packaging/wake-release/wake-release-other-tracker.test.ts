@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { performRelease } from "../../wake/ci-class-and-spares.ts";
+import { performRelease } from "../../wake/ci-class-and-spares/claim-releases.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CloneReading, CloneRefusal, ExecCall, GitCall, KeptWorktree, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest } from "./wake-release-other-tracker.types.ts";

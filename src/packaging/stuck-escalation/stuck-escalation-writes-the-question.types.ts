@@ -1,4 +1,4 @@
-import type { escalateStuck } from "../../wake/merge-queue-wait.ts";
+import type { escalateStuck } from "../../wake/merge-queue-wait/stuck-escalation.ts";
 
 /** The memory the tick hands `escalateStuck`, as the fixture may replace any of it. */
 export type Memory = NonNullable<Parameters<typeof escalateStuck>[1]>;

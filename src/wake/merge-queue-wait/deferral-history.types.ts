@@ -1,5 +1,5 @@
 import type { readFileSync, writeFileSync } from "node:fs";
-import type { handoffBacklog } from "../fyi-queue.ts";
+import type { handoffBacklog } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 
 /** What one tick saw of the deferred orders: the causeKeys deferred this tick, and the current time in epoch ms. */
 export type DeferralTick = { keys: string[]; now: number; };

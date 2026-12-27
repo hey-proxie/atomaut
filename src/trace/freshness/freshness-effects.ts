@@ -32,7 +32,7 @@ async function commentOnIncidentRow(body: string) {
 /** `text` sent with `STANCE.ORDER`: a real order that wakes its seat and asks for no answer. An undeclared or FYI order to a lead seat is HELD (`deliverOrQueue`), which an incident must not be. */
 async function orderOwnerSeat(text: string) {
   const { EXIT, STANCE, defaultRun, promptOrQueue } = await import("../../sessions/prompt-session-program.ts");
-  const { handoffQueuePath, ledgerPathFrom } = await import("../../wake/seat-reset.ts");
+  const { handoffQueuePath, ledgerPathFrom } = await import("../../ticket-mode/seat-prompt/handoff-queue.ts");
   const { readAgents } = await import("../../agents/herdr-agents.ts");
   const code = promptOrQueue({ run: defaultRun, label: OWNER_SEAT, text, agents: readAgents({ run: defaultRun }), path: handoffQueuePath(ledgerPathFrom(process.argv)), stance: STANCE.ORDER, sender: SENDER });
   if (code !== EXIT.OK && code !== EXIT.QUEUED) throw new Error(`prompt:session refused the order to ${OWNER_SEAT} (exit ${code}); nothing holds it`);

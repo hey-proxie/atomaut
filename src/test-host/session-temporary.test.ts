@@ -21,7 +21,7 @@ import { herdrName } from "../ticket-mode/pool/pool.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { loadReviewerGate } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { queueWriter } from "../ticket-mode/queue-store/queue.ts";
-import { spawnReviewer } from "../wake/reviewer-tokens-and-checkouts.ts";
+import { spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { atomicReviewerPort } from "../../plugins/atomic-reviewer/port.ts";
 import { answeredReviewDiff } from "../../plugins/atomic-reviewer/review-diff.test.support.ts";
 import { REPO } from "../project/project-identity.ts";

@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
+import { deliver as settlingDeliver } from "../wake/fyi-queue/order-delivery.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { leaseItem, leasePath } from "../decision-run/apply.ts";
 import { loadClasses } from "../decision-run/registry.ts";

@@ -5,9 +5,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, existsSync } from "node:fs";
-import { deliver } from "../wake/fyi-queue.ts";
-import { reviewCheckoutPath } from "../wake/pull-request-spawn-orders.ts";
-import { prepareReviewCheckout, removeReviewCheckout, withReviewCheckout } from "../wake/reviewer-tokens-and-checkouts.ts";
+import { deliver } from "../wake/fyi-queue/order-delivery.ts";
+import { reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
+import { prepareReviewCheckout, removeReviewCheckout } from "../reviewer/reviewer-gate-sync.ts";
+import { withReviewCheckout } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT, headOf, fakeCheckout } from "./reviewer-instance-fixture.ts";
 import type { Events } from "./reviewer-instance-fixture.types.ts";

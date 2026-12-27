@@ -3,8 +3,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ledgerLine } from "../wake/session-endings.ts";
-import { wakeIdOf } from "../wake/fyi-queue.ts";
+import { ledgerLine } from "../wake/delivery-ledger.ts";
+import { wakeIdOf } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 import { deliveriesIn, verifyOrder } from "./order-verify-program.ts";
 
 const AT = 1_791_000_000_000;

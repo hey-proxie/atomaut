@@ -6,10 +6,13 @@ import assert from "node:assert/strict";
 import { writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { OutputCall, RestoreOutput, Scenario } from "./wake-keep-context-for-standing-seats.types.ts";
-import { deliver, prepareContext } from "../../wake/fyi-queue.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
+import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { deliverHandoffs } from "../../wake/session-endings.ts";
-import { clearBeforeOrder, orderClockIn } from "../../wake/merge-queue-wait.ts";
-import { keepsContext, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
+import { clearBeforeOrder } from "../../wake/merge-queue-wait.ts";
+import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
+import { keepsContext, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { clearThenPrompt, promptWithContext, promptOrQueue, queueOrLose } from "../../sessions/prompt-session-program.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 

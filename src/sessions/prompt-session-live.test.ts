@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext, resolveSender } from "./prompt-session-program.ts";
-import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
+import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { LiveOrderOptions } from "./prompt-session-live.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));

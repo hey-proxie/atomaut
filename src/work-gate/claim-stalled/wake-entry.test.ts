@@ -14,7 +14,8 @@ import type { ArgvRecord, ReleaseOptions } from "./wake-entry.test.types.ts";
 
 import assert from "node:assert/strict";
 
-import { performRelease, pruneGoneKeptClaims, readKeptClaims, writeKeptClaims } from "../../wake/ci-class-and-spares.ts";
+import { performRelease, readKeptClaims, writeKeptClaims } from "../../wake/ci-class-and-spares/claim-releases.ts";
+import { pruneGoneKeptClaims } from "../../wake/ci-class-and-spares.ts";
 
 import { ROW_CLAIM_FLAGS } from "../../row-claim-program.ts";
 

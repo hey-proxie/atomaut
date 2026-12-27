@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { performRelease } from "../../wake/ci-class-and-spares.ts";
+import { performRelease } from "../../wake/ci-class-and-spares/claim-releases.ts";
 import { REPO as TRACKER } from "../../project/project-identity.ts";
 import { noGh } from "./closed-row-ends-instance-fixture.ts";
 import type { PerformerOptions, SpareCycle } from "./closed-row-ends-instance.types.ts";

@@ -13,7 +13,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliver } from "../../wake/fyi-queue.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
 import { INSIDE } from "../../review/review-trust.ts";
 import { failedCommand, REASON } from "./wake-spawn-refusal-reason.test.support.ts";
 

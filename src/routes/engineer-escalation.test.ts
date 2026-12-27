@@ -18,10 +18,12 @@ import type { Routed } from "./engineer-route-program.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { MAX_COMPACTIONS } from "../trace/reports/haiku-tier-report-program.ts";
-import { claimOrdersIn, claimOrdersPath, instanceCounts } from "../wake/merge-queue-wait.ts";
-import { deliver, spawnedPrompt } from "../wake/fyi-queue.ts";
-import { escalatedRoutes, escalationsNow, performEscalations } from "../wake.ts";
-import { spawnClaimer } from "../wake/release-line-and-seats.ts";
+import { claimOrdersIn, claimOrdersPath } from "../wake/merge-queue-wait/claim-orders-record.ts";
+import { instanceCounts } from "../wake/merge-queue-wait.ts";
+import { deliver } from "../wake/fyi-queue/order-delivery.ts";
+import { spawnedPrompt } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import { escalatedRoutes, escalationsNow, performEscalations } from "../wake/haiku-escalation.ts";
+import { spawnClaimer } from "../wake/release-line-and-seats/claim-spawner.ts";
 import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";
 
 const realFetch = globalThis.fetch;

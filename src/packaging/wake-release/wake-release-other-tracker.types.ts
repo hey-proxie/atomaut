@@ -1,4 +1,4 @@
-import type { performRelease } from "../../wake/ci-class-and-spares.ts";
+import type { performRelease } from "../../wake/ci-class-and-spares/claim-releases.ts";
 
 /** The request a stalled row's release is made with: the row, its holder, and the branch and worktree to free. */
 export type ReleaseRequest = Parameters<typeof performRelease>[0];

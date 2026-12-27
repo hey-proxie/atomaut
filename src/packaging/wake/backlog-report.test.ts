@@ -1,13 +1,13 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { handoffBacklog, backlogReport, waitedFor } from "../../wake/fyi-queue.ts";
+import { handoffBacklog, waitedFor, handoffQueuePath } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { backlogReport } from "../../wake/fyi-queue/backlog-reports.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { forgetActivation } from "../../plugins/active.ts";
 import { main } from "../../wake.ts";
-import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
-import { handoffQueuePath } from "../../wake/seat-reset.ts";
+import { SETTLE_TEST_CLOCK_ENV } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";

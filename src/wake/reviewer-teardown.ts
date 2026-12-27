@@ -10,7 +10,7 @@ import { withoutKeys } from "../lib/values/without-keys.ts";
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
-import { WAKEABLE } from "./exit-and-limits.ts";
+import { WAKEABLE } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 
 /**
  * The standing pane whose name has the SHAPE of an instance (`reviewer-1` reads as pull request 1's) and is not one. `reviewer-2` is

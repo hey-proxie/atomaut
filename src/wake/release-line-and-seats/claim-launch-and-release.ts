@@ -3,7 +3,7 @@
  */
 import { basename, join } from "node:path";
 import { REFUSAL_EXCERPT } from "../../agents/herdr-agents.ts";
-import { PRIMARY_CHECKOUT } from "../fyi-queue.ts";
+import { PRIMARY_CHECKOUT } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import type { TreeCreation, TreeRefresh, WorktreeLaunch, WorktreeLaunchSeams } from "./claim-launch-and-release.types.ts";
 /**
  * The host's directory layout under one root: the linked worktrees AND the primary checkout beside them

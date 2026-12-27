@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { escalationsNow, isInstanceRefused } from "../wake.ts";
+import { escalationsNow, isInstanceRefused } from "../wake/haiku-escalation.ts";
 import { HAIKU_MODEL_ID } from "../worker-profile.ts";
 
 const armLine = () => JSON.stringify({ kind: "arm", at: 1, session: "worker-1", row: 1, model: HAIKU_MODEL_ID });

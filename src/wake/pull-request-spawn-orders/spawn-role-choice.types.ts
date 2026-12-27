@@ -1,4 +1,4 @@
-import type { RowRef } from "../exit-and-limits.ts";
+import type { RowRef } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
 import type { LiveAgent, RefusalOutcome } from "../index.types.ts";
 import type { SpareFamily } from "../merge-queue-wait/spare-instances.types.ts";
 

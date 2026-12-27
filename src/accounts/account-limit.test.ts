@@ -8,7 +8,7 @@ import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLo
 import type { AccountLimit } from "./account-limit-record.types.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { DeliverRequest, FakeHerdrBody, FakeHerdrResult, OrderCause, SeatHerdrOptions, StateDirectoryBody } from "./account-limit.types.ts";
-import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
+import { deliver as settlingDeliver } from "../wake/fyi-queue/order-delivery.ts";
 import { freeLimitMenuSeats, limitMenuTick } from "../wake/exit-and-limits.ts";
 import { isLimitMenu } from "../agents/worker-state.ts";
 import { INSIDE } from "../review/review-trust.ts";

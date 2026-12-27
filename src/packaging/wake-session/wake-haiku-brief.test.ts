@@ -8,8 +8,9 @@ import { haikuBriefEnabled, haikuBriefTail, PUBLISHED_TEXT_SHA256, QUOTE_LINE, S
 import { HOST_CONFIG_ENV, parseHostConfig } from "../../host/host-config.ts";
 import { SUPPORTED_SCHEMA } from "../../project/project-config.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
-import { addressed, deliver } from "../../wake/fyi-queue.ts";
-import { type SpawnClaimer } from "../../wake/pull-request-spawn-orders.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import { deliver } from "../../wake/fyi-queue/order-delivery.ts";
+import { type SpawnClaimer } from "../../wake/pull-request-spawn-orders/spawn-seams.types.ts";
 import { HAIKU_MODEL_ID, type TierProfile } from "../../worker-profile.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { HostBody } from "./wake-haiku-brief.types.ts";

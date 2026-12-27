@@ -3,11 +3,12 @@ import type { AccountLimit } from "../../accounts/account-limit.ts";
 import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.types.ts";
 import type { CeoOneShot } from "../../sessions/ceo-one-shot.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import type { LaunchFacts, OrderClock } from "../fyi-delivery-and-limits.ts";
+import type { LaunchFacts, ClaimedRow } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
+import type { OrderClock } from "../../ticket-mode/seat-prompt/order-clock.types.ts";
 import type { ClaimOrders, HostLoad } from "../fyi-delivery-and-limits.types.ts";
-import type { ClaimRefused, ClaimedRow, SpawnClaimer, ToolchainGate } from "../pull-request-spawn-orders.ts";
+import type { ClaimRefused, SpawnClaimer, ToolchainGate } from "../pull-request-spawn-orders/spawn-seams.types.ts";
 import type { ReviewerDependencies } from "../reviewer-tokens-and-checkouts.types.ts";
-import type { startBudgetOf } from "../pull-request-spawn-orders.ts";
+import type { startBudgetOf } from "../pull-request-spawn-orders/start-budget.ts";
 import type { CommandRunner, LiveAgent } from "../index.types.ts";
 
 /** The record of a delivery to a cause: the recipient when it was not the addressed seat, whether a clear was withheld, and the time. */

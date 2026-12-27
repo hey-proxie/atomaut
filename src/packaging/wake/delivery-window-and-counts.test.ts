@@ -1,8 +1,8 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { JUDGMENT_TTL_MS, deliveryCounts, RUN_IDLE_RESET_MS } from "../../wake/seat-reset.ts";
-import { readLedger, WAKE_TTL_MS } from "../../wake/session-endings.ts";
-import { addressed } from "../../wake/fyi-queue.ts";
+import { readLedger, WAKE_TTL_MS } from "../../wake/delivery-ledger.ts";
+import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 
 test("the woken session is told its own name, because the order's command asks for it", () => {
