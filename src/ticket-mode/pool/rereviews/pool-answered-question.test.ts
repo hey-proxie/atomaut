@@ -378,11 +378,11 @@ test("HEY-466: one more line under Decisions the reviewer already read is an ans
 });
 
 test("HEY-466: a head with no look, where no first-seen time could be kept, does not wait on a session's answer", () => {
-  const stateDir = temporaryDirectory("answered-no-look-");
-  const file = sessionAnswersPath(stateDir);
+  const stateDirectory = temporaryDirectory("answered-no-look-");
+  const file = sessionAnswersPath(stateDirectory);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ answers: [{ key: "NBF-1", ask: "Which reading?", at: 0, result: "The second.", answeredAt: 9 }] }));
   const entry = { ticket: { key: "NBF-1", description: "" }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: URL }] } };
-  const context = { reviewerMemory: { looks: new Map() }, store: { get: () => ({ entries: [entry] }) }, settings: { stateDir }, now: () => 10 } as unknown as PoolContext;
+  const context = { reviewerMemory: { looks: new Map() }, store: { get: () => ({ entries: [entry] }) }, settings: { stateDir: stateDirectory }, now: () => 10 } as unknown as PoolContext;
   assert.deepEqual(judgeQuestion(context, { url: URL, head: HEAD, question: { text: "Q", at: 5 }, isLive: false }), { state: "owed" });
 });
