@@ -246,7 +246,7 @@ function reasonOf(hold: Hold, now: number, ending: number | "stopped"): string {
 
 /** How many processes `unseen` are, and of which runs. PURE. */
 function unseenPhrase(unseen: readonly RunProcess[]): string {
-  const runs = [...new Set(unseen.map(({ unit }) => nameOf(unit)))].toSorted();
+  const runs = [...new Set(unseen.map(({ unit }) => nameOf(unit)))].toSorted((a, b) => a.localeCompare(b));
   return `${unseen.length} process${unseen.length === 1 ? "" : "es"} of ${runs.join(", ")}`;
 }
 

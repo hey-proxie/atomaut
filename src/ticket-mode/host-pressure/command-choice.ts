@@ -59,7 +59,7 @@ function wholeOf(process: RunProcess, tree: Tree): Choice {
  */
 function isLoop(process: RunProcess, tree: Tree, figure: number): boolean {
   const { guarded, endedMax } = tree.tallyOf(process);
-  if (guarded || process.unread === true || endedMax === 0) return false;
+  if (guarded || endedMax === 0 || process.unread === true) return false;
   const total = treeTotal(process, tree);
   const largest = Math.max(endedMax, ...(tree.children.get(process.pid) ?? []).map((child) => treeTotal(child, tree)));
   return total >= figure * CAUSE_SHARE && largest < total * CAUSE_SHARE;

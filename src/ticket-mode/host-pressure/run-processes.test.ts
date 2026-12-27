@@ -31,6 +31,23 @@ const statLine = ({ pid, comm, ppid, started }: Readonly<StatFields>): string =>
 
 const ioText = (read: number, written: number): string => `rchar: 99\nwchar: 99\nsyscr: 1\nsyscw: 1\nread_bytes: ${read}\nwrite_bytes: ${written}\ncancelled_write_bytes: 0\n`;
 
+/**
+ * The reads of the fixture's `seams`, with each file of `fails` failing with its code.
+ *
+ * @param seams the reads of the fixture
+ * @param fails the code each `<pid>/<file>` fails with
+ */
+function failing(seams: ReturnType<typeof fixture>["seams"], fails: Readonly<Record<string, string>>) {
+  return {
+    ...seams,
+    read: async (path: string): Promise<string> => {
+      const code = fails[path.slice(seams.procRoot.length + 1)];
+      if (code !== undefined) throw Object.assign(new Error(code), { code });
+      return seams.read(path);
+    },
+  };
+}
+
 /** A fixture: the slice with a pane scope holding pids 10 and 11 and a child cgroup holding 12, a budget scope holding 40, and a /proc with all but pid 11 (which ended after it was listed). */
 function fixture() {
   const root = temporaryDirectory("run-processes-");
@@ -94,18 +111,6 @@ test("HEY-326: the host's disk figure counts the physical disks of /proc/disksta
   assert.equal(await hostDiskBytes({ ...seams, exists: async () => false }), null);
 });
 
-/** The reads of the fixture, with the `file` of pid 12 failing with `code`. */
-function failing(seams: ReturnType<typeof fixture>["seams"], fails: Readonly<Record<string, string>>) {
-  return {
-    ...seams,
-    read: async (path: string): Promise<string> => {
-      const code = fails[path.slice(seams.procRoot.length + 1)];
-      if (code !== undefined) throw Object.assign(new Error(code), { code });
-      return seams.read(path);
-    },
-  };
-}
-
 const PANE = "agent-org-run-HEY_1-100.scope";
 
 for (const code of ["EACCES", "EPERM"]) {
@@ -121,5 +126,6 @@ test("HEY-460: a zombie, and a process that ended after its io was refused, are 
   const ended = await readRunProcesses(failing(seams, { "12/io": "EACCES", "12/stat": "ENOENT" }), slice, [PANE]);
   assert.deepEqual(ended.map(({ pid }) => pid), [10]);
   const zombie = { ...seams, read: async (path: string) => (path.endsWith("12/stat") ? "12 (gone) Z 10 0 0" : failing(seams, { "12/io": "EACCES" }).read(path)) };
-  assert.deepEqual((await readRunProcesses(zombie, slice, [PANE])).map(({ pid }) => pid), [10]);
+  const beside = await readRunProcesses(zombie, slice, [PANE]);
+  assert.deepEqual(beside.map(({ pid }) => pid), [10]);
 });

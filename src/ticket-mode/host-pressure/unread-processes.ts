@@ -10,7 +10,7 @@ import type { RunProcess } from "./run-processes.types.ts";
 import type { TallyOf } from "./unread-processes.types.ts";
 
 /** Whether the `stat` of `process` was read, so its parent, start time and CPU ticks are known. PURE. */
-export const hasStat = ({ unread, ppid }: RunProcess): boolean => unread !== true || ppid !== 0;
+export const hasStat = (process: RunProcess): boolean => process.unread !== true || process.ppid !== 0;
 
 /** Whether the figure a hold on `resource` adds up is not known for `process`. PURE. */
 export const isUnknown = (process: RunProcess, resource: HoldResource): boolean => process.unread === true && (resource === "io" || !hasStat(process));
