@@ -5,14 +5,17 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { BodyRead, BodyResource, PageAsked, PastPull, PullPage } from "./past-reviews.types.ts";
+import type { BodyRead, PastPull } from "../../src/ticket-mode/auto-answers/past-cases.types.ts";
+import type { BodyResource, PageAsked, PullPage } from "./past-reviews.types.ts";
 
 const PULLS = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){pullRequests(first:50,after:$after){pageInfo{hasNextPage endCursor} nodes{url headRefName title reviews(last:40){nodes{body submittedAt author{login}}}}}}}`;
 
 const BODY = `query($url:URI!){resource(url:$url){... on PullRequest{body userContentEdits(first:100){nodes{editedAt diff}}}}}`;
 
+const execFileAsync = promisify(execFile);
+
 const gh = async (...arguments_: string[]): Promise<string> => {
-  const { stdout } = await promisify(execFile)("gh", arguments_, { maxBuffer: 256 * 1024 * 1024 });
+  const { stdout } = await execFileAsync("gh", arguments_, { maxBuffer: 256 * 1024 * 1024 });
   return stdout;
 };
 

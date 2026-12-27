@@ -27,3 +27,12 @@ export type PlanOf = (ticket: string) => string | null;
 
 /** One edit of a pull request's description: its time in ms and the whole description it left. */
 export type PullEdit = Readonly<{ at: number; body: string }>;
+
+/** One review of a pull request, as the code host is read for the replay's set. */
+export type PastReview = Readonly<{ body: string; submittedAt: string | null; author: Readonly<{ login: string }> | null }>;
+
+/** One pull request with its reviews. */
+export type PastPull = Readonly<{ url: string; headRefName: string; title: string; reviews: Readonly<{ nodes: readonly PastReview[] }> }>;
+
+/** A pull request's description now, and the whole description each edit of it left. */
+export type BodyRead = Readonly<{ body: string; edits: readonly PullEdit[] }>;

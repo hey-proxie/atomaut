@@ -15,12 +15,11 @@ import { sourcesFor } from "../src/ticket-mode/decisions/auto-answer.ts";
 import type { SourceReads } from "../src/ticket-mode/decisions/auto-answer.types.ts";
 import { planDecisionsOf } from "../src/ticket-mode/plan-claims/plan-decisions.ts";
 import { answeredQuestions, answerToReview, bodyAt, dayOf, firstAsks, withoutDecisionsFrom } from "../src/ticket-mode/auto-answers/past-cases.ts";
-import type { PostedAsk } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
+import type { BodyRead, PastPull, PostedAsk } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
 import type { ReplayCase } from "../src/ticket-mode/decisions/auto-answer-replay.types.ts";
 import { trackerOf } from "../src/ticket-mode/pull-opening/pr-open-ticket.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import type { Ticket } from "../src/ticket-mode/ticket-source/source.ts";
-import type { BodyRead, PastPull } from "../plugins/github/past-reviews.types.ts";
 import type { LeftOut, PastQuestion, SessionFile, SourcesAsked, SourcesThen, TicketsThen } from "./collect-auto-answers.types.ts";
 
 const DOCUMENTS = ["AGENTS.md", "CLAUDE.md", "README.md"] as const;
