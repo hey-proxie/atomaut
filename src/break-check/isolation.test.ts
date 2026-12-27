@@ -1,8 +1,10 @@
 /** HEY-439: the variables a run of the tests is not given */
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { closedEnvironment } from "./isolation.ts";
 
 test("HEY-439: only the tool's variables that name a path are taken out, with the ways to the manager and the ssh agent", () => {
@@ -19,4 +21,18 @@ test("HEY-505: a run is told the person's corepack cache, by corepack's own orde
   assert.equal(folderOf({ XDG_CACHE_HOME: "/xdg", HOME: "/h" }), "COREPACK_HOME=/xdg/node/corepack");
   assert.equal(folderOf({ HOME: "/h" }), "COREPACK_HOME=/h/.cache/node/corepack");
   assert.equal(folderOf({}), `COREPACK_HOME=${join(homedir(), ".cache/node/corepack")}`);
+});
+
+const pnpmHomeOf = (environment: NodeJS.ProcessEnv): string | undefined => closedEnvironment(environment, "/home", "/tmp").find((change) => change.startsWith("PNPM_HOME="));
+
+test("HEY-505: a run is told the person's pnpm home, by pnpm's own order, and none that is not there", () => {
+  const home = temporaryDirectory("break-check-pnpm-home-");
+  const own = join(home, "own");
+  const xdg = join(home, "xdg");
+  const usual = join(home, process.platform === "darwin" ? "Library" : ".local/share", "pnpm");
+  for (const folder of [own, join(xdg, "pnpm"), usual]) mkdirSync(folder, { recursive: true });
+  assert.equal(pnpmHomeOf({ PNPM_HOME: own, XDG_DATA_HOME: xdg, HOME: home }), `PNPM_HOME=${own}`);
+  assert.equal(pnpmHomeOf({ XDG_DATA_HOME: xdg, HOME: home }), `PNPM_HOME=${join(xdg, "pnpm")}`);
+  assert.equal(pnpmHomeOf({ HOME: home }), `PNPM_HOME=${usual}`);
+  assert.equal(pnpmHomeOf({ PNPM_HOME: join(home, "none"), HOME: home }), undefined);
 });
