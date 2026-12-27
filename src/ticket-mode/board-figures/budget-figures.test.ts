@@ -62,6 +62,11 @@ test("HEY-496: a host that cannot be read, or none, gives no free, total or run 
   assert.deepEqual(valuesOf(figures({ host: unread }), "atomaut_cores_leased"), { build: 2 });
 });
 
+test("HEY-496: a host view that counts no live runs books no core for them", () => {
+  const host: HostView = { sample: hostSample(), state: null, ledger: [], peaks: {} };
+  assert.deepEqual(valuesOf(figures({ host }), "atomaut_cores_runs"), { "": 0 });
+});
+
 test("HEY-496: a lease name loses numbers and ticket keys, and is unnamed when nothing is left", () => {
   const names = ["hey439-proof-2769", "check-changed-hey-389", "ui-rstest-377", "HEY-496", "a11-446 Test"];
   const cleaned = names.map((name) => cleanedName(name, TEAMS));
@@ -69,6 +74,7 @@ test("HEY-496: a lease name loses numbers and ticket keys, and is unnamed when n
   assert.equal(cleanedName("check-changed-hey-389", new Set()), "check-changed-hey");
   assert.equal(cleanedName("hey9 hey439b a11y e2e", TEAMS), "a11y-e2e");
   assert.equal(cleanedName("x".repeat(60), TEAMS), "x".repeat(40));
+  assert.equal(cleanedName("(build) abc9", TEAMS), "build-abc9");
 });
 
 test("HEY-496: at most 20 names are sent, the largest kept and the rest added under other", () => {
@@ -88,6 +94,7 @@ test("HEY-496: at most 20 names are sent, the largest kept and the rest added un
 test("HEY-496: a name that has gone is sent as 0, and owed no more once that 0 has got through", () => {
   const first = figures({ host: view([lease({})]), waits: [ask({ freeJobs: 0 })] });
   const earlier = sentNames(first);
+  assert.deepEqual(earlier.keys().filter((figure) => !/leased|core_wait/.test(figure)).toArray(), []);
   const second = figures({ earlier });
   assert.deepEqual(valuesOf(second, "atomaut_cores_leased"), { build: 0 });
   assert.deepEqual(valuesOf(second, "atomaut_memory_leased_bytes"), { build: 0 });

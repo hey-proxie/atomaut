@@ -6,7 +6,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { boardFigures } from "./figures.ts";
 import type { BottleneckCase, FigureReads, WaitingRunArguments } from "./figures.types.ts";
 import { ask } from "./budget-figures.test.support.ts";
-import { BOTTLENECK, CORE_WAIT_MS } from "./ticket-waits.ts";
+import { BOTTLENECK } from "./ticket-waits.ts";
 
 const NOW = 10_000_000;
 const PULL = "https://github.com/o/r/pull/1";
@@ -57,6 +57,7 @@ const handedBack = { kind: "needs-human", reason: "r" } as Entry["outcome"];
 const ON_TICKETS: readonly (readonly [string, Entry[]])[] = [
   ["a queued ticket with a blocker", [entry("A", { blockers })]],
   ["a queued ticket behind another on the same files", [entry("A", { paths: ["a"], repos: ["o/r"] }), entry("C", { phase: "running", paths: ["a"], repos: ["o/r"] })]],
+  ["the second of two queued tickets on the same files", [entry("A", { paths: ["a"], repos: ["o/r"] }), entry("C", { paths: ["a"], repos: ["o/r"] })]],
   ["a run waiting on a ticket", [waitingRun("A", [onTicket])]],
   ["a run waiting on a pull request of another ticket", [waitingRun("A", [onPull(PULL)]), holder]],
   ["a finished run the planner holds for a ticket", [held({ phase: "finished", outcome: handedBack, waitingOnTicket: { key: "B", reason: "r", since: 0 } })]],
@@ -94,6 +95,10 @@ test("HEY-496: a run on a dialog question, whatever its note declared, and one t
   assert.deepEqual(waitsOf([entry("A", { phase: "running", waiting: true }), entry("B", { phase: "running" }), ...asking]), [0, 0]);
 });
 
+test("HEY-496: a finished ticket whose old note still says waiting is in neither figure", () => {
+  assert.deepEqual(waitsOf([waitingRun("A", [onTicket], { phase: "finished" })]), [0, 0]);
+});
+
 test("HEY-496: a batch that waits on its own pull request waits outside the board", () => {
   assert.deepEqual(waitsOf([member("A"), member("C")]), [0, 2]);
 });
@@ -107,10 +112,10 @@ const short = (waitedMs: number): Partial<FigureReads> => ({ waits: [ask({ freeJ
 const onFit = (on: "load" | "memory" | "disk"): Partial<Entry> => ({ fitWait: { wait: "w", brief: "b", on } });
 
 const BOTTLENECKS: readonly BottleneckCase[] = [
-  { name: "a command that has waited 60 s for cores", code: BOTTLENECK.cores, reads: short(CORE_WAIT_MS) },
+  { name: "a command that has waited 60 s for cores", code: BOTTLENECK.cores, reads: short(60_000) },
   { name: "a ticket short of processor", code: BOTTLENECK.cores, entries: [held(onFit("load"))], queue: { max: 0 } },
-  { name: "a wait of 59 s for cores and nothing queued", code: BOTTLENECK.noWork, reads: short(CORE_WAIT_MS - 1000) },
-  { name: "a long wait for memory and nothing queued", code: BOTTLENECK.noWork, reads: { waits: [ask({ waitedMs: CORE_WAIT_MS })] } },
+  { name: "a wait of 59 s for cores and nothing queued", code: BOTTLENECK.noWork, reads: short(59_999) },
+  { name: "a long wait for memory and nothing queued", code: BOTTLENECK.noWork, reads: { waits: [ask({ waitedMs: 60_000 })] } },
   { name: "every slot taken, beside a blocked ticket", code: BOTTLENECK.slots, entries: [entry("A"), entry("C", { blockers })], queue: { max: 0 } },
   { name: "a paused queue", code: BOTTLENECK.other, entries: [entry("A")], queue: { paused: true } },
   { name: "a host short of memory, beside a blocked ticket", code: BOTTLENECK.other, entries: [held(onFit("memory")), entry("C", { blockers })] },
