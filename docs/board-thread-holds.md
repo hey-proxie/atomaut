@@ -22,7 +22,7 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 | `prepare`, `queue-store/database.ts` | 2,036 | 2,036 | **Left.** About 400 statements of one transaction. |
 | `run`, `queue-store/database.ts` | 2,034 | 2,034 | **Left**, with the line above. The queue store commits synchronously so that a change is saved when `set` returns (ADR 0024). Its checkpoint, which forces the drive, moved to a thread of its own. |
 | `existsSync`, `after-merge/store.ts` | 321 | under 200 | Unchanged: it was over 200 ms only in a turn that no longer happens in the trial. |
-| `existsSync` and `readFileSync`, `board-signals/store.ts` | about 220 each (an earlier run) | gone | Written by the shared writer, and read without asking first whether it is there. |
+| `existsSync` and `readFileSync`, `board-signals/store.ts` | about 220 each (an earlier run) | `existsSync` gone | Written by the shared writer. The read stays synchronous, without asking first whether the file is there. |
 
 ## What the live lines named, 14:02Z to 16:20Z on 2026-12-27
 

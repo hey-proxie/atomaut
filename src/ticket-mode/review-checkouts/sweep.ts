@@ -40,13 +40,13 @@ export function syncReviewCheckouts(context: PoolContext): void {
   const list = JSON.stringify(signals);
   if (list === before?.written) return;
   setSignals(context.settings.stateDir, "review-checkouts", signals);
-  noteWritten(context, { refused, written: list }, before?.written);
+  noteWritten(context, { refused, written: list });
 }
 
-/** Hold `tracked` for the board `context` until the write of its list proves lost, when the list `before` it is held again. */
-function noteWritten(context: PoolContext, tracked: Tracked, before: string | undefined): void {
+/** Hold `tracked` for the board `context` until the write of its list proves lost: then no list is held as written, and the refusals are kept as they are by then. */
+function noteWritten(context: PoolContext, tracked: Tracked): void {
   TRACKED.set(context, tracked);
-  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { TRACKED.set(context, { ...tracked, written: before }); });
+  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { TRACKED.set(context, { refused: TRACKED.get(context)?.refused ?? tracked.refused, written: undefined }); });
 }
 
 /** The refused checkouts after the reads `reads` at `now`, given those `before`; a pull request no longer read is dropped. PURE. */

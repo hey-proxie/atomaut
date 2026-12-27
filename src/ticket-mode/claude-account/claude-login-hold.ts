@@ -172,9 +172,8 @@ function settleSignal(context: PoolContext): void {
 /** Hold `text` as what the pool `context` last wrote, until its write proves lost. */
 function noteSignalled(context: PoolContext, text: string): void {
   const state = context.claudeLogin;
-  const before = state.signalled;
   state.signalled = text;
-  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { state.signalled = before; });
+  forgetIfLost(boardSignalsPath(context.settings.stateDir), () => { state.signalled = null; });
 }
 
 /** Whether the list `signals`, as the `text` of it, is to be written for the pool `context`: it is not what was last written, and an empty first list is written only where there is a file it may clear an earlier item from. */

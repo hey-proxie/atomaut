@@ -177,9 +177,8 @@ function write(dependencies: IdleFillDependencies, memory: Memory, signals: read
   const json = JSON.stringify(signals);
   if (memory.written === json) return;
   const kept = dependencies.signals(signals);
-  const before = memory.written;
   remember(memory, { written: json });
-  void rememberIfLost(kept, () => remember(memory, { written: before }));
+  void rememberIfLost(kept, () => remember(memory, { written: undefined }));
 }
 
 async function rememberIfLost(kept: SignalsKept, forget: Forget): Promise<void> {
