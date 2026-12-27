@@ -7,9 +7,7 @@ import { budgetLine, budgetOf, conditionalGate, meteredBatch, meteredRun, partit
 import { readValidators, saveValidators } from "../trace/publish-program.ts";
 import type { AskedGet, BatchCall, Captured, FakePull, GhRun, Restore, StoreBody, Thunk } from "./gh-conditional.types.ts";
 import { KEPT_READ_MAX_AGE_MS, defaultRun, holdTickBudget, readPrs, readWithFirstWaveTogether, runBatch, standingFor, useConditionalSource } from "../work-gate/reads/read-memo-and-exit.ts";
-import { readOpenRows } from "../work-gate/reads.ts";
-import { CAUSE_SHARE, CUT_BACK_FROM, cutBackFirst, readLanes, tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { readTrackerLanes } from "../work-gate/tick.ts";
+import { CAUSE_SHARE, CUT_BACK_FROM, cutBackFirst, tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import type { Validators } from "../trace/github-reads/conditional-github-reads.types.ts";
 
 const ETAG = 'W/"abc123"';
@@ -194,9 +192,6 @@ const detailOf = (pr: FakePull) => ({
 });
 const worldOf = (count: number): FakePull[] => Array.from({ length: count }, (_, at) => ({ number: at + 1, sha: `sha${at + 1}`, updated: "2026-10-12T05:00:00Z" }));
 
-/** Whether a `gh` call (its `arguments_`) reads the rows the fake GitHub holds: its pull requests, or its issues but not the labelled ones. */
-const isRowRead = (arguments_: string[]) => arguments_[0] === "pr" || (arguments_[0] === "issue" && arguments_[3] !== "--label");
-
 const withStore = <T>(body: StoreBody<T>): T => {
   const directory = scratch();
   try {
@@ -210,14 +205,13 @@ const via = (world: { ask: ReturnType<typeof github>["ask"]; }, directory: strin
 /**
  * GitHub as the gate sees it: REST by validator, `gh` by arguments.
  * @param prs the pull requests the fake holds
- * @param issues the issues, each as `[number, updated, isPullRequest]`
  */
-function github(prs: FakePull[], issues: [number, string, boolean?][] = []) {
+function github(prs: FakePull[]) {
   const asked: AskedGet[] = [];
   const calls: string[][] = [];
   const bodyOf = (path: string) => (path.includes("/pulls?")
     ? prs.map((pr) => ({ number: pr.number, head: { sha: pr.sha }, updated_at: pr.updated }))
-    : issues.map(([number, updated_at, isPr]) => ({ number, updated_at, ...(isPr ? { pull_request: {} } : {}) })));
+    : []);
   const ask = (path: string, etag: string | null) => {
     asked.push({ path, etag });
     const body = bodyOf(path);
@@ -231,10 +225,10 @@ function github(prs: FakePull[], issues: [number, string, boolean?][] = []) {
       return JSON.stringify(prs.slice(0, limit).map(detailOf));
     }
     if (arguments_[0] === "pr" && arguments_[1] === "view") return JSON.stringify(detailOf(prs.find((pr) => pr.number === Number(arguments_[2])) as FakePull));
-    if (arguments_[0] === "issue" && arguments_[1] === "list") return JSON.stringify(issues.filter((issue) => !issue[2]).map(([number, updatedAt]) => ({ number, updatedAt, labels: [] })));
+    if (arguments_[0] === "issue" && arguments_[1] === "list") return "[]";
     throw new Error(`unexpected gh ${arguments_.join(" ")}`);
   };
-  return { prs, issues, ask, run, asked, calls };
+  return { prs, ask, run, asked, calls };
 }
 const viewed = (calls: string[][]) => calls.filter((call) => call[1] === "view").map((call) => Number(call[2]));
 
@@ -394,59 +388,6 @@ test("(d) THE PRODUCTION PATH: a changed pull request is named in the rehearsal 
   assert.equal(said, "", "and nothing was said");
   assert.equal(next[3].updatedAt, "2026-10-12T05:09:00Z");
   assert.equal(next[8].headRefOid, "sha9-moved");
-}));
-
-test("(d) THE PRODUCTION PATH: readTrackerLanes reads the open rows conditionally when its run stands for gh", () => withStore((directory) => {
-  const world = github([], [[10, "2026-10-12T04:00:00Z"], [11, "2026-10-12T04:01:00Z"]]);
-  const everything = (arguments_: string[]) => (arguments_[0] === "issue" && arguments_[1] === "list" ? world.run(arguments_) : "[]");
-  const gh = standingFor(defaultRun, everything);
-  const wave = aWave(everything);
-  const read = () => withGateOn(world, directory, () => readTrackerLanes(gh, wave.batch as never)).openRowsRead;
-
-  assert.equal(read()?.length, 2);
-  assert.ok(world.asked.length > 0, "the REST listing was asked through the wrappers");
-  const issueLists = world.calls.filter((call) => call[0] === "issue" && call[1] === "list").length;
-  assert.equal(read()?.length, 2);
-  assert.equal(world.calls.filter((call) => call[0] === "issue" && call[1] === "list").length, issueLists, "the second tick asked GraphQL for no row list: the kept rows answered");
-}));
-
-test("(d) THE PRODUCTION PATH: a keyed scope's lanes are read conditionally through the aim, and a test's run is not given a REST read", () => withStore((directory) => {
-  const scope = { key: "other", code: { repo: REPO }, tracker: { repo: REPO } };
-  const world = github(worldOf(5), [[10, "2026-10-12T04:00:00Z"]]);
-  const gh = standingFor(defaultRun, (arguments_: string[]) => (isRowRead(arguments_) ? world.run(arguments_) : "[]"));
-
-  const lanes = withGateOn(world, directory, () => readLanes(scope, gh as never));
-  assert.equal(lanes.prs?.length, 5);
-  assert.deepEqual(world.asked.map(({ path }) => path.split("?", 1)[0]).toSorted((a, b) => a.localeCompare(b)), [`repos/${REPO}/issues`, `repos/${REPO}/pulls`], "both lanes asked REST, once each, of the scope's own repository");
-
-  const other = github(worldOf(5), [[10, "2026-10-12T04:00:00Z"]]);
-  withGateOn(other, directory, () => readLanes(scope, (arguments_: string[]) => (isRowRead(arguments_) ? other.run(arguments_) : "[]") as never));
-  assert.equal(other.asked.length, 0);
-}));
-
-test("(d) readOpenRows: an unchanged listing is answered from the kept rows with no issue list; a moved row asks again", () => withStore((directory) => {
-  const world = github([], [[10, "2026-10-12T04:00:00Z"], [11, "2026-10-12T04:01:00Z"], [12, "2026-10-12T04:02:00Z", true]]);
-  const first = readOpenRows({ run: world.run, conditional: via(world, directory, T0) });
-  const again = readOpenRows({ run: world.run, conditional: via(world, directory, T0 + 1) });
-
-  assert.equal(world.calls.length, 1, "the second read is a 304 and asks GraphQL nothing");
-  assert.deepEqual(again, first);
-  assert.deepEqual((first as any[]).map((row) => row.number), [10, 11], "the pull request the issues list also carries is not a row");
-
-  world.issues[0][1] = "2026-10-12T04:30:00Z";
-  readOpenRows({ run: world.run, conditional: via(world, directory, T0 + 2) });
-  assert.equal(world.calls.length, 2, "a row that moved is asked again");
-  readOpenRows({ run: world.run, conditional: via(world, directory, T0 + KEPT_READ_MAX_AGE_MS + 2) });
-  assert.equal(world.calls.length, 3, "and so is a list kept past its age");
-}));
-
-test("(e) readOpenRows: flag off is one issue list and no REST ask; a rehearsal's [] is not kept", () => withStore((directory) => {
-  const world = github([], [[10, "2026-10-12T04:00:00Z"]]);
-  assert.equal(readOpenRows({ run: world.run, conditional: null })?.length, 1);
-  assert.equal(world.asked.length, 0);
-
-  assert.deepEqual(readOpenRows({ run: () => "[]", conditional: via(world, directory, T0) }), []);
-  assert.equal(readOpenRows({ run: world.run, conditional: via(world, directory, T0 + 1) })?.length, 1, "the rehearsal's [] did not stand in for the rows");
 }));
 
 test("(f) a cause over its share is cut back first: refused past the line, while a cause under its share goes on to the cap", () => {

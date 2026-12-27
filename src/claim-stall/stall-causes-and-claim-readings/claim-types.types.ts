@@ -27,10 +27,3 @@ export type ClaimInput = { row: number, title?: string, session: string, waiting
  * keyed by row number, one memory or the other per row: a nudge (`idle` when it was the idle-claimant's, #2999), the tick a session was first found gone, or the tick a holder was first found idle.
  */
 export type StallState = Record<string, { session: string, nudgedAt?: number, goneSince?: number, idleSince?: number, idle?: boolean, nudges?: number }>;
-
-export type ReadingContext = {
-        now: number; restartAt: number | null; nudge: { nudgedAt: number; deliveredAt: number | null; idle?: boolean; count?: number; } | null;
-        agents: { label: string; status: string; }[] | null; goneSince: number | null; idleSince: number | null; intervalMs?: number;
-    };
-
-export type PullRequestLists = { open: OpenPr[]; merged: MergedPr[] | null; };

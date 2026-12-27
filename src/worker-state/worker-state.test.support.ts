@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimRecordComment } from "../row-claim-program.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration } from "../agents/worker-state.ts";
+import { main, parseDeclaration, resolveBlockedRow, resolveDone } from "../agents/worker-state.ts";
 import type { ClaimContext, Declaration, RowFact, RowLook } from "../agents/worker-state.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -25,8 +24,6 @@ export const opsOf = (asked: Asked[]): string[] => asked.map(({ op }) => op);
 export const MIN = 60_000;
 
 export const T0 = Date.parse("2026-10-10T09:00:00Z");
-
-export const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 
 export const scratch = (prefix: string): string => mkdtempSync(join(tmpdir(), `worker-state-${prefix}-`));
 
@@ -72,21 +69,6 @@ export function restoreStderr(real: unknown): void {
 export const claimContextOf = (over: Partial<ClaimContext> = {}): ClaimContext => ({ row: 460, claimedAt: T0 - 60 * MIN, turnStartedAt: null, ownPrs: [], mergedPr: null, answersOwed: [], ...over });
 
 export const declarationOf = (over: Partial<Declaration>): Declaration => ({ session: "worker-9", state: "waiting-ci", at: T0 - 5 * MIN, pr: { number: 9001 }, ...over });
-
-export const claimed = (row: number, session: string) => ({ number: row, comments: [{
-  body: claimRecordComment({ session, branch: `agent/x-${row}`, worktree: `../wt-${row}` }),
-  createdAt: new Date(T0 - 20 * MIN).toISOString(), author: { login: "a11ign-ai-workers" } }] });
-
-/**
- * A state directory in which `worker-9` declared `declaration` `minutesBefore` T0. The claim is 20 minutes old, so 5 is fresh and 30 predates the claim.
- * @param declaration the declaration's state and its fields, without the session and the time
- * @param minutesBefore how many minutes before T0 the declaration was made
- */
-export function declared(declaration: Omit<Declaration, "session" | "at">, minutesBefore = 5): string {
-  const directory = scratch("declared");
-  writeDeclaration(`${directory}/${WORKER_STATE_DIR}`, { session: "worker-9", at: T0 - minutesBefore * MIN, ...declaration });
-  return directory;
-}
 
 /** The rows a fake code host holds when none are named: two open rows, with no labels. */
 const DEFAULT_ROWS: Record<number, string[]> = { 12: [], 460: [] };

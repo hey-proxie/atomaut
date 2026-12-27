@@ -22,7 +22,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SIGNALS, FLEET_BUILD_MIXED_HOURS, FLEET_BUILD_INCIDENT_LINE } = await import("../../org-health/thresholds.ts");
-const { fleetBuildMixedReading, readFleetBuildIncidents, orgHealthReadings, orgHealthOrders } = await import("../../org-health/fleet-build-readings.ts");
+const { fleetBuildMixedReading, readFleetBuildIncidents } = await import("../../org-health/fleet-build-readings.ts");
 
 const SIGNAL = "fleet-build-mixed-over-4h";
 const REPO = "a11ign/a11ign";
@@ -124,26 +124,4 @@ test("the reader's refusals are nulls, never an empty answer: a failed call, tex
   assert.equal(readFleetBuildIncidents(fakeGh("not json").gh, REPO), null);
   assert.equal(readFleetBuildIncidents(fakeGh("{}").gh, REPO), null);
   assert.deepEqual(readFleetBuildIncidents(fakeGh("[]").gh, REPO), [], "an empty list is a true answer: no incident");
-});
-
-const QUIET = { now: NOW, lastMergedAt: NOW - HOUR, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {},
-  drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
-
-test("the signal is in the readings only when the fact is given, and the order goes to ceo and says what clears it", () => {
-  assert.equal(orgHealthReadings({ ...QUIET, autoOff: { refusal: null, readAt: NOW } } as never).some((r) => r.signal === SIGNAL), false, "an omitted fact is silent");
-  const orders = orgHealthOrders(orgHealthReadings({ ...QUIET, fleetBuildIncident: [incident(4410, "2026-10-11T07:30:00Z")] } as never));
-  const ours = orders.filter((o) => o.subject === SIGNAL);
-  assert.equal(ours.length, 1);
-  assert.equal(ours[0].session, "ceo");
-  assert.match(ours[0].prompt, /ORG HEALTH: `fleet-build-mixed-over-4h` HAS TRIPPED\. 1 build incident\(s\) have stood open over 4 h/);
-  assert.match(ours[0].prompt, /#4410 \(3 boxes behind, open 5 h\)/);
-  assert.match(ours[0].prompt, /Do not close the incident by hand/);
-  assert.match(ours[0].prompt, /It first tripped at 2026-10-11T11:30:00Z/);
-});
-
-test("a clear fact offers nothing, and a refused read is a stated unknown, not a silent clear", () => {
-  const clear = orgHealthOrders(orgHealthReadings({ ...QUIET, fleetBuildIncident: [] } as never));
-  assert.deepEqual(clear.filter((o) => o.subject === SIGNAL), []);
-  const unknown = orgHealthReadings({ ...QUIET, fleetBuildIncident: { unreadable: "refused" } } as never).find((r) => r.signal === SIGNAL);
-  assert.equal(unknown?.status, "unknown");
 });

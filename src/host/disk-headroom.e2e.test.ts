@@ -11,33 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
 import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
-import { STUB_MODE, fullDiskIn } from "./disk-headroom.test.support.ts";
+import { STUB_MODE } from "./disk-headroom.test.support.ts";
 
-const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 const READ_ONLY = 0o444;
-
-/** The real gate over a full disk, where `gh` answers nothing at all. */
-function gateWithoutGitHub() {
-  const directory = mkdtempSync(join(tmpdir(), "disk-gate-"));
-  try {
-    for (const stub of ["gh", "herdr"]) {
-      writeFileSync(join(directory, stub), "#!/bin/sh\nexit 1\n");
-      chmodSync(join(directory, stub), STUB_MODE);
-    }
-    return spawnSync(process.execPath, ["--require", fullDiskIn(directory), GATE_ENTRY], { encoding: "utf8",
-      env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-test("#2163: when GitHub cannot be read the gate still says DISK LOW -- a CANNOT_ASK exit must not hide a full disk", () => {
-  const ran = gateWithoutGitHub();
-  assert.equal(ran.status, 2, `CANNOT_ASK; got ${ran.status}\n${ran.stderr}`);
-  assert.deepEqual(ran.stdout.split("\n").filter(Boolean), [], "nothing is delivered on this path, which is exactly why stderr must carry it");
-  assert.match(ran.stderr, /DISK LOW: \/ \+ \/tmp {2}FREE INODES/);
-});
 
 const ORDER = { session: "ceo", cause: "disk-headroom-low", subject: "disk-headroom", discriminator: "k",
   prompt: "disk is low", causeKey: "ceo/disk-headroom-low/root+tmp:inodes" };

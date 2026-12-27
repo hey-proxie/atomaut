@@ -18,11 +18,5 @@ export type StderrWrite = (chunk: string) => boolean;
 /** The read the chairman-priority reader makes: the chairman rows and the labels it ignored. */
 export type ChairmanReader = () => ReturnType<typeof readChairmanPriority>;
 
-/** An order that asks for a fresh session: the flag it carries. */
-export type FreshOrder = { startFresh?: boolean };
-
-/** An order that carries a prompt. */
-export type PromptOrder = { prompt: string };
-
 /** The body run while the stderr writer is replaced: it answers with the value the test reads. */
 export type StderrBody<T> = () => T;

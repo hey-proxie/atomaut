@@ -10,15 +10,3 @@ export type UnarmedRef = { number: number; why: string; };
 export type UnarmedFacts = { numbers: number[]; of?: number; armed?: number; tried?: UnarmedRef[];
   /** agent-org#1502: the ones the gate did NOT try to arm because the org-side acceptance verdict is not a pass at their head, each with why. A subset of `numbers`. */
   withheld?: UnarmedRef[]; };
-
-/** The repository a green-unarmed order is about: its key for the subject refs, and its name for the hand-arm command. */
-export type ScopeRef = { key: string; repo: string; };
-
-/** The order the green-unarmed pull requests produce. */
-export type GreenUnarmedOrder = {
-  session: string; cause: string; subject: string; discriminator: string;
-  prompt: string; causeKey: string;
-};
-
-/** The count, attempts and holds the green-unarmed prompt's count sentence is built from. */
-export type UnarmedCountInput = { unarmed: number; of: number | undefined; armed: number | undefined; tried: UnarmedRef[]; key: string; withheld?: UnarmedRef[]; };

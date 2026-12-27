@@ -8,7 +8,7 @@
  * reading (the `false` and unreadable tests go red), reject `transform` (the transform test goes red), read an unreadable binary as clear (the missing and non-zero tests go red), and leave the
  * signal out of `orgHealthReadings` (the wiring tests go red, and only they).
  */
-import type { Answer, NodeStripsSeam, OrderSubject, OrderWithPrompt, TrippableReading } from "./node-strips-types.types.ts";
+import type { Answer } from "./node-strips-types.types.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -28,12 +28,6 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const { readNodeStrips, unitNodeBinaries, nodeOnPath, SESSION_PATH_CALLER } = await import("./node-strips-types.ts");
 const { SIGNALS } = await import("../org-health/thresholds.ts");
 const { nodeCannotStripReading } = await import("../org-health/board-truth-and-access-readings.ts");
-const { orgHealthReadings, orgHealthOrders } = await import("../org-health/fleet-build-readings.ts");
-const { orgHealthNow } = await import("../work-gate/org-health.ts");
-
-const SIGNAL = "node-cannot-strip";
-const NOW = Date.parse("2026-10-09T12:00:00Z");
-
 /**
  * A `node` that prints `printed` for any argument and exits with `status`, in its own directory so it can also be the only entry of a PATH.
  * @param name the directory's name under the scratch directory
@@ -68,9 +62,6 @@ function ask(binary: string): string {
 
 const pathOf = (binary: string) => ({ PATH: binary.slice(0, binary.lastIndexOf("/")) });
 const unit = (name: string, binary: string) => ({ name, text: `[Service]\nExecStart=${binary} --import tsx src/work-tick.ts\n` });
-const ofSignal = (orders: OrderSubject[]) => orders.filter((o) => o.subject === SIGNAL);
-const tripped = <T extends TrippableReading>(readings: T[]) => readings.filter((r) => r.signal === SIGNAL && r.status === "tripped");
-
 test("a stand-in node printing `false`, the distro build's reading, raises node-cannot-strip naming its path", () => {
   const distro = standIn("distro", "false");
   const reading = nodeCannotStripReading({ fact: readAsked({ units: [], env: pathOf(distro) }) });
@@ -112,19 +103,6 @@ test("a PATH with no node at all is a finding, not a pass", () => {
   assert.match(reading.detail, /could not be run/);
 });
 
-test("CONTROL for the emptiness: ONE good and ONE bad binary raise exactly one signal, naming the bad one", () => {
-  const good = standIn("good", "strip");
-  const bad = standIn("bad", "false");
-  const readings = orgHealthReadings({ ...QUIET, nodeStrips: readAsked({ units: [unit("work-tick.service", bad)], env: pathOf(good) }) } as never);
-  const raised = tripped(readings);
-  assert.equal(raised.length, 1);
-  assert.ok(raised[0].detail.includes(bad));
-  assert.ok(!raised[0].detail.includes(good), "the good binary is not named");
-  assert.match(raised[0].detail, /work-tick\.service/);
-  assert.match(raised[0].detail, /1 of 2/);
-  assert.equal(raised[0].discriminator, `${SIGNAL}@${bad}`);
-});
-
 test("a binary several callers share is asked once and names every caller", () => {
   const good = standIn("shared-path", "strip");
   const shared = standIn("shared", "false");
@@ -158,34 +136,6 @@ test("unitNodeBinaries reads node from any Exec line, expands %h, and leaves bas
 
 test("an unread fact is unknown and never clear", () => {
   assert.equal(nodeCannotStripReading({ fact: null }).status, "unknown");
-});
-
-const QUIET = { now: NOW, lastMergedAt: NOW - 60 * 60_000, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
-
-test("orgHealthReadings carries the signal only when the fact is given, and the order goes to ceo with the remedy", () => {
-  const bad = standIn("wired-bad", "false");
-  const fact = readAsked({ units: [], env: pathOf(bad) });
-  assert.equal(orgHealthReadings(QUIET as never).some((r) => r.signal === SIGNAL), false, "an omitted fact is silent");
-  const orders = orgHealthOrders(orgHealthReadings({ ...QUIET, nodeStrips: fact } as never));
-  assert.equal(orders.length, 1);
-  assert.equal(orders[0].subject, SIGNAL);
-  assert.equal(orders[0].session, "ceo");
-  assert.match(orders[0].prompt, /Node 24/);
-  const wired = readAsked({ units: [], env: pathOf(standIn("wired-good", "strip")) });
-  assert.deepEqual(orgHealthOrders(orgHealthReadings({ ...QUIET, nodeStrips: wired } as never)), []);
-});
-
-test("orgHealthNow offers the order from the reader it is given, and nothing when the reader is not asked or every node strips", () => {
-  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-  const tick = (readNodeStrips?: NodeStripsSeam) => {
-    const seams = { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
-        readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readNodeStrips && { readNodeStrips }) };
-    return orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never, seams as never) as OrderWithPrompt[];
-  };
-  const bad = standIn("tick-bad", "false");
-  assert.equal(ofSignal(tick(() => readAsked({ units: [], env: pathOf(bad) }))).length, 1, "a node that cannot strip is offered by the tick");
-  assert.deepEqual(ofSignal(tick()), [], "a caller that does not ask is silent");
-  assert.deepEqual(ofSignal(tick(() => readAsked({ units: [], env: pathOf(standIn("tick-good", "strip")) }))), []);
 });
 
 test("units that cannot be listed leave a clear PATH node UNKNOWN, never clear, and a bad one still trips", () => {

@@ -5,10 +5,9 @@ import { emptyCanaryState, machineryFlagOn, STANDARD_MACHINERY_SIGNALS } from ".
 import { machineryValues, withMachineryFlag } from "../../org-health.ts";
 import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
 import { FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
-import { REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG, jobFailuresOf, ownershipOfFailure, requeueEjected, type EjectionEvidence } from "../../work-gate/causes/pr-ejected.ts";
-import { readArmingOf } from "../../work-gate/tick/tick-decisions-and-flags.ts";
+import { REENQUEUE_INFRA_FLAG, ownershipOfFailure, requeueEjected, type EjectionEvidence } from "../../work-gate/causes/pr-ejected.ts";
 import { type ArmingPort } from "../../work-gate/vocabulary.ts";
-import type { PostedComment, RequeueWorld } from "./ejected-infra-requeue.types.ts";
+import type { PostedComment } from "./ejected-infra-requeue.types.ts";
 import yaml from "yaml";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -23,8 +22,6 @@ const REMOVED_AT = "2026-10-16T17:04:30Z";
 const INSTALL_STEP = "Install the dev dependencies the program imports types from (typescript, @types/node, yaml)";
 
 const INFRA_ON = withMachineryFlag(emptyCanaryState(), { name: REENQUEUE_INFRA_FLAG, on: true });
-const EJECTED_ONLY_ON = withMachineryFlag(emptyCanaryState(), { name: REENQUEUE_EJECTED_FLAG, on: true });
-const BOTH_ON = withMachineryFlag(INFRA_ON, { name: REENQUEUE_EJECTED_FLAG, on: true });
 const OFF = emptyCanaryState();
 
 const row = (job: string, step: string, line: string) => `${job}\t${step}\t2026-10-16T17:02:05.2013948Z ${line}`;
@@ -46,22 +43,7 @@ const installFailure = (signature: string[] = ["npm error code ECONNRESET", "npm
   ].join("\n");
 };
 
-/**
- * A test job failing in the file its TAP location names.
- * @param file the file the failing test's location names
- */
-const testFailure = (file: string) => [
-  row("ts", "Test", "not ok 812 - a test that fails"),
-  row("ts", "Test", "  ---"),
-  row("ts", "Test", `  location: '/home/runner/work/agent-org/agent-org/${file}:50:1'`),
-  ROLL_UP,
-].join("\n");
-
 const NETWORK_LOG = installFailure();
-const REGISTRY_LOG = installFailure(["npm error code E503", "npm error 503 Service Unavailable - GET https://registry.npmjs.org/yaml"]);
-const NO_SIGNATURE_LOG = installFailure(["npm error code E404", "npm error 404 Not Found - GET https://registry.npmjs.org/no-such-package"]);
-const NETWORK_OUTSIDE_INSTALL_LOG = [row("ts", "Test", "not ok 3 - fetches the registry"), row("ts", "Test", "  error: read ECONNRESET"), ROLL_UP].join("\n");
-
 const QUEUE_EVENTS = (entries: number) => Array.from({ length: entries }, (_, at) => [
   { __typename: "AddedToMergeQueueEvent", createdAt: `2026-10-16T16:${10 + at * 20}:00Z` },
   { __typename: "RemovedFromMergeQueueEvent", createdAt: at === entries - 1 ? REMOVED_AT : `2026-10-16T16:${30 + at * 20}:00Z`, reason: "failed_checks" },
@@ -71,31 +53,10 @@ const facts = (ejectedNetwork: number[] | null) => ({ ...QUIET_CANARY_FACTS, eje
 
 const RED_AFTER = [{ head_branch: "gh-readonly-queue/main/pr-1700-ddd", conclusion: "failure", created_at: "2026-10-16T17:06:00Z" }];
 
-const prOf = (changed: string[] = ["src/unrelated.ts"]) => ({
-  number: NUMBER, isDraft: false, labels: [], reviewDecision: "APPROVED", headRefOid: "deadbeef", body: "Closes: none -- test", files: changed.map((path) => ({ path })), changedFiles: changed.length, comments: [],
+const prOf = () => ({
+  number: NUMBER, isDraft: false, labels: [], reviewDecision: "APPROVED", headRefOid: "deadbeef", body: "Closes: none -- test", files: [{ path: "src/unrelated.ts" }], changedFiles: 1, comments: [],
   statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
 });
-
-function assertStaysTheOwners(state: ReturnType<typeof emptyCanaryState>): void {
-  const kept = tick({}, state);
-  assert.deepEqual(kept.arming.ejections.keys().toArray(), [NUMBER]);
-  assert.deepEqual(armCalls(kept.gh), []);
-  assert.deepEqual(kept.port.comments, []);
-}
-
-/**
- * Runs the gate's arming read over one pull request in the world. With only the infra flag on, a non-network ejection is left silently as today, so a test that needs the decider to speak turns both flags on.
- * @param world what the test sets up: the run log, the changed files, the queue's entries, the groups, or an arm refusal
- * @param state the machinery flags in force for the read
- */
-function tick(world: RequeueWorld = {}, state: ReturnType<typeof emptyCanaryState> = INFRA_ON) {
-  const gh = seeded(world);
-  const port = fakePort();
-  const said: string[] = [];
-  const arming = readArmingOf([prOf(world.changed)], ["gate"], { scope: HOME, run: gh.run, portFor: port.portFor, env: {}, log: (line) => { said.push(line); }, state, now: NOW });
-  assert.ok(arming !== null, "the stubbed reads answer");
-  return { arming, gh, port, said: said.join("") };
-}
 
 function fakePort() {
   const comments: PostedComment[] = [];
@@ -107,84 +68,23 @@ function fakePort() {
 }
 
 /**
- * The world: the pull request in the fake code host (its arm takes unless `armRefused`), the merge-group runs and the failed run's log it holds, and a `run` for the two reads core still parses itself, whose arguments the code host builds: the pull request's queue timeline and the open pull requests as the armed rule reads them. `armed` lists the arms the code host was asked for.
+ * The world: the pull request in the fake code host (its arm takes), the merge-group runs and the failed run's log it holds, and a `run` for the two reads core still parses itself, whose arguments the code host builds: the pull request's queue timeline and the open pull requests as the armed rule reads them. `armed` lists the arms the code host was asked for.
  * The queue's newest group is red by default: a green one would answer whether main is fixed, and a dropped connection broke nothing on main.
- * @param world the test's settings for the world, as `tick` takes them
  */
-function seeded(world: RequeueWorld = {}) {
+function seeded() {
   const host = createFakeCodeHost();
   const held = host.rowsWorld;
-  held.pulls.set(NUMBER, { number: NUMBER, body: "Closes: none -- test", headRefName: "agent/some-slug", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [], armTakes: world.armRefused !== true });
-  held.gate.mergeGroupRuns = [{ id: 38936509518, head_branch: `gh-readonly-queue/main/pr-${NUMBER}-ccc`, conclusion: "failure", created_at: "2026-10-16T17:02:00Z" }, ...(world.groups ?? RED_AFTER)] as typeof held.gate.mergeGroupRuns;
-  held.ci.logs.set("38936509518", world.log ?? NETWORK_LOG);
+  held.pulls.set(NUMBER, { number: NUMBER, body: "Closes: none -- test", headRefName: "agent/some-slug", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [], armTakes: true });
+  held.gate.mergeGroupRuns = [{ id: 38936509518, head_branch: `gh-readonly-queue/main/pr-${NUMBER}-ccc`, conclusion: "failure", created_at: "2026-10-16T17:02:00Z" }, ...RED_AFTER] as typeof held.gate.mergeGroupRuns;
+  held.ci.logs.set("38936509518", NETWORK_LOG);
   substituteCodeHost(host);
   const run = (commandArguments: string[]): string => {
-    if (commandArguments[0] === "fake-ejection-query") return JSON.stringify({ mergeQueueEntry: null, timelineItems: { nodes: [{ __typename: "PullRequestCommit" }, ...QUEUE_EVENTS(world.entries ?? 1)] } });
+    if (commandArguments[0] === "fake-ejection-query") return JSON.stringify({ mergeQueueEntry: null, timelineItems: { nodes: [{ __typename: "PullRequestCommit" }, ...QUEUE_EVENTS(1)] } });
     if (commandArguments[0] === "fake-open-pull-nodes") return JSON.stringify(host.rows!.readOpenPullNodes({ repo: commandArguments[1] }));
     throw new Error(`no gh: ${commandArguments.join(" ").slice(0, 120)}`);
   };
   return { run, host, get armed() { return held.calls.filter((call) => call.startsWith("armPullAuto ")); } };
 }
-
-const armCalls = (gh: ReturnType<typeof seeded>) => gh.armed;
-
-test("an install step that ends `npm error code ECONNRESET` is re-queued once by the gate, and no owner is woken", () => {
-  const { arming, gh, port, said } = tick();
-  assert.equal(arming.ejections.size, 0, "it left the ejected set: nobody is told to fix what is not theirs");
-  assert.deepEqual(arming.networkNotRequeued, [], "and the detector has nothing to say");
-  assert.deepEqual(armCalls(gh), [`armPullAuto ${HOME}#${NUMBER}`], "armed once, by the gate, through the code host");
-  assert.deepEqual(port.comments.map((c) => c.kind), ["pr-ejected-requeued"]);
-  assert.match(port.comments[0].text, /install step of `typecheck` failed on the network or the registry \(npm error code ECONNRESET\)/);
-  assert.match(port.comments[0].text, /flag `queue\.reenqueueInfra`/);
-  assert.match(said, /pr-ejected-requeued: re-armed #1639 -- the install step of `typecheck`/);
-});
-
-test("a registry 5xx in the install step is infrastructure too, and a registry 404 is not", () => {
-  assert.equal(tick({ log: REGISTRY_LOG }).arming.ejections.size, 0, "503 Service Unavailable: re-queued");
-  const missing = tick({ log: NO_SIGNATURE_LOG });
-  assert.equal(missing.arming.ejections.size, 1, "404 Not Found is the package's own fault, not the registry's blip");
-  assert.deepEqual(armCalls(missing.gh), []);
-});
-
-test("CONTROL: the same ejection with the flag off, or with only the older flag on, stays the owner's", () => {
-  for (const state of [OFF, EJECTED_ONLY_ON]) assertStaysTheOwners(state);
-});
-
-test("the same log on a head the gate already re-queued once is NOT re-queued, and the detector names it with the error line", () => {
-  const second = tick({ entries: 2 });
-  assert.deepEqual(second.arming.ejections.keys().toArray(), [NUMBER], "the second failed_checks on this head is the owner's");
-  assert.deepEqual(armCalls(second.gh), []);
-  assert.deepEqual(second.arming.networkNotRequeued.map(({ number, at, line }) => ({ number, at, line })), [{ number: NUMBER, at: Date.parse(REMOVED_AT), line: "npm error code ECONNRESET" }]);
-  assert.match(second.said, /ejected-network-not-requeued: #1639 .*\(npm error code ECONNRESET\).*gate re-queues once/);
-  assert.equal(tick({ entries: 1 }).arming.ejections.size, 0);
-});
-
-test("a log that names a file in the pull request's diff is still the owner's, even beside a network failure", () => {
-  const own = tick({ log: testFailure("src/work-gate/causes/pr-ejected.ts"), changed: ["src/work-gate/causes/pr-ejected.ts"] });
-  assert.deepEqual(own.arming.ejections.keys().toArray(), [NUMBER]);
-  assert.deepEqual(armCalls(own.gh), []);
-  assert.deepEqual(own.arming.networkNotRequeued, [], "not a network failure, so not the detector's");
-  const mixed = tick({ log: `${installFailure()}\n${testFailure("src/ci/ci-failure-class.ts")}`, changed: ["src/ci/ci-failure-class.ts"] });
-  assert.deepEqual(mixed.arming.ejections.keys().toArray(), [NUMBER]);
-  assert.deepEqual(armCalls(mixed.gh), []);
-  const outside = tick({ log: `${installFailure()}\n${testFailure("src/ci/ci-failure-class.ts")}`, changed: ["README.md"] });
-  assert.deepEqual(armCalls(outside.gh), [], "...but the file-naming job is not the network's");
-  assert.equal(tick({ changed: ["README.md"] }).arming.ejections.size, 0);
-});
-
-test("a log with no recognised signature is still `unknown`, and a network word outside an install step is not infrastructure", () => {
-  const none = tick({ log: NO_SIGNATURE_LOG }, BOTH_ON);
-  assert.equal(none.arming.ejections.size, 1);
-  assert.match(none.said, /names no file the failure is in/);
-  assert.deepEqual(none.arming.networkNotRequeued, []);
-  const failures = jobFailuresOf(NETWORK_OUTSIDE_INSTALL_LOG);
-  assert.equal(failures.some((failure) => failure.network !== undefined), false, "ECONNRESET in the Test step: a test that fetches, not an install");
-  const test = tick({ log: NETWORK_OUTSIDE_INSTALL_LOG });
-  assert.equal(test.arming.ejections.size, 1);
-  assert.deepEqual(armCalls(test.gh), []);
-  assert.equal(jobFailuresOf(installFailure()).find((failure) => failure.job === "typecheck")?.network, "npm error code ECONNRESET");
-  assert.equal(jobFailuresOf(installFailure(undefined, "Run the suite")).some((failure) => failure.network !== undefined), false, "the same lines under a step that is not an install");
-});
 
 test("with the flag OFF the decider reads nothing and writes nothing; the detector still counts, from the log the tick already holds", () => {
   const evidence = new Map<number, EjectionEvidence>([[NUMBER, { failedEntries: 1, log: NETWORK_LOG, runs: RED_AFTER }]]);
@@ -206,14 +106,6 @@ test("with the flag OFF the decider reads nothing and writes nothing; the detect
   });
   assert.deepEqual(on.requeued, [NUMBER]);
   assert.deepEqual(on.networkNotRequeued, []);
-});
-
-test("an arm that does not read back as armed is the owner's AND is counted by the detector", () => {
-  const refused = tick({ armRefused: true });
-  assert.equal(refused.arming.ejections.size, 1);
-  assert.deepEqual(refused.port.comments, [], "no record of a re-queue that did not land, and the stranding clock (15 min) has not run: it is 5 minutes on");
-  assert.equal(refused.arming.networkNotRequeued.length, 1);
-  assert.match(refused.said, /does not read as armed/);
 });
 
 test("ownershipOfFailure: infrastructure needs EVERY failing job to be an install on the network, and own outranks it", () => {

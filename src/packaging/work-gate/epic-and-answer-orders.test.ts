@@ -2,78 +2,17 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { MAX_ROW_ORDERS_PER_TICK } from "../../work-gate/vocabulary.ts";
-import { readOpenRows } from "../../work-gate/reads.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
-import { unfiledEpics, epicOrders, epicRowsOf } from "../../work-gate/causes/rows-epics.ts";
-import { answersOwed, answerOrders, withAnswerLabel, bareAnswerLabelOrders, readRowTimeline } from "../../work-gate/causes/rows-answers.ts";
-import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
-import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
+import { answersOwed, answerOrders } from "../../work-gate/causes/rows-answers.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { seedWorld, noGh, epic, owedRow, doneEpic, decide } from "./gate-builders-fixture.ts";
-import type { NumberedRow, OrderCauseKey, OrderedCause, OrderPrompt } from "./index.types.ts";
-import type { AnswerOwedOrder, BareLabelOrder, EpicKeyedOrder, TimelineEvent, UnfiledEpicOrder } from "./epic-and-answer-orders.types.ts";
+import { owedRow } from "./gate-builders-fixture.ts";
+import type { NumberedRow, OrderCauseKey } from "./index.types.ts";
+import type { AnswerOwedOrder } from "./epic-and-answer-orders.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
 beforeEach(() => forgetRefusedReads());
-
-test("an epic with no sub-issues is unfiled work; one with children is a real container", () => {
-  assert.deepEqual(unfiledEpics([epic(34), epic(1317, 10)]).map((epicRow) => epicRow.number), [34],
-    "#1317 has ten children and is doing its job; #34 has none and is hiding capture work");
-  assert.deepEqual(unfiledEpics([]), []);
-  assert.deepEqual(unfiledEpics(undefined as never), []);
-});
-
-test("it fires only when the shelf is EMPTY", () => {
-  assert.deepEqual(epicOrders([epic(34)], [{ number: 9 }]), [], "work on the shelf outranks filing more");
-  const [order] = epicOrders([epic(34)], []) as UnfiledEpicOrder[];
-  assert.equal(order.cause, "epic-unfiled");
-  assert.equal(order.session, "product-manager", "filing is product-manager's lane");
-  assert.equal(order.discriminator, "34", "keyed on the epic itself, not the shelf depth");
-});
-
-const keyFor = (orders: EpicKeyedOrder[], n: number) =>
-  orders.find((o) => o.discriminator === String(n))?.causeKey;
-
-test("the epic is the discriminator: filing an unrelated epic must not move another's causeKey", () => {
-  const before = epicOrders([epic(34), epic(29), epic(31)], []) as
-    EpicKeyedOrder[];
-  const after = epicOrders([epic(34), epic(29)], []) as EpicKeyedOrder[];
-  assert.equal(keyFor(before, 34), keyFor(after, 34),
-    "#34's own causeKey must survive #31 being filed, or JUDGMENT_TTL_MS can never protect it");
-  assert.equal(keyFor(before, 29), keyFor(after, 29), "same for #29");
-  assert.equal(keyFor(after, 31), undefined, "#31 is filed now -- its own order should be gone");
-});
-
-test("one order per unfiled epic, capped", () => {
-  const many = Array.from({ length: MAX_ROW_ORDERS_PER_TICK + 3 }, (_, i) => epic(i + 1));
-  assert.equal(epicOrders(many, []).length, MAX_ROW_ORDERS_PER_TICK,
-    "a deep unfiled backlog still recruits product-manager once per tick, not once per epic");
-});
-
-test("a fully-filed backlog of epics says nothing at all", () => {
-  assert.deepEqual(epicOrders([epic(1317, 10), epic(2, 3)], []), []);
-  assert.deepEqual(epicOrders([], []), [], "and no epics at all is not a finding either");
-});
-
-test("the prompt points at the fleet, because that is where the idle capacity is", () => {
-  const [order] = epicOrders([epic(34)], []) as OrderPrompt[];
-  assert.match(order.prompt, /fleet-gated` epic is where the idle capacity is/);
-  assert.match(order.prompt, /--parent 34/, "the epic->child link must be DATA, not prose");
-  assert.match(order.prompt, /leaving it whole and recording why is a valid answer/,
-    "some epics are correctly whole; a cause that demands splits would manufacture bad rows");
-  assert.match(order.prompt, /READ ITS OWN RECENT COMMENTS FIRST/,
-    "a durable answer already on the epic must not be re-derived from scratch");
-});
-
-test("#4042: the epics are the open rows labelled epic, read from the all-open list and not by a call of their own", () => {
-  const rows = [epic(34), { number: 7, title: "row", labels: [{ name: "backlog" }] }, doneEpic(2899, 13)];
-  assert.deepEqual(epicRowsOf(rows).map((epicRow: NumberedRow) => epicRow.number), [34, 2899]);
-  assert.deepEqual(epicRowsOf([]), [], "a refused all-open read is [] upstream, and no epic is invented from it");
-});
 
 test("epic-unfiled is classified in all three registries", () => {
   assert.ok(CAUSES.includes("epic-unfiled"));
@@ -118,71 +57,9 @@ test("rows owing nobody an answer produce nothing", () => {
   assert.deepEqual(answerOrders(undefined as never), []);
 });
 
-test("it is delivered BEFORE every other cause", () => {
-  const orders = decide({ prs: [], readyRows: [], promotableRows: [],
-    answerOwed: [owedRow(914, "product-manager")] }) as OrderedCause[];
-  assert.equal(orders[0].cause, "answer-owed");
-});
-
 test("answer-owed is a WAKE cause and a FINISH cause, unlike the other three", () => {
   assert.ok(CAUSES.includes("answer-owed"));
   assert.ok(!START_CAUSES.includes("answer-owed"), "a drain must not withhold an answer someone waits on");
-});
-
-/**
- * #2711: THE NATURAL NEIGHBOUR OF `answerOrders`. That cause wakes the NAMED session to answer; a bare
- * label with nothing posted since gives the addressee no way to tell a real question from a mistake, so
- * this wakes the row's own HOLDER instead, to post the question or remove the label. Live evidence:
- * `worker-2632` added `answer:ceo` to its own PR #2649 twice with no comment either time.
- * It is row 2649, held by `worker-2632`, with a bare `answer:ceo` label.
- */
-const holderRow = () => ({ number: 2649,
-  labels: [{ name: `${SESSION_PREFIX}worker-2632` }, { name: `${ANSWER_PREFIX}ceo` }] });
-
-/**
- * Row 2649 in the fake code host's world, with the label events and comments of its timeline at the times given.
- * @param events the label events and comments of its timeline, each with its time
- */
-const timelineOf = (...events: TimelineEvent[]) => {
-  const rowNumber = 2649;
-  const world = seedWorld();
-  const row = fakeRow(world, rowNumber);
-  world.rows.set(rowNumber, row);
-  world.gate.events.set(rowNumber, events.filter((event) => event.event !== "commented").map((event) => ({ event: event.event as "labeled" | "unlabeled", label: event.label!, actor: null, at: event.at })));
-  for (const event of events) {
-    if (event.event === "commented") row.comments.push({ id: world.nextCommentId++, body: "", createdAt: event.at });
-  }
-  return world;
-};
-
-test("readRowTimeline reads the row's timeline from the code host and refuses rather than reporting an empty timeline", () => {
-  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
-  assert.deepEqual(readRowTimeline(2649, noGh),
-    [{ event: "labeled", label: { name: "answer:ceo" }, created_at: "2026-09-26T12:42:47Z" }]);
-  const refused = timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
-  refused.gate.events.set(2649, new Error("HTTP 404"));
-  assert.equal(readRowTimeline(2649, noGh), null,
-    "a refused read is null, never [] -- [] would read every bare label on it as unexplained");
-});
-
-test("a bare `answer:` label wakes the row's own HOLDER, never the addressee named in it", () => {
-  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
-  const [order] = bareAnswerLabelOrders([holderRow()], noGh) as
-    BareLabelOrder[];
-  assert.equal(order.session, "worker-2632", "the holder is woken, never `ceo`, who has nothing to answer");
-  assert.equal(order.cause, "answer-label-unexplained");
-  assert.match(order.causeKey, /^worker-2632\/answer-label-unexplained\/row-2649\/ceo\//);
-});
-
-test("a comment posted at or after the label answers it, and nothing fires", () => {
-  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" }, { event: "commented", at: "2026-09-26T12:42:47Z" });
-  assert.deepEqual(bareAnswerLabelOrders([holderRow()], noGh), []);
-});
-
-test("a row nobody currently holds has nobody this cause can wake", () => {
-  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
-  assert.deepEqual(
-    bareAnswerLabelOrders([{ number: 2649, labels: [{ name: "answer:ceo" }] }], noGh), []);
 });
 
 test("answer-label-unexplained is FINISH and an ACTION cause, `claim-stalled`'s own classification", () => {
@@ -192,37 +69,4 @@ test("answer-label-unexplained is FINISH and an ACTION cause, `claim-stalled`'s 
   assert.ok(!JUDGMENT_CAUSES.includes("answer-label-unexplained"),
     "the two remedies -- post the question, remove the label -- are one command each, not a standing "
     + "judgment to re-ask");
-});
-
-test("readOpenRows refuses rather than reporting an empty tracker", () => {
-  assert.equal(readOpenRows({ run: () => { throw new Error("HTTP 502"); } }), null);
-  assert.equal(readOpenRows({ run: () => "not json" }), null);
-  const rows = [owedRow(914, "ceo"), { number: 2, labels: [{ name: "backlog" }] }];
-  assert.equal(readOpenRows({ run: () => JSON.stringify(rows) })?.length, 2, "it returns EVERY open row...");
-  assert.deepEqual(withAnswerLabel(rows).map((r: NumberedRow) => r.number), [914],
-    "...and each cause filters it, so one read serves both");
-});
-
-const laneRow = (n: number) => ({ number: n, labels: [{ name: "backlog" }, { name: "lane:ceo" }] });
-
-test("one row leaving a lane does not reopen judgment on the rows that stayed", () => {
-  const five = decide({ prs: [], readyRows: [], promotableRows: [laneRow(1), laneRow(2), laneRow(3)] })
-    .filter((o: OrderedCause) => o.cause === "lane-backlog-unpromoted");
-  const four = decide({ prs: [], readyRows: [], promotableRows: [laneRow(1), laneRow(2)] })
-    .filter((o: OrderedCause) => o.cause === "lane-backlog-unpromoted");
-
-  assert.deepEqual(five.map((o: OrderCauseKey) => o.causeKey),
-    ["ceo/lane-backlog-unpromoted/row-1", "ceo/lane-backlog-unpromoted/row-2",
-      "ceo/lane-backlog-unpromoted/row-3"]);
-  assert.deepEqual(four.map((o: OrderCauseKey) => o.causeKey), five.slice(0, 2)
-    .map((o: OrderCauseKey) => o.causeKey),
-    "#3 leaving changes NOTHING about #1 and #2 -- under the old count key every one of them moved");
-});
-
-test("a lane's orders are capped like every other row order", () => {
-  const many = Array.from({ length: 40 }, (_, i) => ({ number: i + 1,
-    labels: [{ name: "backlog" }, { name: "lane:ceo" }] }));
-  const orders = decide({ prs: [], readyRows: [], promotableRows: many })
-    .filter((o: OrderedCause) => o.cause === "lane-backlog-unpromoted");
-  assert.equal(orders.length, MAX_ROW_ORDERS_PER_TICK);
 });

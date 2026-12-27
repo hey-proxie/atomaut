@@ -20,9 +20,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { WAIT_MARKER, waitItemOf, staleWaits } from "../holds/wait-condition.ts";
-import { postDaysTable } from "../board/board-truth-audit.ts";
-import { applyHoldLifts, boardTruthNow, liftResolvedHolds, liftableWaits, postBoardTruth, readBoardTruthAudit } from "./org-health.ts";
-import type { Fact, PostedAudit } from "./org-health-reads.types.ts";
+import { applyHoldLifts, liftResolvedHolds, liftableWaits } from "./org-health/wait-reads-and-hold-lifts.ts";
+import type { Fact } from "./org-health-reads.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -118,19 +117,8 @@ test("`liftResolvedHolds` is the read step then the effect step, the same calls,
   assert.deepEqual(composed, split);
 });
 
-const OPEN_ROW = { number: 4001, title: "a row", labels: [], body: "", comments: [], updatedAt: ISO(NOW - HOUR_MS) };
 const noRunner = () => assert.fail("the code host's rows are asked, not a runner");
 const readerWithEffect = () => { rows().commentOnIssue({ repo: REPO, issue: 4001, body: "a post", run: noRunner }); return {}; };
-
-test("the board truth READ STEP performs no effect: the audit is read through a watched code host that records every write", () => {
-  const rec = recorder();
-  const before = rec.world();
-  const audit = readBoardTruthAudit({ openRowsRead: [OPEN_ROW], claimedComments: [], waitFacts: null, now: NOW }, { repo: REPO, run: noRunner, agents: () => [] });
-  assert.deepEqual(rec.writes(), [], `no effect was attempted: ${JSON.stringify(rec.writes())}`);
-  assert.equal(rec.world(), before, "and the world is as it was");
-  assert.ok(rec.calls.length > 0, "the read step did read, so the code host was really exercised");
-  assert.ok(Array.isArray(audit.findings) && Array.isArray(audit.unread), "and it returns the audit a post would consume");
-});
 
 test("POSITIVE CONTROL: a reader that performs an effect is caught by the watched code host, and the operation is recorded", () => {
   const rec = recorder();
@@ -138,30 +126,4 @@ test("POSITIVE CONTROL: a reader that performs an effect is caught by the watche
   readerWithEffect();
   assert.deepEqual(rec.writes().map((call) => [call.op, call.request.issue, call.request.body]), [["commentOnIssue", 4001, "a post"]]);
   assert.notEqual(rec.world(), before, "and the world changed");
-});
-
-test("POSITIVE CONTROL: the effect step, `postBoardTruth`, is caught by the same watch when it posts the day's table", () => {
-  const rec = recorder();
-  const audit = readBoardTruthAudit({ openRowsRead: [OPEN_ROW], claimedComments: [], waitFacts: null, now: NOW }, { repo: REPO, run: noRunner, agents: () => [] });
-  const logged: string[] = [];
-  postBoardTruth({ ...audit, unread: [] }, { now: NOW, repo: REPO, run: noRunner, post: postDaysTable, log: (line: string) => { logged.push(line); } });
-  assert.ok(rec.writes().length > 0, `the day's table was the effect the watch caught: ${logged.join(" | ")}`);
-  assert.deepEqual(rec.writes().map((call) => call.op), ["commentOnIssue"], "posted as a comment on the record row");
-  assert.match(rec.writes()[0].request.body, /^### Board against reality/);
-});
-
-test("`boardTruthNow` is the read step then the effect step: the post receives the very audit it returns, after the reads", () => {
-  const rec = recorder();
-  const order: string[] = [];
-  let posted: PostedAudit | null = null;
-  let operationsBeforePost = -1;
-  const returned = boardTruthNow({ openRowsRead: [OPEN_ROW], claimedComments: [], waitFacts: null, now: NOW }, {
-    repo: REPO, run: noRunner, agents: () => [], log: () => {},
-    post: (input) => { order.push("post"); operationsBeforePost = rec.calls.length; posted = { audit: input.audit }; return "posted"; },
-  });
-  assert.equal(posted!.audit, returned, "the post is handed the audit the gate gets back");
-  assert.deepEqual(order, ["post"]);
-  assert.ok(operationsBeforePost > 0, "the reads were made before the post");
-  assert.equal(rec.calls.length, operationsBeforePost, "and nothing was asked of the code host after it");
-  assert.deepEqual(rec.writes(), [], "and nothing but reads came before it (the post here is the injected one)");
 });

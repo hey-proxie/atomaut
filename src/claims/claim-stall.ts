@@ -14,9 +14,7 @@ import { claimRecordOf } from "./claim-record.ts";
 import type { AccountPausedOption, ClosedClaimedRow, ClosedClaims, ClosedClaimsInput, ClosedReleaseDependencies, ClosedRowOrder, ClosedRowSeams, IdleNudgeInput, IdleNudgePromptInput, LogSink, MergedPrMemory, MergedPrNamed, OpenPrMemory, OpenPrsNamed, OwnCloseOf, ReadingOfClaim, ReleaseReading, ReleaseRequest, RestartNotices, RestartNoticesInput, RestartStep, RestartStepResult, StallOrder, StallOrderInput } from "./claim-stall.types.ts";
 import { CLAIM_STALLED, MINUTE_MS, STALL_INTERVAL_MS, prMention, type ClaimFacts, type Reading, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
 export { doesPathExist, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";
-export { CLAIMED_WORKER_STALLED, recordStalledNudges, stalledNudgeEvents } from "./stalled-nudge-events.ts";
 export { nextStallState, readStallState, writeJsonObject, writeStallState } from "./nudge-memory.ts";
-
 
 const minutes = (ms: number) => Math.round(ms / MINUTE_MS);
 
@@ -81,7 +79,6 @@ function stallOrderOf({ facts, reading, now, accountPaused }: StallOrderInput): 
   }
   return !accountPaused && reading.kind === "release" ? releaseOrder(facts, reading) : null;
 }
-
 
 /**
  * The release, as an order `wake.ts` PERFORMS. It carries every fact the performer needs and the prompt is only what a
@@ -337,7 +334,6 @@ function restartNoticeOrder(facts: ClaimFacts, agentSession: string): StallOrder
   };
 }
 
-
 /** a pull request GitHub says closed the row: ANY of them, in any tracked repository */
 
 /**
@@ -391,7 +387,6 @@ function addClosedRow(claims: ClosedClaims, row: ClosedClaimedRow, dependencies:
   if (order !== null) claims.orders.push(order);
   if (ownClose !== null) Object.assign(claims.stands, { [ownClose.key]: ownClose.stand });
 }
-
 
 /**
  * ONE closed row's release order, or `null` with the reason said on `log`, and `ownClose`: the row's key and the own-pull-request stand it said, or `null` when no pull request of the claimant closed it.

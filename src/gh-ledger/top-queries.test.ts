@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { NOW, ACCOUNT } from "./wrapper-host-fixture.ts";
 import assert from "node:assert/strict";
 import { topQueries, UNNAMED_QUERY, renderByQuery } from "./top-queries.ts";
-import { topSpender } from "./top-spender.ts";
 
 test("agent-org#1618: a line from before the name was kept still parses, as the unnamed read", () => {
   const old = ["2026-10-16T13:00:00Z", "app:scheduler", "graphql", "", "0", "api graphql", "-", "node /x/src/work-gate.ts", "-", "-", "10", "99"].join("\t");
@@ -13,7 +12,7 @@ test("agent-org#1618: a line from before the name was kept still parses, as the 
   assert.deepEqual([freshEntry.command, freshEntry.query, freshEntry.used, freshEntry.reset], ["api graphql repository.issues", "repository.issues", 12, 99], "the counter is still taken off the END of a named line");
 });
 
-test("agent-org#1618: topQueries ranks the reads by points inside the window, counts a nameless call as such, and `topSpender` says which read", () => {
+test("agent-org#1618: topQueries ranks the reads by points inside the window and counts a nameless call as such", () => {
   const timeAt = (min: number) => new Date(NOW - min * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
   const line = (min: number, command: string, cost: number | "") => [timeAt(min), ACCOUNT, "graphql", cost, "0", command, "w1", "node /x/src/work-gate.ts", "-"].join("\t");
   const entries = parseLedger([
@@ -23,8 +22,6 @@ test("agent-org#1618: topQueries ranks the reads by points inside the window, co
   const rows = topQueries(entries, { account: ACCOUNT, since: NOW - 60 * 60_000, until: NOW });
   assert.deepEqual(rows.map((r) => [r.query, r.calls, r.points]), [["repository.issues", 2, 8], [UNNAMED_QUERY, 1, 2], ["viewer", 1, 1]], "`pr list` is not a graphql call by name, and the old call outside the window is not counted");
   assert.deepEqual(topQueries(entries, { account: "someone-else" }), []);
-  const spender = topSpender(entries, { account: ACCOUNT, now: NOW });
-  assert.match(`${spender?.command}`, /^api graphql repository\.issues$/, "the spender is the read, not `api graphql`");
   const text = renderByQuery(rows, { account: ACCOUNT, since: NOW - 60 * 60_000, until: NOW });
   assert.match(text, /4 graphql calls, 11 points in .*account a11ign-ai-workers\n/);
   assert.match(text, /8 pts .*2 calls .*repository\.issues\n/);

@@ -40,15 +40,8 @@ function countingGh() {
   return { env: environment, calls: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
 }
 
-test("the gate's process holds the memo from import and says what it answered as it ends", () => {
-  const { asked, said } = importedAs(fileURLToPath(new URL("../../work-gate.ts", import.meta.url)));
-  assert.equal(asked, 1);
-  assert.match(said, /read memo: 1 identical read\(s\) answered from memory, 1 distinct answer\(s\) held/);
-});
-
 test("CONTROL: a process that imports the reads and is not the gate makes both calls and says nothing", () => {
   const { asked, said } = importedAs(fileURLToPath(new URL("../../row-claim.ts", import.meta.url)));
   assert.equal(asked, 2);
   assert.doesNotMatch(said, /read memo/);
 });
-

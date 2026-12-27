@@ -8,10 +8,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { rowKind, productRegionsOf, productShare, offeredByShare, recordEngineerStarts, PRODUCT_SHARE_WINDOW, PRODUCT_SHARE_FLOOR, ENGINEER_STARTS_FILE } from "../../work-gate/causes/rows-offer.ts";
-import type { ReadyRowOrder, OfferedRow } from "../index.types.ts";
-import type { EngineerStart, RecordedStart } from "./product-share.types.ts";
+import { rowKind, productRegionsOf, productShare, recordEngineerStarts, PRODUCT_SHARE_WINDOW, ENGINEER_STARTS_FILE } from "../../work-gate/causes/rows-offer.ts";
+import type { RecordedStart } from "./product-share.types.ts";
 
 const DECLARATION = {
   code: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "lab", repo: "a11ign/lab" }],
@@ -24,19 +22,10 @@ const DECLARATION = {
 const PRODUCT_REGIONS = productRegionsOf(DECLARATION);
 const log = () => undefined;
 
-const PRODUCT = ready(30, "packages/judge/src/score.ts");
-const ORG = ready(20, "packages/guards/src/rule.ts");
-
 const starts = (product: number, org: number) => [
   ...Array.from({ length: org }, (_, i) => ({ at: i, kind: "org" })),
   ...Array.from({ length: product }, (_, i) => ({ at: org + i, kind: "product" })),
 ];
-const offered = (rows: unknown[], engineerStarts: EngineerStart[]) => {
-  const lines: string[] = [];
-  const orders = decide({ prs: [], readyRows: rows, engineerStarts, projectDeclaration: DECLARATION, shareLog: (line: string) => { lines.push(line); } });
-  return { subjects: orders.filter((o: ReadyRowOrder) => o.cause === "ready-row-unclaimed").map((o: ReadyRowOrder) => o.subject), lines };
-};
-
 test("(a) a Region under packages/judge/ is a product row", () => {
   assert.equal(rowKind(["packages/judge/src/score.ts"], PRODUCT_REGIONS).kind, "product");
   assert.equal(rowKind(["packages/judge/"], PRODUCT_REGIONS).kind, "product", "a directory entry lies under it too");
@@ -51,47 +40,11 @@ test("(b) a Region under packages/guards/ only is an org row", () => {
   assert.equal(rowKind(["packages/lab/src/x.ts"], PRODUCT_REGIONS).kind, "org", "and a bare one against the first repository's, which does not release packages/lab/");
 });
 
-test("(c) nine of ten starts org and a product row offerable: only the product row is offered", () => {
-  const { subjects, lines } = offered([ORG, PRODUCT], starts(1, 9));
-  assert.deepEqual(subjects, ["row-30"]);
-  assert.deepEqual(lines, [], "a product row was on offer, so there is nothing to say");
-});
-
-test("(d) the same with no product row offerable: the org row is offered and ONE line says so", () => {
-  const { subjects, lines } = offered([ORG], starts(1, 9));
-  assert.deepEqual(subjects, ["row-20"], "an engineer is never left idle to hold a ratio");
-  assert.deepEqual(lines, ["NO PRODUCT ROW OFFERABLE (share 1/10)\n"]);
-});
-
-test("(e) six of ten starts product: the unrestricted order, oldest first", () => {
-  const { subjects, lines } = offered([ORG, PRODUCT], starts(6, 4));
-  assert.deepEqual(subjects, ["row-20", "row-30"]);
-  assert.deepEqual(lines, []);
-  assert.equal(PRODUCT_SHARE_FLOOR, 6);
-  assert.equal(PRODUCT_SHARE_WINDOW, 10);
-});
-
 test("the window is the last ten starts, newest by `at`, and the product count is over those", () => {
   const old = Array.from({ length: 5 }, (_, i) => ({ at: i - 100, kind: "product" }));
   assert.deepEqual(productShare([...old, ...starts(0, 10)]), { product: 0, of: 10 }, "five older product starts have left the window");
   assert.deepEqual(productShare(starts(10, 0).toReversed()), { product: 10, of: 10 }, "order of the array is not the order of the starts");
   assert.deepEqual(productShare([]), { product: 0, of: 10 }, "no history reads as none of ten, which offers product first");
-});
-
-test("a row with no Region, or an empty one, is org and is NAMED in the line, never guessed", () => {
-  assert.equal(rowKind(null, PRODUCT_REGIONS).kind, "org");
-  assert.equal(rowKind([], PRODUCT_REGIONS).kind, "org");
-  const { subjects, lines } = offered([ready(40), ORG], starts(0, 10));
-  assert.deepEqual(subjects, ["row-20", "row-40"]);
-  assert.deepEqual(lines, ["NO PRODUCT ROW OFFERABLE (share 0/10); counted org, Region unreadable or empty: 40\n"]);
-});
-
-test("a gate not given the starts or the declaration offers as it always did", () => {
-  const lines: string[] = [];
-  const orders = decide({ prs: [], readyRows: [ORG, PRODUCT] });
-  assert.deepEqual(orders.map((o: ReadyRowOrder) => o.subject), ["row-20", "row-30"]);
-  assert.deepEqual(offeredByShare([ORG, PRODUCT], { shareLog: (line: string) => { lines.push(line); } }).map((r: OfferedRow) => r.number), [20, 30]);
-  assert.deepEqual(lines, []);
 });
 
 test("recording starts: a worker's in-progress row once, never a seat's, and only the last ten kept", () => {

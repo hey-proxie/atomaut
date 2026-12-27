@@ -31,9 +31,6 @@ const { declineRow, claimRecordComment } = await import("../../row-claim-program
 const { BACKLOG_LABEL, BLOCKED_LABEL } = await import("../../project/project-vocabulary.ts");
 const { PARKED_LABEL } = await import("../../work-gate/vocabulary.ts");
 const { reportStateLabels, CHECKS, invisibleRows } = await import("../../queue/ready-label-audit.ts");
-const { SIGNALS } = await import("../../org-health/thresholds.ts");
-const { stateLabelReading } = await import("../../org-health/board-truth-and-access-readings.ts");
-const { orgHealthReadings, orgHealthOrders } = await import("../../org-health/fleet-build-readings.ts");
 const { labelRefusal, boardingFor } = await import("../../row-file/title-kind-and-label-refusals.ts");
 
 afterEach(() => forgetActivation());
@@ -108,15 +105,6 @@ test("a caller that gives no `now` excuses nothing (row-claim's one-row re-read)
   assert.equal(stateLabelFindings([aged(6, ["meta"], 13)]).length, 1);
   assert.deepEqual(stateLabelFindings([aged(7, ["meta"], -8)], { now: NOW }), [], "createdAt 8 s AFTER now");
   assert.equal(stateLabelFindings([aged(8, ["meta"], -3600)], { now: NOW }).length, 1, "CONTROL: an hour in the future is a bad read, judged");
-});
-
-test("the tick's signal: a stateless row filed 13 s ago is clear, the same row 10 minutes old trips, and a tick that gives no `now` excuses nothing", () => {
-  const young = [aged(4047, ["meta"], 13)];
-  assert.equal(stateLabelReading({ rows: young, now: NOW }).status, "clear");
-  assert.equal(stateLabelReading({ rows: [aged(4047, ["meta"], 600)], now: NOW }).status, "tripped");
-  assert.equal(stateLabelReading({ rows: young }).status, "tripped", "CONTROL: no `now`, no grace");
-  const readings = orgHealthReadings({ now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null, stateRows: young } as never);
-  assert.equal(readings.find((r) => r.signal === SIGNALS.STATE_LABEL)?.status, "clear", "and `orgHealthReadings` passes the tick's own `now` through");
 });
 
 test("`rowsBeingFiled` names exactly the rows the grace excused, so a reader can count them", () => {
@@ -232,28 +220,6 @@ test("`ready:audit` prints NO STATE LABEL / TWO STATE LABELS by number, with the
   const lines: string[] = [];
   assert.equal(runCapturingOutput(lines, () => reportStateLabels()), 0);
   assert.match(lines.join(""), /OK {2}1 of 1 open issue\(s\) checked, each carries exactly one of/, "POSITIVE CONTROL's other half: a clean population says what it examined");
-});
-
-test("the TICK trips the signal for rows in none or in two, naming each number, to `product-manager` and then `ceo`; a clean read is clear and a refused one unknown", () => {
-  const rows = [{ number: 3643, labels: [{ name: "lane:any" }] }, { number: 69, labels: [{ name: "backlog" }, { name: "epic" }] }, { number: 7, labels: [{ name: "ready" }] }];
-  const reading = stateLabelReading({ rows });
-  assert.equal(reading.status, "tripped");
-  assert.equal(reading.signal, SIGNALS.STATE_LABEL);
-  assert.match(reading.detail, /NO state label: #3643/);
-  assert.match(reading.detail, /MORE THAN ONE: #69 \(backlog, epic\)/);
-  assert.doesNotMatch(reading.detail, /#7\b/);
-  assert.notEqual(stateLabelReading({ rows: [rows[2]] }).status, "tripped", "CONTROL: the clean population does not trip");
-  assert.equal(stateLabelReading({ rows: [rows[2]] }).status, "clear");
-  assert.equal(stateLabelReading({ rows: null }).status, "unknown");
-  assert.notEqual(stateLabelReading({ rows: rows.slice(0, 1) }).discriminator, stateLabelReading({ rows: rows.slice(0, 2) }).discriminator, "the set changing is a new order");
-
-  const orders = orgHealthOrders(orgHealthReadings({ now: 0, lastMergedAt: 0, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null, stateRows: rows } as never)
-    .filter((x) => x.signal === SIGNALS.STATE_LABEL));
-  assert.deepEqual(orders.map((o) => o.session), ["product-manager", "ceo"]);
-  assert.notEqual(orders[0].causeKey, orders[1].causeKey, "two readers are two orders, not one deduplicated");
-  assert.match(orders[0].prompt, /#3643/);
-  assert.equal(orgHealthReadings({ now: 0, lastMergedAt: 0, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null } as never).some((x) => x.signal === SIGNALS.STATE_LABEL), false,
-    "a caller that does not ask is silent");
 });
 
 test("a row in `parked` alone is reached (a state of its own, so migrating `backlog`+`parked` to `parked` is not UNREACHABLE); one with no cause label still is", () => {

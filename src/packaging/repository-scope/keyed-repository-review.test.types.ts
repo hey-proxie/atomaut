@@ -13,14 +13,6 @@ export interface CheckoutNote {
   note: string;
 }
 
-/** One order of a scope's tick, as far as these tests read it. */
-export interface ScopeOrder {
-  session: string;
-  cause: string;
-  causeKey: string;
-  prompt: string;
-}
-
 /** The tree and the clone that `linkKeyedDependencies` links between. */
 export interface KeyedLinkRequest {
   path: string;

@@ -1,37 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { todayIso } from "../../holds/waiting-condition.ts";
-import { ownerlessRedPrs } from "../pr-orders.ts";
 import { readLabJobRecords, readDispatchedLabJobs } from "../lab-job-orders.ts";
-import { hasReadyWhenUnblockedDeclaration, githubReadyIo, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "../ready-when-unblocked.ts";
 import { EXIT, defaultRun } from "../reads/read-memo-and-exit.ts";
 import { type Budget, budgetLine } from "../../gh/gh-conditional.ts";
-import { holderWaitingOn, unclaimedClearings } from "../causes/rows-blocker-cleared.ts";
+import { holderWaitingOn } from "../causes/rows-blocker-cleared.ts";
 import { readRowsOffBoard } from "../causes/rows-off-board.ts";
-import { NOT_STARTABLE, declaredBlockers, labelsOf, sessionOf } from "../vocabulary.ts";
+import { declaredBlockers, labelsOf, sessionOf } from "../vocabulary.ts";
 import { commandProgram } from "../../command-program.ts";
 import type { LineSink } from "../index.types.ts";
 import type { HostDriftFinding, OutageFlag, OutageThisTickInput, RestReadTally, UnreadLanes, UnreadLanesInput } from "./tick-decisions-and-flags.types.ts";
-export { withStaleRefusals, staleRefusalOf, REVIEW_BLOCKED_SWITCH_ENV } from "./tick-decisions-and-flags/stale-refusal-record.ts";
-import { ownerlessAskFlagOn, isPrOwnerRoutingFlagOn } from "./tick-decisions-and-flags/machinery-flag-readings.ts";
-export { homeRowsOf, recordTickFailures, readScopeTrunkRed, otherScopeTicks, readLanes, pullRequestsOfOthers, withEjections, scopeTick } from "./tick-decisions-and-flags/scope-tick-readings.ts";
-export { decide } from "./tick-decisions-and-flags/decide-orders.ts";
-export { blockerClearedReading } from "./tick-decisions-and-flags/blocker-cleared-reading.ts";
-export { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, MAX_ACCEPTANCE_RUNS_PER_TICK, acceptanceJobOf, gateUnarmedOnAcceptance } from "./tick-decisions-and-flags/acceptance-gate-arming.ts";
-export { GREEN_UNARMED_SWITCH_ENV, readArmingOf, settleUnarmedPrs } from "./tick-decisions-and-flags/unarmed-pr-arming.ts";
-export { ownerlessAskFlagOn, isPrOwnerRoutingFlagOn, recheckFlagOn, outsideSessionPrFlagOn, rowReviewSkillFlagOn, sameHeadRefailFlagOn } from "./tick-decisions-and-flags/machinery-flag-readings.ts";
-
-/**
- * agent-org#1648: the numbers of the red, chairman-opened pull requests NO ORDER REACHES. With `prs.ownerlessAsk` and `prs.ownerRouting` both on, every one is asked of `OWNERLESS_ASK_SESSION`, so none is unreached. `null` when the pull requests are unread.
- * @param prs the open pull requests, or null when they are unread
- * @param required the checks that can block a merge, or null when they are unread
- */
-export function ownerlessUnreached(prs: any[] | null, required: string[] | null): number[] | null {
-  if (prs === null) return null;
-  if (ownerlessAskFlagOn() && isPrOwnerRoutingFlagOn()) return [];
-  return ownerlessRedPrs(prs, { required }).map((pr) => pr.number);
-}
-
 
 /**
  * The agent host's drift, or `null` when the read could not be made -- #2174.
@@ -172,7 +150,6 @@ export function tickReadingLines(budget: Budget, rest: RestReadTally): string[] 
   return [budgetLine(budget.summary()), `gate-rest: ${rest.notModified} of ${rest.asked} conditional reads answered 304`];
 }
 
-
 /**
  * Every lane this tick could not read, named -- the primary's own two and each other scope's. A refusal in one repository is
  * REPORTED beside the orders the others produced and never drops them (#2618).
@@ -272,16 +249,3 @@ export function exitPartial({ refused, paced }: UnreadLanes, delivered: number):
   process.stderr.write(`PARTIAL: could not read ${unread.join(" and ")}. The ${delivered} order(s) above are real; ${lanes}\n`);
   process.exit(EXIT.PARTIAL);
 }
-
-/**
- * #4064: PROMOTE THE CLEARED ROWS THEIR FILERS DECLARED `Ready-when-unblocked: yes`, in place, and hand the same list back. `unclaimedClearings` is the population the `unclaimed-blocker-cleared`
- * order asks about, so the two cannot disagree on "cleared"; a promoted row leaves it because its tick object now carries `ready`. Writes nothing for a row without the line.
- * @param rows the open rows, the cleared ones among them promoted in place
- */
-export function promotedWhenUnblocked(rows: any[]): any[] {
-  const now = Date.now();
-  const clearings = unclaimedClearings(rows, todayIso(), now).filter(({ row }) => hasReadyWhenUnblockedDeclaration(row.body));
-  if (clearings.length > 0) reportReadyWhenUnblocked(promoteReadyWhenUnblocked({ clearings, notStartable: NOT_STARTABLE, now }, githubReadyIo(defaultRun)), (line) => process.stderr.write(line));
-  return rows;
-}
-

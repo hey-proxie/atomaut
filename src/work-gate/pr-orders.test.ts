@@ -1,72 +1,15 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { stallReasonOf, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";
-import { perPullRequestOrders, isSettledGreenOf, unrequiredRedOf } from "./pr-orders.ts";
+import { isSettledGreenOf, unrequiredRedOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 import { clearedByOf, checkMarkersOf } from "./review-gate.ts";
-import { subjectRef } from "../review/review-attribution.ts";
-import { reviewGatedUnaskedReading, REVIEW_GATED_MINUTES } from "../org-health/overdue-readings.ts";
-import { reviewGatedFacts } from "./org-health.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import type { PullRequestOptions } from "./pr-orders.types.ts";
 
 afterEach(() => forgetActivation());
 
 const NOW = Date.parse("2026-10-16T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
-const HEAD = "0123456789abcdef0123456789abcdef01234567";
-const MOVED = "fedcba9876543210fedcba9876543210fedcba98";
-const REQUIRED = null;
-
 const red = (name: string) => ({ name, status: "COMPLETED", conclusion: "FAILURE", completedAt: new Date(NOW - 3 * HOUR).toISOString() });
 const green = (name: string) => ({ name, status: "COMPLETED", conclusion: "SUCCESS", completedAt: new Date(NOW - 3 * HOUR).toISOString() });
-
-/**
- * a ready pull request whose `changeset` and `gate` checks are red, with the given markers read at `checkMarkersHead`
- *
- * @param options the pull request's fields, each optional
- * @param options.rollup the check runs on the head, red by default
- * @param options.markers the marker each check name carries, as it was read
- * @param options.markersHead the head the markers were read at
- * @param options.head the head the pull request is at
- */
-function pullRequest({ rollup = [red("changeset"), red("gate")], markers = { changeset: "review", gate: "review" }, markersHead = HEAD, head = HEAD }: PullRequestOptions = {}) {
-  return { number: 5528, repo: "a11ign/a11ign", repoKey: "a11ign/a11ign", isDraft: false, headRefOid: head,
-    statusCheckRollup: rollup, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", labels: [],
-    author: { login: "a11ign-bot" }, comments: [], files: [{ path: "src/a.ts", additions: 3, deletions: 1 }], changedFiles: 1,
-    checkMarkers: markers, checkMarkersHead: markersHead };
-}
-
-const hasReviewerOrderFor = (pr: any, orders: any[]) => orders.some((o) => o.cause === "draft-awaiting-verdict" && o.subject === `pr-${subjectRef(pr.repoKey, pr.number)}`);
-const hasChecksFailingOrderFor = (orders: any[]) => orders.some((o) => o.cause === "pr-checks-failing");
-
-test("(a) a failing check whose remedy is a review is awaiting-review, with a reviewer ordered at the head and no pr-checks-failing", () => {
-  const pr = pullRequest();
-  assert.equal(stallReasonOf(pr, REQUIRED, NOW), "awaiting-review");
-  const orders = perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW });
-  assert.equal(hasReviewerOrderFor(pr, orders), true);
-  assert.equal(hasChecksFailingOrderFor(orders), false);
-  assert.ok(orders.some((o) => o.causeKey?.includes(HEAD.slice(0, 8))), "the reviewer's order is keyed on the head");
-});
-
-test("(b) a red check with no marker is red and pr-checks-failing, as before", () => {
-  const pr = pullRequest({ markers: {} });
-  assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
-});
-
-test("(c) one failing marked review and one failing unmarked check is red and pr-checks-failing", () => {
-  const pr = pullRequest({ rollup: [red("changeset"), red("ts / run")], markers: { changeset: "review" } });
-  assert.equal(reviewGateOf(pr, REQUIRED), null);
-  assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
-});
-
-test("(e) a head that moved since the review is unmarked at the new head, so it is red again", () => {
-  const pr = pullRequest({ head: MOVED, markersHead: HEAD });
-  assert.equal(reviewGateOf(pr, REQUIRED), null);
-  assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
-});
 
 test("a marker naming an act the gate does not know (`edit`) is no marker", () => {
   assert.equal(clearedByOf("Cleared-by: edit"), null);
@@ -82,30 +25,6 @@ test("the marker is read from each check's newest run only", () => {
     { id: 12, name: "changeset", summary: "Cleared-by: human" },
   ]);
   assert.deepEqual(markers, { changeset: "human" });
-});
-
-test("review-gated-unasked: a red review-gated pull request with no reviewer ordered for two hours is reported, one hour is not", () => {
-  const pr = pullRequest();
-  const facts = reviewGatedFacts([pr], [], REQUIRED);
-  assert.deepEqual(facts.map((f) => f.number), [5528]);
-  assert.equal(facts[0].reviewerOrdered, false);
-  const subject = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const orderAt = (head: string) => ({ cause: "draft-awaiting-verdict", subject, causeKey: `agent-x/draft-awaiting-verdict/${subject}/${head.slice(0, 8)}` });
-  assert.equal(reviewGatedFacts([pr], [orderAt(HEAD)], REQUIRED)[0].reviewerOrdered, true);
-
-  const moved = pullRequest({ head: MOVED, markersHead: MOVED });
-  assert.equal(reviewGatedFacts([moved], [orderAt(HEAD)], REQUIRED)[0].reviewerOrdered, false, "an order at the old head is not counted at the new one");
-  assert.equal(reviewGatedFacts([moved], [orderAt(MOVED)], REQUIRED)[0].reviewerOrdered, true, "an order at the new head is counted");
-  const movedFacts = reviewGatedFacts([moved], [orderAt(HEAD)], REQUIRED);
-  assert.equal(reviewGatedUnaskedReading({ now: NOW, prs: movedFacts.map((f) => ({ ...f, redSince: NOW - 3 * HOUR })) }).status, "tripped");
-  assert.equal(REVIEW_GATED_MINUTES, 120);
-
-  const twoHoursAgo = NOW - 2 * HOUR - 1000;
-  const oneHourAgo = NOW - HOUR;
-  const tripped = reviewGatedUnaskedReading({ now: NOW, prs: [{ number: 5528, redSince: twoHoursAgo, reviewerOrdered: false }] });
-  assert.equal(tripped.status, "tripped");
-  const quiet = reviewGatedUnaskedReading({ now: NOW, prs: [{ number: 5528, redSince: oneHourAgo, reviewerOrdered: false }] });
-  assert.equal(quiet.status, "clear");
 });
 
 const LAB_144 = { statusCheckRollup: [green("gate"), green("refusalOwners"), green("checks (own)"), red("checks (cross-repo)")] };

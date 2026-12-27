@@ -14,6 +14,3 @@ export type WakesHeldSetup = { pausedBefore: boolean };
 
 /** One tick of the `wakes-held` canary at a minute, given that tick's deferred-wake count. */
 export type WakesHeldTick = (minute: number, deferredWakes: number) => unknown;
-
-/** The lanes one tick reads: the pull requests, the Ready rows, the other repositories and the paced skips. */
-export type SampledLanes = { prs: any[] | null; readyRows: any[] | null; others: { refused: string[]; }[]; pacedSkips: { refused: string[]; }[]; };

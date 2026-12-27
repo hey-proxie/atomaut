@@ -1,40 +1,9 @@
-import type { claimStallsNow } from "./claim-stall-tick.ts";
-import type { ClaimFactsOfTick } from "./claim-stall-tick/claim-row-readings.types.ts";
-import type { EmergencyPriorityOption } from "./cause-parts/emergency-priority-reading.types.ts";
 import type { KeyedClosedClaimedRow } from "./rows-claims-closed.types.ts";
 import type { TicketPort } from "../ticket-port/port.types.ts";
-import type { WaitFacts } from "../holds/wait-condition.ts";
-import type { AgentListing, GhRun, GhRunInRepository, LineSink } from "./index.types.ts";
-import type { readOtherScopes } from "../work-gate-program.ts";
-
-/** The `claimStallsNow` seams the tick may stub, beside the run and the open-rows pacing. */
-export type ClaimStallSeamsExtra = { run?: GhRunInRepository; openRowsPaced?: boolean; };
-
-/** The seams `claimStallsWithFacts` is given beside its facts. */
-export type ClaimStallSeams = Pick<NonNullable<Parameters<typeof claimStallsNow>[2]>, "tick" | "merged" | "elsewhere" | "log"> & ClaimStallSeamsExtra;
-
-/** The inputs of `claimStallsWithFacts`, by name. */
-export type ClaimStallsWithFactsInput = {
-  prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>; seams?: ClaimStallSeams; waitFacts?: WaitFacts;
-};
-
-/** What the stall pass made, with the facts it was decided from. */
-export type ClaimStallsWithFactsResult = { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: ClaimFactsOfTick | null; };
-
-/** One other tracker's closed rows, with its repository and the agents that were listed. */
-export type KeyedTrackerRows = { repo: string; rows: KeyedClosedClaimedRow[]; agents: AgentListing[] | null; };
+import type { AgentListing, GhRunInRepository, LineSink } from "./index.types.ts";
 
 /** The closed claims the tick read, with the herdr listing they were decided from. */
 export type ClosedClaimsRead = { rows: KeyedClosedClaimedRow[] | null; agents: AgentListing[] | null; };
-
-/** The closed claims read split into the home tracker's and each other tracker's by key. */
-export type SplitClosedClaims = { home: ClosedClaimsRead | null; keyed: Map<string, KeyedTrackerRows>; };
-
-/** The options of `redPrFacts`: whether a pull request's hold still excuses it. */
-export type RedPrOptions = { holdStands?: (pr: any) => boolean; };
-
-/** An order's cause and subject, as `redPrFacts` reads the decided orders. */
-export type DecidedOrderRef = { cause: string; subject: string; };
 
 /** A tracker's row number, with the tracker key it belongs to. */
 export type TrackerMember = { key: string; number: number; };
@@ -47,9 +16,6 @@ export type TrackerRepository = { repo: string; };
 
 /** The inputs of `sayUnreadTracker`, by name. */
 export type UnreadTrackerInput = { key: string; tracker: TrackerRepository | undefined; many: boolean; log: LineSink; };
-
-/** The options of `offerHierarchyNow`, by name. */
-export type OfferHierarchyOptions = { run?: GhRun; stateDir?: string; now?: number; emergency?: EmergencyPriorityOption; };
 
 /** Returns the ticket port of one tracker's scope. */
 export type PortFor = (scope: string) => TicketPort;
@@ -73,6 +39,3 @@ export type OverdueListWriteOrKeep = OverdueListWrite & { last: unknown; kept: S
 
 /** The inputs of keeping an overdue order whose list could not be written. */
 export type RefusedOverdueOrder = { order: any; err: unknown; kept: Set<any>; last: unknown; log: LineSink; };
-
-/** The queue's tick: the lines it wrote. */
-export type QueueTick = () => string[];

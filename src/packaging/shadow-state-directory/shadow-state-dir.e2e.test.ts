@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,13 +27,6 @@ const READER = `
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
   const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
-
-/** One decision of the gate over an empty board, in the state directory the variable names. */
-const DECIDER = `
-  const gate = await import(${JSON.stringify(`${SRC}work-gate-program.ts`)});
-  process.stdout.write(JSON.stringify(gate.decideAndReport({ readyRows: [], promotableRows: [], prs: [], openRows: [] })));`;
-/** The file whose presence once made the gate record each decision under `shadow-reads/`. */
-const FORMER_RECORDING_MARKER = "shadow-window-open";
 
 function withRoot(body: RootBody) {
   const directory = mkdtempSync(join(tmpdir(), "a11y-shadow-state-dir-"));
@@ -119,17 +112,5 @@ test("set and unusable REFUSES naming the path, and prints no path: not a direct
     for (const [other, unusable, said] of cases) assert.throws(() => stateEntryPath("", { env: { [SHADOW_STATE_DIR_ENV]: unusable } }), said, other);
     const copy = runnerCopy(root);
     assert.equal(stateEntryPath("", { env: { [SHADOW_STATE_DIR_ENV]: copy } }), copy, "POSITIVE CONTROL: the refusal is about the value, since a runner-made copy is answered");
-  });
-});
-
-test("the gate's decision writes nothing into its state directory, even where the file that once opened the shadow window is left", () => {
-  withRoot((root) => {
-    const copy = runnerCopy(root);
-    writeFileSync(join(copy, FORMER_RECORDING_MARKER), "");
-    const before = new Set(readdirSync(copy));
-    const run = runWithCopy(DECIDER, { root, shadowDirectory: copy });
-    assert.equal(run.status, 0, run.stderr.slice(0, STDERR_EXCERPT));
-    assert.ok(Array.isArray(JSON.parse(run.stdout)), "POSITIVE CONTROL: the gate did decide, and answered its orders");
-    assert.deepEqual(new Set(readdirSync(copy)), before);
   });
 });

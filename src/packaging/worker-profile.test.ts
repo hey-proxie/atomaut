@@ -11,9 +11,6 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
 import { readLoadedRules } from "./documentation/rules-files.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
@@ -32,19 +29,6 @@ const MIN_WHY_CHARS = 40;
 const PRACTICES = readLoadedRules();
 
 /**
- * The gate is a MODULE SET (`work-gate.ts` and the files under `work-gate/`), read through the helper, so a cause moved between its modules stays in this population.
- * A file that builds gate orders and is left off this list hides its causes: the scan reads fewer causes than the gate emits, so the test goes red, or, once the text has moved, passes by absence.
- */
-const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk/trunk-red.ts", "claims/claim-stall.ts",
-  "ticks/repeating-lines.ts",
-  "org-health.ts",
-  "org-retro.ts",
-  "work-gate/row-call-count-orders.ts",
-  "pulls/pr-hold-state.ts",
-  "ticks/work-tick-health.ts"]
-  .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))].join("\n");
-
-/**
  * The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts.
  * @param got what `profileFor` or `spawnInvocation` returned
  */
@@ -57,7 +41,6 @@ function profileOf(got: Profile | Refusal): Profile {
   return got as Profile;
 }
 
-
 /**
  * THE CONTROL ON THE WHOLE TABLE. Every other test here reads `PROFILES`, so an empty one would pass
  * them all having routed nothing -- and this file's subject is precisely that nothing is left unrouted.
@@ -65,20 +48,6 @@ function profileOf(got: Profile | Refusal): Profile {
 /** #1650: these subtests read the routing table's causes against a11ign's project declaration and its `.claude/rules/agent-practices.md` (docs/project-tree-dependency.md, row 1650). The fixture declares no cause module, so a11ign's project causes are absent from PROFILES; and its `.claude/rules` carries no agent-practices.md, so the policy text is not there to read. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture declares no cause module, so a11ign's project causes (lab-job-finished among them) are absent from PROFILES; and its .claude/rules has no agent-practices.md to read the policy from";
-
-test("every cause work-gate can actually emit has a profile, and nothing else does", { skip: SKIP_FIXTURE }, () => {
-  const emitted = GATE.matchAll(/cause: "([a-z-]+)"/g).map((m) => m[1]).toArray().toSorted(compareCodeUnits);
-  assert.ok(emitted.length > 0, "read no causes out of work-gate.ts -- this guard cannot see its population");
-  assert.ok(emitted.includes("trunk-red"), "and it must have read the second emitter, `trunk-red.ts`, too");
-  assert.ok(emitted.includes("claim-stalled"), "and the third, `claim-stall.ts` (#2470), whose orders are built beside its reading");
-  assert.ok(emitted.includes("pr-checks-failing"), "and the fourth, `work-gate/pr-orders.ts` (#2542), which now holds every pull-request order");
-  assert.ok(emitted.includes("lab-job-finished"), "and the fifth, `work-gate/lab-job-orders.ts` (#2729), whose cause is declared by a11ign's plugin");
-  assert.ok(emitted.includes("org-retrospective"), "and the sixth, `org-retro.ts` (#2938), whose order is built beside the numbers it carries");
-  assert.ok(emitted.includes("tick-overran"), "and the seventh, `work-tick-health.ts` (#3567), built by the tick and not the gate");
-  assert.deepEqual(Object.keys(PROFILES).toSorted(compareCodeUnits), [...new Set(emitted)].toSorted(compareCodeUnits),
-    "a cause work-gate emits with no profile refuses at run time, and a profile for a cause that no "
-    + "longer exists is a routing decision nothing will ever read");
-});
 
 test("an unknown cause is REFUSED, never defaulted -- both defaults hide", () => {
   const got = profileFor("some-cause-nobody-listed");

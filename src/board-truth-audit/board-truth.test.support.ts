@@ -3,8 +3,8 @@
 import { boardTruthAudit } from "../board/board-truth-audit.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowPull, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
-import type { HeldRowOptions, RowToHold } from "./board-truth.test.support.types.ts";
+import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
+import type { HeldRowOptions } from "./board-truth.test.support.types.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
 export type Tracker = ReturnType<typeof tracker>;
@@ -22,14 +22,6 @@ export const held = (options: HeldRowOptions) => {
   const { world, number, labels, over = {} } = options;
   world.rows.set(number, fakeRow(world, number, { labels, ...over }));
 };
-
-/**
- * The rows a test passes the audit (`labels` as the gate's page states them: objects, or names), held by the tracker as well, so the code host can answer the `Roadmap` of each.
- *
- * @param world the fake code host's rows
- * @param rows the rows the audit is to pass, each with its labels
- */
-export const holdAll = (world: FakeRowsWorld, rows: RowToHold[]) => { for (const r of rows) held({ world, number: r.number, labels: (r.labels ?? []).map((label) => (typeof label === "string" ? label : label.name)) }) };
 
 export const mergedPull = (number: number, body: string, mergedAt: string | null = null): FakeRowPull => ({ number, body, headRefName: `agent/pr-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt, createdAt: "2026-10-08T00:00:00Z", comments: [] });
 

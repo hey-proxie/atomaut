@@ -8,9 +8,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
-import { DEFAULT_CANARY_OPTIONS, evaluateFlag, machineryCanaryTick, machineryValues, signalReading, withMachineryFlag, type CanaryFacts, type CanaryIo } from "./org-health.ts";
+import { DEFAULT_CANARY_OPTIONS, evaluateFlag, machineryCanaryTick, signalReading, withMachineryFlag, type CanaryFacts, type CanaryIo } from "./org-health.ts";
 import { MACHINERY_SIGNALS } from "./org-health/hold-and-rerun-readings.ts";
-import { machineryFlagOn, orgHealthTick, parseCanaryState, type CanarySample } from "./org-health/fleet-build-readings.ts";
+import { machineryFlagOn, parseCanaryState, type CanarySample } from "./org-health/fleet-build-readings.ts";
 import { QUIET_CANARY_FACTS } from "./org-health.test.support.ts";
 
 const MINUTE = 60_000;
@@ -123,40 +123,4 @@ test("a signal first recorded inside the hour before the flag reads a number for
 
   assert.equal(reading([quietHour]).status, "unknown");
   assert.equal(reading([sixMinutesBefore(null), quietHour]).status, "unknown");
-});
-
-test("board-disagrees-with-reality is a number when the audit was read", () => {
-  const BOARD = MACHINERY_SIGNALS.BOARD_TRUTH;
-  const base: CanaryFacts = { ...QUIET_CANARY_FACTS, releaseRuns: { runs: [] } as any };
-  const recorded = (facts: Partial<CanaryFacts>) =>
-    machineryValues({ facts: { ...base, ...facts }, since: ON - HOUR, now: ON, memo: {} }).values[BOARD];
-
-  assert.equal(recorded({ boardTruthOffers: 2 }), 2);
-  assert.equal(recorded({ boardTruthOffers: 0 }), 0, "no offer made is a number, zero");
-  assert.equal(recorded({ boardTruthOffers: null }), null, "the audit was not read: unknown, never zero");
-  assert.equal(recorded({}), null, "facts that carry no count are unknown too");
-
-  const sixMinutesBefore = (): CanarySample => ({ from: ON - 6 * MINUTE, to: ON, values: { [BOARD]: 0 } });
-  const quietHour: CanarySample = { from: ON, to: ON + HOUR, values: { [BOARD]: 0 } };
-  const offers: CanarySample = { from: ON, to: ON + HOUR, values: { [BOARD]: OPTIONS.minRise } };
-  const reading = (samples: CanarySample[]) => signalReading({ signal: BOARD, samples, onAt: ON, now: ON + HOUR, options: OPTIONS });
-  assert.equal(reading([sixMinutesBefore(), quietHour]).status, "ok");
-  assert.equal(reading([sixMinutesBefore(), offers]).status, "degraded");
-  const record = { on: true, signals: [BOARD], onAt: ON, verdict: "watching" as const, decidedAt: null, readings: [], incident: null };
-  assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(), quietHour], now: ON + HOUR, options: OPTIONS }).verdict, "passed");
-  assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(), offers], now: ON + HOUR, options: OPTIONS }).verdict, "reverted");
-
-  const audit = { findings: [{ question: "wait-already-true", number: 5577, field: "status", detail: "", route: "" }], unread: [] };
-  const quiet = { now: ON, lastMergedAt: ON - MINUTE, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null, copies: [] };
-  const handed = (boardTruth: unknown) => {
-    const seen: (number | null)[] = [];
-    orgHealthTick({ ...quiet, boardTruth } as never, {
-      log: () => {}, readCopies: () => null, readAutoOff: () => undefined as any, readRefusals: () => null,
-      boardTruthIo: { readCanary: () => null, readPairs: () => null, writePairs: () => {} }, onBoardTruthOffers: (count) => { seen.push(count); },
-    });
-    return seen;
-  };
-  assert.deepEqual(handed(audit), [1], "one disagreeing row is one offer");
-  assert.deepEqual(handed({ findings: [], unread: [] }), [0], "a clean board is zero offers");
-  assert.deepEqual(handed(null), [null], "a board that was not read is unknown");
 });

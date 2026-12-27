@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 
@@ -34,12 +33,6 @@ const regionOf = (...files: string[]) => declaredRegionFiles(rowBody(...files), 
  */
 const overlapBetween = (mine: string, theirs: string, number: number) => fileOverlapReason(regionOf(mine), [pr(number, regionOf(theirs))]).reason;
 
-test("#2542: the module the row moves the orders into exists, and is a path a Region can name", () => {
-  const inTool = new URL(`../../${MODULE.replace(/^packages\/agent-org\/src\//, "")}`, import.meta.url);
-  assert.ok(existsSync(inTool), `${MODULE} must exist or the Regions below name nothing`);
-  assert.deepEqual(regionOf(MODULE), [MODULE], "the fenced Region parses to the module's own path");
-});
-
 test("#2542 DONE-WHEN 2: two Regions that both name work-gate/pr-orders.ts COLLIDE", () => {
   const first = regionOf(MODULE, "packages/lab/src/packaging/work-gate.test.ts");
   const second = pr(2600, regionOf(MODULE));
@@ -67,18 +60,6 @@ test("#2542: a Region naming the SHIM still collides with a PR on the shim, and 
 /** Every family module under `work-gate/`, spelled the way a Region names it (the project's tree, as MODULE above). */
 const FAMILIES = ["pr-orders", "lab-job-orders", "org-health", "pr-owners", "row-call-count-orders", "claim-stall-tick"]
   .map((name) => `packages/agent-org/src/work-gate/${name}.ts`);
-
-function assertFamilyExistsAndNamesItself(family: string) {
-  const inTool = new URL(`../../${family.replace(/^packages\/agent-org\/src\//, "")}`, import.meta.url);
-  assert.ok(existsSync(inTool), `${family} must exist or the Regions below name nothing`);
-  assert.deepEqual(regionOf(family), [family], `the fenced Region parses to ${family}'s own path`);
-}
-
-test("#2898: every family module exists, and a Region names it as itself", () => {
-  for (const family of FAMILIES) {
-    assertFamilyExistsAndNamesItself(family);
-  }
-});
 
 test("#2898 DONE-WHEN 2, THE NEGATIVE: Regions naming two DIFFERENT family modules do NOT collide", () => {
   const pairs = FAMILIES.flatMap((mine) => FAMILIES.filter((theirs) => theirs !== mine).map((theirs) => ({ mine, theirs })));

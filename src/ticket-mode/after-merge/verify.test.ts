@@ -237,3 +237,8 @@ test("HEY-469: the verifier's brief says how to name the event, and that the lat
   assert.match(brief, /at `readAgainAt` at the latest, so still give it/);
   assert.match(brief, /"waitsFor": \{ "pullRequest": "https:\/\/github\.com\//);
 });
+
+test("HEY-491: the verifier's brief says a run by hand is recorded with record_check, and its evidence asks for no raw POST", () => {
+  const brief = verifierBriefSections(check("A11-310#1", { runner: "agent" }), "/d");
+  assert.ok(brief.includes("A person who runs such a check by hand records it with the board MCP server's `record_check` (`id`, `result`, `evidence`, `confirm: true`), so your evidence never asks for a raw POST; you do not call it yourself."));
+});

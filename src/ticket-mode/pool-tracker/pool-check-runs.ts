@@ -5,7 +5,7 @@ import { afterMergeRoute } from "../after-merge/route.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated } from "../after-merge/checks.ts";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { applyMigration, giveToAgent, isCheckRun, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
+import { applyMigration, giveToAgent, isCheckRun, isWaitingOnCapability, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
 import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
 import { openWorkTitles, sendToWork } from "../after-merge/work.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
@@ -154,11 +154,6 @@ const unfinishedCheckRuns = (context: PoolContext): WriterRun[] => (context.stor
  */
 const withVerifier = (file: ChecksFile, id: string, verifier: CheckRecord["verifier"]): ChecksFile =>
   ({ checks: { ...file.checks, [id]: { ...file.checks[id], verifier } } });
-
-/** Whether a check is parked on a capability and stays so: no runner has it, or one has it and the check has used all its tries (a run there that cannot run it either must not be queued for ever).
- * @param check the check to read
- */
-const isWaitingOnCapability = (check: CheckRecord): boolean => check.needs !== undefined && (check.needs.routedTo === undefined || (check.verifier?.tries ?? 0) >= MAX_RUN_TRIES);
 
 /**
  * The file with the checks closed failed before their window could end opened again, the checks parked on a capability routed to a runner that has it, and each check with a delay due that long after its change is installed. PURE.

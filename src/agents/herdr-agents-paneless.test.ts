@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readAgents, type ListedAgent } from "./herdr-agents.ts";
 import type { DropTick, PaneFaults, PaneReadRefusals, Pane } from "./herdr-agents-paneless.types.ts";
-import { stripClosedClaims } from "../work-gate-program.ts";
 import { dropUnknownHandoffs, UNKNOWN_SESSION_MS } from "../wake/session-endings.ts";
 import { queueHandoff, readHandoffs, HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { WAKEABLE } from "../wake/exit-and-limits.ts";
@@ -20,7 +19,6 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 afterEach(() => forgetActivation());
 
 const NOW = Date.parse("2026-10-15T09:00:00Z");
-
 
 /**
  * The org as herdr lists it: the two standing panes, then `others`. herdr keeps a closed pane's workspace listed in status `unknown`, and `pane list` still carries the pane, so only `pane read` (`pane_not_found`) shows it is gone.
@@ -64,53 +62,6 @@ function paneNotFound(pane: string) {
  * @param commandArguments the gh words the drop asks to run, which always throws
  */
 const noGh = (commandArguments: string[]): string => { throw new Error(`no gh is run here: ${commandArguments.join(" ")}`); };
-
-/**
- * A CLOSED row carrying the claim labels of `holder`, as the close left it.
- * @param number the row's number
- * @param holder the session whose claim labels the row carries
- */
-const closedRow = (number: number, holder: string) => ({ number, closedAt: new Date(NOW - 2 * 60_000).toISOString(),
-  labels: [{ name: "in-progress" }, { name: "started" }, { name: `session:${holder}` }] });
-
-/** The fake code host holding `rows` as the tracker's rows, closed and carrying the labels each lists: what a release strips is the world's row, and what it did is read off it. */
-function trackerOf(...rows: ReturnType<typeof closedRow>[]) {
-  const host = createFakeCodeHost();
-  for (const row of rows) host.rowsWorld.rows.set(row.number, fakeRow(host.rowsWorld, row.number, { state: "CLOSED", closedAt: row.closedAt, labels: row.labels.map(({ name }) => name) }));
-  substituteCodeHost(host);
-  return host.rowsWorld;
-}
-
-/**
- * One tick of the release, as the gate makes it: how many rows it reports stripped. What it did to the rows is the world's.
- * @param rows the closed rows the tick reads
- * @param agents the agents herdr lists
- */
-function releaseTick(rows: ReturnType<typeof closedRow>[], agents: ListedAgent[]) {
-  return stripClosedClaims({ rows, unread: [], agents } as never, { say: () => {}, repo: "fake/tracker", nowMs: NOW });
-}
-
-test("(1) a closed row held by a PANELESS listed worker loses its claim labels on the next tick, through the release path", () => {
-  const { run } = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], { gone: ["w4N1:p1"] });
-  const row = closedRow(5413, "worker-5470");
-  const world = trackerOf(row);
-  const stripped = releaseTick([row], readAgents({ run })!);
-  assert.equal(stripped, 1);
-  assert.deepEqual(world.calls.filter((call) => call.startsWith("removeLabelsFromRow")), ["removeLabelsFromRow #5413"], "one strip, of that row");
-  assert.deepEqual(world.rows.get(5413)!.labels, [], "in-progress, started and session:worker-5470 are all off the row");
-});
-
-test("(1) the same closed row, its holder listed with a READABLE pane and `unknown` status, keeps its labels (the pin for (3))", () => {
-  const { run } = herdr([{ name: "worker-5471", status: "unknown", pane: "w4N2:p1" }]);
-  const agents = readAgents({ run })!;
-  assert.equal(agents.find((a) => a.label === "worker-5471")?.paneless, undefined, "a readable pane is never marked");
-  const row = closedRow(5414, "worker-5471");
-  const world = trackerOf(row);
-  const stripped = releaseTick([row], agents);
-  assert.equal(stripped, 0, "unknown status with a live pane still holds the row: nothing is stripped");
-  assert.deepEqual(world.calls.filter((call) => call.startsWith("removeLabelsFromRow")), []);
-  assert.deepEqual(world.rows.get(5414)!.labels, ["in-progress", "started", "session:worker-5471"], "and the row keeps its claim labels");
-});
 
 test("(1) a listed agent that is NOT unknown is not asked for its pane, so a working seat whose pane is gone is not marked", () => {
   const { run, reads } = herdr([{ name: "worker-5472", status: "working", pane: "w4N3:p1" }], { gone: ["w4N3:p1"] });

@@ -16,7 +16,6 @@ import { fileURLToPath } from "node:url";
 import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../../gh-ledger/hourly-callers.ts";
 import { settle } from "../../gh-ledger/settle-points.ts";
-import { topSpender } from "../../gh-ledger/top-spender.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../gh-ledger-program.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
@@ -189,7 +188,7 @@ test("#4148: the CLI prints the per-hour reading from a ledger and its rollup", 
   assert.match(result.stdout, /^2026-10-08T14Z +1 calls/m);
 });
 
-test("agent-org#1395: through the wrapper, an hour the responses never costed is accounted for by the pool's counter, within 10%", () => {
+test("agent-org#1395: through the wrapper, an hour the responses never costed is accounted for by the pool's counter", () => {
   const sandbox = host();
   const bare = '{"data":{"viewer":{"login":"x"}}}';
   sandbox.extra.STUB_BODY = bare;
@@ -206,15 +205,6 @@ test("agent-org#1395: through the wrapper, an hour the responses never costed is
   assert.equal(entries.length, 5, "POSITIVE CONTROL: every call wrote a line");
   assert.deepEqual(readFileSync(sandbox.ledger, "utf8").split("\n", 1)[0].split("\t").slice(1, 6), written(0, 1).split("\t").slice(1, 6), "the lines written here by hand are the ones the wrapper writes");
   assert.deepEqual(entries.map((entry) => entry.used), [1, 8, undefined, 15, 16], "the wrapper wrote the counter the head carried, and none where it asked for none");
-  const POOL_USED = 16;
-  const now = Date.parse("2026-10-13T20:10:00Z");
-  const settled = topSpender(entries, { account: WORKERS, now });
-  assert.ok(settled !== null && Math.abs(settled.total - POOL_USED) <= POOL_USED * 0.1,
-    `the ledger accounts for ${settled?.total} of the pool's ${POOL_USED}, within 10%`);
-  assert.equal(settled?.total, POOL_USED, "and here, with every movement placed on a call, exactly");
-  assert.deepEqual(settled?.counted, { read: 8, shared: 7, floor: 1, unplaced: 0 }, "7 + 1 read off the counter; 7 shared between the `pr list` and the call that closed the gap; the baseline stays a floor point");
-  const floor = topSpender(parseLedger(text.split("\n").filter(Boolean).map((ledgerLine) => ledgerLine.split("\t").slice(0, 10).join("\t")).join("\n")), { account: WORKERS, now });
-  assert.equal(floor?.total, 5, "CONTROL: without the counter the ledger says 5 of the pool's 16, which is the defect");
   const [hour] = perHour(entries, [], { account: WORKERS, resource: "graphql" });
   assert.deepEqual({ calls: hour.calls, read: hour.read, floor: hour.floor }, { calls: 5, read: 8, floor: 16 }, "--per-hour reads the same: 8 read, and 16 in all with the 7 shared and the baseline");
 });

@@ -33,7 +33,7 @@ name: auto-arm
 
 # THE OUTSIDE HOME OF a11ign's ARMING (agent-org#1573, the epic "agent-org stands alone", a11ign/a11ign#928), SHIPPED OFF. a11ign's own `auto-arm.yml` runs the tool's `arm-pr`, `auto-arm-sweep`
 # and `queue-stalled` ON a11ign, which is the org's process acting on a project and so must run from outside it before it can leave. `outside-sweep` and `outside-stalled` are those two commands,
-# on a schedule, run from THIS repository's tool against a11ign's checkout; the pull-request event and the approval are the host gate's (`settleOutsideArm`, src/work-gate/pr-orders.ts).
+# on a schedule, run from THIS repository's tool against a11ign's checkout; the pull-request event and the approval were the host's work gate's, which no longer exists.
 # THE FLAG IS a11ign's, NOT THIS REPOSITORY'S: `outside.arm` in a11ign's `.agent-org/decisions.json`, read through the same reader as every other key (absent = off). OFF, each job checks out,
 # reads that one file (before any token is minted) and ends green having read and written nothing else. ON, it acts beside a11ign's own jobs and finds their work done (the sweep lists only the unarmed). The revert is the key
 # `false`; a11ign's jobs are still running, so nothing stops arming.
