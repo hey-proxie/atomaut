@@ -119,9 +119,6 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
  * none of them spawns `git` directly.
  */
 export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
-  "src/wake/ci-class-and-spares/spare-teardown.ts":
-    '`git` is passed to an injected `run` (`parseWorktreeList(run("git", ...))`, `git("git", ...)`); the scrubbed default is `defaultSpawn` in `../../work-gate/reads/read-memo-and-exit.ts`, '
-    + "which spawns with `sandboxGitEnvironment()`. The module's own child_process use is `systemctl` (the herdr restart time) in `interrupted-work-recovery.ts`, which is not git (a11ign#5152 split of wake.ts)",
   "src/wake/release-line-and-seats/claim-launch-and-release.ts":
     '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
     + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
@@ -170,7 +167,6 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/ticket-process/machine.ts": "`run`'s program is typed as the literals systemctl and systemd-run; never git",
   "src/ticket-mode/ticket-process/supervise-main.ts": "a ticket process's own command, given an environment built from PATH, HOME, LANG and the names its start asked for, so no `GIT_*` reaches it unasked (HEY-261)",
   "src/packaging/host-project/keyed-tree-pnpm-store.e2e.test.ts": "the command is node_modules/.bin/tool in a scratch tree the test writes itself, a shim script and never git",
-  "src/ticks/work-tick-health.ts": "the node argument is process.execPath from work-tick's wakeCommand, its only production caller; tests pass a placeholder",
   "src/agent-tool-update/host-seams.ts": "`run(program)` is called only with \"codex\", a file under the home's .local/bin, \"claude\", \"curl\" or \"herdr\" (hostSeams, and the tests that inject runProgram); none is git",
   "src/ticket-mode/remote-access/remote-process-runs.ts": "the command is always ssh: both argv builders of remote.ts, its one caller, begin with \"ssh\"",
   "src/gh-ledger/hourly-callers.e2e.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",

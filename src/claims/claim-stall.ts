@@ -13,7 +13,7 @@ import { pausedNow } from "../accounts/account-limit.ts";
 import { claimRecordOf } from "./claim-record.ts";
 import type { AccountPausedOption, ClosedClaimedRow, ClosedClaims, ClosedClaimsInput, ClosedReleaseDependencies, ClosedRowOrder, ClosedRowSeams, IdleNudgeInput, IdleNudgePromptInput, LogSink, MergedPrMemory, MergedPrNamed, OpenPrMemory, OpenPrsNamed, OwnCloseOf, ReadingOfClaim, ReleaseReading, ReleaseRequest, RestartNotices, RestartNoticesInput, RestartStep, RestartStepResult, StallOrder, StallOrderInput } from "./claim-stall.types.ts";
 import { CLAIM_STALLED, MINUTE_MS, STALL_INTERVAL_MS, prMention, type ClaimFacts, type Reading, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
-export { killedDeliveries, isPaneInterrupted, isPaneThrashed, doesPathExist, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";
+export { doesPathExist, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";
 export { CLAIMED_WORKER_STALLED, recordStalledNudges, stalledNudgeEvents } from "./stalled-nudge-events.ts";
 export { nextStallState, readStallState, writeJsonObject, writeStallState } from "./nudge-memory.ts";
 
@@ -344,8 +344,7 @@ function restartNoticeOrder(facts: ClaimFacts, agentSession: string): StallOrder
  * THE ORDERS FOR CLAIMS THAT OUTLIVED THEIR ROW: a row CLOSED (not planned, or superseded by hand) while it still carries `in-progress` and a
  * `session:` label. Measured on #3530: closed 51 seconds after the claim, labels taken off by hand 14 min 8 s later, the instance still building.
  *
- * NOTHING ELSE CAN SEE ONE. `claimStallTick` evaluates the OPEN claimed rows, a closed row is in none of them, and `spareDecision` ends an
- * instance only BETWEEN turns, which is right for a row that is open (forcing a delivery wipes the work it interrupts, #1966) and wrong for one that no longer exists.
+ * NOTHING ELSE CAN SEE ONE. `claimStallTick` evaluates the OPEN claimed rows, and a closed row is in none of them.
  *
  * A ROW CLOSED BY ITS OWN PULL REQUEST IS RELEASED HERE TOO (#1463). One of `closedByPullRequestsReferences` may be the CLAIMANT'S (`ownsPr`: the claimed branch,
  * the row suffix or the title's reference, the same rungs the merged release uses). That used to be left to "the merge's settle", and that settle does not exist

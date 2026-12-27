@@ -9,7 +9,7 @@ export { claimFactsFrom, once } from "./stall-causes-and-claim-readings/claim-fa
 export { withRedChecks, WAIT_RELEASE_KINDS, readClaim, claimReading } from "./stall-causes-and-claim-readings/claim-reading.ts";
 export type { CloneAnswer } from "../project/clone-of-key.types.ts";
 export { cloneOfKey } from "../project/clone-of-key.ts";
-export { MINUTE_MS, CLAIM_STALLED, CONTINUATION_CAUSES, MAX_CONTINUATIONS, STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS, INTERRUPTED_SETTLE_MS, GONE_CONFIRM_MS, RESTART_RESEND_WINDOW_MS, STALL_STATE_FILE, KEPT_CLAIMS_FILE, RESTART_STATE_FILE, INTERRUPTED_TEXT, THRASH_TEXT, DONE_FOOTER } from "./stall-causes-and-claim-readings/stall-constants.ts";
+export { MINUTE_MS, CLAIM_STALLED, CONTINUATION_CAUSES, MAX_CONTINUATIONS, STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS, GONE_CONFIRM_MS, STALL_STATE_FILE, KEPT_CLAIMS_FILE } from "./stall-causes-and-claim-readings/stall-constants.ts";
 
 
 

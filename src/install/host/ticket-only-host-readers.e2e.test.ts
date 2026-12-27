@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
@@ -30,9 +30,10 @@ function recordingGh(): RecordingGh {
 }
 
 function runOnTicketOnlyHost(arguments_: string[], { path = process.env.PATH }: PathChoice = {}) {
-  const environment = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: freshDirectory("home"), PATH: path };
+  const home = freshDirectory("home");
+  const environment = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: home, PATH: path };
   const result = spawnSync(process.execPath, arguments_, { encoding: "utf8", env: environment, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr, inHome: readdirSync(home, { recursive: true }) };
 }
 
 const REFUSAL = /REFUSED: .* needs a project, and this is a ticket-only host: its host file has a `tickets` block and names no `primary` and no projects/;
@@ -43,6 +44,7 @@ test("HEY-149: outside-trunk on a ticket-only host refuses by name, and does not
   assert.match(result.stderr, /TicketOnlyHostRefusal/);
   assert.match(result.stderr, REFUSAL);
   assert.doesNotMatch(result.stdout, /nothing ran/);
+  assert.deepEqual(result.inHome, []);
 });
 
 test("HEY-149: primary:update on a ticket-only host refuses by name and does not run git", () => {
@@ -50,12 +52,14 @@ test("HEY-149: primary:update on a ticket-only host refuses by name and does not
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, REFUSAL);
   assert.doesNotMatch(result.stderr, /ENOENT/);
+  assert.deepEqual(result.inHome, []);
 });
 
 test("HEY-149: primary:update --drift on a ticket-only host says it asked nothing", () => {
   const result = runOnTicketOnlyHost([UPDATE_PRIMARY, "--drift"]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), JSON.stringify({ asked: false, drift: null }));
+  assert.deepEqual(result.inHome, []);
 });
 
 test("HEY-149: a role-brief reader on a ticket-only host names the ticket-only host and `primary`, not `/.agent-org/project.json`", () => {
@@ -64,11 +68,15 @@ test("HEY-149: a role-brief reader on a ticket-only host names the ticket-only h
   assert.match(result.stderr, REFUSAL);
   assert.match(result.stderr, /`primary`/);
   assert.doesNotMatch(result.stderr, /cannot be read/);
+  assert.deepEqual(result.inHome, []);
 });
 
-test("HEY-149: work:gate on a ticket-only host starts no gh, for the working directory's repository or any other", () => {
+test("HEY-149, HEY-488: work:gate on a ticket-only host refuses by name, starts no gh and writes nothing", () => {
   const { bin, log } = recordingGh();
   const result = runOnTicketOnlyHost([WORK_GATE], { path: `${bin}:${process.env.PATH}` });
-  assert.notEqual(result.status, 0, result.stdout);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, REFUSAL);
+  assert.match(result.stderr, /REFUSED: `work:gate` /);
   assert.equal(existsSync(log) ? readFileSync(log, "utf8") : "", "", "a gh started");
+  assert.deepEqual(result.inHome, []);
 });

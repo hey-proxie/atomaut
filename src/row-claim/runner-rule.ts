@@ -158,9 +158,7 @@ export function drainReason(mySession: string, drained: readonly string[]): stri
  * THE CLAIM RECORDS ITSELF (#4387): `row-claim` writes the row into the registry when the claim lands, so a row
  * claimed and then released or closed before a tick still counts (`worker-4069` held #4069 and #4274 on that gap).
  *
- * THE HONEST RESIDUAL: a registry that could not be written (the claim says so on stderr), and a claim recorded inside
- * the teardown's own pass, which rewrites the file it read. That window is what the failed-cycle ledger line exists to
- * catch (`cycleVerdict` writes `clean: false` for an instance that ends with two rows).
+ * THE HONEST RESIDUAL: a registry that could not be written (the claim says so on stderr), which leaves the row uncounted.
  *
  * @param mySession the asking session's name
  * @param issueNumber the row being claimed

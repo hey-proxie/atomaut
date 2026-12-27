@@ -78,7 +78,7 @@ test("#3535 (4) CONTROL: the SAME row still OPEN yields neither the release nor 
 test("#3535 (4) closed while the instance is IDLE: the release, and no interrupt", () => {
   const { orders } = closedTick([closedRow("worker-3535")], [{ label: "worker-3535", status: "idle" }]);
   assert.equal(orders.length, 1);
-  assert.deepEqual([orders[0].release?.why, orders[0].release?.interrupt], ["closed", undefined], "nothing to stop between turns, and `spareDecision` ends it");
+  assert.deepEqual([orders[0].release?.why, orders[0].release?.interrupt], ["closed", undefined], "nothing to stop between turns");
 });
 
 test("#3535 (4) closed with the row's state UNREADABLE (null): nothing is done, and it is reported as UNREAD", () => {
@@ -168,7 +168,7 @@ test("#3535 (2) the performer STOPS a working instance with Escape and no prompt
   assert.equal(performed.got.released, true, JSON.stringify(performed.got));
   assert.deepEqual(performed.runs.filter((a) => a.includes("send-keys")), [["--session", "org", "agent", "send-keys", "worker-3535", "esc"]]);
   assert.equal(performed.runs.some((a) => a.includes("prompt")), false, "no prompt: a prompt is a wake");
-  assert.equal(performed.runs.some((a) => a.includes("close")), false, "the workspace is left for `spareDecision`, which ends an instance holding no open row");
+  assert.equal(performed.runs.some((a) => a.includes("close")), false, "the workspace is left open");
   const decline = performed.execs.find((a) => a[1] === "decline")!;
   assert.deepEqual(decline.slice(1), ["decline", "3535", "--session=worker-3535", "--keep-worktree"], "the work in the tree is kept: a closed row's holder is not refused for holding some");
   assert.match(performed.comments[0], /Claim released by the gate.*CLOSED.*interrupted.*NOT back in the pool/s);

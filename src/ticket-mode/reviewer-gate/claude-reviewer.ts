@@ -1,6 +1,6 @@
 /**
  * How the gate starts a reviewer on Claude Code (HEY-397): its arguments, its pane's environment and what must hold before it starts. The program runs outside a sandbox, as Codex's does, and each of its
- * shell commands runs in one (`claude-reviewer-shell.sh`, ADR 0031). It has no edit tool, hook, plugin, MCP server or memory.
+ * shell commands runs in one (`claude-reviewer-shell.sh`, ADR 0031). It has no edit tool, plugin, MCP server or memory, and no hook but the one that refuses a wide search (HEY-482).
  *
  * @module
  */
@@ -10,6 +10,8 @@ import { firstLine } from "../../agents/herdr-agents.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { defaultTrustDirectories } from "../run-environment/claude-trust.ts";
+import { claudeSearchHooks } from "./search-hook.ts";
+import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { ClaudeReviewerEnvironmentOptions, ClaudeReviewerOptions, PrepareSeams, ReviewerEnvironment, TrustWrite } from "./claude-reviewer.types.ts";
 
 /** A wrong approval merges bad code, and these reviews are few. */
@@ -30,10 +32,11 @@ const SANDBOX_PROBE = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"
  * @param reviewer.model the model it runs
  * @param reviewer.hidden the tickets' state folder, which it may not read
  * @param reviewer.environment the environment it starts from
+ * @param reviewer.guarded the folders its searches may not start at, when the board names them
  */
-export function claudeReviewerArguments({ model, hidden, environment = process.env }: ClaudeReviewerOptions): string[] {
+export function claudeReviewerArguments({ model, hidden, environment = process.env, guarded }: ClaudeReviewerOptions): string[] {
   return ["--model", model, "--effort", CLAUDE_REVIEWER_EFFORT, "--setting-sources", "", "--strict-mcp-config", "--tools", "Bash,Read,Grep,Glob",
-    "--dangerously-skip-permissions", "--settings", settingsOf(hidden, environment)];
+    "--dangerously-skip-permissions", "--settings", settingsOf(hidden, environment, guarded)];
 }
 
 /**
@@ -41,11 +44,12 @@ export function claudeReviewerArguments({ model, hidden, environment = process.e
  * or of the tickets' state folder.
  * @param hidden the tickets' state folder, when the board names it
  * @param environment the environment that may move an engine's folder
+ * @param guarded the folders its searches may not start at
  */
-function settingsOf(hidden: string | undefined, environment: ReviewerEnvironment): string {
+function settingsOf(hidden: string | undefined, environment: ReviewerEnvironment, guarded: SearchRoots | undefined): string {
   const folders = [hidden, environment.CLAUDE_CONFIG_DIR, environment.CODEX_HOME].filter((directory): directory is string => directory !== undefined && directory !== "");
   const deny = ["Read(~/.claude/**)", "Read(~/.claude.json*)", "Read(~/.codex/**)", "Read(~/.ssh/**)", "Read(//proc/**)", ...folders.map((directory) => `Read(/${resolve(directory)}/**)`)];
-  return JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true, permissions: { deny } });
+  return JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true, permissions: { deny }, ...(guarded === undefined ? {} : { hooks: claudeSearchHooks(guarded) }) });
 }
 
 /**

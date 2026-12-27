@@ -9,6 +9,16 @@ import type { ChangedFile, Fault } from "./index.types.ts";
 /** The sources a fault can be made in: TypeScript, not its declarations. */
 const SOURCE = /(?<!\.d)\.tsx?$/;
 
+/** Sources that hold code but get no fault of their own. */
+const OTHER_SOURCE = /\.(?:py|[cm]?js|jsx|rs|go|rb|sh|java|kt|swift|c|cc|cpp|h|cs|php)$/;
+
+/** The files of the checkout at `root` that changed since `since` in a language no fault is made in. */
+export async function otherSourcesOf(root: string, since: string): Promise<string[]> {
+  const changed = await gitIn(root, ["diff", "--name-only", "-z", "--no-ext-diff", "--diff-filter=AMR", since, "--"]);
+  const untracked = await gitIn(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
+  return [...new Set([...pathsOf(changed), ...pathsOf(untracked)])].filter((path) => OTHER_SOURCE.test(path));
+}
+
 /** The merge base of `HEAD` in the checkout at `root` with `base`; it rejects when there is none. */
 export async function mergeBaseOf(root: string, base: string): Promise<string> {
   const found = await gitIn(root, ["merge-base", "HEAD", base]);

@@ -44,7 +44,6 @@ export const { route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEE
 export const { engineerRoles, spawnableRole } = await import("../../wake/pull-request-spawn-orders.ts");
 export const { activeDrain, drainedRoles, drainInForce, cyclesReport, spawnClaimability, rowOfOrder, CLEAN_CYCLES_TARGET } = await import("../../wake/release-line-and-seats.ts");
 export const { readSpareCycles, sparePathsFrom } = await import("../../wake/session-endings.ts");
-export const { spareRoles } = await import("../../wake/merge-queue-wait.ts");
 export const { drainReason } = await import("../../row-claim/runner-rule.ts");
 export const { claimRow } = await import("../../row-claim-program.ts");
 export const { REPO } = await import("../../project/project-identity.ts");

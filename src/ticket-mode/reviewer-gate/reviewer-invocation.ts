@@ -130,6 +130,7 @@ function readCodexConfig() {
  * @param order.trust whether the pull request is inside the org or outside it
  * @param order.engine `claude` for a review on Claude Code (HEY-397), which `order.model` then names the model of
  * @param order.hidden the tickets' state folder, which a Claude reviewer may not read
+ * @param order.searchHook what gives the reviewer its refusal of a wide search (HEY-482)
  * @param session the session the worker is started in
  * @param pane the pane the worker starts in
  */
@@ -148,14 +149,14 @@ function codexInvocation(order: StartOrder, session: string, pane: string): Invo
   if (isOutside && !canReadOnly) {
     return { refusal: `no outside reviewer for "${session}": its profile (${invocation.profile.kind}) cannot be started read-only` };
   }
-  return { args: isOutside ? outsideReviewArguments(invocation.args) : invocation.args, profile: invocation.profile };
+  return { args: [...(isOutside ? outsideReviewArguments(invocation.args) : invocation.args), ...(order.searchHook?.codex ?? [])], profile: invocation.profile };
 }
 
 /** {@link startInvocation} on Claude Code, for `order`'s model, as `session` in `pane`: no outside reviewer is started on it, since only Codex has a read-only sandbox for one. */
 function claudeInvocation(order: StartOrder, session: string, pane: string): InvocationResult {
   if (order.trust === OUTSIDE) return { refusal: `no outside reviewer for "${session}": Claude Code cannot be started read-only` };
   const profile = { kind: "claude", model: order.model ?? "opus", effort: CLAUDE_REVIEWER_EFFORT };
-  return { profile, args: agentStartArguments(session, profile.kind, { pane, agentTail: claudeReviewerArguments({ model: profile.model, hidden: order.hidden }) }) };
+  return { profile, args: agentStartArguments(session, profile.kind, { pane, agentTail: claudeReviewerArguments({ model: profile.model, hidden: order.hidden, guarded: order.searchHook?.claude }) }) };
 }
 
 /**

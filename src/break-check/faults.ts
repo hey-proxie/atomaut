@@ -78,7 +78,7 @@ const faultOf = (tree: ts.SourceFile, { anchor, from, to, text, words, isData }:
   ({ file: tree.fileName, line: lineAt(tree, anchor.getStart()), words, start: from, end: to, text, ...(isData ? { isData } : {}) });
 
 /** Whether `text` of `path` still parses: an edit that does not is no fault to try. */
-function parses(path: string, text: string): boolean {
+export function parses(path: string, text: string): boolean {
   const { diagnostics = [] } = ts.transpileModule(text, { fileName: path, reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext } });
   return diagnostics.length === 0;
 }

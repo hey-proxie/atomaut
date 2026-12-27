@@ -1,4 +1,5 @@
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import type { ReviewerSearchHook, SearchHookFor } from "./search-hook.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
@@ -74,17 +75,17 @@ export type ClaudeReadyCheck = (tree: string) => Promise<string | null>;
 /** The options a reviewer's spawn takes: its herdr runner, environment, folder, registry and readers. */
 export type SpawnReviewerOptions = {
   run?: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string;
-  registry?: Record<string, ReviewerEntry>; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; claudeReady?: ClaudeReadyCheck;
+  registry?: Record<string, ReviewerEntry>; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; claudeReady?: ClaudeReadyCheck; searchHook?: SearchHookFor;
 };
 
 /** The order a reviewer's pane is started for: its session, cause, depth, model and trust. */
-export type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; };
+export type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; searchHook?: ReviewerSearchHook; };
 
 /** A started reviewer: its label, its workspace and the profile it was started with, or the refusal. */
 export type SpawnAnswer = { label: string; workspace: string; profile: InvocationProfile; } | ReviewRefusal;
 
 /** What opening a reviewer's pane needs: the order, the session, the herdr runner and the folder, and the readers the start takes. */
-export type PaneSpawn = { order: SpawnOrder; session: string; run: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; };
+export type PaneSpawn = { order: SpawnOrder; session: string; run: AsyncHerdrRun; env?: Record<string, string>; cwd: string; tmpBase?: string; codexConfig?: CodexConfigRead; token?: TreeTokenMinter; searchHook?: SearchHookFor; };
 
 /** What starting a reviewer's agent in its opened pane needs. */
 export type PaneAgent = { order: SpawnOrder; session: string; run: AsyncHerdrRun; codexConfig?: CodexConfigRead; pane: string; workspace: string; };

@@ -11,10 +11,6 @@ import { COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts"
 import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
 import { spawnableRole, spareLabelForRow, engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
 import { withSpareInstances, route } from "../../wake/exit-and-limits.ts";
-import { spareInstances } from "../../wake/merge-queue-wait.ts";
-import { endFinishedSpares } from "../../wake/ci-class-and-spares.ts";
-import { readSpareCycles } from "../../wake/session-endings.ts";
-import { consecutiveClean } from "../../wake/release-line-and-seats.ts";
 import { isLiveSession, familyNumber, unknownSessionLabels, labelArmedPr, LIVE_SESSIONS, SPARE_FAMILIES }
   from "../../pulls/arm-pr-program.ts";
 import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
@@ -265,76 +261,6 @@ test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the f
   assert.deepEqual(asked, ["created", "added"], "created, then added");
   assert.ok(host.rowsWorld.labelsCreated.includes("session:worker-12"), "and created for the row's repository");
   assert.deepEqual([...host.rowsWorld.rows.get(2403)!.labels].toSorted(compareCodeUnits), [CLAIM_LABEL, "session:worker-12", STARTED_LABEL].toSorted(compareCodeUnits), "the row carries the claim, the session's label and started");
-});
-
-const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
-const HOUR = 3_600_000;
-
-function assertFamilyEndsLikeFour(directory: string): void {
-  const fourCycle = endedCycle("worker-4", join(directory, "four"));
-  const elevenCycle = endedCycle("worker-11", join(directory, "eleven"));
-  assert.equal(fourCycle.closed.length, 1);
-  assert.equal(elevenCycle.closed.length, 1, "the family member's workspace is closed");
-  assert.deepEqual(elevenCycle.got.ended.map((c) => c.role), ["worker-11"]);
-}
-
-function assertLedgersAlike(four: string, eleven: string): void {
-  const [lineFour] = readSpareCycles(four);
-  const [lineEleven] = readSpareCycles(eleven);
-  assert.deepEqual(Object.keys(lineEleven).toSorted(compareCodeUnits), Object.keys(lineFour).toSorted(compareCodeUnits), "the same fields");
-  assert.deepEqual(JSON.parse(JSON.stringify(lineEleven).replaceAll("worker-11", "worker-4")), lineFour,
-    "and the same values apart from the address, which the `why` names too");
-  assert.deepEqual(consecutiveClean(readSpareCycles(eleven)), { run: 1, empty: false });
-  assert.deepEqual(consecutiveClean([...readSpareCycles(four), ...readSpareCycles(eleven)]),
-    { run: 2, empty: false }, "#1950's count continues across the family");
-}
-
-/**
- * One instance that finished its row, ended the way `wake-spare-teardown.test.ts` ends `worker-4`.
- * @param label the address the instance holds
- * @param ledger the file its cycle line is appended to
- */
-function endedCycle(label: string, ledger: string) {
-  const listed = agents({ [label]: "idle", "worker-tooling": "idle" });
-  const closed: string[] = [];
-  const run = (arguments_: string[]) => {
-    const said = arguments_.join(" ");
-    if (said.endsWith("workspace list")) {
-      return JSON.stringify({ result: { workspaces: listed.map((a, i) => ({ label: a.label,
-        workspace_id: `w${i}`, agent_status: a.status })) } });
-    }
-    if (said.includes("workspace close")) closed.push(said);
-    return "{}";
-  };
-  const got = endFinishedSpares(listed, {
-    spares: spareInstances(listed), registry: { [label]: { spawnedAt: T0 - 5 * HOUR, rows: [2403] } }, now: T0, run,
-    heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [],
-    record: (c: unknown) => writeFileSync(ledger, `${JSON.stringify(c)}\n`, { flag: "a" }), warn: () => {},
-  } as never);
-  return { got, closed };
-}
-
-test("#2403 ACCEPTANCE (3): `endFinishedSpares` ends worker-11 as it ends worker-4, and both ledger lines read back alike", () => {
-  const directory = mkdtempSync(join(tmpdir(), "wake-family-"));
-  try {
-    assertFamilyEndsLikeFour(directory);
-    assertLedgersAlike(join(directory, "four"), join(directory, "eleven"));
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test("#2403 (3) POSITIVE CONTROL: a standing engineer and a number below the family are never ended", () => {
-  const directory = mkdtempSync(join(tmpdir(), "wake-family-"));
-  try {
-    const ledger = join(directory, "ledger");
-    for (const label of ["worker-tooling", "worker-3"]) {
-      const got = endedCycle(label, ledger);
-      assert.deepEqual([got.closed, got.got.ended], [[], []], `${label} is not a spare`);
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 });
 
 /**

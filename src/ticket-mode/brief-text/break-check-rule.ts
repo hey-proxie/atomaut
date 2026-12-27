@@ -1,15 +1,18 @@
 /**
  * BREAK THE CHANGE BEFORE THE REVIEW DOES (HEY-439). The reviewer finds a changed condition that no test notices by breaking the line by hand, and each one costs a round. `atomaut break-check` does that before the
- * pull request opens. It informs the reviewer and holds nothing back.
+ * pull request opens, in every repository and only in copies (HEY-489): a worker's own script that writes faults into the real tree leaves one there when it is stopped. It informs the reviewer and holds nothing back.
  */
 
 /** The part of the worker brief's step on the body's claims that asks for `break-check`, in `briefText`. */
 export const BREAK_CHECK_RULE = [
-  "**Break check.** Before you open the pull request, run `atomaut break-check` in each worktree whose repository has `scripts/tests-reaching.ts`, with `--base origin/<the branch the pull request merges into>` when that is not `main`.",
-  "It can take 10 minutes (the wait for the host, then 5 minutes of test runs), so give the command that long.",
+  "**Break check.** Never write a fault into your real worktree, by hand or by a script: a stopped script leaves it there, ready to be committed.",
+  "Before you open the pull request, run `atomaut break-check` in every worktree, with `--base origin/<the branch the pull request merges into>` when that is not `main`: alone where the repository has `scripts/tests-reaching.ts`, else as `atomaut break-check -- <the test command for what you changed>`.",
+  "For Python, for a kind of fault it does not make, and for one it reports `NOT RUN`, write your own faults to a JSON file in the ticket's folder and pass `--faults <file>` (with `-- <test command>` where needed): an array of `{ \"name\": \"<what it breaks>\", \"path\": \"<the file, from the checkout's root>\", \"old\": \"<text found exactly once in it>\", \"new\": \"<the faulty text>\" }`.",
+  "Name the smallest command that holds the change, such as one test file: it runs once for each fault, and once without one.",
+  "With a command or `--faults` it can take 25 minutes: start it as background work, or run the same command again after a stop, and it goes on where it was.",
+  "With `scripts/tests-reaching.ts` alone it can take 10 minutes (the wait for the host, then 5 minutes of test runs), so give the command that long.",
   "Put the table it prints in that pull request's body under `## Break check`. Each fault in it that is not caught gets a test, or one line saying why it cannot matter; to see that a test you added catches its fault, run the command again.",
   "A run with nothing to report puts its last line there. When the rows would not fit in the body, leave the `NOT RUN` rows out: the last line counts them.",
   "It blocks nothing: after a busy host, a `NOT RUN`, an exit of 2 or any other failure, quote what it said and carry on.",
-  "Do not repeat by hand what it tried: where a note on this machine asks you to break each changed condition yourself, the run answers it for each fault it made and has no `NOT RUN` row for; a catch by a failing test gets no row. What is left by hand is a `NOT RUN` fault and a kind it does not make: it inverts conditions, drops guards, operands, list members and optional arguments, and changes defaults and limits.",
-  "A fault you still make by hand, for one that was `NOT RUN` or that it does not make, runs as `atomaut budget run --name=hand-fault --single --memory=2G -- timeout <three times the unbroken run, in seconds> <test command>`, because a fault can make a loop endless and fill the host's memory. Where `budget run` can make a scope (Linux with systemd), its headroom makes that a limit of 4 GB; elsewhere nothing caps the memory, so make no fault there that could loop.",
+  "Do not try by hand what it tried: where a note on this machine asks you to break each changed condition yourself, the run answers it for each fault it made and has no `NOT RUN` row for. It makes faults that invert conditions, drop guards, operands, list members and optional arguments, and change defaults and limits; any other goes in the `--faults` file.",
 ].join(" ");

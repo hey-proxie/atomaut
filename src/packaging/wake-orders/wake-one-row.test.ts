@@ -16,9 +16,8 @@ import { join } from "node:path";
 import { route, withSpareInstances, engineerEligibility, spentSeen } from "../../wake/exit-and-limits.ts";
 import { deliver } from "../../wake/fyi-queue.ts";
 import { engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
-import { spawnClaimer, consecutiveClean, cyclesReport, drainInForce } from "../../wake/release-line-and-seats.ts";
-import { isSpareRole, cycleVerdict, spareInstances } from "../../wake/merge-queue-wait.ts";
-import { endFinishedSpares } from "../../wake/ci-class-and-spares.ts";
+import { spawnClaimer, consecutiveClean, cyclesReport } from "../../wake/release-line-and-seats.ts";
+import { isSpareRole } from "../../wake/merge-queue-wait.ts";
 import { readSpareCycles, sparePathsFrom } from "../../wake/session-endings.ts";
 import { registerSpawn, settleAbsentInstance } from "../../wake/fyi-delivery-and-limits.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
@@ -26,7 +25,7 @@ import { claimerFor, deliverySpawning } from "../../wake.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CommandOptions, ListedSeat, RouteRefusal } from "../index.types.ts";
-import type { FinishedCycleLine, PoolRouterOverrides, RowsByInstance } from "./wake-one-row.test.types.ts";
+import type { PoolRouterOverrides, RowsByInstance } from "./wake-one-row.test.types.ts";
 
 const T0 = Date.UTC(2026, 8, 25, 0, 0, 0);
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
@@ -126,45 +125,6 @@ test("#2407 (2) an order that NAMES the spent spare is still delivered; the pool
   assert.match(pool.sent[0], /^worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/,
     "the spent instance is skipped and the ROW's own address is started (#2469): a new row always gets a new instance");
   assert.ok(pool.sent.every((line) => !line.startsWith("worker-4")));
-});
-
-const tree = { path: "/x/wt-1", clean: true as const, merge: "merged" as const };
-const closed = (...numbers: number[]) => numbers.map((number) => ({ number, state: "CLOSED" }));
-
-test("#2407 (4) ACCEPTANCE: an instance that ended with two rows is `clean: false`, naming both; one row is clean", () => {
-  const two = cycleVerdict({ role: "worker-4", rows: closed(2378, 2293), held: [], worktrees: [tree] });
-  assert.equal(two.clean, false, "every row closed and the worktree merged -- and it is still a failed cycle");
-  assert.match(two.why, /held 2 rows \(#2378, #2293\): one instance, one row \(#2407\)/);
-  const one = cycleVerdict({ role: "worker-4", rows: closed(2378), held: [], worktrees: [tree] });
-  assert.equal(one.clean, true, "the control: the same fixture with one row");
-});
-
-test("#2407 (4): the teardown writes the line with `rows` on it, oldest first, and the leak is a line that resets the run", () => {
-  const written: unknown[] = [];
-  const listed = agents({ "worker-4": "idle" });
-  const closes: string[] = [];
-  const run = (arguments_: string[]) => {
-    closes.push(arguments_.join(" "));
-    return arguments_.includes("list")
-      ? JSON.stringify({ result: { workspaces: [{ label: "worker-4", workspace_id: "wD", agent_status: "idle" }] } }) : "{}";
-  };
-  const finish = (rows: number[]) => {
-    written.length = 0;
-    endFinishedSpares(listed, { spares: spareInstances(listed), registry: { "worker-4": { spawnedAt: T0, rows } }, now: T0 + 1,
-      run, heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [], record: (c: unknown) => { written.push(c); },
-      warn: () => undefined } as never);
-    return written[0] as FinishedCycleLine;
-  };
-  const single = finish([2407]);
-  assert.deepEqual([single.rows, single.clean, single.row], [[2407], true, 2407]);
-  const leaked = finish([2378, 2293, 2301, 2188]);
-  assert.deepEqual(leaked.rows, [2378, 2293, 2301, 2188], "every row the instance held, oldest first");
-  assert.equal(leaked.clean, false);
-  assert.match(leaked.why, /#2378, #2293, #2301, #2188/, "the rows are in the why, so the leak is visible");
-  assert.ok(closes.some((c) => c.includes("workspace close wD")), "the instance is still ended: the line records, it does not keep it alive");
-  assert.deepEqual(consecutiveClean([single, leaked, single] as never), { run: 1, empty: false },
-    "a leak resets the run, as any failure does");
-  assert.equal(drainInForce([single, leaked] as never), false, "and, as the newest line failing, lifts the drain (#2324's own release)");
 });
 
 test("#2407 (3) ACCEPTANCE: a legacy line adds nothing and resets nothing; a single-row clean line adds one", () => {

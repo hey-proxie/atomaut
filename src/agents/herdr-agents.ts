@@ -13,7 +13,7 @@ import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
 import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, ReadAgentsOptions, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, AgentsAndPanes, LabeledAgent, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
-export { herdrAnswer, herdrRun, herdrRunAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
+export { herdrAnswer, herdrRun, herdrRunAsync, herdrRunQuietlyAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
 export type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 
 

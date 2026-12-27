@@ -37,7 +37,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
   "src/ticket-mode/host-memory/reading.ts": "reads: `show`",
   "src/ticket-mode/jobserver/budget-host.ts": "changes only the scopes it made itself",
   "src/ticket-mode/run-scope/live.ts": "reads: `show`",
-  "src/wake/ci-class-and-spares/interrupted-work-recovery.ts": "reads: `show`",
   "src/work-gate/reads.ts": "reads: `show`",
 };
 
