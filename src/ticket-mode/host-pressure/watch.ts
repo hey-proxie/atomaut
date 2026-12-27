@@ -30,6 +30,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
 import { shownCommand } from "../stalled-commands/commands.ts";
+import { recordLook } from "./ended-children.ts";
 import { CAUSE_SHARE, Hold, nameOf } from "./hold.ts";
 import type { Choice, HoldResource, ProcessIdentity } from "./hold.types.ts";
 import { NOTICE_AFTER_MS, ReadNotice } from "./read-notice.ts";
@@ -121,9 +122,10 @@ export class PressureWatch {
   /** Take a look at a host that holds starts, `sample` on `resource`: add up what the processes did, and name or stop at the windows. */
   async #holdLook(sample: HostSample, resource: HoldResource): Promise<void> {
     const hold = this.#hold ?? this.#begin(sample.at, resource);
-    const processes = await this.#seams.processes(sample.scopes.map(({ scope }) => scope));
+    const { startOf, endedChildren } = this.#seams;
+    const read = () => this.#seams.processes(sample.scopes.map(({ scope }) => scope));
+    const processes = await recordLook(hold, { processes: read, startOf, endedChildren }, { starts: this.#seams.held(), frozen: this.#seams.frozen });
     const frozen = new Set(this.#seams.frozen());
-    hold.record(processes, this.#seams.held(), frozen);
     const elapsed = sample.at - hold.since;
     if (elapsed >= this.#options.nameAfterMs) this.#name(hold, processes.filter(({ unit }) => !frozen.has(unit)), sample.at);
     if (elapsed >= this.#options.stopAfterMs) await this.#stop(hold, sample.at);

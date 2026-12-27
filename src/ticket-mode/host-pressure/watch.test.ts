@@ -170,7 +170,7 @@ test("HEY-159: a sample that cannot be read counts as a quiet look", async () =>
 test("HEY-159: a process table that cannot be read is said once and stops nothing", async () => {
   const stateDirectory = temporaryDirectory("watch-");
   const logged: string[] = [];
-  const watch = new PressureWatch({ stateDir: stateDirectory, processes: async () => { throw new Error("EACCES: no"); }, startOf: async () => null, hostDisk: async () => null, held: () => 1, frozen: () => [], signal: () => {}, stopped: () => {}, tell: () => {}, log: (line) => void logged.push(line) });
+  const watch = new PressureWatch({ stateDir: stateDirectory, processes: async () => { throw new Error("EACCES: no"); }, startOf: async () => null, endedChildren: async () => [], hostDisk: async () => null, held: () => 1, frozen: () => [], signal: () => {}, stopped: () => {}, tell: () => {}, log: (line) => void logged.push(line) });
   for (let at = 5000; at < 60_000; at += 5000) await watch.onSample(hostSample({ at, ...IO_FULL, scopes: [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })] }));
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /^host pressure: the pressure watch could not read the runs' processes: EACCES: no$/);

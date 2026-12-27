@@ -5,11 +5,12 @@ import type { RunProcess } from "./run-processes.types.ts";
 /** What the board logs to a run when it stops its command: the command (cut), the pid, what was held, for how long, and the figure the command had reached. */
 export type CommandStopped = Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: HoldResource; heldMs: number; figure: string }>;
 
-/** What the watch reads and does. `startOf` is a process's start time now, or null when it is gone; `hostDisk` is what the host's physical disks have moved since boot, or null. */
+/** What the watch reads and does. `startOf` is a process's start time now, or null when it is gone; `endedChildren` are a process's children that have ended and are not reaped; `hostDisk` is what the host's physical disks have moved since boot, or null. */
 export type WatchSeams = Readonly<{
   stateDir: string;
   processes: (scopes: readonly string[]) => Promise<readonly RunProcess[]>;
   startOf: (pid: number) => Promise<number | null>;
+  endedChildren: (pid: number) => Promise<readonly ProcessIdentity[]>;
   hostDisk: () => Promise<DiskBytes | null>;
   held: () => number;
   frozen: () => readonly string[];
@@ -36,8 +37,8 @@ export type Grow = () => void;
 /** The children a test's loop starts one after another, each by its number from 0: its start, its work at one look and its end. */
 export type Successive = Readonly<{ start: (nth: number) => void; work: (nth: number) => void; end: (nth: number) => void }>;
 
-/** What a test's made-up host holds: the starts that wait, the frozen runs, the pids another process has since, and what its disks have read. */
-export type MadeUpState = { held: number; frozen: string[]; reused: Set<number>; disk: number | null };
+/** What a test's made-up host holds: the starts that wait, the frozen runs, the pids another process has since, the processes that ended and are not reaped, and what its disks have read. */
+export type MadeUpState = { held: number; frozen: string[]; reused: Set<number>; zombies: Map<number, RunProcess>; disk: number | null };
 
 /** What a watch did to a test's made-up host: the signals sent, the stops logged, and the lines told and logged. */
 export type MadeUpDone = { sent: string[]; stops: StopTold[]; told: string[]; logged: string[] };

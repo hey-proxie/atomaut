@@ -8,6 +8,11 @@
  *
  * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
  *
+ * AN ENDED CHILD IS OWED UNTIL IT IS REAPED (HEY-479): the kernel adds its bytes to its parent's figure when its process entry goes, not when it leaves `cgroup.procs`, so what the hold had read of it is taken off the parent only
+ * once that entry has gone. What the figure has not grown by then is owed for one look more, as the child may have been reaped after the figure was read. That entry is the bound: a parent that never reaps is charged its own growth in
+ * full, and one that ignores SIGCHLD, whose child goes at once and never adds its bytes, loses at most the two looks that settle it.
+ * The hold reads nothing: who still stands is handed to {@link Hold.record} (`ended-children.ts`).
+ *
  * AN UNREAD FIGURE IS UNKNOWN, NOT ZERO (HEY-460, `unread-processes.ts`): it adds nothing and leaves the last reading as it was, and the first reading of a process only ever seen unread is its baseline.
  */
 import { ticketKeyOf } from "../host-memory/words.ts";
@@ -15,7 +20,7 @@ import { choiceOf } from "./command-choice.ts";
 import { CAUSE_SHARE, keyOf } from "./command-keys.ts";
 import { hasStat, isUnknown, unreadAtWork, withKnownStarts } from "./unread-processes.ts";
 import type { RunProcess } from "./run-processes.types.ts";
-import type { HoldResource, Counting, Tally, Ended, Cause, Choice, Passed, AmountOf } from "./hold.types.ts";
+import type { HoldResource, Counting, Tally, Ended, Cause, Choice, Passed, AmountOf, Look, Owed, ProcessIdentity, Family } from "./hold.types.ts";
 
 
 export { CAUSE_SHARE, keyOf } from "./command-keys.ts";
@@ -45,6 +50,7 @@ export class Hold {
   readonly #aboveStopped = new Set<string>();
   #quiet = 0;
   #baselined = false;
+  #owed: readonly Owed[] = [];
   #newestStart = 0;
   #frozen: ReadonlySet<string> = new Set();
   readonly #counting: Counting;
@@ -86,6 +92,11 @@ export class Hold {
     return this.#choice;
   }
 
+  /** Whether the first look, which takes the baseline, is still to come and this hold takes ended children off their parents: those that had ended already are then listed for it. */
+  get needsEndedBefore(): boolean {
+    return !this.#baselined && this.#counting.reapedIntoParent;
+  }
+
   /** The unread processes at work that kept the last {@link Hold.choose} from choosing. */
   get unreadAtWork(): readonly RunProcess[] {
     return this.#unreadAtWork;
@@ -98,30 +109,48 @@ export class Hold {
   }
 
   /**
-   * Take a look at a held host: `starts` wait, and what `processes` have moved or used since the last look is added up.
+   * The ended children that the next {@link Hold.record} of `processes` needs to know of: whether each still stands.
    *
-   * @param processes the processes of all runs, frozen ones included: a run left out here would be taken for newly born when it is seen again
-   * @param starts how many starts wait on the host
-   * @param frozen the units of the frozen runs: a parent among them has reaped nothing yet, so what its ended children added is owed until it is thawed
+   * @param processes the processes of all runs, as they were just read
    */
-  record(processes: readonly RunProcess[], starts: number, frozen: ReadonlySet<string> = new Set()): void {
-    this.#frozen = frozen;
-    this.#quiet = 0;
-    this.#starts = starts;
-    this.#recordKnown(this.#rekeyed(processes));
+  awaited(processes: readonly RunProcess[]): ProcessIdentity[] {
+    if (!this.#counting.reapedIntoParent) return [];
+    const known = withKnownStarts(processes, this.#previous);
+    const ended = this.#endedSince(new Map(known.map((process) => [keyOf(process), process])));
+    return this.#owedAt(ended, known).map(({ child }) => child);
   }
 
-  /** Add up what `processes`, each with its start time, have moved or used since the last look. */
-  #recordKnown(processes: readonly RunProcess[]): void {
+  /**
+   * Take a look at a held host: what `processes` have moved or used since the last look is added up.
+   *
+   * @param processes the processes of all runs, frozen ones included: a run left out here would be taken for newly born when it is seen again
+   * @param look what else the look found
+   */
+  record(processes: readonly RunProcess[], look: Look): void {
+    this.#frozen = look.frozen;
+    this.#quiet = 0;
+    this.#starts = look.starts;
+    this.#recordKnown(this.#rekeyed(processes), look);
+  }
+
+  /** Add up what `processes`, each with its start time, have moved or used since the last look, with who is still `standing` and what had `endedBefore` the first one. */
+  #recordKnown(processes: readonly RunProcess[], { standing, endedBefore }: Look): void {
     const guarded = guardedOf(processes);
     const alive = new Map(processes.map((process) => [keyOf(process), process]));
     const ended = this.#endedSince(alive);
-    const reaped = this.#reapedBy(ended, processes);
+    const reaped = this.#takeReaped(ended, processes, standing);
     for (const process of processes) this.#take(process, guarded, reaped.get(keyOf(process)) ?? 0);
     this.#keepEnded(ended, processes);
+    this.#owe(endedBefore, alive);
     this.#previous = alive;
     this.#newestStart = Math.max(0, ...processes.map(({ started }) => started));
     this.#baselined = true;
+  }
+
+  /** Owe, to their parents, the children of `endedBefore` that are not among `alive`, having ended before the first look: what they moved cannot be read, so it is not bounded. */
+  #owe(endedBefore: Look["endedBefore"], alive: ReadonlyMap<string, RunProcess>): void {
+    const gone = endedBefore.filter(({ child }) => !alive.has(keyOf(child)));
+    this.#owed = [...this.#owed, ...gone.map(({ child, parent }) => ({ child, heir: keyOf(parent), amount: Infinity }))];
   }
 
   /** `processes` with their start times, what is kept of one whose start time was not known at the last look moved to its key. */
@@ -147,13 +176,44 @@ export class Hold {
     return [...this.#previous].filter(([key]) => !alive.has(key)).map(([key, process]) => ({ process, tally: this.#tallies.get(key)! }));
   }
 
-  /** What each of `processes` has had added to its figure by the `ended` children, by its key: their last readings. */
-  #reapedBy(ended: readonly Ended[], processes: readonly RunProcess[]): Map<string, number> {
+  /**
+   * What each of `processes` has had added to its figure by the children that have gone since it was last read, by its key: their last readings. It forgets what it answers: what the `ended` of this look and the ones owed before add up to stays owed only for those that are still `standing`.
+   */
+  #takeReaped(ended: readonly Ended[], processes: readonly RunProcess[], standing: ReadonlySet<string>): Map<string, number> {
     const reaped = new Map<string, number>();
     if (!this.#counting.reapedIntoParent) return reaped;
-    const passed = passedUp(ended, processes, (tally) => (tally.last ?? 0) + tally.owed);
-    for (const { heir, amount } of passed) reaped.set(heir, (reaped.get(heir) ?? 0) + amount);
+    const alive = new Set(processes.map(keyOf));
+    const owed = this.#owedAt(ended, processes).filter(({ child }) => !alive.has(keyOf(child)));
+    this.#owed = owed.filter(({ child }) => standing.has(keyOf(child)));
+    for (const { child, heir, amount } of owed) if (!standing.has(keyOf(child))) reaped.set(heir, (reaped.get(heir) ?? 0) + amount);
     return reaped;
+  }
+
+  /** All that is owed to the living among `processes` once the `ended` of this look are gone from them: what was owed before, and what they owe. */
+  #owedAt(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
+    return [...this.#rehomed(ended, processes), ...this.#newlyOwed(ended, processes)];
+  }
+
+  /** What the `ended` of this look owe to the living among `processes`. */
+  #newlyOwed(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
+    const passed = passedUp(ended, processes, (tally) => (tally.last ?? 0) + tally.owed);
+    return passed.filter(({ amount }) => amount > 0).map(({ child, heir, amount }) => ({ child, heir, amount }));
+  }
+
+  /**
+   * What was owed before, each to a parent that still lives among `processes`. A parent that is among the `ended` may have reaped its child before it ended: the amount is then in its own figure, so it is owed to its living ancestor and
+   * waits for the parent to be reaped.
+   */
+  #rehomed(ended: readonly Ended[], processes: readonly RunProcess[]): Owed[] {
+    const family = familyOf(ended, processes);
+    const gone = new Map(ended.map((each) => [keyOf(each.process), each]));
+    return this.#owed.flatMap((owed) => {
+      const parent = gone.get(owed.heir);
+      if (parent === undefined) return owed;
+      const top = topmostEnded(parent, family.ended);
+      const heir = heirOf(top, family);
+      return heir === undefined ? [] : { child: top.process, heir, amount: owed.amount };
+    });
   }
 
   /** Keep, on the living ancestor among `processes` of each of the `ended`, what they added up to in the hold: the sum over its ended children, and the largest one. */
@@ -183,10 +243,15 @@ export class Hold {
     return amount > 0 && this.#frozen.has(process.unit);
   }
 
-  /** Add to `tally` what `reading` is above its last one, without the `reaped` amounts its ended children added. A first reading is the baseline. */
+  /**
+   * Add to `tally` what `reading` is above its last one, without what its ended children added: first what was owed before this look, then the `reaped` amounts. What the reading has not grown by of `reaped` is carried to the next look
+   * only, so a child whose bytes never come does not hold its parent's count for good. A first reading is the baseline.
+   */
   #add(tally: Tally, reading: number, reaped: number): void {
-    const added = tally.last === null ? 0 : Math.max(0, reading - tally.last - reaped - tally.owed);
-    Object.assign(tally, { total: tally.total + added, last: reading, owed: 0 });
+    const growth = tally.last === null ? 0 : reading - tally.last;
+    const left = Math.max(0, growth - tally.owed - tally.carried);
+    const carried = tally.last === null ? 0 : Math.max(0, reaped - left);
+    Object.assign(tally, { total: tally.total + Math.max(0, left - reaped), last: reading, owed: 0, carried });
   }
 
   /** Keep on `tally` the CPU ticks of `process`, when its `stat` was read. */
@@ -204,7 +269,7 @@ export class Hold {
     const isAfterFirstLook = this.#baselined;
     const isBorn = isAfterFirstLook && process.started > this.#newestStart;
     const last = isAfterFirstLook && !isUnknown(process, this.#resource) ? 0 : null;
-    const tally = { process, total: 0, last, owed: 0, ticks: null, ticksFrom: isBorn ? 0 : null, endedSum: 0, endedMax: 0, guarded: false };
+    const tally = { process, total: 0, last, owed: 0, carried: 0, ticks: null, ticksFrom: isBorn ? 0 : null, endedSum: 0, endedMax: 0, guarded: false };
     this.#tallies.set(key, tally);
     return tally;
   }
@@ -247,6 +312,16 @@ export class Hold {
   }
 
   /**
+   * Start the clocks again at `now`, and forget the reading of each process that cannot be read now: what it does before it is read again belongs to no window.
+   *
+   * @param now when the window starts
+   */
+  restartWindow(now: number): void {
+    this.restartClocks(now);
+    for (const tally of this.#tallies.values()) if (isUnknown(tally.process, this.#resource)) tally.last = null;
+  }
+
+  /**
    * Start the clocks again at `now`: what the processes added up to is forgotten, and each reading stays the baseline of the next look.
    *
    * @param now when the clocks start again
@@ -268,17 +343,24 @@ export class Hold {
  * @param amountOf what of an ended process's tally passes
  */
 function passedUp(ended: readonly Ended[], processes: readonly RunProcess[], amountOf: AmountOf): Passed[] {
-  const living = new Map(processes.map((process) => [process.pid, keyOf(process)]));
-  const endedByPid = new Map(ended.map((each) => [each.process.pid, each]));
+  const family = familyOf(ended, processes);
   const passed = new Map<Ended, Passed>();
   const add = (each: Ended): void => {
-    const top = topmostEnded(each, endedByPid);
-    const heir = living.get(top.process.ppid);
-    if (heir !== undefined) passed.set(top, { heir, amount: (passed.get(top)?.amount ?? 0) + amountOf(each.tally) });
+    const top = topmostEnded(each, family.ended);
+    const heir = heirOf(top, family);
+    if (heir !== undefined) passed.set(top, { child: top.process, heir, amount: (passed.get(top)?.amount ?? 0) + amountOf(each.tally) });
   };
   for (const each of ended) add(each);
   return passed.values().toArray();
 }
+
+/** The `ended` processes and the living `processes`, each by pid. PURE. */
+function familyOf(ended: readonly Ended[], processes: readonly RunProcess[]): Family {
+  return { ended: new Map(ended.map((each) => [each.process.pid, each])), living: new Map(processes.map((process) => [process.pid, keyOf(process)])) };
+}
+
+/** The key of the living parent of `top` in `family`, or undefined. PURE. */
+const heirOf = (top: Ended, family: Family): string | undefined => family.living.get(top.process.ppid);
 
 /** The highest of `gone` and its ancestors that is among `ended`. PURE. */
 function topmostEnded(gone: Ended, ended: ReadonlyMap<number, Ended>): Ended {

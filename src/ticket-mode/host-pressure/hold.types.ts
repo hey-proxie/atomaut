@@ -10,10 +10,10 @@ export type Counting = Readonly<{ of: (process: RunProcess) => number; reapedInt
 
 /**
  * What one process has added up to in a hold: the process, its own total, the reading at the last look that could read it (so a look adds only what is new; null when none did), the sum over its ended children with what theirs had, the
- * largest one of them, and whether it is the pane's shell or the agent, which are never stopped. `owed` is what ended children added to a figure that could not be read then. `ticks` are the CPU ticks last known, its reaped children's
+ * largest one of them, and whether it is the pane's shell or the agent, which are never stopped. `owed` is what ended children added to a figure that could not be read then, and `carried` what they added that the figure had not grown by at the last look. `ticks` are the CPU ticks last known, its reaped children's
  * included, and `ticksFrom` those at the start of the clocks; both are null while the process's `stat` was never read.
  */
-export type Tally = { process: RunProcess; total: number; last: number | null; owed: number; ticks: number | null; ticksFrom: number | null; endedSum: number; endedMax: number; guarded: boolean };
+export type Tally = { process: RunProcess; total: number; last: number | null; owed: number; carried: number; ticks: number | null; ticksFrom: number | null; endedSum: number; endedMax: number; guarded: boolean };
 
 /** A process that ended: as it was last seen, and its tally. */
 export type Ended = Readonly<{ process: RunProcess; tally: Tally }>;
@@ -24,8 +24,23 @@ export type AmountOf = (tally: Tally) => number;
 /** What a choice is made from: the processes that run now, each one's tally, the keys of the processes this hold stopped and those of their ancestors. */
 export type Standing = Readonly<{ processes: readonly RunProcess[]; tallyOf: (process: RunProcess) => Tally; stopped: ReadonlySet<string>; aboveStopped: ReadonlySet<string> }>;
 
-/** What ended processes pass to a living one, by its key. */
-export type Passed = Readonly<{ heir: string; amount: number }>;
+/** What ended processes pass to a living one, by its key: `child` is the topmost of them. */
+export type Passed = Readonly<{ child: RunProcess; heir: string; amount: number }>;
+
+/** What an ended child that may not be reaped yet will add to the figure of its heir, by its key: unbounded when the child ended before anything of it was read. */
+export type Owed = Readonly<{ child: ProcessIdentity; heir: string; amount: number }>;
+
+/** The ended processes and the keys of the living ones, each by pid. */
+export type Family = Readonly<{ ended: ReadonlyMap<number, Ended>; living: ReadonlyMap<number, string> }>;
+
+/** A child that had ended, unreaped, before the first look, with its parent. */
+export type EndedBefore = Readonly<{ child: ProcessIdentity; parent: RunProcess }>;
+
+/**
+ * What a look found beside the processes: how many starts wait, the units of the frozen runs (a parent among them has reaped nothing yet, so what its ended children added is owed until it is thawed), the keys of the ended children
+ * that still stand, and, at the first look, those that had already ended.
+ */
+export type Look = Readonly<{ starts: number; frozen: ReadonlySet<string>; standing: ReadonlySet<string>; endedBefore: readonly EndedBefore[] }>;
 
 /** The processes of one run as a tree: by pid, the children of each pid, and each one's tally. */
 export type Tree = Standing & Readonly<{ byPid: ReadonlyMap<number, RunProcess>; children: ReadonlyMap<number, readonly RunProcess[]> }>;

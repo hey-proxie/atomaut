@@ -62,7 +62,7 @@ export function rig() {
 function madeUpHost() {
   const table = new Map<number, RunProcess>();
   const done: MadeUpDone = { sent: [], stops: [], told: [], logged: [] };
-  const state: MadeUpState = { held: 1, frozen: [], reused: new Set(), disk: null };
+  const state: MadeUpState = { held: 1, frozen: [], reused: new Set(), zombies: new Map(), disk: null };
   return { table, ...done, state, seams: { ...readsOf(table, state), ...actsOn(done) } };
 }
 
@@ -70,7 +70,8 @@ function madeUpHost() {
 function readsOf(table: ReadonlyMap<number, RunProcess>, state: MadeUpState) {
   return {
     processes: async (scopes: readonly string[]) => table.values().filter((each) => scopes.includes(each.scope)).toArray(),
-    startOf: async (pid: number) => (state.reused.has(pid) ? 99_999 : table.get(pid)?.started ?? null),
+    startOf: async (pid: number) => (state.reused.has(pid) ? 99_999 : (table.get(pid) ?? state.zombies.get(pid))?.started ?? null),
+    endedChildren: async (pid: number) => state.zombies.values().filter(({ ppid }) => ppid === pid).toArray(),
     hostDisk: async () => (state.disk === null ? null : { read: state.disk, written: 0 }),
     held: () => state.held,
     frozen: () => state.frozen,
@@ -128,13 +129,25 @@ export function oneAfterAnother(host: ReturnType<typeof rig>): Grow {
 }
 
 /**
+ * End the process `pid` of the made-up host, unreaped: it leaves the processes, and its pid keeps its start time.
+ *
+ * @param host the made-up host the process is on
+ * @param pid the process
+ */
+export function end(host: ReturnType<typeof rig>, pid = 13): void {
+  host.state.zombies.set(pid, host.table.get(pid)!);
+  host.table.delete(pid);
+}
+
+/**
  * End the process `pid` and have its parent reap it: the kernel adds what it moved on the disk to the parent's figure.
  *
  * @param host the made-up host the process is on
  */
 export function reap(host: ReturnType<typeof rig>, pid = 13): void {
-  const { ppid, diskBytes } = host.table.get(pid)!;
+  const { ppid, diskBytes } = (host.table.get(pid) ?? host.state.zombies.get(pid))!;
   host.table.delete(pid);
+  host.state.zombies.delete(pid);
   move(host, ppid, diskBytes);
 }
 

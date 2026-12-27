@@ -219,7 +219,7 @@ function noticeOver(table: Map<number, RunProcess>) {
   const told: string[] = [];
   let disk = 0;
   let at = 0;
-  const notice = new ReadNotice({ processes: async () => table.values().toArray(), hostDisk: async () => ({ read: disk, written: 0 }), frozen: () => [], tell: (unit) => void told.push(unit), log: () => {} }, { noticeAfterMs: 20_000, ioFullAtLeast: 10, quietLooks: 3 });
+  const notice = new ReadNotice({ processes: async () => table.values().toArray(), startOf: async () => null, endedChildren: async () => [], hostDisk: async () => ({ read: disk, written: 0 }), frozen: () => [], tell: (unit) => void told.push(unit), log: () => {} }, { noticeAfterMs: 20_000, ioFullAtLeast: 10, quietLooks: 3 });
   const grow = (pid: number, bytes: number): void => {
     const each = table.get(pid)!;
     table.set(pid, { ...each, readBytes: each.readBytes + bytes });
