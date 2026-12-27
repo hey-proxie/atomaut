@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
@@ -73,6 +73,26 @@ describe("HEY-68: an inbound event is checked against the provider's declared id
 });
 
 describe("HEY-68: event ids and Telegram's update ids are two memories", () => {
+  test("a ledger line with `from: null`, from a provider that declared no identity, is an event's; one with no `from` is an update's", () => {
+    const path = join(scratchDirectory(), "old-lines.jsonl");
+    writeFileSync(path, `${JSON.stringify({ direction: "in", updateId: 50, from: null })}\n${JSON.stringify({ direction: "in", updateId: 51 })}\n`);
+    const restarted = createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN, identity: { from: "room" } });
+    assert.equal(restarted.accept({ id: 50, from: "room", kind: "message", text: "hello" }).action, "replayed");
+    assert.equal(restarted.accept({ id: 51, from: "room", kind: "message", text: "hello" }).action, "forward");
+    assert.equal(restarted.handle(update(51)).action, "replayed");
+    assert.equal(restarted.handle(update(50)).action, "forward");
+  });
+
+  test("the line of an event no identity was declared for says `from: null`, and an update's line says nothing", () => {
+    const path = join(scratchDirectory(), "written-lines.jsonl");
+    const inbound = createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN });
+    inbound.accept({ id: 60, from: "room", kind: "message", text: "hello" });
+    inbound.handle(update(61));
+    const [event, updated] = readLedgerLines(path);
+    assert.deepEqual([event.from, "from" in updated, "event" in event], [null, false, false]);
+  });
+
+
   test("neither is taken for a replay of the other, before or after a restart", () => {
     const path = join(scratchDirectory(), "two-memories.jsonl");
     const inbound = () => createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN, identity: { from: "room" } });

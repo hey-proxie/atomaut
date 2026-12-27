@@ -114,7 +114,7 @@ function editionMarkdownFor(argv: string[]) {
   const lateAt = isLate ? requireLateEditionPermitted(summary) : undefined;
   const editionFacts = collect(flagValueOf(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString());
   refuseIfTheWorldMoved(editionFacts.achievements);
-  const md = document(editionFacts, summary, { lateAt });
+  const md = document(editionFacts, summary ?? undefined, { lateAt });
   requireBodyWithinCap(editionFacts, md);
   return md;
 }
