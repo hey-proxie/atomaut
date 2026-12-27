@@ -37,7 +37,7 @@ export type Link = Readonly<{ to: string; at: string }>;
 /** What a disposable form of mkdtemp answers. */
 export type Disposable = { path: unknown; remove: () => void | Promise<void> };
 
-/** A stand-in `fs`'s settings: the prefix whose folders fail, and what the preload reads of the host. */
+/** A stand-in `fs`'s settings: the prefix whose folders fail, what the preload reads of the host, and what it links with. */
 export type StandInGiven = Readonly<{ failing?: string; reads?: RoomReads; links?: LinkCalls }>;
 
 /** The callback of the callback form of mkdtemp. */
@@ -54,7 +54,7 @@ export type Fs = typeof import("node:fs");
 export type NodePath = typeof import("node:path");
 export type ModuleApi = typeof import("node:module");
 
-/** What `install` is given: the session's variables, what is read of the host, and where the sentence goes. */
+/** What `install` is given: the session's variables, what is read of the host, what links, and where the sentence goes. */
 export type InstallOptions = Readonly<{ environment: Environment; reads?: RoomReads; links?: LinkCalls; say: (line: string) => void }>;
 
 /** What a wrapper is given: the session's variables, the host's reads and where a fall back is said. */

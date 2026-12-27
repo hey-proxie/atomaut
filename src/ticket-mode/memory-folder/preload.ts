@@ -59,7 +59,7 @@ function loadIntoSession() {
  * Wraps the mkdtemp functions of `target` (node:fs, or a stand-in for it). `options` holds the session's `environment`, the `reads` of the host, the `links` calls, and `say`, which is given the one sentence a
  * process says when a folder it would have moved stays on the drive.
  * @param target the fs whose functions are wrapped
- * @param options the environment, the reads and where the sentence goes
+ * @param options the environment, the reads, the link calls and where the sentence goes
  * @param options.environment the session's variables
  * @param options.reads what is read of the host
  * @param options.say where the sentence goes
@@ -162,7 +162,7 @@ function wrapSync(original: Make, place: Place): Make {
 }
 
 /**
- * Makes the folder in memory at once, else on the drive.
+ * Makes the folder in memory at once and links it under TMPDIR, else makes it on the drive.
  * @param call the function wrapped, where a fall back is said, and what was asked for
  * @param call.original the function wrapped
  * @param call.place the session's variables, the host's reads and where a fall back is said
