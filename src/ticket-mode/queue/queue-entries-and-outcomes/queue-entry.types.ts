@@ -21,6 +21,7 @@ import type { ApprovedPull } from "../run-log.types.ts";
 import type { FindingRounds } from "../queue-finding-rounds.types.ts";
 import type { CapRound, TicketWait } from "../queue-cap.types.ts";
 import type { BrokenBlocker, CycleRound } from "../queue-cycle.types.ts";
+import type { ReviewWait } from "../../review-waits/review-waits.types.ts";
 import type { AutoAnswer } from "../auto-answer-record.types.ts";
 import type { Outcome, PullRequest, WorkingNote } from "./run-outcome.types.ts";
 import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
@@ -414,6 +415,8 @@ export type Entry = Readonly<{
   published?: Readonly<{ link: string | null; at: number }>;
   /** Set while a running run's worker last said its background work is still running: see {@link WorkingNote}. Dropped when the run ends. */
   working?: WorkingNote;
+  /** The waits the run declared over each pull request's standing review, counted (HEY-495): kept when a fresh agent takes the run, dropped by a round built afresh. */
+  reviewWaits?: Readonly<Record<string, ReviewWait>>;
   /** The version of atomaut the run's hooks and commands were written for, when it is known (A11-169). See {@link ToolPin}. */
   toolVersion?: string;
   /** The version folder those hooks and commands name; the folder is kept while this run holds a workspace. */

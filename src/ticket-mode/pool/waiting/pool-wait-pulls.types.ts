@@ -3,6 +3,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { FedTrouble } from "../../wait-on/index.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { PoolContext } from "../pool-context.ts";
+import type { DeclaredWait, ReviewWait } from "../../review-waits/review-waits.types.ts";
 
 /** What the troubles of the pull requests a run waits on were found to be: the troubles, the pull requests that could not be read and the feedback read. */
 export type Troubles = Readonly<{ found: ReadonlyMap<string, PullTrouble>; unread: ReadonlySet<string>; reads: ReadonlyMap<string, PullFeedback> }>;
@@ -54,3 +55,36 @@ export type RestoreStderr = () => void;
 
 /** What telling the worker of the troubles gave: the troubles fed, and whether a prompt went out. */
 export type WorkerTellOutcome = { fed: Record<string, FedTrouble>; prompted: boolean };
+
+/** A pull request whose review stands, with what the pass read of each of the run's pull requests. */
+export type StandingPull = Readonly<{ url: string; reads: Troubles["reads"] }>;
+
+/** The count of a run's moves of its wait for one pull request (HEY-495). */
+export type KeptReviewWait = Readonly<{ url: string; wait: ReviewWait }>;
+
+/** A declared wait that would hold off a standing review, with the pull request and the head the review stands on. */
+export type DeclaredMove = Readonly<{ url: string; head: string; wait: DeclaredWait }>;
+
+/** What a run whose review stands has already used: whether it may still get its one fresh agent. */
+export type ToldRunOptions = { hasFreshAgentLeft?: boolean };
+
+/** A clock a test moves. */
+export type TestClock = { ms: number; advance: (ms: number) => void };
+
+/** Whether the fake herdr of a waiting run refuses prompts, and how many it has refused. */
+export type PromptRefusal = { on: boolean; attempts: number; count: () => void };
+
+/** The pool of a waiting run, as far as a test runs its passes. */
+export type TickingPool = Readonly<{ tick: () => unknown }>;
+
+/** Where a waiting run's outcome is written, and the pool that reads it. */
+export type WrittenTo = Readonly<{ directory: string; pool: TickingPool }>;
+
+/** A run as it was when a standing review was judged: the run read, and its note. */
+export type JudgedRun = Readonly<{ read: Entry; judged: Entry["working"] }>;
+
+/** What the code host of a test says of a second pull request. */
+export type SeededPull = Readonly<{ state?: "open" | "merged"; feedback?: Partial<PullFeedback> }>;
+
+/** Whether a run's worker has replied on a pull request, or that the code host could not say. */
+export type ReplyAnswer = "replied" | "not-replied" | "unknown";

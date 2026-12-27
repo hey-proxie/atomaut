@@ -322,7 +322,7 @@ async function areRepliesSayingUnrelated(context: PoolContext, entry: Entry, { u
  * The accounts a worker may reply as: the board's own (`self`), and the workers' App where the host's roles are separate Apps (HEY-256). A host with no role Apps declares none, so the board's own login is the whole answer.
  * @param self the board's own login
  */
-async function replyingAccounts(self: string): Promise<string[]> {
+export async function replyingAccounts(self: string): Promise<string[]> {
   const trust = await reviewTrustOrNull();
   const workers = trust?.workersAppLogin() ?? null;
   return workers === null ? [self] : [self, workers];
