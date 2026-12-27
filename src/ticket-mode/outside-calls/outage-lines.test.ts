@@ -169,3 +169,13 @@ test("HEY-503: a refusal of another service is no read that waited, and nothing 
   silent.noted("github", { failures: 10, isOpen: true, retryMs: 1 });
   assert.doesNotThrow(() => silent.sayError());
 });
+
+test("HEY-503: another service's error, or one with no outage on, leaves GitHub's error to be written", async () => {
+  const made = board();
+  assert.doesNotThrow(() => made.outages.errorSaid("github"));
+  await made.open();
+  made.outages.errorSaid("linear");
+  made.advance(10 * MINUTE);
+  await assert.rejects(made.gh());
+  assert.equal(errorsOf(made.lines).length, 1);
+});
