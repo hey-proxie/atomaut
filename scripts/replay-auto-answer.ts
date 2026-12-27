@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ANSWER_TIMEOUT_MS, resultOf } from "../src/ticket-mode/decisions/auto-answer.ts";
-import { judgementOf, judgePrompt, publicResultOf, replay, scoreOf, verdictOf } from "../src/ticket-mode/decisions/auto-answer-replay.ts";
+import { judgementOf, judgePrompt, kindScoresOf, publicResultOf, replay } from "../src/ticket-mode/decisions/auto-answer-replay.ts";
 import type { ReplayCase, ReplayResult } from "../src/ticket-mode/decisions/auto-answer-replay.types.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { tokensOfResult } from "../src/run-eval/worker.ts";
@@ -64,13 +64,17 @@ const judge = async (question: string, personAnswer: string, autoAnswer: string)
   return read;
 };
 
-const results = await replay(cases, { ask: claude, model, judge, threshold }, () => spent.tokens >= cap);
-const score = scoreOf(results);
+/**
+ * As many cases at once as `atomaut budget run` gave this command, and four with none given.
+ */
+const jobs = Number(option("jobs", process.env.ATOMAUT_BUDGET_JOBS ?? "4"));
+const results = await replay(cases, { ask: claude, model, judge, threshold }, { isSpent: () => spent.tokens >= cap, jobs });
+const kinds = kindScoresOf(results);
 const isCapped = results.length < cases.length;
-const verdict = `${verdictOf(score)}${isCapped ? ` Capped at ${cap} tokens after ${results.length} of ${cases.length} questions.` : ""}`;
+const capNote = isCapped ? `Capped at ${cap} tokens after ${results.length} of ${cases.length} questions.\n` : "";
 const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-const stored: ReplayResult = { ranAt: new Date().toISOString(), sha, model, judgeModel, threshold, capped: isCapped, score, verdict, results };
+const stored: ReplayResult = { ranAt: new Date().toISOString(), sha, model, judgeModel, threshold, capped: isCapped, kinds, results };
 mkdirSync(dirname(setFile), { recursive: true });
 writeFileSync(join(dirname(setFile), "result.json"), `${JSON.stringify(stored, null, 2)}\n`);
 writeFileSync(join(root, "evals", "auto-answer", "result.json"), `${JSON.stringify(publicResultOf(stored), null, 2)}\n`);
-process.stdout.write(`${verdict}\nTokens spent: ${spent.tokens}.\n`);
+process.stdout.write(`${capNote}A run's own question: ${kinds.run.verdict}\nA reviewer's ask: ${kinds.review.verdict}\nTokens spent: ${spent.tokens}.\n`);

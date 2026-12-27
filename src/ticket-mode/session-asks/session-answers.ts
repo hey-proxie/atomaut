@@ -189,9 +189,12 @@ function recordAnswer({ board, key, ask, note, result }: RecordAnswerCall): [num
   const earlier = answerFor(held, keys, { ask, at: note.at, since });
   if (earlier !== undefined) return repeatReply(earlier, { key, note, result });
   if (!isStillWaiting(note)) return [409, { error: `${key}'s wait on that ask has ended: the worker was told, and declares it again if it still needs it` }];
-  saveAnswers(file, { answers: [...held.answers, { key, ask, at: note.at, result, answeredAt: board.now(), toldAt: null }] });
+  saveAnswers(file, { answers: [...held.answers, { key, ask, at: note.at, result, answeredAt: board.now(), toldAt: null, escalation: itemOf(note, ask) }] });
   return [200, { key, ask, result, run: runAt(note) }];
 }
+
+/** The escalation id the wait of `note` on `ask` names, or "" for none. PURE. */
+const itemOf = (note: WorkingNote, ask: string): string => (note.waits ?? []).flatMap((wait) => (wait.kind === "session" && wait.ask === ask ? [wait.escalation ?? ""] : []))[0] ?? "";
 
 /**
  * The reply to a `result` posted for an ask that `earlier` already answers: the run `key`, whose working note is `note`, was answered before.

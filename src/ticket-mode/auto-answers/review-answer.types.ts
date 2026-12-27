@@ -2,16 +2,13 @@ import type { Source, Decided } from "../decisions/auto-answer.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { VerdictRead } from "./verdict.types.ts";
+import type { Verdict } from "./review-gate.types.ts";
 
 /** Writes a run's note again, once the answerer has let go of it. */
 export type Reask = () => void;
 
 /** A verdict the pool may try: the pull request, its head, the verdict's text, and how the note is written again once it has ended. */
 export type Attempt = Readonly<{ url: string; head: string; body: string; again: Reask }>;
-
-/** The verdict as read for the answerer. */
-export type Verdict = Extract<VerdictRead, { reading2: string }>;
 
 /** An attempt whose verdict was read. */
 export type Ask = Attempt & Readonly<{ verdict: Verdict }>;
