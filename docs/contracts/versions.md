@@ -6,6 +6,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/code-host.ts`
 
+- **5.12**: a row comment's `author` (`commentsOfRowIn` and the claimed rows' comments) is left out where it could be `null`. A host of 5.11 still answers `null` for a deleted account, and core reads it as it reads none.
 - **5.11** (HEY-469): `readReleasesHolding`, OPTIONAL: which of some commits a published release of a repository holds (`{ publishes, held, unread }`, or null for "could not ask"), from which the board counts a merge into another repository as released. A host of 5.10 has none, and the board counts such a merge after an hour.
 - **5.10** (HEY-448): `readCheckLog` takes OPTIONAL `options.onNoAnswer(why)`, told instead of a log line when the host gives no answer, and `sweepRetargets` takes OPTIONAL `onUnread(url, why)`, told instead of the line for a pull request it cannot read. The board uses both to set the level of a read it asks again. A host of 5.9 ignores them and logs as before.
 - **5.9** (HEY-440): `readMergedPulls`, OPTIONAL: the pull requests of several repositories merged in a stretch of time, each with when it was opened, first reviewed, last approved and merged and each removal from the merge queue, which `retro` reads. A repository that cannot be read whole is `pulls: null`. A host of 5.8 has none, and `retro` then says these figures were not read.

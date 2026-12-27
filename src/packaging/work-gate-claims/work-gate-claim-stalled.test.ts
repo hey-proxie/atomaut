@@ -37,3 +37,11 @@ test("a decided-by marker names the session that wrote it, and a text without on
   assert.equal(decidedBy("no marker here"), null);
   assert.equal(decidedBy("x\n\n<!-- decided-by: worker-7 -->"), "worker-7", "the run-less spelling plugins/github/wrapper/gh writes when it has no run id");
 });
+
+test("a claim whose comment has no author, left out or `null` as GitHub answers for a deleted account, is read with no author", () => {
+  const written = claim(300);
+  for (const author of [`,"author":null`, ""]) {
+    const comment = JSON.parse(`{"body":${JSON.stringify(written.body)},"createdAt":${JSON.stringify(written.createdAt)}${author}}`);
+    assert.equal(claimRecordOf([comment])?.author, null, author);
+  }
+});
