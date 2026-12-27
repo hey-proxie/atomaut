@@ -44,7 +44,7 @@ const SERVER = `const { createServer } = require("node:http"); createServer((_, 
 /** The files the tests share: the ticket's folder, the host file that names the state directory, and the server. */
 function layOut(): void {
   for (const key of [KEY, ...PRESSED_KEYS]) mkdirSync(ticketFilesDirectory(stateDirectory, key), { recursive: true });
-  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDirectory }));
+  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDir: stateDirectory }));
   writeFileSync(join(root, "server.cjs"), SERVER);
 }
 
