@@ -19,6 +19,7 @@ import { claimPost, closeComment, listedIds, markUnpostable, pruneChecks, releas
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { hostDoctorLines } from "./host-doctor.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.ts";
+import { routeParked } from "./capability.ts";
 import { heldBySweep, isInstalled, mergesIn, ownRepositoryOf } from "./installed.ts";
 import { emptyReleaseMemory, releaseReading } from "./release-reading.ts";
 import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchWindows, withFiledBaselines, isSweepWatched, isWindowed } from "./observe.ts";
@@ -94,13 +95,18 @@ const capabilitiesSaid = new Set<string>();
 async function installedReader(context: PoolContext, file: ChecksFile): Promise<Installed> {
   const sources = { toolRoot: toolPinOf(context).toolRoot, merges: (key: string) => mergesIn(context.store.get().runLog?.[key]) };
   const open = Object.values(file.checks).filter(({ state }) => state === "open");
-  const released = await releasedBySweep(context, sources, open.filter(isAwaitingInstall));
+  const waiting = Object.values(asThisSweepLeaves(file, context.now()).checks).filter(isAwaitingInstall);
+  const released = await releasedBySweep(context, sources, waiting);
   const reads: InstalledReads = { ...sources, now: context.now, held: await heldBySweep(sources, open.map(({ key }) => key)), released };
   return (check) => (check.runner === "agent" && check.dueAt !== undefined) || isInstalled(reads, check.key);
 }
 
-/** Whether an open check waits for its change to be installed: an `agent` check (`runner`) no run holds (`verifier`) or has scheduled (`dueAt`) and no capability parks (`needs`), or a windowed `board` watch (`observe`) that has not begun. An event the board watches for waits for no install. PURE. */
-function isAwaitingInstall({ runner, dueAt, verifier, needs, observe }: CheckRecord): boolean {
+/** The checks of `file` as the sweep will leave them at `now` before it gives any to a run: routed to a runner, or handed to an agent. One of those waits for its release in this sweep. PURE. */
+const asThisSweepLeaves = (file: ChecksFile, now: number): ChecksFile => handOverdueToAgent(routeParked(file), now);
+
+/** Whether a check waits for its change to be installed: its `state` is open, and it is an `agent` check (`runner`) no run holds (`verifier`) or has scheduled (`dueAt`) and no capability parks (`needs`), or a windowed `board` watch (`observe`) that has not begun. An event the board watches for waits for no install. PURE. */
+function isAwaitingInstall({ state, runner, dueAt, verifier, needs, observe }: CheckRecord): boolean {
+  if (state !== "open") return false;
   if (runner === "board") return observe !== undefined && isWindowed(observe.spec) && observe.began === undefined;
   const isParked = needs !== undefined && needs.routedTo === undefined;
   return runner === "agent" && dueAt === undefined && (verifier?.run ?? null) === null && !isParked;

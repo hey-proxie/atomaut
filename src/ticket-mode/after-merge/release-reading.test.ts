@@ -230,3 +230,20 @@ test("HEY-469: a failed read is told in words that name the repository and why",
   assert.equal(words[0], `the releases of ${OTHER} could not be read for the After-merge checks that wait for one`);
   assert.equal(words[1], `${words[0]}: HTTP 502`);
 });
+
+test("HEY-469: a merge counted by the hour after a failed read stays so when a later read asks only about another", async () => {
+  const { board, read } = world();
+  board.at += OTHER_REPOSITORY_GRACE_MS;
+  board.answer = null;
+  await read(merge(1, "a"));
+  board.answer = { publishes: true, held: [], unread: [] };
+  board.at += RELEASES_EVERY_MS;
+  await read(merge(1, "a"), merge(2, "b", board.at));
+  board.answer = null;
+  board.at += RELEASES_EVERY_MS;
+  await read(merge(1, "a"), merge(3, "c", board.at));
+  board.answer = { publishes: true, held: [], unread: [] };
+  board.at += RELEASES_EVERY_MS;
+  const released = await read(merge(1, "a"), merge(3, "c", board.at));
+  assert.deepEqual([released(merge(1, "a")), released(merge(3, "c"))], [undefined, false]);
+});

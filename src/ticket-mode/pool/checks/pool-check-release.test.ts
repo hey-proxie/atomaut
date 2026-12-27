@@ -92,7 +92,7 @@ const WINDOW = { kind: "merge-queue", repository: REPOSITORY, pass: "absent", wi
 test("HEY-469: releases are read for an agent check no run holds and for a board window not begun, and for no other check", async () => {
   assert.deepEqual(await releaseReads(check()), READ);
   assert.deepEqual(await releaseReads(check({ verifier: { run: null, tries: 1 } })), READ);
-  assert.deepEqual(await releaseReads(check({ needs: { capability: "mac", why: "x", routedTo: "here" } })), READ);
+  assert.deepEqual(await releaseReads(check({ needs: { capability: "plant-failing-unit", why: "x", routedTo: "here" } })), READ);
   assert.deepEqual(await releaseReads(check({ runner: "board", observe: { spec: WINDOW, from: MERGED_AT } })), READ);
   assert.deepEqual(await releaseReads(check({ verifier: { run: "c1", tries: 1 } })), []);
   assert.deepEqual(await releaseReads(check({ needs: { capability: "mac", why: "x" } })), []);
@@ -105,4 +105,15 @@ test("HEY-469: a board check with a dueAt is not read as installed by it", async
   const board = world(check({ runner: "board", dueAt: MERGED_AT, observe: { spec: WINDOW, from: MERGED_AT } }));
   await board.sweep();
   assert.equal(board.checkNow().observe?.began, undefined);
+});
+
+test("HEY-469: a check a sweep routes to a runner, or hands to an agent, is read for in that sweep and not queued ahead of its release", async () => {
+  const parked = world(check({ needs: { capability: "plant-failing-unit", why: "x" } }));
+  const watched = world(check({ runner: "board", observe: { spec: { kind: "review", url: `https://github.com/${REPOSITORY}/pull/1` }, from: MERGED_AT } }));
+  watched.clock.at = MERGED_AT + 8 * 24 * HOUR;
+  parked.clock.at = MERGED_AT + 2 * OTHER_REPOSITORY_GRACE_MS;
+  await parked.sweep();
+  await watched.sweep();
+  assert.deepEqual([parked.checkNow().waitingFor, parked.unfinished()], ["release", []]);
+  assert.deepEqual([watched.checkNow().waitingFor, watched.unfinished()], ["release", []]);
 });

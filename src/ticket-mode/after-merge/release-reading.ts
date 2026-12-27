@@ -94,16 +94,23 @@ async function askReleases(context: ReleaseReads, repository: string, commits: R
   const asked = [...commits];
   const words = `the releases of ${repository} could not be read for the After-merge checks that wait for one`;
   const answer = await saidOrMissed(context, { key: `releases ${repository}`, words, read: () => codeHost.readReleasesHolding!(repository, asked) });
-  memory.asked.set(repository, withUnreadKept({ at: now(), commits: asked, answer }, before));
+  memory.asked.set(repository, withSilentKept({ at: now(), commits: asked, answer }, before));
   const held = answer?.held ?? [];
   for (const commit of held) memory.held.add(`${repository} ${commit}`);
 }
 
-/** `next`, still holding as unread the commits `before` could not read and `next` did not ask about: one that stopped being asked about must not then read as not held. PURE. */
-function withUnreadKept(next: AskedReleases, before: AskedReleases | undefined): AskedReleases {
-  const kept = before?.answer?.unread.filter((commit) => !next.commits.includes(commit)) ?? [];
-  if (next.answer === null || kept.length === 0) return next;
-  return { ...next, commits: [...next.commits, ...kept], answer: { ...next.answer, unread: [...next.answer.unread, ...kept] } };
+/** `next`, still holding the commits `before` said nothing of (a failed read, or a compare that failed) and `next` did not ask about: one that stopped being asked about must not then read as not held. PURE. */
+function withSilentKept(next: AskedReleases, before: AskedReleases | undefined): AskedReleases {
+  const kept = silentOf(before).filter((commit) => !next.commits.includes(commit));
+  if (kept.length === 0) return next;
+  const answer = next.answer === null ? null : { ...next.answer, unread: [...next.answer.unread, ...kept] };
+  return { ...next, commits: [...next.commits, ...kept], answer };
+}
+
+/** The commits `asked` said nothing of: all of them when the read failed, else those it could not compare. PURE. */
+function silentOf(asked: AskedReleases | undefined): readonly string[] {
+  if (asked === undefined) return [];
+  return asked.answer === null ? asked.commits : asked.answer.unread;
 }
 
 const isRecent = ({ now }: ReleaseReads, at: number | undefined): boolean => at !== undefined && now() - at < RELEASES_EVERY_MS;
