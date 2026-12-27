@@ -1,0 +1,14 @@
+[Unit]
+Description=a11ign: run the private temporary folder's age-out hourly (HEY-478)
+
+# NO `Requires=`, so `host:install` starts no run.
+
+[Timer]
+# MINUTE 22: no other shipped timer uses it, and hourly is enough for an age of one day.
+OnCalendar=*-*-* *:22:00
+
+# NO `Persistent=`: a missed hour is not worth a catch-up run at boot.
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

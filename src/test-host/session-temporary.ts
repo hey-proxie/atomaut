@@ -20,7 +20,7 @@ export const COMPILE_CACHE_DIR_NAME = "node-compile-cache";
  */
 export const sessionTemporaryEnvironment = (directory: string): Record<string, string> => ({ [TMPDIR_ENV]: directory, [COMPILE_CACHE_ENV]: join(directory, COMPILE_CACHE_DIR_NAME) });
 
-/** The prefix of a session's directory under the base: `run-` for `requirePrivate` and the tmpfiles backstop, `t-` to tell it from a test run's `run-<stamp>-<pid>`. The `run-` start is an interface, since the user's tmpfiles rule ages out `run-` directories after a day. */
+/** The prefix of a session's directory under the base: `run-` for `requirePrivate`, `t-` to tell it from a test run's `run-<stamp>-<pid>`. The whole `run-t-` start is an interface, since the user's tmpfiles rule excludes it and ages out every other `run-` directory after a day. */
 export const RUN_TMP_PREFIX = "run-t-";
 
 /** The directory name of a session: its label, with anything outside `[A-Za-z0-9_.-]` replaced, so no label can name a path outside the base. PURE.

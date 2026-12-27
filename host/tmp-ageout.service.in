@@ -1,0 +1,26 @@
+[Unit]
+# WHAT RUNS `a11ign-tmp.tmpfiles.conf.in` (HEY-478). Only the user manager's own `systemd-tmpfiles-clean.timer` ran it, that timer was off on both hosts, and turning it on would run every
+# rule the user has. A file named on the command line is the only one processed.
+Description=a11ign: age out what killed runs left in the private temporary folder, by atomaut's own tmpfiles rule
+
+[Service]
+Type=oneshot
+
+# NO `WorkingDirectory=`: the program is systemd's and not the tool's.
+Environment=HOME=@@home@@
+# Every shipped service declares it (#2458), though this program is not node.
+Environment=NODE_COMPILE_CACHE=%h/.cache/node-compile-cache
+
+# Every shipped service names an account (#3643), though this program reaches no `gh`.
+Environment=GH_CONFIG_DIR=@@workersDir@@/gh
+
+# The disk only when nothing else wants it.
+Nice=19
+IOSchedulingClass=idle
+
+ExecStart=/usr/bin/systemd-tmpfiles --user --clean %h/.config/user-tmpfiles.d/a11ign-tmp.conf
+
+# The first run on a host has a backlog. A run that is stopped here leaves the rest to the next one.
+TimeoutStartSec=15min
+
+# NO `[Install]`: the timer is the only thing that starts this.

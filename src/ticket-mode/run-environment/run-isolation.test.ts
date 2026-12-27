@@ -232,7 +232,7 @@ test("A11-279: a base that does not exist is nothing to sweep", async () => {
   await assert.doesNotReject(async () => sweepRunTemporary(sweepContext(missing, [], { now })));
 });
 
-test("A11-279: the sweep touches the directory of a held run on every pass and makes it again if it is gone, so the tmpfiles rule and another instance's sweep never find it old", async () => {
+test("A11-279: the sweep touches the directory of a held run on every pass and makes it again if it is gone, so another instance's sweep never finds it old", async () => {
   const base = temporaryDirectory("run-isolation-");
   const now = Date.now();
   const old = new Date(now - 3 * SWEEP_GRACE_MS);
@@ -241,7 +241,7 @@ test("A11-279: the sweep touches the directory of a held run on every pass and m
   const entries: Partial<Entry>[] = [{ ticket: { key: "A11-1" } as Entry["ticket"], phase: "running" }, { ticket: { key: "A11-2" } as Entry["ticket"], phase: "finished", workspace: "w2" }];
   await sweepRunTemporary(sweepContext(base, entries, { now }));
   assert.equal(statSync(runTemporaryDirectory(base, "A11-1")).mtimeMs, now, "touched to the pool's clock");
-  assert.ok(existsSync(runTemporaryDirectory(base, "A11-2")), "a parked run's directory that the tmpfiles rule removed is made again");
+  assert.ok(existsSync(runTemporaryDirectory(base, "A11-2")), "a parked run's directory that was removed is made again");
   await sweepRunTemporary(sweepContext(base, [], { now: now + SWEEP_GRACE_MS - 1 }));
   assert.deepEqual(readdirSync(base).toSorted(compareCodeUnits), ["run-t-A11-1", "run-t-A11-2"]);
 });
@@ -274,7 +274,7 @@ test("A11-303: the sweep keeps the directory of a session herdr lists though no 
   utimesSync(runTemporaryDirectory(base, "reviewer-nbl-ui-8"), new Date(now - 3 * SWEEP_GRACE_MS), new Date(now - 3 * SWEEP_GRACE_MS));
   await sweepRunTemporary(sweepContext(base, [], { now, listed: ["reviewer-nbl-ui-7"] }));
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-nbl-ui-7"], "the listed reviewer's directory stays, the unlisted one's is gone");
-  assert.equal(statSync(runTemporaryDirectory(base, "reviewer-nbl-ui-7")).mtimeMs, now, "and is touched, so the tmpfiles rule and another instance's sweep find it young");
+  assert.equal(statSync(runTemporaryDirectory(base, "reviewer-nbl-ui-7")).mtimeMs, now, "and is touched, so another instance's sweep finds it young");
   await sweepRunTemporary(sweepContext(base, [], { now: now + SWEEP_GRACE_MS - 1, listed: [] }));
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-nbl-ui-7"], "the pass that no longer lists it is inside the grace of the last touch");
   await sweepRunTemporary(sweepContext(base, [], { now: now + SWEEP_GRACE_MS, listed: [] }));

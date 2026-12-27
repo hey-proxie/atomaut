@@ -29,6 +29,7 @@ export const UNIT_MODES: Readonly<Record<string, readonly HostMode[]>> = Object.
   "event-receiver.socket.in": EVERY_MODE,
   "event-tunnel.service.in": EVERY_MODE,
   "tmp-prune.service.in": EVERY_MODE, "tmp-prune.timer.in": EVERY_MODE,
+  "tmp-ageout.service.in": EVERY_MODE, "tmp-ageout.timer.in": EVERY_MODE,
   "compile-cache-prune.service.in": EVERY_MODE, "compile-cache-prune.timer.in": EVERY_MODE,
   "worktree-prune.service.in": EVERY_MODE, "worktree-prune.timer.in": EVERY_MODE,
   "kernel-reboot.service.in": EVERY_MODE, "kernel-reboot.timer.in": EVERY_MODE,

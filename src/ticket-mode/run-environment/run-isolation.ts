@@ -1,5 +1,5 @@
 // @ts-check
-/** The run directory's name starts with `run-`, so no removal here can leave the base, and the user tmpfiles rule ages it out after a day as a backstop for a directory this module never removed. The name holds the run's id and nothing random, so a re-seated run gets the directory it was started with, and it stays short so Unix socket paths stay under their limit. */
+/** The run directory's name starts with `run-`, so no removal here can leave the base. The user tmpfiles rule leaves it alone (`x`, HEY-478), so this module's sweep is what removes it. The name holds the run's id and nothing random, so a re-seated run gets the directory it was started with, and it stays short so Unix socket paths stay under their limit. */
 import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
@@ -161,9 +161,8 @@ async function liveSessionNames(context: PoolContext): Promise<Set<string> | nul
 }
 
 /**
- * Make sure a held run's directory exists and is fresh. Two other janitors read the directory's age and know nothing of the queue: the user tmpfiles rule (`a11ign-tmp.tmpfiles.conf.in`, `mM:1d`) removes a directory
- * nothing has written in for a day, and another instance's sweep on the same base skips only a directory modified within {@link SWEEP_GRACE_MS}. A parked run answered the next morning, or a worker on a long CI wait, would
- * otherwise lose the `TMPDIR` its agent holds. A directory that is gone is made again (a run started before this change has none, and gets an unused one that the sweep removes with the run's end).
+ * Make sure a held run's directory exists and is fresh. Another instance's sweep on the same base knows nothing of the queue and reads the
+ * directory's age: it skips only a directory modified within {@link SWEEP_GRACE_MS}. A parked run answered the next morning, or a worker on a long CI wait, would otherwise lose the `TMPDIR` its agent holds. A directory that is gone is made again (a run started before this change has none, and gets an unused one that the sweep removes with the run's end).
  * @param context the pool's context, for its clock
  * @param base the directory the run directories are under
  * @param name the run directory's name under `base`

@@ -83,7 +83,10 @@ const IN_PROJECT_CHECKOUT = (command: string) => command.replace(/^\/usr\/bin\/e
  */
 const UNDER_TIMEOUT = (command: string) => command.replace(/^\/usr\/bin\/timeout --kill-after=\d+ \d+ /, "");
 
-test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs atomaut code from the one tool checkout, and NOTHING is exempt", () => {
+/** The services that run a program of the system and no code of ours, so there is no tool checkout for them to run from. */
+const SYSTEM_PROGRAM_SERVICES: Readonly<Record<string, RegExp>> = { "tmp-ageout.service.in": /^\/usr\/bin\/systemd-tmpfiles --user --clean %h\// };
+
+test("#3443 + #3464: THE PROPERTY -- every shipped service that runs atomaut code runs it, in tool form, from the one tool checkout", () => {
   const units = readUnitsDeclaration();
   const { beforeTick } = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/project.json"), "utf8")) as BeforeTickDeclaration;
   assert.equal(beforeTick, "atomaut primary:update", "POSITIVE CONTROL: the project declares a TOOL command, not `pnpm run`, so there is a beforeTick for the walk to reach");
@@ -105,7 +108,12 @@ test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs ato
     const commands = execCommands(installed).map((c) => IN_PROJECT_CHECKOUT(UNDER_TIMEOUT(c)));
     for (const command of commands) assertCommandRunsTool(unit, command);
   };
-  for (const template of templates) assertUnitRunsTool(template);
+  const assertRunsSystemProgram = (template: string) => {
+    const installed = shippedUnitText(renderedName(template, units.prefix), { host: webhookToolHost3443() }) ?? "";
+    assert.doesNotMatch(installed, /^WorkingDirectory=/m, `${template} runs from no checkout`);
+    for (const command of execCommands(installed)) assert.match(command, SYSTEM_PROGRAM_SERVICES[template]!);
+  };
+  for (const template of templates) (Object.hasOwn(SYSTEM_PROGRAM_SERVICES, template) ? assertRunsSystemProgram : assertUnitRunsTool)(template);
   const workTick = shippedUnitText(renderedName("work-tick.service.in", units.prefix), { host: toolHost3443() }) ?? "";
   assert.ok(hasLine(workTick, `ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`),
     "POSITIVE CONTROL: the project's beforeTick is rendered, and it is the tool's own update-primary");

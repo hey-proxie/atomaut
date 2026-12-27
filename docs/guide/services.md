@@ -132,6 +132,14 @@ Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`)
 
 Each run writes `compile-cache-status.json` in the atomaut home. `board_status` says it in one line, `Compile cache: ...` (`not read yet` before the first run, `unknown (<why>)` for a file it cannot read), and the "Compile cache entries left" panel of the "Hosts and failures" dashboard shows each host's figure from its last complete pass of the past 30 days, so it stands still while a long clearing is under way. Entries that wait for permission are not counted in it. The drained kernel reboot does not wait for a run of this unit.
 
+## Private temporary folder
+
+Each session and each test run has a folder of its own under `~/.cache/atomaut/tmp`, and removes it when it ends. A killed test run leaves its folder, and the tmpfiles rule `~/.config/user-tmpfiles.d/a11ign-tmp.conf` ages those out after a day.
+
+The `<prefix>tmp-ageout.timer` unit (in both host modes) runs that rule hourly at minute 22, niced and at idle I/O, naming that one file, so no other rule of yours is run. The user manager's own tmpfiles clean-up timer is not needed. `host:check` reports the timer when it is not installed or not enabled. An update enables it on a host that did not have it, and leaves one that somebody disabled off.
+
+The rule leaves a session's folder (`run-t-*`) alone whatever its age, so a run that lasts a week keeps its files. The board's own sweep removes those. A test run's folder is protected only by being written, and a suite is ended after 60 minutes. A file in it whose modification time was set more than a day back (by a test, or an unpack that keeps old times) can still be removed while the suite runs.
+
 ## Kernel reboot
 
 The `<prefix>kernel-reboot.timer` unit (in both host modes) runs `node src/host-kernel.ts --reboot` at 05:30 London. When a newer kernel than the running one is installed, it reboots the host once nothing is mid-turn:

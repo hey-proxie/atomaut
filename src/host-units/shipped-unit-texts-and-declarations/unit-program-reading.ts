@@ -246,6 +246,9 @@ const PACKAGE_RUNNERS = new Set(["npm", "npx", "pnpm"]);
 /** The only tools `entriesFromCommand` can follow into a repository file WITHOUT a path to check. */
 const ANALYSABLE_TOOLS = new Set(["node", ...PACKAGE_RUNNERS]);
 
+/** The programs of the system that start no other program, so there is nothing behind them to read: none reaches `gh` (HEY-478). */
+const LEAF_PROGRAMS = new Set(["systemd-tmpfiles"]);
+
 /**
  * The interpreters that take the file to run as their first argument. NOT in `ANALYSABLE_TOOLS`, and the
  * split is the point: `pnpm run <name>` is followable because package.json answers it, while
@@ -281,9 +284,16 @@ const SHELLS = new Set(["bash", "sh", "dash"]);
  */
 export function opaqueCommands(unitText: string, dependencies: EntriesFromCommandOptions = {}): string[] {
   const withBase = { ...dependencies, cwd: toolBaseOf(unitText, dependencies.repoRoot) };
-  return execCommands(unitText).filter((command) =>
-    !ANALYSABLE_TOOLS.has(basename(command.split(/\s+/).find(Boolean) ?? ""))
-    && entriesFromCommand(command, withBase).length === 0);
+  return execCommands(unitText).filter((command) => !isReadByName(command) && entriesFromCommand(command, withBase).length === 0);
+}
+
+/**
+ * Whether the program a command starts answers for itself, with no file of it to read.
+ * @param command the command as the unit runs it
+ */
+function isReadByName(command: string): boolean {
+  const program = basename(command.split(/\s+/).find(Boolean) ?? "");
+  return ANALYSABLE_TOOLS.has(program) || LEAF_PROGRAMS.has(program);
 }
 
 /**
