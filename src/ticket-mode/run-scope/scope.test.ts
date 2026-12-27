@@ -82,7 +82,7 @@ async function saidOfRefusedLift(isLoaded: IsLoaded): Promise<string | null> {
 }
 
 test("HEY-486: a cap that cannot be lifted off a scope that is gone is not said; one whose load state cannot be read is", async () => {
-  assert.equal(await saidOfRefusedLift(async () => false), null);
+  assert.equal(await saidOfRefusedLift(async (unit) => unit !== "agent-org-run-HEY_141-7.scope"), null);
   assert.equal(await saidOfRefusedLift(async () => { throw new Error("Failed to connect to bus"); }), "a memory cap of an earlier release may still be on the run's scope (Access denied)");
 });
 
