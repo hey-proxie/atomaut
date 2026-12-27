@@ -10,7 +10,11 @@
  */
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
-import { fedScripts, GIT, gitScripts, handedScripts, OPENERS, pipedReaderAt } from "./shell-handoffs.ts";
+import { fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
+import { move, settle, UNREADABLE_MOVE } from "./shell-directory.ts";
+import { closeScope, enterSpans, leaveSpans, openScope } from "./shell-scope-stack.ts";
+import { CLOSERS, GROUP_OPENERS, scopesOf } from "./shell-scopes.ts";
+import { ScopedMap } from "./scoped-map.ts";
 import { parseShell } from "./shell-syntax.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 import type { Given } from "./shell-handoffs.types.ts";
@@ -26,6 +30,8 @@ const SENDS_NOTHING: ReadonlySet<string> = new Set(["--delete", "-d", "--dry-run
 
 const GH = /^(?:\S*\/)?gh$/;
 const PR_OPEN = /^(?:\S*\/)?pr:open$/;
+/** A program that runs what it is given in a container, on a file system of its own. */
+const CONTAINERS = /^(?:\S*\/)?(?:docker|podman|kubectl|nerdctl)$/;
 
 /** A program that runs another with words this command's text does not hold in the call. */
 const SUPPLIES_ARGUMENTS = /^(?:\S*\/)?(?:xargs|parallel)$/;
@@ -66,7 +72,7 @@ export function readyCallsOf(command: string): ReadyCall[] {
   return callsOf(command).filter((call) => named(call) === "gh pr ready").map(({ args, options = [], fed = false }) => ({ operands: args, options, fed }));
 }
 
-const callsOf = (command: string, follower = UNFOLLOWED): Call[] => callsIn(parseShell(command), { moves: [], remote: false, fed: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS), follower });
+const callsOf = (command: string, follower = UNFOLLOWED): Call[] => callsIn(parseShell(command), { moves: [], base: 0, seen: [], seenBase: 0, bracketed: false, unsettled: [], functions: new ScopedMap(), remote: false, fed: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS), follower });
 
 /** {@link commandsRun} of `command`, telling `follower` what the reader comes to on the way. */
 export const followCommands = (command: string, follower: Follower): string[] => callsOf(command, follower).map(named);
@@ -81,19 +87,27 @@ function budgetOf(size: number): Budget {
 
 const gitCalls = (command: string): Call[] => callsOf(command).filter(({ program }) => program === "git");
 
-/** The calls the shell makes running `script` under `outer`. A `cd` inside parentheses ends with them. */
+/** The calls the shell makes running `script` under `outer`. A `cd` inside parentheses ends with them, as does one in a part of a pipeline or in a function's body. */
 function callsIn(script: ShellScript, outer: Scope): Call[] {
-  const scopes: Scope[] = [copyOf(outer)];
-  const readerAt = pipedReaderAt(script);
-  const reader = script[readerAt] as ShellCommand | undefined;
-  return script.flatMap((step, at) => callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) }));
+  const scopes: Scope[] = [];
+  openScope(scopes, outer);
+  const calls = callsOfScript(script, scopes);
+  while (scopes.length > 0) closeScope(scopes);
+  return calls;
 }
 
-/** The words that end a compound command, whose whole output a pipe after it carries. */
-const CLOSERS: ReadonlySet<string> = new Set(["}", "done", "fi", "esac"]);
-
-/** The words that open a compound command: one that is piped to is fed all through, past any `;` in it. */
-const GROUP_OPENERS: ReadonlySet<string> = new Set(["{", "if", "for", "while", "until", "case"]);
+/** The calls of every step of `script`, the innermost of `scopes` being where it starts. */
+function callsOfScript(script: ShellScript, scopes: Scope[]): Call[] {
+  const spans = scopesOf(script);
+  const readerAt = pipedReaderAt(script);
+  const reader = script[readerAt] as ShellCommand | undefined;
+  return script.flatMap((step, at) => {
+    enterSpans(scopes, spans, at);
+    const found = callsOfStep(step, { scopes, reader: at < readerAt ? reader : undefined, upstream: () => upstreamOf(script, at) });
+    leaveSpans(scopes, spans, at);
+    return found;
+  });
+}
 
 /** The commands whose output reaches the one at `at` of `script` through pipes: all before it, once one of them is a compound command. */
 function upstreamOf(script: ShellScript, at: number): readonly ShellCommand[] {
@@ -125,31 +139,30 @@ function gather(script: ShellScript, at: number, found: ShellCommand[]): number 
 
 const commandsIn = (script: ShellScript): ShellCommand[] => script.filter((step): step is ShellCommand => typeof step !== "string");
 
-const copyOf = (scope: Scope): Scope => ({ ...scope, moves: [...scope.moves] });
-
 /** The calls of one `step` of a script at `place`, which may open or leave a scope. */
 function callsOfStep(step: ShellScript[number], place: Place): Call[] {
   const { scopes } = place;
   const [innermost] = scopes.slice(-1);
   if (step !== "(" && step !== ")") return callsOfCommand(step, innermost, place);
-  if (step === "(") scopes.push(copyOf(innermost));
-  else closeScope(scopes);
+  if (step === "(") openScope(scopes, { ...innermost, bracketed: true });
+  else if (innermost.bracketed) closeScope(scopes);
   return [];
-}
-
-/** Leave the innermost of `scopes`, never the outermost: a lone `)`, as in a `case`, closes nothing. */
-function closeScope(scopes: Scope[]): void {
-  if (scopes.length > 1) scopes.pop();
 }
 
 /** The calls of one `command` under `scope`: what it substitutes, then what it runs itself or hands on to be run, then what its input, or `reader` down its pipe, gives a shell to run. `upstream` is what reaches it through pipes. Under `outer`, `xargs` or `parallel` in the command marks every call as fed. */
 function callsOfCommand(command: ShellCommand, outer: Scope, { reader, upstream }: Place): Call[] {
+  settle(command, outer);
   const scope = command.words.some((word) => SUPPLIES_ARGUMENTS.test(word)) ? { ...outer, fed: true } : outer;
   const substituted = command.substituted.flatMap((script) => callsIn(script, scope));
-  scope.follower.command(command, upstream);
+  scope.follower.command(command, upstream, { remote: scope.remote || scope.contained === true });
   const handed = handedScripts(command.words);
-  const own = handed.length > 0 ? callsGiven(handed, scope) : ownCalls(command.words, scope);
-  return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), scope)];
+  const own = handed.length > 0 ? callsGiven(handed, containedBy(command, scope)) : ownCalls(command, scope);
+  return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), containedBy(reader ?? command, scope))];
+}
+
+/** `scope`, marked as another file system's when the command of `words` runs a container; its calls are still the host's to the other gates. */
+function containedBy({ words }: ShellCommand, scope: Scope): Scope {
+  return words.some((word) => CONTAINERS.test(word)) ? { ...scope, contained: true } : scope;
 }
 
 /** The calls of the scripts `given` to be run under `scope`. */
@@ -164,9 +177,10 @@ function callsGiven(given: readonly Given[], scope: Scope): Call[] {
   });
 }
 
-/** The calls the `words` of a command name themselves, adding to `scope` the directory it moves to for the commands after it. */
-function ownCalls(words: readonly string[], scope: Scope): Call[] {
-  scope.moves.push(...cdTarget(words));
+/** The calls the words of `command` name themselves, adding to `scope` the directory it moves to for the commands after it. */
+function ownCalls(command: ShellCommand, scope: Scope): Call[] {
+  const { words } = command;
+  move(command, scope);
   return [...gitCallsIn(words, scope), ...ghCallsIn(words, scope), ...openCallsIn(words, scope)];
 }
 
@@ -209,14 +223,6 @@ function wordsAfter(words: readonly string[], program: RegExp): readonly string[
   return at === -1 ? null : words.slice(at + 1);
 }
 
-/** The directory the command `words` changes to, as a list of one, or of none. */
-function cdTarget(words: readonly string[]): string[] {
-  const from = words.findIndex((word, at) => !OPENERS.has(word) && !(word === "-p" && words[at - 1] === "time"));
-  if (words[from] !== "cd" && words[from] !== "pushd") return [];
-  const target = words.slice(from + 1).find((word) => word !== "--");
-  return target === undefined ? [] : [target];
-}
-
 /** The call `git` makes of `words`, those after it, under the `scope` before it. */
 function callOf(words: readonly string[], scope: Scope): Call {
   const moves = [...scope.moves];
@@ -239,7 +245,8 @@ function doesSendNothing(arguments_: readonly string[]): boolean {
 /** Where `moves`, applied in order from `cwd`, end up. */
 function directoryAfter(moves: readonly string[], cwd: string | undefined): string | undefined {
   let from = cwd;
-  for (const move of moves) from = stepInto(from, move);
+  const told = moves.filter((each) => each !== UNREADABLE_MOVE);
+  for (const move_ of told) from = stepInto(from, move_);
   return from;
 }
 

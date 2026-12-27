@@ -2,6 +2,7 @@ import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { VerifyOutcome } from "../after-merge/verify.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
+import type { EvidenceSettings } from "../after-merge/evidence-places.types.ts";
 
 /** Says whether a check's change is installed on this host. */
 export type InstalledTest = (check: CheckRecord) => boolean;
@@ -26,3 +27,6 @@ export type OpenVerdict = Readonly<{ id: string; verdict: Extract<VerifyOutcome,
 
 /** A new-ticket request the board queues for itself. */
 export type BoardRequest = Readonly<{ id: string; requestOf: RequestOf; queueAfter?: QueueAfter }>;
+
+/** What a verifier run's brief is written from, besides its check. */
+export type VerifyBrief = Readonly<{ directory: string; settings: EvidenceSettings }>;

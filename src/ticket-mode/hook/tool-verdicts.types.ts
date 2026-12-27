@@ -2,6 +2,7 @@ import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import type { Refusal } from "./refusal.types.ts";
+import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 
 /** What a tool's verdict is asked for: the machine's own refusals and allowed connectors, the run's kind and grants, and the pull requests and programs its calls may touch. */
 export type ToolVerdictOptions = {
@@ -39,4 +40,6 @@ export type ToolVerdictOptions = {
   ticketDir?: string;
   /** The directory the command runs in. */
   cwd?: string;
+  /** The folders no search may start at (HEY-482); with none, no search is refused. */
+  searchRoots?: SearchRoots;
 };

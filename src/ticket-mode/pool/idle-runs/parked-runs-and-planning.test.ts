@@ -108,6 +108,7 @@ test("a ticket queued to be planned first starts a planning run: it plans and ch
     assert.ok(deny.some(({ pattern }) => new RegExp(pattern).test(command)), `a planning run is refused ${command}`);
   }
   assert.equal(deny.some(({ pattern }) => new RegExp(pattern).test("gh pr view 12")), false, "it may still read a pull request");
+  assert.ok(readFileSync(join(directory, "search-roots.json"), "utf8").includes(JSON.stringify(settings.worktreeRoot)), "a planner is given the folders it may not search (HEY-482)");
 });
 
 test("a planning run that writes planned has its plan attached, and its ticket is queued again to be worked on its own model, told the plan was not a person's", async () => {

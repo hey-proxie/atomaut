@@ -25,6 +25,8 @@ export class ScriptBuilder {
   private pending: PendingHeredoc[] = [];
   private depth = 0;
   private isFed = false;
+  private isAlternative = false;
+  private isChained = false;
   private cases = 0;
 
   /** The command the words read now belong to. */
@@ -48,6 +50,25 @@ export class ScriptBuilder {
     this.isFed = true;
   }
 
+  /** A `&&`: the next command runs only when this one did not fail. */
+  andThen(): void {
+    this.separate();
+    this.isChained = true;
+  }
+
+  /** A `&`: this command, or the one that has just ended, runs apart. */
+  background(): void {
+    const ran = this.isEmpty() ? this.steps.at(-1) : this.current;
+    if (typeof ran === "object") ran.background = true;
+    this.separate();
+  }
+
+  /** A `||`: the next command runs only when this one failed. */
+  orElse(): void {
+    this.separate();
+    this.isAlternative = true;
+  }
+
   /** A `;`, `&`, `&&` or `||`: the command ends, and nothing is piped past it. */
   separate(): void {
     this.end();
@@ -64,11 +85,20 @@ export class ScriptBuilder {
   end(): void {
     if (this.isEmpty()) return;
     if (this.isFed) this.current.piped = true;
+    this.markCondition();
     this.isFed = false;
     this.cases += casesOpened(this.current);
     this.steps.push(this.current);
     this.line.push(this.current);
     this.current = emptyCommand();
+  }
+
+  /** Mark the command as one that may not run, when a `||` or a `&&` stands before it. */
+  private markCondition(): void {
+    if (this.isAlternative) this.current.alternative = true;
+    if (this.isChained) this.current.chained = true;
+    this.isAlternative = false;
+    this.isChained = false;
   }
 
   private isEmpty(): boolean {
