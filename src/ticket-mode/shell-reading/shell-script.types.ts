@@ -14,6 +14,8 @@ export type ShellCommand = {
   readonly reads: string[];
   readonly unfollowed: string[];
   piped?: true;
+  /** It follows a `||`, so it may not run. */
+  alternative?: true;
 };
 
 /** A script in the order the shell reads it: its commands, and the parentheses that open and close a subshell. */

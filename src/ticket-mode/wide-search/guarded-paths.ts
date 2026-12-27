@@ -9,7 +9,7 @@ import { basename, dirname, extname, isAbsolute, relative, sep } from "node:path
 import { DATA_FOLDERS } from "./data-folders.ts";
 import type { SearchHost } from "./wide-search.types.ts";
 
-const GLOB = /[*?[{]/;
+const GLOB = /[*?[]/;
 const EVERY_CHILD: ReadonlySet<string> = new Set(["*", "**"]);
 
 const resolvedByDisk = (path: string): string => {

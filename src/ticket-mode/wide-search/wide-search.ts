@@ -6,11 +6,12 @@
  */
 import { join, resolve } from "node:path";
 import { followCommands } from "../shell-reading/git-commands.ts";
+import type { ShellCommand } from "../shell-reading/shell-script.types.ts";
 import { baseName, programAt } from "../shell-reading/shell-handoffs.ts";
 import { hasGlob, isGuarded, wideFolder } from "./guarded-paths.ts";
 import { searchOf } from "./search-programs.ts";
-import { assign, braced, filled, under } from "./shell-values.ts";
-import type { CommandReader, IsGiven, Judging, Search, SearchCall, SearchHost, SearchJudgment, SearchRoots, WideSearch } from "./wide-search.types.ts";
+import { assign, braced, CONDITIONAL, filled, under } from "./shell-values.ts";
+import type { CommandReader, IsGiven, Judged, Judging, Search, SearchCall, SearchHost, SearchJudgment, SearchRoots, Upstream, WideSearch } from "./wide-search.types.ts";
 import type { Filling } from "./shell-values.types.ts";
 
 /** The tools the rule judges. */
@@ -53,11 +54,17 @@ function judgeGrep(call: SearchCall, host: SearchHost): SearchJudgment {
 function judgeGlob(call: SearchCall, host: SearchHost): SearchJudgment {
   const pattern = String(call.input.pattern ?? "");
   const parts = pattern.split("/");
-  if (!pattern.includes("**") && !pattern.startsWith("/") && parts.length <= 2) return NOTHING;
+  if (isShallowGlob(pattern, parts)) return NOTHING;
   const folders = globStarts(call, parts, host);
   if (folders === undefined) return { unread: 1 };
   const folder = folders.find((each) => isGuarded(resolve(each), host));
   return folder === undefined ? NOTHING : { found: { program: "Glob", folder }, unread: 0 };
+}
+
+/** Whether the walk of `pattern` goes at most two of its `parts` below its fixed start. */
+function isShallowGlob(pattern: string, parts: readonly string[]): boolean {
+  const first = parts.findIndex((part) => hasGlob(part));
+  return !pattern.includes("**") && (first === -1 || parts.length - first <= 2);
 }
 
 /** The folders the Glob `call` starts to walk at: the `parts` of its pattern before the first glob, under its path on `host`. */
@@ -76,7 +83,7 @@ function toolPaths({ input, cwd }: SearchCall, host: SearchHost): readonly strin
 }
 
 function judgeCommand(command: string, cwd: string | undefined, host: SearchHost): SearchJudgment {
-  const judging: Judging = { host, cwd: cwd === undefined ? undefined : [cwd], variables: new Map(), judged: [] };
+  const judging: Judging = { host, cwd: cwd === undefined ? undefined : [cwd], variables: new Map(), judged: [], lost: [] };
   followCommands(command, { command: commandReader(judging), script: () => {}, gaveUp: () => {} });
   return totalOf(judging.judged);
 }
@@ -92,19 +99,36 @@ function totalOf(judged: readonly SearchJudgment[]): SearchJudgment {
 function commandReader(judging: Judging): CommandReader {
   return (shell, upstream, place) => {
     if (place.remote) return;
+    noteDirectory(shell, judging);
     const filling = fillingAt(place.moves, judging);
-    assign(shell.words, filling);
-    const isGiven = (): boolean => upstream().length > 0 || shell.reads.length + shell.heredocs.length + shell.hereStrings.length > 0;
-    const search = searchIn(shell.words, isGiven);
-    if (search !== undefined && !search.shallow) judging.judged.push(judgeRoots(search, filling, judging.host));
+    const isAlternative = shell.alternative === true;
+    if (!isAlternative) assign(shell.words, filling);
+    judging.judged.push(...judgedSearch(shell, upstream, { filling: isAlternative ? { ...filling, cwd: undefined } : filling, host: judging.host }));
   };
 }
 
-/** What a command's words are filled in from, by the `host`, `cwd` and `variables` of the line, once the `cd`s of `moves` are made; its directory is undefined once one cannot be read. */
-function fillingAt(moves: readonly string[], { host, cwd, variables }: Judging): Filling {
+/** The judgment of the search `shell` makes, its words filled in by `filling` and judged on `host`, as a list of one, or of none; `upstream` is what is piped to it. */
+function judgedSearch(shell: ShellCommand, upstream: Upstream, { filling, host }: Judged): SearchJudgment[] {
+  const isGiven = (): boolean => upstream().length > 0 || shell.reads.length + shell.heredocs.length + shell.hereStrings.length > 0;
+  const search = searchIn(shell.words, isGiven);
+  return search === undefined || search.shallow ? [] : [judgeRoots(search, filling, host)];
+}
+
+function noteDirectory(shell: ShellCommand, { lost }: Judging): void {
+  if (isLosingDirectory(shell)) lost.push(shell);
+}
+
+/** Whether the directory after the command of `words`, `alternative` when it follows a `||`, cannot be told: `popd` returns to one the reader does not keep, and a `cd` that may not run leaves either of two. */
+function isLosingDirectory({ words, alternative }: ShellCommand): boolean {
+  const isMove = words.some((word) => word === "cd" || word === "pushd");
+  return words.includes("popd") || (words[0] === "pushd" && words.length === 1) || (isMove && (alternative === true || CONDITIONAL.has(words[0])));
+}
+
+/** What a command's words are filled in from, by the `host`, `cwd`, `variables` of the line and the commands that `lost` its directory, once the `cd`s of `moves` are made; its directory is undefined once one cannot be read. */
+function fillingAt(moves: readonly string[], { host, cwd, variables, lost }: Judging): Filling {
   let filling: Filling = { home: host.roots.home, cwd, variables };
   for (const move of moves) filling = { ...filling, cwd: move.startsWith("-") ? undefined : under(filling.cwd, filled(move, filling)) };
-  return filling;
+  return lost.length > 0 ? { ...filling, cwd: undefined } : filling;
 }
 
 /** The search the `words` of a command make, run through the tool's `budget run` and `process start`; `isGiven` says whether the command is given something to read. */
@@ -144,7 +168,12 @@ function handedOn(program: readonly string[]): readonly string[] | undefined {
 /** The `roots` of a search of `program` judged one by one by `filling` and `host`. A search another program feeds (`fed`), which names no root of its own, is unread. */
 function judgeRoots({ program, roots, fed }: Search, filling: Filling, host: SearchHost): SearchJudgment {
   if (fed && roots.length === 1 && roots[0] === ".") return { unread: 1 };
-  const each = roots.flatMap((word) => braced(word)).map((root) => under(filling.cwd, filled(root, filling)));
+  const each = roots.flatMap((word) => braced(word) ?? [undefined]).map((root) => rootPaths(root, filling));
   const folder = each.flatMap((paths = []) => paths).map((path) => wideFolder(path, host)).find((wide) => wide !== undefined);
   return { found: folder === undefined ? undefined : { program, folder }, unread: each.filter((paths) => paths === undefined).length };
+}
+
+/** The absolute paths `root` names by `filling`; `{}` stands for what another program puts there, so it is unread. */
+function rootPaths(root: string | undefined, filling: Filling): readonly string[] | undefined {
+  return root === undefined || root.includes("{}") ? undefined : under(filling.cwd, filled(root, filling));
 }

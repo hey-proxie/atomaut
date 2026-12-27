@@ -26,6 +26,8 @@ const SENDS_NOTHING: ReadonlySet<string> = new Set(["--delete", "-d", "--dry-run
 
 const GH = /^(?:\S*\/)?gh$/;
 const PR_OPEN = /^(?:\S*\/)?pr:open$/;
+/** A program that runs what it is given in a container, on a file system of its own. */
+const CONTAINERS = /^(?:\S*\/)?(?:docker|podman|kubectl|nerdctl)$/;
 
 /** A program that runs another with words this command's text does not hold in the call. */
 const SUPPLIES_ARGUMENTS = /^(?:\S*\/)?(?:xargs|parallel)$/;
@@ -146,10 +148,15 @@ function closeScope(scopes: Scope[]): void {
 function callsOfCommand(command: ShellCommand, outer: Scope, { reader, upstream }: Place): Call[] {
   const scope = command.words.some((word) => SUPPLIES_ARGUMENTS.test(word)) ? { ...outer, fed: true } : outer;
   const substituted = command.substituted.flatMap((script) => callsIn(script, scope));
-  scope.follower.command(command, upstream, { moves: [...scope.moves], remote: scope.remote });
+  scope.follower.command(command, upstream, { moves: [...scope.moves], remote: scope.remote || scope.contained === true });
   const handed = handedScripts(command.words);
-  const own = handed.length > 0 ? callsGiven(handed, scope) : ownCalls(command.words, scope);
-  return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), scope)];
+  const own = handed.length > 0 ? callsGiven(handed, containedBy(command, scope)) : ownCalls(command.words, scope);
+  return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), containedBy(reader ?? command, scope))];
+}
+
+/** `scope`, marked as another file system's when the command of `words` runs a container; its calls are still the host's to the other gates. */
+function containedBy({ words }: ShellCommand, scope: Scope): Scope {
+  return words.some((word) => CONTAINERS.test(word)) ? { ...scope, contained: true } : scope;
 }
 
 /** The calls of the scripts `given` to be run under `scope`. */
@@ -214,7 +221,8 @@ function cdTarget(words: readonly string[]): string[] {
   const from = words.findIndex((word, at) => !OPENERS.has(word) && !(word === "-p" && words[at - 1] === "time"));
   if (words[from] !== "cd" && words[from] !== "pushd") return [];
   const target = words.slice(from + 1).find((word) => word !== "--");
-  return [target ?? "~"];
+  if (target !== undefined) return [target];
+  return words[from] === "cd" ? ["~"] : [];
 }
 
 /** The call `git` makes of `words`, those after it, under the `scope` before it. */

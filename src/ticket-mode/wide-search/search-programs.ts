@@ -138,19 +138,27 @@ const find: SearchReader = (arguments_) => {
   return { roots: paths.length > 0 ? paths : HERE, shallow: arguments_.includes("-maxdepth") && Number(depth) <= SHALLOW_DEPTH };
 };
 
-/** The paths of `find` among its `arguments_`: those after its options and before its expression, and each `bfs -f` names. */
+/** The paths of `find` among its `arguments_`: those after its options and before its expression. */
 function findPaths(arguments_: readonly string[]): string[] {
   let at = 0;
   while (isFindOption(arguments_[at])) at += FIND_VALUE_OPTION.test(arguments_[at]) ? 2 : 1;
   const rest = arguments_.slice(at);
   const end = rest.findIndex((word) => EXPRESSION.test(word) && word !== "--");
   const paths = rest.slice(0, end === -1 ? rest.length : end).filter((word) => word !== "--");
-  return [...paths, ...arguments_.filter((_, index) => arguments_[index - 1] === "-f")];
+  return paths;
 }
 
 const isFindOption = (word = ""): boolean => FIND_OPTION.test(word) || FIND_VALUE_OPTION.test(word);
 
-const READERS: Readonly<Record<string, SearchReader>> = { grep, egrep: grep, fgrep: grep, zgrep: grep, ugrep, ug: ugrep, rg, find, bfs: find, fd, fdfind: fd, du, ls };
+const rgrep: SearchReader = (arguments_) => grep(["-r", ...arguments_], () => false);
+
+const bfs: SearchReader = (arguments_, isGiven) => {
+  const named = arguments_.filter((_, index) => arguments_[index - 1] === "-f");
+  const read = find(arguments_, isGiven);
+  return read === undefined || named.length === 0 ? read : { ...read, roots: [...findPaths(arguments_), ...named] };
+};
+
+const READERS: Readonly<Record<string, SearchReader>> = { rgrep, grep, egrep: grep, fgrep: grep, zgrep: grep, ugrep, ug: ugrep, rg, find, bfs, fd, fdfind: fd, du, ls };
 
 /** The search the program `name` makes with `arguments_`, `isGiven` saying whether it is given something to read; undefined when it makes none. PURE. */
 export function searchOf(name: string, arguments_: readonly string[], isGiven: IsGiven): Omit<Search, "fed"> | undefined {

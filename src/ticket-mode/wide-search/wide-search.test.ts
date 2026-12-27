@@ -93,6 +93,32 @@ test("HEY-482: the Grep and Glob tools are judged by their path, and a Glob by i
   assert.equal(tool("Glob", { pattern: "**/*.ts" }), undefined, "inside one worktree");
   assert.equal(tool("Glob", { pattern: "web/src/**/*.ts", path: "/u/kim/code" }), undefined, "its fixed start is one repository");
   assert.equal(tool("Read", { file_path: "/srv/trees" }), undefined);
+  for (const pattern of ["/u/kim/state/board/tickets/*/brief.md", "/u/kim/.zshrc", "/u/kim/.cache/run.log", "/u/kim/code/web/results/summary.json"]) assert.equal(tool("Glob", { pattern }), undefined, pattern);
+  assert.equal(tool("Glob", { pattern: "results/*/summary.json" }), undefined);
+});
+
+test("HEY-482: where the shell may not be where the text reads, a relative root is allowed", () => {
+  const code = "/u/kim/code";
+  assertAllowed([`pushd ${code} > /dev/null; popd > /dev/null; rg x`, "pushd ~ && ls && popd && rg x", "pushd; rg x", "cd web 2>/dev/null || cd ~; rg x", `cd ${code}/web || cd ..; rg x`, "if false; then cd ~; fi; rg x",
+    "D=src; if false; then D=~; fi; rg x $D", "D=src; [ -d src ] || D=~; rg x $D", "true || rg x"]);
+  assertRefused(["cd /srv/trees || exit 1; rg x", "rg x src || rg x ~", "if true; then rg x /srv/trees; fi", "popd; rg x /srv/trees"]);
+});
+
+test("HEY-482: a search inside a container reads the container's disk", () => {
+  assertAllowed(["docker exec box sh -c 'du -sh /'", "docker run --rm img bash -c 'find / -name x'", "podman run img sh -c 'grep -r x /'", "kubectl exec p -- sh -c 'find / -name x'", "docker compose exec web sh -lc 'ls -R /'",
+    "echo 'find / -name x' | docker exec -i box sh", "docker exec -i box bash <<EOF\nfind /\nEOF"]);
+});
+
+test("HEY-482: a placeholder is no root, and only bfs reads -f as one", () => {
+  const code = "/u/kim/code";
+  assertAllowed([String.raw`find web/src -name '*.tmp' -exec rm -f {} \;`, String.raw`find web/src -exec cp -f {} /tmp/o \;`, "ls -d web | xargs -I{} du -sh {}"], code);
+  assertRefused(["rgrep x ~", "bfs -f /srv/trees -name x", "bfs web -f /srv/trees"]);
+});
+
+test("HEY-482: a command built to grow without end is read as far as it can be, and never throws", () => {
+  const many = "$a ".repeat(12_000);
+  const doubled = `A=0123456789; ${"A=$A$A; ".repeat(40)}rg x $A`;
+  assertAllowed([`X='${many}'`, `rg x ${"$a".repeat(12_000)}`, doubled, `rg x ${"a{1,2}".repeat(30)}`, `for d in ${"a{1,2}".repeat(30)}; do rg x $d; done`]);
 });
 
 test("HEY-482: the refusal names the program, the folder and what to do instead", () => {

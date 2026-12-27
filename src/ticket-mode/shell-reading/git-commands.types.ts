@@ -7,9 +7,9 @@ export type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: str
 export type ReadyCall = Readonly<{ operands: readonly string[]; options: readonly string[]; fed: boolean }>;
 
 /** Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. */
-export type Scope = { moves: string[]; remote: boolean; fed: boolean; mayRead: () => boolean; follower: Follower };
+export type Scope = { moves: string[]; remote: boolean; contained?: boolean; fed: boolean; mayRead: () => boolean; follower: Follower };
 
-/** Where one command runs: the `cd`s before it, and whether that is another machine. */
+/** Where one command runs: the `cd`s before it, and whether that is another machine or a container. */
 export type CommandPlace = Readonly<{ moves: readonly string[]; remote: boolean }>;
 
 /** What is told as the reader goes: each command it comes to, with those before it in its pipe, each text it reads as a script, and that it gave up on one. */

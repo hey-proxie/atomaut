@@ -25,6 +25,7 @@ export class ScriptBuilder {
   private pending: PendingHeredoc[] = [];
   private depth = 0;
   private isFed = false;
+  private isAlternative = false;
   private cases = 0;
 
   /** The command the words read now belong to. */
@@ -48,6 +49,12 @@ export class ScriptBuilder {
     this.isFed = true;
   }
 
+  /** A `||`: the next command runs only when this one failed. */
+  orElse(): void {
+    this.separate();
+    this.isAlternative = true;
+  }
+
   /** A `;`, `&`, `&&` or `||`: the command ends, and nothing is piped past it. */
   separate(): void {
     this.end();
@@ -64,6 +71,8 @@ export class ScriptBuilder {
   end(): void {
     if (this.isEmpty()) return;
     if (this.isFed) this.current.piped = true;
+    if (this.isAlternative) this.current.alternative = true;
+    this.isAlternative = false;
     this.isFed = false;
     this.cases += casesOpened(this.current);
     this.steps.push(this.current);
