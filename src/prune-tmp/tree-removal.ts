@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readdirSync, renameSync, rmdirSync, unlinkSync }
 import { basename, dirname, join } from "node:path";
 import { BOARD_SET_ASIDE_PREFIX } from "../lib/state-files/set-aside.ts";
 import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
-import { claimRefusal, nestedWorktrees, recordRemoval, worktreeBranch } from "../worktree/worktree-removal.ts";
+import { claimRefusal, nestedWorktrees, NO_OWNER, recordRemoval, worktreeBranch } from "../worktree/worktree-removal.ts";
 import { DOOMED_PREFIX, relativeUnder } from "./family-names.ts";
 import { PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./run-options.ts";
 import type { Family, TreeRemover, Pause } from "./index.types.ts";
@@ -62,7 +62,7 @@ function removingLine(path: string, trees: string[]): RemovingLine {
 
 function writeRemovingLine(record: typeof recordRemoval, line: RemovingLine, trees: string[]): string | null {
   try {
-    record({ ...line, event: "removing", owner: trees.map((tree) => `${tree}=${worktreeOwner(tree)}`).join(" ") || null });
+    record({ ...line, event: "removing", owner: trees.map((tree) => `${tree}=${worktreeOwner(tree)}`).join(" ") || NO_OWNER });
     return null;
   } catch (error) {
     return `the removal log could not be written, so nothing was removed (#2782): ${(error as Error).message}`;

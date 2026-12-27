@@ -1,7 +1,7 @@
 /**
  * Removes one worktree the prune has decided to take: clears the ignored paths git would refuse, deletes the tree, and writes its removal-log lines before and after (#2782).
  */
-import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
+import { claimRefusal, DETACHED_TREE, recordRemoval } from "../worktree/worktree-removal.ts";
 import { discardPinnedEdits, salvageTracked } from "./salvage-pins.ts";
 import type { ReportedWorktree, Recovery, WorktreeGit, PinContext } from "./index.types.ts";
 import type { RemovalSeams, RemovalLine, RemovalDependencies, RemovalOutcome, RecoveryRequest, PinnedEdits, ClaimThenRemoveOutcome, ReasonOption, RemovalStep, RecoveryClock, LoggedRemoval, PinRefusal, DiscardRequest } from "./removal-and-log.types.ts";
@@ -52,7 +52,7 @@ export function claimThenRemove(reported: ReportedWorktree, ignorable: string[],
  * @param dependencies.reason `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
  */
 function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { git, remove, record, reason = "merged, clean, inactive and not held" }: RemovalSeams & ReasonOption): RemovalStep {
-  const line: RemovalLine = { path: reported.path, branch: reported.branch, caller: CALLER, reason };
+  const line: RemovalLine = { path: reported.path, branch: reported.branch ?? DETACHED_TREE, caller: CALLER, reason };
   if (!isRemovingLogged(line, record)) return { done: false, logged: false };
   return removeLogged(reported, ignorable, { line, git, remove, record });
 }

@@ -234,7 +234,7 @@ function commandRefusal(body: string): string | null {
   if (bareRstest) return bareRstest;
   const handRun = handRunAcceptanceReason(body, "row-file");
   if (handRun) return handRun;
-  const paths = acceptancePathsReason(body, "row-file", { builtInCheckout: builtInCheckoutOf(body) });
+  const paths = acceptancePathsReason(body, "row-file", { builtInCheckout: builtInCheckoutOf(body) ?? undefined });
   if (paths) return paths;
   return labFetchPathReason(body, "row-file");
 }

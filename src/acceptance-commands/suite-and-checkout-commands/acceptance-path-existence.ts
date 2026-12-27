@@ -34,7 +34,7 @@ const NEW_FILE_PATTERN = /^[^\S\r\n]*(?:\*\*|__)?New-file:[^\S\r\n]*(?:\*\*|__)?
  * @param dependencies.regionEntries the row's `## Region` entries; read from the body when absent
  * @param dependencies.trackedFiles the tree's tracked paths; read from `git ls-files` when absent
  * @param dependencies.primaryCheckout #4322's, see `primaryCheckoutCdReason`
- * @param dependencies.builtInCheckout #852's built-in checkout, `null` is "cannot tell"
+ * @param dependencies.builtInCheckout #852's built-in checkout, left out when there is none or it cannot be told
  */
 export function acceptancePathsReason(body: string, tool: string, dependencies: PathsReasonDependencies = {}): string | null {
   const primary = primaryCheckoutCdReason(body, tool, dependencies);

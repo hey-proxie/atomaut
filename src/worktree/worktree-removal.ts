@@ -10,7 +10,7 @@ import type { Tracker } from "../project/project-config.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ClaimRefusalDependencies, ClaimVerdict, Gh, GhFailure, RowCloseRequest, RowHolders, RowHoldersRequest, RowRefusal, RowRefusalRequest, RowsClosedDependencies, RowsClosedVerdict, TreePath, TreeRef, TreeRepository } from "./worktree-removal.types.ts";
-export { defaultRemovalLog, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
+export { defaultRemovalLog, DETACHED_TREE, NO_OWNER, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
 
 
 /** `git worktree` directories are named for the row, so `wt-2623` names #2623 even with no branch to read. */
@@ -37,9 +37,16 @@ export const defaultGh: Gh = (arguments_) => {
 };
 
 function ghFailureOf(arguments_: string[], cause: unknown): unknown {
-  const failed = cause as GhFailure;
-  if (failed.status === undefined) return cause;
-  return new Error(`gh ${arguments_.slice(0, 3).join(" ")} exited ${failed.status}: ${(failed.stderr ?? "").trim()}`);
+  if (!isGhFailure(cause)) return cause;
+  return new Error(`gh ${arguments_.slice(0, 3).join(" ")} exited ${cause.status}: ${(cause.stderr ?? "").trim()}`);
+}
+
+/**
+ * Whether `cause` is a command that failed, which carries a status, and not a refusal thrown before any command ran.
+ * @param cause what the runner threw
+ */
+function isGhFailure(cause: unknown): cause is GhFailure {
+  return (cause as Partial<GhFailure>).status !== undefined;
 }
 
 /**

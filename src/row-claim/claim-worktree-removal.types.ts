@@ -1,5 +1,6 @@
 import type { defaultRun } from "./claim-runners-and-vocabulary.ts";
 import type { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
+import type { DetachedTree } from "../worktree/worktree-removal-log.types.ts";
 import type { recordPredecessorGone, removeClaimedWorktree } from "./claim-worktree-removal.ts";
 
 /** The branch and worktree a claim recorded: either may be null when the claim named no such object. */
@@ -35,7 +36,7 @@ export type RemovalCheckInputs = {
 };
 
 /** One line of the removal log: the worktree, its branch, the caller and the reason. */
-export type RemovalLine = { path: string; branch: string | null; caller: string; reason: string; };
+export type RemovalLine = { path: string; branch: string | DetachedTree; caller: string; reason: string; };
 
 /** What a logged removal is written with: the reads and writes it makes, the declining session and the branch. */
 export type LoggedRemovalInputs = {
