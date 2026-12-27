@@ -33,7 +33,7 @@ function branchOffMain({ made, listed }: MainCounts) {
     mkdirSync(dirname(join(directory, file)), { recursive: true });
     writeFileSync(join(directory, file), text);
   };
-  const list = (count: number): void => write(BASELINE_FILE, JSON.stringify({ files: [], commands: {}, fileCalls: { [SERVER]: count } }));
+  const list = (count: number, file = SERVER): void => write(BASELINE_FILE, JSON.stringify({ files: [], commands: {}, fileCalls: { [file]: count } }));
   write(SERVER, reading(made));
   write(OLD, reading(1));
   write("plugins/none.ts", "export {};\n");
@@ -42,13 +42,14 @@ function branchOffMain({ made, listed }: MainCounts) {
   repository.branch("origin/main");
   repository.checkout("main");
   repository.branch("changes");
-  const atBase = () => countsAtBase(directory, { seeds: SEEDS, environment: {}, git: memoryPinGit(repository) });
+  const moves = new Map<string, string>();
+  const atBase = () => countsAtBase(directory, { seeds: SEEDS, environment: {}, git: memoryPinGit(repository), renamed: () => moves });
   const judge = (base = atBase) => judgeCounts(boardCounts(SEEDS, (file) => repository.files("HEAD").get(file) ?? null), baselineIn(directory).fileCalls!, base);
   const commit = (file: string, text: string): void => {
     write(file, text);
     repository.commit("change");
   };
-  return { judge, commit, list, repository };
+  return { judge, commit, list, write, repository, moves };
 }
 
 const PASSES = { over: [], unneeded: [] };
@@ -75,6 +76,17 @@ test("NEGATIVE CONTROL: a module main has, which the branch is the first to impo
   const box = branchOffMain({ made: 1, listed: 1 });
   box.commit(SERVER, `${reading(1)}import "../lib/old.ts";\n`);
   assert.deepEqual(box.judge().over, [`${OLD}: 1 synchronous calls, 0 listed`]);
+});
+
+test("a renamed module keeps what it took over from main, under its new path", () => {
+  const box = branchOffMain({ made: 2, listed: 1 });
+  const moved = "src/ticket-mode/moved.ts";
+  box.write(moved, reading(2));
+  box.commit(SERVER, 'import "./moved.ts";\n');
+  box.list(1, moved);
+  assert.deepEqual(box.judge().over, [`${moved}: 2 synchronous calls, 1 listed`], "CONTROL: with no rename named, the new path is the branch's own");
+  box.moves.set(moved, SERVER);
+  assert.deepEqual(box.judge(), PASSES);
 });
 
 test("the base is read where the branch left main, not at main's tip", () => {

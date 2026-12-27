@@ -11,7 +11,7 @@ export type CountJudgement = { over: string[]; unneeded: string[] };
 export type BaseCounts = { found: CallCounts; listed: CallCounts };
 
 /** Where the base is read from: the modules the walk starts at, and what names and reads the base. */
-export type BaseOptions = { seeds: readonly string[]; environment?: NodeJS.ProcessEnv; git?: PinGit };
+export type BaseOptions = { seeds: readonly string[]; environment?: NodeJS.ProcessEnv; git?: PinGit; renamed?: (repository: string, ref: string) => ReadonlyMap<string, string> };
 
 /** Reads the base's counts, null when the base cannot be read. */
 export type ReadBase = () => BaseCounts | null;

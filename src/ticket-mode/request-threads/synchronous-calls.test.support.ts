@@ -111,10 +111,10 @@ export function judgeCounts(found: CallCounts, listed: CallCounts, atBase: ReadB
   const over = Object.keys(found).filter((file) => countIn(found, file) > countIn(listed, file));
   const unneeded = Object.keys(listed).filter((file) => !(listed[file]! <= countIn(found, file)));
   const base = over.length + unneeded.length > 0 ? atBase() : null;
-  const isTaken = (file: string): boolean => base !== null && countIn(base.listed, file) === countIn(listed, file) && countIn(base.found, file) === countIn(found, file);
+  const isInherited = (file: string): boolean => base !== null && countIn(base.listed, file) === countIn(listed, file) && countIn(base.found, file) === countIn(found, file);
   return {
     over: over.filter((file) => base === null || countIn(found, file) > countIn(base.found, file)).map((file) => `${file}: ${found[file]} synchronous calls, ${countIn(listed, file)} listed`),
-    unneeded: unneeded.filter((file) => !isTaken(file)).map((file) => `${file}: ${listed[file]} listed, ${countIn(found, file)} made`),
+    unneeded: unneeded.filter((file) => !isInherited(file)).map((file) => `${file}: ${listed[file]} listed, ${countIn(found, file)} made`),
   };
 }
 
