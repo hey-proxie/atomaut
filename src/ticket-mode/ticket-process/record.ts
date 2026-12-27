@@ -64,6 +64,12 @@ export const writeSpec = (directory: string, spec: ProcessSpec): void => writeJs
 export const writeState = (directory: string, state: ProcessState): void => writeJson(directory, STATE, state);
 export const writeNote = (directory: string, note: BoardNote): void => writeJson(directory, NOTE, note);
 
+/** Write `detail` to the state in `directory` of the start that `begun` names, its status as it stands; nothing when the name was started again since. THROWS as {@link readState} and {@link writeState} do. */
+export function noteKilled(directory: string, begun: number, detail: string): void {
+  const held = readState(directory);
+  if (held?.begun === begun) writeState(directory, { ...held, detail });
+}
+
 /** The processes of the ticket `key` whose files are in `ticketDirectory`, by name. THROWS {@link UnreadableRecord}. */
 export const recordsOf = (ticketDirectory: string, key: string): ProcessRecord[] =>
   foldersIn(join(ticketDirectory, "processes")).toSorted(compareCodeUnits).flatMap((name) => readRecord(ticketDirectory, key, name) ?? []);

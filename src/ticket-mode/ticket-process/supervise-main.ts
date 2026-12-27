@@ -11,10 +11,12 @@ import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
 import { commandEnvironment } from "./command-environment.ts";
+import { endingOfOthers, KILLED } from "./end-others.ts";
+import type { Ending } from "./end-others.types.ts";
 import { serviceOfProcess } from "../jobserver/service.ts";
 import { isHealthy, portProblem } from "./machine.ts";
 import { outputLog } from "./output-log.ts";
-import { readSpec, readState, TICKET_UNIT, writeState } from "./record.ts";
+import { noteKilled, readSpec, readState, TICKET_UNIT, writeState } from "./record.ts";
 import type { ProcessSpec } from "./record.types.ts";
 import type { ChunkAppend, SupervisedProcess } from "./supervise-main.types.ts";
 import { LastLine } from "./stderr-line.ts";
@@ -23,12 +25,12 @@ import type { Child, SupervisorSeams } from "./supervisor.types.ts";
 import { watched } from "./watched-child.ts";
 import { cleanExitDetail } from "./words.ts";
 
-/** How long what is told to end has before it is killed: less than the unit's own `TimeoutStopSec`. */
-const END_MS = 8_000;
-const END_LOOK_MS = 100;
 /** How long the last output of a command that has ended is waited for. */
 const DRAIN_MS = 1_000;
 const USAGE_EXIT = 2;
+
+/** The one ending of the other processes of this unit, for a stop and for the command's own end. */
+const endOthers: Ending = endingOfOthers({ now: () => performance.now(), wait: (ms) => wait(ms), others: othersInUnit, signal: (pid, name) => void attempt(() => process.kill(pid, name)) });
 
 /** Whether systemd has told this program to stop, held in an object so the flag is shared state on purpose. */
 const stopping = { requested: false };
@@ -38,7 +40,7 @@ async function main(directory: string): Promise<void> {
   const supervised = TICKET_UNIT.test(serviceOfProcess(process.pid) ?? "") ? supervisedIn(directory) : null;
   if (supervised === null) return refuse();
   const { spec, seams } = supervised;
-  process.on("SIGTERM", () => void stop(spec, seams));
+  process.on("SIGTERM", () => void stop(supervised));
   await supervise(spec, seams);
   process.exit(0);
 }
@@ -52,7 +54,14 @@ function refuse(): void {
 function supervisedIn(directory: string): SupervisedProcess | null {
   const spec = readSpec(directory);
   const begun = readState(directory)?.begun;
-  return spec === null || begun === undefined ? null : { spec, seams: liveSeams(directory, spec, begun) };
+  if (spec === null || begun === undefined) return null;
+  return { spec, seams: liveSeams(directory, spec, begun), sayKilled: () => sayKilled(directory, begun) };
+}
+
+/** Say in the log and the record in `directory` that the start `begun` names had to be killed. */
+function sayKilled(directory: string, begun: number): void {
+  outputLog(directory)(`[atomaut process ${new Date().toISOString()}] ${KILLED}\n`);
+  attempt(() => noteKilled(directory, begun, KILLED));
 }
 
 /** The machine's own seams for `spec`, whose files are in `directory`, in the start that `begun` names. A state the disk refuses, to read or to write, is dropped, as its log is: a full disk must not end a server that runs. */
@@ -65,12 +74,12 @@ function liveSeams(directory: string, spec: ProcessSpec, begun: number): Supervi
   return { now: Date.now, wait: (ms) => wait(ms), start: () => startCommand(spec, append), portProblem, isHealthy, tell };
 }
 
-/** systemd stops the unit of `spec`, and has told the command so itself. Whoever asked for the stop records it, but for a limit that passed, which nobody else would: that is told through `seams`. */
-async function stop(spec: ProcessSpec, seams: SupervisorSeams): Promise<void> {
+/** systemd stops the unit of `spec`, and has told the command so itself. `say` tells that the others had to be killed. Whoever asked for the stop records it, but for a limit that passed, which nobody else would: that is told through `seams`. */
+async function stop({ spec, seams, sayKilled: say }: SupervisedProcess): Promise<void> {
   if (stopping.requested) return;
   if (seams.now() >= spec.deadline) seams.tell({ status: "limit", failures: 0, detail: "" });
   stopping.requested = true;
-  await endOthers();
+  if (await endOthers()) say();
   process.exit(0);
 }
 
@@ -90,19 +99,7 @@ function startCommand(spec: ProcessSpec, append: ChunkAppend): Child {
   child.stderr.on("data", append);
   child.stderr.on("data", (chunk: Buffer) => stderr.take(chunk));
   const secrets = spec.env.flatMap((name) => environment[name] ?? []);
-  return watched(child, { drainMs: DRAIN_MS, endOthers, cleanDetail: () => cleanExitDetail(stderr.line, secrets) });
-}
-
-/** End every other process of this unit: SIGTERM, and SIGKILL for what still lives after {@link END_MS}. */
-async function endOthers(): Promise<void> {
-  signalAll("SIGTERM");
-  for (let waited = 0; waited < END_MS && othersInUnit().length > 0; waited += END_LOOK_MS) await wait(END_LOOK_MS);
-  signalAll("SIGKILL");
-}
-
-/** Send `signal` to every other process of this unit. */
-function signalAll(signal: NodeJS.Signals): void {
-  for (const pid of othersInUnit()) attempt(() => process.kill(pid, signal));
+  return watched(child, { drainMs: DRAIN_MS, endOthers: async () => void (await endOthers()), cleanDetail: () => cleanExitDetail(stderr.line, secrets) });
 }
 
 /** The other processes of this unit's cgroup. */

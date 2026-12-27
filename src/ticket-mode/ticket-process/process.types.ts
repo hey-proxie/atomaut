@@ -15,3 +15,6 @@ export type RecordedOptions = Readonly<{ spec?: ProcessSpec; state?: ProcessStat
 
 /** What a test's `systemd-run` does once the unit of the process in a folder lives. */
 export type OnLaunch = (directory: string) => void;
+
+/** A process a host test stops under processor pressure: its ticket's key, its name, and the JavaScript it runs. */
+export type PressedProcess = Readonly<{ key: string; name: string; script: string }>;

@@ -6,10 +6,11 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main } from "./command.ts";
+import { KILLED } from "./end-others.ts";
 import type { ListedProcess, RunOptions } from "./command.types.ts";
 import type { ProcessMachine } from "./machine.types.ts";
 import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
-import { processDirectory, readSpec, readState, ticketFilesDirectory, writeState } from "./record.ts";
+import { noteKilled, processDirectory, readSpec, readState, ticketFilesDirectory, writeState } from "./record.ts";
 
 const WEB = "atomaut-ticket-HEY_1-web.service";
 const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "node", "server.mjs", "--name=inner"];
@@ -44,7 +45,7 @@ test("HEY-261: the unit is outside every slice and unit that a restart ends, nev
   const made = runOf();
   await made.run(...START_WEB);
   const commandArguments = made.launched[0]!;
-  for (const property of ["Restart=no", `RuntimeMaxSec=${6 * 3600 + 60}`, "KillMode=control-group", "TimeoutStopSec=10", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"]) assert.ok(commandArguments.includes(`--property=${property}`), property);
+  for (const property of ["Restart=no", `RuntimeMaxSec=${6 * 3600 + 60}`, "KillMode=control-group", "TimeoutStopSec=20", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"]) assert.ok(commandArguments.includes(`--property=${property}`), property);
   assert.doesNotMatch(commandArguments.join(" "), /PartOf|--slice|--scope/);
 });
 
@@ -102,7 +103,7 @@ test("HEY-261: a start is refused while another call of the ticket holds its loc
   const made = runOf({ over: { lock: () => ({ holder: 42 }) } });
   assert.equal(await made.run(...START_WEB), 1);
   assert.match(made.said[0]!, /another `atomaut process` of this ticket is starting or stopping one \(pid 42\)/);
-  assert.deepEqual([made.launched, made.clock.now - START], [[], 15_000]);
+  assert.deepEqual([made.launched, made.clock.now - START], [[], 25_000]);
 });
 
 test("HEY-261: a start whose systemd-run was given up on, but whose unit lives, is a start", async () => {
@@ -196,6 +197,29 @@ test("HEY-261: stop ends the unit and records it, and says so of a process that 
   assert.equal(await made.run("stop", "web"), 0);
   assert.equal(made.said.at(-1), "web had already ended (stopped)");
   assert.equal(made.stopped.length, 1);
+});
+
+test("HEY-473: stop and restart say of a process whose supervisor had to kill it that it was killed", async () => {
+  const made = runOf();
+  const stop: ProcessMachine["stop"] = async (unit) => {
+    await made.machine.stop(unit);
+    noteKilled(made.directoryOf("web"), readState(made.directoryOf("web"))!.begun, KILLED);
+  };
+  const said: string[] = [];
+  const killing = { env: { ATOMAUT_TICKET: "HEY-1" }, cwd: made.cwd, stateDir: made.stateDir, machine: { ...made.machine, stop }, out: (line: string) => void said.push(line), err: () => {} };
+  await main(START_WEB, killing);
+  assert.equal(await main(["restart", "web"], killing), 0);
+  assert.equal(said.at(-2), `web was ${KILLED}`);
+  assert.equal(await main(["stop", "web"], killing), 0);
+  assert.equal(said.at(-1), `web stopped, with 5h 59m left of its limit (${KILLED})`);
+});
+
+test("HEY-473: a stop that killed nothing says nothing of a kill, nor of what else its supervisor wrote as it began", async () => {
+  const stop: ProcessMachine["stop"] = async () => writeState(made.directoryOf("web"), { ...readState(made.directoryOf("web"))!, detail: "exit 1" });
+  const made = runOf({ over: { stop } });
+  await made.run(...START_WEB);
+  await made.run("stop", "web");
+  assert.equal(made.said.at(-1), "web stopped, with 5h 59m left of its limit");
 });
 
 test("HEY-261: a stop that systemd refuses leaves the record as it was", async () => {
