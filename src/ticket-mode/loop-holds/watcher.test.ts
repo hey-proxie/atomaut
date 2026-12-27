@@ -148,7 +148,7 @@ test("what reading a held look's profile takes is not a hold of its own", async 
 test("a hold exactly a minute after a line has a line of its own", async () => {
   const { made, said, tick } = madeWatcher();
   await tick(1_500);
-  made.wallAheadMs = LINE_EVERY_MS - (TICK_MS + 1_500);
+  made.wallAheadMs = 60_000 - (TICK_MS + 1_500);
   await tick(1_500);
   assert.equal(said.length, 2);
 });
