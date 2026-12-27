@@ -38,8 +38,8 @@ test("an answer between two check-ins an hour apart is listed, though each asks 
   clock.now = NOW + 60 * MINUTE;
   const second = read();
   assert.equal(second.since, NOW);
-  assert.deepEqual(second.answers.map(({ key, answer, confidence, sources, pull }) => ({ key, answer, confidence, sources, pull })),
-    [{ key: "K-1", answer: "agent-org", confidence: 0.97, sources: ["the parent ticket K-9"], pull: PULL }]);
+  assert.deepEqual(second.answers.map(({ key, question, answer, confidence, sources, pull }) => ({ key, question, answer, confidence, sources, pull })),
+    [{ key: "K-1", question: "Which repository?", answer: "agent-org", confidence: 0.97, sources: ["the parent ticket K-9"], pull: PULL }]);
   clock.now = NOW + 65 * MINUTE;
   assert.deepEqual(read().answers, []);
   assert.deepEqual(read(NOW).answers.map(({ key }) => key), ["K-1"]);
@@ -137,7 +137,8 @@ testEach("the route says how each answer is overruled now", [
 ], ({ entries, by }) => {
   const { directory } = kept(queueWith(["K-1", answered(NOW)]));
   const { autoAnswers } = routeRead(directory, queueWith(...entries));
-  assert.deepEqual(autoAnswers!.answers.map(({ overruleBy }) => overruleBy), [by]);
+  assert.equal(autoAnswers!.since, NOW - MINUTE);
+  assert.deepEqual(autoAnswers!.answers.map(({ key, answer, overruleBy }) => [key, answer, overruleBy]), [["K-1", "agent-org", by]]);
 });
 
 test("the route answers null for a record that cannot be read", () => {
@@ -161,6 +162,22 @@ test("a decision that overrules the automatic answer of a run that has left the 
   const { post, overruledAt } = decided();
   const [status] = await post("Overrules the automatic answer: use atomaut.");
   assert.deepEqual([status, overruledAt()], [200, NOW + MINUTE]);
+});
+
+test("marking an overrule keeps the time of the last read, so nothing is listed again", () => {
+  const { directory, clock, read } = kept(queueWith(["K-1", answered(NOW)]));
+  read();
+  markOverruled(directory, "K-1", { text: "Overrules the automatic answer.", now: NOW + 5 });
+  clock.now = NOW + 60 * MINUTE;
+  assert.deepEqual(read().answers, []);
+});
+
+test("a record that cannot be kept is said in the board's log, and the board's queue takes the answer all the same", () => {
+  const { store, dir } = board();
+  broken(dir);
+  const queue = store.get();
+  store.set({ ...queue, entries: queueWith(["NBF-1", answered(7)]).entries });
+  assert.equal(store.get().entries.length, 1);
 });
 
 test("an overrule that names an older answer's time marks that one, and leaves the newer", () => {
