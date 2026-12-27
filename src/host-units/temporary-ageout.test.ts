@@ -25,13 +25,13 @@ const release = (unit: string) => shippedUnitText(unit, { shippedDir: SHIPPED_DI
  * @param install the install under test
  */
 function assertEnablesBackstop(install: typeof hostUnitsInstall | typeof hostUnitsUpkeep) {
-  const rig = manager();
+  const rig = hostWithoutThePair();
   install(rig.dependencies as never);
   assert.ok(rig.calls.includes(`enable --now ${TIMER}`), rig.calls.join("\n"));
   assert.deepEqual(rig.calls.filter((call) => call.includes("systemd-tmpfiles-clean")), [], "the user manager's own timer, which runs every rule, is never touched");
 }
 
-function manager() {
+function hostWithoutThePair() {
   const installedDirectory = join(temporaryDirectory("tmp-ageout-"), "systemd/user");
   mkdirSync(installedDirectory, { recursive: true });
   const calls: string[] = [];
