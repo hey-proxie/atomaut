@@ -52,6 +52,7 @@ test("HEY-501: a scope's throttled share is that of the periods over the last 30
 test("HEY-501: a scope born since the last look counts its first reading from nothing, and one of the first look does not", () => {
   assert.deepEqual(sharesOver([null, [5, 40, 30]]), [undefined, 0.75]);
   assert.deepEqual(sharesOver([[0, 40, 30]]), [undefined]);
+  assert.deepEqual(sharesOver([[5, 40, 30]]), [undefined]);
 });
 
 test("HEY-501: a scope born with one period has a share and keeps what else it says, and one with no CPU controller has none", () => {

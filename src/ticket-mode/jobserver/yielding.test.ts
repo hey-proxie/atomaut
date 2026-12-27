@@ -18,7 +18,7 @@ test("HEY-501: a break check and a test run yield, however they are wrapped", ()
 test("HEY-501: any other command keeps its weight", () => {
   const others = [
     "make", "atomaut budget", "node bin.ts budget", "node break-check.ts", "node scripts/bin.ts", "pnpm build", "pnpm run lint", "npm install", "python -m http.server", "python pytest",
-    "node app.js --test", "cargo test", "deno --test", "python src/bin.ts break-check", "node break-check", "ruby -m pytest", "sh -c pytest", "env --unknown pytest", "pnpm",
+    "node app.js --test", "cargo test", "deno --test", "python src/bin.ts break-check", "node break-check", "ruby -m pytest", "sh -c pytest", "env --unknown pytest", "pnpm", "pnpm --unknown test",
   ];
   assert.deepEqual(yields(others).flatMap((is, at) => (is ? [others[at]] : [])), []);
   assert.equal(isYielding([]), false);
