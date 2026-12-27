@@ -29,6 +29,13 @@ test("HEY-483: a 137 with no scope, or with a scope that has no cap, is told it 
   await assertToldUncapped(async (properties) => properties.length === 0);
 });
 
+/** Assert that a stop with no peak, the slice showing `events`, says the count could not be read and tells the board nothing. */
+async function assertNoRiseKnown(events: readonly (string | null)[]): Promise<void> {
+  const { said, stops } = await stoppedWithNoPeak(events);
+  assert.match(said, /its peak memory and its slice's oom count could not be read/);
+  assert.deepEqual(stops, []);
+}
+
 /** Run a command given 2 GB, as `flags` say, whose scope was stopped with no peak kept, its slice showing `events` at each read in turn; answers the last line, what the board was told and the scopes asked about. */
 async function stoppedWithNoPeak(events: readonly (string | null)[], flags: readonly string[] = []) {
   const shownScopes = new Set<string>();
@@ -67,13 +74,6 @@ test("HEY-483: an oom count that did not rise while the command ran is the host 
   assert.equal(said, "budget: probe was stopped by the kernel: the host was out of memory (systemd kept no peak for it)");
   assert.deepEqual(stops, []);
 });
-
-/** Assert that a stop with no peak, the slice showing `events`, says the count could not be read and tells the board nothing. */
-async function assertNoRiseKnown(events: readonly (string | null)[]): Promise<void> {
-  const { said, stops } = await stoppedWithNoPeak(events);
-  assert.match(said, /its peak memory and its slice's oom count could not be read/);
-  assert.deepEqual(stops, []);
-}
 
 test("HEY-483: an oom count that could not be read before or after the command is not taken for a rise", async () => {
   await assertNoRiseKnown([null, "oom 5\n"]);
