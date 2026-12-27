@@ -93,6 +93,7 @@ test("HEY-482: the Grep and Glob tools are judged by their path, and a Glob by i
   assert.equal(tool("Glob", { pattern: "**/*.ts" }), undefined, "inside one worktree");
   assert.equal(tool("Glob", { pattern: "web/src/**/*.ts", path: "/u/kim/code" }), undefined, "its fixed start is one repository");
   assert.equal(tool("Read", { file_path: "/srv/trees" }), undefined);
+  assert.equal(tool("Grep", { pattern: "x", path: "$WHERE" }), undefined, "a path that cannot be read");
   for (const pattern of ["/u/kim/state/board/tickets/*/brief.md", "/u/kim/.zshrc", "/u/kim/.cache/run.log", "/u/kim/code/web/results/summary.json"]) assert.equal(tool("Glob", { pattern }), undefined, pattern);
   assert.equal(tool("Glob", { pattern: "results/*/summary.json" }), undefined);
 });
@@ -113,6 +114,13 @@ test("HEY-482: a placeholder is no root, and only bfs reads -f as one", () => {
   const code = "/u/kim/code";
   assertAllowed([String.raw`find web/src -name '*.tmp' -exec rm -f {} \;`, String.raw`find web/src -exec cp -f {} /tmp/o \;`, "ls -d web | xargs -I{} du -sh {}"], code);
   assertRefused(["rgrep x ~", "bfs -f /srv/trees -name x", "bfs web -f /srv/trees"]);
+});
+
+test("HEY-482: a help flag is no search, and only an assignment or a loop sets a variable", () => {
+  assertAllowed(["rg -h", "rg -V", "rg --type-list", "rg --pcre2-version", "fd -h"], "/srv/trees");
+  assert.equal(judgeSearch({ tool: "Bash", input: { command: "for d; do rg x $d; done" }, cwd: WORKTREE }, host).unread, 1, "a loop over the arguments gives its variable no value");
+  assertAllowed(["echo R in /srv/trees; rg x $R", "echo R=/srv/trees; rg x $R", "R=/srv/trees true; rg x $R", "R=/srv/trees; read R; rg x $R"]);
+  assertRefused(["local R=/srv/trees; rg x $R", "for in /srv/trees; do rg x /srv/trees; done", "rg x /srv/trees | cat", "ls | rg x /srv/trees"]);
 });
 
 test("HEY-482: a command built to grow without end is read as far as it can be, and never throws", () => {

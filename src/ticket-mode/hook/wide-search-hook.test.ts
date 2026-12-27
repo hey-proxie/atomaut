@@ -59,7 +59,7 @@ test("HEY-482: with no copy the home folder and its caches are guarded silently,
   assert.equal(call(missing, ["Bash", { command: "find ~/.local/share" }]).code, 2);
   assert.equal(call(missing, ["Bash", { command: "rg held /srv/trees" }]).code, 0);
   assert.doesNotMatch(call(missing, ["Bash", { command: "ls" }]).say.join("\n"), /search-roots\.json/);
-  for (const copy of ["not json", "{}", JSON.stringify({ home: "/u", guarded: [1], siblings: [], clones: [] })]) assertUnreadableSaid(copy);
+  for (const copy of ["not json", "{}", JSON.stringify({ guarded: [], siblings: [], clones: [] }), JSON.stringify({ home: "/u", guarded: [1], siblings: [], clones: [] })]) assertUnreadableSaid(copy);
 });
 
 test("HEY-482: a verdict asked for with no guarded folders refuses no search", () => {

@@ -21,8 +21,12 @@ const DAY = 24 * 60 * 60_000;
 export async function replayFromArguments(arguments_: readonly string[]): Promise<void> {
   const { values } = parseArgs({ args: [...arguments_], options: { days: { type: "string", default: "2" }, sessions: { type: "string", default: join(homedir(), ".claude", "projects") } } });
   const host = { roots: searchRootsOf(readTicketSettings()) };
-  const replayed = await recordedCalls(values.sessions, Date.now() - Number(values.days) * DAY);
-  process.stdout.write(reportOf(replayed, host));
+  process.stdout.write(await replayed(values.sessions, Date.now() - Number(values.days) * DAY, host));
+}
+
+/** The report on the sessions under `folder` since `since`, judged against `host`. */
+export async function replayed(folder: string, since: number, host: SearchHost): Promise<string> {
+  return reportOf(await recordedCalls(folder, since), host);
 }
 
 /** Every searching call recorded under `folder` since `since`, one file read at a time; a call a resumed session copied is taken once. */
@@ -66,7 +70,7 @@ function callsIn(line: SessionLine, run: string, since: number): RecordedCall[] 
 }
 
 /** The report on `calls` judged against `host`: each refusal, then the counts. */
-export function reportOf(calls: Replayed, host: SearchHost): string {
+function reportOf(calls: Replayed, host: SearchHost): string {
   const judged = calls.map((call) => ({ call, ...judgeSearch(call, host) }));
   const refused = judged.filter(({ found }) => found !== undefined).map(({ call, found }) => `${call.run}: ${found?.program} ${found?.folder}`);
   const commands = calls.filter(({ tool }) => tool === "Bash").length;
