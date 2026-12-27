@@ -33,6 +33,7 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/state-files/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
+import { markRunRefused } from "./run-refusal.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
 import type { AmendLaidHost, BrowsersEnvironment, ChangedFiles, LayStep, LaidHost, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
@@ -83,7 +84,9 @@ export default async function setup(): Promise<RemoveLaid> {
   return () => {
     const paths = changed();
     remove();
-    if (paths.length > 0) throw new Error(paths.map(changedLine).join("\n"));
+    if (paths.length === 0) return;
+    markRunRefused();
+    throw new Error(paths.map(changedLine).join("\n"));
   };
 }
 

@@ -3,13 +3,14 @@
  *
  * A file that started more when its limit came in is held in `spawn-limits.baseline.json` at the number it was measured at, which only shrinks (`src/packaging/ratchets/spawn-limits-ratchet.test.ts`, `.e2e.test.ts`): `files`
  * holds the ones that started more than `TEST_SPAWN_LIMIT`, `light` the unit test files that started fewer. It counts programs and not
- * seconds, which differ by machine. The count is on where `ATOMAUT_SPAWN_LIMIT=1`, which `ci.yml`'s `suite` sets; each shard judges the files it ran, and writes what it counted to `.rstest/`.
+ * seconds, which differ by machine. The count is on where `ATOMAUT_SPAWN_LIMIT=1`, which `ci.yml`'s `suite` sets, and `check:changed` on Linux; each shard judges the files it ran, and writes what it counted to `.rstest/`.
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describeSpawn } from "../lib/test-runs/spawn-census.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { RUN_ROOT_ENV, testFileOf } from "./private-temporary.ts";
+import { markRunRefused } from "./run-refusal.ts";
 import { countsDirectory, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import type { FileSpawns, SpawnList, Teardown } from "./test-spawn-limit.types.ts";
 
@@ -74,7 +75,9 @@ function judgeRun(directory: string, root: string): void {
   rmSync(directory, { recursive: true, force: true });
   writeCounts(root, files);
   const problems = spawnProblems(files, listedIn(root));
-  if (problems.length > 0) throw new Error(`test-spawn-limit: a unit test starts no program and a *.e2e.test.ts at most ${TEST_SPAWN_LIMIT}, or the file's number in ${SPAWN_LIST_FILE}:\n${problems.join("\n")}`);
+  if (problems.length === 0) return;
+  markRunRefused();
+  throw new Error(`test-spawn-limit: a unit test starts no program and a *.e2e.test.ts at most ${TEST_SPAWN_LIMIT}, or the file's number in ${SPAWN_LIST_FILE}:\n${problems.join("\n")}`);
 }
 
 /**

@@ -9,7 +9,7 @@ export type SpawnList = Readonly<{ files: Readonly<Record<string, number>>; ligh
 export type Teardown = () => void;
 
 /** A run of a canary file: what the child run did, and the counts it wrote. */
-export type CountedRun = ChildRun & { counts: () => Record<string, number> };
+export type CountedRun = ChildRun & { directory: string; counts: () => Record<string, number> };
 
-/** What a counted run is given: the committed list the directory holds, and what `ATOMAUT_SPAWN_LIMIT` is set to. */
-export type CountedOptions = { listed?: SpawnList; asked?: string };
+/** What a counted run is given: the committed list the directory holds, what `ATOMAUT_SPAWN_LIMIT` is set to, and where it is asked to report. */
+export type CountedOptions = { listed?: SpawnList; asked?: string; report?: string };

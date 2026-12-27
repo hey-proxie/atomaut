@@ -13,8 +13,8 @@ export type PullDisarmRequest = Readonly<{ method: string; path: string; body: B
 /** What became of `why` for the run that owns the pull request: the heading it stands under, or why it was not recorded. */
 export type RecordedWhy = Readonly<{ key: string; heading: string }> | Readonly<{ key: string; notRecorded: string }>;
 
-/** What a disarm that took the hold answers: the pull request as it was before (`place` null when the host reports none), and what became of `why` (null when no run owns it). */
-export type Disarmed = Readonly<{ url: string; head: string; queued: boolean; armed: boolean; place: number | null; checks: readonly PullRecordCheck[]; why: RecordedWhy | null }>;
+/** What a disarm that took the hold answers: the pull request as it was before (`place` null when the host reports none), what became of `why` (null when no run owns it), and whether an approval covers the head (null when that could not be read). */
+export type Disarmed = Readonly<{ url: string; head: string; queued: boolean; armed: boolean; place: number | null; checks: readonly PullRecordCheck[]; why: RecordedWhy | null; approved: boolean | null }>;
 
 /** What a disarm that had nothing to do answers: a hand hold is on it, whole. */
 export type AlreadyDisarmed = Readonly<{ url: string; already: true }>;
@@ -33,6 +33,12 @@ export type World = Readonly<{ record?: Partial<PullRecord> | "unreadable"; pull
 
 /** A refusal a test asks for: the world it is in, the body sent, the status it answers with, and the sentence it says. */
 export type Refusal = World & { name: string; body?: Record<string, unknown>; status: number; said: RegExp };
+
+/** A case of what a disarm says of the head's approval: the record's reviews, the pull request's seed, and the answer. */
+export type Coverage = { name: string; reviews: PullRecord["reviews"]; pull: World["pull"]; approved: boolean | null };
+
+/** The `approved` field of a disarm's answer, as a test reads it. */
+export type ApprovedField = { approved: unknown };
 
 /** The `why` field of a disarm's answer, as a test reads it. */
 export type WhyField = { why: unknown };

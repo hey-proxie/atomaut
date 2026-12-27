@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions } from "./private-temporary.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { markRunRefused } from "./run-refusal.ts";
 
 /** The env var the globalSetup publishes the run root in, and the workers read it from. */
 export const RUN_ROOT_ENV = "A11Y_PRIVATE_TMP_RUN";
@@ -90,7 +91,9 @@ export default async function setup(): Promise<FinishRun> {
  */
 export async function finishRun({ runRoot, base = privateBase(), env: environment = process.env, write = (line) => console.error(line) }: FinishRunOptions): Promise<void> {
   const leaks = await reportThenRemove({ runRoot, base, write });
-  if (leaks.length > 0 && isLeakFatal(environment)) throw new Error(`private-tmp: ${leaks.length} test file(s) left something in their private TMPDIR`);
+  if (leaks.length === 0 || !isLeakFatal(environment)) return;
+  markRunRefused(environment);
+  throw new Error(`private-tmp: ${leaks.length} test file(s) left something in their private TMPDIR`);
 }
 
 async function reportThenRemove({ runRoot, base, write }: LeakReportRequest): Promise<Leak[]> {

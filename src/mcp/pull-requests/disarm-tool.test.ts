@@ -23,7 +23,7 @@ const HEAD = "2".repeat(40);
 const ROUTE = 'POST /api/pulls/disarm';
 const CHECKS = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", required: true, detailsUrl: null }];
 const CHECKS_SAID = "checks: 1 green, 0 red, 0 pending; required red: none";
-const DISARMED = { url: URL, head: HEAD, queued: true, armed: true, place: 3, checks: CHECKS, why: null };
+const DISARMED = { url: URL, head: HEAD, queued: true, armed: true, place: 3, checks: CHECKS, why: null, approved: true };
 const HELD = "Auto-merge is off and hold:board is on until it is armed again with arm";
 
 /**
@@ -90,14 +90,23 @@ async function closingAfter<T>(board: Closable, run: Run<T>): Promise<T> {
 test("HEY-368 acceptance: disarm goes MCP to HTTP to the board's route to the fake GitHub and the fake tracker: the hold made, the place and checks said, why recorded", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-9", { description: "Stuck.\n" })]);
   const host = createFakeCodeHost();
-  host.seedPull("a11ign/lab", 7, { head: HEAD, record: { merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: true, queued: true, queuePosition: 2 }, checks: CHECKS } });
+  host.seedPull("a11ign/lab", 7, { head: HEAD, record: { merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: true, queued: true, queuePosition: 2 }, checks: CHECKS, reviews: [] } });
   const queue = { entries: [{ ticket: { key: "A11-9" }, phase: "finished", review: [{ repo: "lab", url: URL }] }] } as unknown as Queue;
   const dependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: temporaryDirectory("disarm-acceptance-"), queue: () => queue };
   const served = await serveFakeBoard({ [ROUTE]: async (body) => (await mcpRoutes(dependencies, { method: "POST", path: ROUTE.slice(5), body })) ?? [404, { error: "no route" }] }, KEY);
   const [tool] = disarmTools({ board: boardClientOf(served.port, KEY) });
   const answer = await closingAfter(served, () => tool.call({ pull: "lab#7", why: "to push a correction", confirm: true }));
-  assert.deepEqual(answer, { text: `${URL} at 2222222: taken out of the merge queue, where it was at place 2; ${CHECKS_SAID}. ${HELD}. Why is recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-05)"` });
+  assert.deepEqual(answer, { text: `${URL} at 2222222: taken out of the merge queue, where it was at place 2; ${CHECKS_SAID}. ${HELD}. Whether an earlier approval covers this head could not be read. Why is recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-05)"` });
   assert.ok(host.calls.includes(`holdFromQueue ${URL} true`));
   const tracked = await tracker.read("A11-9");
   assert.match(tracked?.description ?? "", /to push a correction/);
+});
+
+testEach("HEY-468: disarm says when no approval covers the head, or that it could not be read", [
+  { name: "none", approved: false, said: ". No approval covers this head, so it could not have merged as it is; it is still reviewed while it is held" },
+  { name: "unread", approved: null, said: ". Whether an earlier approval covers this head could not be read" },
+  { name: "covered", approved: true, said: "" },
+], async ({ approved, said }) => {
+  const answer = await disarm({ pull: "lab#7", confirm: true }, { [ROUTE]: { ...DISARMED, approved } });
+  assert.equal(answer.text, `${URL} at 2222222: taken out of the merge queue, where it was at place 3; ${CHECKS_SAID}. ${HELD}${said}`);
 });
