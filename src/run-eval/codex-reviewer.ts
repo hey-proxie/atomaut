@@ -14,9 +14,10 @@ const runAsync = promisify(execFile);
 /**
  * Ask the reviewer, working in `cwd`, and return its last message. Throws when `codex` fails or runs past twenty minutes. There is one copy, so the two evals' verdicts come from the same reviewer, started the same way.
  * @param ask the reviewer's prompt, tree, model and effort
+ * @param options the flags placed before the prompt
  */
-export async function codexReview(ask: ReviewAsk): Promise<string> {
-  const { text } = await runCodex(ask, []);
+export async function codexReview(ask: ReviewAsk, options: readonly string[] = []): Promise<string> {
+  const { text } = await runCodex(ask, options);
   return text;
 }
 
