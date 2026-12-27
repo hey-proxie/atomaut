@@ -21,7 +21,6 @@ import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
 import { readFlagSwitchesFor } from "./flags/flag-switch-ledger.ts";
 import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat-program.ts";
-import { tapShadowReads } from "./readings/shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";
@@ -203,7 +202,7 @@ function decideTick(lanes: GateLanes) {
   const settled: DecideLanes = { ...lanes, offBoard, primaryDrift, required, baseTip, armingSplit };
   const decideArguments = { primaryDrift, primaryPaced: !settled.primaryRead, prs: withPrReads(settled),
     ...decideRowArguments(settled), ...decideClaimArguments(settled), ...decideHostArguments(settled) };
-  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArguments), primaryDrift));
+  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndReport(decideArguments), primaryDrift));
   return { pools, offBoard, primaryDrift, required, baseTip, armingSplit, decideArgs: decideArguments, decided };
 }
 
@@ -258,14 +257,11 @@ function performTickOrders(lanes: GateLanes & ReturnType<typeof decideTick> & { 
 }
 
 /**
- * #2849: `decide`, with the call RECORDED for the shadow-window runner (#2846): the arguments it was given and its RAW return, before
- * `withStalePrimaryNotice`. A helper rather than three lines in `main`, which is at its physical-line limit. DORMANT unless
- * `<stateDir>/shadow-window-open` exists, and a failed write is a stderr line, never a different tick (`shadow-reads.ts`).
- * @param decideArguments the arguments `decide` is given, recorded for the shadow runner
+ * `decide`, with the readings it drops reported on the log.
+ * @param decideArguments the arguments `decide` is given
  */
-function decideAndTap(decideArguments: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
+export function decideAndReport(decideArguments: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
   const orders = decide(decideArguments);
-  tapShadowReads({ args: decideArguments, orders, stateDir: REVIEWER_STATE_DIR });
   reportClearingDrops(decideArguments);
   return orders;
 }

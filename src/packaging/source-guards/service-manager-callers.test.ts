@@ -10,7 +10,6 @@ import { defaultSystemctl } from "../../host-units/host-drift-findings-and-notes
 import { defaultRun, runWithin } from "../../install/service/command-runs.ts";
 import { runShown } from "../../monitoring/install-program.ts";
 import { runQuietly } from "../../monitoring/refresh.ts";
-import { disableTimerNow } from "../../shadow-window/window-end.ts";
 import { liveUnitSeams } from "../../ticket-mode/ticket-process/machine.ts";
 import { restartLongRunning } from "../../update-tool-program.ts";
 
@@ -24,7 +23,6 @@ const ROUTED = [
   "src/install/service/command-runs.ts",
   "src/monitoring/install-program.ts",
   "src/monitoring/refresh.ts",
-  "src/shadow-window/window-end.ts",
   "src/ticket-mode/ticket-process/machine.ts",
   "src/update-tool-program.ts",
 ];
@@ -69,7 +67,6 @@ const NO_SUCH_UNIT = "atomaut-hey373-no-such-unit.service";
 
 test("the exported callers refuse in a test run", async () => {
   assert.throws(() => defaultSystemctl(["stop", NO_SUCH_UNIT]), /HEY-373/);
-  assert.throws(() => disableTimerNow(NO_SUCH_UNIT), /HEY-373/);
   await assert.rejects(liveUnitSeams().stop(NO_SUCH_UNIT), /HEY-373/);
   const said: string[] = [];
   restartLongRunning([NO_SUCH_UNIT], { out: { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); } } });

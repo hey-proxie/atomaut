@@ -16,7 +16,7 @@ import type { NodeProgram, NodeUnit, PackageManifest } from "./no-loader.types.t
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOST_NODE = "%h/.local/bin/node";
-const NODE_UNITS = ["compile-cache-prune", "confidence-post", "crash-recover", "event-receiver", "event-tunnel", "event-tunnel", "kernel-reboot", "otel-receiver", "shadow-window", "tmp-prune", "trace-ingest", "trace-publish", "trace-publish-serve", "work-tick", "worktree-prune"];
+const NODE_UNITS = ["compile-cache-prune", "confidence-post", "crash-recover", "event-receiver", "event-tunnel", "event-tunnel", "kernel-reboot", "otel-receiver", "tmp-prune", "trace-ingest", "trace-publish", "trace-publish-serve", "work-tick", "worktree-prune"];
 const NODE_FLOOR_THAT_STRIPS = 24;
 
 const manifest: PackageManifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));

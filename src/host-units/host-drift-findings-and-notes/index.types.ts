@@ -11,9 +11,6 @@ export type Finding = {unit: string, problem: string, detail: string, revertsIde
  */
 export type InstalledCopyState = "current" | "stale" | "unshipped";
 
-/** When a timer window ended: the cause, the number of ticks it ran, and the time it stopped. */
-export type WindowEnd = { cause: string, ticks: number, at: string };
-
 /** A file an install owns: where it goes, what it must hold, and `moved`, the line an install says beside its own when replacing the file is worth one. */
 export type OwnedIdentityFile = { label: string; target: string; mode: number; expected: string | null; moved?: string; };
 

@@ -60,14 +60,14 @@ test("HEY-414: a second pass, with the socket listening and unchanged, changes n
 });
 
 test("HEY-414: a socket that does not hold its port is a finding in a socket's words", () => {
-  const state = { unit: SOCKET, present: true, current: true, identityRevert: [] as string[], windowEnded: null };
+  const state = { unit: SOCKET, present: true, current: true, identityRevert: [] as string[] };
   assert.deepEqual(unitDrift([{ ...state, enabled: "disabled", active: "inactive" }]).map(({ problem }) => problem), ["SOCKET NOT ENABLED"]);
   assert.deepEqual(unitDrift([{ ...state, enabled: "enabled", active: "failed" }]).map(({ problem }) => problem), ["SOCKET ENABLED BUT NOT LISTENING"]);
   assert.deepEqual(unitDrift([{ ...state, enabled: "enabled", active: "active" }]), []);
 });
 
 test("HEY-414: a socket that listens and is not enabled names the command that enables it, since no install touches one that listens", () => {
-  const [finding] = unitDrift([{ unit: SOCKET, present: true, current: true, identityRevert: [], enabled: "disabled", active: "active", windowEnded: null }]);
+  const [finding] = unitDrift([{ unit: SOCKET, present: true, current: true, identityRevert: [], enabled: "disabled", active: "active" }]);
   assert.equal(finding.manualFix, true);
   assert.match(finding.detail, new RegExp(`systemctl --user enable ${SOCKET}`));
 });

@@ -210,5 +210,5 @@ test("main starts the fetch before its first read, and settles it only after the
   assert.ok(started > 0, "main must start the fetch");
   assert.ok(started < main.indexOf("diskHeadroomTick()"), "before the first read of the tick");
   assert.ok(started < main.indexOf("readPrs()"));
-  assert.ok(main.indexOf("holdForIncidentNow(") > main.indexOf("decideAndTap("), "and the hold reads what was decided");
+  assert.ok(main.indexOf("holdForIncidentNow(") > main.indexOf("decideAndReport("), "and the hold reads what was decided");
 });

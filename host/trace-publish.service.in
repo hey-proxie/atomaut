@@ -36,7 +36,7 @@ Environment=GH_CONFIG_DIR=@@workersDir@@/gh
 # far above a measured pass, and each page has its own thirty-minute limit inside it.
 TimeoutStartSec=7200
 
-# `%h/.local/bin/node <repository-relative path>`, the shape shadow-window.service explains: the tree copy IS the program, not copied anywhere.
+# `%h/.local/bin/node <repository-relative path>`: the tree copy IS the program, not copied anywhere.
 ExecStart=%h/.local/bin/node packages/agent-org/src/trace/publish.ts
 
 # NO [Install] SECTION, and its absence is load-bearing: `WantedBy=default.target` would run this oneshot at every boot. The timer is the only thing that may start it.

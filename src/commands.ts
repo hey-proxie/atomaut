@@ -146,7 +146,6 @@ export const COMMAND_TABLE = {
   "queue-stalled": { program: "queue/queue-stalled.ts", description: "Name the armed, green pull requests that can never merge" },
   "reconstitution-drill": { program: "commands/readings/reconstitution-drill-cli.ts", description: "Rebuild each agent's first message from a fresh clone, as a recovery drill" },
   "row-reachability": { program: "row-reachability.ts", description: "Say whether a row can be started, from the tree and not from its label" },
-  "shadow-window": { program: "shadow-window.ts", description: "Run the candidate gate beside the live one, and record where they differ" },
   "token-audit": { program: "commands/accounts/token-audit-cli.ts", description: "Show what the org spent, from its own transcripts" },
   "trunk-revert-guard": { program: "commands/trunk/trunk-revert-guard-cli.ts", description: "Refuse a merge that silently deletes earlier work from `main`" },
   "trunk-sweep": { program: "commands/trunk/trunk-sweep-cli.ts", description: "Check `main` for a gate failure that no event reported" },

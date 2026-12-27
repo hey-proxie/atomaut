@@ -13,7 +13,6 @@ import type { HostOptionalPredicate } from "./unit-inventory-tables.types.ts";
 export const TOOL_ENTRIES = Object.freeze([
   "board-report.service.in", "board-report.timer.in",
   "work-tick.service.in", "work-tick.timer.in", "worktree-prune.service.in", "worktree-prune.timer.in",
-  "shadow-window.service.in", "shadow-window.timer.in",
   "chairman-watch.service.in", "chairman-watch.timer.in",
   "chairman-listen.service.in",
   "atomaut",
