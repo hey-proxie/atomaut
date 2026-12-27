@@ -9,6 +9,7 @@
  * reviews, which the pool and the board's lines use. The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none), and its verdict is what the pool reads back to decide whether the worker goes round again.
  */
 
+import { presentFields } from "../../lib/present-fields.ts";
 import { existsSync } from "node:fs";
 import { repositoryOfClone } from "../../project/declared-clone.ts";
 import { reviewVerdict as verdictOfBody } from "../../review/review-verdict.ts";
@@ -166,7 +167,7 @@ export function reviewerGate(): ReviewerGate {
 export function gateReviewJudge(): ReviewJudge {
   const { trust, orders } = reviewerGate();
   const declared = trust.declaredIdentities();
-  return { fields: orders.REVIEW_PULL_FIELDS, trustOf: (pr) => trust.reviewTrustOf(pr, declared), settledOf: (pr, required) => orders.isSettledGreenOf(pr, required), unrequiredRedOf: (pr, required) => orders.unrequiredRedOf(pr, required) };
+  return { fields: orders.REVIEW_PULL_FIELDS, trustOf: (pr) => trust.reviewTrustOf(presentFields(pr), declared), settledOf: (pr, required) => orders.isSettledGreenOf(pr, required), unrequiredRedOf: (pr, required) => orders.unrequiredRedOf(pr, required) };
 }
 
 /**

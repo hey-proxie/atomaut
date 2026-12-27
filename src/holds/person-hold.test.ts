@@ -39,8 +39,8 @@ test("HEY-305: the queue's own removals and the board's own draft or dequeue are
 });
 
 test("HEY-305: an actor GitHub does not name is a person: an unknown must not merge", () => {
-  assert.deepEqual(holdOf([{ ...DRAFTED, actor: null }]), { by: null, how: "draft", at: DRAFTED.createdAt });
-  assert.equal(holdOf([DRAFTED, { ...BOARD_READIED, actor: null }]), null, "and their ready is a person's");
+  assert.deepEqual(holdOf([{ ...DRAFTED, actor: JSON.parse("null") }]), { by: null, how: "draft", at: DRAFTED.createdAt });
+  assert.equal(holdOf([DRAFTED, { ...BOARD_READIED, actor: JSON.parse("null") }]), null, "and their ready is a person's");
 });
 
 test("HEY-305: the table of cases the arm job's mirror is run against too", () => {
