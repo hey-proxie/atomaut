@@ -39,7 +39,7 @@ function world(one: CheckRecord = check()) {
   made.store.set({ ...made.store.get(), runLog: merged });
   const sweep = async () => { await pool.refreshTracker(); await settledAll(); };
   const unfinished = () => (made.store.get().writers ?? []).filter((run) => run.phase !== "finished").map(({ mode }) => mode);
-  return { clock, releases, codeHost, sweep, unfinished, checkNow: () => loadChecks(path).checks[one.id] };
+  return { clock, releases, codeHost, path, sweep, unfinished, checkNow: () => loadChecks(path).checks[one.id] };
 }
 
 test("HEY-469: a check waits for a release while none holds the merge, and the sweep after one does queues its verifier run", async () => {
@@ -99,6 +99,7 @@ test("HEY-469: releases are read for an agent check no run holds and for a board
   assert.deepEqual(await releaseReads(check({ runner: "board", observe: { spec: WINDOW, from: MERGED_AT, began: MERGED_AT } })), []);
   assert.deepEqual(await releaseReads(check({ runner: "board" })), []);
   assert.deepEqual(await releaseReads(check({ runner: "person" })), []);
+  assert.deepEqual(await releaseReads(check({ state: "passed", closedBy: "agent", closedAt: MERGED_AT })), []);
 });
 
 test("HEY-469: a board check with a dueAt is not read as installed by it", async () => {
@@ -116,4 +117,12 @@ test("HEY-469: a check a sweep routes to a runner, or hands to an agent, is read
   await watched.sweep();
   assert.deepEqual([parked.checkNow().waitingFor, parked.unfinished()], ["release", []]);
   assert.deepEqual([watched.checkNow().waitingFor, watched.unfinished()], ["release", []]);
+});
+
+test("HEY-469: a board check that watches nothing does not stop the read for the checks beside it", async () => {
+  const board = world(check());
+  const beside = check({ id: "HEY-33#2", runner: "board" });
+  saveChecks(board.path, { checks: { [beside.id]: beside, "HEY-33#1": check() } });
+  await board.sweep();
+  assert.deepEqual(board.codeHost.calls.filter((call) => call.startsWith("readReleasesHolding")), READ);
 });

@@ -17,7 +17,7 @@ test("HEY-469: the fake says which of the commits asked its seeded releases hold
 
 test("HEY-469: a code host that reads releases wrongly fails that check", async () => {
   const nothing = { publishes: false, held: [], unread: [] };
-  const answers = [nothing, { publishes: "no", held: [], unread: [] }, { publishes: true, unread: [] }, { publishes: true, held: [] }, { publishes: true, held: ["0".repeat(40)], unread: [] }, { publishes: true, held: [], unread: ["other"] }];
+  const answers = [nothing, { publishes: "no", held: [], unread: [] }, { publishes: true, unread: [] }, { publishes: true, held: [] }, { publishes: true, held: ["0".repeat(40)], unread: [] }, { publishes: true, held: [], unread: ["other"] }, { publishes: true, held: { length: 0 }, unread: [] }, { publishes: true, held: [], unread: { every: () => true } }];
   const check = OPTIONAL_OPERATION_CHECKS[RELEASES_CHECK]!;
   await Promise.all(answers.map((answer, index) => {
     const host = createFakeCodeHost();

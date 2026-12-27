@@ -247,3 +247,10 @@ test("HEY-469: a merge counted by the hour after a failed read stays so when a l
   const released = await read(merge(1, "a"), merge(3, "c", board.at));
   assert.deepEqual([released(merge(1, "a")), released(merge(3, "c"))], [undefined, false]);
 });
+
+test("HEY-469: a merge with no commit, in a repository that publishes releases, says nothing and leaves the hour to decide", async () => {
+  const { context, board } = world();
+  board.answer = { publishes: true, held: [], unread: [] };
+  const released = await releaseReading({ ...context, codeHost: { readReleasesHolding: context.codeHost.readReleasesHolding } }, [merge(1, "a"), merge(2)]);
+  assert.deepEqual([released(merge(1, "a")), released(merge(2))], [false, undefined]);
+});
