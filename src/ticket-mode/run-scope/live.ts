@@ -7,7 +7,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { liveUnitSeams } from "../ticket-process/machine.ts";
 import type { ProcInfo, ProcessSeams } from "./end-left-processes.types.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
-import type { ListingBasis, ProcStat, ReadText, ReadValue } from "./live.types.ts";
+import type { AskManager, ListingBasis, ProcStat, ReadText, ReadValue } from "./live.types.ts";
 
 /** The longest one `busctl` call is waited for. */
 const BUSCTL_MS = 10_000;
@@ -33,6 +33,12 @@ const systemctl = (commandArguments: readonly string[]): Promise<string> => new 
     else failed(new Error(stderr.trim().split("\n", 1)[0] || error.message));
   });
 });
+
+/** Whether the user manager, asked through `ask`, still has the unit `unit` loaded; rejects when it cannot be asked. */
+export async function isUnitLoaded(unit: string, ask: AskManager = systemctl): Promise<boolean> {
+  const shown = await ask(["show", "--property=LoadState", unit]);
+  return shown.trim() !== "LoadState=not-found";
+}
 
 const resetFailed = async (unit: string): Promise<void> => void (await systemctl(["reset-failed", unit]));
 

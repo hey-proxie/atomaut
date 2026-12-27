@@ -9,3 +9,6 @@ export type ListingBasis = Readonly<{ own: number; boot: number }>;
 
 /** A read that gives a value, which throws when there is none. */
 export type ReadValue<T> = () => T;
+
+/** The user manager's `systemctl` with `commandArguments`: answers its stdout. */
+export type AskManager = (commandArguments: readonly string[]) => Promise<string>;

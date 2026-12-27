@@ -10,5 +10,8 @@ export type ScopeLimit = Readonly<{ scope: string; cores: number | null }>;
 /** A scope that gets a limit, with the cores that are its own whatever else runs. */
 export type SharedScope = Readonly<{ scope: ScopeSample; share: number }>;
 
-/** What a limit is written through: a `busctl` call, which rejects with what it said, and the board's log. */
-export type LimitSeams = Readonly<{ busctl: (commandArguments: readonly string[]) => Promise<void>; log: (line: string) => void }>;
+/** What a limit is written through: a `busctl` call, which rejects with what it said, whether the user manager still has a scope loaded, and the board's log. */
+export type LimitSeams = Readonly<{ busctl: (commandArguments: readonly string[]) => Promise<void>; isLoaded: (scope: string) => Promise<boolean>; log: (line: string) => void }>;
+
+/** What became of one write: it was made, its scope was gone, or it was refused, with why. */
+export type Written = "written" | "gone" | Readonly<{ refused: string }>;
