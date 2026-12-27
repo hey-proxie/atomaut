@@ -38,14 +38,20 @@ async function afterPasses(made: ReturnType<typeof board>, passes = 2): Promise<
   return made.stopped;
 }
 
-/** A board over a made-up host of `procs` and their `cmdlines`, whose processes cannot be listed when `listFails` and whose panes cannot be read when `panesFail`, and the scopes it was asked to stop. */
-function board({ procs, cmdlines = {}, listFails = false, panesFail = false }: BrowserBoardSetup) {
+/** A board over a made-up host of `procs` and their `cmdlines`, whose processes cannot be listed when `listFails` and whose panes cannot be read when `panesFail`, whose stops are refused for `refuse` or find the scope `gone`, and the scopes it was asked to stop. */
+function board({ procs, cmdlines = {}, listFails = false, panesFail = false, refuse, gone = false }: BrowserBoardSetup) {
   const host = fakeHost({});
   const stopped: string[] = [];
   const scopes: ScopeSeams = {
     ...host.seams,
     scopes: async () => [],
-    busctl: async (commandArguments) => void (commandArguments.includes("StopUnit") && stopped.push(commandArguments.at(-2)!)),
+    isLoaded: async () => !gone,
+    busctl: async (commandArguments) => {
+      if (!commandArguments.includes("StopUnit")) return;
+      if (gone) throw new Error(`Call failed: Unit ${commandArguments.at(-2)!} not loaded.`);
+      if (refuse !== undefined) throw new Error(refuse);
+      stopped.push(commandArguments.at(-2)!);
+    },
     read: (path) => {
       const text = cmdlines[Number(/^\/proc\/(\d+)\/cmdline$/.exec(path)?.[1])];
       if (text === undefined) throw new Error("ENOENT");
@@ -76,6 +82,16 @@ test("HEY-294: an orphan browser scope working in a worktree is stopped on the s
   assert.deepEqual(made.stopped, []);
   assert.deepEqual(await logged(() => endLeftBrowsers(made.ctx)), [`ticket:serve: ${SCOPE}: stopped a leftover browser of HEY-1, 2 processes\n`]);
   assert.deepEqual(made.stopped, [SCOPE]);
+});
+
+test("HEY-486: a stop that finds the browser's scope gone logs nothing", async () => {
+  const made = board({ procs: inTree(), gone: true });
+  assert.deepEqual(await logged(async () => void (await afterPasses(made))), []);
+});
+
+test("HEY-486: a refused stop of a browser's scope is one line with the manager's error", async () => {
+  const made = board({ procs: inTree(), refuse: "Access denied" });
+  assert.deepEqual(await logged(async () => void (await afterPasses(made))), [`ticket:serve: ${SCOPE}: a leftover browser of HEY-1 was not stopped (Access denied)\n`]);
 });
 
 test("HEY-294: a browser known only by its --user-data-dir under the runs' TMPDIRs is stopped, whether its command line is NUL- or space-separated", async () => {

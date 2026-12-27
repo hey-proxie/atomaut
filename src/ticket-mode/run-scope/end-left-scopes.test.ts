@@ -35,7 +35,7 @@ async function assertSpared(setup: ScopesBoardSetup): Promise<void> {
 
 /** A board over the host of `setup`, passed over `passes` times: what it was asked to stop, the scopes left and the log. */
 async function pass(setup: ScopesBoardSetup, passes = 1) {
-  const { failed = [], stoppedAtCap = false, scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterList, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
+  const { failed = [], stoppedAtCap = false, scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterList, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false, gonePasses = [] } = setup;
   let passNumber = 0;
   const stateDirectory = temporaryDirectory("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDirectory, "tickets", folder), { recursive: true });
@@ -47,10 +47,12 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
   const environs = new Map(Object.values(shells).map((shell, at) => [4000 + at, shell.environ]));
   const seams: ScopeSeams = {
     ...host.seams,
+    isLoaded: async () => !gonePasses.includes(passNumber),
     read: (path) => (path.endsWith("/environ") ? environs.get(Number(/^\/proc\/(\d+)\//.exec(path)![1])) ?? "" : host.seams.read(path)),
     busctl: async (commandArguments) => {
       const at = commandArguments.indexOf("StopUnit");
       if (at === -1) return host.seams.busctl(commandArguments);
+      if (gonePasses.includes(passNumber)) throw new Error(`Call failed: Unit ${commandArguments[at + 2]!} not loaded.`);
       if (refuse !== undefined) throw new Error(refuse);
       stopped.push(commandArguments[at + 2]!);
       if (!lingers) live.splice(live.indexOf(commandArguments[at + 2]!), 1);
@@ -152,6 +154,16 @@ test("a stop the manager refuses is logged once for the scope and tried again at
   const made = await pass({ scopes: [HEY_227_RUN], shells: { "p:1": shellIn(HEY_237_RUN) }, refuse: "Access denied" }, 3);
   assert.equal(made.lines.filter((line) => line.includes(`its left scope ${HEY_227_RUN} (3 processes) was not ended (Access denied)`)).length, 1, made.lines.join(""));
   assert.deepEqual(made.live, [HEY_227_RUN]);
+});
+
+test("HEY-486: a stop that finds the scope gone logs nothing", async () => {
+  const made = await pass({ scopes: [HEY_227_RUN], shells: { "p:1": shellIn(HEY_237_RUN) }, gonePasses: [0] });
+  assert.deepEqual(made.lines, []);
+});
+
+test("HEY-486: a scope found gone does not silence a refusal at a later pass", async () => {
+  const made = await pass({ scopes: [HEY_227_RUN], shells: { "p:1": shellIn(HEY_237_RUN) }, gonePasses: [0], refuse: "Access denied" }, 2);
+  assert.deepEqual(made.lines.map((line) => line.includes("was not ended (Access denied)")), [true], made.lines.join(""));
 });
 
 test("a board given no runScopes, or seams with no scopes read, stops nothing", async () => {
