@@ -1,5 +1,7 @@
+import type { Budget } from "./index.types.ts";
 import type { Answer, Ask, Asker, Look } from "./index.types.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import type { Lease } from "./index.types.ts";
 
 export type Reply = (answer: Answer) => void;
@@ -30,6 +32,10 @@ export type DeskSeams = Readonly<{
   now: () => number;
   newId: () => string;
   log: (line: string) => void;
+  /** Keep `peak` under each of `keys`. */
+  learn: (keys: readonly string[], peak: Peak) => void;
+  /** Say on the log of the run `unit` that a command of it was stopped. */
+  stopped: (unit: string, body: CommandStoppedBody) => void;
 }>;
 
 /** A test of whether a lease is gone, which a lease that its holder no longer keeps is. */
@@ -49,3 +55,6 @@ export type ElasticCorrection = Readonly<{ startedJobs: number; running: number 
 
 /** One figure of a lease, such as its jobs or its memory. */
 export type LeaseFigure = (lease: Lease) => number;
+
+/** What a command is sized by: the learnt peaks, the asker's budget, the look at the host, and the memory its jobs may take together. */
+export type Sizing = Readonly<{ peaks: Peaks; budget: Budget; look: Look; room: number }>;

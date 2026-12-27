@@ -17,6 +17,8 @@
  * A unit with an open pane whose shell is in no run scope yet (the scope is being made, or was refused) is not left: its pane's environment names it (`ATOMAUT_RUN_UNIT`). A parked run keeps its pane, so it is spared with no rule of its own.
  * A starting or running new-ticket or publish run counts as live. A run the queue holds as live or parked is spared whatever the panes show (herdr may list no pane while it restores them): its own scopes are never left, and its command scopes only when they are older than the scope its pane's shell is in.
  *
+ * FIRST OF EACH PASS, the failed scopes of commands are cleared (`forget-failed-scopes.ts`, HEY-467).
+ *
  * WHAT LIVES ON AFTER A PANE CLOSES: a ticket's declared process (`atomaut process start`), which runs in a `.service` unit of its own that the listing of run scopes never returns, until its ticket ends or its limit passes; the scopes
  * of a run the queue holds as live or parked (but for its command scopes older than the run's current one); a unit whose open pane's shell is in no scope yet; and a scope that cannot be shown to be this board's. A reviewer has no
  * declared process, so a finished reviewer's scope is ended whole.
@@ -30,6 +32,7 @@ import { batchDirectory } from "../pool/pool-paths.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { shellOf, isPaneGone } from "./cap-pane.ts";
+import { forgetFailedScopes } from "./forget-failed-scopes.ts";
 import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope } from "./scope.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
 import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
@@ -75,7 +78,7 @@ async function passSafely(context: PoolContext, seams: ScopeSeams, listScopes: L
  * @param listScopes the read of the runs' slice
  */
 async function passOver(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<void> {
-  const scopes = await listScopes();
+  const scopes = await clearFailedAndListRest(context, seams, listScopes);
   const panes = await openPanes(context, seams);
   const memory = memoryOf(context);
   memory.seen = seenNow(memory.seen, scopes, panes);
@@ -84,6 +87,19 @@ async function passOver(context: PoolContext, seams: ScopeSeams, listScopes: Lis
   const due = dueOf(left, board, memory.leftLast);
   memory.leftLast = new Set(left.map(({ name }) => name));
   for (const scope of due) await stopLeft(context, seams, scope);
+}
+
+/**
+ * The scopes of `listScopes` that did not end failed. The failed ones are cleared first, not stopped (`forget-failed-scopes.ts`, HEY-467).
+ * @param context the board
+ * @param seams what the machine is read and called through
+ * @param listScopes the read of the runs' slice
+ */
+async function clearFailedAndListRest(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<SliceScope[]> {
+  const listed = await listScopes();
+  const failed = listed.filter((scope) => scope.failed !== undefined).map((scope) => ({ name: scope.name, ...scope.failed! }));
+  await forgetFailedScopes(context, seams, { failed, units: boardOf(context).units, say: (subject, line) => sayOnce(context, subject, line) });
+  return listed.filter((scope) => scope.failed === undefined);
 }
 
 /**

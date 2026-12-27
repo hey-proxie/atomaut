@@ -75,11 +75,12 @@ test("HEY-246: the same run is admitted with 4 jobs from a measured peak that sa
   assert.equal(granted(asked(old.desk, { pid: 1, jobs: 12, name: "replay" })).jobs, 4);
 });
 
-test("HEY-246: the larger of the named and the measured memory for a job is taken", () => {
+test("HEY-467: the memory named for a job wins over what was measured", () => {
   const { desk, world } = madeUpDesk();
   world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   world.peaks = { "cmd:replay": [{ memoryBytes: 12 * GB, cores: 4, at: 0, jobs: 12 }] };
-  assert.equal(granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 12 * GB, name: "replay" })).jobs, 6);
+  const lease = granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 12 * GB, name: "replay" }));
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [8, 8 * GB], "1 GB a job as named, not the 1.2 GB measured");
 });
 
 test("HEY-246: a total named with no jobs stays a total that waits, with its jobs limited by the measured memory for each", () => {

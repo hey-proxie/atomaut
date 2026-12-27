@@ -35,7 +35,7 @@ export function pressureGuardOf(stateDirectory: string, board: BoardRead, named:
   const watch = pressureWatchOf({ stateDir: stateDirectory, log, relief, board });
   const stalled = stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand });
   const jobserver = new Jobserver({ stateDir: stateDirectory, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
-    own: () => named.load.look(),
+    own: () => named.load.look(), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     onSample: (sample, state) => afterLook({ relief, watch, stalled, load: named.load }, sample, state) });
   return { jobserver, relief };
 }

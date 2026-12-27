@@ -4,6 +4,7 @@ import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { constants } from "node:os";
 import { attempt } from "../../lib/attempt.ts";
+import { liveCheckoutReads } from "./command-key.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import { liveShareSeams } from "./share-seams.ts";
 import type { CommandDependencies } from "./index.types.ts";
@@ -22,6 +23,7 @@ export function liveDependencies(environment: NodeJS.ProcessEnv = process.env): 
     ...liveShareSeams(environment, () => hostSettingsOf(environment).stateDir),
     canScope,
     cgroup: ownCgroup,
+    ...liveCheckoutReads,
     systemctl: userManager,
     run: runCommand,
   };

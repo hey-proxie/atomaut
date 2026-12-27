@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { expectedPeak, expectedPerJob, isUnknownKind, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
+import { expectedPeak, expectedPerJob, isUnknownKind, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak, COMMANDS_KEPT, learntKey } from "./peaks.ts";
 import type { Peak, Peaks } from "./peaks.types.ts";
 import { hostSample, scopeSample } from "./samples.test.support.ts";
 import type { KeysOfUnit } from "./peaks.types.ts";
@@ -200,4 +200,11 @@ test("HEY-450: with two labels a round key with too few peaks is passed over, an
 test("HEY-450: the five peaks that held HEY-439's round at 10.3 GB ask for 5.9 GB", () => {
   const figure = expectedPeak(keyed(ROUNDS, [4.9, 9.4, 4.7, 0.2, 8.6]), [ROUNDS])!.memoryBytes;
   assert.equal(figure, Math.ceil(4900 * 1.2));
+});
+
+test("HEY-467: of 301 commands the 300 measured last are kept, and no other kind of key is dropped", () => {
+  let peaks: Peaks = withPeak({}, KEY, { memoryBytes: 1, cores: 1, at: 0 });
+  for (let at = 1; at <= COMMANDS_KEPT + 1; at += 1) peaks = withPeak(peaks, learntKey(`c${at}`), { memoryBytes: 1, cores: 1, at });
+  assert.equal(Object.keys(peaks).length, COMMANDS_KEPT + 1);
+  assert.deepEqual([peaks[learntKey("c1")], peaks[learntKey("c2")]?.length, peaks[KEY]?.length], [undefined, 1, 1]);
 });

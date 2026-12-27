@@ -25,3 +25,10 @@ test("HEY-292: a scope is read with its processes' herdr sessions and command na
   assert.deepEqual(listed, [{ name: "a.scope", processes: 3, sessions: ["tickets"], commands: ["zsh", "rg", "codex-linux-san"] }]);
   assert.ok(!JSON.stringify(listed).includes("secret"));
 });
+
+test("HEY-467: a failed scope is read with how it ended and no processes, and an active one with no failure", () => {
+  const shown = "Id=b.scope\nControlGroup=\nActiveState=failed\nResult=oom-kill\nMemoryPeak=10\nMemoryMax=20\n\nId=a.scope\nControlGroup=/slice/a.scope\nActiveState=active\nResult=success\n";
+  const [failed, active] = scopesOf(shown, (path) => (path === "/sys/fs/cgroup/cgroup.procs" ? "1\n" : read(path)));
+  assert.deepEqual(failed, { name: "b.scope", processes: 0, sessions: [], commands: [], failed: { result: "oom-kill", peakBytes: 10, capBytes: 20 } });
+  assert.equal(active!.failed, undefined);
+});

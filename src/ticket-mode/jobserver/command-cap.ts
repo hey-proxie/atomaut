@@ -2,12 +2,14 @@
 /**
  * A command `budget run` starts in a run is held to its lease (HEY-294): its scope gets `MemoryMax` of the lease and some headroom, no swap, and ends whole when it grows past that. It is stopped, not slowed: `MemoryHigh`
  * can leave a runaway crawling just under the limit while it holds its lease. With swap, a runaway fills the disk queue before it is stopped, which is what stalled the host.
+ *
+ * A STOPPED COMMAND'S FAILED SCOPE IS FORGOTTEN (HEY-467), after the board is told of the stop, so clearing it never loses why it ended.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
-import type { UnitControl } from "./index.types.ts";
-import type { Capped, PeakAndCap, ScopeEnd } from "./command-cap.types.ts";
+import type { NextAllowed, UnitControl } from "./index.types.ts";
+import type { Capped, PeakAndCap, ScopeEnd, TellStopped } from "./command-cap.types.ts";
 
 const LEAST_HEADROOM = 2 * BYTES_PER_GB;
 const MOST_HEADROOM = 4 * BYTES_PER_GB;
@@ -17,6 +19,8 @@ const REACHED = 0.95;
 
 const SETTLE_TRY_MS = 100;
 const SETTLE_TRIES = 20;
+/** A command killed for memory is waited for longer, 10 seconds: a scope that settles after its `budget run` has gone stays failed. */
+const STOP_SETTLE_TRIES = 100;
 const SETTLED_PROPERTIES = ["ActiveState", "Result", "MemoryPeak", "MemoryMax"];
 
 
@@ -42,25 +46,38 @@ export async function raiseCap(control: UnitControl, scope: string, leaseBytes: 
 }
 
 
-/** Why the command of `capped`, which ended killed, was stopped, read from its scope through `control`; null when memory did not stop it or its scope cannot be read. */
-export async function stoppedWords(control: UnitControl, capped: Capped): Promise<string | null> {
-  const end = await scopeEnd(control, capped.scope);
-  return end?.result === "oom-kill" ? oomWords(capped, { peak: end.peakBytes, cap: end.capBytes }) : null;
+/** Why the command of `capped`, which ended killed, was stopped, read from its scope through `control`; null when memory did not stop it or its scope cannot be read. `tell` is told of a stop at the cap, and only then is a failed scope forgotten. */
+export async function stoppedWords(control: UnitControl, capped: Capped, tell: TellStopped = async () => null): Promise<string | null> {
+  const read = await attemptAsync(() => settled(control, capped.scope, STOP_SETTLE_TRIES));
+  if (!read.ok) return null;
+  const { result, peakBytes, capBytes } = endOf(read.value);
+  const words = result === "oom-kill" ? await oomWords(capped, { peak: peakBytes, cap: capBytes }, tell) : null;
+  if (read.value.ActiveState === "failed") await forget(control, capped.scope);
+  return words;
 }
 
 /** How the ended scope `scope` ended, read through `control`, which then forgets a failed one; null when it cannot be read. */
 export async function scopeEnd(control: UnitControl, scope: string): Promise<ScopeEnd | null> {
-  const read = await attemptAsync(() => settled(control, scope));
+  const read = await attemptAsync(() => settled(control, scope, SETTLE_TRIES));
   if (!read.ok) return null;
-  const unit = read.value;
-  if (unit.ActiveState === "failed") await attemptAsync(() => control.systemctl(["reset-failed", scope]));
-  return { result: unit.Result ?? "", peakBytes: Number(unit.MemoryPeak), capBytes: Number(unit.MemoryMax) };
+  if (read.value.ActiveState === "failed") await forget(control, scope);
+  return endOf(read.value);
 }
 
-/** The properties of `scope` once it has ended, read through `control`, or as they are once {@link SETTLE_TRIES} reads have been made. */
-async function settled(control: UnitControl, scope: string): Promise<Record<string, string>> {
+/** How a scope with the properties of `unit` ended. PURE. */
+const endOf = (unit: Record<string, string>): ScopeEnd => ({ result: unit.Result ?? "", peakBytes: Number(unit.MemoryPeak), capBytes: Number(unit.MemoryMax) });
+
+/** Have `control` forget the failed `scope`, trying once more when it is refused. */
+async function forget(control: UnitControl, scope: string): Promise<void> {
+  const reset = (): Promise<string> => control.systemctl(["reset-failed", scope]);
+  const first = await attemptAsync(reset);
+  if (!first.ok) await attemptAsync(reset);
+}
+
+/** The properties of `scope` once it has ended, read through `control`, or as they are once `most` more reads have been made. */
+async function settled(control: UnitControl, scope: string, most: number): Promise<Record<string, string>> {
   let unit = await shown(control, scope, SETTLED_PROPERTIES);
-  for (let tries = 0; !(unit.ActiveState === "failed" || unit.ActiveState === "inactive") && tries < SETTLE_TRIES; tries += 1) {
+  for (let tries = 0; !(unit.ActiveState === "failed" || unit.ActiveState === "inactive") && tries < most; tries += 1) {
     await (control.pause ?? sleep)(SETTLE_TRY_MS);
     unit = await shown(control, scope, SETTLED_PROPERTIES);
   }
@@ -73,10 +90,25 @@ async function shown(control: UnitControl, scope: string, properties: readonly s
   return Object.fromEntries(text.split("\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
 }
 
-/** What an `oom-kill` of a command says, given its `name` and what it `leasedBytes`, with the `peak` it reached and the `cap` it had; null when either is not a number. PURE. */
-function oomWords({ name, leasedBytes }: Capped, { peak, cap }: PeakAndCap): string | null {
+/** Whether a `peak` reached the `cap` it had, so it was stopped by it and not by a host out of memory. PURE. */
+export const isAtCap = ({ peak, cap }: PeakAndCap): boolean => peak >= cap * REACHED;
+
+/** What an `oom-kill` of the command `capped` (its `name`, what it `leasedBytes`, and `isMemoryNamed`) says, with the peak and cap in `figures`, once `tell` has said what its next run is allowed; null when either figure is not a number. */
+async function oomWords({ name, leasedBytes, isMemoryNamed }: Capped, figures: PeakAndCap, tell: TellStopped): Promise<string | null> {
+  const { peak, cap } = figures;
   if (!Number.isFinite(peak) || !Number.isFinite(cap)) return null;
-  if (peak < cap * REACHED) return `budget: ${name} was stopped by the kernel at ${gigabytes(peak)}: the host was out of memory`;
+  if (!isAtCap(figures)) return `budget: ${name} was stopped by the kernel at ${gigabytes(peak)}: the host was out of memory`;
+  const next = await tell({ peakBytes: peak, capBytes: cap });
   const lease = leasedBytes === null ? ", its lease and headroom" : ` (${gigabytes(leasedBytes)} leased and ${gigabytes(cap - leasedBytes)} of headroom)`;
-  return `budget: ${name} was stopped: it grew past ${gigabytes(cap)}${lease}. Find what grows, start fewer jobs, or name what it takes with --memory=<size>`;
+  return `budget: ${name} was stopped: it grew past ${gigabytes(cap)}${lease}. ${nextWords(next, { isMemoryNamed })}`;
+}
+
+/** What to do after a stop, by what the `next` run is allowed, when the board said; `isMemoryNamed` says this run named its memory. PURE. */
+function nextWords(next: NextAllowed | null, { isMemoryNamed }: Pick<Capped, "isMemoryNamed">): string {
+  if (next === null) return "Find what grows, start fewer jobs, or name what it takes with --memory=<size>";
+  const { nextBytes, isMost } = next;
+  if (isMost) return `The host can give it no more than ${gigabytes(nextBytes)}: find what grows, or start fewer jobs`;
+  const given = `is given ${gigabytes(nextBytes)} and stopped past ${gigabytes(capOf(nextBytes))}`;
+  if (isMemoryNamed === true) return `The next try without --memory ${given}; a --memory you name is kept as it is`;
+  return `Run it again without --memory: the next try ${given}. If that is more than it should take, find what grows`;
 }

@@ -1,7 +1,7 @@
 /** HEY-434: the commands known to run one process at a time are read through their wrappers, and anything in doubt is unknown */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { oneProcessCommand } from "./one-process.ts";
+import { oneProcessCommand, pastTimingWrappers } from "./one-process.ts";
 
 /** Assert that each of the command lines of `lines`, split at its spaces, is read as `named`. */
 function assertReadAs(named: string | null, lines: readonly string[]): void {
@@ -71,4 +71,9 @@ test("HEY-434: wrappers nest, and what they start is read the same way", () => {
 test("HEY-434: a shell, a script and an empty command are unknown", () => {
   assertReadAs(null, ["sh -c tsc", "bash -c tsc", "./run-tests.sh", "constructor tsc", "toString"]);
   assert.equal(oneProcessCommand([]), null);
+});
+
+test("HEY-467: only the wrappers that time or nice a command are taken off, with their options, and one with options not read is left", () => {
+  for (const argv of [["nohup", "make"], ["timeout", "5", "make"], ["nice", "make"], ["ionice", "-c", "3", "make"]]) assert.deepEqual(pastTimingWrappers(argv), ["make"], argv.join(" "));
+  for (const argv of [["env", "A=1", "make"], ["timeout", "--unread", "5", "make"], ["nohup"]]) assert.deepEqual(pastTimingWrappers(argv), argv, argv.join(" "));
 });

@@ -358,6 +358,13 @@ describe("the Timeline's command-stopped rows", () => {
     ]);
   });
 
+  it("say a command was stopped for memory, and past what when the event says (HEY-467)", () => {
+    const stop = { at: NOW - MINUTE, kind: "command-stopped", command: "sw-full-test", pid: 7, resource: "memory", heldMs: MINUTE, figure: "3.0 GB" } as const;
+    const rows = rowsOf([stop, { ...stop, figure: "" }], { phase: "running" });
+    expect(rows.map(({ text, tone }) => `${text} ${tone}`)).toEqual(["Command stopped for memory: sw-full-test amber", "Command stopped for memory: sw-full-test amber"]);
+    expect(rows.map(({ when }) => when)).toEqual(expect.arrayContaining(["1 min ago", "grew past 3.0 GB · 1 min ago"]));
+  });
+
   it("say CPU for a cpu hold", () => {
     const rows = rowsOf([{ at: NOW - MINUTE, kind: "command-stopped", command: "node burn.js", pid: 7, resource: "cpu", heldMs: 10 * MINUTE, figure: "12.0 CPU min" }], { phase: "running" });
     expect(rows[0]?.when).toBe("held the host's CPU for 10 min while others waited · 1 min ago");

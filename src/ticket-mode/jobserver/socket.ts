@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The jobserver's Unix socket at `<stateDirectory>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `release` and `heartbeat`.
+ * The jobserver's Unix socket at `<stateDirectory>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `stopped`, `release` and `heartbeat`.
  *
  * A SOCKET AND NOT THE HTTP API, because a run never holds the person's board key, and because a lease then ends when its holder's connection closes, as a token of `make`'s jobserver does.
  *
@@ -11,7 +11,7 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { Desk } from "./desk.ts";
-import type { Ask, HoldAsk, Message, ShareAsk } from "./index.types.ts";
+import type { Ask, HoldAsk, Message, ShareAsk, StoppedAsk } from "./index.types.ts";
 import { readLines, sendLine } from "./lines.ts";
 import type { Call, CallHandler, Held, JobserverSocket, KeptAnswer, Serving, ValueTest } from "./socket.types.ts";
 
@@ -21,7 +21,7 @@ export const jobserverSocket = (stateDirectory: string): string => join(stateDir
 /** The longest name of a command or of its scope. */
 const NAME_LIMIT = 200;
 
-const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, hold, release or heartbeat";
+const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, hold, stopped, release or heartbeat";
 
 /**
  * Serve `desk` on the socket at `path`, over one a stopped instance left there, telling `onError` of an error of the listening socket, such as a connection it cannot accept. REJECTS when it cannot listen there, or when
@@ -154,6 +154,7 @@ const OPS: Readonly<Record<string, CallHandler>> = {
   acquire: (call) => acquire(call),
   share: (call) => share(call),
   hold: (call) => hold(call),
+  stopped: (call) => stopped(call),
   release: ({ desk, socket, held, message }) => {
     const id = textOf(message.lease);
     held.leases.delete(id);
@@ -184,6 +185,12 @@ function hold({ desk, socket, held, message }: Call): void {
   sendLine(socket, answer.ok ? { ok: true, lease: answer.lease.id } : answer);
 }
 
+/** Put the `stopped` of the `message` to the `desk` and answer on `socket`. */
+function stopped({ desk, socket, message }: Call): void {
+  const ask = partsOf<StoppedAsk>(message, STOPPED_PARTS);
+  sendLine(socket, typeof ask === "string" ? { ok: false, reason: ask } : desk.stopped(ask));
+}
+
 /** Put the `acquire` of the `message` to the `desk`, answer on `socket`, and keep among what is `held` the lease it gives. */
 function acquire({ desk, socket, held, message }: Call): void {
   const ask = askOf(message);
@@ -203,6 +210,7 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   jobs: (value) => Number.isSafeInteger(value) && (value as number) >= 1,
   minJobs: (value) => Number.isSafeInteger(value) && (value as number) >= 1,
   memoryBytes: (value) => Number.isFinite(value) && (value as number) >= 0,
+  command: isName,
   scope: isName,
   wait: (value) => typeof value === "boolean",
   detached: (value) => typeof value === "boolean",
@@ -217,6 +225,7 @@ const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (val
 const SHARE_PARTS: Readonly<Record<string, ValueTest>> = {
   pid: isCount,
   name: isName,
+  command: (value) => value === undefined || isName(value),
   scope: (value) => value === undefined || isName(value),
   at: (value) => Number.isFinite(value),
   startedJobs: isCount,
@@ -246,6 +255,7 @@ function isElasticPart(value: unknown): boolean {
 const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   pid: isCount,
   name: isName,
+  command: optional(isName),
   scope: optional(isName),
   jobs: isCount,
   memoryBytes: isBytes,
@@ -257,6 +267,8 @@ const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   baselineBytes: optional(isBytes),
   estimated: optional((value) => typeof value === "string" && value.length <= REASON_LIMIT),
 };
+
+const STOPPED_PARTS: Readonly<Record<string, ValueTest>> = { pid: isCount, scope: isName, peakBytes: isBytes, capBytes: isBytes };
 
 /** The parts of `message` that `parts` names, or why they are not those. PURE. */
 function partsOf<T>(message: Message, parts: Readonly<Record<string, ValueTest>>): T | string {

@@ -109,10 +109,16 @@ export function neverFits(asker: Asker, { jobs, memoryBytes }: Wanted, sample: S
   return tooMuchMemory(memoryBytes, sample, reserve);
 }
 
+/** The most memory the host of `sample` could ever give a lease. PURE. */
+const mostMemory = (sample: HostSample): number => sample.totalBytes - ordinaryFloor(sample) - reserveOf(sample).memoryBytes;
+
+/** `bytes`, held to the most the host of `sample` could ever give, so what was learnt never waits for ever; as they are on a host that cannot be read. PURE. */
+export const heldToHost = (bytes: number, sample: Sample): number => ("unavailable" in sample ? bytes : Math.min(bytes, mostMemory(sample)));
+
 /** Why `memoryBytes` could never be given on the host of `sample` that keeps the `reserve`, or null. The ordinary floor counts, not the one low swap raises: swap that is full today may not be tomorrow. PURE. */
 function tooMuchMemory(memoryBytes: number, sample: HostSample, reserve: Reserve): string | null {
   const floor = ordinaryFloor(sample);
-  const most = sample.totalBytes - floor - reserve.memoryBytes;
+  const most = mostMemory(sample);
   if (memoryBytes <= most) return null;
   if (memoryBytes > sample.totalBytes) return `asks for ${gigabytes(memoryBytes)}, and the host has ${gigabytes(sample.totalBytes)}`;
   return `asks for ${gigabytes(memoryBytes)}, and at most ${gigabytes(most)} can be given: the host has ${gigabytes(sample.totalBytes)}, keeps ${gigabytes(floor)} free and keeps ${gigabytes(reserve.memoryBytes)} for short work`;

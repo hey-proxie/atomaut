@@ -174,3 +174,13 @@ test("HEY-339: an ask without --wait in the settling time is answered once it pa
   assert.equal(acquired.ok, false, "the held cores are not given out");
   assert.deepEqual(answered, ["hold", "acquire"]);
 });
+
+test("HEY-467: a stop with a field not of its kind is refused, saying which, as is a command that is no short text", async () => {
+  const { path } = await served();
+  const stop = { op: "stopped", pid: 1, scope: "s", peakBytes: 1, capBytes: 1 };
+  for (const [field, value] of [["pid", 0], ["scope", ""], ["peakBytes", -1], ["capBytes", "x"]] as const) {
+    assert.equal(await raw(path, `${JSON.stringify({ ...stop, [field]: value })}\n`), JSON.stringify({ ok: false, reason: `${field} is not of its kind` }));
+  }
+  const long = "c".repeat(201);
+  assert.equal(await raw(path, `${JSON.stringify({ op: "acquire", pid: 1, name: "n", command: long })}\n`), JSON.stringify({ ok: false, reason: "command is not of its kind" }));
+});

@@ -7,7 +7,7 @@ import type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-time
 import { WAIT_ITEM_SEPARATOR } from "../../../src/ticket-mode/wait-on/wait-types.ts";
 import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TicketProcessStep, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.types.ts";
 import { length, NOTE_JOIN, since } from "../runs/runs-model.ts";
-import type { DotTone, TimelineRow, StandoffStep, RereviewEvent, PushCheckStep, Context, ProcessStepWords, ApprovedPull, StartedEvent, FinishedEvent, RequeuedEvent, WakeEvent } from "./run-timeline-model.types.ts";
+import type { CommandStoppedEvent, DotTone, TimelineRow, StandoffStep, RereviewEvent, PushCheckStep, Context, ProcessStepWords, ApprovedPull, StartedEvent, FinishedEvent, RequeuedEvent, WakeEvent } from "./run-timeline-model.types.ts";
 import type { RunEntry } from "../runs/index.types.ts";
 import type { Wait } from "../../../src/ticket-mode/wait-on/index.types.ts";
 const SHORT_HEAD = 7;
@@ -200,9 +200,21 @@ function stateRow(event: TimelineEvent, ago: string, note: string | null): Timel
     case "base-merge": return { text: baseMergeWords(event.url, event.base, event.step), when: joined(ago, note), tone: BASE_MERGE_TONES[event.step] };
     case "tracker-write": return { text: TRACKER_WRITE_WORDS[event.step], when: joined(ago, event.error, note), tone: TRACKER_WRITE_TONES[event.step] };
     case "outcome-unread": return { text: "Its tokens could not be read: no outcome record for this round", when: joined(ago, event.reason, note), tone: "red" };
-    case "command-stopped": return { text: `Command stopped by the board: ${event.command}`, when: joined(`held the host's ${event.resource === "io" ? "disk" : "CPU"} for ${Math.round(event.heldMs / 60_000)} min while others waited`, ago, note), tone: "amber" };
+    case "command-stopped": return commandStoppedRow(event, ago, note);
     default: return null;
   }
+}
+
+/**
+ * The row of a command that was stopped: by the board for what it held of the host, or at its own memory cap (HEY-467). PURE.
+ * @param event the stop
+ * @param ago how long ago it was, in words
+ * @param note the note of a rebuilt event, or null
+ * @returns the row
+ */
+function commandStoppedRow(event: CommandStoppedEvent, ago: string, note: string | null): TimelineRow {
+  if (event.resource === "memory") return { text: `Command stopped for memory: ${event.command}`, when: joined(event.figure === "" ? null : `grew past ${event.figure}`, ago, note), tone: "amber" };
+  return { text: `Command stopped by the board: ${event.command}`, when: joined(`held the host's ${event.resource === "io" ? "disk" : "CPU"} for ${Math.round(event.heldMs / 60_000)} min while others waited`, ago, note), tone: "amber" };
 }
 
 /**

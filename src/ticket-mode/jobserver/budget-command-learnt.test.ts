@@ -1,0 +1,54 @@
+/** HEY-467: `budget run` says what its command is, tells the board of a stop at the cap, and says what the next run is given */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hostSample } from "../host-pressure/samples.test.support.ts";
+import { MEMORY_ENV, SHARE_ENV } from "./budget-arguments.ts";
+import { main } from "./budget-command.ts";
+import { command, GB } from "./budget-command.test.support.ts";
+import type { CommandDependencies } from "./index.types.ts";
+
+/** A command of one test that the kernel kills at `peak` of a 3 GB cap, on a host with one core to give. */
+async function killed(peak: number) {
+  const unit = `ActiveState=failed\nResult=oom-kill\nMemoryPeak=${peak}\nMemoryMax=${3 * GB}\n`;
+  const made = await command({ exit: 137, systemctl: async (commandArguments) => (commandArguments[0] === "show" ? unit : "") });
+  made.world.sample = hostSample({ cores: 4 });
+  return made;
+}
+
+const SUITE = ["run", "--name=sw-full-test", "--", "pnpm", "test"];
+
+test("HEY-467: a command stopped at its 3 GB cap is told 3.6 GB and 5.6 GB, and the next run is given exactly 3.6 GB", async () => {
+  const { deps, err, ran, world } = await killed(3 * GB);
+  assert.equal(await main(SUITE, deps), 137);
+  assert.match(err.at(-1)!, /grew past 3\.0 GB \(1\.0 GB leased and 2\.0 GB of headroom\)\. Run it again without --memory: the next try is given 3\.6 GB and stopped past 5\.6 GB\./);
+  assert.equal(world.stopped.length, 1);
+  await main(["run", "--name=another", "--", "pnpm", "test"], deps);
+  assert.equal(ran[1]!.env[MEMORY_ENV], String(Math.ceil(3 * GB * 1.2)));
+});
+
+test("HEY-467: a kill below the cap raises nothing and logs nothing", async () => {
+  const { deps, err, world } = await killed(2 * GB);
+  await main(SUITE, deps);
+  assert.match(err.at(-1)!, /the host was out of memory/);
+  assert.deepEqual([world.peaks, world.stopped], [{}, []]);
+});
+
+test("HEY-467: a board of an earlier release gives the words with no figure", async () => {
+  const { deps, err } = await killed(3 * GB);
+  const connect: CommandDependencies["connect"] = async () => ({ ...(await deps.connect()), stopped: async () => ({ ok: false, reason: "no such op" }) });
+  await main(SUITE, { ...deps, connect });
+  assert.match(err.at(-1)!, /Find what grows, start fewer jobs, or name what it takes with --memory=<size>$/);
+});
+
+test("HEY-467: an elastic run tells its command what it is, for its share", async () => {
+  const { deps, ran } = await command();
+  await main(["run", "--elastic", "--name=replay", "--", "make"], deps);
+  assert.match(JSON.parse(ran[0]!.env[SHARE_ENV]!).command, /^\/work:\.:[0-9a-f]{16}$/);
+});
+
+test("HEY-467: a board that says the host can give no more is quoted", async () => {
+  const { deps, err } = await killed(3 * GB);
+  const connect: CommandDependencies["connect"] = async () => ({ ...(await deps.connect()), stopped: async () => ({ ok: true, nextBytes: 24 * GB, isMost: true }) });
+  await main(SUITE, { ...deps, connect });
+  assert.match(err.at(-1)!, /The host can give it no more than 24\.0 GB/);
+});

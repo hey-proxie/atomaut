@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Peak } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { isTakingLearntTotal } from "./booking.ts";
 import { capOf } from "./command-cap.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Ask, Lease } from "./index.types.ts";
@@ -161,4 +162,30 @@ test("HEY-446: a command whose history is only of totals is still cut to the job
   const answer = asked(made.desk, { pid: 1 }).answers[0]!;
   assert.ok(answer.ok, JSON.stringify(answer));
   assert.deepEqual([answer.lease.jobs, gb(answer.lease.memoryBytes)], [2, 6]);
+});
+
+test("HEY-467: a named --memory is what a lease is allowed, below and above the learnt figure, with --jobs, without, single and elastic", () => {
+  const command = "o/r:.:0123456789abcdef";
+  const kept = { [`command:${command}`]: peaks([6, 1], [6, 1], [6, 1]) };
+  for (const shape of [{ jobs: 1 }, {}, { single: true }, { jobs: 1, elastic: true }]) {
+    for (const named of [2 * GB, 20 * GB]) assert.equal(allowed(learntLease(kept, { command, memoryBytes: named, ...shape })), named, JSON.stringify(shape));
+  }
+});
+
+/** The lease `ask` is given on a desk that has learnt `kept` by what a command is. */
+function learntLease(kept: Record<string, Peak[]>, ask: Partial<Ask>): Lease {
+  const made = measured([]);
+  made.world.peaks = kept;
+  const { answers } = asked(made.desk, { pid: 1, capsApart: true, ...ask });
+  const last = answers.at(-1);
+  assert.ok(last?.ok, JSON.stringify(answers));
+  return last.lease;
+}
+
+test("HEY-467: only an ask naming no memory and no jobs, not elastic, of a command with history is given its learnt total", () => {
+  const known = { "command:known": peaks([4, 1]) };
+  const bare = { pid: 1, name: "suite", command: "known" };
+  assert.ok(isTakingLearntTotal(known, bare));
+  const others: Ask[] = [{ ...bare, jobs: 2 }, { ...bare, memoryBytes: GB }, { ...bare, elastic: true }, { pid: 1, name: "suite" }, { ...bare, command: "unknown" }];
+  for (const ask of others) assert.ok(!isTakingLearntTotal(known, ask), JSON.stringify(ask));
 });

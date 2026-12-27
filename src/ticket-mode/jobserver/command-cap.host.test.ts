@@ -125,3 +125,16 @@ test("HEY-294: a live scope's cap rises with the session bus off", { skip }, asy
   assert.equal(await raiseCap(liveDependencies(), scope, 1024 * MIB), null);
   assert.equal(max(), capOf(1024 * MIB));
 });
+
+test("HEY-467: after a stop at the cap, the user manager's list of failed units does not hold the scope", { skip }, async () => {
+  const said: string[] = [];
+  const dependencies = smallCapped(said);
+  const scopes: string[] = [];
+  const run: CommandDependencies["run"] = (argv, environment) => {
+    scopes.push(argv.find((argument) => argument.startsWith("--unit="))!.slice("--unit=".length));
+    return dependencies.run(argv, environment);
+  };
+  assert.equal(await main(["run", "--name=heytest-failed", "--jobs=1", "--memory=64M", "--", "sh", growing()], { ...dependencies, run }), 137);
+  const failed = execFileSync("systemctl", ["--user", "list-units", "--state=failed", "--plain", "--no-legend"], { encoding: "utf8", env: withSessionBus(process.env) });
+  assert.ok(!failed.includes(scopes[0]!), failed);
+});

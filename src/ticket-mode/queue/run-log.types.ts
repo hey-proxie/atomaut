@@ -93,7 +93,7 @@ export type EventBody =
   | Readonly<{ kind: "needs-you"; reason: string }>
   | WakeBody
   | Readonly<{ kind: "push-check"; step: "passed" | "failed" | "pull-queued" | "pull-merged"; detail: string }>
-  | Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: "io" | "cpu"; heldMs: number; figure: string }>
+  | Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: "io" | "cpu" | "memory"; heldMs: number; figure: string }>
   | Readonly<{ kind: "ticket-process"; name: string; step: TicketProcessStep; detail: string }>
   | Readonly<{ kind: "answered"; by: AnsweredBy }>
   | Readonly<{ kind: "pane-input"; by: "person" | "board"; sent: string }>

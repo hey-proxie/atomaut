@@ -45,8 +45,25 @@ const hasJobs = (peak: Peak): peak is Peak & Readonly<WithJobs> => peak.jobs !==
 /** The key of the heavy command called `name`. PURE. */
 export const commandKey = (name: string): string => `cmd:${name}`;
 
-/** `peaks` with `peak` added under `key`, the oldest dropped past {@link PEAKS_KEPT}. PURE. */
-export const withPeak = (peaks: Peaks, key: string, peak: Peak): Peaks => ({ ...peaks, [key]: [...(peaks[key] ?? []), peak].slice(-PEAKS_KEPT) });
+const LEARNT_PREFIX = "command:";
+
+/** The key of the command that is `command` whatever its run named it (HEY-467). PURE. */
+export const learntKey = (command: string): string => `${LEARNT_PREFIX}${command}`;
+
+/** The most commands whose peaks are kept by what they are. */
+export const COMMANDS_KEPT = 300;
+
+/** `peaks` with `peak` added under `key`, the oldest dropped past {@link PEAKS_KEPT}, and past {@link COMMANDS_KEPT} the command whose newest is oldest. PURE. */
+export const withPeak = (peaks: Peaks, key: string, peak: Peak): Peaks => newestCommands({ ...peaks, [key]: [...(peaks[key] ?? []), peak].slice(-PEAKS_KEPT) });
+
+/** `peaks` with no more than {@link COMMANDS_KEPT} {@link learntKey}s, those measured last. PURE. */
+function newestCommands(peaks: Peaks): Peaks {
+  const commands = Object.keys(peaks).filter((key) => key.startsWith(LEARNT_PREFIX));
+  if (commands.length <= COMMANDS_KEPT) return peaks;
+  const newestOf = (key: string): number => peaks[key]!.at(-1)!.at;
+  const dropped = new Set(commands.toSorted((a, b) => newestOf(a) - newestOf(b)).slice(0, commands.length - COMMANDS_KEPT));
+  return Object.fromEntries(Object.entries(peaks).filter(([key]) => !dropped.has(key)));
+}
 
 /** Whether `key` is a run kind whose repository the board could not name, `run:<role>:unknown` or `run:<role>:unknown/<label>` (HEY-172): its peaks mix every repository's. PURE. */
 export const isUnknownKind = (key: string): boolean => /^run:[^:]+:unknown(\/|$)/.test(key);
