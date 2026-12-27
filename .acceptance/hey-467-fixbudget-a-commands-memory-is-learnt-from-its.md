@@ -8,6 +8,5 @@ The real-systemd test is not in the block: it needs a user bus. Run it with `ATO
 
 Acceptance:
 ```bash
-set -euo pipefail
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver/desk.test.ts src/ticket-mode/jobserver/service.test.ts src/ticket-mode/jobserver/booking.test.ts src/ticket-mode/jobserver/budget-command-learnt.test.ts src/ticket-mode/jobserver/budget-command-hold.test.ts src/ticket-mode/jobserver/command-cap.test.ts src/ticket-mode/jobserver/command-key.test.ts src/ticket-mode/host-pressure/peaks.test.ts src/ticket-mode/run-scope/forget-failed-scopes.test.ts src/ticket-mode/run-scope/end-left-scopes.test.ts src/ticket-mode/run-scope/live.test.ts
 ```
