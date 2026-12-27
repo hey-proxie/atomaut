@@ -3,10 +3,9 @@
  * ATOMAUT_HOST is set before the tool is imported, so the tool's imports stay dynamic and after that assignment.
  */
 import { after, test } from "node:test";
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync, appendFileSync, readdirSync } from "node:fs";
+import { cpSync, writeFileSync, appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { TickOrder } from "./tick-order.types.ts";
 import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { standInForFile } from "./lib/stand-ins/stand-in-programs.test.support.ts";
 import assert from "node:assert/strict";
@@ -34,18 +33,11 @@ after(standInForFile(({ file, args }) => {
 }));
 
 const { idleWithOpenRowsReading, idleLine, IDLE_REASONS } = await import("./idle-with-open-rows.ts");
-const { SIGNALS } = await import("./org-health/thresholds.ts");
 const { idleWithOpenRowsSignal } = await import("./org-health/board-truth-and-access-readings.ts");
-const { orgHealthReadings } = await import("./org-health/fleet-build-readings.ts");
-const { orgHealthNow, engineerSeats } = await import("./work-gate/org-health.ts");
 
 const NOW = Date.parse("2026-10-07T07:00:00Z");
 const ENGINEERS = ["worker-3905", "worker-3943"];
 const FUTURE = "Not-before: 2026-10-20";
-/**
- * The sections the gate requires before it offers a row.
- */
-const TEMPLATE = "## Region\n```\nsrc/x.mjs\n```\n## Acceptance\nrun it\n## Open-check\ndone\n";
 const row = (number: number, labels: string[], more: Record<string, unknown> = {}) => ({ number, labels: labels.map((name) => ({ name })), body: "", ...more });
 const read = (openRows: unknown[], extra: Record<string, unknown> = {}) => idleWithOpenRowsReading({ now: NOW, engineers: ENGINEERS, openRows: openRows as never, ...extra });
 const findings = (openRows: unknown[], extra: Record<string, unknown> = {}) => {
@@ -133,14 +125,6 @@ test("a refused read is UNREAD and never an idle org: the signal says unknown an
   assert.equal(counted(findings(onlyBacklog)).length, 1);
 });
 
-test("an idle org with nothing open is finished, not stalled, and the signal is OMITTED when the caller does not ask", () => {
-  assert.equal(idleWithOpenRowsSignal({ idle: read([]) }).status, "clear");
-  const facts = { now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
-  assert.equal(orgHealthReadings(facts as never).some((r) => r.signal === SIGNALS.IDLE_WITH_OPEN_ROWS), false);
-  const idle = read([row(1, ["backlog"])]);
-  assert.equal(orgHealthReadings({ ...facts, idle } as never).find((r) => r.signal === SIGNALS.IDLE_WITH_OPEN_ROWS)?.status, "tripped");
-});
-
 test("the line groups by reason with counts first, and a standing set is ONE order however many backlog rows are filed", () => {
   const line = idleLine(findings([row(1, ["backlog"])]).map((f) => ({ number: Number(f.split(":", 1)[0]), reason: f.split(":", 2)[1], kind: f.split(":", 2)[1] })), 8);
   assert.equal(line, "1 unoffered (8 date-held, not counted): 1 BACKLOG | BACKLOG #1");
@@ -149,50 +133,6 @@ test("the line groups by reason with counts first, and a standing set is ONE ord
   assert.equal(oneRow.discriminator, threeRows.discriminator);
   const twoKinds = idleWithOpenRowsSignal({ idle: read([row(1, ["backlog"]), row(4, ["parked"])]) });
   assert.notEqual(oneRow.discriminator, twoKinds.discriminator, "a new KIND of reason is a new order");
-});
-
-const decideArguments = (readyRows: unknown[], openRows: unknown[]) => ({ prs: [], required: [], readyRows, prFiles: new Map(), rowBranches: [], openRows, primaryDrift: null, claimRefusals: [] });
-function tick(openRowsRead: unknown[] | null, { readyRows = [] as unknown[], prsRead = [] as unknown[] | null } = {}) {
-  rmSync(GH_LOG, { force: true });
-  const orders = orgHealthNow({ prsRead, readyRead: readyRows, openRowsRead, decideArgs: decideArguments(readyRows, openRowsRead ?? []), decided: [] } as never,
-    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined } as never) as TickOrder[];
-  const calls = existsSync(GH_LOG) ? readFileSync(GH_LOG, "utf8").split("\n").filter(Boolean) : [];
-  return { orders: orders.filter((o) => o.subject === SIGNALS.IDLE_WITH_OPEN_ROWS), calls };
-}
-
-test("the tick raises it to ceo in the same tick the condition holds, with the reasons grouped, and clears it the tick an engineer holds a row", () => {
-  const idle = [row(1, ["backlog"]), row(2, ["backlog"]), row(3, ["parked"]), row(4, ["ready"], { body: FUTURE }), row(5, ["ready"], { body: TEMPLATE })];
-  const { orders } = tick(idle, { readyRows: [idle[3], idle[4]] });
-  assert.deepEqual(orders.map((o) => o.session), ["ceo"]);
-  assert.match(orders[0].prompt, /4 unoffered \(1 date-held, not counted\): 1 READY_UNOFFERED, 2 BACKLOG, 1 PARKED \| READY_UNOFFERED #5; BACKLOG #1; BACKLOG #2; PARKED #3/);
-  assert.match(orders[0].prompt, /READY_UNOFFERED. IS A DEFECT/);
-  assert.deepEqual(tick([...idle, row(6, ["in-progress", "session:worker-3943"])], { readyRows: [idle[3], idle[4]] }).orders, []);
-});
-
-test("the tick's gate shelving reaches the reading, and a refused pull-request read is UNREAD rather than a false READY_UNOFFERED", () => {
-  const rows = [row(30, ["ready"], { body: TEMPLATE })];
-  assert.equal(tick(rows, { readyRows: rows }).orders.length, 1, "the control: the same rows with the pull-request read present DO trip");
-  assert.equal(tick(rows, { readyRows: rows, prsRead: null }).orders.length, 0, "no order from a read that did not return");
-  assert.equal(tick(null).orders.length, 0, "a refused open-rows read is no idle org");
-});
-
-test("the signal makes no call of its own: the recorded calls are the same whether the org is idle or not, and the leaf imports no process module", () => {
-  const waiting = row(2, ["ready"], { body: `${TEMPLATE}Waiting-for: closed #4999` });
-  const rows = [row(1, ["backlog"]), waiting];
-  const idle = tick(rows, { readyRows: [waiting] });
-  const busy = tick([...rows, row(3, ["in-progress", "session:worker-3905"])], { readyRows: [waiting] });
-  assert.ok(idle.calls.length > 0, "the recorder sees a call the tick makes (the control for the equality below)");
-  assert.equal(idle.orders.length, 1);
-  assert.equal(busy.orders.length, 0);
-  assert.equal(idle.calls.length, busy.calls.length, "the same number of recorded `gh` calls");
-  const source = readFileSync(fileURLToPath(new URL("./idle-with-open-rows.ts", import.meta.url)), "utf8");
-  assert.doesNotMatch(source, /child_process|execFile|spawn|defaultRun/);
-});
-
-test("engineerSeats reads the roster's engineer entries and the spawned worker-<n> names the rows carry, and null for a roster it cannot read", () => {
-  const seats = engineerSeats([row(1, ["in-progress", "session:worker-3905"]), row(2, ["session:orchestrator"]), row(3, ["session:worker-3"])]);
-  assert.deepEqual(seats, ["worker-3905"], "the family entry is a rule, `orchestrator` is a lead, and worker-3 is below the family's start");
-  assert.equal(engineerSeats([], join(SCRATCH, "no-such-file.json")), null);
 });
 
 test("positive control: more than one case above produced a non-empty finding list", () => {

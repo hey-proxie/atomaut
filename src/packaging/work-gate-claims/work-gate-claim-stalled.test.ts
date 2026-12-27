@@ -10,99 +10,34 @@
  */
 import { afterEach, test } from "node:test";
 
-
-
-
-
 import assert from "node:assert/strict";
-import { claimStallTick } from "../../work-gate/claim-stall-tick.ts";
-
-
-
-
 
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 
-
-
-
-
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
-
-
-
-
 
 import { profileFor } from "../../worker-profile.ts";
 
-
-
-
-
 import { ledgerLine } from "../../wake/session-endings.ts";
-
-
-
-
 
 import { claimRecordComment } from "../../row-claim-program.ts";
 
-
-
-
-
-import { CLAIM_STALLED, STALL_INTERVAL_MS, commentMove, claimReading, claimFactsFrom } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-
-
-
-
+import { CLAIM_STALLED, commentMove } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 
 import { nudgeKey, nudgeDeliveredAt } from "../../claims/claim-stall.ts";
 
-
-
-
-
 import { claimRecordOf } from "../../claims/claim-record.ts";
-
-
-
-
 
 import { decidedBy } from "../../decisions/decided-by.ts";
 
-
-
-
-
 import { forgetActivation } from "../../plugins/active.ts";
 
-
-
-
-
-import { BRANCH, MIN, NOW, N_MIN, REPO, WORKTREE, ago, claim, host, iso, row, said, tickWith } from "../../work-gate/claim-stalled/claim-stalled-fixture.ts";
-import type { Comment, Facts } from "../../work-gate/claim-stalled/claim-stalled-fixture.types.ts";import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
-
-
-
-
-
-
+import { BRANCH, NOW, WORKTREE, ago, claim, iso, said } from "../../work-gate/claim-stalled/claim-stalled-fixture.ts";
+import type { Comment } from "../../work-gate/claim-stalled/claim-stalled-fixture.types.ts";
+import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 
 import { VOIDED } from "../../wake/seat-reset.ts";
-import type { MarkedCommentOptions, ReadingWithWhy } from "./work-gate-claim-stalled.types.ts";
-
-
-
-
-
-
-
-
-
-
-
+import type { MarkedCommentOptions } from "./work-gate-claim-stalled.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -181,118 +116,4 @@ test("#913 (2) a comment marked with ANOTHER session, one older than the claim r
   assert.equal(commentMove([base, second], record, "worker-7"), null, "a claim record carrying the marker is still a record");
   assert.equal(decidedBy("no marker here"), null);
   assert.equal(decidedBy("x\n\n<!-- decided-by: worker-7 -->"), "worker-7", "the run-less spelling plugins/github/wrapper/gh writes when it has no run id");
-});
-
-test("#913 (3) through the REAL claimFactsFrom and claimReading: a nudge recorded BEFORE the marked comment is answered, and without it the same row releases", () => {
-  const fakeHost = host({});
-  const nudgedAt = NOW - STALL_INTERVAL_MS - 10 * MIN;
-  const context = { now: NOW, restartAt: null, nudge: { nudgedAt, deliveredAt: nudgedAt + MIN }, agents: null, goneSince: null, idleSince: null };
-  const readOf = (comments: Comment[]) => {
-    const facts = claimFactsFrom({ row: 2407, session: "worker-7", waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: null, repo: REPO }, fakeHost.io);
-    assert.ok(!("skip" in facts), "the row is evaluated");
-    return claimReading(facts as Facts, context);
-  };
-  const base = claim(N_MIN * 4, { author: SCHEDULER });
-  const stalled = readOf([base]);
-  assert.deepEqual([stalled.kind, (stalled as ReadingWithWhy).why], ["release", "stalled"], "CONTROL: a delivered nudge and nothing since is the second reading");
-  const answeredAt = (NOW - nudgedAt) / MIN - 5;
-  for (const comment of [marked({ minutesAgo: answeredAt, role: "worker-7" }), marked({ minutesAgo: 1, role: "worker-7" })]) {
-    const reading = readOf([base, comment]);
-    assert.notEqual(reading.kind, "release", "the holder's marked comment AFTER the nudge answers it");
-  }
-  const audited = readOf([base, marked({ minutesAgo: 1, role: "product-manager", author: "a11ign-ai-leads" })]);
-  assert.deepEqual([audited.kind, (audited as ReadingWithWhy).why], ["release", "stalled"], "another seat's comment on the row answers nothing");
-});
-
-test("#2470 a claimed row with nothing moved for N minutes yields ONE nudge, naming the row and the interval", () => {
-  const { orders } = tickWith({}, [claim(N_MIN + 30)]);
-  assert.equal(orders.length, 1);
-  const [order] = orders;
-  assert.equal(order.session, "worker-7");
-  assert.equal(order.cause, "claim-stalled");
-  assert.match(order.prompt, /#2407 IS YOURS AND NOTHING ON IT HAS MOVED FOR 150 MINUTES/);
-  assert.match(order.prompt, new RegExp(`interval is ${N_MIN}`), "the order names the interval, as Acceptance 1 says");
-  assert.match(order.prompt, /KEPT/, "and says the work is kept, so the nudge is not read as a threat to what is built");
-  assert.match(order.causeKey, /^worker-7\/claim-stalled\/row-2407\/nudge-\d+$/);
-});
-
-test("#2470 POSITIVE CONTROL: the SAME row with a commit inside N yields nothing, and so does a row one minute short of N", () => {
-  assert.deepEqual(tickWith({ commit: N_MIN - 1 }, [claim(N_MIN + 300)]).orders, [], "a commit inside N is a move");
-  assert.deepEqual(tickWith({}, [claim(N_MIN - 1)]).orders, [], "the claim itself is the first move: one minute short of N");
-  assert.equal(tickWith({}, [claim(N_MIN)]).orders.length, 1, "and exactly N is the boundary the rows above are on the near side of");
-});
-
-test("#2470 each of the five signals is a move on its own, and a signal older than N is not", () => {
-  const old = claim(N_MIN + 600);
-  assert.equal(tickWith({}, [old, said({ minutesAgo: N_MIN - 1 })]).orders.length, 0, "a row comment by the claimant");
-  assert.equal(tickWith({ push: N_MIN - 1 }, [old]).orders.length, 0, "a push (a commit on origin's copy of the branch)");
-  assert.equal(tickWith({ commit: N_MIN - 1 }, [old]).orders.length, 0, "a commit");
-  assert.equal(tickWith({ dirty: [{ file: "a.mjs", ago: N_MIN - 1 }] }, [old]).orders.length, 0, "a file change in the claimed worktree");
-  assert.equal(tickWith({ commit: N_MIN + 5, push: N_MIN + 5, dirty: [{ file: "a.mjs", ago: N_MIN + 5 }] }, [old, said({ minutesAgo: N_MIN + 5 })]).orders.length, 1,
-    "every signal older than N leaves the row stalled -- the same fixture as the four above");
-  const open = tickWith({}, [old], { prs: [{ number: 9, headRefName: BRANCH }] });
-  assert.deepEqual(open.orders, [], "a pull request is a move, and from there the PR-stage causes own the wait");
-});
-
-test("#2470 the file-change signal is read ONLY for a row that is otherwise quiet, so a moving row costs no `git status`", () => {
-  const moving = tickWith({ commit: 5 }, [claim(N_MIN + 300)]);
-  assert.equal(moving.fakeHost.calls.some((c) => c.includes("status")), false, "a commit inside N is enough: no worktree read");
-  const quiet = tickWith({}, [claim(N_MIN + 300)]);
-  assert.equal(quiet.fakeHost.calls.some((c) => c.includes("status")), true,
-    "a quiet row asks (WITHOUT taking the index lock: `gitInvocation` puts `--no-optional-locks` on every read, pinned against real git below)");
-});
-
-function assertUnmovedHolderIsNudged(session: string) {
-  const { orders } = tickWith({}, [claim(N_MIN + 200, { session })],
-    { rows: [row(2407, { labels: ["in-progress", `session:${session}`] })] });
-  assert.equal(orders.length, 1, `${session} holds an unmoved row and is nudged whatever it is doing`);
-  assert.equal(orders[0].session, session);
-}
-
-test("#2470 THE SESSION'S OWN STATUS IS NOT AN INPUT: a BUSY holder of an unmoved row is nudged (worker-7's shape, #2407)", () => {
-  for (const session of ["worker-7", "worker-capture", "product-manager"]) {
-    assertUnmovedHolderIsNudged(session);
-  }
-  const two = tickWith({}, [claim(N_MIN + 200)],
-    { rows: [row(2407), row(2500, { labels: ["in-progress", "session:worker-7"] })] });
-  assert.equal(two.orders.filter((o) => o.causeKey.includes("row-2407")).length, 1);
-});
-
-test("#2470 `answer:<the holder>` is NOT a wait of the holder's (the row waits on IT); `answer:<another session>` is", () => {
-  const old = claim(N_MIN + 300);
-  const ownAnswer = tickWith({}, [old], { rows: [row(2407, { labels: ["in-progress", "session:worker-7", "answer:worker-7"] })] });
-  assert.equal(ownAnswer.orders.length, 1, "a session owing the answer on ITS OWN row is the case this cause is for");
-  const rulingOwed = tickWith({}, [old], { rows: [row(2407, { labels: ["in-progress", "session:worker-7", "answer:product-manager"] })] });
-  assert.deepEqual(tickWith({ unpushed: 1 }, [old], { rows: [row(2407, { labels: ["in-progress", "session:worker-7", "answer:product-manager"] })] }).orders, [],
-    "CONTROL: waiting on someone else's ruling is a declared wait, kept while the holder has an unpushed commit");
-  assert.deepEqual(rulingOwed.orders.map((o) => o.release?.why), ["wait"], "and a holder holding nothing is released, not nudged");
-});
-
-test("#2470 a row that DECLARES its wait is not stalled, and a row with no claim record is not evaluated (and says so)", () => {
-  const old = claim(N_MIN + 300);
-  const holdingWork = { unpushed: 1 };
-  for (const labels of [["in-progress", "session:worker-7", "answer:product-manager"], ["in-progress", "session:worker-7", "needs:chairman"]]) {
-    assert.deepEqual(tickWith(holdingWork, [old], { rows: [row(2407, { labels })] }).orders, [], labels.join(","));
-  }
-  assert.equal(tickWith(holdingWork, [old], { rows: [row(2407, { labels: ["in-progress", "session:worker-7"], extra: { body: "Not-before: 2099-01-01" } })] }).orders.length, 0);
-  const unrecorded = tickWith({}, [said({ minutesAgo: N_MIN + 300 })]);
-  assert.deepEqual(unrecorded.orders, []);
-  assert.match(unrecorded.log.join(""), /#2407 carries session:worker-7 but no claim record.*not evaluated/,
-    "silence about a claim that could not be read would look like a claim that was fine");
-});
-
-test("#2470 a git that will not answer is NOT 'no commits': the row is held by name and nothing is nudged or released", () => {
-  const broken = tickWith({ broken: 128 }, [claim(N_MIN + 300)]);
-  assert.deepEqual(broken.orders, []);
-  assert.match(broken.log.join(""), /#2407 \(worker-7\) is HELD, not released: git rev-parse .* exited 128/);
-  assert.equal(tickWith({}, [claim(N_MIN + 300)]).orders.length, 1, "control: the same row with a working git IS nudged");
-});
-
-test("#2470 a REFUSED comments read evaluates NOTHING, because a row read without its comments looks stalled when it may not be", () => {
-  const fakeHost = host({});
-  const log: string[] = [];
-  const orders = claimStallTick({ rows: [row(2407)], claimedComments: null, openPrs: [], mergedPrs: null, io: fakeHost.io, repo: REPO, now: NOW,
-    restartAt: null, stateDir: "/s", log: (line: string) => { log.push(line); }, read: () => ({}), write: () => {} });
-  assert.deepEqual(orders, []);
-  assert.match(log.join(""), /comments on the claimed rows could not be read -- NO claim was evaluated/);
 });

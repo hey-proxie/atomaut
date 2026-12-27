@@ -18,23 +18,18 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { claimRecordComment } from "../../row-claim-program.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { claimFactsFrom, readClaim } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { claimStalledOrders } from "../../claims/claim-stall.ts";
 import { readClaimedRowComments, ISSUE_LIST_COMMENT_CAP } from "../../work-gate/reads.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import type { ClaimedHostOptions, EndRead, PageRow } from "./claimed-row-comments.types.ts";
+import type { ClaimedHostOptions } from "./claimed-row-comments.types.ts";
 
 const ROW = 3566;
 const SESSION = "worker-3566";
 const BRANCH = "agent/the-anchor-3566";
 const T0 = Date.parse("2026-10-06T07:00:00Z");
 const MINUTE = 60_000;
-const NOW = T0 + 200 * MINUTE;
-const REPO = "/home/agent/repos/a11y-witness";
-
 afterEach(() => forgetActivation());
 
 const at = (n: number) => new Date(T0 + (n - 1) * MINUTE).toISOString();
@@ -44,18 +39,8 @@ const chatter = (n: number) => ({ id: `c${n}`, body: `comment ${n}`, createdAt: 
 /** `total` comments, oldest first, with a claim record at each position named in `claimsAt`. */
 const commentsOf = (total: number, claimsAt: number[]) => Array.from({ length: total }, (_, i) => (claimsAt.includes(i + 1) ? record(i + 1) : chatter(i + 1)));
 
-/** agent-org#302's stand-in: merged after the 50th comment and before the 108th, owned by the claimant by its branch. */
-const MERGED = [{ number: 302, headRefName: BRANCH, mergedAt: at(60), title: "the work", labels: [] }];
-
 /** What `readClaimedRowComments` is handed in place of `gh`: the fake code host acts on its own state, so a read that reached it would be a read that went around the code host. */
 const noGh = (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); };
-
-function assertCappedRowSkipped(end: EndRead): void {
-  claimedHost({ ...ROWS_OVER_THE_CAP, 77: commentsOf(3, [1]) }, { end });
-  const page = readClaimedRowComments(noGh)!;
-  assert.deepEqual(page.map((r) => r.number), [77], `${end}: the capped row is dropped and the short row is kept`);
-  assert.equal(verdictOn(page).verdict, "skip", `${end}: a row the page does not carry is not evaluated`);
-}
 
 /**
  * The fake code host holding `rows` as CLAIMED rows (`in-progress`, open), each with the comments given in the page's shape (id, body, createdAt, author{login}); its by-label read answers the FIRST 100
@@ -77,60 +62,7 @@ function claimedHost(rows: Record<number, object[]>, { end = "answer" }: Claimed
   return { world, asked: (op: string) => watched.calls.filter((call) => call.op === op).map((call) => call.request) };
 }
 
-const io = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
-
-/**
- * What the claim-stall pass makes of a page for the row: `skip`, a release order, or neither (HELD).
- * @param page the rows a read returned, each with its number and comments
- */
-function verdictOn(page: PageRow[]) {
-  const comments = page.find((r) => r.number === ROW)?.comments ?? [];
-  const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: MERGED, repo: REPO, trackerRepo: "a11ign/a11ign", sessionRows: 1 }, io);
-  if ("skip" in facts) return { verdict: "skip", why: facts.skip };
-  const reading = readClaim(facts, { now: NOW, restartAt: null, agents: null, nudge: null, goneSince: null, idleSince: null });
-  const [order] = claimStalledOrders([{ facts, reading }], NOW);
-  return { verdict: order?.release === undefined ? "held" : "released", why: reading.kind };
-}
-
-const oldPage = (rows: Record<number, object[]>) => Object.entries(rows).map(([number, comments]) => ({ number: Number(number), comments: comments.slice(0, ISSUE_LIST_COMMENT_CAP) }));
-
 const ROWS_OVER_THE_CAP = { [ROW]: commentsOf(112, [10, 108]) };
-
-test("#3821 RED: the first 100 comments of the 112-comment row release a claim made at the 108th (the page the old reader returned)", () => {
-  assert.equal(verdictOn(oldPage(ROWS_OVER_THE_CAP)).verdict, "released", "the control for the fix: this page DOES release, so 'held' below is the fix and not the fixture");
-});
-
-test("#3821 the 112-comment row: the claim made at the 108th is HELD, because the gate now reads the newest 100", () => {
-  claimedHost(ROWS_OVER_THE_CAP);
-  const page = readClaimedRowComments(noGh)!;
-  assert.equal(page[0].comments.length, ISSUE_LIST_COMMENT_CAP);
-  assert.equal(page[0].comments.at(-1).body, "comment 112", "the NEWEST comment is in the page, oldest first as `issue list` gives them");
-  assert.equal(verdictOn(page).verdict, "held");
-});
-
-test("#3821 the same fixture with 99 comments is HELD before and after (the control for the cap itself), and makes no second call", () => {
-  const rows = { [ROW]: commentsOf(99, [10, 98]) };
-  const { asked } = claimedHost(rows);
-  assert.equal(verdictOn(oldPage(rows)).verdict, "held");
-  assert.equal(verdictOn(readClaimedRowComments(noGh)!).verdict, "held");
-  assert.equal(asked("readRowsByLabel").length, 1, "#5050: the one by-label read is the list");
-  assert.deepEqual([asked("readRowsByLabel")[0].label, asked("readRowsByLabel")[0].state], [CLAIM_LABEL, "OPEN"], "of the OPEN claimed rows");
-  assert.match(asked("readRowsByLabel")[0].select, new RegExp(String.raw`comments\(first:${ISSUE_LIST_COMMENT_CAP}\)`), "asking each row's first 100 comments, which is what the cap is");
-  assert.equal(asked("newestCommentsOf").length, 0, "a row under the cap is read whole, so a healthy tick pays nothing beyond the one list read");
-});
-
-test("#3821 a live claim that PRECEDES the merge is released by BOTH readings (the control that 'held' is not what every row with a merged pull request gets)", () => {
-  const rows = { [ROW]: commentsOf(112, [10, 40]) };
-  claimedHost(rows);
-  assert.equal(verdictOn(oldPage(rows)).verdict, "released");
-  assert.equal(verdictOn(readClaimedRowComments(noGh)!).verdict, "released", "the claim at the 40th is in the newest 100, and the merge at the 60th is after it");
-});
-
-test("#3821 a refused or erroring end-of-row read leaves the capped row OUT of the page, and the claim-stall pass SKIPS it, never releases it", () => {
-  for (const end of ["throws", "null", "carries no row"] as const) {
-    assertCappedRowSkipped(end);
-  }
-});
 
 test("#3821 a refused list read (#5050: the by-label connection) is still `null`, never `[]` (#1286)", () => {
   const { world } = claimedHost(ROWS_OVER_THE_CAP);

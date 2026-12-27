@@ -5,7 +5,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SIGNALS } from "../../org-health/thresholds.ts";
 import { manualRerunsReading, readRerunsOn5xx, requiredRedOn5xxReading, rerunsPerDay } from "../../org-health/claim-and-tick-readings.ts";
-import { orgHealthReadings } from "../../org-health/fleet-build-readings.ts";
 import { CI_RERUN_LEDGER_FILE, rerunLedgerLine } from "../../ci/ci-rerun-on-5xx.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
@@ -63,14 +62,4 @@ test("manual-reruns on a day with none is a zero, and an unread input is unknown
   assert.match(clear.detail, /^0 runs whose last error was a GitHub 5xx were rerun by a person on 2026-10-15$/);
   assert.equal(manualRerunsReading({ now: NOON, seen: null, ledger: [] }).status, "unknown");
   assert.equal(manualRerunsReading({ now: NOON, seen: [], ledger: null }).status, "unknown");
-});
-
-const names = (facts: Parameters<typeof orgHealthReadings>[0]) => orgHealthReadings(facts).map((r) => r.signal);
-
-test("orgHealthReadings carries both signals when asked and neither when not", () => {
-  const base = { now: NOON, lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null };
-  assert.ok(!names(base).includes(SIGNALS.REQUIRED_RED_ON_5XX));
-  assert.ok(!names(base).includes(SIGNALS.MANUAL_RERUNS));
-  const asked = names({ ...base, rerunsOn5xx: [], rerunsSeen: [] });
-  assert.ok(asked.includes(SIGNALS.REQUIRED_RED_ON_5XX) && asked.includes(SIGNALS.MANUAL_RERUNS));
 });

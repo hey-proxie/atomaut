@@ -10,8 +10,5 @@ export type StderrCaughtRead = () => unknown;
 /** A read run while the tick's scopes variable is set in the environment. */
 export type EnvironmentRead = () => void;
 
-/** A row a test opens in the world the active code host holds. */
-export type OpenRowSeed = { number: number; title: string; labels: string[]; body: string; createdAt: string };
-
 /** The run a test hands the gate's reads: one `gh` call, aimed at a repository when it names one. */
 export type ReadRun = GhRun;

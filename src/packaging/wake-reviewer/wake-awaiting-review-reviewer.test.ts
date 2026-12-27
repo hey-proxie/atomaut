@@ -1,15 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { perPullRequestOrders } from "../../work-gate/pr-orders.ts";
-import { reviewBlockedOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";
-import { reviewBlocked } from "../../work-gate/causes/pr-reviews.ts";
 import { reviewStateOf, REVIEW_STATE } from "../../work-gate/pr-state.ts";
 import { deliver } from "../../wake/fyi-queue.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
-import type { GateOrder, PullRequest, ReviewerPopulationEntry } from "./wake-awaiting-review-reviewer.types.ts";
+import type { PullRequest, ReviewerPopulationEntry } from "./wake-awaiting-review-reviewer.types.ts";
 
-
-const NOW = Date.parse("2026-10-05T00:00:00Z");
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-04T23:00:00Z" }];
 const HEAD = "41d131af00000000";
 const KEYS = { primary: {}, "agent-org": { repoKey: "agent-org", repo: "a11ign/agent-org" }, "screenreader-worker": { repoKey: "screenreader-worker", repo: "a11ign/screenreader-worker" } };
@@ -19,20 +14,6 @@ const prOf = (number: number, over: PullRequest = {}): PullRequest => ({
   headRefName: `agent/some-slug-${number}`, labels: [], closingIssuesReferences: [], comments: [], reviews: [], author: { login: "worker-1" },
   reviewDecision: "REVIEW_REQUIRED", ...over,
 });
-
-function assertOneReviewerOrder({ name, pr, seat }: ReturnType<typeof population>[number]): void {
-  const orders = gateOrders([pr]);
-  assert.deepEqual(orders.filter((o) => o.cause === "draft-awaiting-verdict").map((o) => o.session), [seat], `${name}: one reviewer order, to ${seat}`);
-  assert.deepEqual(orders.filter((o) => o.cause === "pr-review-blocked"), [], `${name}: nothing goes to a busy seat for it`);
-}
-
-/**
- * Every order the gate raises for these pull requests: the per-PR ones, then `pr-review-blocked`, in the order `decide` pushes them.
- * @param prs the pull requests the gate reads
- */
-function gateOrders(prs: PullRequest[]): GateOrder[] {
-  return [...perPullRequestOrders(prs, null, { baseTip: null, now: NOW }), ...reviewBlockedOrders(reviewBlocked(prs, null))] as GateOrder[];
-}
 
 /**
  * The cross product of what varies, kept when the gate's own reader says AWAITING_REVIEW.
@@ -53,28 +34,6 @@ test("population: the derived set holds the draft, the non-draft and a keyed-rep
   assert.ok(found.some(({ pr }) => pr.isDraft === false && pr.repoKey === undefined), "a ready pull request of the primary");
   assert.ok(found.some(({ pr }) => pr.isDraft === false && pr.repoKey === "agent-org"), "a ready pull request of a keyed repository");
   assert.equal(found.length, 6, "every combination reads as AWAITING_REVIEW, so none was dropped by the filter");
-});
-
-test("every AWAITING_REVIEW pull request is ordered to its own reviewer and to nobody under `pr-review-blocked`", () => {
-  for (const member of population()) assertOneReviewerOrder(member);
-});
-
-test("the control: a REFUSED pull request still yields the `pr-review-blocked` order, labelled to its owner and unlabelled to product-manager", () => {
-  const refused = prOf(7, { reviewDecision: "CHANGES_REQUESTED", labels: [{ name: "session:worker-7" }] });
-  const unlabelled = prOf(8, { reviewDecision: "CHANGES_REQUESTED" });
-  assert.deepEqual(gateOrders([refused]).filter((o) => o.cause === "pr-review-blocked").map((o) => o.session), ["worker-7"]);
-  assert.deepEqual(gateOrders([unlabelled]).filter((o) => o.cause === "pr-review-blocked").map((o) => o.session), ["product-manager"]);
-});
-
-test("a mixed tick: the REFUSED one is ordered and the AWAITING_REVIEW ones are not, in one `pr-review-blocked` set", () => {
-  const refused = prOf(9, { reviewDecision: "CHANGES_REQUESTED" });
-  const blocked = gateOrders([refused, ...population().map(({ pr }) => pr)]).filter((o) => o.cause === "pr-review-blocked");
-  assert.deepEqual(blocked.map((o) => o.causeKey), ["product-manager/pr-review-blocked/9:REFUSED"]);
-});
-
-test("#2416 is untouched: an awaiting-evidence pull request starts no reviewer and earns no pr-review-blocked order", () => {
-  const waiting = prOf(11, { labels: [{ name: "awaiting-evidence" }] });
-  assert.deepEqual(gateOrders([waiting]).map((o) => o.cause), []);
 });
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));

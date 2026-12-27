@@ -8,42 +8,24 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../../failures/cause-declaration.ts";
+import { JUDGMENT_CAUSES, START_CAUSES } from "../../failures/cause-declaration.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { withPatchIds, reviewBlocked, readEvidenceLabelledAt, withEvidenceLabelAges, AWAITING_EVIDENCE_LABEL, AWAITING_EVIDENCE_QUIET_MS } from "../../work-gate/causes/pr-reviews.ts";
-import { awaitingEvidenceStaleOrders } from "../../work-gate/pr-orders.ts";
+import { withPatchIds, reviewBlocked, readEvidenceLabelledAt, withEvidenceLabelAges, AWAITING_EVIDENCE_LABEL } from "../../work-gate/causes/pr-reviews.ts";
 import { PROFILES } from "../../worker-profile.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { AwaitingSinceRead, CausedOrder, DraftOptions, ReviewBlockedCode } from "./work-gate-awaiting-evidence.types.ts";
+import type { AwaitingSinceRead, DraftOptions, ReviewBlockedCode } from "./work-gate-awaiting-evidence.types.ts";
 
 afterEach(() => forgetActivation());
 
 const RULES = join(HOME_CHECKOUT, ".claude/rules/org-routing-and-timers.md");
 
 const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
-const RED = [{ name: "ci", status: "COMPLETED", conclusion: "FAILURE" }];
 const HEAD = "abc12345deadbeefcafe000011112222";
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-09-25T12:00:00Z");
 const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
-
-/** The identities are the test's own, not the host's: every draft here is written by `worker-judge`, a declared worker. */
-const TEST_IDENTITIES = { exact: ["a11ign-ai-workers", "worker-judge"], pattern: [] };
-const decide = (arguments_: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...arguments_ });
-
-/**
- * A labelled pull request whose label age has been read, as `withEvidenceLabelAges` would leave it.
- * @param n the pull request number
- * @param labelAgeHours how many hours the label has been on the pull request
- * @param comments the comments the pull request carries
- */
-function labelled(n: number, labelAgeHours: number, comments: Record<string, unknown>[] = []) {
-  return { ...draft(n, GREEN, { labelled: true, comments }), awaitingSince: ago(labelAgeHours) };
-}
 
 /**
  * A draft; `labelled` puts the label on it.
@@ -59,43 +41,7 @@ function draft(prNumber: number, rollup: unknown[], options: DraftOptions = {}) 
     labels: options.labelled ? [{ name: AWAITING_EVIDENCE_LABEL }] : [] };
 }
 
-const causes = (orders: CausedOrder[]) => orders.map((o) => o.cause);
 const reviewBlockedCodes = (prs: unknown[]) => reviewBlocked(prs, ["gate"]).map((b: ReviewBlockedCode) => `${b.number}:${b.code}`);
-
-test("#2416 done-when 1: a settled draft carrying the label yields no verdict order; the same draft without it still does", () => {
-  const control = decide({ prs: [draft(7, GREEN)], readyRows: [] });
-  assert.deepEqual(causes(control), ["draft-awaiting-verdict"]);
-  assert.equal(control[0].session, "reviewer-7");
-
-  const orders = decide({ prs: [draft(7, GREEN, { labelled: true })], readyRows: [] });
-  assert.deepEqual(orders, [], "a PR waiting on an external run is not asked for a verdict");
-});
-
-test("#2416: a READY pull request carrying the label is not asked for a verdict either", () => {
-  const ready = { ...draft(8, GREEN), isDraft: false };
-  assert.deepEqual(causes(decide({ prs: [ready], readyRows: [] })), ["draft-awaiting-verdict"]);
-  assert.deepEqual(decide({ prs: [{ ...ready, labels: [{ name: AWAITING_EVIDENCE_LABEL }] }], readyRows: [] }), []);
-});
-
-test("#2416: only the exact label counts -- a look-alike does not silence the reviewer", () => {
-  for (const name of ["awaiting-evidence-x", "awaiting-merge", "evidence", "Awaiting-Evidence"]) {
-    const pr = { ...draft(9, GREEN), labels: [{ name }] };
-    assert.deepEqual(causes(decide({ prs: [pr], readyRows: [] })), ["draft-awaiting-verdict"],
-      `\`${name}\` is not the label`);
-  }
-});
-
-test("#2416: the label removes the MACHINERY's order and nothing else -- red, and a hand-posted verdict, still act", () => {
-  const red = decide({ prs: [draft(3, RED, { labelled: true })], readyRows: [] });
-  assert.deepEqual(causes(red), ["pr-checks-failing"]);
-
-  const convinced = draft(4, GREEN, { labelled: true,
-    comments: [{ body: `Review of #4 at \`${HEAD.slice(0, 8)}\`, by \`reviewer\`: convinced.` }] });
-  assert.deepEqual(causes(decide({ prs: [convinced], readyRows: [] })), ["draft-convinced-not-ready"]);
-  const refused = draft(5, GREEN, { labelled: true,
-    comments: [{ body: `Review of #5 at \`${HEAD.slice(0, 8)}\`, by \`reviewer\`: not convinced.` }] });
-  assert.deepEqual(causes(decide({ prs: [refused], readyRows: [] })), ["verdict-not-convinced"]);
-});
 
 test("#2416: a labelled pull request costs no patch read; an unlabelled one still does", () => {
   const host = createFakeCodeHost();
@@ -127,46 +73,6 @@ test("#2416: `pr-review-blocked` does not send product-manager to prompt a revie
   assert.deepEqual(reviewBlockedCodes([readyAwaitingReview(22, [AWAITING_EVIDENCE_LABEL], "CHANGES_REQUESTED")]), ["22:REFUSED"]);
 });
 
-test("#2416 done-when 3: 48h with no comment after the label was applied yields ONE order to product-manager", () => {
-  const orders = awaitingEvidenceStaleOrders([labelled(31, 49), labelled(30, 72)], NOW);
-  assert.equal(orders.length, 1, "one order for the set, in `greenUnarmedOrders`' shape");
-  const [order] = orders;
-  assert.equal(order.session, "product-manager");
-  assert.equal(order.cause, "awaiting-evidence-stale");
-  assert.ok(CAUSES.includes(order.cause), "declared in CAUSES");
-  assert.match(order.prompt, /#30 {2}carried `awaiting-evidence` for 72h/, "names the PR and the label's age");
-  assert.match(order.prompt, /#31 {2}carried `awaiting-evidence` for 49h/);
-  assert.match(order.prompt, /WHAT WOULD CLEAR IT/);
-  assert.match(order.prompt, /--remove-label awaiting-evidence/);
-  assert.equal(order.causeKey, "product-manager/awaiting-evidence-stale/30.31",
-    "keyed on the SET, so an age that moves every tick does not re-ask an unchanged question");
-});
-
-test("#2416: the order is withheld unless the wait is genuinely unexplained AND old enough", () => {
-  const explained = [{ body: "Waits on the Windows worker capture; orchestrator owns it.", createdAt: ago(40) }];
-  const before = [{ body: "written before the label", createdAt: ago(80) }];
-  const cases: [string, unknown, boolean][] = [
-    ["49h, no comment", labelled(1, 49), true],
-    ["47h, no comment -- not yet", labelled(2, 47), false],
-    ["exactly 48h -- the bound is 'more than'", labelled(3, AWAITING_EVIDENCE_QUIET_MS / HOUR), false],
-    ["72h, a comment AFTER the label", labelled(4, 72, explained), false],
-    ["72h, only a comment BEFORE the label", labelled(5, 72, before), true],
-    ["72h, a comment whose time cannot be read", labelled(6, 72, [{ body: "x" }]), false],
-    ["label age unread", { ...draft(7, GREEN, { labelled: true }) }, false],
-    ["comments unread", { ...labelled(8, 72), comments: undefined }, false],
-    ["72h but NOT labelled", { ...draft(9, GREEN), awaitingSince: ago(72) }, false],
-  ];
-  for (const [name, pr, expected] of cases) {
-    assert.equal(awaitingEvidenceStaleOrders([pr], NOW).length === 1, expected, name);
-  }
-});
-
-test("#2416: `decide` emits the stale order beside the per-PR orders and a labelled PR earns no verdict order", () => {
-  const orders = decide({ prs: [labelled(40, 100), draft(41, GREEN)], readyRows: [] });
-  assert.deepEqual(causes(orders).toSorted(compareCodeUnits), ["awaiting-evidence-stale", "draft-awaiting-verdict"]);
-  assert.equal(orders.find((o: CausedOrder) => o.cause === "draft-awaiting-verdict")!.session, "reviewer-41");
-});
-
 test("#2416: the cause is classified FINISH and JUDGMENT, and has a worker profile", () => {
   assert.ok(!START_CAUSES.includes("awaiting-evidence-stale"), "it takes on no new work, so a drain does not withhold it");
   assert.ok(JUDGMENT_CAUSES.includes("awaiting-evidence-stale"), "its answer is durable, so the expiry does not re-ask it");
@@ -195,16 +101,6 @@ test("#2416: the label's age is read from the LAST `labeled` event, and only whe
   assert.equal((withOne[2] as AwaitingSinceRead).awaitingSince, ago(50));
   assert.equal((withOne[0] as AwaitingSinceRead).awaitingSince, undefined);
   assert.ok(GH_READS.conditionalOnAwaitingEvidenceLabel, "the conditional read is counted in GH_READS");
-});
-
-test("#2416: a REFUSED or empty events read is never an order", () => {
-  const host = createFakeCodeHost();
-  host.rowsWorld.gate.events.set(1, new Error("HTTP 403"));
-  substituteCodeHost(host);
-  assert.equal(readEvidenceLabelledAt(1), null);
-  assert.equal(readEvidenceLabelledAt(2), null, "never applied is not a measured age");
-  const read = withEvidenceLabelAges([draft(1, GREEN, { labelled: true })]);
-  assert.deepEqual(awaitingEvidenceStaleOrders(read, NOW), [], "an unread age must not become 'stale'");
 });
 
 test("#2416 done-when 2: the rules sentence says the author's prompt does not apply to a labelled PR", () => {

@@ -6,7 +6,7 @@ import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
-import { isAdopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health.ts";
+import { isAdopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import { loadLanes } from "../../ownership/lane-ownership.ts";
 import { blastRadiusGate, ghBlastReads } from "../../trunk/blast-radius.ts";
 import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";

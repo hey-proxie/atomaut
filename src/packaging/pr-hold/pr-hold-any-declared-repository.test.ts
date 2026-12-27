@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_MARKER, waitItemOf, staleWaits, liftableHolds, referencesOf } from "../../holds/wait-condition.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { liftResolvedHolds, readRefFacts } from "../../work-gate/org-health.ts";
+import { liftResolvedHolds, readRefFacts } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -15,7 +15,6 @@ import type { Fact, LiftSwitches, NegativeCase } from "./pr-hold-any-declared-re
 import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
-
 
 const PROJECT = { first: FIRST, keyed: { "agent-org": KEYED } };
 const BOTH_FREE = (): Repos => ({ [FIRST]: { prs: { [PR]: { labels: [], comments: [], armed: true } } }, [KEYED]: { prs: { [PR]: { labels: [], comments: [], armed: true } } } });

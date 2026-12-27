@@ -16,34 +16,13 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BOARD_TRUTH_CLEAR_MINUTES, BOARD_TRUTH_PAIR_FLAG, boardTruthPairStep, boardTruthReading, boardTruthReadings } from "../../org-health/board-truth-and-access-readings.ts";
+import { BOARD_TRUTH_CLEAR_MINUTES, boardTruthPairStep } from "../../org-health/board-truth-and-access-readings.ts";
 import type { BoardTruthPairs } from "../../org-health/board-truth-and-access-readings.types.ts";
 import { SIGNALS } from "../../org-health/thresholds.ts";
-import { boardTruthPairOffers, emptyCanaryState, machineryFlagOn, parseCanaryState } from "../../org-health/fleet-build-readings.ts";
-import type { BoardTruthPairIo } from "../../org-health/board-truth-pairs.types.ts";
-import type { Finding, MemoryBoardTruthPairIo } from "./board-truth-offer-key.types.ts";
-import { withMachineryFlag } from "../../org-health.ts";
 
 const MINUTE = 60_000;
-const DAY = "2026-10-16";
 const T0 = Date.parse("2026-10-16T09:00:00Z");
 const SIGNAL = SIGNALS.BOARD_TRUTH;
-
-const finding = (number: number, question: string): Finding => ({ question, number, field: "state", detail: `row ${number} ${question}`, route: "product-manager" });
-const auditOf = (...findings: Finding[]) => ({ findings, unread: [] as string[], filing: 0, merging: 0, notAsked: [] as string[] });
-
-/** An in-memory IO: the canary file holds `flags`, the pairs file starts absent. */
-function memoryIo(flags: Record<string, boolean> = {}): MemoryBoardTruthPairIo {
-  let state = emptyCanaryState();
-  for (const [name, on] of Object.entries(flags)) state = withMachineryFlag(state, { name, on });
-  const io = {
-    pairs: null as string | null,
-    readCanary: () => JSON.stringify(state),
-    readPairs: () => io.pairs,
-    writePairs: (text: string) => { io.pairs = text; },
-  };
-  return io;
-}
 
 /**
  * Drive the pure step through a list of (minutes-from-T0, pairs present) ticks; returns each tick's offered pairs and discriminators.
@@ -79,117 +58,6 @@ describe("agent-org#1670: the pure pair step", () => {
     assert.deepEqual(run([[0, [PAIR]], [100, [PAIR]], [200, [PAIR]]]), [[KEY], [], []]);
   });
 });
-
-describe("agent-org#1670: flag ON emits one reading per offered pair", () => {
-  const audit = auditOf(finding(5577, "wait-already-true"), finding(1549, "state-label"));
-
-  it("offers each standing pair on its own key, not the set", () => {
-    const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
-    const offers = boardTruthPairOffers({ audit, now: T0, io, log: () => {} });
-    assert.deepEqual(offers?.map((offer) => offer.discriminator), [`${SIGNAL}@5577wait-already-true`, `${SIGNAL}@1549state-label`]);
-    const readings = boardTruthReadings({ audit, day: DAY, offers });
-    assert.deepEqual(readings.map((reading) => reading.discriminator), [`${SIGNAL}@5577wait-already-true`, `${SIGNAL}@1549state-label`]);
-    assert.ok(readings.every((reading) => reading.signal === SIGNAL && reading.status === "tripped"));
-  });
-
-  it("writes the pairs file, so the next tick does not offer the same pairs again", () => {
-    const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
-    boardTruthPairOffers({ audit, now: T0, io, log: () => {} });
-    assert.ok(io.pairs !== null);
-    const again = boardTruthPairOffers({ audit, now: T0 + MINUTE, io, log: () => {} });
-    assert.deepEqual(again, []);
-  });
-
-  it("with the flag ON and a board with no disagreement, the tick clears the signal", () => {
-    const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
-    const empty = auditOf();
-    assert.equal(boardTruthPairOffers({ audit: empty, now: T0, io, log: () => {} }), undefined);
-    assert.deepEqual(boardTruthReadings({ audit, day: DAY, offers: [] }).map((reading) => reading.status), ["clear"]);
-  });
-
-  it("a pairs file with a malformed entry makes no order this tick, logs it, and is left as it is", () => {
-    const bad = `${JSON.stringify({ "1x": { offers: "bad", lastSeen: "bad" } })}\n`;
-    const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
-    io.pairs = bad;
-    const said: string[] = [];
-    assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: (line) => { said.push(line); } }), []);
-    assert.match(said.join(""), /the next tick offers again/);
-    assert.equal(io.pairs, bad, "a malformed state is not rewritten");
-  });
-
-  it("refuses each malformed entry shape: a key that is not row and question, a fractional or zero count, a non-finite clock, a null entry", () => {
-    const malformed = [
-      { "row-one": { offers: 1, lastSeen: T0 } },
-      { "1state-label": { offers: 1.5, lastSeen: T0 } },
-      { "1state-label": { offers: 0, lastSeen: T0 } },
-      { "1state-label": { offers: 1, lastSeen: null } },
-      { "1state-label": null },
-      { "1state-label": [1, 2] },
-    ];
-    const assertRefusedAndNotRewritten = (entries: (typeof malformed)[number]) => {
-      const text = JSON.stringify(entries);
-      const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
-      io.pairs = text;
-      assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: () => {} }), [], text);
-      assert.equal(io.pairs, text, `${text} is not rewritten`);
-    };
-    for (const entries of malformed) assertRefusedAndNotRewritten(entries);
-  });
-});
-
-describe("agent-org#1670: flag OFF is the original set-keyed discriminator, byte for byte", () => {
-  const audit = auditOf(finding(5577, "wait-already-true"), finding(1549, "state-label"));
-  const ORIGINAL = `${SIGNAL}@5577wait-already-true,1549state-label`;
-
-  it("the reading with no offers is the set-keyed string the journal holds", () => {
-    assert.equal(boardTruthReading({ audit, day: DAY }).discriminator, ORIGINAL);
-    const [reading] = boardTruthReadings({ audit, day: DAY });
-    assert.equal(reading.discriminator, ORIGINAL);
-    assert.equal(reading.status, "tripped");
-  });
-
-  it("the plural reading with `offers` left out is the same single set-keyed reading", () => {
-    const [reading] = boardTruthReadings({ audit, day: DAY, offers: undefined });
-    assert.equal(reading.discriminator, boardTruthReading({ audit, day: DAY }).discriminator);
-  });
-
-  it("flag OFF offers nothing, so the tick passes no offers and the set-keyed reading stands", () => {
-    const io = memoryIo();
-    assert.equal(boardTruthPairOffers({ audit, now: T0, io, log: () => {} }), undefined);
-    assert.equal(io.pairs, null, "a flag-off tick writes no pairs file");
-    const [reading] = boardTruthReadings({ audit, day: DAY, offers: undefined });
-    assert.equal(reading.discriminator, ORIGINAL);
-  });
-
-  it("an unreadable canary reads the flag OFF, logs it, and offers nothing", () => {
-    const io: BoardTruthPairIo = { readCanary: () => "{not json", readPairs: () => null, writePairs: () => assert.fail("no write when the flag reads OFF") };
-    const said: string[] = [];
-    assert.equal(boardTruthPairOffers({ audit, now: T0, io, log: (line) => { said.push(line); } }), undefined);
-    assert.equal(said.length, 1);
-    assert.match(said[0], /reads OFF/);
-  });
-
-  it("an absent board (no audit) gives no pair offers, and the reading stays unknown", () => {
-    const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
-    assert.equal(boardTruthPairOffers({ audit: null, now: T0, io, log: () => {} }), undefined);
-    assert.equal(boardTruthReadings({ audit: null, day: DAY, offers: undefined })[0].status, "unknown");
-  });
-
-  it("a pairs file that cannot be written makes no order this tick, and logs it", () => {
-    const io: BoardTruthPairIo = { ...memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true }), writePairs: () => { throw new Error("EACCES"); } };
-    const said: string[] = [];
-    assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: (line) => { said.push(line); } }), []);
-    assert.match(said.join(""), /the next tick offers again/);
-  });
-
-  it("the flag is registered by name and reads ON only when set to on", () => {
-    assert.equal(machineryFlagOn(emptyCanaryState(), BOARD_TRUTH_PAIR_FLAG), false);
-    const flagged = withMachineryFlag(emptyCanaryState(), { name: BOARD_TRUTH_PAIR_FLAG, on: true });
-    const canary = parseCanaryState(JSON.stringify(flagged));
-    assert.equal(machineryFlagOn(canary, BOARD_TRUTH_PAIR_FLAG), true);
-  });
-});
-
 
 /**
  * THE 2026-10-16 JOURNAL, UTC: the `board-disagrees-with-reality` offer lines of the wake ledger, `<ISO time> <discriminator>`, in ledger order. The

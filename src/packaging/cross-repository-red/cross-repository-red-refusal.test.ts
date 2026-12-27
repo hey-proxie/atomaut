@@ -18,20 +18,16 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { readTrunkRed, trunkOfCodeRepository } from "../../trunk/trunk-red.ts";
 import { runArmPr, EXIT } from "../../pulls/arm-pr-program.ts";
 import { refusalBeforeArming } from "../../pulls/auto-arm-sweep-program.ts";
-import { CROSS_REPO_LEG, crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../../pulls/cross-repository-red.ts";
+import { crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../../pulls/cross-repository-red.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { trunkRunsKey } from "../../plugins/fakes/pulls/code-host-queue.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { BODY, DECLARED_BODY, FILES, LAB, LAB81_LEG_LOG, LAB81_LEG_LOG_LINES, LEG, PRIMARY, PR_HEAD, STEP, TRUNK_RUN, failLine, labWorld, logOf } from "../fixtures/cross-repository-red-world.ts";
 import type { LabOptions } from "../fixtures/cross-repository-red-world.types.ts";
-import type { LegNameVerdict, SweepOptions, VerdictKind } from "./cross-repository-red-refusal.types.ts";
+import type { SweepOptions, VerdictKind } from "./cross-repository-red-refusal.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -73,40 +69,6 @@ test("#992 (4) failingFilesFromRstestLog: distinct and sorted, a file that faile
     `${LEG}\t${STEP}\t2026-10-11T15:35:54.0000000Z  FAIL  packages/lab/src/at.test.ts:12:5 > a name`].join("\n");
   assert.deepEqual(failingFilesFromRstestLog(log, LEG), [...FILES, "packages/lab/src/at.test.ts", "packages/lab/src/load.test.ts"].toSorted(compareCodeUnits));
 });
-
-test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the copy here is held to the original by driving it)", () => {
-  const names = ["cross-repo", "checks (cross-repo)", "ci / cross-repo", "cross-repo-copies", "checks (cross-repo-copies)", "gate", "not-cross-repo", "xcross-repo"];
-  assertLegNameAgreement(legNameVerdicts(names, temporaryDirectory("cross-repo-red-parity-")));
-});
-
-/**
- * Asks the trunk reader and the leg-name rule about each name, under `stateDirectory`.
- *
- * @param names the job names to try as the cross-repo leg
- * @param stateDirectory the directory the trunk reader keeps its state in
- */
-function legNameVerdicts(names: string[], stateDirectory: string): LegNameVerdict[] {
-  return names.map((name) => {
-    const host = createFakeCodeHost();
-    const lab = trunkOfCodeRepository("lab", LAB);
-    const green = { id: 1, head_sha: "a", status: "completed", conclusion: "success", html_url: "u", created_at: "2026-10-11T15:00:00Z", event: "push" };
-    for (const filter of lab.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(LAB, lab.workflow, filter), [green]);
-    host.rowsWorld.ci.jobs.set("1", [{ name, conclusion: "failure" }]);
-    substituteCodeHost(host);
-    const red = readTrunkRed({ run: () => { throw new Error("the fake code host acts on its own state: no run is made"); }, source: lab, stateDir: stateDirectory, report: () => {} });
-    return { name, theirs: red?.leg === name, ours: CROSS_REPO_LEG.test(name) };
-  });
-}
-
-/**
- * Both answers occur, and the rule agrees with the trunk reader name by name.
- *
- * @param verdicts each name with the trunk reader's answer and the rule's
- */
-function assertLegNameAgreement(verdicts: LegNameVerdict[]): void {
-  assert.ok(verdicts.some((v) => v.theirs) && verdicts.some((v) => !v.theirs), "both answers occur, so agreement is not two silences");
-  for (const v of verdicts) assert.equal(v.ours, v.theirs, v.name);
-}
 
 test("#992 (1) POSITIVE CONTROL: the lab#81 reading -- two files failing on the PR leg and green on the newest trunk run -- is `cross-repo-red`, naming both, the run and the line to add", () => {
   const { verdict } = ask();

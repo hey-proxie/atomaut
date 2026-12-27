@@ -10,19 +10,13 @@
  */
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { decideAndWarn, refusalBeforeArming, shouldSkipIfHeld } from "../auto-arm/sweep-decision.ts";
-import { armedFromApi, armedReason, personHoldVerdict } from "./pr-armed-state.ts";
-import { outsideArmOn, runArmPr, EXIT as ARM_EXIT } from "./arm-pr-program.ts";
+import { armedFromApi } from "./pr-armed-state.ts";
+import { outsideArmOn } from "./arm-pr-program.ts";
 import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
-import { readyPullRequest } from "../ticket-port/outside-arm-calls.ts";
 import { attempt } from "../lib/attempt.ts";
-import { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
-import type { OutsideArmPr } from "../auto-arm/outside-arm-verdict.types.ts";
 import { armedMeanwhileLine, mergedMeanwhileLine, hasReadSaidTrue, sleepSync } from "../auto-arm/sweep-read-retries.ts";
-import type { OutsideArmResult, OutsideArmLists, OutsidePassInput, ArmOneBound, ArmPassBound, ReadOutsideArmListsInput, OutsideArmListsOrThrowInput, PullNumber, SweepCandidatesInput, SweepCandidateInput, ClearRefusal, ReadFactsInput, SkipForkHeadInput, ArmAndReportInput, ReportConfirmationInput, ReportArmFailureInput, SweepReadDependencies, ArmFailureInput, ArmFailureDependencies, ArmFailureVerdict, CandidateNode } from "./auto-arm-sweep.types.ts";
-import type { LineSink } from "./arm-pr.types.ts";
+import type { SweepCandidatesInput, SweepCandidateInput, ClearRefusal, ReadFactsInput, SkipForkHeadInput, ArmAndReportInput, ReportConfirmationInput, ReportArmFailureInput, SweepReadDependencies, ArmFailureInput, ArmFailureDependencies, ArmFailureVerdict, CandidateNode } from "./auto-arm-sweep.types.ts";
 export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
-export { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
-export type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.types.ts";
 export { armedFromApi } from "./pr-armed-state.ts";
 
 const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
@@ -46,189 +40,9 @@ export const CONFIRM_ARMED_WAIT_MS = 2_000;
 export const SWEEP_WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
 
 /**
- * The candidate read asks the question `armedFromApi` answers, with the field list that rule decides on. The population this sweep has always had is the first 100 open pull requests, and the outside home reads the same 100.
- */
-const CANDIDATE_LIMIT = 100;
-
-/**
  * The `gh` ARGUMENTS for one read of the open pull requests against main, with every field `armedFromApi` decides on. A second reader, the work gate, makes this exact read with its own `run`, so the query exists once. The field list is a limit, not decoration: without `mergeQueueEntry`, `armedFromApi` answers `false` for every pull request in the merge queue.
  */
 export const { openPullRequestsQueryArgs: openPullRequestsQueryArguments } = reads;
-
-/**
- * One pass of the outside home over the open pull requests of `repo`, behind the flag. Off or unreadable reads nothing and writes nothing. `prs` may be handed in by a caller that already holds the policy fields (the gate does); `armed` is read once, with the sweep's own query. A pull request the armed read did not return is `null`, which {@link outsideArmVerdict} refuses. Each pull request is armed through `arm-pr`'s own command (`runArmPr`: the hold, authorship, ejection, blocker and red-leg checks and the session label are all its), and `armed` is read back by the next pass, not trusted from an exit code.
- * @param given the pass's inputs
- * @param given.repo the repository, as `owner/name`
- * @param given.switchesPath the project's decisions file, which holds the `outside.arm` switch
- * @param given.on whether the switch is on; read from `switchesPath` by default
- * @param given.prs the caller's open pull requests with their policy fields, when it holds them
- * @param given.run runs `gh` with the arguments and returns its stdout
- * @param given.log writes a line about the pass
- * @param given.lanes the project's lanes, handed to `arm-pr` as it is in a job; omitted, `arm-pr` reads the home checkout's own file
- * @param given.arm arms one pull request through `arm-pr` and returns its exit code; `say` is where `arm-pr` writes its lines, so a refusal is named by the line it wrote
- */
-export function outsideArmPass({ repo, switchesPath, on = outsideArmOn(switchesPath), prs, run, log = console.log, lanes, arm = armThroughArmPr({ repo, run, lanes }) }: OutsidePassInput): OutsideArmResult {
-  const result: OutsideArmResult = { armed: [], readied: [], left: [], failed: [], cannotAsk: false };
-  if (!on) return result;
-  const lists = readOutsideArmLists({ repo, prs, run, log });
-  if (lists === null) {
-    result.cannotAsk = true;
-    return result;
-  }
-  armOrLeaveEach({ repo, run, log, arm, result }, lists);
-  return result;
-}
-
-function armOrLeaveEach(pass: ArmPassBound, { listed, armedBy }: OutsideArmLists): void {
-  for (const pr of listed) {
-    const verdict = outsideArmVerdict(pr, armedBy.get(Number(pr.number)) ?? null);
-    if (verdict.act === "leave") pass.result.left.push({ number: pr.number, why: verdict.why });
-    else armOnePull({ repo: pass.repo, run: pass.run, log: pass.log, arm: pass.arm, result: pass.result, pr, verdict });
-  }
-}
-
-function armThroughArmPr({ repo, run, lanes }: Pick<OutsidePassInput, "repo" | "run" | "lanes">) {
-  return (number: number, say: LineSink) => runArmPr({ argv: [`--pr=${number}`, `--repo=${repo}`], env: {}, run, sleep: () => "ok", log: say, error: say, lanes });
-}
-
-function armOnePull(bound: ArmOneBound): void {
-  if (shouldLeaveHeldDraft(bound)) return;
-  const said: string[] = [];
-  const sayArm = (line: string) => { said.push(line); bound.log(line); };
-  const code = armAndRead(bound, sayArm);
-  if (code === null) return;
-  settleArm(bound, said, code);
-}
-
-/**
- * It is asked before the ready write, which `arm-pr` comes after. A draft a person made is left a draft, with no ready or arm call.
- * @param bound the pull request being armed, with its verdict
- */
-function shouldLeaveHeldDraft(bound: ArmOneBound): boolean {
-  if (bound.verdict.act !== "ready-and-arm") return false;
-  const hold = personHoldVerdict({ number: bound.pr.number, repo: bound.repo, run: bound.run });
-  if (hold.kind === "clear") return false;
-  if (hold.kind === "cannot-ask") failArm(bound, hold.why);
-  else {
-    bound.result.left.push({ number: bound.pr.number, why: hold.why });
-    bound.log(`OUTSIDE-ARM: #${bound.pr.number} NOT READIED -- ${hold.why}`);
-  }
-  return true;
-}
-
-function armAndRead(bound: ArmOneBound, sayArm: LineSink): number | null {
-  try {
-    if (bound.verdict.act === "ready-and-arm") { readyPullRequest({ number: bound.pr.number, repo: bound.repo, run: bound.run }); bound.result.readied.push(bound.pr.number); }
-    return bound.arm(bound.pr.number, sayArm);
-  } catch (error) {
-    restoreReady(bound);
-    return failArm(bound, Error.isError(error) ? error.message : String(error));
-  }
-}
-
-/**
- * The ready write comes before `arm-pr` can refuse, so a refusal would leave a draft the approval never asked to be ready. What this pass readied is put back to a draft whenever the pull request is not armed, and a failed put-back is named, never swallowed. A pull request whose armed state is unknown (a failed read-back) is left as it is.
- * @param bound the pull request being armed, with what this pass has done to it
- */
-function restoreReady(bound: ArmOneBound): void {
-  if (!bound.result.readied.includes(bound.pr.number)) return;
-  const put = attempt(() => { readyPullRequest({ number: bound.pr.number, repo: bound.repo, run: bound.run, undo: true }); const at = bound.result.readied.indexOf(bound.pr.number); if (at !== -1) bound.result.readied.splice(at, 1); bound.log(`OUTSIDE-ARM: #${bound.pr.number} put back to a draft -- it was readied for an arm that did not happen`); });
-  if (!put.ok) bound.log(`OUTSIDE-ARM: #${bound.pr.number} COULD NOT PUT BACK TO A DRAFT -- it stays ready and unarmed: ${Error.isError(put.error) ? put.error.message : put.error}`);
-}
-
-/**
- * A nonzero exit is not "not armed": `arm-pr` exits 1, 3 and 4 after its arm write, so the pull request may be armed. Exit 1 is also the authorship refusal before any write. Every exit is read back, and what GitHub says is what the pass reports.
- * Not armed on the read-back after a nonzero exit, the exit is the cause, and it is named with what GitHub says.
- * @param bound the pull request being armed
- * @param said the lines `arm-pr` wrote
- * @param code the exit code `arm-pr` returned
- */
-function settleArm(bound: ArmOneBound, said: string[], code: number): void {
-  const exited = code === ARM_EXIT.DONE ? "" : `arm-pr exited ${code}${said.length > 0 ? ` (${said.at(-1)})` : ""}`;
-  const node = readBackNode(bound, exited); if (node === null) return;
-  if (isArmedHere(node, said, bound.pr.number)) {
-    recordArmed(bound, node, exited);
-    return;
-  }
-  restoreReady(bound);
-  if (exited) { failArm(bound, `${exited}; read back: NOT ARMED`); return; }
-  nameRefusal(bound, said);
-}
-
-function recordArmed(bound: ArmOneBound, node: Parameters<typeof armedFromApi>[0], exited: string): void {
-  bound.result.armed.push(bound.pr.number);
-  bound.log(`OUTSIDE-ARM: #${bound.pr.number} ${bound.verdict.act === "ready-and-arm" ? "readied and " : ""}armed -- read back: ${armedReason(node)}${exited ? `. BUT ${exited}` : ""}`);
-}
-
-/**
- * The answer is the read-back, never the exit code: `arm-pr` exits DONE for a deliberate refusal as it does for an arm, and a refusal is named by the line `arm-pr` wrote for it. Nothing here says "armed" without the read-back saying so.
- * @param bound the pull request being armed
- * @param exited what the exit code said, or empty when it said done
- */
-function readBackNode(bound: ArmOneBound, exited: string): Parameters<typeof armedFromApi>[0] | null {
-  try {
-    return reads.armedNodeOf({ number: bound.pr.number, repo: bound.repo, run: bound.run });
-  } catch (error) {
-    failArm(bound, `${exited || `arm-pr exited ${ARM_EXIT.DONE}`}, and the read-back could not say whether it took: ${Error.isError(error) ? error.message : error}`);
-    return null;
-  }
-}
-
-/**
- * A merged pull request reads as armed (`armedFromApi` counts the three states), but a merge this pass did not make is not an arm this pass made: it is named as settled, and "armed" is said only when `arm-pr` said so too.
- * @param node the pull request as the armed read gives it
- * @param said the lines `arm-pr` wrote
- * @param number the pull request's number
- */
-function isArmedHere(node: Parameters<typeof armedFromApi>[0], said: string[], number: number): boolean {
-  return armedFromApi(node) && (node?.merged !== true || said.some((line) => line.startsWith(`arm-pr: armed #${number} -- `)));
-}
-
-function nameRefusal(bound: ArmOneBound, said: string[]): void {
-  const refusal = said.find((line) => line.startsWith(`arm-pr: NOT arming #${bound.pr.number} -- `));
-  if (refusal !== undefined) {
-    leaveRefused(bound, refusal);
-    return;
-  }
-  failArm(bound, `arm-pr exited ${ARM_EXIT.DONE}, the read-back shows it is not armed, and arm-pr named no refusal for it`);
-}
-
-function leaveRefused(bound: ArmOneBound, refusal: string): void {
-  bound.result.left.push({ number: bound.pr.number, why: refusal });
-  bound.log(`OUTSIDE-ARM: #${bound.pr.number} NOT ARMED -- ${refusal}`);
-}
-
-function failArm(bound: ArmOneBound, why: string): null {
-  bound.result.failed.push(bound.pr.number);
-  bound.log(`OUTSIDE-ARM: #${bound.pr.number} COULD NOT ARM -- ${why}`);
-  return null;
-}
-
-/**
- * The two reads a pass decides on: the policy fields of each open pull request (`prs`, when the caller holds them) and the armed state of each.
- * @param given the pass's inputs
- * @param given.repo the repository, as `owner/name`
- * @param given.prs the caller's open pull requests, when it holds them
- * @param given.run runs `gh` with the arguments and returns its stdout
- * @param given.log writes the line that names a failed read
- * @returns both, or `null` when either read failed, which is logged: nothing is armed by a pass that cannot ask.
- */
-function readOutsideArmLists({ repo, prs, run, log }: ReadOutsideArmListsInput): OutsideArmLists | null {
-  try {
-    return readOutsideArmListsOrThrow({ repo, prs, run });
-  } catch (error) {
-    log(`OUTSIDE-ARM: COULD NOT ASK -- ${Error.isError(error) ? error.message : error}. Nothing was armed this pass.`);
-    return null;
-  }
-}
-
-function readOutsideArmListsOrThrow({ repo, prs, run }: OutsideArmListsOrThrowInput): OutsideArmLists {
-  const listed = (prs ?? reads.readOutsideArmListed({ repo, limit: CANDIDATE_LIMIT, run })) as OutsideArmPr[];
-  const nodes = reads.readOpenPullNodes({ repo, run });
-  if (!Array.isArray(listed) || !Array.isArray(nodes)) throw new TypeError("a read did not return a list");
-  const armedBy = new Map(nodes.map((node: PullNumber) => [Number(node?.number), armedFromApi(node as Parameters<typeof armedFromApi>[0])]));
-  return { listed, armedBy };
-}
 
 /**
  * Takes no arguments on purpose: a mistyped one would be discarded in silence and the default reported as success, so `refuseUnknownFlags` refuses it. A skip is never silent, and an arming failure does not end the loop, so one unarmable pull request cannot strand the rest. In outside mode it also refuses a fork's head, since the project's own jobs refuse it in their `if:` and this sweep has no such line.

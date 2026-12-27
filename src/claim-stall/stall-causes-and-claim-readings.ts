@@ -5,13 +5,10 @@ export { Unreadable, gitRun, gitInvocation, fileMove, newestOwnCommit } from "./
 export { holderWorkAtRisk, workAtRisk, workAtRiskInPrRepository } from "./stall-causes-and-claim-readings/holder-work-at-risk.ts";
 export type { ClaimFacts, Reading, StallState, OpenPr, MergedPr, ElsewherePrs, ClaimInput } from "./stall-causes-and-claim-readings/claim-types.types.ts";
 export { commentMove, sessionLabelAddedAt, readLabelEvents, prMention } from "./stall-causes-and-claim-readings/claim-dating.ts";
-export { claimFactsFrom, once } from "./stall-causes-and-claim-readings/claim-facts.ts";
-export { withRedChecks, WAIT_RELEASE_KINDS, readClaim, claimReading } from "./stall-causes-and-claim-readings/claim-reading.ts";
+export { withRedChecks, WAIT_RELEASE_KINDS } from "./stall-causes-and-claim-readings/claim-reading.ts";
 export type { CloneAnswer } from "../project/clone-of-key.types.ts";
 export { cloneOfKey } from "../project/clone-of-key.ts";
 export { MINUTE_MS, CLAIM_STALLED, CONTINUATION_CAUSES, MAX_CONTINUATIONS, STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS, GONE_CONFIRM_MS, STALL_STATE_FILE, KEPT_CLAIMS_FILE } from "./stall-causes-and-claim-readings/stall-constants.ts";
-
-
 
 /**
  * #1281 (class `row-not-finishable`): THE `Waiting-for:` A CLAIM WOULD BE TAKEN ON, read as `waitingForOf` reads it for a holder -- a line of the row's body whose

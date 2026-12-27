@@ -26,9 +26,6 @@ export type FixturePr = { number: number; headRefName?: string; title?: string; 
 /** Which list a pull request is read from in the test: the open one or the merged one. */
 export type ClaimLane = "open" | "merged";
 
-/** The claim comment the test gives a row: its body, its date and its author. */
-export type ClaimCommentFixture = { body: string; createdAt: string; author: { login: string } };
-
 /** A rung of the ownership ladder, as the test names it. */
 export type OwnRung = (typeof RUNGS)[number];
 
@@ -37,12 +34,6 @@ export type CellOwnsInput = { lane: ClaimLane; rung: OwnRung; elsewhere: boolean
 
 /** A named pull request that must not be owned. */
 export type NamedNegative = { name: string; pr: FixturePr };
-
-/** The options of counting a pull request for a claim: whether it is in another repository, how many rows the session holds, and the claim comments. */
-export type CountedAsOptions = { elsewhere: boolean; sessionRows?: number };
-
-/** The facts of a claim the test reads back: the pull requests it owns, and the merged one. */
-export type OwnedFacts = { ownPrs: FixturePr[]; mergedPr: { number: number } | null };
 
 /** The reason a release reading gives. */
 export type ReasonRead = { why: string };

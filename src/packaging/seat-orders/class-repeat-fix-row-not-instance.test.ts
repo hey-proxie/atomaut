@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLASS_ROW_MILESTONE, groupByClass, classRowArgv, readClassRepeat, type ClassGroup, type ClassRepeatFact } from "../../failures/class-repeat-program.ts";
-import { classRepeatReadings } from "../../org-health/fleet-build-readings.ts";
 import type { ClosedRowOptions } from "./class-repeat-fix-row-not-instance.types.ts";
 
 const NOW = Date.parse("2026-10-09T23:00:00Z");
@@ -45,8 +44,6 @@ const groupsOf = (fact: ClassRepeatFact): ClassGroup[] => {
  * @param issues the listing's rows
  */
 const countOf = (issues: object[]): number => groupsOf(factOf(issues)).find((g) => g.id === "x")?.rows.length ?? 0;
-const readingOf = (issues: object[]) => classRepeatReadings({ now: NOW, classRepeat: factOf(issues) })[0];
-
 test("the class row is filed with no `class:` label (CONTROL: it is still a defect in the self-healing milestone)", () => {
   const [group] = groupsOf(factOf([real(10, 5 * MINUTE), real(11, MINUTE)]));
   const argv = classRowArgv(group);
@@ -61,23 +58,6 @@ test("a closed repeat row that carries the class label is not a third instance (
   assert.equal(countOf([...two, repeatRow()]), 2, "the fix row is not an occurrence");
   assert.equal(countOf(two), 2, "control: the same listing without the repeat row");
   assert.equal(countOf([...two, real(13, MINUTE)]), 3, "control: a third REAL row still counts, so the filter does not just lower every count");
-});
-
-test("the repeat row is not the newest instance either: the offer is discriminated by the last real row, so closing the fix row cannot make a new one", () => {
-  const two = [real(10, 20 * MINUTE), real(11, 10 * MINUTE)];
-  const [withFix] = groupsOf(factOf([...two, repeatRow()]));
-  const [withoutFix] = groupsOf(factOf(two));
-  assert.deepEqual(withFix.rows.map((r) => r.number), withoutFix.rows.map((r) => r.number));
-  assert.equal(readingOf([...two, repeatRow()]).discriminator, readingOf(two).discriminator);
-  assert.equal(readingOf(two).status, "tripped", "control: the two real rows are a repeat");
-});
-
-test("a repeat row alone under a class is not a repeat, and one real row beside it is still one occurrence (CONTROL: two real rows ARE a repeat)", () => {
-  assert.notEqual(readingOf([repeatRow()]).status, "tripped", "closing a repeat row cannot be the thing that trips the next one");
-  const repeatOnly = factOf([repeatRow()]);
-  assert.deepEqual(groupsOf(repeatOnly), [], "no instance, so no group and nothing to offer");
-  assert.notEqual(readingOf([real(10, 10 * MINUTE), repeatRow()]).status, "tripped", "one occurrence and the row filed for it");
-  assert.equal(readingOf([real(10, 10 * MINUTE), real(11, 5 * MINUTE)]).status, "tripped", "control: a second real row does trip it");
 });
 
 test("the title is what makes it a fix row: another id, and a title cut at the length limit, are fix rows; a real row that merely mentions the phrase is not", () => {

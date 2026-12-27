@@ -20,7 +20,6 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -222,14 +221,4 @@ test("#484 consumer: readRowsOffBoard reads the tracker only through the port, a
     readRowsOffBoard(refusingRun, pools as never);
     assert.deepEqual(pools, [], "CONTROL: a tracker that names none tells the tick none");
   });
-});
-
-test("#484 consumer: work-gate.ts no longer names the off-board query or its paging; it asks through the port", () => {
-  const source = workGateSource();
-  const start = source.indexOf("export function readRowsOffBoard(");
-  assert.ok(start > 0, "the function is still exported from work-gate.ts, where its callers import it");
-  const body = source.slice(start, source.indexOf("\n}\n", start));
-  assert.match(body, /githubTicketAdapter\(/);
-  assert.match(body, /readOpenItems\(/);
-  assert.doesNotMatch(body, /"graphql"|projectItems|hasNextPage/, "the GitHub vocabulary is the adapter's");
 });

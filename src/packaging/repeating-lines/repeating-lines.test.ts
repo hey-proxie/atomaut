@@ -20,10 +20,7 @@ import { REPEAT_TICKS, normaliseLine, parseTicks, parseAllowlist, loadAllowlist,
 import { refusalReport } from "../../wake/merge-queue-wait.ts";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../../failures/cause-declaration.ts";
 import { AGED_BACKLOG_MS, agedBacklogOrders } from "../../work-gate/causes/rows-backlog.ts";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { readPromotableRows } from "../../work-gate/reads.ts";
 import { journal, NOT_RELEASED, run, UNDELIVERED } from "./repeating-lines.test.support.ts";
-import { connectionOfSelected, readsRowsByLabel, selectedFieldsOf } from "../row-state/rows-by-label-fixtures.ts";
 
 const HOUR_MS = 3_600_000;
 
@@ -257,18 +254,4 @@ test("#2848: aged rows are oldest first, each carries the others, and a row with
   assert.deepEqual(orders.map((o) => o.subject), ["row-2", "row-4", "row-1"]);
   assert.match(orders[0].prompt, /ALSO AGED \(2\): .*#4.*; .*#1/);
   assert.deepEqual(agedBacklogOrders([], NOW), []);
-});
-
-test("#2848: `decide` carries the aged question, `readPromotableRows` asks for the date it needs, and a row WITH a declared wait is never aged", () => {
-  const aged = backlogRow(2701, 40);
-  const waiting = backlogRow(2702, 40, { body: "Not-before: 2099-01-01" });
-  const asked: string[][] = [];
-  const read = readPromotableRows((arguments_) => (asked.push(arguments_), connectionOfSelected([aged, waiting], arguments_)));
-  assert.deepEqual(read?.map((r) => r.number), [2701], "the row waiting on a date is not promotable stock, so it is not aged either");
-  assert.equal(asked.length, 1, "one read, and it is the backlog label's");
-  assert.deepEqual(readsRowsByLabel(asked[0]), { label: "backlog", state: "OPEN" });
-  assert.ok(!asked[0].includes("--search"), "and not a search");
-  assert.ok(selectedFieldsOf(asked[0])?.includes("createdAt"), `the by-label connection's selection names \`createdAt\`, the date the aging needs (${JSON.stringify(selectedFieldsOf(asked[0]))})`);
-  const decided = decide({ prs: [], readyRows: [], promotableRows: read ?? [] });
-  assert.deepEqual(decided.filter((o) => o.cause === "backlog-aged-unpromoted").map((o) => o.subject), ["row-2701"]);
 });

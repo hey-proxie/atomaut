@@ -3,10 +3,9 @@
  * Do not import `host-units.ts` here: it reaches `git log --all`, and a test file importing it joins the `history` population that `work-gate.test.ts` ratchets.
  */
 import { test } from "node:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { PROJECT_ROOT } from "../host-units-project.ts";
 import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../../update-tool-program.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { memoryToolGit, shaOf } from "../titles-git-memory/update-tool-git-memory.test.support.ts";

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diskHeadroom, lowResources, readFilesystems, MIN_FREE_FRACTION, WATCHED_MOUNTS } from "./disk-headroom.ts";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
-import { diskHeadroomOrders, diskHeadroomTick } from "../work-gate/causes/org-health-host.ts";
 import { profileFor } from "../worker-profile.ts";
 
 const BLOCK = 4096;
@@ -18,7 +17,6 @@ const stat = (bavail: number, ffree: number, files = TOTAL) => ({ bsize: BLOCK, 
 const BYTES_OK = 700;
 const INODES_OK = 900;
 const HEALTHY = stat(BYTES_OK, INODES_OK);
-const FIVE_PERCENT_FREE = 50;
 const ONE_FS = () => 1;
 
 const headroom = (s: ReturnType<typeof stat>, mounts = ["/"]) => diskHeadroom({ mounts, statfs: () => s, deviceOf: ONE_FS });
@@ -91,55 +89,9 @@ test("#2163: the watched mounts are `/` and `/tmp`, and the REAL host answers fo
   assert.deepEqual(readingCovers, ["/", "/tmp"], "every watched mount is accounted for exactly once");
 });
 
-const LOW_INODES = headroom(stat(BYTES_OK, 0), ["/", "/tmp"]).low;
-
-test("#2163: the order goes to `ceo`, is keyed on WHICH resource of WHICH filesystem, and says what to read", () => {
-  const [order] = diskHeadroomOrders(LOW_INODES);
-  assert.equal(order.session, "ceo");
-  assert.equal(order.cause, "disk-headroom-low");
-  assert.equal(order.causeKey, "ceo/disk-headroom-low/root+tmp:inodes");
-  assert.match(order.prompt, /FREE INODES: 0 of 1,000 \(0\.0%\)/);
-  assert.match(order.prompt, /df -i \/ \/tmp/, "the inode reading is named -- `df -h` alone cannot see this outage");
-  assert.match(order.prompt, /prune-tmp\.ts/);
-  assert.doesNotMatch(order.prompt, /needs:chairman|@-mention/, "A11-499: a full disk is not parked on a person");
-  assert.deepEqual(diskHeadroomOrders([]), [], "nothing low, no order");
-});
-
-test("#2163: a persisting condition keeps its key; a SECOND resource going low is a new question", () => {
-  const key = (low: typeof LOW_INODES) => diskHeadroomOrders(low)[0].causeKey;
-  const keyAt = (bavail: number, ffree: number, mounts = ["/", "/tmp"]) => key(headroom(stat(bavail, ffree), mounts).low);
-  assert.equal(keyAt(BYTES_OK, 0), keyAt(BYTES_OK, FIVE_PERCENT_FREE),
-    "0 and 5% inodes free are the same question, so the judgment window holds");
-  assert.notEqual(key(LOW_INODES), keyAt(0, 0));
-  assert.notEqual(key(LOW_INODES), keyAt(BYTES_OK, 0, ["/"]), "a different mount is a different key");
-});
-
 test("#2163: it is a JUDGMENT cause, not a START cause, and its profile exists and refuses nothing", () => {
   assert.ok(CAUSES.includes("disk-headroom-low"));
   assert.ok(JUDGMENT_CAUSES.includes("disk-headroom-low"), "re-asked on the judgment window, not every twenty minutes");
   assert.ok(!START_CAUSES.includes("disk-headroom-low"), "a drain must not withhold the report that the disk is full");
   assert.equal("refusal" in profileFor("disk-headroom-low"), false);
-});
-
-test("#2163: the tick says on stderr what is low, returns the order, and says nothing when healthy", () => {
-  const said: string[] = [];
-  const orders = diskHeadroomTick({ read: () => ({ low: LOW_INODES, unreadable: [] }), log: (line) => { said.push(line); } });
-  assert.equal(orders.length, 1);
-  assert.deepEqual(said, ["DISK LOW: / + /tmp  FREE INODES: 0 of 1,000 (0.0%)\n"]);
-
-  const quiet: string[] = [];
-  assert.deepEqual(diskHeadroomTick({ read: () => ({ low: [], unreadable: [] }), log: (line) => { quiet.push(line); } }), []);
-  assert.deepEqual(quiet, [], "healthy is silent on stderr too");
-});
-
-test("#2163: an unreadable mount is said on stderr and yields no order; a reader that throws does not stop the gate", () => {
-  const said: string[] = [];
-  const orders = diskHeadroomTick({ read: () => ({ low: [], unreadable: [{ mount: "/gone", reason: "ENOENT" }] }),
-    log: (line) => { said.push(line); } });
-  assert.deepEqual(orders, []);
-  assert.match(said[0], /could not read \/gone \(ENOENT\) -- neither reported low nor counted healthy/);
-
-  const crashed: string[] = [];
-  assert.deepEqual(diskHeadroomTick({ read: () => { throw new Error("statfs exploded\nstack"); }, log: (line) => { crashed.push(line); } }), []);
-  assert.match(crashed[0], /could not run \(statfs exploded\) -- no order this tick/);
 });

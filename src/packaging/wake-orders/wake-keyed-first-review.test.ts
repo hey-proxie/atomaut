@@ -81,7 +81,6 @@ test("(1) a clone WITH a manifest still gets the old text, unchanged", () => {
   assert.doesNotMatch(reasonWithoutManifest, OLD_REMEDY);
 });
 
-const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
 const HEAD = "abc12345deadbeefcafe000011112222";
 
 const NOT_READY = 'agent_not_ready: agent "reviewer-agent-org-6" is blocked during startup';

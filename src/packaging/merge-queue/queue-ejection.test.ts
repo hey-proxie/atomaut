@@ -6,11 +6,9 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { queueEjectionOf, ejectionQueryArguments, armedFromApi } from "../../pulls/pr-armed-state.ts";
 import { readEjections } from "../../work-gate/causes/pr-ejected.ts";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { stallReasonOf, greenUnarmedOrders, STALL_REASON } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { DecidedOrder, FakeGhOptions } from "./queue-ejection.types.ts";
+import type { FakeGhOptions } from "./queue-ejection.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -53,53 +51,6 @@ test("#3019 done-when 2: no events, another removal reason, or a removal followe
     assert.equal(queueEjectionOf(pr)?.ejected, false, `${what} is not an ejection to answer`);
   }
   assert.equal(queueEjectionOf({ mergeQueueEntry: null, timelineItems: { nodes: [] } })?.ejected, false, "no queue history at all");
-});
-
-const refused = () => { throw new Error("HTTP 403: rate limit exceeded"); };
-
-test("#3019 done-when 4: a refused read yields no order -- null, never an all-clear and never an accusation", () => {
-  assert.equal(queueEjectionOf(null), null);
-  assert.equal(queueEjectionOf({ mergeQueueEntry: null }), null, "an answer carrying no timeline is unreadable, not empty");
-  assert.equal(readEjections(null), null, "the candidates themselves were refused: the existing `null` rule");
-  const split = readEjections([16], refused);
-  assert.deepEqual(split?.unarmed, [], "a candidate whose own read was refused is not called unarmed either");
-  assert.equal(split?.ejections.size, 0, "and not called ejected");
-  assert.deepEqual(decide({ prs: [], readyRows: [] }).filter((o: DecidedOrder) => o.cause === "pr-green-unarmed"), []);
-  assert.deepEqual(greenUnarmedOrders(split?.unarmed ?? null), [], "an empty remainder sends no order");
-});
-
-const GREEN_16 = { number: 16, isDraft: false, isCrossRepository: false, author: { login: "a11ign-ai-workers" }, headRefOid: "b7143468da00ec074d40d3c512c69c48b8606dea", mergeStateStatus: "CLEAN",
-  reviewDecision: "APPROVED", statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
-  labels: [{ name: "session:worker-16" }] };
-
-test("#3019 done-when 1, the ORDER: it goes to the PR's owner, names the failed run and its subtests, and is NOT pr-green-unarmed", () => {
-  const split = readEjections([16], fakeGh({ "16": EJECTED_16 }));
-  const ejection = split?.ejections.get(16);
-  assert.deepEqual(ejection, { removedAt: "2026-10-02T13:15:05Z", runId: 37011501222,
-    failingTests: ["#2174: work-gate.ts loads in a tree with NO node_modules", "the count of non-test files carrying the literal"] },
-  "the run is the newest failed merge_group run no later than the removal (13:12:50Z, not the 13:09:54Z one)");
-  const pr = { ...GREEN_16, armed: false, ejection };
-  assert.equal(stallReasonOf(pr, ["gate"]), STALL_REASON.EJECTED);
-  assert.equal(stallReasonOf({ ...pr, ejection: undefined }, ["gate"]), STALL_REASON.UNARMED, "THE CONTROL: without the stamp it is `unarmed` as before");
-  const orders = decide({ prs: [pr], readyRows: [], required: ["gate"], unarmed: split?.unarmed }) as DecidedOrder[];
-  const [order, ...rest] = orders.filter((o) => o.cause === "pr-checks-failing" || o.cause === "pr-green-unarmed");
-  assert.ok(orders.length > 0, "THE CONTROL on the population: the PR was ordered at all, so `rest` below is not empty for want of an order");
-  assert.deepEqual(rest, [], "one order, and none of it is pr-green-unarmed");
-  assert.equal(order?.cause, "pr-checks-failing");
-  assert.equal(order?.session, "worker-16", "the PR's owner (`ownerOfPr`), never product-manager");
-  assert.match(order?.prompt ?? "", /run 37011501222/);
-  assert.match(order?.prompt ?? "", /#2174: work-gate\.ts loads in a tree with NO node_modules/);
-  assert.match(order?.prompt ?? "", /RE-ARMING IT WITHOUT A PUSH WILL FAIL THE SAME WAY/);
-});
-
-test("#3019 the order says so when the run or the subtests could not be read, and never invents them", () => {
-  const unreadable = fakeGh({ "16": EJECTED_16 }, { runs: "throw" });
-  const ejection = readEjections([16], unreadable)?.ejections.get(16);
-  assert.deepEqual(ejection, { removedAt: "2026-10-02T13:15:05Z", runId: null, failingTests: null });
-  const orders = decide({ prs: [{ ...GREEN_16, armed: false, ejection }], readyRows: [], required: ["gate"] }) as DecidedOrder[];
-  const order = orders.find((o) => o.cause === "pr-checks-failing");
-  assert.match(order?.prompt ?? "", /run id could NOT be read/);
-  assert.match(order?.prompt ?? "", /failing subtests could NOT be read/);
 });
 
 test("#3019 the query names the three things the reading depends on", () => {

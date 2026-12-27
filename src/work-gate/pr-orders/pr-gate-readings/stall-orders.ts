@@ -2,15 +2,9 @@
  * The orders a stalled or conflicted pull request gets: one order per stalled pull request addressed to its owner, and the rebase order for
  * a conflict, which is the same text whether the pull request is green or not.
  */
-import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { sessionOf } from "../../vocabulary.ts";
-import { CAUSE_OF_STALL, STALL_REASON, stallReasonOf } from "./stall-reasons.ts";
-import { hungCheckOf, settledChecksOf } from "./pr-check-readings.ts";
-import { ownerOfPr, ownershipOf } from "./pr-owner-ladder.ts";
-import type { PrOwner } from "./pr-owner-ladder.types.ts";
-import type { ConflictPromptInput, ConflictWords, EjectionRecord, StallOrder, StallSentenceInput, StalledPrOptions } from "./stall-orders.types.ts";
-import type { HungCheck } from "./pr-check-readings.types.ts";
+import type { ConflictPromptInput, ConflictWords, StallOrder } from "./stall-orders.types.ts";
 
 /**
  * #2209: ONE ORDER PER CONFLICTED PULL REQUEST, ADDRESSED TO ITS AUTHOR -- and never to `product-manager`
@@ -80,123 +74,4 @@ function conflictPrompt({ pr, head8, standing, ownership }: ConflictPromptInput)
     + "DO NOT ARM IT: `gh pr merge --auto` exits non-zero for an unmergeable pull request, so "
     + "`arm-pr.ts` cannot succeed here. Until this is resolved it is also holding every Ready row "
     + "that shares a file with it (B4) -- #2203 held six.";
-}
-
-/** What each non-conflict stall means, in the one sentence an owner needs. */
-const REASON_SENTENCE = Object.freeze({
-  [STALL_REASON.RED]: "a required check has settled RED on its head and nothing is fixing it.",
-  [STALL_REASON.AWAITING_REVIEW]: "it is green and ready, and GitHub's `reviewDecision` is holding it for a review nobody has posted or a refusal nothing has answered.",
-  [STALL_REASON.AWAITING_AUTHOR_DRAFT]: "it is green and still a DRAFT, so it can merge only after its author marks it ready.",
-  [STALL_REASON.UNARMED]: "it is green, ready and NOT held, and nothing has armed it.",
-});
-
-/**
- * PURE. #2968: the orders for every stalled pull request among `prs`, ascending by number. `reasons` narrows which
- * stall reasons are SENT (`STALL_REASONS_WITHOUT_A_CAUSE` is what `decide` passes); the default is all of them.
- * @param prs the pull requests to classify
- * @param options the narrowing of the stall reasons and the clock
- * @param options.required the required check names, or null when unread
- * @param options.reasons the stall reasons to send, or left out for all of them
- * @param options.nowMs the clock a check's age is measured against
- */
-export function stalledPrOrders(prs: any[], { required, reasons, nowMs = Date.now() }: StalledPrOptions) {
-  return (Array.isArray(prs) ? prs : [])
-    .filter((pr) => pr && Number.isFinite(Number(pr.number)))
-    .filter((pr) => reasons === undefined || reasons.includes(stallReasonOf(pr, required, nowMs)))
-    .toSorted((a, b) => Number(a.number) - Number(b.number))
-    .map((pr) => stallOrderOf(pr, required, nowMs))
-    .filter((order) => order !== null);
-}
-
-/**
- * PURE. #2968: ONE ORDER FOR A STALLED PULL REQUEST, ADDRESSED TO `ownerOfPr(pr).session` -- never `product-manager`, and
- * `null` for `progressing` and `held-on-purpose`, which are not stalls.
- *
- * `conflicted` KEEPS #2209's text and its key (`<owner>/pr-merge-conflict/pr-<n>/<head8>`), so an order already
- * delivered is not sent twice; what changes is the POPULATION (a draft, and a pull request with no checks, now reach
- * their owner) and the unlabelled fallback (`ownerOfPr`'s `ceo`, not `product-manager`, #2941). The other reasons are
- * keyed on the reason and never the head: a push that did not clear a stall must not re-wake the owner.
- *
- * `hung-check` (#3120) is keyed on the check's `startedAt`, like an ejection on `removedAt`: a re-run keeps the head and is a new start,
- * so the same head hanging twice is two orders, and the same hang on a later tick is one. An ejection is keyed on when it happened: a push that fails the queue again wakes the owner again, and one unanswered ejection stays one order.
- * @param pr the pull request the order is about
- * @param required the required check names, or null when unread
- * @param nowMs the clock a hung check's age is measured against
- */
-export function stallOrderOf(pr: any, required: string[] | null = null, nowMs: number = Date.now()): StallOrder | null {
-  const reason = stallReasonOf(pr, required, nowMs);
-  const cause = (CAUSE_OF_STALL as Record<string, string>)[reason];
-  if (!cause) return null;
-  const owner = ownerOfPr(pr);
-  if (reason === STALL_REASON.CONFLICTED) return conflictedStallOrder(pr, required, owner);
-  const hung = reason === STALL_REASON.HUNG_CHECK ? hungCheckOf(pr, required, nowMs) : null;
-  return stallSentenceOrder(pr, { reason, cause, owner, hung });
-}
-
-function conflictedStallOrder(pr: any, required: string[] | null, owner: PrOwner) {
-  return conflictOrder(pr, { session: owner.session, standing: standingOf(pr, required), ownership: ownershipOf(pr, owner.source, "rebase") });
-}
-
-function stallSentenceOrder(pr: any, { reason, cause, owner, hung }: StallSentenceInput) {
-  const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const sentence = hung ? hungSentence(hung) : (reason === STALL_REASON.EJECTED ? ejectedSentence(pr.ejection) : (REASON_SENTENCE as Record<string, string>)[reason]);
-  return {
-    session: owner.session,
-    cause,
-    subject: ref,
-    discriminator: reason,
-    prompt: `${subjectMention(pr)} is STALLED: ${sentence} ${ownershipOf(pr, owner.source, "fix")}`,
-    causeKey: `${owner.session}/${cause}/${ref}/${reason}${reason === STALL_REASON.EJECTED ? `/${pr.ejection?.removedAt ?? ""}` : ""}${hung ? `/${hung.startedAt}` : ""}`,
-  };
-}
-
-/**
- * The clause after "and it" in a `conflicted` order: what the pull request is besides conflicting, from the facts that
- * DISTINGUISH the states #2950 fell between. Never claims a check state the payload did not carry.
- * @param pr the pull request whose standing is read
- * @param required the required check names, or null when unread
- */
-function standingOf(pr: any, required: string[] | null) {
-  const settled = settledChecksOf(pr, required);
-  const checks = checksWordsOf(pr, settled);
-  return `is ${pr?.isDraft === true ? "a DRAFT, " : ""}${checks} and NOT held`;
-}
-
-function checksWordsOf(pr: any, settled: boolean | null): string {
-  if (settled === true) return "green on every required check";
-  if (settled === false) return "red on a required check";
-  if (newestPerName(pr?.statusCheckRollup ?? []).length === 0) return "carrying NO CHECKS (a branch that conflicts with `main` gets no `pull_request` run, so none will start until it is rebased)";
-  return "still running its checks";
-}
-
-/**
- * #3019: THE WORDS OF AN `ejected` ORDER. It says what the queue did, names the run and the subtests it failed, and says
- * in words that re-arming without a push fails the same way -- because the order it replaces told `product-manager` to
- * do exactly that. A run or a subtest list the read could not get is SAID to be unread, never left out and never guessed.
- * @param ejection what the queue recorded for the pull request, or undefined when nothing was read
- */
-function ejectedSentence(ejection: EjectionRecord | undefined) {
-  const run = ejection?.runId ? `run ${ejection.runId}` : "its `merge_group` run (the run id could NOT be read)";
-  const tests = ejection?.failingTests?.length
-    ? ` Failing subtests: ${ejection.failingTests.join("; ")}.` : " The failing subtests could NOT be read from the log.";
-  return `it was ARMED (auto-arm worked) and the merge queue then EJECTED it${ejection?.removedAt ? ` at ${ejection.removedAt}` : ""} with `
-    + `reason \`failed_checks\`: the \`merge_group\` run of \`gate\` was red -- ${run}.${tests} It was green on its own head, so the `
-    + "red is the queue's merge with `main`, not your last push. RE-ARMING IT WITHOUT A PUSH WILL FAIL THE SAME WAY, and a failing entry "
-    + "makes the entries behind it rebuild: fix what that run names, push, and auto-arm re-enters it.";
-}
-
-/**
- * #3120: THE WORDS OF A `hung-check` ORDER. It names the check, how long it has run and which run it is, so the engineer it wakes can
- * open the run without reading anything else. A run the rollup carried no link for is SAID to be unfound, never guessed.
- * @param check the hung check
- * @param check.name the check's name
- * @param check.startedAt when the run started
- * @param check.runningMinutes how many minutes the run has been going
- * @param check.detailsUrl the run's link, or null when the rollup had none
- */
-function hungSentence({ name, startedAt, runningMinutes, detailsUrl }: HungCheck) {
-  const run = detailsUrl ? `the run is ${detailsUrl}` : "the run link was NOT in the check rollup, so find it under the pull request's Checks tab";
-  return `its required check \`${name}\` has been running for ${runningMinutes} minutes (started ${startedAt}) and has not finished, `
-    + `so the pull request is neither green nor red and nothing will say so; ${run}. Open it, find the step that does not return, and `
-    + "CANCEL AND RE-RUN it if it is stuck, or fix what hangs it. A re-run is a new start: if it hangs again you are told again.";
 }

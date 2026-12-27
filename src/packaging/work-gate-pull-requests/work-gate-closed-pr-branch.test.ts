@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { trackedProjectStandIn } from "../row-claim-file-overlap-rule/tracked-project.test.support.ts";
-import type { ExecOptions, GitAnswers, NumberedRow, PullsReadCall, RanCall, RowOrder, TreeHost } from "./work-gate-closed-pr-branch.types.ts";
+import type { ExecOptions, GitAnswers, PullsReadCall, RanCall, TreeHost } from "./work-gate-closed-pr-branch.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-pr-branch-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -37,11 +37,8 @@ writeFileSync(join(PROJECT, "docs", "tracked"), "");
 after(standInForFile(trackedProjectStandIn(PROJECT)));
 process.chdir(PROJECT);
 
-const { partitionUnclaimed, rowBranchOrders } = await import("../../work-gate/causes/rows-claims.ts");
 const { readBranchPrs, readBranchPrsOfUnclaimed, branchesToReplace } = await import("../../work-gate/reads.ts");
-const { decide } = await import("../../work-gate/tick/tick-decisions-and-flags.ts");
 const { spawnClaimer } = await import("../../wake/release-line-and-seats.ts");
-const { spawnableRole } = await import("../../wake/pull-request-spawn-orders.ts");
 const { spawnedPrompt } = await import("../../wake/fyi-queue.ts");
 const { writeFileSync: stamp } = await import("node:fs");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
@@ -79,87 +76,6 @@ const row = (n = ROW, labels: string[] = ["ready"]) =>
   ({ number: n, title: "The split move 3", body: "## Region\n\n- `docs/messaging.md`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n", labels: labels.map((name) => ({ name })) });
 const onOrigin = (...branches: string[]) => branches.map((branch) => ({ branch, head: SHA, row: ROW }));
 const pr = (number: number, state: string) => ({ branch: BRANCH, number, state });
-
-const closedUnmerged = [pr(3834, "CLOSED")];
-const part = (rowBranches: ReturnType<typeof onOrigin> | undefined, branchPrs: ReturnType<typeof pr>[] | undefined) =>
-  partitionUnclaimed([row()], new Map() as never, { rowBranches, branchPrs, openRows: [] });
-
-test("#3505's shape (one origin branch, a closed-unmerged PR, no open PR) is OFFERABLE", () => {
-  const { offerable, blocked } = part(onOrigin(BRANCH), closedUnmerged);
-  assert.deepEqual(offerable.map((r: NumberedRow) => r.number), [ROW]);
-  assert.deepEqual(blocked, []);
-});
-
-test("positive control: the same row with the branch's PR ABSENT from the answer stays shelved, naming the branch and its sha", () => {
-  const { offerable, blocked } = part(onOrigin(BRANCH), []);
-  assert.deepEqual(offerable, [], "a branch with NO pull request is #2000's shape, and nobody knows whether it is finished");
-  assert.match(blocked[0].reason, /the-split-move-3-3505/);
-  assert.match(blocked[0].reason, /992fadf81a27/);
-});
-
-test("positive control: an OPEN pull request on the branch keeps the row shelved", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), [pr(3999, "OPEN")]).offerable, []);
-});
-
-test("positive control: a MERGED pull request on the branch keeps the row shelved", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), [pr(3834, "MERGED")]).offerable, []);
-});
-
-test("positive control: a closed PR beside a MERGED one on the same branch keeps the row shelved", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), [pr(3834, "CLOSED"), pr(3900, "MERGED")]).offerable, []);
-});
-
-test("positive control: one closed branch and one branch with no pull request keep the row shelved", () => {
-  assert.deepEqual(part(onOrigin(BRANCH, "agent/other-3505"), closedUnmerged).offerable, []);
-});
-
-test("an answer that was NOT READ (null or absent) releases nothing", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), undefined).offerable, []);
-  assert.deepEqual(partitionUnclaimed([row()], new Map() as never, { rowBranches: onOrigin(BRANCH), openRows: [] }).offerable, []);
-});
-
-test("a closed PR on a branch ends the shelving for that row only", () => {
-  const rows = [row(), row(3600)];
-  const branches = [...onOrigin(BRANCH), { branch: "agent/bare-3600", head: SHA, row: 3600 }];
-  const { offerable } = partitionUnclaimed(rows, new Map() as never, { rowBranches: branches, branchPrs: closedUnmerged, openRows: [] });
-  assert.deepEqual(offerable.map((r: NumberedRow) => r.number), [ROW]);
-});
-
-test("the replaced row gets NO `row-branch-unshipped` order; the control still does", () => {
-  assert.deepEqual(rowBranchOrders([row()], { rowBranches: onOrigin(BRANCH), openPrs: [], branchPrs: closedUnmerged }), []);
-  assert.equal(rowBranchOrders([row()], { rowBranches: onOrigin(BRANCH), openPrs: [], branchPrs: [] }).length, 1, "the same row with no PR is asked about, so an empty answer above is not the harness's default");
-});
-
-const decided = (branchPrs: ReturnType<typeof pr>[] | null): RowOrder[] => decide({
-  prs: [], required: [], readyRows: [row()], promotableRows: [], chairmanBlocked: [], prFiles: new Map(), drain: false, openRows: [],
-  claimedComments: [], rowBranches: onOrigin(BRANCH), branchPrs, hostDrift: null, primaryDrift: null, claimRefusals: [],
-} as never) as RowOrder[];
-
-test("the order is a `ready-row-unclaimed` to the pool that names the branch and sha and says `--adopt`", () => {
-  const offered = decided(closedUnmerged).filter((o) => o.cause === "ready-row-unclaimed");
-  assert.equal(offered.length, 1);
-  const [order] = offered;
-  assert.equal(order.session, "engineers");
-  assert.equal(order.causeKey, `engineers/ready-row-unclaimed/${ROW}`);
-  assert.match(order.prompt, /the-split-move-3-3505/);
-  assert.match(order.prompt, /992fadf81a27/);
-  assert.match(order.prompt, /--adopt=/);
-  assert.match(order.prompt, /#3834/);
-  assert.deepEqual(order.replaces, [{ branch: BRANCH, head: SHA }]);
-  assert.equal(decided(closedUnmerged).filter((o) => o.cause === "row-branch-unshipped").length, 0);
-});
-
-test("positive control: with no PR in the answer the pool is offered nothing and the shelving's order goes out", () => {
-  const orders = decided([]);
-  assert.equal(orders.filter((o) => o.cause === "ready-row-unclaimed").length, 0);
-  assert.equal(orders.filter((o) => o.cause === "row-branch-unshipped").length, 1);
-});
-
-test("`spawnableRole` accepts that order for the engineer pool", () => {
-  const order = decided(closedUnmerged).find((o) => o.cause === "ready-row-unclaimed");
-  assert.ok(order, "the row order is decided");
-  assert.deepEqual(spawnableRole(order, [], { roster: ["worker-capture"] }), { role: "worker-capture" });
-});
 
 test("readBranchPrs reads every pull request of each branch in any state, and a refused read is `null`, not `[]`", () => {
   const { host, asked } = codeHostWith([BRANCH, 3834, "CLOSED"]);

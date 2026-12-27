@@ -6,13 +6,11 @@ import { afterEach, test, beforeEach } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { performActions } from "../../work-gate/orders.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { VERIFY_STATE, readingFromCheck, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../../specs/verify-stamp.ts";
 import { BODY, memoryProject as fixture } from "../verify-stamp/verify-stamp-project.test.support.ts";
-import type { Order, StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
+import type { StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
 import type { StampOver, StampProject } from "../verify-stamp/verify-stamp-project.test.support.types.ts";
 import assert from "node:assert/strict";
 
@@ -146,92 +144,6 @@ const convincedDraft = (head: string) => ({
   comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`reviewer\`: convinced.` }],
 });
 const stamped = (project: StampProject, prs: unknown[]) => withVerifyStamps(prs as never[], { checkout: project.checkout, git: project.git, read: project.read }) as any[];
-const ordersFrom = (project: StampProject, pr: unknown) => decide({ prs: stamped(project, [pr]), readyRows: [] }) as Order[];
-/**
- * What the gate asked the code host to mark ready, as the fake records it (`<repo>#<number>`, the repository empty for the primary's own).
- * @param orders the gate's decided orders, run against the fake code host
- */
-const readyCalls = (orders: Order[]) => {
-  const world = hostWithDraft();
-  performActions(orders, undefined, () => {});
-  return world.calls.filter((call) => call.startsWith("markPullReady ")).map((call) => call.slice("markPullReady ".length));
-};
-/** The fake code host holding draft #7, with `refusal` (if any) as what marking a pull request ready answers. */
-function hostWithDraft(refusal?: Error) {
-  const host = createFakeCodeHost();
-  host.rowsWorld.pulls.set(7, { number: 7, body: "", headRefName: "agent/x", labels: [], isDraft: true, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [] });
-  if (refusal !== undefined) host.rowsWorld.failures.set("markPullReady", refusal);
-  substituteCodeHost(host);
-  return host.rowsWorld;
-}
-
-test("#3215 (5): the gate's `gh pr ready` is NOT run for a head with no green stamp or a stale one, and IS run for a stamped head", () => {
-  const project = fixture();
-  const first = project.commit("one");
-  const none = ordersFrom(project, convincedDraft(first));
-  assert.deepEqual(readyCalls(none), [], "no stamp: no `gh pr ready`");
-  assert.equal(none[0].action, undefined);
-
-  project.stamp(first);
-  const second = project.commit("two");
-  const secondDraft = convincedDraft(second);
-  assert.deepEqual(readyCalls(ordersFrom(project, secondDraft)), [], "a stamp for the earlier head is stale: no `gh pr ready`");
-
-  project.stamp(second, { body: "an older body" });
-  assert.deepEqual(readyCalls(ordersFrom(project, secondDraft)), [], "a stamp for another body is stale too");
-
-  project.stamp(second);
-  const afterStamp = ordersFrom(project, secondDraft);
-  assert.deepEqual(readyCalls(afterStamp), ["#7"], "POSITIVE CONTROL: the stamped head is marked ready, in the primary's own repository");
-  const otherRepository = { ...secondDraft, repo: "a11ign/agent-org" };
-  assert.deepEqual(readyCalls(ordersFrom(project, otherRepository)), ["a11ign/agent-org#7"],
-    "and a pull request of another repository is marked ready THERE");
-});
-
-test("#3215 (5): when `gh pr ready` FAILS on a stamped head, product-manager is woken exactly as before", () => {
-  const project = fixture();
-  const head = project.commit("one");
-  project.stamp(head);
-  const [order] = ordersFrom(project, convincedDraft(head));
-  hostWithDraft(new Error("gh: not authorised"));
-  const { delivered, performed } = performActions([order], undefined, () => {});
-  assert.equal(performed, 0);
-  assert.equal(delivered.length, 1);
-  assert.equal(delivered[0].session, "product-manager");
-  assert.equal(delivered[0].cause, "draft-convinced-not-ready");
-});
-
-test("#3215 (7): the withheld ready is told to the AUTHOR once, and a pull request that is not convinced is untouched", () => {
-  const project = fixture();
-  const head = project.commit("one");
-  const pr = convincedDraft(head);
-
-  const first = ordersFrom(project, pr);
-  const again = ordersFrom(project, pr);
-  assert.deepEqual(first, again, "the pure builder over the same state is byte-identical, so the waker's ledger delivers it once");
-  assert.equal(first.length, 1);
-  assert.equal(first[0].session, "worker-3215", "the author, who holds the worktree `verify` runs in -- not product-manager");
-  assert.match(first[0].prompt, /WILL NOT mark it ready/);
-  assert.match(first[0].prompt, /no stamp/, "it says which stamp is missing");
-  assert.match(first[0].prompt, /pnpm run verify/);
-
-  project.stamp(head, { steps: { ts: "fail" } });
-  const reasonChanged = ordersFrom(project, pr);
-  assert.match(reasonChanged[0].prompt, /step ts: fail/);
-  assert.equal(reasonChanged[0].causeKey, first[0].causeKey, "a changed REASON is not new work: the author is not woken twice for one head");
-
-  const refused = { ...pr, comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`reviewer\`: not convinced.` }] };
-  const bare = { ...pr, comments: [] };
-  for (const untouched of [refused, bare]) {
-    assert.deepEqual(ordersFrom(project, untouched), decide({ prs: [untouched], readyRows: [] }),
-      "the stamp changes nothing for a pull request that is not convinced");
-  }
-  assert.notEqual(decide({ prs: [bare], readyRows: [] }).length, 0, "the control: the untouched order is a real order, so the equality above is not two empty lists");
-
-  const selfSigned = { ...pr, comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`a11ign-ai-workers\`: convinced.` }] };
-  assert.equal(ordersFrom(project, selfSigned)[0].session, "product-manager");
-});
-
 test("#3215: a head with no worktree is red, an unreadable manifest is red and not a crash, and a pull request nobody read is not accused", () => {
   const project = fixture();
   const head = project.commit("one");

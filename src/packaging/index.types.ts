@@ -1,30 +1,6 @@
 /** A value read loosely from fixtures and readers, where the test checks its shape itself. */
 export type Any = any;
 
-/** A row of the project board as the milestone and org-health tests build it: any fields, always a number. */
-export type BoardRow = Record<string, unknown> & { number: number };
-
-/** One order the org-health tick reports, identified by its subject. */
-export type OrderSubject = { subject: string };
-
-/** One order the org-health tick reports, read through its prompt text. */
-export type OrderPrompt = { prompt: string };
-
-/** One order the gate prints on stdout as a JSON line, as the org-health process tests read it. */
-export type GateStdoutOrder = { session: string; cause: string; subject: string; causeKey: string };
-
-/** One order the org-health tick returns, read through its session, cause, subject, discriminator and prompt. */
-export type OrgHealthOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string };
-
-/** The live-session reads an owner is worked out from: who is running, when each session ended, and what the gate says. */
-export type OwnerSessions = { agents: () => string[]; ended: () => Map<string, number>; say: () => void };
-
-/** How one owner reading of a pull request is set up: the open rows the gate read, and the live-session reads. */
-export type OwnedOptions = { rows?: unknown[]; io?: OwnerSessions };
-
-/** A ready-row order as `decide` returns it: the cause it is filed under and the row it names. */
-export type ReadyRowOrder = { cause: string; subject: string };
-
 /** One row as `offeredByShare` returns it: only its number. */
 export type OfferedRow = { number: number };
 

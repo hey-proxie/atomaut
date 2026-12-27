@@ -6,22 +6,13 @@ import assert from "node:assert/strict";
 import { OUTSIDE_GUARDS_FLAG, doesDeclareTreeWideGuard, guardSweepJobOf, isOutsideGuardsOn, runTreeWideGuards, shadowGuardsVerdict, treeWideGuardFilesIn } from "./guards/tree-wide-guard-org-side.ts";
 import { answeringProgramsSync } from "./stand-ins/stand-in-programs.test.support.ts";
 import type { SeenCommand } from "./tree-wide-guard.types.ts";
-import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { orgSideAcceptanceEligibility } from "../specs/acceptance-commands.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
-import { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 
 const MARKED = `import { test } from "node:test";\nimport { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";\ndeclareTreeWideGuard();\ntest("x", () => {});\n`;
 const HEAD = "1111111111111111111111111111111111111111";
 const BASE = "a11ign/a11ign";
-const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
 const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefName: "agent/some-row-1503", headRefOid: HEAD, isCrossRepository: false, body: "x",
   headRepository: { nameWithOwner: BASE }, author: { login: "a11ign-worker[bot]" }, ...over });
-const eligible = (pr: any) => orgSideAcceptanceEligibility(pr, { byDeclaredIdentity: (p) => (p.author as any)?.login === "a11ign-worker[bot]", baseRepo: BASE });
-
-const verdict = (kind: OrgSideVerdict["kind"], head: string | null, why: string): OrgSideVerdict => ({ kind, head, lines: [], why });
-const rollup = (conclusion: string) => [{ name: "guardSweep", conclusion, completedAt: "2026-10-16T10:00:00Z" }, { name: "ts", conclusion: "FAILURE", completedAt: "2026-10-16T10:00:00Z" }];
-
 test("(1503 a) a file declares itself a tree-wide guard by IMPORTING the marker AND CALLING it, from either declared specifier, and by nothing else", () => {
   assert.equal(doesDeclareTreeWideGuard(MARKED), true, "POSITIVE CONTROL: the marked fixture is seen");
   assert.equal(doesDeclareTreeWideGuard(MARKED.replace("@hey-proxie/toolchain/lib/tree-wide-guard", "agent-org/tree-wide-guard")), true, "the tool's own declared export is the second specifier");
@@ -63,80 +54,6 @@ test("(1503 c2) with the project's rstest config the guards run under THE PROJEC
   assert.equal(through("VERDICT pass: 0 tests in 2 files\n").run.ok, false, "zero tests is not a pass");
 });
 
-const seams = (over: Record<string, unknown> = {}) => {
-  const calls: string[] = [];
-  const base = {
-    eligible,
-    checkout: (head: string) => { calls.push("checkout"); return `/tmp/co-${head.slice(0, 4)}`; },
-    prepare: () => { calls.push("prepare"); },
-    discover: () => { calls.push("discover"); return ["packages/guards/a.test.ts", "packages/guards/b.test.ts"]; },
-    run: () => { calls.push("run"); return { ok: true, lines: ["ℹ tests 9"], ran: 9, timedOut: false }; },
-    release: () => { calls.push("release"); },
-    ...over,
-  };
-  return { calls, base: base as any };
-};
-
-test("(1503 d) the verdict: an ineligible pull request makes no checkout and runs nothing; every doubt is not-run, never pass; a checkout is always released", () => {
-  for (const [why, pr] of [["fork", agentPr({ isCrossRepository: true })], ["branch", agentPr({ headRefName: "feature/x" })], ["stranger", agentPr({ author: { login: "x" } })], ["unread", agentPr({ isCrossRepository: undefined })]] as const) {
-    const { calls, base } = seams();
-    assert.deepEqual([treeWideGuardVerdict(pr, base).kind, calls], ["not-run", []], `${why}: nothing was checked out, discovered or run`);
-  }
-  const happy = seams();
-  const pass = treeWideGuardVerdict(agentPr(), happy.base);
-  assert.deepEqual([pass.kind, pass.head], ["pass", HEAD], "POSITIVE CONTROL: the same fixture, eligible, passes");
-  assert.deepEqual(happy.calls, ["checkout", "prepare", "discover", "run", "release"]);
-  assert.match(pass.why, /2 tree-wide guard file\(s\) passed at 11111111 \(9 tests\)/);
-
-  const failed = seams({ run: () => ({ ok: false, lines: ["✖ no leak (3ms)", "ℹ fail 1"], ran: 5, timedOut: false }) });
-  const fail = treeWideGuardVerdict(agentPr(), failed.base);
-  assert.equal(fail.kind, "fail");
-  assert.deepEqual(failed.calls.at(-1), "release", "released after a failing run");
-  assert.equal(treeWideGuardVerdict(agentPr(), seams({ run: () => ({ ok: false, lines: [], ran: 0, timedOut: true }) }).base).kind, "not-run", "a timeout says nothing");
-  const noGuards = seams({ discover: () => [] });
-  const none = treeWideGuardVerdict(agentPr(), noGuards.base);
-  assert.equal(none.kind, "not-run", "zero guards is not a pass");
-  assert.match(none.why, /the floor is 1/);
-  assert.ok(!noGuards.calls.includes("run"), "and nothing was run over zero files");
-  assert.equal(noGuards.calls.at(-1), "release");
-  assert.equal(treeWideGuardVerdict(agentPr(), seams({ checkout: () => { throw new Error("merge ref is stale"); } }).base).kind, "not-run");
-  const unprepared = seams({ prepare: () => { throw new Error("offline install failed"); } });
-  assert.equal(treeWideGuardVerdict(agentPr(), unprepared.base).kind, "not-run", "a checkout that could not be prepared says nothing about the pull request");
-  assert.equal(unprepared.calls.at(-1), "release");
-  assert.equal(treeWideGuardVerdict(agentPr(), seams({ discover: () => { throw new Error("git ls-files failed"); } }).base).kind, "not-run");
-});
-
-test("(1503 e) two families gate one arming: the first that is not a pass wins, a pass needs every family at ONE head, and no family is no verdict", () => {
-  assert.equal(firstRefusalOf([]), null, "both switched off: the org said nothing");
-  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a")])?.why, "a");
-  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("fail", HEAD, "g")])?.why, "g", "one family failing refuses");
-  assert.equal(firstRefusalOf([verdict("not-run", HEAD, "n"), verdict("fail", HEAD, "g")])?.why, "n", "the first refusal is the one named");
-  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", HEAD, "g")])?.kind, "pass");
-  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", "2222", "g")])?.kind, "not-run", "passes at two heads are not one pass");
-  const gated = acceptanceGateOf([1, 2], { prOf: (n) => ({ headRefOid: HEAD, n }) as any, gateOf: (pr: any) => (firstRefusalOf(pr.n === 1 ? [verdict("pass", HEAD, "a"), verdict("pass", HEAD, "g")] : [verdict("pass", HEAD, "a"), verdict("fail", HEAD, "tree-wide guards FAILED")])) });
-  assert.deepEqual(gated.armable, [1]);
-  assert.match(gated.withheld[0].why, /tree-wide guards FAILED/);
-});
-
-test("(1503 f) the tick: the guards switch is its own; only `on` runs them; and an acceptance pass does not excuse a guard failure", () => {
-  const prs = [agentPr({ number: 1 }), agentPr({ number: 2, headRefName: "feature/y" }), agentPr({ number: 3, isCrossRepository: true })];
-  const asked: string[] = [];
-  const guardsOf = (pr: any): OrgSideVerdict => { asked.push(`g${pr.number}`); return { kind: "fail", head: pr.headRefOid, lines: ["✖ leak"], why: "tree-wide guards FAILED" }; };
-  const verdictOf = (pr: any): OrgSideVerdict => { asked.push(`a${pr.number}`); return { kind: "pass", head: pr.headRefOid, lines: [], why: "acceptance passed" }; };
-  const common = { openPrs: prs, scope: BASE, declared: DECLARED, verdictOf, guardsOf, log: () => {}, outsideSwitches: () => ({}) };
-  assert.deepEqual(gateUnarmedOnAcceptance([1, 2, 3], { ...common, env: {} }), { armable: [1, 2, 3], withheld: [] });
-  assert.deepEqual(asked, [], "both off: neither family was asked");
-  const only = gateUnarmedOnAcceptance([1, 2, 3], { ...common, env: { [TREE_WIDE_GUARDS_SWITCH_ENV]: "on" } });
-  assert.deepEqual(asked, ["g1"], "guards on alone: the eligible agent pull request only, and acceptance not asked");
-  assert.deepEqual(only.armable, [2, 3]);
-  assert.deepEqual(only.withheld.map((w) => w.number), [1]);
-  asked.length = 0;
-  const both = gateUnarmedOnAcceptance([1], { ...common, env: { [TREE_WIDE_GUARDS_SWITCH_ENV]: "on", [ACCEPTANCE_GATE_SWITCH_ENV]: "on" } });
-  assert.deepEqual(asked, ["a1", "g1"]);
-  assert.deepEqual(both.armable, [], "acceptance passed, the guards failed: not armed");
-  assert.deepEqual(gateUnarmedOnAcceptance([1], { ...common, env: { [TREE_WIDE_GUARDS_SWITCH_ENV]: "yes" } }).armable, [1], "only the word `on` turns it on");
-});
-
 const ON = { [OUTSIDE_GUARDS_FLAG]: true };
 const verdictFor = (kind: OrgSideVerdict["kind"]) => { const calls: unknown[] = []; return { calls, verdictOf: (pr: unknown) => { calls.push(pr); return { kind, head: HEAD, lines: [], why: kind } as OrgSideVerdict; } }; };
 
@@ -164,27 +81,6 @@ test("(1580 c) ON is SHADOW: a failing verdict blocks nothing, and is compared w
   for (const [kind, job, agreement] of cases) {
     const shadow = shadowGuardsVerdict(agentPr(), { switches: ON, job, verdictOf: verdictFor(kind).verdictOf });
     assert.deepEqual(shadow.on && [shadow.blocks, shadow.agreement], [false, agreement], `${kind} vs ${job}: a shadow verdict holds nothing, even a fail`);
-  }
-});
-
-test("(1580 d) the tick: `outside.guards` records a shadow verdict beside the job's and arms exactly as it would without it; off, nothing is asked", () => {
-  const prs = [agentPr({ number: 1 }), agentPr({ number: 2, headRefName: "feature/y" })];
-  const asked: string[] = [];
-  const said: string[] = [];
-  const guardsOf = (pr: any): OrgSideVerdict => { asked.push(`g${pr.number}`); return { kind: "fail", head: pr.headRefOid, lines: ["✖ leak"], why: "tree-wide guards FAILED" }; };
-  const common = { openPrs: prs, scope: BASE, declared: DECLARED, guardsOf, env: {}, log: (line: string) => { said.push(line); } };
-  for (const switches of [{}, { [OUTSIDE_GUARDS_FLAG]: false }]) {
-    assert.deepEqual(gateUnarmedOnAcceptance([1, 2], { ...common, outsideSwitches: () => switches }), { armable: [1, 2], withheld: [] });
-    assert.deepEqual(asked, [], "off: the guards were not asked for");
-  }
-  const on = gateUnarmedOnAcceptance([1, 2], { ...common, outsideSwitches: () => ON });
-  assert.deepEqual(asked, ["g1"], "on: the eligible agent pull request only");
-  assert.deepEqual(on, { armable: [1, 2], withheld: [] }, "a failing SHADOW verdict withholds nothing");
-  assert.ok(said.some((line) => /outside-guards: SHADOW #1 fail.*beside the job's unread: not-compared/.test(line)), said.join("|"));
-  said.length = 0;
-  for (const [conclusion, expected] of [["SUCCESS", "pass: disagree"], ["FAILURE", "fail: agree"], ["IN_PROGRESS", "unread: not-compared"]]) {
-    gateUnarmedOnAcceptance([1], { ...common, openPrs: [agentPr({ number: 1, statusCheckRollup: rollup(conclusion) })], outsideSwitches: () => ON });
-    assert.ok(said.pop()?.includes(`beside the job's ${expected}`), `${conclusion} -> ${expected}`);
   }
 });
 

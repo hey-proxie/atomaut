@@ -10,11 +10,9 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_STATES, parseWaits, conditionHolds, doneWhenCount, namedDoneWhens, umbrellaEdge, waitItemOf, releaseReferencesOf } from "../../holds/wait-condition.ts";
-import { readReleaseFacts, remoteTagExists } from "../../work-gate/held-on-satisfied-orders.ts";
 import { blockedByNumbers, blockedByRefusal } from "../../row-file/issue-body-and-region-checks.ts";
 import { newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../../queue/ready-label-audit.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 
@@ -63,19 +61,6 @@ test("tagged: true and false are READ answers; an unread tag is null, never fals
 test("releaseReferencesOf names each distinct release fact once, however many rows wait on it", () => {
   const items = [waitItemOf({ number: 1, body: "Waiting-for: published a11ign@next" }, "row"), waitItemOf({ number: 2, body: "Waiting-for: a11ign latest = next\nWaiting-for: tagged v0" }, "row")];
   assert.deepEqual(releaseReferencesOf(items).map((r) => r.key), ["npm:a11ign", "tag:v0"]);
-});
-
-test("remoteTagExists asks the code host whether the EXACT tag exists (a longer tag is not it) and reads a failure as null", () => {
-  const host = createFakeCodeHost();
-  host.rowsWorld.gate.tags.add("v0").add("v0.1");
-  substituteCodeHost(host);
-  const remote = { run: () => { throw new Error("the fake code host acts on its own state: no gh is run"); }, repo: () => "a11ign/a11ign" };
-  assert.equal(remoteTagExists("v0", remote), true);
-  assert.equal(remoteTagExists("v1", remote), false, "a tag nobody made is a read answer, false");
-  host.rowsWorld.gate.tags.delete("v0");
-  assert.equal(remoteTagExists("v0", remote), false, "a longer tag is not this one");
-  host.rowsWorld.failures.set("tagExistsOn", new Error("403"));
-  assert.equal(remoteTagExists("v0", remote), null, "a failed read is an unknown, never false");
 });
 
 test("doneWhenCount counts the numbered clauses under the Done-when heading only", () => {

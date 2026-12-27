@@ -5,7 +5,6 @@ import { claimRow } from "../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import { readElsewherePrs } from "../work-gate/reads.ts";
-import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 
 afterEach(() => forgetActivation());
 
@@ -35,12 +34,6 @@ test("#3566: an open list the tick already read is not read again by `readElsewh
   asked.length = 0;
   readElsewherePrs({ scopes: scopes as never, run: run as never, known: [known[0]] as never });
   assert.deepEqual(asked, ["a11ign/agent-org merged", "a11ign/control open", "a11ign/control merged"], "a repository not among the known lanes is still read in full");
-});
-
-test("#3566: `main` hands the lanes `readOtherScopes` read to the claim-stall read, so no other repository's open list is asked twice", () => {
-  const source = workGateSource();
-  assert.match(source, /claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, \{ prs: lanes\.prs, otherScopes: lanes\.otherScopes, seams: \{ openRowsPaced: !lanes\.primaryRead \}, waitFacts: lanes\.waitReads\?\.facts \?\? undefined \}\)/);
-  assert.match(source, /elsewhere: \(\) => readElsewherePrs\(\{ known: otherScopes \}\)/);
 });
 
 /**

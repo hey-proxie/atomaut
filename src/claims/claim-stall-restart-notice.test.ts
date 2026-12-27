@@ -1,16 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
-import { claimRecordComment } from "../row-claim-program.ts";
-import { ledgerLine } from "../wake/session-endings.ts";
-import { AGENT_SESSIONS_FILE, restartNoticeKey, restartNotices } from "./claim-stall.ts";
+import { restartNoticeKey, restartNotices } from "./claim-stall.ts";
 import { type ClaimFacts, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { readAgentSessions } from "../agents/herdr-agents.ts";
 
-const MIN = 60_000;
 const T0 = Date.parse("2026-10-10T09:00:00Z");
 const MOVING: Reading = { kind: "moving", lastMoveAt: T0 } as Reading;
 const facts = (over: Partial<ClaimFacts> = {}) => ({ row: 4001, session: "worker-9", branch: "agent/x-4001", title: "row 4001", ...over }) as ClaimFacts;
@@ -76,88 +69,7 @@ test("the memory carries only the rows still claimed, so it cannot grow", () => 
   assert.deepEqual(after, { "worker-9/4001": "aaa" });
 });
 
-const claimed = { number: 4001, comments: [{ body: claimRecordComment({ session: "worker-9", branch: "agent/x-4001", worktree: "../wt-4001" }),
-  createdAt: new Date(T0 - 20 * MIN).toISOString(), author: { login: "a11ign-ai-workers" } }] };
-const row = { number: 4001, title: "row 4001", body: "", blockedBy: { nodes: [] }, labels: ["in-progress", "session:worker-9"].map((name) => ({ name })) };
-const LISTING = (status: string) => [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }, { label: "worker-9", status }];
-const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
-
-import type { DirectoryBody, Order, SeenOptions, TickOptions } from "./claim-stall-restart-notice.types.ts";
-/**
- * One tick `minutes` after T0 in `directory`, with the holder's agent-session id `id` (`null`: herdr could not be asked).
- * The restart signal is the holder's agent-session id changing, not the session starting after its claim: a dispatch claims first and starts the process after, so every fresh start would read as a restart.
- *
- * @param directory the state directory
- * @param minutes the minutes after T0 the tick runs at
- * @param request the tick's options
- * @param request.id the holder's agent-session id, or null when herdr could not be asked
- * @param request.wakeLedger the wake ledger's text
- * @param request.status herdr's status of the holder, `working` or `idle`
- * @param request.nothing whether the claim is a nothing-claim
- */
-function tick(directory: string, minutes: number, { id, wakeLedger = "", status = "working", nothing = false }: TickOptions): Order[] {
-  const comments = [nothing ? { ...claimed, comments: [{ ...claimed.comments[0], body: claimRecordComment({ session: "worker-9", nothing: "reading" }) }] } : claimed];
-  return claimStallTick({ rows: [row], claimedComments: comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null,
-    agents: LISTING(status), agentSessions: id === null ? undefined : new Map([["worker-9", id]]), stateDir: directory, ledger: () => wakeLedger, log: () => undefined,
-    read: () => ({}), write: () => undefined } as never) as unknown as Order[];
-}
-const withDirectory = <T>(body: DirectoryBody<T>): T => {
-  const directory = mkdtempSync(join(tmpdir(), "claim-stall-restart-"));
-  try { return body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
-};
-const remembered = (directory: string) => JSON.parse(readFileSync(join(directory, AGENT_SESSIONS_FILE), "utf8"));
-
-test("a restarted holder gets the notice ONCE and a second tick sends none; a fresh start gets none", () => withDirectory((directory) => {
-  assert.deepEqual(tick(directory, 0, { id: "aaa" }), [], "the first sighting: a fresh start, whatever order the claim and the process came in");
-  assert.deepEqual(remembered(directory), { "worker-9/4001": "aaa" });
-  assert.deepEqual(tick(directory, 1, { id: "aaa" }), [], "the same session, the next tick");
-
-  const [notice, ...rest] = tick(directory, 2, { id: "bbb" });
-  assert.deepEqual(rest, []);
-  assert.equal(notice.cause, "claim-stalled");
-  assert.equal(notice.causeKey, restartNoticeKey("worker-9", 4001, "bbb"));
-  assert.match(notice.prompt, /LOST/);
-  assert.deepEqual(remembered(directory), { "worker-9/4001": "aaa" }, "held until the wake ledger shows it delivered");
-
-  const delivered = ledgerLine(T0 + 3 * MIN, notice.causeKey);
-  assert.deepEqual(tick(directory, 3, { id: "bbb", wakeLedger: delivered }), [], "delivered: the second tick sends none");
-  assert.deepEqual(remembered(directory), { "worker-9/4001": "bbb" });
-  for (let m = 4; m < 10; m++) assert.deepEqual(tick(directory, m, { id: "bbb", wakeLedger: delivered }), [], `tick ${m}: never repeated`);
-  assert.equal(tick(directory, 10, { id: "ccc", wakeLedger: delivered }).length, 1, "the twin: a second restart is told once more");
-}));
-
-test("a notice not yet delivered is offered again under the SAME key (the wake machinery dedupes by it); an unreadable herdr changes nothing", () => withDirectory((directory) => {
-  tick(directory, 0, { id: "aaa" });
-  const first = tick(directory, 1, { id: "bbb" });
-  const second = tick(directory, 2, { id: "bbb" });
-  assert.deepEqual([first.length, second.length], [1, 1]);
-  assert.equal(first[0].causeKey, second[0].causeKey);
-  assert.deepEqual(tick(directory, 3, { id: null }), [], "herdr could not be asked: neither a restart nor a delivery");
-  assert.deepEqual(remembered(directory), { "worker-9/4001": "aaa" });
-}));
-
-test("an idle holder after a restart is told too, once; a nothing-claim never (twin: the same restart on a built claim)", () => withDirectory((directory) => {
-  tick(directory, 0, { id: "aaa", status: "idle" });
-  assert.equal(tick(directory, 1, { id: "bbb", status: "idle" }).length, 1, "idle, not yet at the stopped figure: the notice is the only order");
-  withDirectory((other) => {
-    tick(other, 0, { id: "aaa", nothing: true });
-    assert.deepEqual(tick(other, 1, { id: "bbb", nothing: true }), []);
-  });
-}));
-
-test("an unreadable memory only ever MISSES a notice: it reads as a first sighting, never as a restart", () => withDirectory((directory) => {
-  tick(directory, 0, { id: "aaa" });
-  writeFileSync(join(directory, AGENT_SESSIONS_FILE), "{ not json");
-  assert.deepEqual(tick(directory, 1, { id: "bbb" }), []);
-  assert.deepEqual(remembered(directory), { "worker-9/4001": "bbb" }, "and is rewritten from this tick's reading");
-}));
-
-test("a fixture tick with no state directory writes nowhere and makes no herdr call (the hermetic default every existing test relies on)", () => {
-  const orders = claimStallTick({ rows: [row], claimedComments: [claimed], openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0, restartAt: null,
-    agents: LISTING("working"), stateDir: "/nonexistent-state-directory-458", ledger: () => "", log: () => undefined, read: () => ({}), write: () => undefined } as never);
-  assert.deepEqual(orders, []);
-});
-
+import type { SeenOptions } from "./claim-stall-restart-notice.types.ts";
 test("readAgentSessions: name to session id, an agent without an id left out, and null (never an empty map) when herdr could not be asked", () => {
   const listing = JSON.stringify({ result: { agents: [
     { name: "worker-9", agent: "claude", agent_session: { value: "bbb" } }, { name: "ceo", agent: "claude", agent_session: { value: "ccc" } },

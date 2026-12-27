@@ -1,6 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readClosedAnswerRows, withoutEndedAnswerSessions, rowsOwingAnswers, answerOrders } from "../../work-gate/causes/rows-answers.ts";
+import { readClosedAnswerRows, rowsOwingAnswers, answerOrders } from "../../work-gate/causes/rows-answers.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -80,13 +80,6 @@ test("#2641 DONE-WHEN 1: a pull request CLOSED UNMERGED is read too, and is told
   assert.match(order.prompt, /THE PULL REQUEST IS CLOSED: it was closed while your answer was still owed/);
 });
 
-test("#2641 DONE-WHEN 1: the whole path -- a merged PR reaches `answerOwed` through the shipped `rowsOwingAnswers`", () => {
-  const { run } = fakeGitHub([pr(2640, "MERGED", "answer:ceo")]);
-  const closedRows = withoutEndedAnswerSessions(readClosedAnswerRows(run) as Row[],
-    { agents: () => ["ceo"], ended: () => new Map(), say: () => undefined });
-  assert.deepEqual(ordered(rowsOwingAnswers({ openRows: [], openPrs: [], closedRows })), [["ceo", "2640"]]);
-});
-
 test("#2641 DONE-WHEN 3a: an OPEN issue and a CLOSED issue are ordered exactly as before, beside a merged PR", () => {
   const subjects = [issue(10, "OPEN", "answer:ceo"), issue(11, "CLOSED", "answer:product-manager"),
     pr(12, "MERGED", "answer:ceo")];
@@ -133,19 +126,6 @@ test("#472: a repository with no answer: label is 'none' (not a refusal), and a 
 test("#2641: an OPEN pull request carrying the label is not this read's -- `readPrs` has it, and it would otherwise be ordered twice", () => {
   const { run } = fakeGitHub([pr(2376, "OPEN", "answer:worker-tooling"), pr(2640, "MERGED", "answer:ceo")]);
   assert.deepEqual((readClosedAnswerRows(run) as Row[]).map((r) => r.number), [2640]);
-});
-
-test("#2641 DONE-WHEN 4: a merged PR labelled for an ENDED session is not ordered, by the one function the closed issues go through", () => {
-  const { run } = fakeGitHub([pr(2640, "MERGED", "answer:worker-8", "answer:ceo"), issue(2116, "CLOSED", "answer:worker-8")]);
-  const said: string[] = [];
-  const kept = withoutEndedAnswerSessions(readClosedAnswerRows(run) as Row[], { agents: () => ["ceo"],
-    ended: () => new Map([["worker-8", Date.parse("2026-09-26T05:00:00Z")]]), say: (line: string) => { said.push(line); } });
-  assert.deepEqual(ordered(kept.filter((r: Row) => r.labels.length > 0)).toSorted((a, b) => compareCodeUnits(a.join(","), b.join(","))), [["ceo", "2640"]],
-    "worker-8's label is off BOTH the issue and the merged PR; ceo's on the PR still orders");
-  assert.equal(said.length, 2, "one line for the closed issue and one for the merged pull request -- one classifier");
-  const live = withoutEndedAnswerSessions(readClosedAnswerRows(run) as Row[], { agents: () => ["ceo", "worker-8"],
-    ended: () => new Map([["worker-8", Date.parse("2026-09-26T05:00:00Z")]]), say: () => undefined });
-  assert.deepEqual(ordered(live).map(([s]) => s).toSorted(compareCodeUnits), ["ceo", "worker-8", "worker-8"], "a LIVE session's question on a merged PR still wakes it");
 });
 
 test("#2641 DONE-WHEN 1: a refused read of EITHER half is `null`, never `[]` -- 'could not ask' is not 'nobody owes anything'", () => {

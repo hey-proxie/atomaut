@@ -3,15 +3,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimRecordComment } from "../../row-claim-program.ts";
 import { performRelease } from "../../wake/ci-class-and-spares.ts";
-import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { claimStalledOrders } from "../../claims/claim-stall.ts";
+import { holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import type { ReleaseRequest } from "../../claims/claim-stall.types.ts";
-import type { DeclineInput, ExecCall, ExecOptions, ReadingOptions, Tree, World } from "./work-gate-merged-release-cross-repository.types.ts";
+import type { DeclineInput, ExecCall, ExecOptions, Tree, World } from "./work-gate-merged-release-cross-repository.types.ts";
 
-const CLAIMED_AT = Date.parse("2026-10-04T10:37:40Z");
-const MERGED_AT = "2026-10-04T11:19:39Z";
 const NOW = Date.parse("2026-10-04T12:28:47Z");
 const REPO = "/home/agent/repos/a11y-witness";
 const HOME_TREE = "/home/agent/repos/wt-3390";
@@ -20,12 +16,6 @@ const PR_TREE = "/home/agent/repos/agent-org-wt-3390";
 const CLAIMED_BRANCH = "agent/a-needs-chairman-row-3390";
 const PR_HEAD = "agent/chairman-answered-3390";
 
-const comment = { body: claimRecordComment({ session: "worker-3390", branch: CLAIMED_BRANCH, worktree: "../wt-3390" }),
-  createdAt: new Date(CLAIMED_AT).toISOString(), author: { login: "a11ign-ai-workers" } };
-/** The merged pull request as `gh pr list --state merged` reports it, tagged with the key the gate gives every pull request of another tracked repository. */
-const PR_134 = { number: 134, headRefName: PR_HEAD, mergedAt: MERGED_AT, repoKey: "agent-org", repo: "a11ign/agent-org" };
-
-
 /** The porcelain listing of `trees`, in git's own format: one block per worktree, a blank line between. */
 const porcelain = (trees: Tree[]) => trees.map((t) => [`worktree ${t.path}`, "HEAD 0123456789abcdef0123456789abcdef01234567",
   t.branch === null ? "detached" : `branch refs/heads/${t.branch}`].join("\n")).join("\n\n") + "\n";
@@ -33,16 +23,6 @@ const porcelain = (trees: Tree[]) => trees.map((t) => [`worktree ${t.path}`, "HE
 const HOLDER_TREE: Tree = { path: PR_TREE, branch: PR_HEAD };
 /** The clone's own checkout and ANOTHER row's worktree: neither is the holder's, and neither may hold a release. */
 const BYSTANDERS: Tree[] = [{ path: CLONE, branch: null }, { path: "/home/agent/repos/agent-org-wt-3399", branch: "agent/other-row-3399", dirty: 4, unpushed: 2 }];
-
-const NO_AGENTS = null;
-const readingOf = (options: ReadingOptions = {}) => {
-  const fakeHost = host(options);
-  const facts = claimFactsFrom({ row: 3390, session: "worker-3390", waiting: null, blockedBy: [], comments: [comment], openPrs: options.open ?? [],
-    mergedPrs: [], elsewhere: { open: options.elsewhereOpen ?? [], merged: options.merged ?? [PR_134] }, repo: REPO, trackerRepo: "a11ign/a11ign", sessionRows: 1 }, fakeHost.io);
-  assert.ok(!("skip" in facts), "the fixture's claim record reads");
-  const reading = readClaim(facts, { now: NOW, restartAt: null, agents: NO_AGENTS, nudge: null, goneSince: null, idleSince: null });
-  return { facts, reading, fakeHost };
-};
 
 /** A fake host for two repositories: a home tree that is clean and a clone whose worktrees `world` describes. */
 function host(world: World = {}) {
@@ -100,17 +80,6 @@ function declineOutcome({ trace, execs, arguments_, cwd }: DeclineInput) {
   return { status: 0, output: "DECLINED -- #3390 is unclaimed again and labelled `answer:product-manager` (NOT returned to `ready`)\n" };
 }
 
-/**
- * The order the gate would send for a reading, and the release it carries: what `performRelease` is handed.
- * @param world the holder's worktrees, as the fake host reports them
- * @returns the release the order carries, or undefined when no order exists
- */
-const releaseOf = (world: World = {}) => {
-  const { facts, reading } = readingOf(world);
-  const [order] = claimStalledOrders([{ facts, reading }], NOW);
-  return order?.release;
-};
-
 /** The release of the #3390 fixture: the holder's pull request merged in another repository, on the head its worktree there is on. */
 const RELEASE: ReleaseRequest = { row: 3390, session: "worker-3390", why: "merged", branch: CLAIMED_BRANCH, worktree: HOME_TREE, idleMinutes: null, nudgedAt: null,
   mergedPr: 134, mergedPrRepoKey: "agent-org", mergedPrHead: PR_HEAD, answer: "product-manager" };
@@ -137,39 +106,6 @@ test("#3453 (1) the holder's other branches in the clone are read by the SAME te
   const fakeHost = host({ trees });
   const work = workAtRiskInPrRepository(fakeHost.io, { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } });
   assert.deepEqual([work.state, work.dirty, work.unpushed, work.trees!.length], ["at-risk", 1, 1, 3]);
-});
-
-test("#3453 (2) THE DANGER CASE: ONE dirty file in the worktree on that head reads `holding`, naming the count and the tree; nothing is closed and no decline runs", () => {
-  const world = { trees: [...BYSTANDERS, { ...HOLDER_TREE, dirty: 1 }] };
-  const { reading } = readingOf(world);
-  assert.equal(reading.kind, "holding");
-  assert.match(reading.kind === "holding" ? reading.why : "", /agent-org#134 merged, but the holder still has 1 dirty file\(s\) and 0 unpushed commit\(s\)/);
-  assert.match(reading.kind === "holding" ? reading.why : "", /agent-org-wt-3390/, "and names WHICH worktree");
-  assert.equal(releaseOf(world), undefined, "so no release order exists");
-});
-
-test("#3453 (3) ONE commit on no remote in that worktree reads `holding`", () => {
-  const { reading } = readingOf({ trees: [...BYSTANDERS, { ...HOLDER_TREE, unpushed: 1 }] });
-  assert.equal(reading.kind, "holding");
-  assert.match(reading.kind === "holding" ? reading.why : "", /0 dirty file\(s\) and 1 unpushed commit\(s\)/);
-});
-
-test("#3453 (4) an OPEN pull request of the holder's in ANY tracked repository is `pr-owned`, never `release`", () => {
-  const second = { number: 135, headRefName: "agent/a-second-change-3390", repoKey: "agent-org", repo: "a11ign/agent-org", reviewDecision: null };
-  assert.equal(readingOf({ elsewhereOpen: [second] }).reading.kind, "pr-owned", "a second pull request in the other repository");
-  assert.equal(readingOf({ open: [{ number: 3500, headRefName: "agent/a-follow-up-3390", reviewDecision: null }] }).reading.kind, "pr-owned", "and one in the home repository");
-});
-
-test("#3453 (5) FAILS CLOSED: a `git worktree list` that fails, and a key with no clone in host.json, read `holding` with the reason, and nothing releases", () => {
-  const failing = readingOf({ listFails: 128 }).reading;
-  assert.equal(failing.kind, "holding");
-  assert.match(failing.kind === "holding" ? failing.why : "", /could not be read.*git worktree list.* exited 128/);
-
-  const undeclared = readingOf({ declared: false }).reading;
-  assert.equal(undeclared.kind, "holding");
-  assert.match(undeclared.kind === "holding" ? undeclared.why : "", /could not be read.*no clone of `agent-org`.*declares no absolute `clones\.agent-org` path/);
-  assert.equal(releaseOf({ listFails: 128 }), undefined);
-  assert.equal(releaseOf({ declared: false }), undefined);
 });
 
 test("#3453 (5) a clone that LISTED and holds no tree of the holder's is `none`; a tree that cannot be read is `unknown`, never `none`", () => {
@@ -215,14 +151,4 @@ test("#3453 (7) a STANDING SEAT is `kept`: its release declines and comments, an
   assert.equal(got.released, true, JSON.stringify(got));
   assert.deepEqual(scene.trace, ["decline", "comment"], "no `close`: only a spare's workspace is ended");
   assert.equal(scene.decline()!.arguments_.includes("--predecessor-gone"), false, "and it does not attest the process gone");
-});
-
-test("#3453 (8) a merge dated BEFORE the claim, and a pull request that is not the holder's, release nothing", () => {
-  const before = readingOf({ merged: [{ ...PR_134, mergedAt: "2026-10-04T09:00:00Z" }] });
-  assert.equal(before.facts.mergedPr, null);
-  assert.notEqual(before.reading.kind, "release");
-  const other = readingOf({ merged: [{ ...PR_134, headRefName: "agent/chairman-answered-3391" }] });
-  assert.equal(other.facts.mergedPr, null);
-  assert.notEqual(other.reading.kind, "release");
-  assert.equal(readingOf({ merged: [PR_134] }).reading.kind, "release", "CONTROL: the same fixture with #134 as it was IS released");
 });

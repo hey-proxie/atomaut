@@ -1,15 +1,13 @@
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
-import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import type { Yielding } from "../vocabulary.types.ts";
 import type { GhRun } from "../index.types.ts";
 import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
-import type { ChairmanIgnored, ChairmanIgnoredLabel, ChairmanLabeller, ChairmanReading, ClaimableRow, EmergencyHierarchyOptions, HierarchyOrdersInput, OfferHierarchy, OrderHeadInput, ReplacedBranch, RowOrderInput, RowPromptInput, YieldContext } from "../rows-offer.types.ts";
+import type { ChairmanIgnored, ChairmanIgnoredLabel, ChairmanLabeller, ChairmanReading, ClaimableRow, HierarchyOrdersInput, OfferHierarchy, OrderHeadInput, ReplacedBranch, RowOrderInput, RowPromptInput, YieldContext } from "../rows-offer.types.ts";
 import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL,
   isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
-import { EMERGENCY_PRIORITY_LABEL, newestLabeller, readEmergencyPriority, removeExpiredEmergencyLabels } from "../cause-parts/emergency-priority-reading.ts";
+import { EMERGENCY_PRIORITY_LABEL, newestLabeller } from "../cause-parts/emergency-priority-reading.ts";
 import type { EmergencyIgnored } from "../cause-parts/emergency-priority-reading.types.ts";
 
 export { EMERGENCY_PRIORITY_LABEL, EMERGENCY_PRIORITY_OFF, EMERGENCY_SETTER_LOGINS, ORG_BLOCKING_INCIDENT_KEYS, parseEmergencyPriorityOption, readEmergencyPriority, readEmergencyPriorityOption } from "../cause-parts/emergency-priority-reading.ts";
@@ -53,28 +51,6 @@ function chairmanLabelOrUnread(number: number, run: GhRun): ChairmanLabeller | n
     process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(error?.message ?? error).split("\n", 1)[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
     return null;
   }
-}
-
-/**
- * `offerHierarchyNow`'s emergency half: the rows (Ready AND claimed, as the chairman's are, so a claimed holder's label expires too) read, the expired labels taken off, and the
- * misuse and the uses written to the ledger HERE, where the tick builds them, and never in `readEmergencyPriority`. The chairman is not told here: `messaging/sources/emergency-priority.ts` tells the chairman from the ledger line this writes.
- * @param rows the Ready rows
- * @param openRows every open row, for the claimed holders not among `rows`
- * @param options what the emergency reading takes
- * @param options.emergency the option from the host declaration
- * @param options.run runs a tracker command and returns its text
- * @param options.stateDir the directory the ledger is written in
- * @param options.now the tick's time
- */
-export function emergencyHierarchyNow(rows: any[], openRows: any[], { emergency, run, stateDir, now }: EmergencyHierarchyOptions): Pick<OfferHierarchy, "emergencyRows" | "emergencyIgnored"> {
-  if (!emergency.enabled) return {};
-  const seen = new Set(rows.map((row) => Number(row.number)));
-  const candidates = [...rows, ...openRows.filter((row) => !seen.has(Number(row.number)))];
-  const read = run ?? defaultRun;
-  const reading = readEmergencyPriority(candidates, emergency, read);
-  removeExpiredEmergencyLabels(reading.expired, read);
-  const recorded = recordEmergencyPriority({ ignored: reading.ignored, honoured: reading.honoured, repo: REPO, stateDir, now });
-  return { emergencyRows: reading.emergencyRows, emergencyIgnored: recorded.ignored };
 }
 
 /**

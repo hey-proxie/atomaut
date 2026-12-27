@@ -8,82 +8,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ModuleTextReader } from "./work-gate-source.types.ts";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
-
-/**
- * A source tree holding `files` (paths relative to it), written in the order given.
- * Files are written out of order so the sort is seen: a recursive listing puts a subdirectory's file last unless `workGateSource` sorts it.
- *
- * @param files the file text, keyed by its path relative to the tree
- */
-function tree(files: Record<string, string>): string {
-  const root = temporaryDirectory("work-gate-source-");
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(join(root, path, ".."), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
-  return root;
-}
-
-test("POSITIVE CONTROL: the entry comes first, then every file under `work-gate/` in sorted order, however they were written (mutation: drop `.sort`, or read the directory before the entry)", () => {
-  const root = tree({
-    "work-gate/m.ts": "M", "work-gate/z.ts": "Z", "work-gate/b.ts": "B", "work-gate/y.ts": "Y", "work-gate/c/d.ts": "D", "work-gate/a.ts": "A", "work-gate/k.ts": "K",
-    "work-gate.ts": "ENTRY",
-  });
-  assert.equal(workGateSource(root), "ENTRY\nA\nB\nD\nK\nM\nY\nZ");
-});
-
-test("POSITIVE CONTROL: a file in a subdirectory of `work-gate/` is part of the set, so a split into folders is still read (mutation: list the directory without `recursive`)", () => {
-  const root = tree({ "work-gate.ts": "ENTRY", "work-gate/a.ts": "A", "work-gate/deeper/c.ts": "C" });
-  assert.equal(workGateSource(root), "ENTRY\nA\nC");
-});
-
-test("POSITIVE CONTROL: the module a thin entry starts is read right after the entry (mutation: read the entry alone, and every pin on `main` reads four lines)", () => {
-  const root = tree({ "work-gate/a.ts": "A", "work-gate-program.ts": "PROGRAM", "work-gate.ts": "ENTRY" });
-  assert.equal(workGateSource(root), "ENTRY\nPROGRAM\nA");
-});
-
-test("NEGATIVE CONTROL: a file outside `work-gate/` is not read -- not a neighbour of the entry, not a test beside the module (mutation: read every `.ts` under `src/`, or drop the `.test.ts` filter)", () => {
-  const root = tree({
-    "work-gate.ts": "ENTRY",
-    "work-gate/a.ts": "A",
-    "work-gate/a.test.ts": "A-TEST",
-    "work-gate-lane-reads.ts": "NEIGHBOUR",
-    "work-tick.ts": "TICK",
-    "lib/source-reading/work-gate-source.ts": "HELPER",
-  });
-  const text = workGateSource(root);
-  assert.equal(text, "ENTRY\nA");
-  for (const outside of ["NEIGHBOUR", "TICK", "HELPER", "A-TEST"]) assert.ok(!text.includes(outside), `${outside} is outside the module set`);
-});
-
-test("the real tree: the text is `src/work-gate.ts` and then each non-test file under `src/work-gate/`, each present in full", () => {
-  const entry = readFileSync(join(SRC, "work-gate.ts"), "utf8");
-  const files = readdirSync(join(SRC, "work-gate")).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).toSorted(compareCodeUnits);
-  assert.ok(files.includes("org-health.ts"), "the directory still holds the module the first pin reads: an empty listing would pass for the wrong reason");
-  const text = workGateSource();
-  assert.ok(text.startsWith(entry), "the entry is first");
-  const program = readFileSync(join(SRC, "work-gate-program.ts"), "utf8");
-  assert.ok(text.includes(program), "the module the entry starts is in the text");
-  for (const file of files) {
-    const body = readFileSync(join(SRC, "work-gate", file), "utf8");
-    assert.ok(text.includes(body), `work-gate/${file} is in the text`);
-  }
-  const tests = readdirSync(join(SRC, "work-gate")).filter((f) => f.endsWith(".test.ts"));
-  assert.ok(tests.length > 0, "the directory holds test files, so the exclusion below is exercised");
-  for (const file of tests) {
-    const body = readFileSync(join(SRC, "work-gate", file), "utf8");
-    assert.ok(!text.includes(body), `work-gate/${file} is a test, not source`);
-  }
-});
 
 /** The guard's own file, excluded in code: it reads `src/work-gate.ts` on purpose (above), to prove the helper returns it, and a guard that listed itself would be writing its own exemption. */
 const SELF = fileURLToPath(import.meta.url);

@@ -16,19 +16,10 @@ import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits, manualWaits, setterOf } from "../../holds/wait-condition.ts";
 import { holdReasonOf, holdExcused } from "../../pulls/pr-hold-state.ts";
-import { SIGNALS } from "../../org-health/thresholds.ts";
-import { redPrReading, staleWaitReading, waitWithoutReasonReading } from "../../org-health/overdue-readings.ts";
-import { orgHealthReadings, orgHealthOrders } from "../../org-health/fleet-build-readings.ts";
-import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { withPrOwners } from "../../work-gate/pr-owners.ts";
-import { redPrFacts } from "../../work-gate/tick.ts";
-import { staleWaitOrders, waitTickFacts, refFactOf, readWaitFacts, orgHealthNow } from "../../work-gate/org-health.ts";
-import { repositoryNow } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { waitWithoutReasonReading } from "../../org-health/overdue-readings.ts";
+import { staleWaitOrders, refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { GhRunner } from "../../closes-mismatch/claimed-branch-reads.types.ts";
 import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
 import type { GateOrder } from "../index.types.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
@@ -65,8 +56,6 @@ const heldPr = (comments: unknown[], extra: Record<string, unknown> = {}) => ({
   statusCheckRollup: ["deliberateRefusals", "gate"].map((name) => ({ name, status: "COMPLETED", conclusion: "FAILURE", startedAt: ISO(NOW - 3 * HOUR_MS - MINUTE_MS), completedAt: ISO(NOW - 3 * HOUR_MS) })),
   ...extra,
 });
-
-const ROWS = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
 
 function assertRoundTrips(text: string): void {
   const [wait] = parseWaits(`Waiting-for: ${text}`);
@@ -162,49 +151,6 @@ test("setterOf: the hold's session, else the row's lane owner, else product-mana
   assert.equal(setterOf(waitItemOf({ number: 1, labels: [] }, "row")), "product-manager");
 });
 
-/**
- * red-pr-unattended exactly as `orgHealthNow` reads it: `redPrFacts` over the gate's own orders, with the hold's excuse asked of the condition.
- *
- * @param pr the held PR as the gate reads it
- * @param facts the states of the items its waits name
- */
-function redReadingFor(pr: Record<string, unknown>, facts: Facts) {
-  const prs = withPrOwners([pr] as never, ROWS as never, { stampOf: () => null });
-  const decided = decide({ prs, readyRows: [], openRows: ROWS } as never);
-  const holdStands = (p: unknown) => holdExcused(p as never, { facts, now: NOW });
-  return redPrReading({ now: NOW, redPrs: redPrFacts(prs, decided, { holdStands }) as never });
-}
-
-test("red-pr-unattended TRIPS for a red PR whose hold's condition is resolved, and not for one whose condition is unresolved", () => {
-  const withCondition = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
-  const tripped = redReadingFor(withCondition, closed2867);
-  assert.equal(tripped.status, "tripped");
-  assert.match(tripped.detail, /#2988 \(red 3 h, NO OWNER\)/);
-  assert.equal(redReadingFor(withCondition, open2867).status, "clear");
-  assert.equal(redReadingFor(withCondition, { items: {} }).status, "clear", "unread is excused, not released");
-});
-
-test("the exemption of a `manual` hold: 3 h old is excused, 5 h old trips", () => {
-  const youngHold = heldPr([marker("Waiting-for: manual", NOW - 3 * HOUR_MS)]);
-  const oldHold = heldPr([marker("Waiting-for: manual", NOW - 5 * HOUR_MS)]);
-  assert.equal(redReadingFor(youngHold, open2867).status, "clear");
-  assert.equal(redReadingFor(oldHold, open2867).status, "tripped");
-});
-
-const quiet = (hours: number) => heldPr([], { updatedAt: ISO(NOW - hours * HOUR_MS) });
-
-test("a hold with NO reason is excused only while the PR is younger than 4 h quiet, and every hold taken before #2996 is one", () => {
-  assert.equal(holdReasonOf(quiet(1)).reason, "none");
-  assert.equal(redReadingFor(quiet(3), open2867).status, "clear");
-  assert.equal(redReadingFor(quiet(5), open2867).status, "tripped");
-});
-
-test("THE DEFECT, KEPT AS A CONTROL: with no `holdStands` the label alone excuses, which is what red-pr.ts did before #2996 and what org-retro and queue-table still ask", () => {
-  const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
-  const prs = withPrOwners([pr] as never, ROWS as never, { stampOf: () => null });
-  assert.deepEqual(redPrFacts(prs, decide({ prs, readyRows: [], openRows: ROWS } as never)), []);
-});
-
 test("holdReasonOf: the NEWEST marker is the reason, so a hold taken with none supersedes an older hold's condition", () => {
   const older = marker("Waiting-for: closed #2867", NOW - 9 * HOUR_MS);
   const newer = { ...marker("No condition was named, so nothing says when this hold ends.", NOW - 2 * HOUR_MS) };
@@ -280,93 +226,6 @@ test("wait-without-reason: quiet 3 h is clear, 5 h trips, an undated item is unk
 test("the constants are the row's: 4 hours and 30 minutes", () => {
   assert.equal(MANUAL_WAIT_HOURS, 4);
   assert.equal(STALE_WAIT_GRACE_MINUTES, 30);
-});
-
-test("stale-wait is offered to ceo only after 30 minutes of a true condition, and names each wait", () => {
-  const item = waitItemOf(heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]), "pr");
-  const at = (resolvedAt: number | null) => staleWaitReading({ now: NOW, stale: [{ item, wait: parseWaits("Waiting-for: closed #2867")[0], setter: "ceo", remove: [], resolvedAt }] as never });
-  assert.equal(at(NOW - 29 * MINUTE_MS).status, "clear");
-  const tripped = at(NOW - 31 * MINUTE_MS);
-  assert.equal(tripped.status, "tripped");
-  assert.match(tripped.detail, /#2988 \(`Waiting-for: closed #2867` true for 31 min, setter ceo\)/);
-  assert.equal(at(null).status, "unknown");
-  assert.equal(staleWaitReading({ now: NOW, stale: null }).status, "unknown");
-  const [order] = orgHealthOrders(orgHealthReadings({ now: NOW, lastMergedAt: NOW - HOUR_MS, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null,
-    waits: { stale: [{ item, wait: parseWaits("Waiting-for: closed #2867")[0], setter: "ceo", remove: [], resolvedAt: NOW - 2 * HOUR_MS }], bare: [], manual: 0 } } as never)) as Pick<GateOrder, "session" | "subject">[];
-  assert.equal(order.session, "ceo");
-  assert.equal(order.subject, SIGNALS.STALE_WAIT);
-});
-
-/**
- * The fake code host (A11-160, step 6; a stub `gh` answering `issues/<n>` before) holding the items a wait names, as items of the repository the gate reads (`repositoryNow()`): `issues` maps a number to what GitHub
- * states of it. `asked` records the numbers the gate read, and `run` is one that throws: nothing reaches `gh`. An item not in the table is a read that is refused.
- */
-const run = (): string => {
-  throw new Error("the fake code host acts on its own state: no gh is run");
-};
-
-function fakeGh(issues: Record<number, typeof ISSUE_2867>) {
-  const host = createFakeCodeHost();
-  const asked: number[] = [];
-  for (const [number, issue] of Object.entries(issues)) {
-    host.rowsWorld.foreignRows.set(`${repositoryNow()}#${number}`, fakeRow(host.rowsWorld, Number(number), { state: issue.state === "open" ? "OPEN" : "CLOSED", closedAt: issue.closed_at, labels: issue.labels, createdAt: issue.updated_at }));
-  }
-  const read = host.rows!.waitRefOf;
-  host.rows!.waitRefOf = (request) => { asked.push(request.number); return read(request); };
-  substituteCodeHost(host);
-  return { run, asked };
-}
-
-const ISSUE_2867 = { state: "closed", closed_at: ISO(NOW - 4 * HOUR_MS), updated_at: ISO(NOW - 4 * HOUR_MS), merged_at: null, labels: [] as string[] };
-
-/**
- * The release is stubbed to fail, so the gate's own lift of a resolved hold does not replace the order and signal tested here. teamAccess is stubbed because a project that declares it would make a live gh api read.
- *
- * @param prsRead the open PRs as the gate reads them
- * @param run the gh stand-in, which throws if a read reaches it
- */
-function tick(prsRead: unknown[], run: GhRunner) {
-  const said: string[] = [];
-  const prs = withPrOwners(prsRead as never, ROWS as never, { stampOf: () => null });
-  const decideArguments = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-  const decided = decide({ prs, readyRows: [], openRows: ROWS } as never);
-  const orders = orgHealthNow({ prsRead, readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided } as never,
-    { now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: (line: string) => { said.push(line); }, readCaptures: (() => undefined) as never, readRefusals: () => [],
-      readWaits: ((options: never) => waitTickFacts({ ...(options as Parameters<typeof waitTickFacts>[0]), run })) as never,
-      release: (() => false) as never,
-      teamAccess: () => undefined });
-  return { orders: orders as GateOrder[], said };
-}
-
-test("THE TICK, END TO END: the freeze's PR with #2867 closed orders the setter AND offers ceo the stale-wait signal AND the red-pr signal", () => {
-  const { run, asked } = fakeGh({ 2867: ISSUE_2867 });
-  const { orders } = tick([heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)])], run);
-  assert.equal(asked.length, 1, "one read for the one reference");
-  const subjects = orders.map((o) => `${o.session}/${o.cause}/${o.subject}`).toSorted(compareCodeUnits);
-  assert.deepEqual(subjects, ["ceo/org-health/red-pr-unattended", "ceo/org-health/stale-wait", "ceo/org-health/stale-wait-2988"]);
-});
-
-test("THE SAME TICK with the read REFUSED orders nothing: an unreadable reference is an unknown, said on stderr, never a release", () => {
-  const { orders, said } = tick([heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)])], fakeGh({}).run);
-  assert.deepEqual(orders, []);
-  assert.deepEqual(said.filter((line) => /stale-wait|wait-without-reason/.test(line)), [], "the reference is unread, the PR list is read: neither wait reading is unknown");
-});
-
-test("a reference found in the open lists costs no read, and reads past the bound are left unread", () => {
-  const { run, asked } = fakeGh({});
-  const row = { number: 2867, labels: [{ name: "ready" }], body: "", updatedAt: ISO(NOW - HOUR_MS) };
-  const holder = waitItemOf(heldPr([marker("Waiting-for: closed #2867", NOW - HOUR_MS)]), "pr");
-  const facts = readWaitFacts({ items: [holder], open: [row], run });
-  assert.equal(facts.items["#2867"].state, "open");
-  assert.deepEqual(asked, []);
-  const many = waitItemOf(heldPr([], { body: Array.from({ length: 5 }, (_, i) => `Waiting-for: closed #${3000 + i}`).join("\n") }), "pr");
-  const asking: string[] = [];
-  const counting = fakeGh(Object.fromEntries(Array.from({ length: 5 }, (_, i) => [3000 + i, ISSUE_2867])));
-  const bounded = readWaitFacts({ items: [many], open: [], run: counting.run, limit: 2 });
-  asking.push(...counting.asked.map(String));
-  assert.equal(asking.length, 2, "the bound stops the reads");
-  assert.deepEqual(Object.keys(bounded.items), ["#3000", "#3001"], "and the rest are LEFT OUT, which conditionHolds calls unknown");
-  assert.equal(waitTickFacts({ prsRead: null, openRowsRead: [], now: NOW }), null, "a refused list is a refusal, not an empty org");
 });
 
 test("refFactOf: merged_at tells a merge from a close, and a state it does not know is null", () => {

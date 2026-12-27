@@ -28,7 +28,7 @@ import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, decla
 import type { ReviewTrust } from "./review-trust.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type { DeclaredIdentities, DoorCallRecord, DoorRun, Events, ForkAndLogin, MadeOrder, PathArgument, SeenDoorCall, TrustCarrier, TrustedPullRequest } from "./review-trust.types.ts";
+import type { DeclaredIdentities, DoorCallRecord, DoorRun, Events, ForkAndLogin, PathArgument, SeenDoorCall, TrustCarrier, TrustedPullRequest } from "./review-trust.types.ts";
 import type { Order } from "./review-trust.test.types.ts";
 import assert from "node:assert/strict";
 
@@ -36,7 +36,6 @@ const HEAD = "7311face".repeat(5);
 const HEAD_SHORT = HEAD.slice(0, 8);
 const OTHER_HEAD = "9311beef".repeat(5);
 const OTHER_HEAD_SHORT = OTHER_HEAD.slice(0, 8);
-const NOW = Date.parse("2026-10-13T10:20:00Z");
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-13T10:00:00Z" }];
 const ROLE_FILE = ".agent-org/roles/reviewer.md";
 const ROSTER: string[] = [];
