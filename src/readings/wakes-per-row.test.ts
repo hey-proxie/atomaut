@@ -4,7 +4,6 @@
  * `everyTracker` is imported by namespace, so a run without the readers it names fails each test and not the file's import.
  * A key is `[a-z0-9-]` and never ends in `-<digits>` (`project-config.ts`), so the number is the last run of digits and a digit inside the key stays in it.
  * A key ending in `-<digits>` is refused by the declaration, so a name like that belongs to no reviewer.
- * Without `--repos`, `parseArguments` reads the declaration's code repositories, which only `main` can read.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  compareReadings, dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseArguments, parseLedger, parseTranscript, readInstances, renderReading, reviewerTarget, rowsClosedBy, workerRowFor,
+  dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseLedger, parseTranscript, readInstances, reviewerTarget, rowsClosedBy, workerRowFor,
 } from "./wakes-per-row.ts";
 import * as everyTracker from "./wakes-per-row.ts";
 import { testEach } from "../lib/test-each.ts";
@@ -174,13 +173,12 @@ test("reviewerTarget names the repository and the number", () => {
   assert.equal(reviewerTarget("reviewer-tool-2-9", "acme/board"), null);
 });
 
-test("a standing lead's wakes are printed as their own line with a count, never added to a row", () => {
+test("a standing lead's wakes are a remainder of their own with a count, never added to a row", () => {
   const lead = [user("2026-10-04T09:00:00Z", wakeText("ceo", "tick")), user("2026-10-04T09:30:00Z", wakeText("ceo", "tick"))].join("\n");
   const reading = run({ transcripts: [parseTranscript(worker3390Transcript(), "a"), parseTranscript(lead, "ceo.jsonl")] });
   assert.deepEqual(reading.remainder.bySession, { ceo: 2 });
   assert.deepEqual(reading.remainder.byReason, { "standing:ceo": 2 });
   assert.equal(reading.attributedWakes, 3);
-  assert.match(renderReading(reading), /REMAINDER \(no merged row\): 2 wakes; by session \{"ceo":2\}/);
 });
 
 test("a remainder wake outside the window is not counted in it", () => {
@@ -224,7 +222,6 @@ test("an unreadable transcript is reported unreadable and its row UNMEASURED, ne
   assert.equal(reading.rows[0].measured, false);
   assert.match((reading.unmeasured[0].reason as any), /worker-3390: a transcript is unreadable/);
   assert.equal(reading.unreadableTranscripts.length, 1);
-  assert.match(renderReading(reading), /UNMEASURED row #3390/);
 });
 
 test("a claimant with no transcript at all is UNMEASURED, and a row nobody is recorded as holding is too", () => {
@@ -284,36 +281,8 @@ test("dailyMeans groups by UTC merge day", () => {
   assert.deepEqual(days, [{ day: "2026-10-01", rows: 2, mean: 3 }, { day: "2026-10-02", rows: 1, mean: 6 }]);
 });
 
-test("compareReadings: a difference inside the before window's day-to-day spread is no measurable change", () => {
-  const before = { wakesPerRow: { mean: 4 }, bytesPerWake: 1000, daily: [{ mean: 3 }, { mean: 5 }, { mean: 4 }] };
-  assert.equal(compareReadings(before, { wakesPerRow: { mean: 3 }, bytesPerWake: 900 }).verdict, "no measurable change");
-  const better = compareReadings(before, { wakesPerRow: { mean: 1.5 }, bytesPerWake: 900 });
-  assert.equal(better.verdict, "improved");
-  assert.equal(better.wakesDelta, -2.5);
-  assert.equal(better.bytesDelta, -100);
-  assert.equal(compareReadings(before, { wakesPerRow: { mean: 7 }, bytesPerWake: 900 }).verdict, "worse");
-  assert.equal(compareReadings(before, { wakesPerRow: { mean: null }, bytesPerWake: null }).verdict, "unmeasured");
-});
-
-test("parseArgs refuses a missing or inverted window", () => {
-  assert.throws(() => parseArguments([]), /usage/);
-  assert.throws(() => parseArguments(["--from", "2026-10-05T00:00:00Z", "--to", "2026-10-04T00:00:00Z"]), /from < to/);
-  assert.deepEqual(parseArguments(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).window, { from: at("2026-10-01T00:00:00Z"), to: at("2026-10-04T12:00:00Z") });
-  assert.equal(parseArguments(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).repos, null);
-  assert.deepEqual(parseArguments(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z", "--repos", "a/b,c/d"]).repos, ["a/b", "c/d"]);
-});
 const TRACKERS = [{ key: "", repo: ROW_REPO }, { key: "agent-org", repo: "a11ign/agent-org" }];
 const PR_ORG_ROW = { repo: "a11ign/agent-org", number: 135, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: "Closes a11ign/agent-org#3390\n" };
-/** The report as one tracker printed it. The definitions above it are prose that moves for their own reasons, so the snapshot starts at the window line. */
-const ONE_TRACKER_SNAPSHOT = `window by merge time: 2026-10-04T00:00:00.000Z .. 2026-10-04T13:00:00.000Z
-merged rows: 1 (measured 1 of 1, UNMEASURED 0 = 0%)
-wakes attributed: 3; wakes per merged row: mean 3.00, median 3.00
-wakes after the row's last pull request opened: 2; after it merged: 1; stale at typing: 2
-bytes per wake: 109.00; compactions seen: 1
-daily mean wakes per row: 2026-10-04=3.00 (n=1)
-causes: {"ready-row-unclaimed":1,"blocker-cleared":1,"claim-stalled":1}
-REMAINDER (no merged row): 0 wakes; by session {}; by reason {}
-ledger lines with no transcript wake: 0; Codex reviewer rollouts (own line, not folded in): not read`;
 
 test("#4080: a closing line names the row of whichever declared tracker it points at; a bare number is the project's own", () => {
   assert.deepEqual(everyTracker.rowsClosedInTrackers("Closes #7\n", TRACKERS), [{ key: "", row: 7 }]);
@@ -330,36 +299,18 @@ test("#4080: a row that exists ONLY in the second tracker is measured, and its c
   assert.equal(reading.measuredRows, 1);
 });
 
-test("#4080: the same row number in both trackers stays TWO rows, and the table names each in its key form", () => {
+test("#4080: the same row number in both trackers stays TWO rows, and the reading names each in its key form", () => {
   const reading = run({ pulls: [PR_134, PR_ORG_ROW], trackers: TRACKERS });
   assert.equal(reading.mergedRows, 2);
   assert.deepEqual(reading.rows.map((row) => [row.row, row.key ?? ""]), [[3390, ""], [3390, "agent-org"]]);
   assert.equal(reading.attributedWakes, 3, "the home row's claimant is counted once, not once per row of that number");
-  const text = everyTracker.renderReading(reading);
-  assert.match(text, /UNMEASURED row agent-org#3390: no claimant recorded/);
-  assert.doesNotMatch(text, /UNMEASURED row #3390/);
+  assert.deepEqual(reading.unmeasured.map((entry) => [entry.key, entry.row, entry.reason]), [["agent-org", 3390, "no claimant recorded for the row"]], "and only the keyed one is unmeasured");
 });
 
-test("#4080: a claim record unreadable on the second tracker names that tracker, and the first tracker's claim time is still read", () => {
-  const asked: any[] = [];
-  const read = (row: any, repository: any) => { asked.push(`${repository}#${row}`); if (repository === "a11ign/agent-org") throw new Error("HTTP 410: Issues are disabled for this repo\nbody"); return 1234; };
-  const { claimedAt, unreadClaims } = everyTracker.readClaims([{ row: 3390 }, { row: 3390, key: "agent-org" }], TRACKERS, read);
-  assert.deepEqual(asked, ["a11ign/a11ign#3390", "a11ign/agent-org#3390"], "each row is asked of ITS tracker's repository");
-  assert.equal(claimedAt.get(3390), 1234);
-  assert.equal(claimedAt.get("agent-org#3390"), null);
-  assert.deepEqual(unreadClaims, [{ tracker: "agent-org (a11ign/agent-org)", reason: "HTTP 410: Issues are disabled for this repo" }]);
-  const text = everyTracker.renderReading(run({ unreadClaims }));
-  assert.match(text, /UNREAD claim records of tracker agent-org \(a11ign\/agent-org\): HTTP 410/);
-});
-
-test("#4080: with ONE declared tracker the reading is exactly the one it was: no key, no unread-claims field, the same text", () => {
+test("#4080: with ONE declared tracker the reading is exactly the one it was: no key", () => {
   const one = run({ trackers: [TRACKERS[0]] });
   assert.deepEqual(one, run());
   assert.equal("key" in one.rows[0], false);
-  assert.equal("unreadClaims" in one, false);
-  const text = everyTracker.renderReading(one);
-  assert.equal(text.slice(text.indexOf("window by merge time")), ONE_TRACKER_SNAPSHOT);
-  assert.equal(everyTracker.readClaims([{ row: 3390 }], [TRACKERS[0]], () => 99).unreadClaims.length, 0);
 });
 
 test("agent-org#804: merged rows of BOTH trackers with one instance each are measured, and a row with no instance is still UNMEASURED", () => {
@@ -382,19 +333,17 @@ test("agent-org#804: merged rows of BOTH trackers with one instance each are mea
   assert.deepEqual(reading.unmeasured.map((entry) => [entry.key, entry.row, entry.reason]), [["agent-org", 900, "no claimant recorded for the row"]], "positive control: a row with no instance is still reported");
   assert.equal(reading.measuredRows, 2);
   assert.equal(reading.partial, true, "one of three rows is over 10%");
-  const text = renderReading(reading);
-  assert.match(text, /merged rows: 3 \(measured 2 of 3, UNMEASURED 1 = 33%\)/);
-  assert.match(text, /mean [0-9.]+ PARTIAL \(measured 2 of 3 rows/);
+  assert.equal(reading.mergedRows, 3);
+  assert.equal(Math.round(reading.unmeasuredShare * 100), 33);
+});
+
+test("agent-org#804: a reading with every row measured is not partial", () => {
+  assert.equal(run().partial, false);
 });
 
 test("agent-org#804: keyInstanceRows keys only a declared key's worker, and never an already keyed ref", () => {
   const keyed = keyInstanceRows([instance("worker-agent-org-804", [804]), instance("worker-3390", [3390]), instance("worker-other-7", [7]), instance("worker-agent-org-5", ["agent-org#5"])], TRACKERS);
   assert.deepEqual(keyed.map((entry) => entry.rows), [["agent-org#804"], [3390], [7], ["agent-org#5"]]);
-});
-
-test("agent-org#804: a reading with every row measured prints no PARTIAL", () => {
-  const text = renderReading(run());
-  assert.doesNotMatch(text, /PARTIAL/);
 });
 
 const pull = (repository: string, number: number, closes: string) => ({ repo: repository, number, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: `Closes ${closes}\n` });
@@ -440,9 +389,4 @@ test("agent-org#1122: the same fixture without the NUL line skips nothing (posit
     assert.equal(read.instances.length, 2);
     assert.equal(read.skipped, 0);
   });
-});
-
-test("agent-org#1122: the reading names the skipped spare-cycles lines, and a reading with none names nothing", () => {
-  assert.match(renderReading(run({ unreadInstances: 1 })), /UNREADABLE spare-cycles lines: 1 skipped, not read as instances/);
-  assert.doesNotMatch(renderReading(run()), /UNREADABLE spare-cycles/);
 });

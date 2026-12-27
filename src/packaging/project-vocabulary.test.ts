@@ -194,7 +194,6 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("claims/claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
   ...nonVocabulary("agents/worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-reading.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
-  ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claims/claim-stall.types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
   ...nonVocabulary("wake/fyi-queue/start-readiness.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),

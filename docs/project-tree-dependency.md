@@ -436,7 +436,7 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
 | `src/host-kernel.test.ts` | 4 | The fixture ships `fixture-kernel-reboot.*` units (`units.prefix` is `fixture-`); these assert `a11ign-kernel-reboot.*`. |
 | `src/packaging/host-install/host-tool-install.test.ts` | 3 | The same `units.prefix`: no `a11ign-*` unit is shipped, so the render is empty. |
-| `src/packaging/org-retro/org-retro.test.ts` | 3 | The fixture's `ci.yml` has no `deliberateRefusals` job, and its `ceo.md` has no "The daily retrospective" section. |
+| `org-retro.test.ts` (since deleted) | 3 | The fixture's `ci.yml` has no `deliberateRefusals` job, and its `ceo.md` has no "The daily retrospective" section. |
 | `src/packaging/seat-orders/persistent-seat-running.test.ts` | 1 | The fixture's `sessions.json` does not mark the liaison `persistent`, so the messaging recipient is not a checked seat there. |
 | `src/packaging/host-project/project-roles.test.ts` | 5 | The fixture declares no cause module, so a11ign's project causes (`fleet-batch-due` among them) are absent. The test that the tool's 30 causes stand alone with no project cause is not skipped, and passes. |
 | `src/packaging/project-vocabulary.test.ts` | 2 | The fixture's `vocabulary.resources` is `[]`: the 15 a11ign patterns are absent, and `home` refuses no `fleet:` command. |

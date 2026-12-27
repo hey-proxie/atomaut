@@ -13,7 +13,6 @@ import type { CiFailure, CiFailureDecision, CiFailureFacts, CiFailureRoute, Gh, 
 import type { RedCheckRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE } from "./ci-log-lines.ts";
 export type { CiFailure } from "./ci-failure-class.types.ts";
-export { SHARED_FAILURE_LABEL } from "../ci-failure-class/shared-failure-rows.ts";
 
 export const CI_FAILURE_CLASSES = Object.freeze(["own-defect", "flaky", "another-repository-changed", "infrastructure", "stale-merge-ref"] as const);
 export type CiFailureClass = (typeof CI_FAILURE_CLASSES)[number];

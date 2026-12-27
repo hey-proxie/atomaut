@@ -31,23 +31,6 @@ export const DEFAULT_STALL_THRESHOLD_MS = 30 * 60 * 1000;
 export const DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS = 5 * 60 * 1000;
 
 /**
- * PURE-ish (injectable git). Exactly how many commits on `base` are not yet on `headSha` -- the real
- * count `gh pr list` does not expose, computed locally the same way `mergeTreeConflict` computes
- * conflicts rather than trusting GitHub's lazily-computed `mergeable`/`mergeStateStatus`.
- *
- *
- * @param base the base ref
- * @param headSha the PR's head commit
- * @param runGit runs git and returns its status and stdout
- */
-export function behindByCount(base: string, headSha: string, runGit: GitRunner): number {
-  const { status, stdout } = runGit(["rev-list", "--count", `${headSha}..${base}`]);
-  if (status !== 0) return 0;
-  const commitsBehind = Number(stdout.trim());
-  return Number.isFinite(commitsBehind) ? commitsBehind : 0;
-}
-
-/**
  * The code host's own runner: `gh` as this process's account, with its stderr let through and its answer trimmed.
  *
  * @param commandArguments the arguments to `gh`

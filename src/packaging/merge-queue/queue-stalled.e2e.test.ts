@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { mergeTreeConflict, behindByCount } from "../../queue/queue-stalled-program.ts";
+import { mergeTreeConflict } from "../../queue/queue-stalled-program.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { thrownBy } from "../../lib/processes/thrown-by.ts";
 import type { CommandFailure } from "./queue-stalled.types.ts";
@@ -26,19 +26,6 @@ test("mergeTreeConflict: runs the REAL git binary against real objects in this r
     }
   });
   assert.equal(result.conflict, false);
-});
-
-test("behindByCount: zero when base and head are the same object", () => {
-  const behind = behindByCount("origin/main", "origin/main", (commandArguments) => {
-    try {
-      const stdout = execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
-      return { status: 0, stdout };
-    } catch (error) {
-      const failure = error as CommandFailure;
-      return { status: failure.status ?? 1, stdout: failure.stdout ?? "" };
-    }
-  });
-  assert.equal(behind, 0);
 });
 
 test("queue-stalled.ts refuses an unknown flag rather than silently ignoring it", () => {

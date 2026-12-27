@@ -1,17 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { untieredReadyRows, untieredLines, ghReadyReader, hasTierDecision, ROW_LIST_LIMIT, LISTED_ROWS } from "./untiered-ready-rows.ts";
-import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
-import { renderReport } from "./org-retro.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { hasTierDecision } from "./untiered-ready-rows.ts";
 
-const NOW = Date.parse("2026-10-09T10:30:00Z");
-
-test.afterEach(() => forgetActivation());
-
-/** A `ready` row with no decision and no excluding label: the shape the count exists for. */
+/** A `ready` row with no decision and no excluding label: the shape the question is asked for. */
 const BARE = Object.freeze({
   number: 466, title: "A mechanical row", body: "## What it is\n\nNothing about a tier.\n",
   labels: ["ready", "lane:any"].map((name) => ({ name })), comments: [{ body: "claimed" }],
@@ -20,166 +11,33 @@ const withLabel = (name: string, row: any = BARE) => ({ ...row, labels: [...row.
 const withBody = (extra: string) => ({ ...BARE, body: `${BARE.body}\n${extra}\n` });
 const withComment = (body: string) => ({ ...BARE, comments: [...BARE.comments, { body }] });
 
-/**
- * A tracker reader over `rows`; `rows` that is an Error is a refused read.
- * @param rows the rows it lists, or an Error that its listing throws
- * @param key the name the tracker's rows are listed under, empty for the project's own tracker
- * @param repository the repository the rows are read from
- */
-const tracker = (rows: any, key = "", repository = "a11ign/a11ign") => ({
-  key, repo: repository,
-  listRows: () => {
-    if (Error.isError(rows)) throw rows;
-    return rows;
-  },
-});
-const reading = (rows: any[]) => untieredReadyRows({ trackers: [tracker(rows)] });
-const numbersRead = (...rows: any[]) => numbersOf(reading(rows));
-const numbersOf = (ready: any) => (ready.status === "read" ? ready.rows.map((r: any) => r.number) : ready);
-const apartOf = (ready: any) => (ready.status === "read" ? ready.apart.map((r: any) => r.number) : ready);
-
-test("positive control: a ready row with neither the label nor the line is counted, and the population is not empty", () => {
-  const rows = [BARE];
-  assert.ok(rows.length > 0, "the fixture population is non-empty, so an empty answer cannot pass for 'every row has decided'");
-  const ready = reading(rows);
-  assert.equal(ready.status, "read");
-  assert.equal((ready as any).count, 1);
-  assert.deepEqual(numbersOf(ready), [466]);
-  assert.match(untieredLines(ready)[0], /: 1: first 1: #466$/);
+test("positive control: a ready row with neither the label nor the line has made no decision", () => {
+  assert.equal(hasTierDecision(BARE), false);
 });
 
-test("negative control: the same row with `tier:haiku` is not counted", () => {
-  assert.deepEqual(numbersRead(withLabel("tier:haiku")), []);
+test("negative control: the same row with `tier:haiku` has decided", () => {
+  assert.equal(hasTierDecision(withLabel("tier:haiku")), true);
 });
 
-test("negative control: the same row with a `Tier: sonnet -- <reason>` line in its body, or in a comment, is not counted", () => {
+test("negative control: the same row with a `Tier: sonnet -- <reason>` line in its body, or in a comment, has decided", () => {
   const line = "Tier: sonnet -- touches the claim path, which Haiku is refused";
-  assert.deepEqual(numbersRead(withBody(line)), [], "in the body");
-  assert.deepEqual(numbersRead(withComment(line)), [], "in a comment");
-  assert.deepEqual(numbersRead(withComment(`${line}\r\nMore.\r\n`)), [], "in a comment GitHub stored with CRLF line ends");
-  assert.deepEqual(numbersRead(withComment("Looks fine.\n\n  tier: Sonnet -- needs a read of five files")), [], "indented, and in another case");
+  assert.equal(hasTierDecision(withBody(line)), true, "in the body");
+  assert.equal(hasTierDecision(withComment(line)), true, "in a comment");
+  assert.equal(hasTierDecision(withComment(`${line}\r\nMore.\r\n`)), true, "in a comment GitHub stored with CRLF line ends");
+  assert.equal(hasTierDecision(withComment("Looks fine.\n\n  tier: Sonnet -- needs a read of five files")), true, "indented, and in another case");
 });
 
-test("a `Tier: sonnet --` with an EMPTY reason is counted, in the body and in a comment", () => {
+test("a `Tier: sonnet --` with an EMPTY reason is no decision, in the body and in a comment", () => {
   for (const empty of ["Tier: sonnet --", "Tier: sonnet --   ", "Tier: sonnet -- \r"]) {
-    assert.deepEqual(numbersRead(withBody(empty)), [466], `${JSON.stringify(empty)} in the body is a decision nobody made`);
-    assert.deepEqual(numbersRead(withComment(empty)), [466], `${JSON.stringify(empty)} in a comment is a decision nobody made`);
+    assert.equal(hasTierDecision(withBody(empty)), false, `${JSON.stringify(empty)} in the body is a decision nobody made`);
+    assert.equal(hasTierDecision(withComment(empty)), false, `${JSON.stringify(empty)} in a comment is a decision nobody made`);
   }
 });
 
 test("a tier line that is not a line OPENING the form is not a decision: quoted in a fence, mid-sentence, or without the separator", () => {
-  assert.deepEqual(numbersRead(withBody("```\nTier: sonnet -- a reason\n```")), [466], "inside a code fence");
-  assert.deepEqual(numbersRead(withBody("Say `Tier: sonnet -- reason` on the row.")), [466], "inline, mid-line");
-  assert.deepEqual(numbersRead(withBody("Tier: sonnet because it is hard")), [466], "no `--` separator");
-  assert.deepEqual(numbersRead(withBody("Tier: opus -- hard")), [466], "another tier is not this decision");
-  assert.deepEqual(numbersRead(withBody("```\nx\n```\nTier: sonnet -- after the fence closed")), [], "a line AFTER a closed fence is a line");
-});
-
-test("`hasTierDecision` agrees with the count on each of the forms, so one reader names the decision", () => {
-  assert.equal(hasTierDecision(BARE), false);
-  assert.equal(hasTierDecision(withLabel("tier:haiku")), true);
-  assert.equal(hasTierDecision(withBody("Tier: sonnet -- why")), true);
-});
-
-test("a row that is not `ready` is not counted", () => {
-  const notReady = { ...BARE, labels: [{ name: "backlog" }] };
-  assert.deepEqual(numbersRead(notReady), []);
-});
-
-test("lane:ceo, lane:orchestrator, needs:chairman and hold:* rows are listed apart and not counted; a decided excluded row is neither", () => {
-  const excluded = [
-    { ...withLabel("lane:ceo"), number: 1 },
-    { ...withLabel("lane:orchestrator"), number: 2 },
-    { ...withLabel("needs:chairman"), number: 3 },
-    { ...withLabel("hold:ceo"), number: 4 },
-  ];
-  const ready = reading([...excluded, { ...BARE, number: 5 }, { ...withLabel("tier:haiku", withLabel("lane:ceo")), number: 6 }]);
-  assert.deepEqual(numbersOf(ready), [5], "only the unexcluded, undecided row is counted");
-  assert.deepEqual(apartOf(ready), [1, 2, 3, 4], "the excluded rows with no decision are listed apart; #6 carries a decision and is neither");
-  assert.equal((ready as any).count, 1);
-  const line = untieredLines(ready)[0];
-  assert.match(line, /: 1: first 1: #5; listed apart, not counted \(lane:ceo, lane:orchestrator, needs:chairman or hold:\*\): #1, #2, #3, #4$/);
-});
-
-test("rows of a SECOND tracker are read, and named by its key so the two row 7s are not one", () => {
-  const first = tracker([{ ...BARE, number: 7 }], "", "a11ign/a11ign");
-  const second = tracker([{ ...BARE, number: 7 }, { ...withLabel("tier:haiku"), number: 8 }], "agent-org", "a11ign/agent-org");
-  const ready = untieredReadyRows({ trackers: [first, second] });
-  assert.equal((ready as any).count, 2);
-  assert.deepEqual((ready as any).rows.map((r: any) => r.name), ["#7", "agent-org#7"]);
-  assert.match(untieredLines(ready)[0], /: 2: first 2: #7, agent-org#7$/);
-  const onlyFirst = untieredReadyRows({ trackers: [first] });
-  assert.equal((onlyFirst as any).count, 1, "control: the second tracker's row is not in the first's list");
-});
-
-test("a tracker that cannot be read makes the number `unknown`, naming it, and never 0, even when another is readable and empty", () => {
-  const readable = tracker([], "", "a11ign/a11ign");
-  const refused = tracker(new Error("HTTP 502\nsecond line"), "agent-org", "a11ign/agent-org");
-  const ready = untieredReadyRows({ trackers: [readable, refused] });
-  assert.equal(ready.status, "unknown");
-  assert.deepEqual((ready as any).reads, ["the ready rows of a11ign/agent-org (HTTP 502)"]);
-  assert.match(untieredLines(ready)[0], /: unknown \(could not read the ready rows of a11ign\/agent-org \(HTTP 502\)\)$/);
-  assert.doesNotMatch(untieredLines(ready)[0], /: 0/);
-  assert.equal(untieredReadyRows({ trackers: [readable] }).status, "read", "control: the readable tracker alone reads, and says 0");
-  assert.match(untieredLines(untieredReadyRows({ trackers: [readable] }))[0], /: 0$/);
-});
-
-test("unknown names EVERY unreadable tracker, not the first", () => {
-  const ready = untieredReadyRows({ trackers: [tracker(new Error("a"), "", "x/one"), tracker(new Error("b"), "two", "x/two")] });
-  assert.deepEqual((ready as any).reads, ["the ready rows of x/one (a)", "the ready rows of x/two (b)"]);
-});
-
-test("no declared tracker, a list at its limit and a row with no labels or comments field are each `unknown`", () => {
-  assert.equal(untieredReadyRows({ trackers: [] }).status, "unknown", "no tracker is not an empty stock");
-  const full = Array.from({ length: ROW_LIST_LIMIT }, (_, i) => ({ ...BARE, number: i + 1 }));
-  assert.equal(reading(full).status, "unknown", "a list at its limit may be cut short");
-  assert.equal(reading(full.slice(1)).status, "read", "control: one row under the limit is a whole list");
-  const noComments: any = { ...BARE, number: 9 };
-  delete noComments.comments;
-  assert.match((reading([noComments]) as any).reads[0], /the comments of #9 in a11ign\/a11ign/);
-  const noLabels: any = { ...BARE, number: 10 };
-  delete noLabels.labels;
-  assert.match((reading([noLabels]) as any).reads[0], /the labels of #10/);
-});
-
-test("an absent reading is `unknown`, and the line says the trackers were not read", () => {
-  assert.match(untieredLines(null)[0], /: unknown \(the trackers were not read\)$/);
-});
-
-test("the line gives the FIRST TEN numbers and counts the rest", () => {
-  const rows = Array.from({ length: LISTED_ROWS + 3 }, (_, i) => ({ ...BARE, number: 100 + i }));
-  const line = untieredLines(reading(rows))[0];
-  assert.match(line, new RegExp(`: ${LISTED_ROWS + 3}: first ${LISTED_ROWS}: #100, #101, #102, #103, #104, #105, #106, #107, #108, #109, and 3 more$`));
-  assert.doesNotMatch(line, /#110/);
-});
-
-test("`ghReadyReader` reads the tracker's open `ready` rows with the fields the decision reads (as a connection, which the plugin's tests hold to never be a search), and a refusal throws to be named", () => {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  world.rows.set(466, fakeRow(world, 466, { title: BARE.title, body: BARE.body, labels: ["ready", "lane:any"], comments: [{ id: 1, body: "claimed", createdAt: "2026-10-09T09:00:00Z" }] }));
-  world.rows.set(467, fakeRow(world, 467, { labels: ["backlog"] }));
-  world.rows.set(468, fakeRow(world, 468, { labels: ["ready"], state: "CLOSED" }));
-  substituteCodeHost(host);
-  const reader = ghReadyReader({ key: "agent-org", repo: "a11ign/agent-org" });
-  assert.equal(reader.key, "agent-org");
-  const rows = reader.listRows();
-  assert.deepEqual(rows.map((r) => r.number), [466], "the open `ready` rows only: not a `backlog` row, not a closed one");
-  assert.deepEqual(rows[0].labels, [{ name: "ready" }, { name: "lane:any" }], "the labels come back as `gh issue list --json` gave them, which the decision reads");
-  assert.deepEqual(rows[0]!.comments!.map((comment) => (typeof comment === "string" ? comment : comment.body)), ["claimed"], "the comments come back with their bodies, which the decision reads");
-  assert.equal(rows[0].title, BARE.title);
-  assert.equal(untieredReadyRows({ trackers: [reader] }).status, "read", "and the decision reads them whole");
-  world.failures.set("readRowsByLabel", new Error("gh: rate limited"));
-  assert.throws(() => reader.listRows(), /rate limited/);
-  assert.equal(untieredReadyRows({ trackers: [ghReadyReader({ key: "", repo: "a11ign/a11ign" })] }).status, "unknown", "a refused read is `unknown`, never 0");
-});
-
-test("the retrospective prints the line, and a refused or unmade read prints `unknown`", () => {
-  const base: any = { merged: [], openPrs: [], journal: null, ledger: null, turns: null, handFixes: null };
-  const counted = buildReport({ ...base, untiered: reading([BARE, { ...BARE, number: 467 }]) }, NOW);
-  assert.match(renderReport(counted), /Ready rows with no tier decision[^\n]*: 2: first 2: #466, #467/);
-  const refusedTracker = tracker(new Error("boom"));
-  const refused = buildReport({ ...base, untiered: untieredReadyRows({ trackers: [refusedTracker] }) }, NOW);
-  assert.match(renderReport(refused), /Ready rows with no tier decision[^\n]*: unknown \(could not read the ready rows of a11ign\/a11ign \(boom\)\)/);
-  const unread = buildReport(base, NOW);
-  assert.match(renderReport(unread), /Ready rows with no tier decision[^\n]*: unknown \(the trackers were not read\)/);
+  assert.equal(hasTierDecision(withBody("```\nTier: sonnet -- a reason\n```")), false, "inside a code fence");
+  assert.equal(hasTierDecision(withBody("Say `Tier: sonnet -- reason` on the row.")), false, "inline, mid-line");
+  assert.equal(hasTierDecision(withBody("Tier: sonnet because it is hard")), false, "no `--` separator");
+  assert.equal(hasTierDecision(withBody("Tier: opus -- hard")), false, "another tier is not this decision");
+  assert.equal(hasTierDecision(withBody("```\nx\n```\nTier: sonnet -- after the fence closed")), true, "a line AFTER a closed fence is a line");
 });

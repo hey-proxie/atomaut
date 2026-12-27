@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * This file may not reach `work-gate/pr-orders.ts`, which imports `work-gate.ts` back, because `org-retro.ts` is a leaf that `work-gate.ts` imports before any build.
+ * The one decider of whether a pull request is red. It is a leaf: it reads the newest checks and the hold labels, and nothing that reads it.
  */
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { holdersOf } from "../holds/hold-label.ts";
@@ -11,8 +11,7 @@ export const RED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE
 
 /**
  * The two jobs a `hold:` label turns red and nothing else does: `deliberateRefusals` (the job that runs `merge-guard.ts --ci-gate`) and
- * `gate`, which is red only because it `needs` it. THE SAME LIST AS `work-gate/pr-orders.ts`'s `HOLD_RED_JOBS`, copied because that file
- * cannot be imported from a leaf; `org-retro.test.ts` pins the two equal AND pins both to the jobs `ci.yml` defines.
+ * `gate`, which is red only because it `needs` it.
  */
 export const HOLD_OWN_JOBS = Object.freeze(["deliberateRefusals", "gate"]);
 
@@ -32,14 +31,34 @@ function labelNames(pr: any): string[] {
 }
 
 /**
- * Red ONLY because somebody holds it: at least one red check, every one of them the hold's own. Such a PR is reported on its own line and
- * never silently dropped, because a hold that outlives its reason is a PR nobody is looking at.
- * @param pr the pull request, its labels and its checks
- * @param pr.labels the labels on it
- * @param pr.statusCheckRollup the checks on its head
+ * It is the one decider, so no two readers disagree about what a hold excuses. A count that takes a hold for a breakage is a number its source cannot say.
+ * @param pr the object with `labels`, `statusCheckRollup`
+ * @param pr.labels the list
+ * @param pr.statusCheckRollup the list
+ * @param [options] `{ holdStands }` as `brokenChecks` takes it (#2996). TYPED `any` BECAUSE `.filter(isBrokenRed)` hands a function its
+ *   index second, and a number has no `holdStands`: the default is the label.
+ * @returns red for a reason a hold does not explain
  */
-export function isHeldRed(pr: CheckedPr) {
-  return redChecks(pr).length > 0 && !isBrokenRed(pr);
+export function isBrokenRed(pr: CheckedPr, options?: any): boolean {
+  return brokenChecks(pr, options?.holdStands ? options : undefined).length > 0;
+}
+
+/**
+ * The red checks that are a BREAKAGE. A held PR's own two jobs are the hold speaking, so they are left out; every other red on it is real, and
+ * the hold does not hide it. Without a hold nothing is left out: `deliberateRefusals` failing on an unheld PR is #294's head-vs-tip race or
+ * #549's `Closes` mismatch, and that is a broken PR. A deliberate red trains people to skip the section, so a hold's own two jobs are not counted as breakage.
+ *
+ * `holdStands` IS WHETHER THE HOLD STILL EXCUSES (#2996). Its default is the label alone; a caller that knows whether the hold's
+ * reason still stands passes it, so a hold whose reason is gone stops hiding the red it caused.
+ * @param pr the object with `labels`, `statusCheckRollup`
+ * @param pr.labels the list
+ * @param pr.statusCheckRollup the list
+ * @param [options]
+ * @param options.holdStands `holdStands` IS WHETHER THE HOLD STILL EXCUSES (#2996).
+ */
+export function brokenChecks(pr: CheckedPr, { holdStands = hasHolder }: BrokenChecksOptions = {}) {
+  const held = holdStands(pr);
+  return redChecks(pr).filter((c) => !(held && HOLD_OWN_JOBS.includes(c.name)));
 }
 
 /**
@@ -58,44 +77,4 @@ export function redChecks(pr: RollupPr): RedCheck[] {
 /** @param check @returns {string} a check run names itself `name`, a status context `context` */
 function nameOf(check: any): string {
   return String(check?.name ?? check?.context ?? "");
-}
-
-/**
- * It is the one decider, so the report's count and its held line cannot disagree about what a hold excuses. A report that counts a hold as a breakage is a number its source cannot say.
- * @param pr the object with `labels`, `statusCheckRollup`
- * @param pr.labels the list
- * @param pr.statusCheckRollup the list
- * @param [options] `{ holdStands }` as `brokenChecks` takes it (#2996). TYPED `any` BECAUSE `.filter(isBrokenRed)` (`org-retro.ts`) hands a function its
- *   index second, and a number has no `holdStands`: the default is the label, which is what that caller asked before.
- * @returns red for a reason a hold does not explain
- */
-export function isBrokenRed(pr: CheckedPr, options?: any): boolean {
-  return brokenChecks(pr, options?.holdStands ? options : undefined).length > 0;
-}
-
-/**
- * The red checks that are a BREAKAGE. A held PR's own two jobs are the hold speaking, so they are left out; every other red on it is real, and
- * the hold does not hide it. Without a hold nothing is left out: `deliberateRefusals` failing on an unheld PR is #294's head-vs-tip race or
- * #549's `Closes` mismatch, and that is a broken PR. A deliberate red trains people to skip the section, so a hold's own two jobs are not counted as breakage.
- *
- * `holdStands` IS WHETHER THE HOLD STILL EXCUSES (#2996). Its default is the label alone, which is what every caller before #2996
- * got and what `org-retro.ts` and `queue-table.ts` still ask; `org-health.ts`'s reading passes `holdExcused`, so a hold whose
- * reason is gone stops hiding the red it caused.
- * @param pr the object with `labels`, `statusCheckRollup`
- * @param pr.labels the list
- * @param pr.statusCheckRollup the list
- * @param [options]
- * @param options.holdStands `holdStands` IS WHETHER THE HOLD STILL EXCUSES (#2996).
- */
-export function brokenChecks(pr: CheckedPr, { holdStands = hasHolder }: BrokenChecksOptions = {}) {
-  const held = holdStands(pr);
-  return redChecks(pr).filter((c) => !(held && HOLD_OWN_JOBS.includes(c.name)));
-}
-
-/**
- * @param pr @returns {string[]} the `hold:<session>` labels, whole
- * @param pr.labels the list
- */
-export function holdsOn(pr: LabelledPr): string[] {
-  return holdersOf(labelNames(pr));
 }

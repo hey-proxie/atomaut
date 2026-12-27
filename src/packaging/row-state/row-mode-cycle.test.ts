@@ -23,7 +23,7 @@ import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, type MixedCycle }
 import type { Graphs, SourcedGraphs } from "./row-mode-cycle.types.ts";
 
 /** The modules ADR 0019 names as row mode, which it retires (`docs/adr/0019-row-mode-is-retired-its-useful-parts-move-into-ticket-mode-and-plugins.md`), by the start of their paths. */
-export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-file", "src/decision-run/", "src/org-health", "src/org-retro", "src/trace/", "src/work-tick"] as const;
+export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-file", "src/decision-run/", "src/org-health", "src/trace/", "src/work-tick"] as const;
 /** Ticket mode, its plugins, the board's install and host programs, the chairman's path, and `prompt:session` (HEY-91), by the start of their paths. */
 export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel", "src/host/host-pnpm.ts", "src/sessions/prompt-session"] as const;
 

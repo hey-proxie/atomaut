@@ -1,35 +1,24 @@
 /**
  * #3363: A `git` READ THAT NAMES NO CHECKOUT ASKS WHICHEVER REPOSITORY THE PROCESS HAPPENS TO BE IN. The tick's `WorkingDirectory` is the
- * TOOL's checkout (`a11ign/agent-org`) since the cut-over, and `hand-fix-ledger.ts` ran `git log origin/main` there while `gh` asked about
- * the PROJECT: two repositories, one count. `assertBaseIsLive` (#3096) compared the two heads, they never matched, and the retrospective of
- * 2026-10-04 printed `HAND FIXES ... UNKNOWN` blaming "a stale checkout" when the checkout was current and was the wrong repository.
+ * TOOL's checkout, so such a read there answers about the tool while `gh` is asked about the PROJECT: two repositories, one count.
  *
- * FOUR THINGS HERE, AND WHICH ONE ANSWERS WHICH QUESTION:
- *   (1) BEHAVIOUR  -- with the process in the tool's checkout, `gatherChanges` reads the project's (in `git-reads-name-their-checkout.e2e.test.ts`).
+ * TWO THINGS HERE, AND WHICH ONE ANSWERS WHICH QUESTION:
  *   (2) POPULATION -- every `git` call site under `src/` either names a checkout or is in `UNNAMED_CALLS` with a reason. A
- *                     new one that does neither fails here, which is how the next `defaultGit` is met before the tick meets it.
- *   (3) THE REFUSAL tells a checkout that is NOT the project's from one that is the project's and BEHIND, because the two have different
- *                     remedies and the old wording named only one.
+ *                     new one that does neither fails here, which is how the next unnamed read is met before the tick meets it.
  *   (4) POSITIVE CONTROLS, NAMED (an emptiness assertion points at its control): the parser finds the call in the fixture copy of the
- *       pre-#3363 `defaultGit` and reports it unnamed; a multi-line call is read as one call; every table entry still names a site that
- *       exists; and a base that is the project's and genuinely behind STILL refuses with the stale wording.
+ *       pre-#3363 `defaultGit` and reports it unnamed; a multi-line call is read as one call; and every table entry still names a site
+ *       that exists.
  *
  * WHAT THE PARSER DOES NOT SEE, said here rather than found later: a `git` whose executable is not the literal `"git"` as a call's first
  * argument (a variable holding it), and a `cwd` that is named but wrong. "Names a checkout" is a statement about the call's text, not about
  * which checkout; `process.cwd()` is refused as a name, because it is exactly the unnamed case spelled out.
  */
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { assertBaseIsLive } from "../../failures/hand-fix-ledger.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { toolSources } from "../tool-copy/tool-source.ts";
 import type { ToolFile } from "../tool-copy/tool-source.types.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { BalanceRequest, BalanceScan, BalanceStep, CallSite, StringScan, UnnamedCallReason } from "./git-reads-name-their-checkout.types.ts";
-
-afterEach(() => forgetActivation());
 
 /**
  * Index just past the string literal starting at `at`, an interpolation of a template included. Throws on an unterminated one.
@@ -120,8 +109,7 @@ const UNNAMED_CALLS: UnnamedCallReason[] = [
   { file: "src/merge-guard/lookups.ts", call: '"ls-remote"', kind: "session", reason: "`lookupBranchTip` is called only by the merge-guard CLI, which CI and the pre-push hook run in the project checkout" },
   { file: "src/merge-guard/reconciliation.ts", call: '"--git-common-dir"', kind: "param", reason: "the checkout is the spawner's `cwd`: CI, the pre-push hook, or the `row-claim` child whose `cwd` the tick sets (`wake.ts` `launch.dir`)" },
   { file: "src/pr-open/git-and-row-reads.ts", call: '"git"', kind: "session", reason: "`pr:open`/`pr:edit` read the diff of the branch tree the author stands in; no importer" },
-  { file: "src/queue/queue-stalled-program.ts", call: '"git"', kind: "session", reason: "a CLI CI runs in the project checkout (`auto-arm.yml`), and a helper injected into `queue-table`" },
-  { file: "src/queue/queue-table.ts", call: '"git"', kind: "session", reason: "the `queue:table` CLI for the orchestrator and `product-manager`, run from their project tree; no unit runs it" },
+  { file: "src/queue/queue-stalled-program.ts", call: '"git"', kind: "session", reason: "a CLI CI runs in the project checkout (`auto-arm.yml`)" },
   { file: "src/queue/ready-label-audit.ts", call: '"git"', kind: "session", reason: "`ready:audit`, run nightly by CI in the project checkout; `row-claim` imports only its label constants" },
   { file: "src/readings/reconstitution-drill.ts", call: '"clone"', kind: "param", reason: "clones an explicit URL into an explicit temp directory and reads no cwd repository" },
   { file: "src/readings/reconstitution-drill.ts", call: '"remote", "get-url"', kind: "session", reason: "`--clone` with no `--repo-url` DELIBERATELY means this checkout (its documented default); no importer, no unit" },
@@ -179,7 +167,7 @@ const defaultGit = (args) =>
 `;
 
 test("#3363 (4) CONTROL: the parser finds the pre-#3363 \`defaultGit\` and reports it as naming no checkout", () => {
-  const found = gitCallSites({ path: "src/failures/hand-fix-ledger.ts", text: OLD_DEFAULT_GIT });
+  const found = gitCallSites({ path: "src/x.ts", text: OLD_DEFAULT_GIT });
   assert.equal(found.length, 1);
   assert.equal(namesItsCheckout(found[0]), false);
 });
@@ -193,89 +181,8 @@ test("#3363 (4) CONTROL: a call wrapped over several lines is one call, and its 
   assert.equal(namesItsCheckout({ file: "x", line: 1, call: 'run("git", ["-C", root, "status"])' }), true);
 });
 
-test("#3363 (2) the module this row fixes is IN the population and its call names the checkout (the marker notices the remedy)", () => {
-  const own = sites.filter((s) => s.file === "src/failures/hand-fix-ledger.ts");
-  assert.ok(own.length > 0, "the parser sees hand-fix-ledger.ts");
-  assert.deepEqual(own.filter((s) => !namesItsCheckout(s)), []);
-});
-
 test("#3366 (2) the `ls-files` of `trackedTopLevelDirs` is IN the population and names its checkout (the marker notices the remedy)", () => {
   const own = sites.filter((s) => s.file === "src/specs/region-paths.ts" && s.call.includes('["ls-files"]'));
   assert.equal(own.length, 1, "the parser sees the whole-tree `ls-files` in region-paths.ts, and only that one");
   assert.equal(namesItsCheckout(own[0]), true);
-});
-
-const REPO_URL = `https://github.com/${REPO}.git`;
-const TOOL_URL = "https://github.com/a11ign/agent-org.git";
-
-/** The fake code host in place for a project whose `main` is `liveHead`. */
-function hostFor(liveHead: string): void {
-  const host = createFakeCodeHost();
-  host.rowsWorld.tail.queue.mainSha = liveHead;
-  substituteCodeHost(host);
-}
-
-/** The git of a checkout whose `origin` is `url` and whose `origin/main` is `HEAD`, as `git-reads-name-their-checkout.e2e.test.ts` holds it to git. */
-const checkoutOf = (url: string) => (commandArguments: string[]): string => {
-  if (commandArguments[0] === "rev-parse") return `${HEAD}\n`;
-  if (commandArguments.join(" ") === "remote get-url origin") return `${url}\n`;
-  throw new Error(`the stand-in git does not answer ${commandArguments.join(" ")}`);
-};
-const HEAD = "1".repeat(40);
-/**
- * A git whose `origin` cannot be read: it answers `rev-parse` and refuses every other question.
- * @param commandArguments the git arguments the call runs with
- */
-const originUnreadableGit = (commandArguments: string[]) => {
-  if (commandArguments[0] === "rev-parse") return `${"1".repeat(40)}\n`;
-  throw new Error("fatal: No such remote 'origin'");
-};
-
-test("#3363 (3) a base whose repository is NOT the project's is refused as the wrong checkout, naming the origin, and not as stale", () => {
-  const live = "f".repeat(40);
-  assert.notEqual(HEAD, live);
-  hostFor(live);
-  assert.throws(() => assertBaseIsLive({ git: checkoutOf(TOOL_URL), repo: REPO, base: "origin/main" }), (error: Error) => error.message.includes(TOOL_URL) && error.message.includes(REPO) && /wrong checkout/.test(error.message)
-    && !/this checkout is stale/.test(error.message) && error.message.includes(HEAD) && error.message.includes(live));
-});
-
-test("#3363 (3)/(4) CONTROL: a base that IS the project's and genuinely behind STILL refuses with the stale wording", () => {
-  const live = "e".repeat(40);
-  hostFor(live);
-  assert.throws(() => assertBaseIsLive({ git: checkoutOf(REPO_URL), repo: REPO, base: "origin/main" }), (error: Error) => /this checkout is stale/.test(error.message) && !/wrong checkout/.test(error.message)
-    && error.message.includes(HEAD) && error.message.includes(live));
-});
-
-test("#3363 (3) CONTROL: a base that IS the live head reads, whatever the origin says", () => {
-  hostFor(HEAD);
-  assert.doesNotThrow(() => assertBaseIsLive({ git: checkoutOf(TOOL_URL), repo: REPO, base: "origin/main" }));
-});
-
-test("#3363 (3) an origin that cannot be read claims NEITHER cause: absence is not proof of stale", () => {
-  hostFor("2".repeat(40));
-  assert.throws(() => assertBaseIsLive({ git: originUnreadableGit, repo: REPO, base: "origin/main" }),
-    (error: Error) => /could not be read/.test(error.message) && /No such remote/.test(error.message) && !/wrong checkout/.test(error.message));
-});
-
-test("#3363 (3) which remote URLs name the project: ssh and https, with or without `.git`, and never a longer or nested name", () => {
-  hostFor("2".repeat(40));
-  const verdict = (url: string) => {
-    try {
-      assertBaseIsLive({ git: (a) => (a[0] === "rev-parse" ? "1".repeat(40) : url), repo: REPO, base: "origin/main" });
-      return "no refusal";
-    } catch (error) { return /wrong checkout/.test((error as Error).message) ? "wrong" : "stale"; }
-  };
-  const [owner, name] = REPO.split("/", 2);
-  for (const url of [`https://github.com/${REPO}`, `https://github.com/${REPO}.git`, `git@github.com:${REPO}.git`, `https://github.com/${REPO}/`]) {
-    assert.equal(verdict(url), "stale", url);
-  }
-  for (const url of [`https://github.com/${REPO}-fork.git`, `https://github.com/${owner}/${name}x`, TOOL_URL]) {
-    assert.equal(verdict(url), "wrong", url);
-  }
-});
-
-test("a remote whose owner only ends in the project's owner is another repository", () => {
-  hostFor("2".repeat(40));
-  const git = checkoutOf(`https://github.com/not-${REPO}.git`);
-  assert.throws(() => assertBaseIsLive({ git, repo: REPO, base: "origin/main" }), /wrong checkout/);
 });

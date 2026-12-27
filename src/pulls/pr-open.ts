@@ -16,7 +16,6 @@ import { writeAcceptanceFile } from "../specs/acceptance-file.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
-import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check-program.ts";
@@ -233,16 +232,15 @@ function invocationOf(argv: string[], dependencies: InvocationDependencies): Inv
 /**
  * The refusals the tree and the body make before anything is sent, in the places they always ran: the head's tree
  * (#1344: BEFORE checkBody, because checkBody RUNS the Acceptance -- in this working tree, whatever --head says;
- * #2939: and a `Hand-fix:` line the ledger could not read, which it would silently not count; A11-464: the person's
- * own session opens a draft when the person asked for one, so it is not asked for a `Draft-because:` line a worker
- * is), and the machinery's (a11ign#5100: after the cheap pure refusals, so the diff is read only for a body that
+ * A11-464: the person's own session opens a draft when the person asked for one, so it is not asked for a
+ * `Draft-because:` line a worker is), and the machinery's (a11ign#5100: after the cheap pure refusals, so the diff is read only for a body that
  * survived them). Null when nothing refuses.
  * @param dependencies the invocation's mode, args and body, and the readers each refusal asks
  */
 function headRefusals(dependencies: HeadRefusalDependencies): string | null {
   const isInteractive = dependencies.ticket === undefined && (dependencies.owner ?? ownerOfTree)() === INTERACTIVE_SESSION;
   return headTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, crossRepo: dependencies.crossRepo ?? undefined, branchHead: dependencies.branchHead }) ?? editTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, prHead: dependencies.prHead })
-    ?? declarationRefusal(dependencies.body) ?? (!isInteractive && dependencies.ticket === undefined ? draftRefusal(dependencies.mode, dependencies.rest, dependencies.body) : null) ?? authorshipRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, login: dependencies.login, lanes: dependencies.lanes })
+    ?? (!isInteractive && dependencies.ticket === undefined ? draftRefusal(dependencies.mode, dependencies.rest, dependencies.body) : null) ?? authorshipRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, login: dependencies.login, lanes: dependencies.lanes })
     ?? machineryRefusal(localDiffReading(dependencies.rest, dependencies.git), dependencies.body);
 }
 

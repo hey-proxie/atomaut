@@ -20,9 +20,6 @@ export type RepositoryReading = DoraReport["repositories"][number];
 /** A metric's state for one repository: a number, or why there is none (`undefined` is empty, `unknown` is unreadable). */
 export type MetricState = { state: "value"; value: number | null; } | { state: "undefined" | "unknown"; reason: string; };
 
-/** One metric of one repository as it is declared today, and whether it is undefined today. */
-export type DoraDeclaration = { id: string; label: string; better: "lower" | "higher"; undefinedToday: boolean; };
-
 /** The inputs of `readDora`: the declared repositories, the time, and the readers (GitHub's by default). */
 export type ReadDoraInput = { repositories: Repository[]; now: number; readers?: Readers; };
 
@@ -98,4 +95,3 @@ export type MeasureOrUnknownInput = { repository: Repository; readers: Readers; 
 /** The `ancestry` field of a reading, which an older report may not have. */
 // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a report saved before the field existed has no `ancestry` key on disk, while dora.ts writes null (source() at dora.ts:268, and the unknown reading at dora.ts:291)
 export type AncestryField = { ancestry?: string | null };
-

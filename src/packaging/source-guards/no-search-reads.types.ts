@@ -6,6 +6,3 @@ export type AskedRead = { by: string; call: RegExp; in: string };
 
 /** Records a merged pull request of the fake code host, given its number and its merge and update times. */
 export type MergedRecorder = (number: number, mergedAt: string, updatedAt: string) => unknown;
-
-/** A row or pull request known by its number alone. */
-export type NumberedItem = { number: number };

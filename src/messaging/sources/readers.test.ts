@@ -7,7 +7,7 @@ import { describe, test } from "node:test";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { HOST_SOURCES, assertReadOnlyGh, createGhReader, main, runWatch } from "../watch-program.ts";
-import { readWaitingRows, readTrunkRuns, readLastMerge } from "./readers.ts";
+import { ORG_ACCOUNT_LOGINS, ORG_APP_SLUGS, ORG_LOGINS, readWaitingRows, readTrunkRuns, readLastMerge } from "./readers.ts";
 import type { RedMainCase } from "./readers.types.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -180,4 +180,10 @@ describe("what one run costs and what `main` does with the readers", () => {
     await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, readers: {}, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => { asked.push(line); } });
     assert.ok(asked.some((line) => /cannot-ask incident:trunk-red/.test(line)), "POSITIVE CONTROL: with readers handed over the host sources ARE asked");
   });
+});
+
+test("the org's logins are its three accounts and its three Apps, each App in all three spellings -- `<slug>[bot]`, `<slug>` and `app/<slug>` -- and no lookalike", () => {
+  assert.deepEqual([...ORG_ACCOUNT_LOGINS], ["a11ign-ai-workers", "a11ign-ai-leads", "a11ign-bot"], "the three accounts, pinned");
+  assert.deepEqual([...ORG_APP_SLUGS], ["a11ign-scheduler", "a11ign-workers", "a11ign-managers"], "the three Apps, pinned");
+  assert.deepEqual([...ORG_LOGINS], [...ORG_ACCOUNT_LOGINS, ...ORG_APP_SLUGS.flatMap((slug) => [`${slug}[bot]`, slug, `app/${slug}`])]);
 });

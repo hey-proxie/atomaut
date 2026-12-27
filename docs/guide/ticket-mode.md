@@ -628,7 +628,7 @@ only the tools its workers need, such as its tracker's reads. A machine adds its
 
 ## Where the time went, and what keeps coming back (HEY-440)
 
-`atomaut retro`, and the MCP's `retro` tool, read a period (the last 7 days unless `--since` and `--until` say otherwise, at most 17 days back) and put each figure beside the period of the same length before it. It changes nothing and files nothing. It is not the daily lessons job that writes to `retro/`, and it is not the older `org-retro`.
+`atomaut retro`, and the MCP's `retro` tool, read a period (the last 7 days unless `--since` and `--until` say otherwise, at most 17 days back) and put each figure beside the period of the same length before it. It changes nothing and files nothing. It is not the daily lessons job that writes to `retro/`.
 
 - **Time**, median and 9 in 10, per repository: queued, planning, building, waiting on a fleet job, a ticket or a file, opened to first review, last approval to merged, and opened to merged. A run with work in two repositories counts in each.
 - **What sent work back:** by `Send-back:` kind, and by the word on the `Reason:` line a reviewer writes below it (`untested`, `acceptance`, `contract`, `paperwork`, `other`; a review with none is `not said`).
