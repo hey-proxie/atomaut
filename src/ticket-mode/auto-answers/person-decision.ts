@@ -53,8 +53,7 @@ function isListening(queue: Queue, key: string): boolean {
 
 /** `queue` once the lines a person added to the Decisions of ticket `key` (`added`, at `now`) have overruled and answered what they do. */
 function heard(queue: Queue, key: string, { added, now }: Heard): Queue {
-  const at = find(queue, key)?.autoAnswer?.at;
-  const overruled = at !== undefined && added.some((line) => doesOverrule(line, at)) ? overrule(queue, key, now) : queue;
+  const overruled = overrule(queue, key, { added, now });
   return isOpenAsk(overruled, key) ? logEvent(overruled, key, { at: now, body: { kind: "answered", by: "decision" } }) : overruled;
 }
 
@@ -73,10 +72,11 @@ export function automaticAnswerSince(held: Entry | undefined, { url, head, since
   return isFor && since !== undefined && answered.at > since ? [{ kind: "added", text: `* **Decision:** ${answered.answer} (the board's automatic answer)` }] : [];
 }
 
-/** `queue` with the automatic answer of the run of `key` marked overruled at `now`; `queue` itself when it has none open. */
-function overrule(queue: Queue, key: string, now: number): Queue {
+/** `queue` with the automatic answer of the run of `key` marked overruled at `now`, when a line a person `added` overrules it; `queue` itself when none does or it has none open. */
+function overrule(queue: Queue, key: string, { added, now }: Heard): Queue {
   const answered = find(queue, key)?.autoAnswer;
-  return answered === undefined || answered.overruledAt !== undefined || answered.closedAt !== undefined ? queue : recordPersonAfterAuto(queue, key, { now, how: "overruled" });
+  const isOpen = answered !== undefined && answered.overruledAt === undefined && answered.closedAt === undefined;
+  return isOpen && added.some((line) => doesOverrule(line, answered.at)) ? recordPersonAfterAuto(queue, key, { now, how: "overruled" }) : queue;
 }
 
 /** Whether the card of the run of `key` in `queue` asks a reviewer's question that no decision has been counted for yet: the ask is logged after the last one counted. */

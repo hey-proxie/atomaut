@@ -5,11 +5,8 @@ import { percent } from "../../ticket-mode/decisions/auto-answer.ts";
 import { clockOf, oneLine } from "../cap.ts";
 import type { CheckIn } from "./check-in-record.types.ts";
 
-/** The most characters of a question's first line, and of an answer, that the concise words give; `detail: true` gives them whole. */
-const WORDS = 160;
-
 /**
- * The part's lines, none when nothing was answered. It is not cut to a size: an answer is listed once, so one left out would not be seen.
+ * The part's lines, none when nothing was answered. The concise words give a question's first line and a cut answer, and `detail: true` gives both whole. The part is not cut to a size: an answer is listed once, so one left out would not be seen.
  *
  * @param record the check-in worked out
  * @param record.autoAnswers the answers, null when their record cannot be read
@@ -23,8 +20,7 @@ export function autoAnswersPart({ autoAnswers }: CheckIn): string[] {
 
 function answerLines(listed: ListedAnswer): string[] {
   const { key, question, answer, confidence, sources, overruledAt } = listed;
-  const asked = oneLine(question.split("\n", 1)[0], WORDS);
-  const line = `- ${key}: ${asked} => ${oneLine(answer.replaceAll("\n", " "), WORDS)} (${percent(confidence)} sure; from ${sources.join(", ")})`;
+  const line = `- ${key}: ${oneLine(question)} => ${oneLine(answer.replaceAll("\n", " "))} (${percent(confidence)} sure; from ${sources.join(", ")})`;
   return overruledAt === undefined ? [line, `  overrule: ${overruleCall(listed)}`] : [`${line}; overruled by a person`];
 }
 

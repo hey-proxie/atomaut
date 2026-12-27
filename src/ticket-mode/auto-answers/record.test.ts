@@ -45,9 +45,31 @@ test("an answer between two check-ins an hour apart is listed, though each asks 
   assert.deepEqual(read(NOW).answers.map(({ key }) => key), ["K-1"]);
 });
 
+test("an answer given at the very time of a read is not listed again by the next", () => {
+  const { clock, read } = kept(queueWith(["K-1", answered(NOW)]));
+  assert.equal(read().answers.length, 1);
+  clock.now = NOW + MINUTE;
+  assert.deepEqual(read().answers, []);
+});
+
+test("a `since` asked for that is later than the last read does not skip what came between", () => {
+  const { clock, store, read } = kept();
+  read();
+  clock.now = NOW + MINUTE;
+  store.set(queueWith(["K-1", answered(clock.now)]));
+  clock.now = NOW + 10 * MINUTE;
+  assert.deepEqual(read(NOW + 5 * MINUTE).answers.map(({ key }) => key), ["K-1"]);
+});
+
+test("the record is `tickets/auto-answers.json` in the state directory", () => {
+  assert.equal(recordPath("/state"), "/state/tickets/auto-answers.json");
+});
+
 test("an answer outlives its run, those the queue held when the board started included, for 30 days", () => {
-  const { clock, store, read } = kept(queueWith(["K-1", answered(NOW)]));
+  const { clock, said, store, read } = kept(queueWith(["K-1", answered(NOW)]));
+  store.set(queueWith(["K-1"]));
   store.set(queueWith());
+  assert.deepEqual(said, []);
   assert.deepEqual(read(NOW - MINUTE).answers.map(({ key }) => key), ["K-1"]);
   clock.now = NOW + 30 * DAY;
   assert.deepEqual(read(NOW - MINUTE).answers, []);
@@ -69,12 +91,13 @@ test("an overrule on the run is recorded in place of the answer, and stays when 
   assert.deepEqual(read(NOW - MINUTE).answers.map(({ overruledAt }) => overruledAt), [NOW + 1]);
 });
 
-test("an overrule from outside the queue marks the newest answer of that ticket alone", () => {
+test("an overrule from outside the queue marks the newest answer of that ticket alone, and none for a ticket with none", () => {
   const { directory, store, read } = kept(queueWith(["K-1", answered(NOW)], ["K-2", answered(NOW)]));
   store.set(queueWith(["K-1", answered(NOW + 1)], ["K-2", store.get().entries[1]!.autoAnswer]));
-  markOverruled(directory, "K-1", { text: "Overrules the automatic answer: no.", now: NOW + 5 });
+  markOverruled(directory, "K-2", { text: "Overrules the automatic answer: no.", now: NOW + 5 });
+  markOverruled(directory, "K-3", { text: "Overrules the automatic answer: no.", now: NOW + 6 });
   assert.deepEqual(read(NOW - MINUTE).answers.map(({ key, at, overruledAt }) => [key, at, overruledAt]),
-    [["K-1", NOW, undefined], ["K-2", NOW, undefined], ["K-1", NOW + 1, NOW + 5]]);
+    [["K-1", NOW, undefined], ["K-2", NOW, NOW + 5], ["K-1", NOW + 1, undefined]]);
 });
 
 test("a change with no new answer does not read the record", () => {
@@ -92,11 +115,12 @@ test("an answer the store refuses to save is kept all the same, and the refusal 
   assert.match(readFileSync(recordPath(directory), "utf8"), /K-2/);
 });
 
-testEach("a record that cannot be read is said, never written over, and fails the read", [{ name: "not JSON", text: "{ half" }, { name: "no list", text: "{}" }], ({ text }) => {
+testEach("a record that cannot be read is said, never written over, and fails the read", [{ name: "not JSON", text: "{ half", reason: /JSON/ }, { name: "no list", text: "{}", reason: /holds no list of answers/ }], ({ text, reason }) => {
   const { directory, said, store, read } = kept();
   broken(directory, text);
   store.set(queueWith(["K-1", answered(NOW)]));
   assert.match(said[0]!, /could not be recorded/);
+  assert.match(said[0]!, reason);
   assert.equal(readFileSync(recordPath(directory), "utf8"), text);
   assert.throws(() => read());
 });
@@ -171,17 +195,32 @@ testEach("another decision, and one that is not recorded, mark nothing", [{ name
   assert.deepEqual([given, overruledAt()], [status, undefined]);
 });
 
-test("an overrule is recorded in the ticket although the record of answers cannot be read", async () => {
-  const { directory, post } = decided();
-  broken(directory);
-  const [status] = await post("Overrules the automatic answer: use atomaut.");
-  assert.equal(status, 200);
+test("a refused decision that overrules marks nothing", async () => {
+  const { post, overruledAt } = decided();
+  const [status] = await post(`Overrules the automatic answer: ${"a".repeat(4_000)}`);
+  assert.deepEqual([status, overruledAt()], [400, undefined]);
 });
 
-test("the board's own store keeps each answer its queue is given", () => {
-  const { store, dir } = board();
+test("an overrule is recorded in the ticket although the record of answers cannot be read, and the board says so", async () => {
+  const { directory, post } = decided();
+  broken(directory);
+  const lines: string[] = [];
+  const { write } = process.stderr;
+  process.stderr.write = ((line: string) => { lines.push(line); return true; }) as typeof write;
+  const [status] = await post("Overrules the automatic answer: use atomaut.");
+  process.stderr.write = write;
+  const said = lines.join("");
+  assert.equal(status, 200);
+  assert.match(said, /HEY-2: its automatic answer could not be marked overruled/);
+});
+
+testEach("the board's own store keeps each answer its queue is given, by the board's clock or else the host's", [
+  { name: "a clock given", extra: {}, at: 7 },
+  { name: "no clock given", extra: { now: undefined }, at: Date.now() },
+], ({ extra, at }) => {
+  const { store, dir } = board({ extra });
   const queue = store.get();
-  store.set({ ...queue, entries: queueWith(["NBF-1", answered(7)]).entries });
+  store.set({ ...queue, entries: queueWith(["NBF-1", answered(at)]).entries });
   assert.match(readFileSync(recordPath(dir), "utf8"), /"key":"NBF-1"/);
 });
 
