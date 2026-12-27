@@ -13,7 +13,7 @@ import type { OwnResource } from "../board-load/share.types.ts";
 import type { BudgetView } from "../board-routes/budget-route.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
-import { commandKey, loadPeaks, peakLearner, savePeaks, withPeak } from "../host-pressure/peaks.ts";
+import { loadPeaks, peakLearner, savePeaks, withPeak } from "../host-pressure/peaks.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { runKeysOf } from "../host-pressure/run-keys.ts";
 import { liveSampleSeams, SAMPLE_MS, takeSample } from "../host-pressure/sample.ts";
@@ -24,7 +24,9 @@ import { processorWatch } from "../host-pressure/processor-use.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
+import { keysOfLease } from "./booking.ts";
 import { Desk } from "./desk.ts";
+import type { DeskSeams } from "./desk.types.ts";
 import { runCores } from "./run-cores.ts";
 import type { SmallLease } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
@@ -152,12 +154,17 @@ export class Jobserver {
       isAlive: this.#options.isAlive ?? isProcessLive,
       now: this.#seams.now,
       newId: () => randomBytes(4).toString("hex"),
-      log: this.#options.log,
+      ...this.#deskWrites(),
     });
   }
 
+  /** What the desk writes: its log lines, the peaks it learns and the stops it says. */
+  #deskWrites(): Pick<DeskSeams, "log" | "learn" | "stopped"> {
+    return { log: this.#options.log, learn: (keys, peak) => this.#keep(keys, peak), stopped: (unit, body) => this.#options.onStopped?.(unit, body) };
+  }
+
   #newLearner(): Learner {
-    const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).map((lease) => commandKey(lease.name));
+    const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).flatMap(keysOfLease);
     const leaseOf = (scope: string): Lease | undefined => this.#desk.leases().find((lease) => lease.scope === scope);
     const jobs = (scope: string): number | null => mostHeld(leaseOf(scope));
     return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => this.#keep(keys, peak));

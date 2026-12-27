@@ -31,6 +31,17 @@ const WRAPPERS: Readonly<Record<string, Wrapper>> = {
   npx: (words) => pastOptions(words, {}),
 };
 
+/** The wrappers that say how long or how gently a command runs, and change nothing of what it takes. */
+const TIMING_WRAPPERS = new Set(["timeout", "nice", "ionice", "nohup"]);
+
+/** The command of `argv` past the {@link TIMING_WRAPPERS} in front of it; one whose options are not read here is left in front. PURE. */
+export function pastTimingWrappers(argv: readonly string[]): readonly string[] {
+  const [path, ...words] = argv;
+  const program = path === undefined ? "" : basename(path);
+  const inner = TIMING_WRAPPERS.has(program) ? WRAPPERS[program]!(words) : null;
+  return inner === null || inner.length === 0 ? argv : pastTimingWrappers(inner);
+}
+
 /** The words of `words` after the options that lead them, each one of the `flags`, one of the `valued` with its value, or one that looks `attached`; null when one that leads them is none of these. PURE. */
 function pastOptions(words: readonly string[], { flags = [], valued = [], attached }: WrapperOptions): readonly string[] | null {
   let at = 0;

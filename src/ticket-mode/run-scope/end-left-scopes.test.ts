@@ -35,7 +35,7 @@ async function assertSpared(setup: ScopesBoardSetup): Promise<void> {
 
 /** A board over the host of `setup`, passed over `passes` times: what it was asked to stop, the scopes left and the log. */
 async function pass(setup: ScopesBoardSetup, passes = 1) {
-  const { scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterList, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
+  const { failed = [], scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterList, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
   let passNumber = 0;
   const stateDirectory = temporaryDirectory("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDirectory, "tickets", folder), { recursive: true });
@@ -43,6 +43,7 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
   const processes = Object.fromEntries(Object.values(shells).map((shell, at) => [4000 + at, shell]));
   const host = fakeHost(processes);
   const stopped: string[] = [];
+  const cleared: string[] = [];
   const environs = new Map(Object.values(shells).map((shell, at) => [4000 + at, shell.environ]));
   const seams: ScopeSeams = {
     ...host.seams,
@@ -54,7 +55,8 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
       stopped.push(commandArguments[at + 2]!);
       if (!lingers) live.splice(live.indexOf(commandArguments[at + 2]!), 1);
     },
-    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(sessions[name] === undefined ? {} : { sessions: sessions[name] }), ...(commands[name] === undefined ? {} : { commands: commands[name] }) })),
+    resetFailed: async (unit) => void cleared.push(unit),
+    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(failed.includes(name) ? { failed: { result: "timeout", peakBytes: 1, capBytes: 2 } } : {}), ...(sessions[name] === undefined ? {} : { sessions: sessions[name] }), ...(commands[name] === undefined ? {} : { commands: commands[name] }) })),
   };
   const panes = Object.keys(shells);
   const paneList = (): string => {
@@ -72,7 +74,7 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
   const store = { get: () => ({ entries: runs.map((key) => ({ ticket: { key }, phase: "running" })), writers, publish }) };
   const context = { deps: { runScopes: seams }, settings: { stateDir: stateDirectory, worktreeRoot: join(stateDirectory, "w"), herdrSession: "s" }, herdrCall, store } as unknown as PoolContext;
   const lines = await logged(async () => { for (passNumber = 0; passNumber < passes; passNumber += 1) await endLeftScopes(context); });
-  return { stopped, lines, live };
+  return { stopped, cleared, lines, live };
 }
 
 test("a run's scope with no open pane's shell, a command's scope of a run with no pane, and a command's scope older than the run's current scope are stopped", async () => {
@@ -203,4 +205,11 @@ test("HEY-292: a ticket's kept process is a unit of its own and is never named b
   const kept = "atomaut-ticket-HEY_227-server.service";
   const made = await pass({ scopes: [HEY_227_RUN, kept], shells: {}, sessions: { [kept]: ["s"] } }, 3);
   assert.deepEqual([made.stopped, made.live], [[HEY_227_RUN], [kept]]);
+});
+
+test("HEY-467: a command's failed scope is cleared at the second pass and never stopped, even when the panes cannot be read", async () => {
+  const made = await pass({ scopes: [HEY_226_CMD], failed: [HEY_226_CMD], shells: {}, listFails: true }, 2);
+  assert.deepEqual([made.stopped, made.cleared], [[], [HEY_226_CMD]]);
+  const listed = await pass({ scopes: [HEY_226_CMD], failed: [HEY_226_CMD], shells: {} }, 2);
+  assert.deepEqual(listed.stopped, []);
 });

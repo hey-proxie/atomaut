@@ -75,11 +75,12 @@ test("HEY-246: the same run is admitted with 4 jobs from a measured peak that sa
   assert.equal(granted(asked(old.desk, { pid: 1, jobs: 12, name: "replay" })).jobs, 4);
 });
 
-test("HEY-246: the larger of the named and the measured memory for a job is taken", () => {
+test("HEY-467: the memory named for a job wins over what was measured", () => {
   const { desk, world } = madeUpDesk();
   world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   world.peaks = { "cmd:replay": [{ memoryBytes: 12 * GB, cores: 4, at: 0, jobs: 12 }] };
-  assert.equal(granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 12 * GB, name: "replay" })).jobs, 6);
+  const lease = granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 12 * GB, name: "replay" }));
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [8, 8 * GB], "1 GB a job as named, not the 1.2 GB measured");
 });
 
 test("HEY-246: a total named with no jobs stays a total that waits, with its jobs limited by the measured memory for each", () => {
@@ -415,4 +416,47 @@ test("HEY-434: a single ask with no memory that waits is listed as asking for 1 
   world.state = PRESSED;
   asked(desk, { pid: 1, single: true, wait: true });
   assert.deepEqual(desk.waiting().map(({ jobs }) => jobs), [1]);
+});
+
+const LEARNT = "o/r:.:0123456789abcdef";
+
+test("HEY-467: an ask with an unknown command and an unknown name is given 1 GB a job", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = { "command:o/r:.:ffffffffffffffff": [{ memoryBytes: 9 * GB, cores: 1, at: 0 }] };
+  const lease = granted(asked(desk, { pid: 1, jobs: 1, command: LEARNT }));
+  assert.deepEqual([lease.memoryBytes, lease.command], [GB, LEARNT]);
+});
+
+test("HEY-467: an ask that says no command is served by the history of its name", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = { "cmd:suite": [{ memoryBytes: 5 * GB, cores: 1, at: 0 }], [`command:${LEARNT}`]: [{ memoryBytes: 9 * GB, cores: 1, at: 0 }] };
+  assert.equal(granted(asked(desk, { pid: 1, jobs: 1 })).memoryBytes, 6 * GB);
+});
+
+test("HEY-467: a learnt total is held to the most the host could ever give, so it is never waited for for ever", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = { [`command:${LEARNT}`]: [{ memoryBytes: 500 * GB, cores: 1, at: 0 }] };
+  asked(desk, { pid: 2, jobs: 1, memoryBytes: GB });
+  asked(desk, { pid: 1, command: LEARNT, wait: true });
+  assert.match(desk.waiting()[0]!.reason, /needs about [23]\d\.\d GB/);
+});
+
+test("HEY-467: the lease keeps its command through a hold, and through an elastic share after a restart", () => {
+  const { desk } = madeUpDesk();
+  const held = desk.hold({ pid: 1, name: "a", command: LEARNT, jobs: 1, memoryBytes: GB, at: 0 });
+  assert.equal(held.ok && held.lease.command, LEARNT);
+  desk.share({ pid: 2, name: "b", command: LEARNT, at: 0, startedJobs: 1, perJobBytes: GB, running: 1 });
+  assert.deepEqual(desk.leases().map((lease) => lease.command), [LEARNT, LEARNT]);
+});
+
+test("HEY-467: a stop records the cap under the name and the command, says so on the run's log, and answers the next figure", () => {
+  const { desk, world } = madeUpDesk();
+  const lease = granted(asked(desk, { pid: 1, name: "sw", command: LEARNT, scope: "s.scope", jobs: 1 }));
+  world.now = lease.at + 38_000;
+  const answer = desk.stopped({ pid: 1, scope: "s.scope", peakBytes: 3 * GB, capBytes: 3 * GB });
+  assert.ok(answer.ok);
+  assert.deepEqual([answer.nextBytes, answer.isMost], [Math.ceil(3 * GB * 1.2), false]);
+  assert.deepEqual(Object.keys(world.peaks), ["cmd:sw", `command:${LEARNT}`]);
+  assert.deepEqual(world.stopped, [[UNIT_A, { kind: "command-stopped", command: "sw", pid: 1, resource: "memory", heldMs: 38_000, figure: "3.0 GB" }]]);
+  assert.deepEqual(desk.stopped({ pid: 1, scope: "other.scope", peakBytes: GB, capBytes: GB }), { ok: false, reason: "no lease of process 1" });
 });

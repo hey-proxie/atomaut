@@ -162,3 +162,21 @@ test("HEY-446: a command whose history is only of totals is still cut to the job
   assert.ok(answer.ok, JSON.stringify(answer));
   assert.deepEqual([answer.lease.jobs, gb(answer.lease.memoryBytes)], [2, 6]);
 });
+
+test("HEY-467: a named --memory is what a lease is allowed, below and above the learnt figure, with --jobs, without, single and elastic", () => {
+  const command = "o/r:.:0123456789abcdef";
+  const kept = { [`command:${command}`]: peaks([6, 1], [6, 1], [6, 1]) };
+  for (const shape of [{ jobs: 1 }, {}, { single: true }, { jobs: 1, elastic: true }]) {
+    for (const named of [2 * GB, 20 * GB]) assert.equal(allowed(learntLease(kept, { command, memoryBytes: named, ...shape })), named, JSON.stringify(shape));
+  }
+});
+
+/** The lease `ask` is given on a desk that has learnt `kept` by what a command is. */
+function learntLease(kept: Record<string, Peak[]>, ask: Partial<Ask>): Lease {
+  const made = measured([]);
+  made.world.peaks = kept;
+  const { answers } = asked(made.desk, { pid: 1, capsApart: true, ...ask });
+  const last = answers.at(-1);
+  assert.ok(last?.ok, JSON.stringify(answers));
+  return last.lease;
+}

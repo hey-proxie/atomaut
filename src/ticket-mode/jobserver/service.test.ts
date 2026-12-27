@@ -17,6 +17,27 @@ import { jobserverSocket } from "./socket.ts";
 const ENTRY = { phase: "running", ticket: { key: "HEY-1", description: "", projectSummary: "github.com/me/atomaut", labels: [{ name: "Feature" }] } } as unknown as Entry;
 const QUEUE = { entries: [ENTRY] } as unknown as Queue;
 
+/** What a second run of a command is given on a host of `cores`, after a first run of it, under another name, peaked at 5 GB. */
+async function secondRunBytes(cores: number): Promise<number> {
+  const scope = `${UNIT_A}-cmd-2.scope`;
+  const host = { some: 0, scopes: {} as Record<string, number>, clock: 0, cores };
+  const { jobserver, stateDirectory } = made(host);
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  const first = await client.acquire({ pid: 1, name: "first", command: "o/r:.:abc", scope }, () => {});
+  assert.ok(first.ok);
+  host.scopes = { [scope]: 5 * 1024 ** 3 };
+  await jobserver.tick();
+  host.scopes = {};
+  await jobserver.tick();
+  await client.release(first.lease.id);
+  const second = await client.acquire({ pid: 1, name: "second", command: "o/r:.:abc" }, () => {});
+  assert.ok(second.ok);
+  return second.lease.memoryBytes;
+}
+
 /** A jobserver over `host` that keeps its socket and peaks in `stateDirectory` and asks `isAlive` of a process, and what it logs. */
 const keysOfQueue = () => ({ queue: QUEUE, clones: ["atomaut"], plans: false });
 
@@ -48,7 +69,7 @@ const cgroups = (host: Host): Pick<SampleSeams, "sliceDir" | "list" | "read"> =>
 const figures = (host: Host): Pick<SampleSeams, "meminfo" | "load" | "cores" | "freeBytes" | "now"> => ({
   meminfo: async () => "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
   load: () => 1,
-  cores: () => 8,
+  cores: () => host.cores ?? 8,
   freeBytes: () => 1000,
   now: () => host.clock,
 });
@@ -284,3 +305,8 @@ test("HEY-446: the jobserver works out what each scope used over its looks, and 
   await jobserver.tick();
   assert.deepEqual([unread, jobserver.view().runs, jobserver.view().runCores], [1, 1, 3]);
 });
+
+test("HEY-467: a run's peak is learnt, and a second run of the same command under another --name is given it with 20% over, with 1 core free and with 8", async () => {
+  for (const cores of [1, 8]) assert.equal(await secondRunBytes(cores), 6 * 1024 ** 3, `${cores} cores`);
+});
+
