@@ -9,75 +9,6 @@ import type { MainOptions, RecordRulingInput, RecordRulingResult, RecordText, Re
 export const RULINGS_FILE = "rulings.jsonl";
 const EXIT = { OK: 0, REFUSED: 1, USAGE: 2 };
 
-/**
- * THE RULINGS, folded from the file's lines. `unreadable` is a file that exists and cannot be read as lines: the tick says so and reads nothing, never treats it as
- * "no rulings" (an unreadable record that read as empty would drop every ruling it held).
- * @param stateDirectory the host's state directory, where the record file is
- */
-export function readRulings(stateDirectory: string): RulingRecord {
-  const file = readRecordText(stateDirectory);
-  if (file.status !== "read") return { status: file.status, rulings: [] };
-  const byId: Map<string, Ruling> = new Map();
-  const lines = file.text.split("\n").filter(Boolean);
-  for (const line of lines) {
-    if (!foldLine(byId, line)) return { status: "unreadable", rulings: [] };
-  }
-  return { status: "read", rulings: byId.values().toArray() };
-}
-
-function readRecordText(stateDirectory: string): RecordText {
-  try {
-    return { status: "read", text: readFileSync(join(stateDirectory, RULINGS_FILE), "utf8") };
-  } catch (error) {
-    return { status: (error as any)?.code === "ENOENT" ? "none" : "unreadable" };
-  }
-}
-
-function foldLine(byId: Map<string, any>, line: string): boolean {
-  const entry = parseLine(line);
-  if (entry === null) return false;
-  foldInto(byId, entry);
-  return true;
-}
-
-/**
- * @param line one line of the record, as text
- */
-function parseLine(line: string): any | null {
-  try {
-    const entry = JSON.parse(line);
-    return entry && typeof entry === "object" && typeof entry.id === "string" ? entry : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param byId the rulings read so far, by id
- * @param entry one parsed line of the record
- */
-function foldInto(byId: Map<string, any>, entry: any) {
-  if (entry.event === undefined) {
-    if (!byId.has(entry.id)) byId.set(entry.id, { id: entry.id, on: entry.on, by: entry.by, at: Date.parse(entry.at), checks: entry.check, grace: entry.grace,
-      resolved: false, offeredAt: null });
-    return;
-  }
-  const ruling = byId.get(entry.id);
-  if (!ruling) return;
-  if (entry.event === "took-effect") ruling.resolved = true;
-  else if (entry.event === "offered") ruling.offeredAt = Date.parse(entry.at);
-}
-
-/**
- * Only ever appends: nothing is rewritten, so a half-written line costs that one line.
- * @param stateDirectory the host's state directory, where the record file is
- * @param line the record line to append, as an object
- */
-function append(stateDirectory: string, line: object) {
-  mkdirSync(stateDirectory, { recursive: true });
-  appendFileSync(join(stateDirectory, RULINGS_FILE), `${JSON.stringify(line)}\n`);
-}
-
 export function main({ argv = process.argv.slice(2), stateDir: stateDirectory = stateEntryPath(""), now = () => new Date().toISOString() }: MainOptions = {}) {
   const [on] = valuesOf(argv, "on");
   const [grace] = valuesOf(argv, "grace");
@@ -117,6 +48,75 @@ export function recordRuling({ stateDir: stateDirectory, by, on, checks, at, gra
   if (readRulings(stateDirectory).rulings.some((r) => r.id === id)) return { ok: true, id, fresh: false };
   append(stateDirectory, { id, on, by, at, check: checks, grace });
   return { ok: true, id, fresh: true };
+}
+
+/**
+ * Only ever appends: nothing is rewritten, so a half-written line costs that one line.
+ * @param stateDirectory the host's state directory, where the record file is
+ * @param line the record line to append, as an object
+ */
+function append(stateDirectory: string, line: object) {
+  mkdirSync(stateDirectory, { recursive: true });
+  appendFileSync(join(stateDirectory, RULINGS_FILE), `${JSON.stringify(line)}\n`);
+}
+
+/**
+ * THE RULINGS, folded from the file's lines. `unreadable` is a file that exists and cannot be read as lines: the tick says so and reads nothing, never treats it as
+ * "no rulings" (an unreadable record that read as empty would drop every ruling it held).
+ * @param stateDirectory the host's state directory, where the record file is
+ */
+export function readRulings(stateDirectory: string): RulingRecord {
+  const file = readRecordText(stateDirectory);
+  if (file.status !== "read") return { status: file.status, rulings: [] };
+  const byId: Map<string, Ruling> = new Map();
+  const lines = file.text.split("\n").filter(Boolean);
+  for (const line of lines) {
+    if (!foldLine(byId, line)) return { status: "unreadable", rulings: [] };
+  }
+  return { status: "read", rulings: byId.values().toArray() };
+}
+
+function foldLine(byId: Map<string, any>, line: string): boolean {
+  const entry = parseLine(line);
+  if (entry === null) return false;
+  foldInto(byId, entry);
+  return true;
+}
+
+/**
+ * @param byId the rulings read so far, by id
+ * @param entry one parsed line of the record
+ */
+function foldInto(byId: Map<string, any>, entry: any) {
+  if (entry.event === undefined) {
+    if (!byId.has(entry.id)) byId.set(entry.id, { id: entry.id, on: entry.on, by: entry.by, at: Date.parse(entry.at), checks: entry.check, grace: entry.grace,
+      resolved: false, offeredAt: null });
+    return;
+  }
+  const ruling = byId.get(entry.id);
+  if (!ruling) return;
+  if (entry.event === "took-effect") ruling.resolved = true;
+  else if (entry.event === "offered") ruling.offeredAt = Date.parse(entry.at);
+}
+
+/**
+ * @param line one line of the record, as text
+ */
+function parseLine(line: string): any | null {
+  try {
+    const entry = JSON.parse(line);
+    return entry && typeof entry === "object" && typeof entry.id === "string" ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
+function readRecordText(stateDirectory: string): RecordText {
+  try {
+    return { status: "read", text: readFileSync(join(stateDirectory, RULINGS_FILE), "utf8") };
+  } catch (error) {
+    return { status: (error as any)?.code === "ENOENT" ? "none" : "unreadable" };
+  }
 }
 
 function refusalOf({ by, on, checks, at, grace }: RefusalInput): string | null {

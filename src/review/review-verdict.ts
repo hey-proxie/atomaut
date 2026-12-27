@@ -92,11 +92,6 @@ export function headMatches(stated: string | null, actual: string) {
   return statedLower.startsWith(actualLower) || actualLower.startsWith(statedLower);
 }
 
-/** @param text @returns {string | null} the first line that opens like a verdict */
-function openerLine(text: string): string | null {
-  return text.split("\n").find((line) => OPENER.test(line)) ?? null;
-}
-
 /**
  * The verdict a comment carries.
  *
@@ -119,6 +114,11 @@ export function reviewVerdict(body: string): CommentVerdict {
   const opener = openerLine(text);
   const fields = openerFields(opener);
   return needsDecisionReading(opener, fields) ?? wordReading(text, fields) ?? unmatchedReading(text, fields);
+}
+
+/** @param text @returns {string | null} the first line that opens like a verdict */
+function openerLine(text: string): string | null {
+  return text.split("\n").find((line) => OPENER.test(line)) ?? null;
 }
 
 function openerFields(opener: string | null): OpenerFields {

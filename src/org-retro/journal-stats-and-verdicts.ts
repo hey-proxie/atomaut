@@ -308,7 +308,7 @@ function journalFigures({ reads, now, window, readings }: { reads: ReportReads; 
   };
 }
 
-function stockFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: TimeWindow; readings: ReturnType<typeof readingsOf>; }) {
+function stockFigures({ reads, window, readings }: { reads: ReportReads; window: TimeWindow; readings: ReturnType<typeof readingsOf>; }) {
   const { lines, closed, stock, failures } = readings;
   return {
     unwaited: stock.unwaited, untiered: stock.untiered,

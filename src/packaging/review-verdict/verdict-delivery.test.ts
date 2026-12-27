@@ -59,7 +59,8 @@ test("#1649 (3) THE RECORD: a written verdict keeps its first time", () => {
   const written = [{ session: "reviewer-1651", pr: 1651, head: HEAD, verdict: "convinced" as const }];
   assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 }), null);
   assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 + 5 * MINUTE }), null, "a verdict seen again is not written again");
-  assert.equal(parseVerdictLedger(readFileSync(join(directory, VERDICT_LEDGER_FILE), "utf8"))[`reviewer-1651@${HEAD}`]?.seenAt, T0, "the clock starts when it was first written");
+  const ledger = readFileSync(join(directory, VERDICT_LEDGER_FILE), "utf8");
+  assert.equal(parseVerdictLedger(ledger)[`reviewer-1651@${HEAD}`]?.seenAt, T0, "the clock starts when it was first written");
 });
 
 test("#1649 (3) THE RECORD refuses a file that does not parse, and the writer says the verdict was not recorded", () => {

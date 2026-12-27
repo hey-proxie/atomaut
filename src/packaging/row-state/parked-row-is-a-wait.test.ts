@@ -27,7 +27,7 @@ const FREE_TEXT_BODY = "## What it is\n\nWaiting-for: the corpus capture to fini
 const row = (extra: Record<string, unknown> = {}) => ({
   number: 4090, labels: [{ name: "backlog" }, { name: "parked" }], body: FREE_TEXT_BODY, updatedAt: new Date(EARLY_CLOCK).toISOString(), ...extra,
 });
-const waits = (raw: Record<string, unknown>, now: number) => bareWaits({ items: [waitItemOf(raw, "row")], now });
+const waits = (raw: Record<string, unknown>) => bareWaits({ items: [waitItemOf(raw, "row")], now: LATE_CLOCK });
 
 const closedRef = { items: { "#4000": { state: "closed" as const, labels: [], resolvedAt: EARLY_CLOCK - HOUR_MS, changedAt: EARLY_CLOCK - HOUR_MS } } };
 
@@ -41,11 +41,11 @@ test("NEGATIVE CONTROL: the other reasons a park carries each excuse it -- a fut
   const future = row({ body: "Not-before: 2026-10-20T00:00:00Z\n" });
   const edge = row({ body: "", blockedBy: { nodes: [{ number: 4000, state: "OPEN" }] } });
   const chairman = row({ body: "BRIEF for the chairman\n", labels: [{ name: "parked" }, { name: "needs:chairman" }] });
-  for (const parked of [future, edge, chairman]) assert.deepEqual(waits(parked, LATE_CLOCK), [], JSON.stringify(parked.labels));
+  for (const parked of [future, edge, chairman]) assert.deepEqual(waits(parked), [], JSON.stringify(parked.labels));
 });
 
 test("a park that names a `Not-before:` the gate can read stays excused AFTER the date, which is `unpark-satisfied`'s to act on, not a park without a reason", () => {
-  assert.deepEqual(waits(row({ body: "Not-before: 2026-10-01\n" }), LATE_CLOCK), []);
+  assert.deepEqual(waits(row({ body: "Not-before: 2026-10-01\n" })), []);
 });
 
 test("a true condition on a parked row that still stands is a stale wait, and it names the `parked` label to remove", () => {

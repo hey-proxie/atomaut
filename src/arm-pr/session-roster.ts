@@ -43,6 +43,21 @@ export const LIVE_SESSIONS = SESSIONS.live.filter((s) => s.family === undefined)
  */
 export const SPARE_FAMILIES: SpareFamily[] = SESSIONS.live.flatMap((s) => (s.family === undefined ? [] : [s.family]));
 
+/** Retired 2026-09-10 by the Org Reset (#913), kept as labels because merged PRs carry them. Read from the same file. */
+export const RETIRED_SESSIONS = SESSIONS.retired.map((s) => s.name);
+
+/**
+ * Pure: is this name a session that exists -- a listed address, or a member of a spare family? THE ONE QUESTION
+ * every reader of a `session:<name>` label asks (the arm live check, the unknown-label check, `laneReason`,
+ * `pr-open`'s owner label), so that they cannot disagree about whether `worker-9` exists.
+ * @param name the name to check, as a `session:` label names it
+ * @param live the listed addresses
+ * @param families the spare families
+ */
+export function isLiveSession(name: string, live: readonly string[] = LIVE_SESSIONS, families: readonly SpareFamily[] = SPARE_FAMILIES): boolean {
+  return live.includes(name) || familyMember(name, families) !== null;
+}
+
 /**
  * Pure: the repository key and ROW number a spare-family address carries, or `null` when it is not a member (#4685). A name is
  * `<prefix><n>` for the first tracker (key `""`, byte for byte what the family has always named) and `<prefix><key>-<n>` for another
@@ -64,17 +79,6 @@ export function familyMember(name: string, families: readonly SpareFamily[] = SP
   return null;
 }
 
-function memberOfFamily(name: string, { prefix, from }: SpareFamily, keys: DeclaredKeysReader): FamilyMember | null {
-  const found = name.startsWith(prefix) ? /^(?:([a-z0-9-]+)-)?([1-9]\d*)$/.exec(name.slice(prefix.length)) : null;
-  if (found === null) return null;
-  const key = found[1] ?? "";
-  const seatNumber = Number(found[2]);
-  const isMalformed = !Number.isSafeInteger(seatNumber) || (key === "" && seatNumber < from) || /-\d+$/.test(key);
-  if (isMalformed) return null;
-  if (key !== "" && !keys().includes(key)) return null;
-  return { key, number: seatNumber };
-}
-
 /**
  * The keys of the SECOND-and-later trackers the project declares, which are the only keys a keyed seat can carry. A name whose key is
  * declared nowhere (`worker-capture-2407`) is no member of the family: it is not a seat for any row, and a `session:` label spelling it is
@@ -84,17 +88,13 @@ function declaredTrackerKeys(): readonly string[] {
   return homeProjectDeclaration().tracker.map((tracker) => tracker.key).filter((key) => key !== "");
 }
 
-/** Retired 2026-09-10 by the Org Reset (#913), kept as labels because merged PRs carry them. Read from the same file. */
-export const RETIRED_SESSIONS = SESSIONS.retired.map((s) => s.name);
-
-/**
- * Pure: is this name a session that exists -- a listed address, or a member of a spare family? THE ONE QUESTION
- * every reader of a `session:<name>` label asks (the arm live check, the unknown-label check, `laneReason`,
- * `pr-open`'s owner label), so that they cannot disagree about whether `worker-9` exists.
- * @param name the name to check, as a `session:` label names it
- * @param live the listed addresses
- * @param families the spare families
- */
-export function isLiveSession(name: string, live: readonly string[] = LIVE_SESSIONS, families: readonly SpareFamily[] = SPARE_FAMILIES): boolean {
-  return live.includes(name) || familyMember(name, families) !== null;
+function memberOfFamily(name: string, { prefix, from }: SpareFamily, keys: DeclaredKeysReader): FamilyMember | null {
+  const found = name.startsWith(prefix) ? /^(?:([a-z0-9-]+)-)?([1-9]\d*)$/.exec(name.slice(prefix.length)) : null;
+  if (found === null) return null;
+  const key = found[1] ?? "";
+  const seatNumber = Number(found[2]);
+  const isMalformed = !Number.isSafeInteger(seatNumber) || (key === "" && seatNumber < from) || /-\d+$/.test(key);
+  if (isMalformed) return null;
+  if (key !== "" && !keys().includes(key)) return null;
+  return { key, number: seatNumber };
 }

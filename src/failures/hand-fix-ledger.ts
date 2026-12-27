@@ -69,6 +69,120 @@ const MERGE_SUBJECT = /^Merge pull request #(\d+)\b/;
 const SQUASH_SUBJECT = /\(#(\d+)\)\s*$/;
 
 /**
+ * The CLI: print the line (`--list` adds one row per counted change, `--json` the whole reading). Exit 0 when the read succeeded, 1 when it was refused -- the count is "unknown", and a caller must be able to tell.
+ * @param options the command-line arguments, and what the run reads from and writes to
+ * @param options.argv the command-line arguments, after the program name
+ * @param options.read the changes reader
+ * @param options.now the time of this run
+ * @param options.out where the printed lines go
+ */
+export function main({ argv = process.argv.slice(2), read = gatherChanges(), now = new Date(), out = console.log }: HandFixMainOptions = {}): number {
+  const { days, json, list } = parseArguments(argv);
+  const reading = readLedger({ read, now, days });
+  out(json ? JSON.stringify(reading, null, 2) : ledgerLine(reading));
+  if (list && !json && reading.current) {
+    for (const entry of reading.current.entries) out(`  ${entry.key} [${entry.via}] ${entry.humans.join(",")} ${entry.title.slice(0, 70)}`);
+  }
+  return reading.status === "read" ? 0 : 1;
+}
+
+/**
+ * THE READ over git and GitHub: one Change per merged pull request (its author, when GitHub reads one, plus every non-merge commit it
+ * carried; a null author is silence, not an actor, #1672) and one per commit that no merge groups. The commits a merge carries are `<first parent>..<second parent>`, read
+ * locally; their LOGINS come from the commits API.
+ * `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
+ * A merger arms a pull request but does not author its fix, so the actors are its author and the commits' own logins, never the merger.
+ * @param [seams]
+ * @param seams.checkout `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
+ * @param seams.git `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
+ * @param seams.repo the repository whose `main` is read
+ * @param seams.base the ref whose first-parent line is read
+ */
+export function gatherChanges({ checkout = HOME_CHECKOUT, git = gitIn(checkout), repo: repository = REPO, base = "origin/main" }: GatherChangesInput = {}): ChangeReader {
+  return ({ from }) => {
+    assertBaseIsLive({ git, repo: repository, base });
+    const prs = mergedPullRequests(repository, from);
+    const logins = loginsBySha(repository, from);
+    const changes: Map<string, Change> = new Map();
+    for (const commit of firstParentLine(git, base, from)) recordCommit({ git, commit, prs, logins, changes });
+    return changes.values().toArray();
+  };
+}
+
+/**
+ * Merged pull requests since `since`: author, title and body. No `commits` connection -- GraphQL refuses it at this page size (measured 2026-10-01: 1,000,000 nodes against a 500,000 limit).
+ * It reads a connection, not a GitHub search: 50 pages of 100 is the 5,000 the search was given, and a window past them is refused, not cut.
+ * @param repository the repository whose merged pull requests are read
+ * @param since the earliest merge time to read
+ * @returns the pull requests by number, with their author, title and body
+ */
+function mergedPullRequests(repository: string, since: Date): Map<number, MergedPullRead> {
+  const merged = rows().mergedPullsSince({ repo: repository, since, maxPages: MERGED_WINDOW_PAGES, run: hostRun });
+  return new Map(merged.map((pull) => [pull.number, { author: pull.author, title: pull.title, body: pull.body }]));
+}
+
+/**
+ * sha -> GitHub login for every commit on `main` since `since`; an unmatched email gives an EMPTY login, kept as null. The login comes from GitHub's commits API, because the git author name and email are the committer's local config and can name a bot for a session's own work.
+ * @param repository the repository whose main-branch commit logins are read
+ * @param since the earliest commit time to read
+ */
+function loginsBySha(repository: string, since: Date): Map<string, string | null> {
+  return new Map(rows().mainCommitLoginsSince({ repo: repository, since, run: hostRun }).map((commit) => [commit.sha, commit.login]));
+}
+
+/**
+ * Every commit on `main`'s first-parent line since `since`, with its parents, so a merge is told from a commit.
+ * @param git runs a `git` command in the checkout
+ * @param base the ref whose first-parent line is read
+ * @param since the earliest commit time to read
+ */
+function firstParentLine(git: Run, base: string, since: Date): FirstParentCommit[] {
+  const raw = git(["log", base, "--first-parent", `--since=${since.toISOString()}`, "--format=%H%x09%P%x09%cI%x09%s"]);
+  return raw.split("\n").filter(Boolean).map((row) => {
+    const [sha, parents, at, ...subject] = row.split("\t");
+    return { sha, parents: parents.split(" ").filter(Boolean), at, subject: subject.join("\t") };
+  });
+}
+
+function recordCommit({ git, commit, prs, logins, changes }: RecordCommitInput): void {
+  const number = pullRequestNumber(commit);
+  const pr = number === null ? undefined : prs.get(number);
+  const key = number === null ? `commit:${commit.sha}` : `pr:${number}`;
+  const change = changes.get(key) ?? { key, number, title: pr?.title ?? commit.subject, at: commit.at,
+    author: pr ? pr.author : null, actors: pr?.author ? [pr.author] : [], body: pr ? pr.body : null };
+  for (const sha of carriedShas(git, commit)) change.actors.push(logins.get(sha) ?? null);
+  changes.set(key, change);
+}
+
+/**
+ * The pull request a first-parent commit belongs to: a merge's `#N`, or a single-parent commit's `(#N)` suffix.
+ * @param commit the first-parent commit
+ * @param commit.subject its subject line
+ * @param commit.parents its parent shas
+ */
+function pullRequestNumber({ subject, parents }: ParentedCommit): number | null {
+  const merge = MERGE_SUBJECT.exec(subject);
+  const squash = parents.length < 2 ? SQUASH_SUBJECT.exec(subject) : null;
+  const named = merge ?? squash;
+  return named ? Number(named[1]) : null;
+}
+
+/**
+ * The branch commits a first-parent commit stands for. A merge the PR subject names carries its branch's commits; any
+ * other commit (a squash, a direct push, a manual merge) stands for itself, so its own login is an actor and is never
+ * silently dropped.
+ * @param git runs a `git` command in the checkout
+ * @param commit the first-parent commit
+ * @param commit.sha its sha
+ * @param commit.parents its parent shas
+ * @param commit.subject its subject line
+ */
+function carriedShas(git: Run, commit: ParentedCommit): string[] {
+  if (!MERGE_SUBJECT.test(commit.subject) || commit.parents.length !== 2) return [commit.sha];
+  return git(["log", `${commit.parents[0]}..${commit.parents[1]}`, "--no-merges", "--format=%H"]).split("\n").filter(Boolean);
+}
+
+/**
  * THE READING: this window's count and the window before it, or `unknown` with the reason when the read was refused.
  * `read` is the seam -- a function from a time range to the changes in it -- so a refusal is a thrown error here, and reaches the report as "unknown", never as a zero. Both windows must read: the trend compares them, so a count beside a previous one that cannot be read is no comparison.
  * @param options what the read is made with
@@ -84,19 +198,8 @@ export function readLedger({ read, now = new Date(), days = WINDOW_DAYS, lists }
   return readingOf({ changes, from, mid, to, days, lists });
 }
 
-function windowsOf({ now, days }: WindowInput) {
-  const to = now;
-  const mid = new Date(now.getTime() - days * DAY_MS);
-  const from = new Date(mid.getTime() - days * DAY_MS);
-  return { from, mid, to };
-}
-
-function changesOrWhy({ read, range }: ChangesOrWhyInput): Change[] | string {
-  try {
-    return read(range);
-  } catch (error) {
-    return String((error as Error).message ?? error).split("\n", 1)[0];
-  }
+function refusedReading({ why, days }: RefusedReadingInput) {
+  return { status: ("unknown" as const), count: null, previous: null, trend: ("unknown" as const), why, days, current: null };
 }
 
 function readingOf({ changes, from, mid, to, days, lists }: ReadingInput) {
@@ -106,30 +209,6 @@ function readingOf({ changes, from, mid, to, days, lists }: ReadingInput) {
   if (untrusted !== null) return refusedReading({ why: untrusted, days });
   return { status: ("read" as const), count: current.count, previous: before.count,
     trend: trendOf(before.count, current.count), why: null, days, current };
-}
-
-function refusedReading({ why, days }: RefusedReadingInput) {
-  return { status: ("unknown" as const), count: null, previous: null, trend: ("unknown" as const), why, days, current: null };
-}
-
-/**
- * Keep the changes that reached `main` in `[from, to)`.
- * @param changes the changes to pick from
- * @param options the window to keep them in
- * @param options.from the window's start, inclusive
- * @param options.to the window's end, exclusive
- */
-export function inWindow(changes: Change[], { from, to }: DateRange): Change[] {
-  return changes.filter((c) => new Date(c.at) >= from && new Date(c.at) < to);
-}
-
-/**
- * @param previous the earlier window's count, or null
- * @param current the later window's count, or null
- */
-export function trendOf(previous: number | null, current: number | null): "falling" | "flat" | "rising" | "unknown" {
-  if (previous === null || current === null) return "unknown";
-  return current < previous ? "falling" : (current > previous ? "rising" : "flat");
 }
 
 /**
@@ -181,19 +260,6 @@ function excludedVerdict(change: Change, first: ExclusionReason): ExcludedVerdic
   return { verdict: "excluded", key: change.key, kind: first.kind, reason: first.reason };
 }
 
-function countedVerdict({ change, humans, handFixes, lists }: CountedVerdictInput): CountedVerdict {
-  const via = humans.length > 0 ? (handFixes.length > 0 ? "both" : "derived") : "declared";
-  return { verdict: "counted", entry: { key: change.key, number: change.number, title: change.title, at: change.at,
-    humanAuthored: classifyLogin(change.author, lists) === "human", via, humans, declared: handFixes } };
-}
-
-function unreadVerdict(change: Change, lists?: ChangeLists): UnreadVerdict | null {
-  if (change.actors.some((a) => classifyLogin(a, lists) === "unknown") || change.actors.length === 0) {
-    return { verdict: "unread", key: change.key, why: "a commit of this change has an author GitHub resolves to no account (an unlinked email, or `web-flow`)" };
-  }
-  return null;
-}
-
 /**
  * Whose is a login: the org's, automation, a human-side account, or unknown (GitHub resolved the commit to no account).
  * Unknown is a FOURTH state and shares a value with none of the others.
@@ -209,6 +275,19 @@ export function classifyLogin(login: string | null, { org = ORG_LOGINS, automati
   return "human";
 }
 
+function countedVerdict({ change, humans, handFixes, lists }: CountedVerdictInput): CountedVerdict {
+  const via = humans.length > 0 ? (handFixes.length > 0 ? "both" : "derived") : "declared";
+  return { verdict: "counted", entry: { key: change.key, number: change.number, title: change.title, at: change.at,
+    humanAuthored: classifyLogin(change.author, lists) === "human", via, humans, declared: handFixes } };
+}
+
+function unreadVerdict(change: Change, lists?: ChangeLists): UnreadVerdict | null {
+  if (change.actors.some((a) => classifyLogin(a, lists) === "unknown") || change.actors.length === 0) {
+    return { verdict: "unread", key: change.key, why: "a commit of this change has an author GitHub resolves to no account (an unlinked email, or `web-flow`)" };
+  }
+  return null;
+}
+
 /**
  * The refusal for a window that left too much unread, or null when its count can be stood behind.
  * @param ledger the ledger of one window, from `buildLedger`
@@ -222,117 +301,38 @@ function unreadRefusal(ledger: ReturnType<typeof buildLedger>, which: string): s
 }
 
 /**
- * THE READ over git and GitHub: one Change per merged pull request (its author, when GitHub reads one, plus every non-merge commit it
- * carried; a null author is silence, not an actor, #1672) and one per commit that no merge groups. The commits a merge carries are `<first parent>..<second parent>`, read
- * locally; their LOGINS come from the commits API.
- * `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
- * A merger arms a pull request but does not author its fix, so the actors are its author and the commits' own logins, never the merger.
- * @param [seams]
- * @param seams.checkout `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
- * @param seams.git `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
- * @param seams.repo the repository whose `main` is read
- * @param seams.base the ref whose first-parent line is read
+ * @param previous the earlier window's count, or null
+ * @param current the later window's count, or null
  */
-export function gatherChanges({ checkout = HOME_CHECKOUT, git = gitIn(checkout), repo: repository = REPO, base = "origin/main" }: GatherChangesInput = {}): ChangeReader {
-  return ({ from }) => {
-    assertBaseIsLive({ git, repo: repository, base });
-    const prs = mergedPullRequests(repository, from);
-    const logins = loginsBySha(repository, from);
-    const changes: Map<string, Change> = new Map();
-    for (const commit of firstParentLine(git, base, from)) recordCommit({ git, commit, prs, logins, changes });
-    return changes.values().toArray();
-  };
-}
-
-function recordCommit({ git, commit, prs, logins, changes }: RecordCommitInput): void {
-  const number = pullRequestNumber(commit);
-  const pr = number === null ? undefined : prs.get(number);
-  const key = number === null ? `commit:${commit.sha}` : `pr:${number}`;
-  const change = changes.get(key) ?? { key, number, title: pr?.title ?? commit.subject, at: commit.at,
-    author: pr ? pr.author : null, actors: pr?.author ? [pr.author] : [], body: pr ? pr.body : null };
-  for (const sha of carriedShas(git, commit)) change.actors.push(logins.get(sha) ?? null);
-  changes.set(key, change);
+export function trendOf(previous: number | null, current: number | null): "falling" | "flat" | "rising" | "unknown" {
+  if (previous === null || current === null) return "unknown";
+  return current < previous ? "falling" : (current > previous ? "rising" : "flat");
 }
 
 /**
- * Every commit on `main`'s first-parent line since `since`, with its parents, so a merge is told from a commit.
- * @param git runs a `git` command in the checkout
- * @param base the ref whose first-parent line is read
- * @param since the earliest commit time to read
+ * Keep the changes that reached `main` in `[from, to)`.
+ * @param changes the changes to pick from
+ * @param options the window to keep them in
+ * @param options.from the window's start, inclusive
+ * @param options.to the window's end, exclusive
  */
-function firstParentLine(git: Run, base: string, since: Date): FirstParentCommit[] {
-  const raw = git(["log", base, "--first-parent", `--since=${since.toISOString()}`, "--format=%H%x09%P%x09%cI%x09%s"]);
-  return raw.split("\n").filter(Boolean).map((row) => {
-    const [sha, parents, at, ...subject] = row.split("\t");
-    return { sha, parents: parents.split(" ").filter(Boolean), at, subject: subject.join("\t") };
-  });
+export function inWindow(changes: Change[], { from, to }: DateRange): Change[] {
+  return changes.filter((c) => new Date(c.at) >= from && new Date(c.at) < to);
 }
 
-/**
- * sha -> GitHub login for every commit on `main` since `since`; an unmatched email gives an EMPTY login, kept as null. The login comes from GitHub's commits API, because the git author name and email are the committer's local config and can name a bot for a session's own work.
- * @param repository the repository whose main-branch commit logins are read
- * @param since the earliest commit time to read
- */
-function loginsBySha(repository: string, since: Date): Map<string, string | null> {
-  return new Map(rows().mainCommitLoginsSince({ repo: repository, since, run: hostRun }).map((commit) => [commit.sha, commit.login]));
-}
-
-/**
- * Merged pull requests since `since`: author, title and body. No `commits` connection -- GraphQL refuses it at this page size (measured 2026-10-01: 1,000,000 nodes against a 500,000 limit).
- * It reads a connection, not a GitHub search: 50 pages of 100 is the 5,000 the search was given, and a window past them is refused, not cut.
- * @param repository the repository whose merged pull requests are read
- * @param since the earliest merge time to read
- * @returns the pull requests by number, with their author, title and body
- */
-function mergedPullRequests(repository: string, since: Date): Map<number, MergedPullRead> {
-  const merged = rows().mergedPullsSince({ repo: repository, since, maxPages: MERGED_WINDOW_PAGES, run: hostRun });
-  return new Map(merged.map((pull) => [pull.number, { author: pull.author, title: pull.title, body: pull.body }]));
-}
-
-/**
- * The branch commits a first-parent commit stands for. A merge the PR subject names carries its branch's commits; any
- * other commit (a squash, a direct push, a manual merge) stands for itself, so its own login is an actor and is never
- * silently dropped.
- * @param git runs a `git` command in the checkout
- * @param commit the first-parent commit
- * @param commit.sha its sha
- * @param commit.parents its parent shas
- * @param commit.subject its subject line
- */
-function carriedShas(git: Run, commit: ParentedCommit): string[] {
-  if (!MERGE_SUBJECT.test(commit.subject) || commit.parents.length !== 2) return [commit.sha];
-  return git(["log", `${commit.parents[0]}..${commit.parents[1]}`, "--no-merges", "--format=%H"]).split("\n").filter(Boolean);
-}
-
-/**
- * The pull request a first-parent commit belongs to: a merge's `#N`, or a single-parent commit's `(#N)` suffix.
- * @param commit the first-parent commit
- * @param commit.subject its subject line
- * @param commit.parents its parent shas
- */
-function pullRequestNumber({ subject, parents }: ParentedCommit): number | null {
-  const merge = MERGE_SUBJECT.exec(subject);
-  const squash = parents.length < 2 ? SQUASH_SUBJECT.exec(subject) : null;
-  const named = merge ?? squash;
-  return named ? Number(named[1]) : null;
-}
-
-/**
- * The CLI: print the line (`--list` adds one row per counted change, `--json` the whole reading). Exit 0 when the read succeeded, 1 when it was refused -- the count is "unknown", and a caller must be able to tell.
- * @param options the command-line arguments, and what the run reads from and writes to
- * @param options.argv the command-line arguments, after the program name
- * @param options.read the changes reader
- * @param options.now the time of this run
- * @param options.out where the printed lines go
- */
-export function main({ argv = process.argv.slice(2), read = gatherChanges(), now = new Date(), out = console.log }: HandFixMainOptions = {}): number {
-  const { days, json, list } = parseArguments(argv);
-  const reading = readLedger({ read, now, days });
-  out(json ? JSON.stringify(reading, null, 2) : ledgerLine(reading));
-  if (list && !json && reading.current) {
-    for (const entry of reading.current.entries) out(`  ${entry.key} [${entry.via}] ${entry.humans.join(",")} ${entry.title.slice(0, 70)}`);
+function changesOrWhy({ read, range }: ChangesOrWhyInput): Change[] | string {
+  try {
+    return read(range);
+  } catch (error) {
+    return String((error as Error).message ?? error).split("\n", 1)[0];
   }
-  return reading.status === "read" ? 0 : 1;
+}
+
+function windowsOf({ now, days }: WindowInput) {
+  const to = now;
+  const mid = new Date(now.getTime() - days * DAY_MS);
+  const from = new Date(mid.getTime() - days * DAY_MS);
+  return { from, mid, to };
 }
 
 /**

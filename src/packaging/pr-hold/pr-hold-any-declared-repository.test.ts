@@ -119,12 +119,10 @@ const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], res
  * A held pull request of `agent-org`, as the gate tags it, declaring `waits` in its hold marker.
  * @param labels the names of the pull request's labels
  * @param waits the conditions written after `Waiting-for:` in its hold marker
- * @param extra fields that replace the defaults
  */
-function keyedPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
+function keyedPr(labels: string[], waits: string[]) {
   return { number: 149, repoKey: "agent-org", repo: KEYED, labels: labels.map((name) => ({ name })), body: "", updatedAt: new Date(NOW - 2 * HOUR_MS).toISOString(),
-    comments: waits.length > 0 ? [{ createdAt: new Date(NOW - 3 * HOUR_MS).toISOString(), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${waits.map((w) => `Waiting-for: ${w}`).join("\n")}` }] : [],
-    ...extra };
+    comments: waits.length > 0 ? [{ createdAt: new Date(NOW - 3 * HOUR_MS).toISOString(), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${waits.map((w) => `Waiting-for: ${w}`).join("\n")}` }] : [] };
 }
 
 test("the host's declaration declares `agent-org`, which the lift tests below are read against", () => {

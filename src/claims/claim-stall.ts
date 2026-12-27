@@ -28,5 +28,3 @@ export function mergedPrMention(release: MergedPrNamed): string {
 export function openPrMentions(release: OpenPrsNamed): string {
   return (release.openPrs ?? []).map((n, i) => prMention(n, release.openPrRepoKeys?.[i])).join(", ");
 }
-
-/** a pull request GitHub says closed the row: ANY of them, in any tracked repository */

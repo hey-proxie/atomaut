@@ -55,14 +55,13 @@ const linesOf = (text: string, kind: string) => text.split("\n").filter((line) =
 
 /**
  * A sweep whose box is spent: claimed 200 minutes ago with no pull request, so its box started at the deadline for opening one, 15 minutes after the claim.
- * @param number the sweep row's issue number
  */
-const overrunSweep = (number: number) => ({ number, session: "worker-4389", files: ["atomaut:src/"], claimedAt: NOW - 200 * MIN, prOpenedAt: null, reported: { stalled: false, overrun: false } });
+const overrunSweep = () => ({ number: SWEEP, session: "worker-4389", files: ["atomaut:src/"], claimedAt: NOW - 200 * MIN, prOpenedAt: null, reported: { stalled: false, overrun: false } });
 
 test("(1) an overrun that released its lock writes NO sweep-overrun line; it writes sweep-window-released, read back from the ledger", () => {
   const path = ledgerPath();
   const notes: string[] = [];
-  reportSweepWindows([overrunSweep(SWEEP)], { now: NOW, repo: TRACKER, io: { logPath: () => path, comment: (_row, body) => void notes.push(body), report: () => {} } });
+  reportSweepWindows([overrunSweep()], { now: NOW, repo: TRACKER, io: { logPath: () => path, comment: (_row, body) => void notes.push(body), report: () => {} } });
   const text = readBack(path);
   assert.equal(linesOf(text, SWEEP_OVERRUN_KIND).length, 0, `a released overrun is no failure:\n${text}`);
   assert.equal(linesOf(text, SWEEP_WINDOW_RELEASED_KIND).length, 1, `the release is counted once:\n${text}`);
@@ -73,7 +72,7 @@ test("(1) an overrun that released its lock writes NO sweep-overrun line; it wri
 
 test("(1) CONTROL: the same reporting, with the sweep still INSIDE its box, writes no ledger line at all", () => {
   const path = ledgerPath();
-  const open = { ...overrunSweep(SWEEP), claimedAt: NOW - 120 * MIN, prOpenedAt: NOW - 30 * MIN };
+  const open = { ...overrunSweep(), claimedAt: NOW - 120 * MIN, prOpenedAt: NOW - 30 * MIN };
   reportSweepWindows([open], { now: NOW, repo: TRACKER, io: { logPath: () => path, comment: () => {}, report: () => {} } });
   assert.equal(readBack(path), "", "an open window is not an overrun");
 });

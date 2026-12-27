@@ -11,19 +11,6 @@ const ORDER_ID = /^wake:(.+):(\d+)$/;
 const MARKERS = new Set(["RESET", "ESCALATED", "VOIDED"]);
 
 /**
- * The ledger's real deliveries. A marker line is not one, and a delivery a restart VOIDED does not count: a VOIDED line names the
- * delivery it takes back by its causeKey and its own epoch ms (`<epochMs>\tVOIDED\t<causeKey>\t<deliveredAt>`).
- * @param raw the wake ledger's text
- */
-export function deliveriesIn(raw: string): Delivery[] {
-  const lines = raw.split("\n").filter((line) => /^\d+\t/.test(line)).map((line) => line.split("\t"));
-  const voided = new Set(lines.filter((fields) => fields[1] === "VOIDED").map((fields) => `${fields[2]}\t${fields[3]}`));
-  return lines
-    .filter((fields) => !MARKERS.has(fields[1] ?? "") && !voided.has(`${fields[1]}\t${fields[0]}`))
-    .map((fields) => ({ at: Number(fields[0]), key: fields[1] ?? "", session: fields[2] || undefined }));
-}
-
-/**
  * `atomaut order:verify <id>`: exit 0 when the gate's ledger holds that delivery, 1 when it does not, 2 when the ledger cannot be read.
  * @param argv the arguments after the script's name, the order id first
  * @param read reads the wake ledger's text from a path
@@ -59,4 +46,17 @@ export function verifyOrder(raw: string, id: string): Verdict {
   const delivery = deliveriesIn(raw).find((d) => d.session === session && d.at === Number(at));
   if (delivery === undefined) return { verified: false, reason: "no delivery with that id in the wake ledger" };
   return { verified: true, session, at: delivery.at, causeKey: delivery.key };
+}
+
+/**
+ * The ledger's real deliveries. A marker line is not one, and a delivery a restart VOIDED does not count: a VOIDED line names the
+ * delivery it takes back by its causeKey and its own epoch ms (`<epochMs>\tVOIDED\t<causeKey>\t<deliveredAt>`).
+ * @param raw the wake ledger's text
+ */
+export function deliveriesIn(raw: string): Delivery[] {
+  const lines = raw.split("\n").filter((line) => /^\d+\t/.test(line)).map((line) => line.split("\t"));
+  const voided = new Set(lines.filter((fields) => fields[1] === "VOIDED").map((fields) => `${fields[2]}\t${fields[3]}`));
+  return lines
+    .filter((fields) => !MARKERS.has(fields[1] ?? "") && !voided.has(`${fields[1]}\t${fields[0]}`))
+    .map((fields) => ({ at: Number(fields[0]), key: fields[1] ?? "", session: fields[2] || undefined }));
 }

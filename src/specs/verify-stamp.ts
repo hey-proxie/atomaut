@@ -24,6 +24,21 @@ const defaultSpawn = (command: string, cwd: string): CheckOutcome => {
 };
 
 /**
+ * THE STAMP IN `dir` READ AGAINST `body`, through the project's own `verify --check`.
+ * It never re-runs `verify` nor re-implements its verdict, since a second copy of its rule would drift; the body reaches the check as `--draft-body`, because the stamp holds the body's hash.
+ * @param given the worktree, the body and the means to run and read
+ * @param given.dir the worktree whose stamp is read
+ * @param given.body the body being sent
+ * @param given.spawn runs the check, `defaultSpawn` by default
+ * @param given.read reads the `package.json`, `readFileSync` by default
+ */
+export function readVerifyStamp({ dir, body, spawn = defaultSpawn, read }: { dir: string; body: string; spawn?: typeof defaultSpawn; read?: Parameters<typeof verifyDeclaration>[1]; }): VerifyReading {
+  const { script, project } = verifyDeclaration(dir, read);
+  if (script === null) return { state: VERIFY_STATE.NO_VERIFY, reasons: [], project };
+  return checkBodyInScratch({ dir, body, script, project, spawn });
+}
+
+/**
  * The project's `verify` script and its name, or `script: null` when it declares none. A `package.json` that is missing
  * declares none; one that cannot be parsed THROWS, since reading it as "none" would let every pull request through.
  * A project with no verify script is not refused, and the caller is told so by name (`no-verify`), since a silent pass is how a gap stays invisible.
@@ -45,21 +60,6 @@ function packageJsonText(directory: string, read: ManifestReader): string | null
     if ((error as any)?.code === "ENOENT") return null;
     throw new Error(`${join(directory, "package.json")} cannot be read: ${(error as any)?.message ?? error}`, { cause: error });
   }
-}
-
-/**
- * THE STAMP IN `dir` READ AGAINST `body`, through the project's own `verify --check`.
- * It never re-runs `verify` nor re-implements its verdict, since a second copy of its rule would drift; the body reaches the check as `--draft-body`, because the stamp holds the body's hash.
- * @param given the worktree, the body and the means to run and read
- * @param given.dir the worktree whose stamp is read
- * @param given.body the body being sent
- * @param given.spawn runs the check, `defaultSpawn` by default
- * @param given.read reads the `package.json`, `readFileSync` by default
- */
-export function readVerifyStamp({ dir, body, spawn = defaultSpawn, read }: { dir: string; body: string; spawn?: typeof defaultSpawn; read?: Parameters<typeof verifyDeclaration>[1]; }): VerifyReading {
-  const { script, project } = verifyDeclaration(dir, read);
-  if (script === null) return { state: VERIFY_STATE.NO_VERIFY, reasons: [], project };
-  return checkBodyInScratch({ dir, body, script, project, spawn });
 }
 
 function checkBodyInScratch({ dir, body, script, project, spawn }: { dir: string; body: string; script: string; project: string; spawn: typeof defaultSpawn; }): VerifyReading {

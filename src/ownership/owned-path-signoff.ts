@@ -17,31 +17,6 @@ import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, Owned
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;
 
-/**
- * THE PURE VERDICT, so every state is exercisable without a PR.
- *
- * A fact is SATISFIED when SOME line names it AND says something about its state -- not just the first
- * line naming it, which is wrong the moment prose explaining the fact precedes the line that states it.
- *
- * A fact whose naming lines disagree on which state holds is a REAL FINDING, never silently resolved by
- * document order: refused with every disagreeing line quoted, distinct from a fact nobody stated at all.
- * The block must name each fact and its state, since "I checked" is refused by construction: writing the state is what makes the author look.
- * A missing diff and an empty diff are different answers, and only the empty one can pass: a check that cannot ask must not report a pass.
- *
- * @param given the changed paths, the pull request body and the facts
- * @param given.changed the paths the change touches, or null when they could not be read
- * @param given.body the pull request body, or null when it could not be read
- * @param given.facts the owned paths and the facts they must state, or null when they could not be read
- */
-export function signoffVerdict({ changed, body, facts }: SignoffArguments): SignoffVerdict {
-  const missing = missingInputs(changed, body, facts);
-  if (missing.length > 0) return cannotAskVerdict(missing);
-  const known = (facts as OwnedPathFacts);
-  const touched = (changed as string[]).filter((p) => isOwned(p, known.owned));
-  if (touched.length === 0) return { code: EXIT.SIGNED, reasons: [] };
-  return findingsVerdict(touched, factFindings(body as string, known.facts));
-}
-
 const missingInputs = (changed: string[] | null, body: string | null, facts: OwnedPathFacts | null): string[] => [
   changed === null && "the list of changed paths",
   body === null && "the pull request body",
@@ -85,22 +60,6 @@ const factFindings = (body: string, facts: FactEntry[]): FactFindings => {
   }
   return { unstated, contradicted };
 };
-
-/**
- * Does this changed path fall under an owned prefix?
- *
- * Prefix matching on a directory boundary, so `packages/nvda-worker-notes/x` does not match
- * `packages/nvda-worker/`. A bare file path in the list matches exactly. A pull request's own acceptance file is no owner's path.
- *
- * @param changed the changed path
- * @param owned the owned prefixes, from the facts file
- */
-export function isOwned(changed: string, owned: string[]) {
-  if (isAcceptancePath(changed)) return false;
-  return owned.some((prefix) => (prefix.endsWith("/")
-    ? changed.startsWith(prefix)
-    : changed === prefix || changed.startsWith(`${prefix}/`)));
-}
 
 /**
  * Every line THIS fact owns (see `owningFact`) that also says one of its states -- and the set of states
@@ -155,23 +114,6 @@ function hasStateWord(line: string, state: string) {
 }
 
 /**
- * The owned paths and the facts a change to them must state, read from the file `orchestrator` owns.
- *
- * READ, NEVER INLINED: the whole point of the ruling is that the list is the owner's expression of
- * ownership. A copy in this file would be a second spelling of it, and the two would drift -- which is
- * the shape this repository pays for most. An absent or malformed file is CANNOT_ASK, never "nothing is owned".
- *
- * @param path the facts file to read, at the home checkout by default
- */
-export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): OwnedPathFacts | null {
-  const text = readOrNull(path);
-  if (text === null) return null;
-  const parsed = parseJsonOrUndefined(text);
-  if (!Array.isArray(parsed?.owned) || !Array.isArray(parsed?.facts)) return null;
-  return parsed;
-}
-
-/**
  * The text parsed as JSON, or undefined when it is not JSON, since JSON.parse never returns undefined.
  * @param text the file's text
  */
@@ -215,3 +157,61 @@ const verdictOfArguments = (): SignoffVerdict => {
     facts: factsPath ? loadFacts(factsPath) : loadFacts(),
   });
 };
+
+/**
+ * The owned paths and the facts a change to them must state, read from the file `orchestrator` owns.
+ *
+ * READ, NEVER INLINED: the whole point of the ruling is that the list is the owner's expression of
+ * ownership. A copy in this file would be a second spelling of it, and the two would drift -- which is
+ * the shape this repository pays for most. An absent or malformed file is CANNOT_ASK, never "nothing is owned".
+ *
+ * @param path the facts file to read, at the home checkout by default
+ */
+export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): OwnedPathFacts | null {
+  const text = readOrNull(path);
+  if (text === null) return null;
+  const parsed = parseJsonOrUndefined(text);
+  if (!Array.isArray(parsed?.owned) || !Array.isArray(parsed?.facts)) return null;
+  return parsed;
+}
+
+/**
+ * THE PURE VERDICT, so every state is exercisable without a PR.
+ *
+ * A fact is SATISFIED when SOME line names it AND says something about its state -- not just the first
+ * line naming it, which is wrong the moment prose explaining the fact precedes the line that states it.
+ *
+ * A fact whose naming lines disagree on which state holds is a REAL FINDING, never silently resolved by
+ * document order: refused with every disagreeing line quoted, distinct from a fact nobody stated at all.
+ * The block must name each fact and its state, since "I checked" is refused by construction: writing the state is what makes the author look.
+ * A missing diff and an empty diff are different answers, and only the empty one can pass: a check that cannot ask must not report a pass.
+ *
+ * @param given the changed paths, the pull request body and the facts
+ * @param given.changed the paths the change touches, or null when they could not be read
+ * @param given.body the pull request body, or null when it could not be read
+ * @param given.facts the owned paths and the facts they must state, or null when they could not be read
+ */
+export function signoffVerdict({ changed, body, facts }: SignoffArguments): SignoffVerdict {
+  const missing = missingInputs(changed, body, facts);
+  if (missing.length > 0) return cannotAskVerdict(missing);
+  const known = (facts as OwnedPathFacts);
+  const touched = (changed as string[]).filter((p) => isOwned(p, known.owned));
+  if (touched.length === 0) return { code: EXIT.SIGNED, reasons: [] };
+  return findingsVerdict(touched, factFindings(body as string, known.facts));
+}
+
+/**
+ * Does this changed path fall under an owned prefix?
+ *
+ * Prefix matching on a directory boundary, so `packages/nvda-worker-notes/x` does not match
+ * `packages/nvda-worker/`. A bare file path in the list matches exactly. A pull request's own acceptance file is no owner's path.
+ *
+ * @param changed the changed path
+ * @param owned the owned prefixes, from the facts file
+ */
+export function isOwned(changed: string, owned: string[]) {
+  if (isAcceptancePath(changed)) return false;
+  return owned.some((prefix) => (prefix.endsWith("/")
+    ? changed.startsWith(prefix)
+    : changed === prefix || changed.startsWith(`${prefix}/`)));
+}

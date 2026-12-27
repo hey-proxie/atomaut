@@ -39,7 +39,7 @@ const closed2867: Facts = { items: { "#2867": { state: "closed", labels: [], res
 
 const open2867: Facts = { items: { "#2867": { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS } } };
 
-const marker = (lines: string, at: number) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(at), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
+const marker = (at: number) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(at), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\nWaiting-for: closed #2867` });
 
 /**
  * The #2988 shape: held by ceo, red ONLY on the hold's own two jobs since three hours ago, opened by the shared account.
@@ -110,7 +110,7 @@ test("conditionHolds: true is the reason gone, false is it standing, null is can
 });
 
 test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #2867` with #2867 CLOSED is a stale-wait naming the PR, the setter ceo and the field to remove", () => {
-  const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
+  const pr = heldPr([marker(NOW - 8 * HOUR_MS)]);
   const items = [waitItemOf(pr, "pr")];
   const stale = staleWaits({ items, facts: closed2867, now: NOW });
   assert.equal(stale.length, 1);
@@ -122,7 +122,7 @@ test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #2867` wit
 });
 
 test("the SAME fixture with #2867 OPEN yields no stale-wait, and neither does an unread reference", () => {
-  const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
+  const pr = heldPr([marker(NOW - 8 * HOUR_MS)]);
   assert.deepEqual(staleWaits({ items: [waitItemOf(pr, "pr")], facts: open2867, now: NOW }), []);
   assert.deepEqual(staleWaits({ items: [waitItemOf(pr, "pr")], facts: { items: {} }, now: NOW }), [], "a refused read is an unknown, not a resolution");
 });
