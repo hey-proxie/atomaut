@@ -42,10 +42,10 @@ export type WriterRunView = Readonly<{
 /**
  * A row of the board's "After-merge checks" list: a check that waits on the person, or a failed one the person closed whose follow-up is undecided, with its ticket (and the ticket's address when it has
  * one), the line, who the line names (who runs it, `runnerPhrase`, when it names no one), the runner (always the person's: the org's checks are on their ticket's Run detail), when it was listed, a failed check's pre-filled follow-up request,
- * the label of the escalation item the check is on, whether it is overdue, and, while the person has parked it, the day it comes back and why it waits.
+ * the label of the escalation item the check is on, whether it is overdue, while the person has parked it, the day it comes back and why it waits, and `parkable` when this board takes a park of it (an older board sends none).
  */
 export type AfterMergeCheck = Pick<CheckRecord, "id" | "key" | "url" | "line" | "runner" | "listedAt" | "state" | "result">
-  & Readonly<{ owner: string; followUpText: string | null; needsYou: string | null; overdue: boolean; parked?: Readonly<{ until: string; why: string }> }>;
+  & Readonly<{ owner: string; followUpText: string | null; needsYou: string | null; overdue: boolean; parked?: Readonly<{ until: string; why: string }>; parkable?: boolean }>;
 
 /**
  * One of a ticket's After-merge checks as its Run detail shows it: the line, who runs it (the board, a verifier run or a person), where it stands, the evidence or reason it closed with and who closed it, what the board

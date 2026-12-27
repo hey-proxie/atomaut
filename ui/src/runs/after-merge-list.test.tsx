@@ -13,7 +13,7 @@ const run: RunFields = { ...completed({ key: "A11-235", title: "A merged run", s
 
 const check = (fields: Partial<AfterMergeCheck>): AfterMergeCheck => ({
   id: "A11-235#1", key: "A11-235", url: "https://linear.app/a11ign/issue/A11-235", line: LINE, runner: "person", listedAt: Date.now() - 3 * DAY - HOUR, state: "open", owner: "The chairman",
-  followUpText: null, needsYou: "legal or licensing", overdue: false, ...fields,
+  followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true, ...fields,
 });
 
 const FAILED = check({ id: "A11-236#1", key: "A11-236", state: "failed", result: "no ticket arrived", listedAt: Date.now() - 5 * HOUR, needsYou: null, followUpText: "Follow-up to A11-236: its after-merge check failed." });
@@ -162,8 +162,14 @@ describe("parking a check", () => {
     await waitFor(() => expect(list().queryByRole("button", { name: "Park" })).toBeNull());
   });
 
+  it("offers no Later on a waiting row from a board that cannot park it", async () => {
+    await pageOn({ stand: standWith([check({ parkable: undefined })], () => ({})) });
+    expect(list().getByText("Needs you")).toBeTruthy();
+    expect(list().queryByRole("button", { name: "Later" })).toBeNull();
+  });
+
   it("offers no Later on a row that neither waits on the person nor is parked", async () => {
-    await pageOn({ stand: standWith([check({ needsYou: null })], () => ({})) });
+    await pageOn({ stand: standWith([check({ needsYou: null, parkable: undefined })], () => ({})) });
     expect(list().queryByRole("button", { name: "Later" })).toBeNull();
     expect(list().queryByText("Watching")).toBeNull();
   });

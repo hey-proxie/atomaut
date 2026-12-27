@@ -22,8 +22,8 @@ export const runnerText = ({ runner }: Pick<AfterMergeCheck, "runner">): string 
  */
 export const needsYouOf = (check: AfterMergeCheck): string | null => check.needsYou ?? null;
 
-/** Whether Later is offered on the row of `check`: it waits on the person, or is parked. An older instance sends neither, and would refuse it. PURE. */
-export const isParkable = (check: AfterMergeCheck): boolean => needsYouOf(check) !== null || check.parked !== undefined;
+/** Whether Later is offered on the row of `check`: the board says it takes a park of it. An older instance says nothing, and would refuse one. PURE. */
+export const isParkable = (check: AfterMergeCheck): boolean => check.parkable === true;
 
 /** Whether `until`, as the date input holds it, is a day a check may be parked until at `now`. PURE. */
 export function isParkDay(until: string, now: number): boolean {

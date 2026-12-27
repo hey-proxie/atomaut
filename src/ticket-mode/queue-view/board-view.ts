@@ -176,7 +176,7 @@ export function afterMergeChecks(file: ChecksFile, now: number): AfterMergeCheck
   return listed.toSorted((a, b) => a.listedAt - b.listedAt).map((check) => ({
     id: check.id, key: check.key, url: check.url, line: check.line, runner: check.runner, listedAt: check.listedAt, state: check.state, ...(check.result === undefined ? {} : { result: check.result }),
     owner: namedOwner(check.owner) ?? runnerPhrase(check.runner), followUpText: check.state === "failed" ? followUpText(check) : null,
-    needsYou: personItemOf(check, now)?.label ?? null, overdue: check.overdueAt !== undefined, ...(isParked(check, now) ? { parked: { until: dayOf(check.dueAt), why: check.readAgain.why } } : {}),
+    needsYou: personItemOf(check, now)?.label ?? null, overdue: check.overdueAt !== undefined, ...(isParked(check, now) ? { parked: { until: dayOf(check.dueAt), why: check.readAgain.why } } : {}), ...(personItemOf(check, now) !== undefined || isParked(check, now) ? { parkable: true } : {}),
   }));
 }
 

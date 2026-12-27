@@ -83,9 +83,9 @@ test("A11-302: the After-merge checks list is the person's own: the open checks 
     ["A11-145", [planned("the laptop run shows 3 of 3. The chairman, after merge.", "legal"), planned("a second check", "access")]],
   ]) });
   assert.deepEqual(afterMergeChecks(seeded, 10_000), [
-    { id: "A11-150#1", key: "A11-150", url: null, line: "The release manager: a live check", runner: "person", listedAt: 1_000, state: "open", owner: "The release manager", followUpText: null, needsYou: "outward-facing", overdue: false },
-    { id: "A11-145#1", key: "A11-145", url, line: "the laptop run shows 3 of 3. The chairman, after merge.", runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false },
-    { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2_000, state: "open", owner: "run by the person", followUpText: null, needsYou: "money, access or security", overdue: false },
+    { id: "A11-150#1", key: "A11-150", url: null, line: "The release manager: a live check", runner: "person", listedAt: 1_000, state: "open", owner: "The release manager", followUpText: null, needsYou: "outward-facing", overdue: false, parkable: true },
+    { id: "A11-145#1", key: "A11-145", url, line: "the laptop run shows 3 of 3. The chairman, after merge.", runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true },
+    { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2_000, state: "open", owner: "run by the person", followUpText: null, needsYou: "money, access or security", overdue: false, parkable: true },
   ], "oldest first, with its runner where the line names no one; a run with none adds none");
   const close = (file: ChecksFile, id: string, result: "passed" | "failed") => {
     const closed = closeCheck(file, id, { request: { result, evidence: "seen on the board", by: "person" }, now: 10_000 });

@@ -184,11 +184,12 @@ test("HEY-493: a parked check is listed under Watching with its reason and date,
   const listed = () => attentionItems({ asks: [], queue: { entries: [], max: 1, afterMergeChecks: made.view() }, health: null }, clock.now).map(({ kind, lane, reason }) => [kind, lane, reason]);
   const watching = [["person-check-parked", "watching", `${ID} waits until 1970-01-05 by the person's choice: the release is held (The owner picks the licence.)`]];
   assert.deepEqual(listed(), watching);
+  assert.equal(made.view()![0].parkable, true);
   clock.now = BACK - 1;
   assert.deepEqual(listed(), watching);
   clock.now = BACK;
   assert.deepEqual(listed().map(([kind, lane]) => [kind, lane]), [["person-check", "needs-you"]]);
-  assert.ok(!("parked" in made.view()![0]));
+  assert.deepEqual([made.view()![0].parked, made.view()![0].parkable], [undefined, true]);
 });
 
 test("HEY-493: a parked check can still be answered", async () => {

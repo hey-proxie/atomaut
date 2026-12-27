@@ -66,7 +66,7 @@ test("A11-302: GET /api/queue lists only the checks that wait on the person, eac
   const [status, view] = await api("GET", "/api/queue", { body: {} });
   assert.equal(status, 200);
   assert.deepEqual((view as QueueView).afterMergeChecks, [{
-    id: "A11-233#1", key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233", line: PERSON_LINE, runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false,
+    id: "A11-233#1", key: "A11-233", url: "https://linear.app/a11ign/issue/A11-233", line: PERSON_LINE, runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false, parkable: true,
   }], "A11-235's agent check is not the person's, though it is open");
 });
 
