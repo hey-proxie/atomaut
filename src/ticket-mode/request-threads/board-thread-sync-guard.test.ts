@@ -18,8 +18,8 @@ const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 const SCANNED = ["src/ticket-mode", "plugins"];
 /** The folders whose modules the walk may reach. They are listed, so a change to any of them selects this test (`check:changed`). */
 const WALKED = ["src", "plugins"];
-/** The board thread and the request thread; each bundled plugin's entry, which the board activates, joins them. */
-const THREADS = ["src/ticket-mode/server.ts", "src/ticket-mode/request-thread.ts"];
+/** The board thread, the request thread and the page service, which answers the pages' requests; each bundled plugin's entry, which the board activates, joins them. */
+const THREADS = ["src/ticket-mode/server.ts", "src/ticket-mode/request-thread.ts", "src/ticket-mode/ui-server.ts"];
 const SYNCHRONOUS = /\b(?:spawnSync|execFileSync|execSync)\s*\(|\bctx\.herdr\(|\bherdrRun\(|\b(?:readAgents|openPane|closedNote)\(/;
 const TEST_FILE = /\.test\.tsx?$|\.test\.support\.ts$/;
 /**
@@ -134,7 +134,7 @@ test("no module the board's timers or requests run makes more synchronous calls 
 
 test("the walk reaches the board's own modules, the shared ones and the plugins, so the counts are not of an empty set", () => {
   const reached = Object.keys(boardCallCounts());
-  for (const file of ["src/ticket-mode/queue-store/database.ts", "src/ticket-mode/run-environment/bounded-removal.ts", "plugins/linear/key.ts"]) assert.ok(reached.includes(file), file);
+  for (const file of ["src/ticket-mode/queue-store/database.ts", "src/ticket-mode/run-environment/bounded-removal.ts", "src/ticket-mode/ui-server.ts", "plugins/linear/key.ts"]) assert.ok(reached.includes(file), file);
   assert.ok(reached.some((file) => file.startsWith("src/lib/")), "a module of src/lib/");
 });
 
