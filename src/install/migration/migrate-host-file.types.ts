@@ -6,3 +6,5 @@ export type HostFileMigration = Pick<Install, "home" | "tool" | "hostPath" | "en
 
 /** Where the program's lines and warnings go. */
 export type MigrateHostFileOptions = { out?: Pick<Console, "log" | "error"> };
+/** Where one line of the program goes, in a test. */
+export type SayLine = (line: string) => void;

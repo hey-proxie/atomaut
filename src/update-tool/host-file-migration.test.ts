@@ -18,6 +18,7 @@ test("HEY-475: the migration runs after the checkout and before the restarts, as
   assert.deepEqual(starts.map(([file, commandArguments]) => [file, commandArguments]), [[process.execPath, [program]]]);
   assert.ok(said.log.includes("moved the file"), said.log.join("\n"));
   assert.deepEqual(said.error, ["a warning"]);
+  assert.ok(said.log.some((line) => line.startsWith("restarted ")), "the restart lines go to the same place");
 });
 
 test("HEY-475: it runs when the checkout did not move, and nothing is restarted", async () => {
@@ -44,6 +45,7 @@ async function assertEndingSaid(ending: Ending, expected: RegExp): Promise<void>
   const { events, said } = await updated({ ending });
   assert.deepEqual([...new Set(events)], ["checkout", "migrate", "restart"]);
   assert.match(said.error.at(-1) ?? "", expected);
+  assert.ok(!said.log.includes("null"), "a program with no output prints none");
 }
 
 /** A checkout for `moveAndRestart`, which the release `moves` or not, `hasProgram` or not, with the program's `ending`: what happened in order, what was said, and how the program was started. */
@@ -85,4 +87,6 @@ test("HEY-475: the program is given the host file the mover reads, also when ATO
   const options = starts[0]?.[2];
   assert.equal(options?.env?.ATOMAUT_HOST, join(PROJECT_ROOT, ".agent-org", "host.json"));
   assert.equal(options?.timeout, 60_000);
+  assert.equal(options?.encoding, "utf8");
+  assert.equal(options?.env?.PATH, process.env.PATH, "the program keeps the mover's environment");
 });
