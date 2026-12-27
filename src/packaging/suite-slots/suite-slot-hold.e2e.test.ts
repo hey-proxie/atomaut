@@ -291,3 +291,16 @@ test("HEY-505: a slot whose holder has already ended is given up without waiting
   await until("the slot to be given up", () => given.up);
   assert.equal(isLockFree(slotLock(directory)), true);
 });
+
+test("HEY-505: a run that had to wait for a slot is recorded in the waits log", async () => {
+  const directory = fresh("waited");
+  const take = (label: string) => holdSuiteSlot({ label, env: environment(directory), pollMs: 50 });
+  const held = [await take("first"), await take("second")];
+  const third = take("third");
+  await until("the third to say it waits", () => readdirSync(directory).some((name) => name.startsWith("waiting-")));
+  await held[0]!();
+  const release = await third;
+  assert.match(readFileSync(join(directory, "waits.log"), "utf8"), /third\n$/);
+  await release();
+  await held[1]!();
+});
