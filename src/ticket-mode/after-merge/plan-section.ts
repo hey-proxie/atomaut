@@ -285,7 +285,7 @@ function bulletLine({ text, fenced }: Line, top: number): BulletRead {
  * Why the plans' `## After-merge checks` sections are refused against the ticket's `description` as the planner read it and the lines the plan moves to After merge, or null when they are not: a check
  * the board cannot record, a quoted line that is not one of the ticket's After-merge lines (compared by {@link lineKey}: quotes, backticks and white space aside), a moved one, or one the board moved already, or an
  * After-merge line that the section leaves out and whose owner is nobody, a session or the person. Such a line waited on the session or the person. An unattended planner cannot edit the ticket, and a line with no runner would wait on no one, so the plan must give each one a runner. A line the board moved names its `who`, however
- * long, so it needs no bullet. PURE.
+ * long, so it needs no bullet, unless its words suggest work, which {@link workRefusal} holds every line that will run as an agent's to. PURE.
  * @param plans the texts of the plans attached to the ticket
  * @param description the ticket's description, as the planner read it
  * @param moves the lines the board moved to After merge

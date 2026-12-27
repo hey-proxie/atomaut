@@ -22,6 +22,9 @@ import { noteFiled } from "../tracker-upkeep/sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
 import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
+import { attempt } from "../../lib/attempt.ts";
+import { afterMergeChecksPath, changeChecks } from "../after-merge/store.ts";
+import { recordWorkTickets } from "../after-merge/work.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
@@ -123,7 +126,21 @@ async function endWithTickets(context: PoolContext, run: WriterRun, { made, reas
   if (!isWriterAgentRunning(context, run.id)) return;
   closeWriter(context, run);
   update(context, (queue) => writerEnded(queue, run.id, { ended: { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, now: context.now() }));
+  noteWorkTickets(context, run, made.tickets);
   retryWriterOnce(context, run.id, made.problems.length === 0 ? null : made.problems.join("; "));
+}
+
+/**
+ * Record the tickets of a run on the After-merge checks that wait on its request (HEY-470), as it ends: a finished run can be dismissed before the next sweep reads it. A checks file that cannot be written is logged, and the sweep copies them.
+ * @param context the pool
+ * @param run the run that ended
+ * @param tickets the tickets it made
+ */
+function noteWorkTickets(context: PoolContext, run: WriterRun, tickets: readonly WriterTicket[]): void {
+  if (tickets.length === 0) return;
+  const filed = new Map([[run.retryOf?.id ?? run.id, tickets.map(({ key }) => key)]]);
+  const noted = attempt(() => changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => recordWorkTickets(file, filed)));
+  if (!noted.ok) log(`the tickets of ${run.id} could not be recorded on the After-merge checks: ${messageOf(noted.error)}`);
 }
 
 /**

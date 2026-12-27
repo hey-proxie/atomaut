@@ -11,8 +11,9 @@ import { ticketDirectory, writerDirectory } from "../ticket-source/ticket-paths.
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { WorldGiven } from "./pool-check-work.types.ts";
+import type { Heard, WorldGiven } from "./pool-check-work.types.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { CREATED_FILE } from "../run-filing/writer.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
 
 const HOUR = 60 * 60_000;
@@ -187,4 +188,58 @@ test("HEY-470: a verifier run is told the titles of the work open checks wait on
   const directory = writerDirectory(board.settings, board.verifiers()[0].id);
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /- Record the start page twice\n/);
+});
+
+const RETRY_FIELDS = { mode: "quick" as const, placement: "auto" as const, form: {}, model: "sonnet", effort: "medium" };
+
+test("HEY-470: a request asked again under a new id is followed, and dismissing the old run files nothing", async () => {
+  const board = world([planned("A-1#1")]);
+  await board.sweep();
+  const [first] = board.quick();
+  board.endWithKeys(first.id, [], "the agent stopped");
+  board.store.set(queueWriter(board.store.get(), { ...RETRY_FIELDS, id: "asked-again", request: first.request }, START));
+  await board.sweep();
+  assert.equal(board.checks()["A-1#1"].work?.request, "asked-again");
+  dismiss(board.store, first.id);
+  await board.sweep();
+  assert.deepEqual(board.quick().map(({ id }) => id), ["asked-again"]);
+  board.endWithKeys("asked-again", ["N-1"]);
+  await board.sweep();
+  assert.deepEqual(board.checks()["A-1#1"].work?.tickets, ["N-1"]);
+});
+
+test("HEY-470: the tickets are on the check as the request ends, so a run dismissed before the next sweep files nothing", async () => {
+  const board = world([planned("A-1#1")], { queueWritten: "none" });
+  await board.sweep();
+  await board.tick();
+  const [request] = board.quick();
+  writeFileSync(join(writerDirectory(board.settings, request.id), CREATED_FILE), `${JSON.stringify({ identifier: "NBF-7" })}\n`);
+  await board.answers(request.id, { kind: "created", created: ["NBF-7"] });
+  assert.deepEqual(board.checks()["A-1#1"].work?.tickets, ["NBF-7"]);
+});
+
+/** Holds what the board logs until `restore` is called. */
+function heardOnStderr(): Heard {
+  const said: string[] = [];
+  const write = process.stderr.write;
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
+  return { said, restore: () => { process.stderr.write = write; } };
+}
+
+test("HEY-470: a request that filed nothing, and a ticket filed and not queued, are each said once", async () => {
+  const { said, restore } = heardOnStderr();
+  const failed = world([planned("A-1#1")]);
+  await failed.sweep();
+  failed.endWithKeys(failed.quick()[0].id, [], "it could not decide");
+  await failed.sweep();
+  await failed.sweep();
+  assert.equal(said.filter((line) => line.includes("filed no ticket (it could not decide)")).length, 1, said.join("\n"));
+  const unqueued = world([planned("B-1#1")]);
+  await unqueued.sweep();
+  const { id } = unqueued.quick()[0];
+  unqueued.store.set(writerEnded(unqueued.store.get(), id, { ended: { tickets: [{ key: "N-2", url: null, inPick: null }], afterWriting: { notQueued: "the queue is full" } }, now: START }));
+  await unqueued.sweep();
+  await unqueued.sweep();
+  assert.equal(said.filter((line) => line.includes("not queued, so queue it: the queue is full")).length, 1, said.join("\n"));
+  restore();
 });

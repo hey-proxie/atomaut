@@ -3,6 +3,8 @@
  * The follow-up tickets of the After-merge checks that need work before a verifier run can read them (HEY-470): filed and queued through the board's own new-ticket requests, and followed until they end.
  */
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
+import type { ChecksFile } from "../after-merge/checks.ts";
+import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { awaitingWork, forgetWorkRequests, recordWorkRequest, recordWorkTickets, settleWork, shareWork, unfiledWork, workRequest } from "../after-merge/work.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -38,29 +40,55 @@ export async function syncCheckWork(context: PoolContext): Promise<void> {
 }
 
 /**
- * Copy onto each waiting check the tickets its request filed, following its retry, and forget a request that left the board with none.
+ * Copy onto each waiting check the tickets its request filed, following its retry or a request asked again with its text, and forget a request that left the board with none.
  * @param context the pool's context
  * @param path the checks file
  */
 function followWorkRequests(context: PoolContext, path: string): void {
   const requests = new Set(awaitingWork(loadChecks(path)).flatMap(({ work }) => (work.tickets === undefined && work.request !== undefined ? [work.request] : [])));
-  const followed: Followed = { filed: new Map(), gone: new Set() };
+  const followed: Followed = { filed: new Map(), gone: new Set(), moved: new Map() };
   for (const request of requests) followRequest(context, request, followed);
-  changeChecks(path, (file) => forgetWorkRequests(recordWorkTickets(file, followed.filed), followed.gone));
+  changeChecks(path, (file) => forgetWorkRequests(movedRequests(recordWorkTickets(file, followed.filed), followed.moved), followed.gone));
 }
 
 /**
- * Note what became of one request: the tickets its run, or its retry, filed, or that no run of it is left. A run that ended well with no ticket is said once.
+ * The file with each waiting check of a request that was asked again holding the new one, so dismissing the old run does not file the work twice.
+ * @param file the checks file
+ * @param moved the new request by the old one
+ */
+function movedRequests(file: ChecksFile, moved: ReadonlyMap<string, string>): ChecksFile {
+  let next = file;
+  for (const [from, to] of moved) next = recordWorkRequest(next, awaitingWork(next).filter(({ work }) => work.request === from).map(({ id }) => id), to);
+  return next;
+}
+
+/**
+ * Note what became of one request: the tickets a run of it filed, the newer run it was asked again as, or that no run of it is left.
  * @param context the pool's context
  * @param request the writer run id the checks hold
  * @param followed what the requests read so far came to
  */
 function followRequest(context: PoolContext, request: string, followed: Followed): void {
   const writers = context.store.get().writers ?? [];
-  const run = writers.find(({ id }) => id === retryIdOf(request)) ?? writers.find(({ id }) => id === request);
-  if (run === undefined) followed.gone.add(request);
-  else if (run.phase === "finished" && run.tickets.length > 0) followed.filed.set(request, run.tickets.map(({ key }) => key));
-  else if (run.phase === "finished" && run.failure === undefined) sayAndMark(memoryOf(context).said, `${request}:none`, `the request ${run.id} for the work an After-merge check needs filed no ticket: dismiss it, and it is asked for again`);
+  const own = writers.find(({ id }) => id === retryIdOf(request)) ?? writers.find(({ id }) => id === request);
+  if (own === undefined) return void followed.gone.add(request);
+  const asked = writers.filter((run) => run.mode === "quick" && run.request === own.request);
+  const run = asked.findLast(({ tickets }) => tickets.length > 0) ?? asked.at(-1) ?? own;
+  if (run.id !== request && run.id !== retryIdOf(request)) followed.moved.set(request, run.id);
+  if (run.phase !== "finished") return;
+  if (run.tickets.length > 0) followed.filed.set(request, run.tickets.map(({ key }) => key));
+  sayStuck(memoryOf(context).said, run);
+}
+
+/**
+ * Say once why a finished request leaves its checks waiting with nothing under way: it filed no ticket, or filed one the board did not queue.
+ * @param said what was said already
+ * @param run the finished request
+ */
+function sayStuck(said: Set<string>, run: WriterRun): void {
+  if (run.tickets.length === 0) return sayAndMark(said, `${run.id}:none`, `the request ${run.id} for the work an After-merge check needs filed no ticket${run.failure === undefined ? "" : ` (${run.failure})`}: ask it again, or dismiss it and the board files it anew`);
+  const { afterWriting } = run;
+  if (afterWriting !== undefined && "notQueued" in afterWriting) sayAndMark(said, `${run.id}:unqueued`, `the ticket for the work an After-merge check needs was filed by ${run.id} and not queued, so queue it: ${afterWriting.notQueued}`);
 }
 
 /**
