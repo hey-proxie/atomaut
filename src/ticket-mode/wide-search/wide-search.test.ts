@@ -147,7 +147,7 @@ test("HEY-482: find's paths are read wherever they stand, as bfs takes them, and
   assertAllowed(["find web -fprintf /srv/trees /srv/trees", "find web -exec ls + /srv/trees {} +", "find web -exec ls /srv/trees", String.raw`find web -exec ls /srv/trees {} \; -print`, "find web -ok ls /srv/trees + {} +", String.raw`find web -maxdepth 3 -exec du -maxdepth 1 /srv/trees {} \;`]);
 });
 
-test("HEY-482: a placeholder is no root, and only bfs reads -f as one", () => {
+test("HEY-482: a placeholder is no root, and -f names one only outside a command that is run", () => {
   const code = "/u/kim/code";
   assertAllowed([String.raw`find web/src -name '*.tmp' -exec rm -f {} \;`, String.raw`find web/src -exec cp -f {} /tmp/o \;`, "ls -d web | xargs -I{} du -sh {}"], code);
   assertRefused(["rgrep x ~", "bfs -f /srv/trees -name x", "bfs web -f /srv/trees"]);
