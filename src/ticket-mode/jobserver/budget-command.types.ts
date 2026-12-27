@@ -33,3 +33,6 @@ export type Made = Awaited<ReturnType<typeof command>>;
 
 /** Whether a command is held to a memory cap. */
 export type Capping = Readonly<{ isCapped: boolean }>;
+
+/** What was asked, with the `oom` count of the parent slice from before the command started, null when it could not be read, and whether SIGTERM ended it after a memory kill. */
+export type Killed = Shared & Readonly<{ oomBefore: number | null; isTerminated: boolean }>;

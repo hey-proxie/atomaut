@@ -19,6 +19,8 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   canScope: (properties: readonly string[]) => Promise<boolean>;
   /** The path of this process's own cgroup, or null when it cannot be read. */
   cgroup: () => string | null;
+  /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
+  sliceMemoryEvents?: () => string | null;
   /** Run `argv` with `env`, and answer how it ended. */
   run: (argv: readonly string[], environment: NodeJS.ProcessEnv) => Promise<number>;
   pid: number;
