@@ -17,10 +17,9 @@ export function inspectorSampler(): Sampler {
   return { start: async () => { connect(); await startProfile(session); }, stop: () => stopProfile(session) };
 }
 
+/** All three are posted at once: a session of its own thread runs each of the `session` as it is posted, so the profile runs before the caller goes on, and a hold at start-up is sampled. */
 async function startProfile(session: Session): Promise<void> {
-  await session.post("Profiler.enable");
-  await session.post("Profiler.setSamplingInterval", { interval: SAMPLE_US });
-  await session.post("Profiler.start");
+  await Promise.all([session.post("Profiler.enable"), session.post("Profiler.setSamplingInterval", { interval: SAMPLE_US }), session.post("Profiler.start")]);
 }
 
 async function stopProfile(session: Session): Promise<CpuProfile> {

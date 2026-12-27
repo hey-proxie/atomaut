@@ -3,15 +3,15 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { ProbeAnswer } from "./watcher.e2e.types.ts";
+import type { ProbeAnswer, ProbeOptions } from "./watcher.e2e.types.ts";
 
-/** A probe that holds its thread for 1.2 s as `hold` says, then writes what the watcher said and counted. */
-function probeHolding(hold: readonly string[]): ProbeAnswer {
-  const directory = temporaryDirectory("loop-hold-");
+/** A probe that holds its thread for over a second as `hold` says, `atOnce` or once its profile has run a while, then writes what the watcher said and counted. */
+function probeHolding(hold: readonly string[], { atOnce = false }: ProbeOptions = {}): ProbeAnswer {
+  const directory = realpathSync(temporaryDirectory("loop-hold-"));
   const probe = join(directory, "probe.mjs");
   const moduleAt = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   writeFileSync(probe, [
@@ -23,9 +23,8 @@ function probeHolding(hold: readonly string[]): ProbeAnswer {
     "const said = [];",
     "const record = createHoldRecord();",
     `const watcher = startHoldWatcher({ name: "probe", record, root: ${JSON.stringify(directory)}, err: (line) => said.push(line) });`,
-    "await watcher.started;",
     "const pause = () => new Promise((resolve) => setTimeout(resolve, 300));",
-    "await pause();",
+    ...(atOnce ? [] : ["await watcher.started;", "await pause();"]),
     ...hold,
     "await pause();",
     "process.stdout.write(JSON.stringify({ said, ...record.figures() }));",
@@ -52,7 +51,7 @@ test("HEY-490: a thread held in a file read is named by the read and the functio
   assert.ok(held.longestMs > 1_000, String(held.longestMs));
   assert.match(held.said[0] ?? "", /^probe: the board thread was held \d+ ms \(cpu \d+ ms\), in readFileSync at probe\.mjs:\d+.* level=info\n$/);
   assert.match(held.longestIn, /^readFileSync at probe\.mjs:\d+/);
-  assert.ok(cpuOf(held) < 500, held.said[0]);
+  assert.ok(cpuOf(held) < 200, held.said[0]);
 });
 
 test("HEY-490: a thread held computing is named by the function that computed", () => {
@@ -66,5 +65,30 @@ test("HEY-490: a thread held computing is named by the function that computed", 
     "addItAllUp();",
   ]);
   assert.match(held.longestIn, /^addItAllUp at probe\.mjs:\d+/);
-  assert.ok(cpuOf(held) > 300, held.said[0]);
+  assert.ok(cpuOf(held) > 200, held.said[0]);
+});
+
+test("HEY-490: a spawn held under the board's ledger is named by the spawn and its caller, not by the ledger's wrapper", () => {
+  const ledger = JSON.stringify(new URL("../instance-health/blocking-ledger.ts", import.meta.url).href);
+  const held = probeHolding([
+    `const { createBlockingLedger } = await import(${ledger});`,
+    "createBlockingLedger({ err: () => {} }).install();",
+    "function askAProgram() {",
+    "  return execFileSync(\"sleep\", [\"1.4\"]);",
+    "}",
+    "askAProgram();",
+  ]);
+  assert.match(held.longestIn, /^execFileSync at .*probe\.mjs:\d+/);
+  assert.doesNotMatch(held.longestIn, /blocking-ledger/);
+});
+
+test("HEY-490: a hold made as soon as the watcher starts is named, since the profile already runs", () => {
+  const held = probeHolding([
+    "function readTheSettings() {",
+    "  const until = Date.now() + 1400;",
+    "  while (Date.now() < until);",
+    "}",
+    "readTheSettings();",
+  ], { atOnce: true });
+  assert.match(held.longestIn, /^readTheSettings at probe\.mjs:\d+/);
 });

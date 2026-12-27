@@ -16,6 +16,10 @@ const FUNCTIONS: Record<string, readonly [string, string, number]> = {
   one: ["one", "file:///checkout/src/one.ts", 0],
   two: ["two", "file:///checkout/src/two.ts", 0],
   three: ["three", "file:///checkout/src/three.ts", 0],
+  ledger: ["timed", new URL("../instance-health/blocking-ledger.ts", import.meta.url).href, 87],
+  seam: ["run", new URL("../../plugins/real-seams.ts", import.meta.url).href, 9],
+  execFileSync: ["execFileSync", "node:child_process", 1],
+  tick: ["tick", new URL("./watcher.ts", import.meta.url).href, 0],
 };
 /** What calls a made function when a stack does not say. */
 const CALLERS: Record<string, readonly string[]> = { found: ["gather"] };

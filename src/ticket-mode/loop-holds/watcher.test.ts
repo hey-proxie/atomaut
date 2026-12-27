@@ -12,7 +12,7 @@ import type { MadeThread } from "./watcher.types.ts";
  * lines are limited by, without holding the thread.
  */
 function madeWatcher() {
-  const made: MadeThread = { at: 0, wallAheadMs: 0, cpuUs: 0, starts: 0, stops: 0, takesMs: 0, isProfilerBroken: false, isStopped: false, profile: profileOf([["(idle)", 1]]), look: async () => undefined };
+  const made: MadeThread = { at: 0, wallAheadMs: 0, cpuUs: 0, starts: 0, stops: 0, takesMs: 0, isProfilerBroken: false, isStopped: false, profile: profileOf([]), look: async () => undefined };
   const said: string[] = [];
   const record = createHoldRecord(() => made.at);
   const watcher = startHoldWatcher({ name: "test", record, root: "/checkout", now: () => made.at, wall: () => made.at + made.wallAheadMs, cpu: () => ({ user: made.cpuUs, system: 0 }),
@@ -44,12 +44,20 @@ function samplerOf(made: MadeThread): Sampler {
   };
 }
 
-test("a tick late by a second or less is no hold, and one later is", async () => {
+test("a thread busy for a second or less since the last look is no hold, and one busy longer is, however little the timer was late", async () => {
   const { said, record, tick, made } = madeWatcher();
+  made.profile = profileOf([["(idle)", 100], ["spin", 1_000]]);
   await tick(HELD_OVER_MS);
-  assert.deepEqual([said.length, made.stops, record.figures()?.lastHour], [0, 0, 0]);
-  await tick(HELD_OVER_MS + 1);
-  assert.deepEqual([said.length, made.stops, record.figures()?.lastHour], [1, 1, 1]);
+  assert.deepEqual([said.length, record.figures()?.lastHour], [0, 0]);
+  made.profile = profileOf([["(idle)", 40], ["spin", 1_060]]);
+  await tick(HELD_OVER_MS);
+  assert.deepEqual([said.length, record.figures()?.longestMs], [1, 1_060]);
+});
+
+test("a look within a second of the last reads no profile", async () => {
+  const { made, tick } = madeWatcher();
+  await tick(HELD_OVER_MS - TICK_MS);
+  assert.equal(made.stops, 0);
 });
 
 test("the line says the length, the processor time and what ran in the held stretch", async () => {
@@ -57,7 +65,7 @@ test("the line says the length, the processor time and what ran in the held stre
   await tick();
   made.profile = profileOf([["spin", 9_000], ["lstatSync > found", 4_256], ["spin", 1]]);
   made.cpuUs += 31_400;
-  await tick(4_256);
+  await tick(4_156);
   assert.deepEqual(said, ["test: the board thread was held 4256 ms (cpu 31 ms), in lstatSync at src/found.ts:105 < src/gather.ts:142 level=info\n"]);
 });
 
@@ -71,18 +79,18 @@ test("the held stretch is placed by when the profile was asked for, not by when 
 
 test("at most one line a minute, and the next says how many more there were and the longest", async () => {
   const { made, said, record, tick } = madeWatcher();
-  await tick(1_500);
-  await tick(2_100);
-  await tick(1_200);
+  await tick(1_400);
+  await tick(2_000);
+  await tick(1_100);
   assert.equal(said.length, 1);
   made.wallAheadMs += LINE_EVERY_MS - TICK_MS;
   await tick();
-  await tick(1_300);
+  await tick(1_200);
   assert.match(said[1] ?? "", /held 1300 ms .*, and 2 more since the last line, the longest 2100 ms level=info\n$/);
   assert.equal(record.figures()?.longestMs, 2_100);
   made.wallAheadMs += LINE_EVERY_MS;
   await tick();
-  await tick(1_100);
+  await tick(1_000);
   assert.doesNotMatch(said[2] ?? "", /more since/);
 });
 

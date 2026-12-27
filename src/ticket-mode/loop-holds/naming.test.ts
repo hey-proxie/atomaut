@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_FRAME, runningIn } from "./naming.ts";
+import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { idleIn, NO_FRAME, runningIn } from "./naming.ts";
 import { profileOf } from "./profile-fixture.test.support.ts";
 
 const ALL = { from: 0, to: 10_000_000 };
+const WATCHER_FILE = fileURLToPath(new URL("./watcher.ts", import.meta.url));
+const WATCHER_PATH = relative("/checkout", WATCHER_FILE);
 
 test("a gap between two samples belongs to the sample that ends it", () => {
   const profile = profileOf([["(idle)", 10], ["lstatSync > found", 4_000], ["spin", 20]]);
@@ -33,4 +37,19 @@ test("no more than three frames of ours are named", () => {
 test("a hold V8 spent in no function of the program says so, and so does a stretch with no sample but idle ones", () => {
   assert.equal(runningIn(profileOf([["(garbage collector)", 2_000], ["spin", 10]]), ALL, "/checkout"), NO_FRAME);
   assert.equal(runningIn(profileOf([["(idle)", 2_000]]), ALL, "/checkout"), NO_FRAME);
+});
+
+test("the ledger's wrapper of a spawn and the seams are never named as the caller", () => {
+  assert.equal(runningIn(profileOf([["execFileSync > ledger > seam > found", 2_000]]), ALL, "/checkout"), "execFileSync at src/found.ts:105 < src/gather.ts:142");
+});
+
+test("a gap that only the watcher's own sample ends is not the watcher's doing", () => {
+  assert.equal(runningIn(profileOf([["tick", 2_000]]), ALL, "/checkout"), NO_FRAME);
+  assert.equal(runningIn(profileOf([["spin > tick", 2_000]]), ALL, "/checkout"), `spin at src/spin.ts:5 < ${WATCHER_PATH}:1`);
+});
+
+test("the idle time of a stretch is its idle samples' time within it", () => {
+  const profile = profileOf([["(idle)", 100], ["spin", 500], ["(idle)", 50]]);
+  assert.equal(idleIn(profile, ALL), 150_000);
+  assert.equal(idleIn(profile, { from: 60_000, to: 620_000 }), 60_000);
 });

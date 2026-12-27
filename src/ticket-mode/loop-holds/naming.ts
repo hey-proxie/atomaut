@@ -4,6 +4,7 @@
  */
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SEAMS } from "../instance-health/blocking-ledger.ts";
 import type { CallTimes, CpuProfile, Gap, NamedStack, ProfileNode, ProfileStretch, ProfileTree, TimeOf, TimesByFrames } from "./loop-holds.types.ts";
 
 /** What is said of a hold no JavaScript frame was sampled in: V8's own work, such as collecting garbage. */
@@ -12,6 +13,10 @@ export const NO_FRAME = "no JavaScript frame";
 const FRAMES = 3;
 /** V8's own entries, which are no function. */
 const NOT_A_FUNCTION: ReadonlySet<string> = new Set(["(root)", "(program)", "(garbage collector)", "(idle)"]);
+/** The modules that only pass a call on, which are never the caller: the ledger's wrapper of each synchronous spawn, and the modules the ledger itself steps over, as the URLs of this checkout's own files. */
+const PASSES_ON: ReadonlySet<string> = new Set([...SEAMS, "src/ticket-mode/instance-health/blocking-ledger.ts"].map((path) => new URL(`../../../${path}`, import.meta.url).href));
+/** The watcher's own folder. A sample taken in it, with no other frame of ours, ends a gap the watcher did not sample: a stopped process, or the profiler starting. */
+const WATCHER = new URL(".", import.meta.url).href;
 
 /**
  * What held the thread over the held `stretch` of its CPU `profile`: the call, and up to three frames of ours, their paths made relative to `root`, as `lstatSync at src/a.ts:105 < src/b.ts:142`. The frames with the most
@@ -21,6 +26,13 @@ export function runningIn(profile: CpuProfile, stretch: ProfileStretch, root: st
   const [frames, calls] = longestOf(timesByFrames(profile, stretch, root), totalOf) ?? ["", new Map<string, number>()];
   const call = longestOf(calls, (time) => time)?.[0] ?? NO_FRAME;
   return frames === "" ? call : `${call} at ${frames}`;
+}
+
+/** How long of the held `stretch` of a `profile` the thread was idle, in µs. PURE. */
+export function idleIn(profile: CpuProfile, stretch: ProfileStretch): number {
+  const idle = new Set(profile.nodes.filter(({ callFrame }) => callFrame.functionName === "(idle)").map(({ id }) => id));
+  const times = timeOfNodes(profile, stretch);
+  return idle.values().reduce((sum, id) => sum + (times.get(id) ?? 0), 0);
 }
 
 const totalOf = (calls: CallTimes): number => calls.values().reduce((sum, time) => sum + time, 0);
@@ -81,12 +93,15 @@ function stackOf({ byId, parents }: ProfileTree, id: number): ProfileNode[] {
  */
 function namedStack(stack: readonly ProfileNode[], root: string): NamedStack | null {
   if (stack[0]?.callFrame.functionName === "(idle)") return null;
-  const functions = stack.filter(({ callFrame }) => !NOT_A_FUNCTION.has(callFrame.functionName));
+  const functions = stack.filter((node) => !NOT_A_FUNCTION.has(node.callFrame.functionName) && !PASSES_ON.has(node.callFrame.url));
   const nearest = functions.findIndex(isOurs);
+  if (functions.some(isWatcher) && functions.filter(isOurs).every(isWatcher)) return { call: NO_FRAME, frames: "" };
   if (nearest === -1) return { call: functions[0] === undefined ? NO_FRAME : functionOf(functions[0]), frames: "" };
   const frames = functions.filter(isOurs).slice(0, FRAMES).map((node) => placeOf(node, root));
   return { call: functionOf(functions[Math.max(0, nearest - 1)]), frames: frames.join(" < ") };
 }
+
+const isWatcher = ({ callFrame: { url } }: ProfileNode): boolean => url.startsWith(WATCHER);
 
 const isOurs = ({ callFrame: { url } }: ProfileNode): boolean => url.startsWith("file:") && !url.includes("/node_modules/");
 

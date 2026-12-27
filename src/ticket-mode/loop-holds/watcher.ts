@@ -6,13 +6,13 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { levelLine } from "../../lib/text/level-line.ts";
-import { runningIn } from "./naming.ts";
+import { idleIn, runningIn } from "./naming.ts";
 import { inspectorSampler } from "./sampler.ts";
 import type { CpuProfile, HeldStretch, Hold, HoldWatcher, Look, StopTicks, Tick, Unsaid, WatcherDependencies, WatcherParts } from "./loop-holds.types.ts";
 
 /** How often the thread is looked at, in ms. */
 export const TICK_MS = 100;
-/** A tick late by more than this, in ms, ends a hold. */
+/** The thread busy for longer than this, in ms, is a hold. */
 export const HELD_OVER_MS = 1_000;
 /** The least time between two lines, in ms. */
 export const LINE_EVERY_MS = 60_000;
@@ -65,10 +65,10 @@ class Watcher {
     if (this.#isBusy) return;
     this.#isBusy = true;
     const look = this.#look();
-    const lateMs = look.at - this.#last.at - TICK_MS;
-    const isHeld = lateMs > HELD_OVER_MS;
+    const sinceMs = look.at - this.#last.at;
+    const isHeld = sinceMs > HELD_OVER_MS;
     const isStale = look.at - this.#profileSince >= RESTART_MS;
-    if (isHeld) await this.#held(look, lateMs);
+    if (isHeld) await this.#held(look);
     else if (isStale) await this.#restart();
     this.#last = isHeld || isStale ? this.#look() : look;
     this.#isBusy = false;
@@ -78,11 +78,13 @@ class Watcher {
     return { at: this.parts.now(), cpu: this.parts.cpu() };
   }
 
-  async #held(look: Look, lateMs: number): Promise<void> {
+  /** A `look` this long after the last may end a hold. The timer alone cannot tell how much of its own 100 ms the thread was busy for, so the profile says how much was idle. */
+  async #held(look: Look): Promise<void> {
     const cpuMs = (look.cpu.user + look.cpu.system - this.#last.cpu.user - this.#last.cpu.system) / US_PER_MS;
     const stretch = { since: this.#last.at, until: look.at, askedAt: this.parts.now() };
     const profile = await this.#restart();
-    const hold = { ms: Math.round(lateMs), running: this.#runningIn(profile, stretch) };
+    const hold = this.#holdIn(profile, stretch);
+    if (hold.ms <= HELD_OVER_MS) return;
     this.parts.record.add(hold);
     this.#say(hold, Math.round(cpuMs));
   }
@@ -115,12 +117,13 @@ class Watcher {
     }
   }
 
-  /** What ran in the `held` stretch. The `profile` ends when it was asked for, so the stretch is placed by how long before that it was. */
-  #runningIn(profile: CpuProfile | null, held: HeldStretch): string {
-    if (profile === null) return NO_PROFILE;
+  /** How long the thread was busy in the `held` stretch, and what ran. The `profile` ends when it was asked for, so the stretch is placed by how long before that it was. */
+  #holdIn(profile: CpuProfile | null, held: HeldStretch): Hold {
     const { since, until, askedAt } = held;
+    if (profile === null) return { ms: Math.round(until - since - TICK_MS), running: NO_PROFILE };
     const inProfile = (at: number): number => profile.endTime - (askedAt - at) * US_PER_MS;
-    return runningIn(profile, { from: inProfile(since), to: inProfile(until) }, this.parts.root);
+    const stretch = { from: inProfile(since), to: inProfile(until) };
+    return { ms: Math.round(until - since - idleIn(profile, stretch) / US_PER_MS), running: runningIn(profile, stretch, this.parts.root) };
   }
 
   #say(hold: Hold, cpuMs: number): void {
