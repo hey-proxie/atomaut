@@ -134,7 +134,7 @@ test("HEY-455: `edit` after the first argument is a value, so `pr:open` still cr
   assert.deepEqual(plan.run.args, ["create", "--title", "edit", "--body-file", "b.md"]);
 });
 
-test("HEY-455: the modes that are read are the table's the caller of `planInvocation` hands it", () => {
+test("HEY-455: `planInvocation` reads the modes table its caller hands it", () => {
   const plan = planInvocation(["pr:open", "swap"], { modes: { "pr:open": ["swap"] } });
   assert.ok("run" in plan);
   assert.deepEqual(plan.run.args, ["swap"]);
