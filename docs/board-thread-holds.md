@@ -10,7 +10,7 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 
 | | Before (`main` at f02a18913) | After |
 | --- | --- | --- |
-| Longest hold | 12,201 ms | 4,468 ms |
+| Longest hold | 12,201 ms | 4,386 ms |
 | Holds over 1 s | 8 | 1 |
 
 ## Each call that held the thread over 200 ms in the trial
@@ -19,8 +19,8 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 | --- | --- | --- | --- |
 | `existsSync`, `stacked-pulls/stack-rebase.ts` | 3,062 | gone | The stack base is read with `node:fs/promises`, and the queue's entry is read again before anything is changed. |
 | `unlinkSync`, `run-environment/bounded-removal.ts` | 2,517 | gone | Ended runs' folders and `/tmp` are cleaned with `node:fs/promises`. A run's folder is renamed aside first, so a run that starts again under its name gets a fresh one. |
-| `prepare`, `queue-store/database.ts` | 2,036 | 2,034 | **Left.** About 400 statements of one transaction. |
-| `run`, `queue-store/database.ts` | 2,034 | 2,032 | **Left**, with the line above. The queue store commits synchronously so that a change is saved when `set` returns (ADR 0024). Its checkpoint, which forces the drive, moved to a thread of its own. |
+| `prepare`, `queue-store/database.ts` | 2,036 | 2,036 | **Left.** About 400 statements of one transaction. |
+| `run`, `queue-store/database.ts` | 2,034 | 2,034 | **Left**, with the line above. The queue store commits synchronously so that a change is saved when `set` returns (ADR 0024). Its checkpoint, which forces the drive, moved to a thread of its own. |
 | `existsSync`, `after-merge/store.ts` | 321 | under 200 | Unchanged: it was over 200 ms only in a turn that no longer happens in the trial. |
 | `existsSync` and `readFileSync`, `board-signals/store.ts` | about 220 each (an earlier run) | gone | The same. |
 

@@ -466,14 +466,16 @@ test("HEY-490: a folder that is held by the time it would be set aside is left",
 test("HEY-490: a folder given to a run while the sweep is under way is left, although the sweep saw its run ended", async () => {
   const base = temporaryDirectory("run-isolation-");
   const [first, second] = [runTemporaryDirectory(base, "A11-1"), runTemporaryDirectory(base, "A11-2")];
-  for (const directory of [first, second]) {
-    mkdirSync(directory);
-    writeFileSync(join(directory, "kept"), "");
-    utimesSync(directory, new Date(0), new Date(0));
-  }
+  for (const directory of [first, second]) makeOldFolder(directory);
   const context = sweepContext(base, [ended("A11-1"), ended("A11-2")], { now: Date.now() });
   const sweeping = sweepRunTemporary(context);
   withRunTemporaryMade(context, {}, "A11-2");
   await sweeping;
   assert.equal(existsSync(join(second, "kept")), true);
 });
+
+function makeOldFolder(directory: string): void {
+  mkdirSync(directory);
+  writeFileSync(join(directory, "kept"), "");
+  utimesSync(directory, new Date(0), new Date(0));
+}

@@ -7,6 +7,8 @@ after(stopProgramThread);
 
 const script = (code: string): string[] => ["-e", code];
 
+const NUL_BYTE = String.fromCodePoint(0);
+
 test("HEY-490: a program run on the program thread answers as one run here: its output, its status, its input, its environment", async () => {
   startProgramThread();
   const answer = await realExecAsync(process.execPath, script('process.stdin.pipe(process.stdout); process.stderr.write(process.env.MARK); process.exitCode = 3'), { input: "in", env: { MARK: "mine" } });
@@ -30,7 +32,8 @@ test("HEY-490: a program cut at its bound, ended by its signal or missing says s
 test("HEY-490: arguments that cannot be passed to a program fail that program alone, and the thread runs the next", async () => {
   startProgramThread();
   const running = realExecAsync(process.execPath, script("setTimeout(() => process.stdout.write('on'), 300)"));
-  const refused = await realExecAsync(process.execPath, ["\u0000"]);
+  const refused = await realExecAsync(process.execPath, [NUL_BYTE]);
   assert.match(refused.spawnError ?? "", /null bytes/);
-  assert.equal((await running).stdout, "on");
+  const answer = await running;
+  assert.equal(answer.stdout, "on");
 });
