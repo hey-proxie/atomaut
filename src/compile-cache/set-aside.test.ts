@@ -177,7 +177,7 @@ test("HEY-390: a status that cannot be written at the rename does not stop the f
   const home = { blocker: "" };
   const at = host({
     indexBytes: (path) => {
-      if (basename(path) === USED) mkdirSync(home.blocker);
+      if (basename(path) === USED) mkdirSync(home.blocker, { recursive: true });
       return indexOfUsed(LIMIT + 1)(path);
     },
     openDir: (path) => {

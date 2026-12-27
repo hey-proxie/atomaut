@@ -10,11 +10,11 @@ import { cacheFolderOf, rootRefusal, statOrNull } from "./cache-root.ts";
 import type { CacheFolder } from "./cache-root.types.ts";
 import { eachEntry, doesGoOn, newPass, nodesNow } from "./pass.ts";
 import type { Entry, Pass, SweepOptions } from "./pass.types.ts";
-import { setAside } from "./set-aside.ts";
+import { indexBytesOf, isOverIndexLimit, setAside } from "./set-aside.ts";
 import { type Tally } from "./tally.ts";
 import { takeWhole } from "./whole-folder.ts";
 import type { Act } from "./index.types.ts";
-import type { FolderRef } from "./sweep.types.ts";
+import type { FolderAt, FolderRef } from "./sweep.types.ts";
 
 /** A version folder written to this recently is used by a program the search did not find, such as one that embeds Node. */
 export const FOLDER_BUSY_MS = 24 * 60 * 60 * 1000;
@@ -39,13 +39,21 @@ function takeFolders(pass: Pass): void {
 }
 
 /**
- * When the `folder` is taken in the `pass`. A doomed one first: a removal this program began is finished before anything new starts. One of the pile that waits, which is only counted, goes last:
- * counting millions of entries must not use up the time in which the other folders are kept within the limit.
+ * When the `folder` is taken in the `pass`. A used one that keeps its name first, so that it is aged though a set-aside folder waits hours for a calm disk (HEY-509). Then a doomed one: a removal
+ * this program began is finished before a new one starts. One of the pile that waits, which is only counted, goes last: counting millions of entries must not use up the time in which the other
+ * folders are kept within the limit.
  */
 function turnOf(pass: Pass, folder: CacheFolder): number {
-  const info = statOrNull(join(pass.options.root, folder.name));
-  if (info !== null && isOnlyCounted(pass, folder, info)) return 2;
-  return folder.doomed ? 0 : 1;
+  const path = join(pass.options.root, folder.name);
+  const info = statOrNull(path);
+  if (info !== null && isOnlyCounted(pass, folder, info)) return 3;
+  if (folder.doomed) return 1;
+  return info !== null && isOnlyAged(pass, folder, { path, info }) ? 0 : 2;
+}
+
+/** Whether the `folder`, at its `path` with its `info`, is one the `pass` only takes old entries from: used, and its index within the limit. */
+function isOnlyAged(pass: Pass, folder: CacheFolder, { path, info }: FolderAt): boolean {
+  return !isUnused(pass, folder, info.mtimeMs) && !isOverIndexLimit(indexBytesOf(pass, path, info));
 }
 
 /** Whether the `folder`, with its `info`, goes whole but waits in this `pass` for the permission. */
@@ -112,5 +120,5 @@ function readUnlessGone(read: Act): void {
 function isUnused(pass: Pass, folder: CacheFolder, written: number): boolean {
   if (pass.options.now - written < FOLDER_BUSY_MS) return false;
   const nodes = nodesNow(pass);
-  return nodes.unsure.length === 0 && !nodes.versions.has(folder.version);
+  return pass.tally.trustsNodes() && !nodes.versions.has(folder.version);
 }

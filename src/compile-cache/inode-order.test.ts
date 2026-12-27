@@ -143,6 +143,7 @@ function assertStopsBetweenBatches(between: Between, why: string): void {
   home = made.at.home;
   const lines = timer(made.at);
   assert.ok(lines.includes(`  ${DOOMED} was left: ${why}`), lines.join("\n"));
+  assert.equal(status(made.at).complete, false);
 }
 
 test("a folder swapped for another between two batches is left", () => {
@@ -181,6 +182,9 @@ test("a permission taken back between two batches stops the pile being removed",
   timer(at);
   assert.deepEqual([lists, readdirSync(directory).length], [1, 2]);
 });
+
+/** A lister gone wrong: it names a path outside the folder. */
+const listsOutside: BatchLister = () => [{ name: "../outside", ino: 1, isDirectory: false }];
 
 /** A host with a set-aside folder of `count` entries, none of it of the pile; `extra` are its other seams. */
 function setAsideHost(count: number, extra: Partial<CommandDependencies> = {}) {
@@ -293,4 +297,26 @@ test("Nodes are searched for again before a folder goes whole, so one installed 
   folder(at.root, UNUSED, { entries: {} });
   timer(at);
   assert.deepEqual([calls, readdirSync(directory)], [[], ["a"]]);
+});
+
+test("a used folder that keeps its name is aged before a set-aside folder waits for a calm disk", () => {
+  const made = setAsideHost(1, { pressure: () => pressed(2) });
+  const used = folder(made.at.root, USED, { entries: { old: 30, young: 1 } });
+  timer(made.at);
+  assert.deepEqual([readdirSync(used), readdirSync(made.directory).length], [["young"], 1]);
+});
+
+test("a refusal at the delete ends the run, and is not taken for a folder that cannot be listed", () => {
+  const made = setAsideHost(1, { listBatch: listsOutside });
+  assert.throws(() => timer(made.at), /refused at the delete/);
+  assert.equal(readdirSync(made.directory).length, 1);
+});
+
+test("a search for Nodes that was once unsure keeps every folder, though a later one succeeds", () => {
+  let searches = 0;
+  const at = host({ nodes: () => ({ versions: new Set(["24.21.0"]), unsure: searches++ === 0 ? ["/proc could not be read"] : [] }) });
+  noPile(at);
+  const directory = folder(at.root, UNUSED, { entries: { a: 1 } });
+  timer(at);
+  assert.deepEqual(readdirSync(directory), ["a"]);
 });

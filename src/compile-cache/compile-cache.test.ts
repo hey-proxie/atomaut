@@ -289,7 +289,7 @@ test("a folder that is only counted comes after the folders whose limit this run
   opened.length = 0;
   runCommand(["--allow-clearing"], at.deps);
   timer(at);
-  assert.deepEqual(opened.slice(1), [DOOMED_PREFIX + UNUSED, USED]);
+  assert.deepEqual(opened.slice(1), [USED, DOOMED_PREFIX + UNUSED]);
 });
 
 /** A directory stream of `path` in name order, which notes the folder in `opened`. */

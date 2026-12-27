@@ -20,7 +20,10 @@ export function newPass(options: SweepOptions): Pass {
 /** The Nodes in use, searched for now: a run lasts hours, and one may be installed meanwhile. Why the search cannot be trusted is noted once in the `pass`. */
 export function nodesNow(pass: Pass): NodesInUse {
   const nodes = pass.options.nodes();
-  for (const why of nodes.unsure) noteOnce(pass, `no folder is taken whole: ${why}`);
+  for (const why of nodes.unsure) {
+    pass.tally.distrustNodes();
+    noteOnce(pass, `no folder is taken whole: ${why}`);
+  }
   return nodes;
 }
 

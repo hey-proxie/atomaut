@@ -15,6 +15,16 @@ export class Tally {
   #bytesEstimated = false;
   #unrecognised = 0;
   #refused = 0;
+  #trustsNodes = true;
+
+  /** A search for the Nodes in use could not be trusted: no later one of the run is. */
+  distrustNodes(): void {
+    this.#trustsNodes = false;
+  }
+
+  trustsNodes(): boolean {
+    return this.#trustsNodes;
+  }
 
   add(fate: Fate, figure: Figure): void {
     this.#figures[fate] = plus(this.#figures[fate], figure);

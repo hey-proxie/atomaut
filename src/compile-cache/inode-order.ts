@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { cacheFolderOf, statOrNull } from "./cache-root.ts";
-import type { FolderIdentity, ListedEntry } from "./inode-order.types.ts";
+import type { BatchLister, FolderIdentity, ListedEntry } from "./inode-order.types.ts";
 import { doesGoOn } from "./pass.ts";
 import type { EntryTaker } from "./pass.types.ts";
 import type { Whole } from "./whole-folder.types.ts";
@@ -21,12 +21,15 @@ const LIST_SCRIPT = 'ls -1UAip --zero -- "$1" | head -z -n "$2"';
 const LIST_OUTPUT_BYTES = 1 << 28;
 const RECORD = /^ *(\d+) ([^/]+)(\/?)$/;
 
+/** The folder could not be listed with its inode numbers: the one failure after which it is emptied another way. */
+export class UnlistableFolder extends Error {}
+
 /** How many entries of `whole` have been removed, by its `fates`. */
 export const removedOf = ({ fates }: Pick<Whole, "fates">): number => fates.get("removed") ?? 0;
 
 /**
  * Empties the set-aside folder `whole`, batch by batch, handing each entry to `take` in inode order. False when the folder's turn ended with entries still to try: the time ran out, or a guard
- * no longer holds. THROWS when the folder cannot be listed.
+ * no longer holds. THROWS {@link UnlistableFolder} when the folder cannot be listed.
  */
 export function didEmptyInInodeOrder(whole: Whole, take: EntryTaker): boolean {
   const held = statOrNull(whole.path);
@@ -43,20 +46,31 @@ function mayTakeBatch(whole: Whole, held: FolderIdentity | null): boolean {
   pass.options.pace.waitWhilePressed(pass.pacing);
   if (!doesGoOn(pass)) return false;
   const why = whyNotEmptied(whole, held);
-  if (why !== null) pass.tally.note(`${basename(path)} was left: ${why}`);
-  return why === null;
+  if (why === null) return true;
+  pass.tally.cutShort();
+  pass.tally.note(`${basename(path)} was left: ${why}`);
+  return false;
 }
 
 /** Hands `take` the next batch of `whole`, but for the names in `kept`, which stayed before. False when it removed nothing: what is left cannot go. */
 function didRemoveBatch(whole: Whole, take: EntryTaker, kept: Set<string>): boolean {
   const { pass, path } = whole;
   const before = removedOf(whole);
-  const batch = (pass.options.listBatch ?? listBatch)(path, BATCH_ENTRIES).filter(({ name }) => !kept.has(name)).toSorted((left, right) => left.ino - right.ino);
+  const batch = listed(pass.options.listBatch ?? listBatch, path).filter(({ name }) => !kept.has(name)).toSorted((left, right) => left.ino - right.ino);
   for (const entry of batch) {
     if (!doesGoOn(pass)) break;
     if (!didRemoveListed(whole, take, entry)) kept.add(entry.name);
   }
   return removedOf(whole) > before;
+}
+
+/** The next batch of the folder at `path`, by `list`. THROWS {@link UnlistableFolder}. */
+function listed(list: BatchLister, path: string): ListedEntry[] {
+  try {
+    return list(path, BATCH_ENTRIES);
+  } catch (error) {
+    throw new UnlistableFolder((error as Error).message, { cause: error });
+  }
 }
 
 /** Hands `take` the listed entry, by its `name` and whether it `isDirectory`, and says whether `whole` has one more removed for it. */
