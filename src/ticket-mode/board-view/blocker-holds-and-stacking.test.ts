@@ -130,7 +130,7 @@ test("HEY-184: a blocker whose branch is pushed with no pull request is waited f
   assert.deepEqual(waitsOn(stacked, [stacked]), [], "its branch is pushed: nothing holds it");
   assert.equal(runStatus(stacked, [stacked]), "queued");
   assert.equal(stackNote(stackedOn(stacked, [stacked])), "Stacked on NBF-1 (branch `nbf-1-fit`, no pull request yet)");
-  const planned = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "agent-org", projectRepo: null, blockers: [pushed], stackBase: { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: head } });
+  const planned = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "agent-org", blockers: [pushed], stackBase: { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: head } });
   assert.equal(runStatus(planned, [planned]), "queued", "a planned repository is enough, with no project default");
 });
 
