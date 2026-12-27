@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { temporaryDirectory } from "../src/lib/temporary-fixture.ts";
-import { searchRootsOf } from "../src/ticket-mode/wide-search/search-roots.ts";
-import { replayed } from "./replay-wide-searches-program.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { searchRootsOf } from "./search-roots.ts";
+import { replayed } from "../../../scripts/replay-wide-searches-program.ts";
 
 const host = { roots: searchRootsOf({ clones: { web: "/u/kim/code/web" }, worktreeRoot: "/srv/trees", stateDir: "/u/kim/state" }, "/u/kim"), real: (path: string) => path };
 const SINCE = Date.parse("2026-01-02T00:00:00Z");
