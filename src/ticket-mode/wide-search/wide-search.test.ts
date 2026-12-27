@@ -138,7 +138,7 @@ test("HEY-482: a cd goes where its variables say when it runs, not where they sa
 });
 
 test("HEY-482: the time to read a long command grows with its length, not with its square", () => {
-  const long = [`${"x | ".repeat(20_000)}grep -r x /srv/trees`, `${"(cd a) | ".repeat(5000)}rg x /srv/trees`, `${"if a; then ".repeat(5000)}rg x /srv/trees${"; fi".repeat(5000)}`, `${"v=1; f() { cd a; }; f; (rg y src); ".repeat(2000)}rg x /srv/trees`];
+  const long = [`${"x | ".repeat(100_000)}grep -r x /srv/trees`, `${"(cd a) | ".repeat(5000)}rg x /srv/trees`, `${"if a; then ".repeat(5000)}rg x /srv/trees${"; fi".repeat(5000)}`, `${"v=1; f() { cd a; }; f; (rg y src); ".repeat(2000)}rg x /srv/trees`];
   const started = Date.now();
   assertRefused(long);
   assert.ok(Date.now() - started < 10_000);
@@ -150,7 +150,7 @@ test("HEY-482: a ) of a case pattern closes no shell, so a piped case is read to
 });
 
 test("HEY-482: a searching program is known by its name however it is quoted or broken over lines", () => {
-  assertRefused(["r\\g x /srv/trees", "\"r\"'g' x /srv/trees", "r\\\ng x /srv/trees"]);
+  assertRefused([String.raw`r\g x /srv/trees`, `"r"'g' x /srv/trees`, "r\\\ng x /srv/trees"]);
 });
 
 test("HEY-482: a search inside a container reads the container's disk", () => {
