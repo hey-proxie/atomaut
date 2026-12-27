@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeRequest } from "../failure-alerts/remote-write.ts";
+import { hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { lease } from "./budget-figures.test.support.ts";
 import { boardFigures, HOLD_REASONS } from "./figures.ts";
 import type { FigureReads, HoldCase } from "./figures.types.ts";
 
@@ -17,7 +19,7 @@ function entry(key: string, over: Partial<Entry> = {}): Entry {
 }
 
 function readsOf(queue: Partial<Queue>, over: Partial<FigureReads> = {}): FigureReads {
-  return { queue: { entries: [], max: 8, paused: false, ...queue }, now: NOW, load: 1, cores: 16, reviewing: 0, isStartShut: false, ...over };
+  return { queue: { entries: [], max: 8, paused: false, ...queue }, now: NOW, load: 1, cores: 16, reviewing: 0, isStartShut: false, host: undefined, waits: [], earlier: new Map(), ...over };
 }
 const held = (reads: FigureReads, reason: string): number | undefined => figure(reads, "atomaut_tickets_held", { reason });
 
@@ -112,11 +114,12 @@ test("HEY-338: the eight reasons add up to the queued count", () => {
   assert.equal(total, figure(reads, "atomaut_tickets_queued"));
 });
 
-test("HEY-338: no ticket's key, title or text is in the request body, and the only labels are host, state and reason", () => {
-  const samples = boardFigures("h", readsOf({ entries: [entry("SECRET-1", { blockers: blocker }), running("SECRET-2")] }));
+test("HEY-338: no ticket's key, title or text is in the request body, and the only labels are host, state, reason and name", () => {
+  const host = { sample: hostSample(), state: null, ledger: [lease({ name: "secret-1-check" })], peaks: {}, runs: 0 };
+  const samples = boardFigures("h", readsOf({ entries: [entry("SECRET-1", { blockers: blocker }), running("SECRET-2")] }, { host }));
   const body = writeRequest(samples, NOW).toString("latin1");
   assert.doesNotMatch(body, /SECRET|secret/);
-  assert.deepEqual([...new Set(samples.flatMap((sample) => Object.keys(sample.labels)))].toSorted((a, b) => a.localeCompare(b)), ["__name__", "host", "reason", "state"]);
+  assert.deepEqual([...new Set(samples.flatMap((sample) => Object.keys(sample.labels)))].toSorted((a, b) => a.localeCompare(b)), ["__name__", "host", "name", "reason", "state"]);
 });
 
 test("HEY-338: with fewer free slots than runs ready, only those the next pass starts are ready and the rest wait for a slot", () => {
