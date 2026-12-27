@@ -89,6 +89,11 @@ test("a run that names no pressure file or no count of looks fails and says so",
   assert.match(noLooks.stderr, /a whole number from 1/);
 });
 
+test("a count of no looks fails, even on a quiet disk", async () => {
+  const quiet = pressureFile(psiLines(0, 0));
+  await assert.rejects(waitForQuiet(quiet, 0), /a whole number from 1/);
+});
+
 test("a busy disk is looked at again 5 s later, and passes once it is quiet", async () => {
   const pressure = pressureFile(psiLines(0, IO_FULL_MARK));
   const waits: number[] = [];
