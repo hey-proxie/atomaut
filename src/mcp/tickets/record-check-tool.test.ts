@@ -12,6 +12,7 @@ import { CHANGES } from "../action-tools.ts";
 import { CONFIRM_SCHEMA } from "../tool-arguments.ts";
 import { checkNowTools } from "./check-now-tool.ts";
 import { recordCheckTools } from "./record-check-tool.ts";
+import type { Act, InputSchemaWithId } from "./record-check-tool.test.types.ts";
 
 const NOW = 9_000;
 const ID = "HEY-467#1";
@@ -120,16 +121,21 @@ test("HEY-491: the tool's description says the route's own limit on evidence", (
 });
 
 /** Run `act` and answer what it logged of After-merge checks. */
-async function loggedDuring(act: () => Promise<unknown>): Promise<string[]> {
+async function loggedDuring(act: Act): Promise<string[]> {
   const written: string[] = [];
   const original = process.stderr.write;
   process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await restoringAfter(act, () => { process.stderr.write = original; });
+  return written.filter((line) => line.includes("After-merge check"));
+}
+
+/** Run `act`, then `restore`, whether or not it threw. */
+async function restoringAfter(act: Act, restore: () => void): Promise<void> {
   try {
     await act();
   } finally {
-    process.stderr.write = original;
+    restore();
   }
-  return written.filter((line) => line.includes("After-merge check"));
 }
 
 test("HEY-491: the log has one line for a close that names who, and none for an unnamed or a refused one", async () => {
@@ -158,5 +164,5 @@ test("HEY-491: record_check's title, hints and arguments", () => {
     who: { type: "string", description: "who ran the check, recorded on it and in the board's log" },
     confirm: CONFIRM_SCHEMA,
   } });
-  assert.deepEqual((checkNowTool.inputSchema as { properties: { id: unknown } }).properties.id, { type: "string", description: "the check's id, such as A11-1012#1" });
+  assert.deepEqual((checkNowTool.inputSchema as InputSchemaWithId).properties.id, { type: "string", description: "the check's id, such as A11-1012#1" });
 });
