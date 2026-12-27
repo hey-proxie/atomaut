@@ -5,6 +5,8 @@ import type { ForcedSaves } from "../host-pressure/forced-saves.ts";
 import type { Relief } from "../host-pressure/relief.ts";
 import type { startHealth } from "../health-route.ts";
 import type { Jobserver } from "../jobserver/service.ts";
+import type { LimitSeams } from "../memory-folder/limits.types.ts";
+import type { MemoryFolderPlace, MemoryPlaceSeams } from "../memory-folder/place.types.ts";
 import type { servedFigures } from "../reliability/served.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { BoardDependencies } from "./board-types.types.ts";
@@ -25,11 +27,14 @@ export type Live = { thread: ReturnType<typeof startBoardThread> | null; stopHin
 /** A made instance, not yet serving. */
 export type Instance = Readonly<{ settings: TicketSettings; health: Health; board: Board; boardDeps: BoardDependencies; jobserver: Jobserver; live: Live }>;
 
-/** What the board is made with besides its settings and plugins: its load, the figures `/api/health` serves, what is set later, and the board once made. */
-export type Around = Readonly<{ load: BoardLoad; served: Served; live: Live; board: () => Board }>;
+/** What a stand-in gives for the host's shared memory: what the memory folders' place is read through, and how big an entry of a folder is. */
+export type MemoryHost = Readonly<{ place: MemoryPlaceSeams; bytesUnder: LimitSeams["bytesUnder"] }>;
 
-/** What the instance's pool reads of the host, the jobserver, the choice file and the fleet command. */
-export type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choicePath: string; fleetCommand: readonly string[] }>;
+/** What the board is made with besides its settings and plugins: its load, the figures `/api/health` serves, what is set later, the board once made, and a stand-in for the host's shared memory where a test gives one. */
+export type Around = Readonly<{ load: BoardLoad; served: Served; live: Live; board: () => Board; memoryHost?: MemoryHost }>;
+
+/** What the instance's pool reads of the host, the jobserver, the choice file, the fleet command and the memory folders' place. */
+export type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choicePath: string; fleetCommand: readonly string[]; memory: MemoryFolderPlace | undefined }>;
 
 /** The load and the health figures an instance is started with. */
 export type InstanceMonitors = Readonly<{ load: BoardLoad; health: Health }>;

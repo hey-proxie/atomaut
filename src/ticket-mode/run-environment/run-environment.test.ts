@@ -51,3 +51,14 @@ test("A11-279: lostKeys never counts TMPDIR: a run started before runs had a pri
   assert.deepEqual(lostKeys(wanted, { ...wanted, NODE_COMPILE_CACHE: "/home/x/.cache/node-compile-cache" }), [], "HEY-320: nor is the cache, which a run started before it holds otherwise");
   assert.deepEqual(lostKeys(wanted, {}), ["ATOMAUT_TICKET", "ATOMAUT_TICKET_BRANCH", "ATOMAUT_TICKET_HOST"]);
 });
+
+test("HEY-487: a run is given its memory folder and keeps the pane's NODE_OPTIONS, and one started before is not started again", () => {
+  const entry = { ticket: { key: "A11-1", branch: "a11-1" } } as never;
+  const wanted = runEnvironmentOf({ hostFile: "/h.json", runTmpBase: "/base", memory: { base: "/shm", preload: "/state/preload.cjs" }, nodeOptions: "--max-old-space-size=100" }, entry);
+  assert.equal(wanted.ATOMAUT_MEMORY_FOLDER, "/shm/run-t-A11-1");
+  assert.equal(wanted.ATOMAUT_SESSION_TMPDIR, "/base/run-t-A11-1");
+  assert.equal(wanted.TMPDIR, "/base/run-t-A11-1", "the TMPDIR stays on the drive");
+  assert.equal(wanted.NODE_OPTIONS, "--max-old-space-size=100 --require=/state/preload.cjs");
+  assert.deepEqual(lostKeys(wanted, { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json" }), []);
+  assert.deepEqual(lostKeys(wanted, { ...wanted, NODE_OPTIONS: "--inspect" }), []);
+});

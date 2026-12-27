@@ -80,7 +80,7 @@ async function openCappedPane(context: PoolContext, place: StartPlace, shell: Sh
   const { env, label } = shell;
   const unit = runUnitName(place.runId ?? place.name);
   const paneEnvironment = context.deps.runScopes === undefined ? env : { ...env, [RUN_UNIT_ENV]: unit };
-  const opened = await openPaneAsync(readRunner(context), place.name, { env: paneEnvironment, cwd: place.folder, ...context.session, tmpBase: context.runTmpBase });
+  const opened = await openPaneAsync(readRunner(context), place.name, { env: paneEnvironment, cwd: place.folder, ...context.session, tmpBase: context.runTmpBase, ...(context.memory === undefined ? {} : { memory: context.memory }) });
   if ("refusal" in opened) throw new Error(opened.refusal, { cause: opened.cause });
   await capPane(context, { label, unit, pane: opened.pane });
   return opened;

@@ -1,3 +1,4 @@
+import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import type { PoolDependencies } from "./pool-seams.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { DrainStore } from "../pool-start/pool-drain.types.ts";
@@ -25,6 +26,7 @@ export type FixtureOptions = Readonly<{
   clones?: Readonly<Record<string, string>>;
   /** The directory each run's private `TMPDIR` is made under (A11-279): none, so a run gets none, unless a test names one. */
   privateTmpBase?: string;
+  memory?: MemoryFolderPlace;
   /** The ledger of the board's calls the pool reads to tell the network is back (A11-399): one of its own over the pool's clock, so a test records the calls and nothing else does. */
   calls?: CallLedger;
 }>;

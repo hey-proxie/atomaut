@@ -6,6 +6,7 @@ import type { PressureFigures } from "../board-routes/host-route.types.ts";
 import { ForcedSaves } from "../host-pressure/forced-saves.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
+import { MemoryLimits } from "../memory-folder/limits.ts";
 import { closedAfter, socketStateDirectory } from "../jobserver/desk.test.support.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { pressureReaderOf } from "./instance.ts";
@@ -62,4 +63,24 @@ test("a look of the guard's jobserver reaches the scan the guard hands out", asy
   closedAfter(() => guard.jobserver.close());
   await guard.jobserver.tick();
   assert.deepEqual(scanners, [guard.forcedSaves]);
+});
+
+test("HEY-487: a look is handed to the memory folders' limits, and the guard makes them only for a host that has the folders", async () => {
+  process.env[RUNS_CGROUP_ENV] = temporaryDirectory("memory-limits-slice-");
+  scannersLookedAt();
+  let looks = 0;
+  const onSample = MemoryLimits.prototype.onSample;
+  MemoryLimits.prototype.onSample = async () => void (looks += 1);
+  closedAfter(async () => { MemoryLimits.prototype.onSample = onSample; });
+  const load = { look: async () => [], noteSetAside: () => {} } as unknown as PressureGuardGiven["load"];
+  const board = (() => ({ pool: {} })) as unknown as BoardRead;
+  const given = { keys: () => ({ queue: emptyQueue(1), clones: [], plans: false }), fleetCommand: () => [], load };
+  const lookedWith = async (memoryBase: string | undefined): Promise<number> => {
+    const guard = pressureGuardOf(socketStateDirectory(), board, { ...given, memoryBase });
+    closedAfter(() => guard.jobserver.close());
+    await guard.jobserver.tick();
+    return looks;
+  };
+  assert.equal(await lookedWith(undefined), 0);
+  assert.equal(await lookedWith(temporaryDirectory("memory-base-")), 1);
 });

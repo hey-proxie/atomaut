@@ -49,17 +49,18 @@ export function memoryDrain(): MemoryDrain {
  * @param options.restartReads what the pool reads a restart from
  * @param options.clones the repositories the host file's clones name, by name
  * @param options.privateTmpBase the folder each run's private TMPDIR is made under
+ * @param options.memory the memory folders' place, when runs get one
  * @param options.calls the ledger of the board's calls the pool reads to tell the network is back
  */
 export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, now = () => 100, tickets = {}, pluginRecord, drain, startUpdate, source: tracker = source, planFirst = [], descriptions = {},
-  wait = async () => {}, restartReads = { bootId: () => "boot-1", herdrStart: () => "1" }, clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, privateTmpBase, calls = createCallLedger(now) }: FixtureOptions = {}) {
+  wait = async () => {}, restartReads = { bootId: () => "boot-1", herdrStart: () => "1" }, clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, privateTmpBase, memory, calls = createCallLedger(now) }: FixtureOptions = {}) {
   const root = temporaryDirectory("ticket-pin-");
   const settings = parseTicketSettings({ clones, stateDir: join(root, "state"), tickets });
   const store = storeOf(queuedWith({ keys, max, descriptions, planFirst }));
   const { status, herdr, claudeStarts } = herdrFakes();
   const dependencies = (over: Partial<PoolDependencies>): PoolDependencies => ({ settings, source: tracker, ...programStandIns(), hook, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), codexSessionsRoot: join(root, "codex-sessions"), wait, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
-    ...optionalDependenciesOf({ privateTmpBase, drain, startUpdate }), ...over });
+    ...optionalDependenciesOf({ privateTmpBase, memory, drain, startUpdate }), ...over });
   const pool = createSettledPool(store, dependencies({}));
   return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps: dependencies, restart: (over: Partial<PoolDependencies>) => createSettledPool(store, dependencies(over)), entry: (key: string) => store.get().entries.find((item) => item.ticket.key === key)! };
 }
@@ -79,9 +80,10 @@ function herdrFakes() {
   return { status, herdr: fakeHerdr(status), claudeStarts: new Map<string, number>() };
 }
 
-function optionalDependenciesOf({ privateTmpBase, drain, startUpdate }: Pick<FixtureOptions, "privateTmpBase" | "drain" | "startUpdate">) {
+function optionalDependenciesOf({ privateTmpBase, memory, drain, startUpdate }: Pick<FixtureOptions, "privateTmpBase" | "memory" | "drain" | "startUpdate">) {
   return {
     ...(privateTmpBase === undefined ? {} : { privateTmpBase }),
+    ...(memory === undefined ? {} : { memory }),
     ...(drain === undefined ? {} : { drain }), ...(startUpdate === undefined ? {} : { startUpdate }),
   };
 }

@@ -9,6 +9,7 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import { reviewingBeforeActivation } from "../../plugins/reviewing-helpers.ts";
 import { privateBase } from "../../test-host/private-temporary.ts";
 import { liveAutoUpdateSeams } from "../auto-update-watch/reads.ts";
+import { memoryPlaceOf } from "../memory-folder/place.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
@@ -92,14 +93,15 @@ async function activeWithReviewing(settings: TicketSettings, heads: Map<string, 
  * @param plugins what was activated for the board
  * @param around what the board is made with besides them
  */
-function boardDependenciesOf(settings: TicketSettings, plugins: Plugins, around: Around): MadeBoardDependencies {
+export function boardDependenciesOf(settings: TicketSettings, plugins: Plugins, around: Around): MadeBoardDependencies {
   const { source, codeHost, active } = plugins;
   const key = boardKey(boardKeyPath(settings.stateDir));
   const paths = boardPaths(settings.stateDir);
-  const { jobserver, pressure } = guardedBy(settings, around);
+  const memory = memoryPlaceOf({ stateDir: settings.stateDir, say: log, seams: around.memoryHost?.place });
+  const { jobserver, pressure } = guardedBy(settings, around, memory?.base);
   const boardDependencies: BoardDependencies = {
     settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => around.live.thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: poolDependenciesOf(plugins, { jobserver, around, choicePath: paths.choicePath, fleetCommand: settings.fleetCommand }),
+    poolDeps: poolDependenciesOf(plugins, { jobserver, around, choicePath: paths.choicePath, fleetCommand: settings.fleetCommand, memory }),
   };
   return { boardDeps: boardDependencies, jobserver };
 }
@@ -109,9 +111,9 @@ function boardPaths(stateDirectory: string): BoardPaths {
   return { queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json") };
 }
 
-function guardedBy(settings: TicketSettings, { load, board }: Around): GuardedBoard {
+function guardedBy(settings: TicketSettings, { load, board, memoryHost }: Around, memoryBase: string | undefined): GuardedBoard {
   const guard = pressureGuardOf(settings.stateDir, board, {
-    keys: () => ({ queue: board().store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load,
+    keys: () => ({ queue: board().store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load, memoryBase, memoryBytesUnder: memoryHost?.bytesUnder,
   });
   return { jobserver: guard.jobserver, pressure: pressureReaderOf(guard, { load, board }) };
 }
@@ -137,6 +139,7 @@ function poolDependenciesOf({ publisher, reviewer, reviewerHeads, reviewerSeen }
     ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen,
     paperwork: paperworkViaCommand, ...hostSeams(),
     ...hostReadings(inputs),
+    ...(inputs.memory === undefined ? {} : { memory: inputs.memory }),
   };
 }
 

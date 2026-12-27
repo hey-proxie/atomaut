@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -390,4 +390,40 @@ test("HEY-457: a backlog is said once an hour, as info, with the base and what t
   assert.equal(anHourLater.length, 1, "an hour later it is said again");
   assert.deepEqual(await passAt(start + 2 * 60 * 60_000), [], "a pass that ends with budget left says nothing");
   assert.equal(existsSync(directory), false);
+});
+
+test("HEY-487: a run is started with its memory folder, a held run's is made again, and an ended or unlisted run's goes from both bases without following a link", async () => {
+  const base = temporaryDirectory("run-isolation-");
+  const memory = { base: temporaryDirectory("run-isolation-memory-"), preload: "/state/preload.cjs" };
+  const outside = temporaryDirectory("run-isolation-outside-");
+  writeFileSync(join(outside, "kept"), "");
+  let clock = T0;
+  const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => clock, privateTmpBase: base, memory });
+  await made.pool.tick();
+  assert.equal(createdWith(made.herdr.calls)[0]!.ATOMAUT_MEMORY_FOLDER, join(memory.base, "run-t-NBF-1"));
+  assert.ok(existsSync(join(memory.base, "run-t-NBF-1")));
+  rmdirSync(join(memory.base, "run-t-NBF-1"));
+  for (const under of [base, memory.base]) {
+    mkdirSync(join(under, "run-t-gone", "profile"), { recursive: true });
+    utimesSync(join(under, "run-t-gone"), new Date(T0), new Date(T0));
+  }
+  symlinkSync(outside, join(memory.base, "run-t-link"));
+  clock += SWEEP_GRACE_MS + 1;
+  for (let pass = 0; pass < 3; pass += 1) {
+    await made.pool.tick();
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+  }
+  assert.deepEqual(readdirSync(memory.base), ["run-t-NBF-1"]);
+  assert.deepEqual(readdirSync(base), ["run-t-NBF-1"]);
+  assert.deepEqual(readdirSync(outside), ["kept"]);
+});
+
+test("HEY-487: a run whose memory folder cannot be made is started without any of its variables", async () => {
+  const blocked = join(temporaryDirectory("run-isolation-memory-"), "a-file");
+  writeFileSync(blocked, "");
+  const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => T0, privateTmpBase: temporaryDirectory("run-isolation-"), memory: { base: blocked, preload: "/state/preload.cjs" } });
+  await made.pool.tick();
+  const environment = createdWith(made.herdr.calls)[0]!;
+  assert.deepEqual(["ATOMAUT_MEMORY_FOLDER", "ATOMAUT_SESSION_TMPDIR", "NODE_OPTIONS"].filter((name) => Object.keys(environment).includes(name)), []);
+  assert.ok(environment.TMPDIR);
 });

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionTemporaryEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
+import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
+import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import type { PaneEnvironment, ProcessEnvironRead, RunEnvironmentOptions } from "./run-environment.types.ts";
 export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
@@ -16,14 +17,16 @@ export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
  * @param given the host file the run reads, or none, and the base of the private directory the pool gives runs
  * @param given.hostFile the host file `ticket:worktree` reads, or none
  * @param given.runTmpBase the base directory of each run's private TMPDIR, when the pool gives runs one
+ * @param given.memory the memory folders' place, when a run gets a memory folder for its browser profiles (HEY-487)
+ * @param given.nodeOptions the `NODE_OPTIONS` the run's pane has without the preload, the board's own unless given
  * @param entry the queue entry of the run: its ticket, and its batch when it is one
  */
-export function runEnvironmentOf({ hostFile, runTmpBase }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
+export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = process.env[NODE_OPTIONS_ENV] }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
   const runId = entry.batch ?? entry.ticket.key;
   return {
     ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),
     ...(hostFile ? { [TICKET_ENV.host]: hostFile } : {}),
-    ...(runTmpBase === undefined ? {} : sessionTemporaryEnvironment(runTemporaryDirectory(runTmpBase, runId))),
+    ...(runTmpBase === undefined ? {} : sessionEnvironment(runTemporaryDirectory(runTmpBase, runId), runId, memory === undefined ? undefined : { place: memory, nodeOptions })),
   };
 }
 /**
@@ -73,12 +76,12 @@ function foregroundProcessesOf(processInfo: string): unknown {
 }
 
 /** The variables a session's private directory brings: an older run has none of them and is healthy. */
-const SESSION_DIR_KEYS: ReadonlySet<string> = new Set([TMPDIR_ENV, COMPILE_CACHE_ENV]);
+const SESSION_DIR_KEYS: ReadonlySet<string> = new Set([TMPDIR_ENV, COMPILE_CACHE_ENV, MEMORY_FOLDER_ENV, SESSION_TMPDIR_ENV, NODE_OPTIONS_ENV]);
 
 /**
  * The keys of `wanted` that `held` lacks or holds with another value, which is how "as the board set it at start" is checked: a pane herdr restored holds none of them. The host file's path is the one key checked
  * for presence alone: it is the board's current `hostFile`, which may have moved since the run started (a re-onboard), and the worker's `ticket:worktree` is healthy with the path it has. The ticket and its branch come
- * from the run's own entry, so a different value there is a wrong run's environment. `TMPDIR` is never a lost key, nor is `NODE_COMPILE_CACHE`, which lies in it: a run started before the pool gave runs a private directory has none, and is healthy (its gh wrapper
+ * from the run's own entry, so a different value there is a wrong run's environment. `TMPDIR` is never a lost key, nor are `NODE_COMPILE_CACHE`, which lies in it, and the memory folder's variables and `NODE_OPTIONS`: a run started before the pool gave runs a private directory has none, and is healthy (its gh wrapper
  * needs the ticket's keys, not a temp directory), so it must not be started again for that alone. A pane herdr restored has lost the ticket's keys too, and its new start carries the `TMPDIR`. PURE.
  */
 export const lostKeys = (wanted: Readonly<Record<string, string>>, held: Readonly<Record<string, string>>): string[] =>
