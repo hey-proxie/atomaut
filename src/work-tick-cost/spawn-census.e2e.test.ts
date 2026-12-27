@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { CENSUS_ENV, summariseCensus } from "../lib/test-runs/spawn-census.ts";
-import { SRC, burnCpu, withTemporaryDirectory } from "./tick-run-fixture.ts";
+import { SRC, burnCpu, withTemporaryDirectory } from "./spawned-child-fixture.ts";
 import type { CensusCommand, CensusPhase } from "./spawn-census.types.ts";
 
 test("#3566: the census records each synchronous spawn's CPU, so a busy child and a sleeping one are told apart, and `hottest` ranks by CPU", () => {

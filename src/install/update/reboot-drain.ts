@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * What the drained kernel reboot stops, holds and waits for on the host it runs on (HEY-344): the unit names under the host's prefix, the tick timer of an org-mode host, the board's starts on a host that serves
+ * What the drained kernel reboot stops, holds and waits for on the host it runs on (HEY-344): the unit names under the host's prefix, the board's starts on a host that serves
  * tickets, and everything mid-turn. `host-kernel.ts` owns the reboot itself.
  */
 import type { readAgents } from "../../agents/herdr-agents.ts";
@@ -25,16 +25,6 @@ export function liveRebootHost(): RebootHost {
 }
 
 /**
- * Stops the tick timer of an org-mode host; a host with no tick timer has nothing to stop.
- * @param dependencies the seams the reboot runs through
- * @param host the host being drained
- * @returns why the timer would not stop, or nothing
- */
-export function stopTickTimer(dependencies: DrainDependencies, host: RebootHost): string | undefined {
-  return tickTimer(dependencies, host, "stop");
-}
-
-/**
  * Holds the board's starts on a host that serves tickets.
  * @param dependencies the seams the reboot runs through
  * @param host the host being drained
@@ -55,40 +45,12 @@ export function failureOf(act: Act): string | undefined {
 }
 
 /**
- * Starts the tick timer again and releases the board's starts, whichever this host had stopped or held.
+ * Releases the board's starts, when this host had held them.
  * @param dependencies the seams the reboot runs through
  * @param host the host that is not rebooting
  */
 export function putBack(dependencies: DrainDependencies, host: RebootHost): Omit<StillStopped, "host"> {
-  const holdReleaseError = host.servesTickets ? failureOf(() => dependencies.hold.clear()) : undefined;
-  return { timerRestartError: startTickTimer(dependencies, host), holdReleaseError };
-}
-
-/**
- * @param dependencies the seams the reboot runs through
- * @param host the host that is not rebooting
- * @returns why the tick timer is not running again, or nothing
- */
-export function startTickTimer(dependencies: DrainDependencies, host: RebootHost): string | undefined {
-  return tickTimer(dependencies, host, "start");
-}
-
-function tickTimer({ run }: DrainDependencies, host: RebootHost, verb: "start" | "stop"): string | undefined {
-  if (host.mode !== "org") return undefined;
-  return failureOf(() => run(["systemctl", "--user", verb, rebootUnits(host.prefix).tickTimer]));
-}
-
-/**
- * The units the reboot names, as the installer renders them under `prefix`.
- * - `tickTimer` starts a tick: STOPPED, never disabled, since a boot starts it again. Only an org-mode host has one.
- * - `rebootService` runs `--reboot` on a clock. A oneshot shows as `activating` while it runs, which counts as a host job, so unexcused it would hold its own reboot.
- * - `interruptibleService` is the compile cache janitor, which holds no reboot: it removes one file at a time and finishes a half-removed folder on its next run.
- * @param prefix the project's unit-name prefix
- */
-export function rebootUnits(prefix: string) {
-  const unit = (name: string) => renderedName(`${name}.in`, prefix);
-  return { tickTimer: unit("work-tick.timer"), tickService: unit("work-tick.service"), rebootService: unit("kernel-reboot.service"),
-    interruptibleService: unit("compile-cache-prune.service"), hostJobs: `${prefix}*.service` };
+  return { holdReleaseError: host.servesTickets ? failureOf(() => dependencies.hold.clear()) : undefined };
 }
 
 /**
@@ -164,32 +126,38 @@ function runningJobs({ run, ignoreUnits = [] }: DrainDependencies, prefix: strin
 }
 
 /**
+ * The units the reboot names, as the installer renders them under `prefix`.
+ * - `rebootService` runs `--reboot` on a clock. A oneshot shows as `activating` while it runs, which counts as a host job, so unexcused it would hold its own reboot.
+ * - `interruptibleService` is the compile cache janitor, which holds no reboot: it removes one file at a time and finishes a half-removed folder on its next run.
+ * @param prefix the project's unit-name prefix
+ */
+export function rebootUnits(prefix: string) {
+  const unit = (name: string) => renderedName(`${name}.in`, prefix);
+  return { rebootService: unit("kernel-reboot.service"),
+    interruptibleService: unit("compile-cache-prune.service"), hostJobs: `${prefix}*.service` };
+}
+
+/**
  * What was put back after no reboot, of what this host had to put back. PURE.
  * @param stopped the host and what could not be put back
  */
 export function putBackWords(stopped: StillStopped): string {
-  const timer = stopped.host?.mode === "org" && stopped.timerRestartError === undefined ? ["the timer is started again"] : [];
-  const starts = stopped.host?.servesTickets && stopped.holdReleaseError === undefined ? ["the board's starts are released"] : [];
-  return [...timer, ...starts].map((part) => `, ${part}`).join("");
+  return stopped.host?.servesTickets && stopped.holdReleaseError === undefined ? ", the board's starts are released" : "";
 }
 
 /**
- * The warnings for what could NOT be put back. PURE.
- * @param stopped the host and what could not be put back
+ * The warning for a hold that could NOT be released. PURE.
+ * @param stopped what could not be put back
+ * @param stopped.holdReleaseError why the board's starts are still held, when they are
  */
-export function notPutBack(stopped: StillStopped): string {
-  const { host, timerRestartError, holdReleaseError } = stopped;
-  const timer = host === undefined || timerRestartError === undefined ? ""
-    : ` !! THE TICK TIMER IS NOT RUNNING: \`systemctl --user start ${rebootUnits(host.prefix).tickTimer}\` (${timerRestartError}).`;
-  const starts = holdReleaseError === undefined ? "" : ` !! THE BOARD'S STARTS ARE STILL HELD, until the hold runs out (${holdReleaseError}).`;
-  return `${timer}${starts}`;
+export function notPutBack({ holdReleaseError }: StillStopped): string {
+  return holdReleaseError === undefined ? "" : ` !! THE BOARD'S STARTS ARE STILL HELD, until the hold runs out (${holdReleaseError}).`;
 }
 
 /**
- * What stays stopped or held until the boot. PURE.
+ * What stays held until the boot. PURE.
  * @param host the host that is rebooting
  */
 export function untilBoot(host: RebootHost | undefined): string {
-  const timer = host?.mode === "org" ? "; the tick timer stays stopped until boot starts it" : "";
-  return host?.servesTickets ? `${timer}; the board starts nothing until the boot` : timer;
+  return host?.servesTickets ? "; the board starts nothing until the boot" : "";
 }

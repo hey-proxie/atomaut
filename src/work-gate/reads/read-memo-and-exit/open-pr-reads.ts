@@ -88,7 +88,7 @@ function readPrsWhole(run: GhRun, conditional: ConditionalReads | null): any[] |
 /** Where the whole open list is remembered per repository, so a webhook tick re-reads only the pull requests its scopes name (`pr-list-memory.ts`). */
 const OPEN_PRS_MEMORY = "open-prs-memory.json";
 
-/** The variable `work-tick.ts` names the tick's scopes in (`TICK_SCOPES_ENV`): this file reads it without importing the tick. */
+/** The variable that names the file holding what changed since the last pass; unset, the open pull requests are read whole. */
 export const TICK_SCOPES_ENV = "A11Y_TICK_SCOPES_FILE";
 
 /** A remembered list older than this is read whole again: the reconcile that catches what no event named. */

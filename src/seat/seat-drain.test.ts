@@ -70,7 +70,7 @@ test("the delivery, over a recording herdr, types the order into the free seat a
   assert.deepEqual(readHandoffs(run.queuePath).map((entry) => entry.id), [run.theirs.id]);
 });
 
-test("a seat that cannot answer is not typed into, and its order stays queued for the tick", async () => {
+test("a seat that cannot answer is not typed into, and its order stays queued", async () => {
   const calls: string[][] = [];
   const run = harness({
     unavailable: (label) => `"${label}" is out of usage allowance`,
@@ -100,7 +100,25 @@ test("a wait that times out or a herdr that fails delivers nothing and says one 
   const run = harness({ herdr: async () => { throw new Error("timed out\nand more"); } });
   await run.drain("liaison", run.queuePath);
   assert.deepEqual(run.delivered, []);
-  assert.deepEqual(run.logs, ["messaging: the order queued for liaison was not delivered early, so the next work:tick delivers it: timed out"]);
+  assert.deepEqual(run.logs, ["messaging: the order queued for liaison is not delivered yet, and is tried again every minute: timed out"]);
+});
+
+test("a seat busy past one wait gets its order from a later call, and the reason it waited is said once", async () => {
+  let isBusy = true;
+  const run = harness({ herdr: async () => { if (isBusy) throw new Error("timed out"); } });
+  await run.drain("liaison", run.queuePath);
+  await run.drain("liaison", run.queuePath);
+  assert.equal(run.waits.length, 2, "each call waits for the seat again");
+  assert.equal(run.logs.length, 1);
+  isBusy = false;
+  await run.drain("liaison", run.queuePath);
+  assert.deepEqual(run.delivered, [{ handoffs: [run.mine.id], queuePath: run.queuePath }]);
+});
+
+test("a call with nothing queued for the seat asks herdr nothing and says nothing", async () => {
+  const run = harness();
+  await run.drain("reviewer-18", run.queuePath);
+  assert.deepEqual([run.waits, run.delivered, run.logs], [[], [], []]);
 });
 
 test("a roster herdr will not give delivers nothing and says one line", async () => {

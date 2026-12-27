@@ -70,7 +70,7 @@ describe("HEY-378: a deferral that lasts", () => {
   test("a failed reboot leaves the old start standing", () => {
     const { deferAt, seams } = streakRig();
     deferAt(0);
-    for (const outcome of ["reboot-failed", "not-read", "starts-not-held", "timer-not-stopped", "refused-loop"] as const) followStreak(outcome, seams);
+    for (const outcome of ["reboot-failed", "not-read", "starts-not-held", "refused-loop"] as const) followStreak(outcome, seams);
     assert.equal(deferAt(48).overdueSince, NOW);
   });
 
@@ -90,7 +90,7 @@ describe("HEY-378: a deferral that lasts", () => {
     assert.equal(rebootExitCode("deferred", { overdueSince: NOW }), 1);
     assert.equal(rebootExitCode("deferred", { unrecorded: true }), 1);
     assert.equal(rebootExitCode("not-needed", { fault: "x" }), 0);
-    for (const outcome of ["reboot-failed", "not-read", "starts-not-held", "timer-not-stopped", "refused-loop"] as const) assert.equal(rebootExitCode(outcome, {}), 1, outcome);
+    for (const outcome of ["reboot-failed", "not-read", "starts-not-held", "refused-loop"] as const) assert.equal(rebootExitCode(outcome, {}), 1, outcome);
   });
 });
 
@@ -98,11 +98,11 @@ describe("HEY-378: what `--reboot` says and exits with", () => {
   test("the first night exits 0, and the third exits 1 with a line the board's item can quote", async () => {
     const { at, seams, path } = streakRig();
     const first = await rebootAndReport(busy(), seams);
-    assert.deepEqual([first.exitCode, first.line], [0, "kernel: reboot DEFERRED, the timer is started again. Held by: seat worker-9 is mid-turn."]);
+    assert.deepEqual([first.exitCode, first.line], [0, "kernel: reboot DEFERRED. Held by: seat worker-9 is mid-turn."]);
     assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { since: NOW, bootId: "boot-1" });
     at.hours = 48;
     const third = await rebootAndReport(busy(), seams);
-    assert.deepEqual([third.exitCode, third.line], [1, "kernel: reboot to 7.0.0-38-generic DEFERRED since 2026-10-08, held by: seat worker-9 is mid-turn, the timer is started again."]);
+    assert.deepEqual([third.exitCode, third.line], [1, "kernel: reboot to 7.0.0-38-generic DEFERRED since 2026-10-08, held by: seat worker-9 is mid-turn."]);
     assert.deepEqual(lastLineOf(third.line), { text: third.line });
   });
 

@@ -86,7 +86,7 @@ test("#2901: `host:install` writes and enables the pair only when `messaging` is
 });
 
 test("#2901: an installed pair is an ORPHAN once the key is removed, so deleting the key is the off switch", () => {
-  const installed = ["a11ign-chairman-watch.service", "a11ign-chairman-watch.timer", "a11ign-work-tick.timer"];
+  const installed = ["a11ign-chairman-watch.service", "a11ign-chairman-watch.timer", "a11ign-worktree-prune.timer"];
   const orphans = (declaredKeys: Set<string>) => orphanedUnits({
     declaredKeys, installedDir: "/installed", readDir: ((directory: string) => (directory === "/installed" ? installed : readdirSync(directory))) as never,
     git: (() => "") as never,

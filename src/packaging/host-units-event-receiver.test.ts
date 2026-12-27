@@ -82,7 +82,7 @@ test("agent-org#980: in tool form it runs from the tool's checkout and carries t
   assert.doesNotMatch(installed, /packages\/agent-org/);
   assert.match(installed, /^Environment=ATOMAUT_HOST=.*\/\.agent-org\/host\.json$/m);
   const plain = shippedUnitText(UNIT, { host: webhookHost(), units: UNITS, projectUnitsDir: "" }) ?? "";
-  assert.equal(toolForm(TEMPLATE, plain, { tool, checkout: PROJECT_ROOT, beforeTicks: [] }).includes("src/event-receiver.ts"), true, "`toolForm` is what rewrote it");
+  assert.equal(toolForm(TEMPLATE, plain, { tool, checkout: PROJECT_ROOT }).includes("src/event-receiver.ts"), true, "`toolForm` is what rewrote it");
 });
 
 test("agent-org#980: a path that would change what the unit line runs is refused by field name, and a poll host's values carry no receiver at all", () => {

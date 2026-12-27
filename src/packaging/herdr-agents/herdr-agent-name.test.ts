@@ -4,7 +4,6 @@
 import { test } from "node:test";
 import { HERDR_AGENT_NAME, agentStartArguments, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { reviewerInstance, reviewerSeat, seatName } from "../../review/review-attribution.ts";
-import { dialogOrder } from "../../sessions/pane-dialog.ts";
 import { herdrName } from "../../ticket-mode/pool/pool-herdr.ts";
 import assert from "node:assert/strict";
 
@@ -84,11 +83,4 @@ test("A11-241: the seat label stays parseable by its own reader, and the agent s
   const commandArguments = agentStartArguments(label, "codex", { pane: "w1:p1", agentTail: ["--flag"], session: "tickets" });
   assert.deepEqual(commandArguments, ["--session", "tickets", "agent", "start", herdrAgentName(label), "--kind", "codex", "--pane", "w1:p1", "--", "--flag"]);
   assert.ok(commandArguments[4].length <= 32);
-});
-
-test("A11-241: the order that tells an agent which pane to read names the agent herdr knows, not the long label", () => {
-  const label = "reviewer-announcement-emulator-11";
-  const order = dialogOrder({ label, owner: label, dialog: { question: "Trust this folder?", choices: ["Yes", "No"] } as never });
-  assert.ok(order.includes(`agent read ${herdrAgentName(label)} --source recent`), order);
-  assert.ok(!order.includes(`agent read ${label} `));
 });

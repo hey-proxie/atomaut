@@ -13,7 +13,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { updatePrimary } from "../../update-primary-program.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
-import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";
 import type { GitRunner } from "../../update-primary.types.ts";
 import type { ChangedQuestion, NpmAnswer } from "./update-primary.test.types.ts";
@@ -213,22 +212,6 @@ test("#1384 a FAILED install throws naming the stale node_modules, skips the bui
   assert.equal(git.some((argv) => argv[0] === "reset" || argv[0] === "revert" || argv.includes("old111") && argv[0] === "checkout"),
     false, "a failed install must not revert a checkout somebody else may already be reading");
 });
-
-test("#2781 done-when 3: the `-` on ExecStartPre may stay ONLY while the gate reads the primary and has a cause for it", () => {
-  const unit = readFileSync(fileURLToPath(new URL("../../../host/work-tick.service.in", import.meta.url)), "utf8");
-  const isSilent = /^ExecStartPre=-.*primary:update/m.test(unit);
-  const gate = workGateSource();
-  assert.ok(/^ExecStartPre=.*primary:update/m.test(unit), "control: the unit still runs the update, so this test is asking about something");
-  if (isSilent) {
-    assertStaleIsReported(unit, gate);
-  }
-});
-
-function assertStaleIsReported(unit: string, gate: string) {
-  assert.match(gate, /readPrimaryDriftNow\(\)/, "a silent update with no reader is the 22 hours");
-  assert.match(gate, /cause: "primary-stale"/);
-  assert.match(unit, /primary-stale/, "and the unit says where its failure is reported");
-}
 
 test("HEY-224 a checkout whose package.json declares no build script is moved and not built", () => {
   inTemporaryDirectory("a11y-primary-nobuild-", (root) => {

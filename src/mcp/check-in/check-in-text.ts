@@ -14,6 +14,7 @@ import type { RunningRow, CheckIn } from "./check-in-record.types.ts";
 import type { Part } from "./check-in-reads.types.ts";
 import type { PressureWithState, Said } from "./check-in-text.types.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { ProgramThreads } from "../../ticket-mode/host-pressure/forced-saves.types.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
@@ -170,7 +171,7 @@ function queuedPart({ record, reads }: Said): string[] {
 function hostPart({ reads, now }: Said): string[] {
   const host = reads.host.value;
   if (host === null) return [`Host: unknown (/api/host: ${oneLine(reads.host.failure ?? "not served", 160)})`];
-  return [loadLine(host, now), pressureLine(host), versionLine(host.update, now)];
+  return [loadLine(host, now), pressureLine(host), ...diskLine(host), versionLine(host.update, now)];
 }
 
 /** Whether the host is calm or under `pressure` and of what, and its free memory. PURE. */
@@ -179,6 +180,25 @@ function pressureLine({ pressure }: HostRead): string {
   const { state, availableBytes, totalBytes, swapTotalBytes, swapUsedBytes } = pressure;
   const memory = amountWords({ availableBytes, totalBytes, swapTotalBytes, swapFreeBytes: swapTotalBytes - swapUsedBytes });
   return `Pressure: ${state}${stalledWords(pressure)}; ${memory}`;
+}
+
+/** What forces the disk's saves, as the host's `pressure` says it (HEY-487), on one line; nothing on a calm disk and from a board that does not say. PURE. */
+function diskLine({ pressure }: HostRead): string[] {
+  const saves = pressure !== undefined && "forcedSaves" in pressure ? pressure.forcedSaves : undefined;
+  if (saves === undefined) return [];
+  if ("unreadable" in saves) return [`Disk: what waits for a forced save cannot be read (/proc wchan: ${oneLine(saves.unreadable, 80)})`];
+  const [first, ...others] = saves.programs;
+  if (first === undefined) return ["Disk: no thread seen waiting for a forced save"];
+  const named = others.map((program) => `; ${program.threads} ${verbFor(program.threads)} ${programWords(program)}`);
+  return [`Disk: ${first.threads} of ${saves.waiting} thread${saves.waiting === 1 ? "" : "s"} waiting for a forced save ${verbFor(first.threads)} ${programWords(first)}${named.join("")}`];
+}
+
+const verbFor = (count: number): string => (count === 1 ? "was" : "were");
+
+/** A `program` with its `runs` and their counts, as `chrome-headless (A11-1052 41, A11-1042 16)`; its name alone when no run holds it. PURE. */
+function programWords({ program, runs }: ProgramThreads): string {
+  if (runs.every(({ run }) => run === null)) return program;
+  return `${program} (${runs.map(({ run, threads }) => `${run ?? "no run"} ${threads}`).join(", ")})`;
 }
 
 /** What stalls (`psi`) on a host whose `state` is not calm, or nothing. PURE. */

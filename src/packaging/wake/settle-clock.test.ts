@@ -25,7 +25,7 @@ test("#3769 (1): the settle waits what it always did unless a test clock is set 
 
 test("#3769 (3): nothing under the host's unit files sets the test clock (the positive control is the scan itself)", () => {
   const files = readdirSync(HOST_DIR, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
-  assert.ok(files.includes("work-tick.service.in"), `the scan must reach the tick's unit; it read ${files.join(", ")}`);
+  assert.ok(files.includes("worktree-prune.service.in"), `the scan must reach the shipped units; it read ${files.join(", ")}`);
   assert.ok(hasTestClock(`Environment=${SETTLE_TEST_CLOCK_ENV}=0`), "the marker recognises a unit that DID set it");
   const offenders = files.filter((name) => hasTestClock(readFileSync(join(HOST_DIR, name), "utf8")));
   assert.deepEqual(offenders, [], "a unit that sets the test clock would make the production tick settle in no time");

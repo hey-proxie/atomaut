@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick-program.ts";
 import { handoffId, handoffQueuePath, ledgerPathFrom, readHandoffs, queueHandoff, dropHandoffs, staleHandoffs, nothingToDeliver, HANDOFF_STALE_MS, HANDOFF_QUEUE_FILE } from "../../wake/seat-reset.ts";
 import { handoffOrder } from "../../wake/session-endings.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
@@ -167,17 +166,6 @@ test("an order nobody ever takes is NAMED, never silently held", () => {
   assert.deepEqual(staleHandoffs([fresh], now).map((h) => h.id), [],
     "a minute old is the ordinary case, and must not be shouted about");
   assert.deepEqual(staleHandoffs([fresh, old], now).map((h) => h.id), ["handoff/ceo/1"]);
-});
-
-test("A QUIET GATE STILL RUNS wake WHEN AN ORDER IS QUEUED", () => {
-  assert.deepEqual(afterGate(GATE.QUIET), { deliver: false, exit: TICK_EXIT.QUIET },
-    "an empty queue is still a quiet tick");
-  assert.deepEqual(afterGate(GATE.QUIET, { queued: 0 }), { deliver: false, exit: TICK_EXIT.QUIET });
-  const queued = afterGate(GATE.QUIET, { queued: 2 });
-  assert.equal(queued.deliver, true);
-  assert.match(String(queued.why), /2 authored order\(s\) are queued/);
-  assert.equal(afterGate(GATE.CANNOT_ASK, { queued: 2 }).deliver, false,
-    "a gate that could not ask still stops the tick -- a queued order is not a reason to guess");
 });
 
 test("an empty stdin is NOT a quiet tick while an order is queued", () => {

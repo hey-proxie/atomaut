@@ -71,7 +71,7 @@ function renderedToolForm(name: string, host: Scratch, tool: string): string {
   const parsed = parseHostConfig(readFileSync(host.hostFile, "utf8"), "scratch host.json");
   const template = readFileSync(join(SHIPPED_DIR, `${name}.service.in`), "utf8");
   const values = templateValues(parsed, { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] });
-  return toolForm(`${name}.service.in`, renderTemplate(template, values, name), { tool, checkout: host.project, beforeTicks: [] });
+  return toolForm(`${name}.service.in`, renderTemplate(template, values, name), { tool, checkout: host.project });
 }
 
 /**

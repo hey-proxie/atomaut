@@ -118,7 +118,7 @@ test("#1858: the installer uses `enable --now`, never a bare `enable`", () => {
 
 test("#1858: every unit this repository ships is discovered -- against the real directory", () => {
   const units = shippedUnits();
-  assert.ok(units.includes("a11ign-work-tick.timer"), "the tick timer is the one known-good unit");
+  assert.ok(units.includes("a11ign-worktree-prune.timer"), "the prune timer is the one known-good unit");
   assert.ok(units.includes("a11ign-corpus-release-nightly.timer"),
     "and the project's own nightly, read from `.agent-org/units/` beside the tool's templates");
   assert.ok(units.every((u) => !u.startsWith("a11ign-fleet-gated-nightly")),

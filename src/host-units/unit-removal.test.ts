@@ -61,18 +61,18 @@ function installedOrgHost({ failing = "" } = {}) {
 test("HEY-296: on a tickets host one update leaves only the units the mode uses, and a second changes nothing", () => {
   const host = installedOrgHost();
   const before = host.names();
-  assert.ok(before.includes(unit("work-tick.timer")) && before.includes(unit("trace-publish-serve.service")), "POSITIVE CONTROL: the org's units are installed");
+  assert.ok(before.includes(unit("trace-publish.timer")) && before.includes(unit("trace-publish-serve.service")), "POSITIVE CONTROL: the org's units are installed");
 
   host.upkeep();
 
   assert.deepEqual(host.names(), TICKET_UNITS);
-  assert.ok(host.calls.includes(`disable --now ${unit("work-tick.timer")}`), "a timer is disabled and stopped");
+  assert.ok(host.calls.includes(`disable --now ${unit("trace-publish.timer")}`), "a timer is disabled and stopped");
   assert.ok(host.calls.includes(`disable --now ${unit("otel-receiver.service")}`), "and a long-running service");
-  assert.ok(host.calls.includes(`stop ${unit("work-tick.service")}`), "a oneshot is stopped");
+  assert.ok(host.calls.includes(`stop ${unit("trace-publish.service")}`), "a oneshot is stopped");
   assert.ok(host.calls.includes(`reset-failed ${unit("trace-ingest.service")}`));
   assert.equal(host.calls.filter((call) => call === "daemon-reload").length, 1);
-  assert.ok(host.calls.indexOf(`disable --now ${unit("work-tick.timer")}`) < host.calls.indexOf(`stop ${unit("work-tick.service")}`), "the timer goes before its service");
-  assert.ok(host.said.some((line) => line.startsWith(`REMOVED ${unit("work-tick.timer")}: this host's mode is \`tickets\``)));
+  assert.ok(host.calls.indexOf(`disable --now ${unit("trace-publish.timer")}`) < host.calls.indexOf(`stop ${unit("trace-publish.service")}`), "the timer goes before its service");
+  assert.ok(host.said.some((line) => line.startsWith(`REMOVED ${unit("trace-publish.timer")}: this host's mode is \`tickets\``)));
 
   host.calls.length = 0;
   host.said.length = 0;
@@ -87,31 +87,71 @@ test("HEY-296: on an org host nothing is removed", () => {
   assert.deepEqual([host.names(), host.calls], [before, []]);
 });
 
+/** The units an older release installed for row mode, which the tool ships no longer. */
+const RETIRED = ["shadow-window.service", "shadow-window.timer", "work-tick.service", "work-tick.timer"].map(unit);
+
+/**
+ * One update of a host that an older release left the retired units on, and a second one after it.
+ * @param mode the mode the host runs in
+ */
+function assertRetiredUnitsGo(mode: "org" | "tickets") {
+  const host = installedOrgHost();
+  hostUnitsUpkeep(host.deps(mode));
+  const current = host.names();
+  for (const name of RETIRED) writeFileSync(join(host.installedDir, name), "[Unit]\n");
+  host.calls.length = 0;
+  host.said.length = 0;
+
+  hostUnitsUpkeep(host.deps(mode));
+
+  assert.deepEqual(host.names(), current, `${mode}: only the retired units went`);
+  const timerStopped = host.calls.indexOf(`disable --now ${unit("work-tick.timer")}`);
+  assert.ok(timerStopped !== -1 && timerStopped < host.calls.indexOf(`stop ${unit("work-tick.service")}`), "the timer goes before its service");
+  assert.ok(host.said.some((line) => line.startsWith(`REMOVED ${unit("work-tick.timer")}: the tool no longer ships it`)));
+
+  host.calls.length = 0;
+  hostUnitsUpkeep(host.deps(mode));
+  assert.deepEqual(host.calls, [], `${mode}: a second update changes nothing`);
+}
+
+test("an update removes the units of a retired template on an org host and on a tickets host, the timers first, and says why once", () => {
+  assertRetiredUnitsGo("org");
+  assertRetiredUnitsGo("tickets");
+});
+
+test("a retired name the project keeps as its own unit stays", () => {
+  const host = installedOrgHost();
+  const projectUnitsDirectory = temporaryDirectory("unit-removal-project-");
+  writeFileSync(join(projectUnitsDirectory, unit("work-tick.timer")), "[Timer]\n");
+  hostUnitsUpkeep({ ...host.deps("org"), projectUnitsDir: projectUnitsDirectory, units: { ...UNITS, own: [unit("work-tick.timer")] } });
+  assert.ok(host.names().includes(unit("work-tick.timer")));
+});
+
 test("HEY-296: a masked unit, a name the tool does not ship and a drop-in folder are left, and a text edited by hand is kept", () => {
   const host = installedOrgHost();
   const masked = join(host.installedDir, unit("chairman-watch.timer"));
   rmSync(masked);
   symlinkSync("/dev/null", masked);
-  writeFileSync(join(host.installedDir, unit("work-tick.service")), "[Service]\n# edited by hand\n");
+  writeFileSync(join(host.installedDir, unit("trace-publish.service")), "[Service]\n# edited by hand\n");
   writeFileSync(join(host.installedDir, unit("fleet-nightly.timer")), "[Timer]\n");
-  mkdirSync(join(host.installedDir, `${unit("work-tick.service")}.d`));
+  mkdirSync(join(host.installedDir, `${unit("trace-publish.service")}.d`));
 
   host.upkeep();
 
   assert.ok(lstatSync(masked).isSymbolicLink(), "the masked unit is still masked");
   const fleetTimer = unit("fleet-nightly.timer");
   assert.ok(existsSync(join(host.installedDir, fleetTimer)), "a name the tool does not ship stays");
-  const workTickDropIns = `${unit("work-tick.service")}.d`;
-  assert.ok(existsSync(join(host.installedDir, workTickDropIns)), "the drop-in folder stays");
-  assert.ok(!host.names().includes(unit("work-tick.service")), "the unit edited by hand was removed");
-  assert.deepEqual(host.keptOf(unit("work-tick.service")), ["[Service]\n# edited by hand\n"]);
+  const tracePublishDropIns = `${unit("trace-publish.service")}.d`;
+  assert.ok(existsSync(join(host.installedDir, tracePublishDropIns)), "the drop-in folder stays");
+  assert.ok(!host.names().includes(unit("trace-publish.service")), "the unit edited by hand was removed");
+  assert.deepEqual(host.keptOf(unit("trace-publish.service")), ["[Service]\n# edited by hand\n"]);
 });
 
 test("HEY-296: a unit that cannot be stopped keeps its file and is said, the others still go, and the next update tries again", () => {
-  const host = installedOrgHost({ failing: unit("work-tick.timer") });
+  const host = installedOrgHost({ failing: unit("trace-publish.timer") });
 
-  assert.throws(host.upkeep, new RegExp(`COULD NOT REMOVE ${unit("work-tick.timer")}: the manager said no`));
-  assert.ok(host.names().includes(unit("work-tick.timer")), "the file is still there");
+  assert.throws(host.upkeep, new RegExp(`COULD NOT REMOVE ${unit("trace-publish.timer")}: the manager said no`));
+  assert.ok(host.names().includes(unit("trace-publish.timer")), "the file is still there");
   assert.ok(!host.names().includes(unit("trace-ingest.timer")), "the next one was removed");
 
   host.allow();
@@ -122,11 +162,11 @@ test("HEY-296: a unit that cannot be stopped keeps its file and is said, the oth
 test("HEY-296: a project's own unit is left, even under a name the tool also ships", () => {
   const host = installedOrgHost();
   const projectUnitsDirectory = temporaryDirectory("unit-removal-project-");
-  writeFileSync(join(projectUnitsDirectory, unit("work-tick.timer")), "[Timer]\n");
+  writeFileSync(join(projectUnitsDirectory, unit("trace-publish.timer")), "[Timer]\n");
 
-  hostUnitsUpkeep({ ...host.deps("tickets"), projectUnitsDir: projectUnitsDirectory, units: { ...UNITS, own: [unit("work-tick.timer")] } });
+  hostUnitsUpkeep({ ...host.deps("tickets"), projectUnitsDir: projectUnitsDirectory, units: { ...UNITS, own: [unit("trace-publish.timer")] } });
 
-  assert.ok(host.names().includes(unit("work-tick.timer")), "the project's unit stays");
+  assert.ok(host.names().includes(unit("trace-publish.timer")), "the project's unit stays");
   assert.ok(!host.names().includes(unit("trace-ingest.timer")), "POSITIVE CONTROL: the tool's own are removed");
 });
 

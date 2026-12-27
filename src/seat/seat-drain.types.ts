@@ -23,11 +23,19 @@ export type Queued = { seat: string; queuePath: string; };
 /** The drain a listener makes for one seat: it resolves when the seat's queued entries are delivered or the attempt ends. */
 export type SeatDrain = (seat: string, queuePath: string, until?: AbortSignal) => Promise<void>;
 
-/** The herdr wait for one seat, given the herdr session it lives in. */
-export type SessionWait = (session: string) => Promise<unknown>;
+/** Where a line is said. */
+export type LineSink = (line: string) => void;
 
-/** The session and log a delivery is made with, on top of the drain's own seams. */
-export type DeliveryOptions = { session: string; log: (line: string) => void; };
+/** Where a drain says what became of a seat's orders. */
+export type DrainReport = {
+  /** The orders went: says each line. */
+  delivered: (seat: string, lines: string[]) => void;
+  /** The orders still wait: says the line when it is not the one said last. */
+  held: (seat: string, line: string) => void;
+};
+
+/** The session and report a delivery is made with, on top of the drain's own seams. */
+export type DeliveryOptions = { session: string; say: DrainReport; };
 
 /** The herdr session a seat's allowance is asked in. */
 export type SessionOption = { session: string; };

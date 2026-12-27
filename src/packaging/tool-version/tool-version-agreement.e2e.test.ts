@@ -33,10 +33,7 @@ const { agreement, agreementReport } = library;
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-10-04T20:00:00Z");
-/**
- * Written out as 13 minutes, never as `shippedReleaseCycleMs()`: the derivation is pinned on its own below, and a test that reads the constant it checks passes whatever it is.
- * It must exceed the update path's own latency: the median gap between releases is not the cycle, or one of them would fire on every tick.
- */
+/** A cycle of this file's own, so no test here depends on how `releaseCycleMs` derives the real one. */
 const CYCLE = 13 * MINUTE;
 const TAGS = ["v0.9.0", "v0.21.3", "v0.22.0"];
 const NEWEST_OLD = NOW - 30 * MINUTE;

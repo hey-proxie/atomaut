@@ -13,7 +13,6 @@ const EVERY_MODE: readonly HostMode[] = ["org", "tickets"];
  * post reports the org's decision provider, and the OTel receiver feeds the trace store: each is the org's.
  */
 export const UNIT_MODES: Readonly<Record<string, readonly HostMode[]>> = Object.freeze({
-  "work-tick.service.in": ORG_ONLY, "work-tick.timer.in": ORG_ONLY,
   "chairman-watch.service.in": ORG_ONLY, "chairman-watch.timer.in": ORG_ONLY,
   "trace-ingest.service.in": ORG_ONLY, "trace-ingest.timer.in": ORG_ONLY,
   "trace-publish.service.in": ORG_ONLY, "trace-publish.timer.in": ORG_ONLY,

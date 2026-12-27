@@ -2,26 +2,27 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+import { parseDeclarationJson, readDeclaration } from "../host-config/declaration-fields.ts";
 import { hostModeOf } from "./host-mode.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
 import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
-import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
+import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
-import { HOST_ENV, WORK_TICK_TEMPLATE, toolForm, withoutWorkTickUpdate, isToolCommand } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
+import { HOST_ENV, toolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 import type { HostModeReading } from "./host-mode.types.ts";
-import type { BeforeTick, HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
-import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader, ShippedHostScriptsOptions } from "./shipped-unit-texts-and-declarations.types.ts";
-export { TOOL_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
+import type { HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
+import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, RepositoryDeclaration, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader, ShippedHostScriptsOptions } from "./shipped-unit-texts-and-declarations.types.ts";
+export { TOOL_ENTRIES, RETIRED_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 export { environmentDeclarations, identityDeclarations } from "./shipped-unit-texts-and-declarations/unit-environment-reading.ts";
-export { HOST_ENV, TOOL_UPDATE_EXEC, toolForm, withoutWorkTickUpdate, workTickToolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
+export { HOST_ENV, toolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 export { SEAT_KEEPING_AUTO_MEMORY, autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 export { entriesFromCommand, execCommands, opaqueCommands, packageScripts, programCandidates, RUNS_PACKAGE_SCRIPT, unitEntryPoints } from "./shipped-unit-texts-and-declarations/unit-program-reading.ts";
 export { shellCommandWords, shellSpawnsGh } from "../lib/text/shell-command-words.ts";
-export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDependencies, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/index.types.ts";
+export type { EventsDeclaration, HostConfig, ShippedContext, ShippedDependencies, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/index.types.ts";
 
 
 /**
@@ -291,15 +292,14 @@ export function shippedUnitText(unit: string, dependencies: ShippedDependencies 
 }
 
 function installedUnitText({ shipped, rendered, env, context }: InstalledUnitTextParts): string {
-  const { read, values, host, beforeTicks, hostFile } = context;
+  const { read, values, host, hostFile } = context;
   const declared = host().tool;
   if (declared === undefined) return rendered;
   const tool = runningToolOf(host(), env) ?? declared;
   const { checkout } = values();
   const settings = primarySettingsOf(host()) ?? checkout;
-  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepository(settings, read) ?? undefined, agentHome: agentOrgHome(env, host().home) });
-  const runnable = shipped === WORK_TICK_TEMPLATE && isRunningInstalledRelease(host(), env, tool) ? withoutWorkTickUpdate(installed) : installed;
-  return namingHostFile(runnable, checkout, hostFileTold(host(), hostFile()));
+  const installed = toolForm(shipped, rendered, { tool, checkout, settings, repo: readProjectRepository(settings, read) ?? undefined, agentHome: agentOrgHome(env, host().home) });
+  return namingHostFile(installed, checkout, hostFileTold(host(), hostFile()));
 }
 
 /**
@@ -321,11 +321,6 @@ export function runningToolOf(host: HostConfig, environment: NodeJS.ProcessEnv):
   return installedToolLink(toolDirectory(environment, host.home)) ?? host.tool;
 }
 
-/** Whether `tool`, the directory a unit of `host` runs (as `environment` places the agent-org home), is the installed `current` link: a version folder, which is not a git checkout. */
-function isRunningInstalledRelease(host: HostConfig, environment: NodeJS.ProcessEnv, tool: string): boolean {
-  return tool === installedToolLink(toolDirectory(environment, host.home));
-}
-
 /**
  * The installed `text` with every line that tells a service the host file is in `checkout` naming `hostFile` instead ({@link hostFileTold}'s)
  * (HEY-2): a project whose settings are kept apart from its checkout has no host file in the repository, so a unit pointed there would refuse.
@@ -336,7 +331,7 @@ function namingHostFile(text: string, checkout: string, hostFile: string): strin
 
 /**
  * The repository a project declares as its own (the first `code` entry, as `parseProjectDeclaration` reads it), or `null` when its
- * declaration names none. Lenient about the REST of the file on purpose: this is read beside `beforeTick` and must not be the second place
+ * declaration names none. Lenient about the REST of the file on purpose: this must not be the second place
  * a half-written declaration is refused for an unrelated field; a value that IS there but is not a `owner/name` slug is refused, since it
  * is written into a unit line.
  * @param settings the project's settings root
@@ -344,7 +339,7 @@ function namingHostFile(text: string, checkout: string, hostFile: string): strin
  */
 export function readProjectRepository(settings: string, read: typeof readFileSync): string | null {
   const path = join(settings, PROJECT_DECLARATION_PATH);
-  const parsed = JSON.parse((read as Utf8FileReader)(path, "utf8"));
+  const parsed = readDeclaration(path, read as Utf8FileReader, parseDeclarationJson) as RepositoryDeclaration | null;
   const repository = Array.isArray(parsed?.code) ? parsed.code[0]?.repo : undefined;
   if (repository === undefined) return null;
   if (typeof repository !== "string" || !REPO_SLUG.test(repository)) {
@@ -369,7 +364,6 @@ export function shippedContext({ shippedDir: toolDirectory = SHIPPED_DIR, projec
     read,
     host: () => host ?? homeHostConfig(),
     values: memoized(() => withTool(host ?? homeHostConfig(), templateValues(host ?? homeHostConfig(), units ?? readUnitsDeclaration()), environment)),
-    beforeTicks: () => beforeTicksOf(host ?? homeHostConfig(), read),
     hostFile: () => hostConfigPath({ env: environment }),
   };
 }
@@ -377,39 +371,6 @@ export function shippedContext({ shippedDir: toolDirectory = SHIPPED_DIR, projec
 function memoized<T>(compute: Computation<T>): Memoized<T> {
   let memo: MemoBox<T> | undefined;
   return () => (memo ??= { value: compute() }).value;
-}
-
-/**
- * What each project the host serves asks to have run before a tick, in the order `host.json` lists them. A project that declares
- * none is skipped (it may need none), and a declaration that cannot be read REFUSES: a tick that silently skipped a project's
- * `beforeTick` would leave that project's checkout stale for as long as nobody looked.
- * @param host the host whose projects are read
- * @param read the file reader
- */
-function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[] {
-  const ticks: BeforeTick[] = [];
-  for (const project of host.projects) {
-    const tick = beforeTickOf(project, host, read);
-    if (tick !== null) ticks.push(tick);
-  }
-  return ticks;
-}
-
-/**
- * The `beforeTick` one project declares, or `null` when it declares none.
- * @param project the project whose declaration is read
- * @param host the host the project is served by
- * @param read the file reader
- */
-function beforeTickOf(project: HostConfig["projects"][number], host: HostConfig, read: typeof readFileSync): BeforeTick | null {
-  const { id, checkout } = project;
-  const settings = settingsOf(project);
-  const command = readBeforeTick(settings, read as Utf8FileReader);
-  if (command === null) return null;
-  if (isToolCommand(command) && id !== host.primary) {
-    throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, { source: join(settings, PROJECT_DECLARATION_PATH) });
-  }
-  return { checkout, command };
 }
 
 /**

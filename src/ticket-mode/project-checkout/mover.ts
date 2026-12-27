@@ -1,13 +1,12 @@
 /**
  * The pass that keeps each project's checkout at origin's default branch (HEY-247).
  *
- * THE BOARD READS ITS DECLARATION (`.agent-org/project.json`) FROM THE PROJECT CHECKOUT, and the only thing that moved that checkout was the `beforeTick` command, as an `ExecStartPre=-` of the row-mode work-tick unit, whose
- * timer is disabled on the agents host (ADR 0019). The checkout went 26 h stale, still declared a repository main had dropped, and the doctor cloned it again. The clone-install sweep stood aside for it ("a mover moves it")
+ * THE BOARD READS ITS DECLARATION (`.agent-org/project.json`) FROM THE PROJECT CHECKOUT, and the only thing that moved that checkout was the `beforeTick` command, run by row mode's work-tick unit, which was
+ * disabled and is now deleted (ADR 0019). The checkout went 26 h stale, still declared a repository main had dropped, and the doctor cloned it again. The clone-install sweep stood aside for it ("a mover moves it")
  * every ten minutes, and nothing moved it.
  *
  * SO THE BOARD RUNS THE COMMAND ITSELF, in the clone-install sweep's ten minutes, for each project of the host file that declares a `beforeTick`: fetch origin's default branch, and run the command in the checkout
- * when it has been behind for {@link GRACE_MS} or more, or when the last run failed. The grace is what keeps two movers apart: where the work-tick timer runs it moves the checkout every two minutes, so the board never finds it ten
- * minutes behind and never runs the command; the board asks systemd nothing. What it did is kept in the checkout's `.git` ({@link ./record.ts}), where the host alert reads it.
+ * when it has been behind for {@link GRACE_MS} or more, or when the last run failed. What it did is kept in the checkout's `.git` ({@link ./record.ts}), where the host alert reads it.
  */
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -25,7 +24,7 @@ import type { ProjectCheckout } from "./projects.types.ts";
 import { readRecord, writeRecord } from "./record.ts";
 import type { CheckoutRecord, LastRun } from "./record.types.ts";
 
-/** How long a checkout must have been behind before the board runs its command: two movers must not race, and the work-tick timer, where it runs, moves it every two minutes. */
+/** How long a checkout must have been behind before the board runs its command, so that a person who is moving it by hand is not raced. */
 export const GRACE_MS = 10 * 60_000;
 
 /** A command that runs longer than this is ended: a network that stalls must not hold the sweep for good. */

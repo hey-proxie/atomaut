@@ -222,7 +222,7 @@ test("HEY-383: when a host:install unit names the fallback host file, the sentin
   const home = temporaryDirectory("test-host-units-");
   const own = hostNaming(join(home, ".atomaut"), []);
   const project = hostNaming(join(home, "project"), []);
-  write(join(home, ".config", "systemd", "user", "acme-work-tick.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);
+  write(join(home, ".config", "systemd", "user", "acme-worktree-prune.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);
   const changed = await watchLiveHost({}, home);
   for (const host of [own, project]) writeFileSync(host, "{}");
   assert.deepEqual(changed().toSorted(compareCodeUnits), [own, project].toSorted(compareCodeUnits));

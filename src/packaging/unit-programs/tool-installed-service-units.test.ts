@@ -68,7 +68,7 @@ test("agent-org#498: the trace store's ingest unit declares its account and comp
 
   const rendered = service.replaceAll("@@checkout@@", "/p").replaceAll("@@binDir@@", "/b").replaceAll("@@home@@", "/h").replaceAll("@@workersDir@@", "/w");
   assert.match(rendered, /^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/trace\/freshness\.ts$/m, "POSITIVE CONTROL: the shipped form is the one the tool form rewrites");
-  const installed = toolForm("trace-ingest.service.in", rendered, { tool: "/tool", checkout: "/project", beforeTicks: [] });
+  const installed = toolForm("trace-ingest.service.in", rendered, { tool: "/tool", checkout: "/project" });
   assert.match(installed, /^WorkingDirectory=\/tool$/m);
   assert.match(installed, /^Environment=ATOMAUT_HOST=\/project\/\.agent-org\/host\.json$/m, "told where the host's declaration is: the incident is posted on the declared tracker");
   assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/trace\/freshness\.ts$/m);

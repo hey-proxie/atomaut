@@ -8,9 +8,9 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
 import { hostWith, plainHost3443, hasLine } from "./host-units-fixture.ts";
-import { SHIPPED_DIR, execCommands, shippedUnitText, workTickToolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { HostConfigRefusal, parseBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../../host/host-config.ts";
-import type { BeforeTickDeclaration, ThrownError } from "./tool-form-hosts.types.ts";
+import { SHIPPED_DIR, execCommands, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { HostConfigRefusal, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../../host/host-config.ts";
+import type { ThrownError } from "./tool-form-hosts.types.ts";
 
 const TOOL_3443 = "/srv/tools/agent-org";
 const thrownBy = (extra: Record<string, unknown>): ThrownError | null => {
@@ -70,13 +70,6 @@ test("#3443 (6): the chairman listener and watcher render `node <tool>/src/...` 
 });
 
 /**
- * The wrapper a project's declared `beforeTick` is run in: its own checkout, since a unit cannot set a directory per line. The command after it is checked like any other.
- *
- * @param command the command as the unit runs it
- */
-const IN_PROJECT_CHECKOUT = (command: string) => command.replace(/^\/usr\/bin\/env -C \S+ /, "");
-
-/**
  * The `timeout` wrapper the prune's tool pass runs under. `timeout` runs the program after it and nothing of its own, so the walk checks that program.
  *
  * @param command the command as the unit runs it
@@ -88,10 +81,8 @@ const SYSTEM_PROGRAM_SERVICES: Readonly<Record<string, RegExp>> = { "tmp-ageout.
 
 test("#3443 + #3464: THE PROPERTY -- every shipped service that runs atomaut code runs it, in tool form, from the one tool checkout", () => {
   const units = readUnitsDeclaration();
-  const { beforeTick } = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/project.json"), "utf8")) as BeforeTickDeclaration;
-  assert.equal(beforeTick, "atomaut primary:update", "POSITIVE CONTROL: the project declares a TOOL command, not `pnpm run`, so there is a beforeTick for the walk to reach");
   const templates = readdirSync(SHIPPED_DIR).filter((name: string) => name.endsWith(".service.in"));
-  assert.ok(templates.includes("chairman-listen.service.in") && templates.includes("work-tick.service.in") && templates.includes("event-receiver.service.in"), `POSITIVE CONTROL: the walk sees the services (${templates.join(", ")})`);
+  assert.ok(templates.includes("chairman-listen.service.in") && templates.includes("worktree-prune.service.in") && templates.includes("event-receiver.service.in"), `POSITIVE CONTROL: the walk sees the services (${templates.join(", ")})`);
   const assertCommandRunsTool = (unit: string, command: string) => {
     assert.doesNotMatch(command, /\bpnpm\b|\bnpm\b|packages\/agent-org/, `${unit} runs ${command}, which is not the tool checkout's code`);
     const [program, ...commandArguments] = command.split(/\s+/);
@@ -105,7 +96,7 @@ test("#3443 + #3464: THE PROPERTY -- every shipped service that runs atomaut cod
     const installed = shippedUnitText(unit, { host: webhookToolHost3443() }) ?? "";
     assert.ok(hasLine(installed, `WorkingDirectory=${TOOL_3443}`), `${unit} runs from the tool checkout`);
     assert.ok(hasLine(installed, `Environment=ATOMAUT_HOST=${PROJECT_ROOT}/.agent-org/host.json`), `${unit} resolves its project from the host's declaration`);
-    const commands = execCommands(installed).map((c) => IN_PROJECT_CHECKOUT(UNDER_TIMEOUT(c)));
+    const commands = execCommands(installed).map((c) => UNDER_TIMEOUT(c));
     for (const command of commands) assertCommandRunsTool(unit, command);
   };
   const assertRunsSystemProgram = (template: string) => {
@@ -114,21 +105,6 @@ test("#3443 + #3464: THE PROPERTY -- every shipped service that runs atomaut cod
     for (const command of execCommands(installed)) assert.match(command, SYSTEM_PROGRAM_SERVICES[template]!);
   };
   for (const template of templates) (Object.hasOwn(SYSTEM_PROGRAM_SERVICES, template) ? assertRunsSystemProgram : assertUnitRunsTool)(template);
-  const workTick = shippedUnitText(renderedName("work-tick.service.in", units.prefix), { host: toolHost3443() }) ?? "";
-  assert.ok(hasLine(workTick, `ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`),
-    "POSITIVE CONTROL: the project's beforeTick is rendered, and it is the tool's own update-primary");
-});
-
-test("#3464: a `beforeTick` naming a tool command runs it from the tool, one that does not is the project's own, and an unknown or foreign one REFUSES", () => {
-  const rendered = renderTemplate(readFileSync(join(SHIPPED_DIR, "work-tick.service.in"), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), "work-tick");
-  const pre = (command: string) => workTickToolForm(rendered, TOOL_3443, [{ checkout: PROJECT_ROOT, command }]).split("\n").filter((line) => line.startsWith("ExecStartPre=")).slice(1);
-  assert.deepEqual(pre("atomaut primary:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`]);
-  assert.deepEqual(pre("atomaut primary:update --drift"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts --drift`], "arguments follow");
-  assert.deepEqual(pre("atomaut host:install"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/commands/host-units-cli.ts --install`], "the table's own fixed arguments come first, as in bin.ts");
-  assert.deepEqual(pre("atomaut pr:open edit 7"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/commands/pulls/pr-open-cli.ts edit 7`], "a mode takes their place, as in bin.ts");
-  assert.deepEqual(pre("npm run widgets:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} npm run widgets:update`], "a command of the project's own is run as written");
-  assert.throws(() => pre("atomaut no:such-command"), HostConfigRefusal, "an unknown tool command refuses");
-  assert.throws(() => pre("atomaut"), HostConfigRefusal, "and so does a bare `atomaut`");
 });
 
 /**
@@ -138,27 +114,9 @@ test("#3464: a `beforeTick` naming a tool command runs it from the tool, one tha
  */
 const renderShipped = (template: string) => renderTemplate(readFileSync(join(SHIPPED_DIR, template), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), template.replace(/\.service\.in$/, ""));
 
-test("#920: the work-tick unit weighs more than the default CPUWeight and the two maintenance units keep their Nice=", () => {
-  const weight = /^CPUWeight=(\d+)$/m.exec(renderShipped("work-tick.service.in"));
-  assert.ok(weight, "the work-tick unit declares a CPUWeight=");
-  assert.ok(Number(weight[1]) > 100, `a weight above the default 100 (it is ${weight[1]})`);
+test("#920: the two maintenance units keep their Nice= and declare no CPUWeight=", () => {
   for (const [template, nice] of [["tmp-prune.service.in", "19"], ["worktree-prune.service.in", "19"]]) {
     assert.match(renderShipped(template), new RegExp(`^Nice=${nice}$`, "m"), `${template} keeps Nice=${nice}`);
     assert.doesNotMatch(renderShipped(template), /^CPUWeight=/m, `${template} is slowed by Nice, not made heavier`);
   }
-});
-
-test("#3464: a tool command is the same command however its words are separated -- a tab or a run of spaces is accepted by parseBeforeTick, so it must not fall back to the project's pinned copy", () => {
-  const rendered = renderTemplate(readFileSync(join(SHIPPED_DIR, "work-tick.service.in"), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), "work-tick");
-  const pre = (command: string) => workTickToolForm(rendered, TOOL_3443, [{ checkout: PROJECT_ROOT, command }]).split("\n").filter((line) => line.startsWith("ExecStartPre=")).slice(1);
-  const viaTool = [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`];
-  const assertSpellingRunsFromTool = (spelling: string) => {
-    const declared = JSON.stringify({ schema: 1, beforeTick: spelling });
-    assert.equal(parseBeforeTick(declared), spelling, `POSITIVE CONTROL: parseBeforeTick ACCEPTS ${JSON.stringify(spelling)}, so the rendering below is what decides`);
-    assert.deepEqual(pre(spelling), viaTool, `${JSON.stringify(spelling)} runs from the tool`);
-  };
-  for (const spelling of ["atomaut\tprimary:update", "atomaut  primary:update", "atomaut \t primary:update"]) assertSpellingRunsFromTool(spelling);
-  assert.deepEqual(pre("atomaut  primary:update   --drift"), [`${viaTool[0]} --drift`], "arguments are split the same way, and joined by one space");
-  assert.throws(() => pre("atomaut\tno:such-command"), HostConfigRefusal, "an unknown tool command refuses however it is spelt");
-  assert.deepEqual(pre("npm\trun widgets:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} npm\trun widgets:update`], "a project's own command is still run as written");
 });
