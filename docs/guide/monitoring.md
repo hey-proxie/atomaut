@@ -83,7 +83,7 @@ Wait about a minute after an install before you look for numbers: the first figu
 
 The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`.
 
-`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. The replaced file is kept as `<name>.yaml.bak`. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. Everything else stays as installed until you run the installer again: the dashboards, the alert rules, the containers, the tunnel and Vector itself.
+`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. The replaced file is kept as `<name>.yaml.bak`. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. On the store host it also brings the dashboards up to date (see [A project's dashboards](#a-projects-dashboards)). Everything else stays as installed until you run the installer again: the alert rules, the containers, the tunnel and Vector itself.
 
 Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
 
@@ -178,6 +178,29 @@ To change a threshold or the list, edit the files of [`host/monitoring/`](../../
 ```bash
 ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src/monitoring/replay.host.test.ts src/monitoring/stays-failed.host.test.ts src/monitoring/silence-rule.host.test.ts
 ```
+
+## A project's dashboards
+
+A project puts its Grafana dashboards in a `grafana/` folder at the root of its repository, one `*.json` file each, and the store host takes them by itself. Name the repositories in the store host's file:
+
+```json
+"tickets": {
+  "monitoring": {
+    "dashboards": ["example/shop"]
+  }
+}
+```
+
+Every `atomaut update` on the store host that installs atomaut's units (about every 10 minutes; not on a ticket-only host), and the store's install at its end, reads the files directly in `grafana/` of each repository, at its default branch, as the GitHub account the update runs under. So a merged dashboard is in Grafana within about 10 minutes, under its own title. Each file goes to `grafana/dashboards/projects/<owner>/<name>/` in `~/.local/share/atomaut-monitoring`, a folder that is the tool's alone. No container is restarted. The same update replaces atomaut's own dashboards when the release holds others, and removes one that an earlier update or install put there and the release no longer holds.
+
+The update's output says each file it installs, replaces or removes, and says nothing when nothing changed. A file is refused, with the repository, the file and the reason, and the update says `COULD NOT INSTALL the dashboards`, when:
+
+- its name is not letters, digits, `.`, `_` and `-` ending in `.json`, or it is larger than 1 MB;
+- it is not a JSON object with a `panels` list;
+- it has no `uid` of at most 40 letters, digits, `-` and `_`, or no `title`;
+- its uid or its title is used by one of atomaut's dashboards, by a file somebody copied into the dashboards folder (the line names the file to delete), or by a file that comes before it: repositories in the setting's order, files by name. Grafana saves no dashboard of the folder while one uid or title is used twice.
+
+An installed file stays when its repository cannot be read (a `level=warn` line says so) or when its new version is refused. It is removed when it is gone from the repository, when the repository is gone from the setting, or when a file that comes before it now has its uid or title. A private repository the account cannot read is one that cannot be read, and so is one whose file tree is too large for GitHub to list whole.
 
 ## On the board
 

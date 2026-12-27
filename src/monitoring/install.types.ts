@@ -40,6 +40,8 @@ export interface Seams {
   settle(): Promise<void>;
   /** Leaves in `directory` the Viewer token the board reads the alerts with. */
   viewerToken(directory: string): Promise<void>;
+  /** Takes the projects' dashboards into the store installed in `place`, and throws for one it refuses. */
+  takeDashboards(place: Place): void;
   /** What a scan of this host's journal found, as `scan.ts` words it. */
   scan(): Promise<string>;
   say(line: string): void;

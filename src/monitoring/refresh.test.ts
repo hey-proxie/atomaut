@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { defaultPlace } from "./install-program.ts";
 import type { Place } from "./install.types.ts";
-import type { CommandRecord, InstalledOptions, RefusalRule } from "./refresh.types.ts";
+import type { CommandRecord, InstalledOptions, Refreshed, RefusalRule } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";
+import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { refreshReleaseScript, refreshRules } from "./refresh.ts";
 import { receiveConfig, serviceText, vectorConfig } from "./render.ts";
 import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
@@ -149,3 +150,25 @@ test("a host with no release script gets none", () => {
   refreshReleaseScript(place, seams);
   assert.deepEqual([existsSync(join(place.dir, RELEASE_SCRIPT)), said], [false, []]);
 });
+
+test("an old dashboard of atomaut's on a store is replaced with no command run, and said (HEY-497)", () => {
+  const { place } = installed();
+  writeFileSync(join(place.dir, "compose.yaml"), "compose");
+  const { dashboard, said } = refreshedOldDashboard(place);
+  assert.deepEqual([dashboard === "old", said.length > 0], [false, true]);
+});
+
+test("a shipper's old dashboard is left alone (HEY-497)", () => {
+  const { dashboard, said } = refreshedOldDashboard(installed().place);
+  assert.deepEqual([dashboard, said], ["old", []]);
+});
+
+/** What an old dashboard of `place` holds after a refresh that names no project, and what was said. */
+function refreshedOldDashboard(place: Place): Refreshed {
+  const path = join(place.dir, "grafana/dashboards/hosts-and-failures.json");
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, "old");
+  const said: string[] = [];
+  refreshDashboards({ place, seams: { repositories: () => [], code: () => assert.fail("asked"), say: (line) => void said.push(line) } });
+  return { dashboard: readFileSync(path, "utf8"), said };
+}

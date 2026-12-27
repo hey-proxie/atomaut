@@ -2,12 +2,12 @@
  * `node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<key>] [--tunnel-key=<key>] [--dry-run] [--uninstall]`
  *
  * Installs the monitoring files of `host/monitoring/` on this host: Vector as a user service on both roles, and on the store the Compose stack and, with `--tunnel-to`, the SSH tunnel that
- * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules up to date (`refresh.ts`), and only those.
+ * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules (`refresh.ts`) and the dashboards (`project-dashboards/`) up to date, and only those.
  * @module
  */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -15,6 +15,7 @@ import { parseArgs } from "node:util";
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { INGEST_PORTS, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
+import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { scanJournal } from "./scan-program.ts";
 import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel } from "./tunnel.ts";
 import type { ReadyTunnel } from "./tunnel.types.ts";
@@ -76,7 +77,22 @@ export async function install(options: Options, place: Place, seams: Seams): Pro
   await checkStillRunning(options, seams);
   sayInstalled(options, place, seams);
   sayEach(prepared.lines, seams);
-  if (options.role === "store") await offerAlertsToBoard(place, seams);
+  if (options.role === "store") await finishStore(place, seams);
+}
+
+/** What an install of the store in `place` does through `seams` once the stack runs: the dashboards and the token, neither of which fails it. */
+async function finishStore(place: Place, seams: Seams): Promise<void> {
+  takeDashboards(place, seams);
+  await offerAlertsToBoard(place, seams);
+}
+
+/** Takes the projects' dashboards into the store in `place` through `seams`, as an update does. A failure is said and ends nothing: the store runs without them, and the next update tries again. */
+function takeDashboards(place: Place, seams: Seams): void {
+  try {
+    seams.takeDashboards(place);
+  } catch (error) {
+    seams.say(`COULD NOT INSTALL the dashboards: ${(error as Error).message}`);
+  }
 }
 
 /** Vector, then the store's stack and, when there is a `tunnel`, its files; on a shipper the script the tunnel's key runs. `options` says which role, `place` where, and `seams` what runs. */
@@ -151,7 +167,8 @@ function describe(options: Options, place: Place, seams: Seams): void {
   const configs = options.tunnelTo === null ? "vector.yaml" : "vector.yaml, receive.yaml (the write-only door for the shipper)";
   const tunnel = options.tunnelTo === null ? [] : [`make ${join(place.sshDir, KEY_NAME)} if it is missing, and put the tunnel's script, SSH settings and pinned host key in ${place.dir}`];
   const release = options.role === "shipper" ? [`put the tunnel's release script in ${place.dir}`] : [];
-  const lines = [`put Vector ${VECTOR_VERSION} and ${configs} in ${place.dir}`, ...tunnel, ...release, ...store, ...unitsOf(options).map((unit) => `install and start ${join(place.unitDir, unit)}`)];
+  const dashboards = options.role === "store" ? ["take the dashboards of the repositories tickets.monitoring.dashboards names"] : [];
+  const lines = [`put Vector ${VECTOR_VERSION} and ${configs} in ${place.dir}`, ...tunnel, ...release, ...store, ...dashboards, ...unitsOf(options).map((unit) => `install and start ${join(place.unitDir, unit)}`)];
   seams.say(["--dry-run: nothing was changed. It would:", ...lines.map((line) => `  ${line}`)].join("\n"));
 }
 
@@ -188,11 +205,19 @@ export function writeStoreFiles(directory: string, uid: number): void {
   cpSync(join(MONITORING_DIR, "compose.yaml"), join(directory, "compose.yaml"));
   const missedRules = join(directory, "grafana/provisioning/alerting/should-have-run.yaml");
   const removed = existsSync(missedRules) ? removedRules(readFileSync(missedRules, "utf8")) : [];
-  rmSync(join(directory, "grafana"), { recursive: true, force: true });
+  removeStoreGrafana(join(directory, "grafana"));
   cpSync(join(MONITORING_DIR, "grafana"), join(directory, "grafana"), { recursive: true });
   writeFileSync(missedRules, missedRunRules(expectedRuns(), removed));
   writeFileSync(join(directory, ".env"), `MONITORING_UID=${uid}\n`);
   writeAdminPassword(join(directory, "admin_password"));
+}
+
+/** Removes what the install puts in `folder`, all but the projects' dashboards: they stay while the code host cannot be read. */
+function removeStoreGrafana(folder: string): void {
+  const dashboards = join(folder, "dashboards");
+  const kept = existsSync(dashboards) ? readdirSync(dashboards).filter((name) => name !== PROJECTS) : [];
+  for (const name of kept) rmSync(join(dashboards, name), { recursive: true, force: true });
+  rmSync(join(folder, "provisioning"), { recursive: true, force: true });
 }
 
 /** Makes the password file at `path` once, and never prints it. Grafana reads it only when it first creates its database. */
@@ -241,13 +266,18 @@ const COMMANDS: Pick<Seams, "run" | "output"> = {
   output: printedBy,
 };
 
+const STORE_SEAMS: Pick<Seams, "viewerToken" | "takeDashboards"> = {
+  viewerToken: (directory) => makeViewerToken(directory, GRAFANA_URL),
+  takeDashboards: (place) => refreshDashboards({ place }),
+};
+
 export function liveSeams(): Seams {
   return {
     ...COMMANDS,
     fetchVector: (path) => fetchVector(path),
     readsWholeJournal: isReadingWholeJournal,
     settle: () => sleep(SETTLE_MS),
-    viewerToken: (directory) => makeViewerToken(directory, GRAFANA_URL),
+    ...STORE_SEAMS,
     scan: scanSummary,
     say: (line) => console.log(line),
     uid: process.getuid?.() ?? 0,

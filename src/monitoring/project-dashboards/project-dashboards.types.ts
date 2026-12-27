@@ -1,0 +1,65 @@
+import type { RowsRun } from "../../plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../plugins/contracts/code-host-rows.types.ts";
+import type { Place } from "../install.types.ts";
+
+/** What a project's repository is read through: the code host's two reads, and the runner they are made with. */
+export type DashboardCode = Readonly<{ rows: Pick<CodeHostRows, "treeFilesOf" | "rawFileTextOf">; run: RowsRun }>;
+
+/** What a refresh of the dashboards runs through, for tests to replace. */
+export type DashboardSeams = Readonly<{
+  /** The folder that holds this release's own dashboards. */
+  release: string;
+  /** The repositories `tickets.monitoring.dashboards` names, in its order. */
+  repositories: () => readonly string[];
+  /** The code host, asked for only when a repository is named. */
+  code: () => DashboardCode;
+  say: (line: string) => void;
+}>;
+
+/** Where the dashboards are refreshed, and what through: each defaults to the live installation. */
+export type RefreshDashboardsOptions = Readonly<{ place?: Place; seams?: Partial<DashboardSeams> }>;
+
+/** What a dashboard is known by in Grafana. */
+export type DashboardName = Readonly<{ uid: string; title: string }>;
+
+/** A file judged as a project's dashboard: what it is known by, or why it is not one. */
+export type Judgement = DashboardName | Readonly<{ refused: string }>;
+
+/** Who holds each uid and each title, by the words the holder is named with. */
+export type Claims = Readonly<{ uids: Map<string, string>; titles: Map<string, string> }>;
+
+/** A file of a repository's `grafana/` folder: its text, or why it could not be read. */
+export type FetchedFile = Readonly<{ text: string }> | Readonly<{ unreadable: string }>;
+
+/** A repository's `grafana/` folder, by file name; `unreadable` says why the folder itself could not be listed. */
+export type FetchedRepository = Readonly<{ files: ReadonlyMap<string, FetchedFile> }> | Readonly<{ unreadable: string }>;
+
+/** A dashboard file to write: where, its text, and the line that says it. */
+export type Write = Readonly<{ path: string; text: string; line: string }>;
+
+/** A dashboard file to remove, and the line that says it. */
+export type Removal = Readonly<{ path: string; line: string }>;
+
+/** What a refresh of the projects' files does: what it writes and removes, what it warns of and what it refused. */
+export type Changes = { writes: Write[]; removals: Removal[]; warnings: string[]; refusals: string[] };
+
+/** One file of one repository as a refresh meets it: what was fetched (`undefined` when the repository no longer holds it) and what is installed. */
+export type Slot = Readonly<{ repository: string; name: string; path: string; fetched: FetchedFile | undefined; installed: string | undefined }>;
+
+/** What a refresh has gathered so far: the claims already made, and the changes. */
+export type Plan = Readonly<{ claims: Claims; changes: Changes }>;
+
+/** What each named repository holds, in the setting's order, and the claims made before theirs. */
+export type Holdings = Readonly<{ fetched: ReadonlyMap<string, FetchedRepository>; claims: Claims }>;
+
+/** What one repository holds, and the projects' files installed now. */
+export type Sides = Readonly<{ held: FetchedRepository; installed: ReadonlyMap<string, string> }>;
+
+/** One repository as a refresh takes it: its name, what it holds and a place for each of its files. */
+export type RepositorySlots = Readonly<{ repository: string; held: FetchedRepository; slots: readonly Slot[] }>;
+
+/** A test's code host: each repository's files by name, `"refused"` for a repository or a file that cannot be read. */
+export type World = Record<string, Record<string, string> | "refused">;
+
+/** Something a test does, with nothing given and nothing answered. */
+export type Act = () => void;

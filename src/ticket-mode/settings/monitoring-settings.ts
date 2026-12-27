@@ -9,18 +9,20 @@ import type { MonitoringSettings } from "./monitoring-settings.types.ts";
 
 const FIELD = "tickets.monitoring";
 /** The parts of the block. It has one row in the schema, so what a version knows of it is read from here. */
-export const KEYS: ReadonlySet<string> = new Set(["grafana", "tokenFile", "logs", "metrics"]);
-const SHAPE = "{ \"grafana\": \"<url>\", \"tokenFile\": \"<absolute path>\", \"logs\": \"<url>\", \"metrics\": \"<url>\" }";
+export const KEYS: ReadonlySet<string> = new Set(["grafana", "tokenFile", "logs", "metrics", "dashboards"]);
+const SHAPE = "{ \"grafana\": \"<url>\", \"tokenFile\": \"<absolute path>\", \"logs\": \"<url>\", \"metrics\": \"<url>\", \"dashboards\": [\"<owner>/<name>\"] }";
+/** A repository as `owner/name`, neither part being `.` or `..`: each becomes a folder. */
+const REPOSITORY = /^(?!\.\.?\/)[A-Za-z0-9_.-]+\/(?!\.\.?$)[A-Za-z0-9_.-]+$/;
 
 /**
  * The setting as the host file holds it, or null when it is absent. Refused by name (`TicketSettingsRefusal`): a value that is not an object, another key, an address that is not http or https, a token file that is
- * not an absolute path, and one of `grafana` and `tokenFile` without the other.
+ * not an absolute path, one of `grafana` and `tokenFile` without the other, and `dashboards` that is not a list of `owner/name` or names one twice.
  * @param value `tickets.monitoring`
  */
 export function monitoringOf(value: unknown): MonitoringSettings | null {
   if (value === undefined) return null;
   const given = monitoringBlock(value);
-  const settings = { grafana: addressOf(given, "grafana"), tokenFile: tokenFileOf(given.tokenFile), logs: addressOf(given, "logs"), metrics: addressOf(given, "metrics") };
+  const settings = { grafana: addressOf(given, "grafana"), tokenFile: tokenFileOf(given.tokenFile), logs: addressOf(given, "logs"), metrics: addressOf(given, "metrics"), ...dashboardsOf(given.dashboards) };
   if ((settings.grafana === null) !== (settings.tokenFile === null)) throw new TicketSettingsRefusal(FIELD, "names grafana and tokenFile together, or neither: the alerts cannot be read without the token");
   return Object.freeze(settings);
 }
@@ -43,4 +45,14 @@ function tokenFileOf(value: unknown): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || !isAbsolute(value)) throw new TicketSettingsRefusal(`${FIELD}.tokenFile`, `must be an absolute path, not ${JSON.stringify(value)}`);
   return value;
+}
+
+/** `{ dashboards }` for the settings from `value`, or nothing when it is not set. */
+function dashboardsOf(value: unknown): Pick<MonitoringSettings, "dashboards"> {
+  if (value === undefined) return {};
+  const isList = Array.isArray(value) && value.every((name) => typeof name === "string" && REPOSITORY.test(name));
+  if (!isList) throw new TicketSettingsRefusal(`${FIELD}.dashboards`, `must be a list of repositories as owner/name, not ${JSON.stringify(value)}`);
+  const names = value as string[];
+  if (new Set(names.map((name) => name.toLowerCase())).size !== names.length) throw new TicketSettingsRefusal(`${FIELD}.dashboards`, `names a repository twice: ${JSON.stringify(value)}`);
+  return { dashboards: Object.freeze([...names]) };
 }
