@@ -2,12 +2,16 @@
  * The copies of a checkout that faults are made in, so that the working tree is never written. Each run of break-check keeps its copies in one directory of the system's temporary directory, named
  * after its own process, so that a later run removes what a killed one left.
  */
-import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import type { Dirent } from "node:fs";
+import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { attemptAsync } from "../lib/attempt.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { gitIn, pathsOf } from "./git.ts";
+import type { CopyOptions, Places } from "./index.types.ts";
+import { sourceHashOf } from "./source-hash.ts";
 import { clearScope } from "./limited-run.ts";
 
 const PREFIX = "atomaut-break-check-";
@@ -18,6 +22,7 @@ const SCOPES = "scopes";
 const START_FIELD = 19;
 
 const PACKAGES = "node_modules";
+const ROOT_ONLY: CopyOptions = { linked: { packages: [PACKAGES], paths: [] }, leftOut: null, folder: "" };
 const OWN_CACHE = ".cache";
 const COPY_GIT_SETTINGS = ["user.name=break-check", "user.email=break-check@localhost.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null", "maintenance.auto=false", "gc.auto=0"];
 
@@ -67,13 +72,45 @@ async function removeLeft(control: UnitControl, directory: string): Promise<void
   await rm(directory, { recursive: true, force: true });
 }
 
-/** The files git does not ignore in the checkout at `root`, copied to `into`, with its packages linked and a repository of its own, since tests ask git for the tree. */
-export async function makeCopy(root: string, into: string): Promise<void> {
+/** The files git does not ignore in the checkout at `root`, copied to `into`, with its packages linked and a repository of its own, since tests ask git for the tree. `linked` says what is linked, `leftOut` what is not copied, and `folder` is made where the command runs. */
+export async function makeCopy(root: string, into: string, { linked, leftOut, folder }: CopyOptions = ROOT_ONLY): Promise<void> {
   const listed = pathsOf(await gitIn(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]));
   await mkdir(into, { recursive: true });
-  for (const path of listed) await copyFileOf(root, into, path);
+  for (const path of listed) if (path !== leftOut) await copyFileOf(root, into, path);
   await makeRepository(into);
-  await linkPackages(root, into);
+  const realRoot = await realpath(root);
+  for (const packages of linked.packages) await linkEntries({ root, realRoot, into }, packages);
+  for (const path of linked.paths) if (!linked.packages.includes(path)) await linkPath(root, into, path);
+  await mkdir(join(into, folder), { recursive: true });
+}
+
+/** The ignored `node_modules` directories of the checkout at `root`, the root's among them. */
+export async function packageDirectoriesOf(root: string): Promise<string[]> {
+  const ignored = pathsOf(await gitIn(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]));
+  const found = ignored.map((path) => path.replace(/\/$/, "")).filter((path) => basename(path) === PACKAGES);
+  return [...new Set([PACKAGES, ...found])];
+}
+
+/** A hash of every file of the copy at `copy`, but for its repository and packages: it changes with any change to what was copied, whether or not git would see it. */
+export async function treeOfCopy(copy: string): Promise<string> {
+  const hash = createHash("sha256");
+  const lines = await linesOf(copy, "");
+  for (const line of lines) hash.update(line);
+  return hash.digest("hex");
+}
+
+/** A line for each file and link under the folder `under` of `copy`, in the order of their names. */
+async function linesOf(copy: string, under: string): Promise<string[]> {
+  const entries = await readdir(join(copy, under), { withFileTypes: true });
+  const kept = entries.filter(({ name }) => name !== ".git" && name !== PACKAGES).toSorted((a, b) => a.name.localeCompare(b.name));
+  const lines = await Promise.all(kept.map((entry) => lineOf(copy, join(under, entry.name), entry)));
+  return lines.flat();
+}
+
+async function lineOf(copy: string, path: string, entry: Dirent): Promise<string[]> {
+  if (entry.isDirectory()) return linesOf(copy, path);
+  const content = entry.isSymbolicLink() ? await readlink(join(copy, path)) : sourceHashOf(await readFile(join(copy, path), "latin1"));
+  return [`${JSON.stringify([path, content])}\n`];
 }
 
 /** Copy the file or link `path` of the checkout at `root` to `into`; one that is deleted in the working tree is left out. */
@@ -86,14 +123,39 @@ async function copyFileOf(root: string, into: string, path: string): Promise<voi
 async function makeRepository(directory: string): Promise<void> {
   const settings = COPY_GIT_SETTINGS.flatMap((setting) => ["-c", setting]);
   await gitIn(directory, ["init", "--quiet"]);
-  await gitIn(directory, ["add", "--all"]);
+  await gitIn(directory, ["add", "--all", "--force"]);
   await gitIn(directory, [...settings, "commit", "--quiet", "--no-verify", "--allow-empty", "--message=the copy break-check breaks"]);
 }
 
-/** A `node_modules` in `into` of links to the entries of the checkout at `root`, but for the cache, which the copy keeps of its own. */
-async function linkPackages(root: string, into: string): Promise<void> {
-  const listed = await attemptAsync(() => readdir(join(root, PACKAGES)));
+/** In the copy `places` names, a directory `packages` of links to the entries of the checkout's, but for the cache, which the copy keeps of its own. */
+async function linkEntries(places: Places, packages: string): Promise<void> {
+  const listed = await attemptAsync(() => readdir(join(places.root, packages)));
   const entries = listed.ok ? listed.value.filter((entry) => entry !== OWN_CACHE) : [];
-  await mkdir(join(into, PACKAGES), { recursive: true });
-  await Promise.all(entries.map((entry) => symlink(join(root, PACKAGES, entry), join(into, PACKAGES, entry))));
+  await mkdir(join(places.into, packages), { recursive: true });
+  await Promise.all(entries.map((entry) => linkEntry(places, join(packages, entry))));
+}
+
+/**
+ * Link the package entry `path` as `places` says. A link to a package of the checkout's own, as a workspace makes, leads to the copy's, or a fault in that package would not be seen; a `@scope` directory may hold such links.
+ */
+async function linkEntry(places: Places, path: string): Promise<void> {
+  const { root, realRoot, into } = places;
+  if (basename(path).startsWith("@")) return linkEntries(places, path);
+  const found = await attemptAsync(() => realpath(join(root, path)));
+  const own = found.ok ? relative(realRoot, found.value) : "..";
+  const isInside = !own.startsWith("..") && !own.split(sep).includes(PACKAGES);
+  const isOwnSource = isInside && !(await isHoldingIgnored(root, own));
+  await symlink(isOwnSource ? join(into, own) : join(root, path), join(into, path));
+}
+
+/** Whether the folder `own` of the checkout at `root` holds, or is, something git ignores beside packages, such as a build a copy would lack. */
+async function isHoldingIgnored(root: string, own: string): Promise<boolean> {
+  const listed = await gitIn(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", own]);
+  return pathsOf(listed).some((path) => basename(path) !== PACKAGES);
+}
+
+/** Link the ignored `path` of the checkout at `root` into `into`. */
+async function linkPath(root: string, into: string, path: string): Promise<void> {
+  await mkdir(dirname(join(into, path)), { recursive: true });
+  await symlink(join(root, path), join(into, path));
 }

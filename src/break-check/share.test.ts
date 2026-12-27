@@ -26,3 +26,11 @@ test("HEY-439: a stop asked while waiting for a share ends it, and nothing runs 
   assert.deepEqual(grantedOf({ ...seen, isBusy: true }), { kind: "busy" });
   assert.deepEqual(grantedOf(seen), { kind: "refused" });
 });
+
+test("HEY-489: a form that asks for more than four gets as many as its share holds, and the selector's stays at four", () => {
+  const share = { ATOMAUT_BUDGET_JOBS: "12", ATOMAUT_BUDGET_MEMORY: String(64 * GB) };
+  assert.equal(jobsFor(share, 4 * GB, 12), 12);
+  assert.equal(jobsFor(share, 4 * GB, 7), 7);
+  assert.equal(jobsFor(share, 4 * GB), 4);
+  assert.deepEqual(budgetArguments(4 * GB, ["x"], 8), ["budget", "run", "--name=break-check", "--jobs=8", "--min-jobs=1", `--memory=${12 * GB}`, "--", "x"]);
+});
