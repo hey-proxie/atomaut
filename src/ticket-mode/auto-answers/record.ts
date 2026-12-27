@@ -6,9 +6,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { doesOverrule } from "./person-decision.ts";
 import type { QueueStore } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { AnswerRecord, AnswersSince, Keeping, KeptAnswer, QueueMove } from "./record.types.ts";
+import type { AnswerRecord, AnswersSince, Keeping, KeptAnswer, Overruling, QueueMove, Window } from "./record.types.ts";
 
 /** How long an answer is kept. */
 export const KEPT_MS = 30 * 86_400_000;
@@ -72,29 +73,34 @@ function withAnswer(answers: readonly KeptAnswer[], fresh: KeptAnswer): KeptAnsw
 const recent = (answers: readonly KeptAnswer[], now: number): KeptAnswer[] => answers.filter(({ at }) => now - at < KEPT_MS);
 
 /**
- * Marks the newest answer of ticket `key` overruled at `now`, for a person's decision that no run on the board marks: the run has left it, or has answered a later question since.
+ * Marks overruled the newest answer of ticket `key` that the decision `text` overrules ({@link doesOverrule}), for one that no run on the board marks: the run has left it, or has answered a later question since.
  *
  * @param stateDirectory the board's state directory
  * @param key the ticket's key
- * @param now the time the person's decision was recorded
+ * @param decision the person's decision, and when it was recorded
+ * @param decision.text the decision's text
+ * @param decision.now when it was recorded
  */
-export function markOverruled(stateDirectory: string, key: string, now: number): void {
+export function markOverruled(stateDirectory: string, key: string, { text, now }: Overruling): void {
   const record = loadRecord(stateDirectory);
-  const newest = record.answers.findLast((each) => each.key === key);
-  if (newest === undefined || newest.overruledAt !== undefined) return;
-  saveRecord(stateDirectory, { ...record, answers: record.answers.map((each) => (each === newest ? { ...each, overruledAt: now } : each)) });
+  const meant = record.answers.findLast((each) => each.key === key && doesOverrule(text, each.at));
+  if (meant === undefined || meant.overruledAt !== undefined) return;
+  saveRecord(stateDirectory, { ...record, answers: record.answers.map((each) => (each === meant ? { ...each, overruledAt: now } : each)) });
 }
 
 /**
- * The answers given since the earlier of `since` and the last read, so none given between two reads is missed, and the time of this read stored. Throws when the record cannot be read.
+ * The answers given since the last read, so each is listed once and none given between two reads is missed, and the time of this read stored. A `since` the caller asked for that is earlier opens the window there. Throws when the record cannot be read.
  *
  * @param stateDirectory the board's state directory
- * @param since where the caller's window starts
+ * @param window where the caller's window starts, and whether it asked for that start
+ * @param window.since where the window starts, which alone holds before the first read
+ * @param window.isAsked whether the caller asked for it
  * @param now the time of this read
  */
-export function readAutoAnswers(stateDirectory: string, since: number, now: number): AnswersSince {
+export function readAutoAnswers(stateDirectory: string, { since, isAsked }: Window, now: number): AnswersSince {
   const record = loadRecord(stateDirectory);
-  const from = Math.min(since, record.readAt ?? since);
+  const last = record.readAt ?? since;
+  const from = isAsked ? Math.min(since, last) : last;
   const answers = recent(record.answers, now);
   attempt(() => saveRecord(stateDirectory, { readAt: now, answers }));
   return { since: from, answers: answers.filter(({ at }) => at > from) };

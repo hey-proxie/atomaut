@@ -11,6 +11,7 @@ import { runChangesRoute } from "../board-routes/run-changes-route.ts";
 import type { RunChangesRead } from "../board-routes/run-changes-route.types.ts";
 import { decisionWritingRoute } from "../decisions/decision-writing-route.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { personsDecisionLanded } from "./person-decision.ts";
 import { keepingAutoAnswers, markOverruled, readAutoAnswers, recordPath } from "./record.ts";
 
 const NOW = Date.UTC(2026, 11, 27, 12);
@@ -39,7 +40,7 @@ test("an answer between two check-ins an hour apart is listed, though each asks 
   assert.equal(second.since, NOW);
   assert.deepEqual(second.answers.map(({ key, answer, confidence, sources, pull }) => ({ key, answer, confidence, sources, pull })),
     [{ key: "K-1", answer: "agent-org", confidence: 0.97, sources: ["the parent ticket K-9"], pull: PULL }]);
-  clock.now = NOW + 80 * MINUTE;
+  clock.now = NOW + 65 * MINUTE;
   assert.deepEqual(read().answers, []);
   assert.deepEqual(read(NOW).answers.map(({ key }) => key), ["K-1"]);
 });
@@ -64,14 +65,14 @@ test("an overrule on the run is recorded in place of the answer, and stays when 
   store.set(queueWith(["K-1", answered(NOW, { overruledAt: NOW + 1 })]));
   store.set(queueWith(["K-1", answered(NOW)]));
   assert.deepEqual(read(NOW - MINUTE).answers.map(({ overruledAt }) => overruledAt), [NOW + 1]);
-  markOverruled(directory, "K-1", NOW + 9);
+  markOverruled(directory, "K-1", { text: "Overrules the automatic answer.", now: NOW + 9 });
   assert.deepEqual(read(NOW - MINUTE).answers.map(({ overruledAt }) => overruledAt), [NOW + 1]);
 });
 
 test("an overrule from outside the queue marks the newest answer of that ticket alone", () => {
   const { directory, store, read } = kept(queueWith(["K-1", answered(NOW)], ["K-2", answered(NOW)]));
   store.set(queueWith(["K-1", answered(NOW + 1)], ["K-2", store.get().entries[1]!.autoAnswer]));
-  markOverruled(directory, "K-1", NOW + 5);
+  markOverruled(directory, "K-1", { text: "Overrules the automatic answer: no.", now: NOW + 5 });
   assert.deepEqual(read(NOW - MINUTE).answers.map(({ key, at, overruledAt }) => [key, at, overruledAt]),
     [["K-1", NOW, undefined], ["K-2", NOW, undefined], ["K-1", NOW + 1, NOW + 5]]);
 });
@@ -128,7 +129,7 @@ function decided() {
   const source = createFakeTracker([ticket("HEY-2")]);
   const given = { source, now: () => NOW + MINUTE, store: stored.store, settings: { stateDir: stored.directory }, start: async () => {}, wake: () => {}, view: () => ({}) };
   const post = (text: unknown) => decisionWritingRoute(given, { verb: "decision", key: "HEY-2", body: { text } });
-  const overruledAt = () => readAutoAnswers(stored.directory, NOW - MINUTE, NOW).answers[0]!.overruledAt;
+  const overruledAt = () => readAutoAnswers(stored.directory, { since: NOW - MINUTE, isAsked: true }, NOW).answers[0]!.overruledAt;
   return { ...stored, post, overruledAt };
 }
 
@@ -136,6 +137,32 @@ test("a decision that overrules the automatic answer of a run that has left the 
   const { post, overruledAt } = decided();
   const [status] = await post("Overrules the automatic answer: use atomaut.");
   assert.deepEqual([status, overruledAt()], [200, NOW + MINUTE]);
+});
+
+test("an overrule that names an older answer's time marks that one, and leaves the newer", () => {
+  const { directory, store, read } = kept(queueWith(["K-1", answered(NOW)]));
+  store.set(queueWith(["K-1", answered(NOW + 1)]));
+  markOverruled(directory, "K-1", { text: `Overrules the automatic answer of ${new Date(NOW).toISOString()}: no.`, now: NOW + 5 });
+  assert.deepEqual(read(NOW - MINUTE).answers.map(({ overruledAt }) => overruledAt), [NOW + 5, undefined]);
+});
+
+testEach("the run's answer is marked by an overrule that names its time or none, and not by one that names another", [
+  { name: "none", named: "", isMarked: true },
+  { name: "its own", named: ` of ${new Date(NOW).toISOString()}`, isMarked: true },
+  { name: "another", named: ` of ${new Date(NOW - 1).toISOString()}`, isMarked: false },
+], ({ named, isMarked }) => {
+  const queue = queueWith(["K-1", answered(NOW)]);
+  const after = `## Decisions (Dana, 2026-12-27)\n\n* **Decision:** Overrules the automatic answer${named}: no.`;
+  const next = personsDecisionLanded(queue, "K-1", { before: "Body.", after, now: NOW + 5 });
+  assert.equal(next.entries[0]!.autoAnswer!.overruledAt, isMarked ? NOW + 5 : undefined);
+});
+
+test("the first read opens at the default, and the route opens at an earlier `since` only when it is asked for", () => {
+  const { directory, store } = kept();
+  store.set(queueWith(["K-1", answered(NOW - 30 * MINUTE)]));
+  const listedBy = (asked: Record<string, string>) =>
+    (runChangesRoute({ now: () => NOW, queue: () => queueWith(), stateDir: directory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 60 * MINUTE), ...asked }) })![1] as RunChangesRead).autoAnswers!.answers.length;
+  assert.deepEqual([listedBy({}), listedBy({}), listedBy({ asked: "1" })], [1, 0, 1]);
 });
 
 testEach("another decision, and one that is not recorded, mark nothing", [{ name: "another decision", text: "Keep it.", status: 200 }, { name: "not text", text: 3, status: 400 }], async ({ text, status }) => {
@@ -165,6 +192,6 @@ function kept(first: Queue = queueWith()) {
   const said: string[] = [];
   const held = { queue: first };
   const store = keepingAutoAnswers({ get: () => held.queue, set: (next: Queue) => { held.queue = next; } }, { stateDir: directory, now: () => clock.now, say: (line) => { said.push(line); } });
-  const read = (since = clock.now - 20 * MINUTE) => readAutoAnswers(directory, since, clock.now);
+  const read = (since?: number) => readAutoAnswers(directory, { since: since ?? clock.now - 20 * MINUTE, isAsked: since !== undefined }, clock.now);
   return { directory, clock, said, store, read };
 }

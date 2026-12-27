@@ -50,7 +50,7 @@ export function checkInTools(dependencies: ReadDependencies): Tool[] {
  */
 async function checkIn(dependencies: ReadDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const since = sinceArgument(arguments_, dependencies.now());
-  const reads = await readCheckIn(dependencies.board, since);
+  const reads = await readCheckIn(dependencies.board, { since, isAsked: arguments_.since !== undefined });
   const now = dependencies.now();
   const record = checkInOf(reads, since, now);
   return { text: isDetailWanted(arguments_) ? detailText(detailRecord(record, reads), LISTS, "needs_attention, board_status, board_log and errors") : checkInText({ record, reads, now }) };

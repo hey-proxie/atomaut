@@ -123,7 +123,7 @@ testEach("since is 20 minutes, a number of minutes, or an ISO time", [
 ], async ({ args: arguments_, at }) => {
   const board = fakeBoard(ROUTES);
   await toolOf(board).call(arguments_);
-  assert.ok(board.calls.some(({ path }) => path === `/api/run-changes?since=${at}`), JSON.stringify(board.calls));
+  assert.ok(board.calls.some(({ path }) => path === `/api/run-changes?since=${at}${"since" in arguments_ ? "&asked=1" : ""}`), JSON.stringify(board.calls));
 });
 
 testEach("a since that is no time is refused and nothing is read", [

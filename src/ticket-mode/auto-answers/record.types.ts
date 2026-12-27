@@ -10,6 +10,12 @@ export type AnswerRecord = Readonly<{ readAt?: number; answers: readonly KeptAns
 /** The answers of a window, and when it opened. */
 export type AnswersSince = Readonly<{ since: number; answers: readonly KeptAnswer[] }>;
 
+/** Where a read's window starts, and whether the caller asked for that start or took the default. */
+export type Window = Readonly<{ since: number; isAsked: boolean }>;
+
+/** A person's decision, and when it was recorded. */
+export type Overruling = Readonly<{ text: string; now: number }>;
+
 /** A change of the queue, from `before` to `after`, at `now`. */
 export type QueueMove = Readonly<{ before: Queue; after: Queue; now: number }>;
 

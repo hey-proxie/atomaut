@@ -29,7 +29,7 @@ export type RunChangesRead = Readonly<{
   /** The pull requests held for paperwork now (HEY-393), whatever `since` is; null when their record cannot be read, absent on a board that keeps none. */
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- run-changes-route.ts leaves it out with no state directory and gives null when the record cannot be read (paperwork/held-now.ts)
   paperworkHolds?: readonly PaperworkHold[] | null;
-  /** The automatic answers since the earlier of `since` and the last read (HEY-52); null when their record cannot be read, absent on a board that keeps none. */
+  /** The automatic answers since the last read, or since an earlier `since` that was asked for (HEY-52); null when their record cannot be read, absent on a board that keeps none. */
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- run-changes-route.ts leaves it out with no state directory and gives null when the record cannot be read (listedAnswers)
   autoAnswers?: ListedAnswers | null;
 }>;

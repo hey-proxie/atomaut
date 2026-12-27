@@ -24,11 +24,11 @@ export function autoAnswersPart({ autoAnswers }: CheckIn): string[] {
 function answerLines(listed: ListedAnswer): string[] {
   const { key, question, answer, confidence, sources, overruledAt } = listed;
   const asked = oneLine(question.split("\n", 1)[0], WORDS);
-  const line = `- ${key}: ${asked} => ${oneLine(answer, WORDS)} (${percent(confidence)} sure; from ${sources.join(", ")})`;
+  const line = `- ${key}: ${asked} => ${oneLine(answer.replaceAll("\n", " "), WORDS)} (${percent(confidence)} sure; from ${sources.join(", ")})`;
   return overruledAt === undefined ? [line, `  overrule: ${overruleCall(listed)}`] : [`${line}; overruled by a person`];
 }
 
-function overruleCall({ key, overruleBy }: ListedAnswer): string {
+function overruleCall({ key, at, overruleBy }: ListedAnswer): string {
   if (overruleBy === "answer") return `POST /api/queue/${key}/answer {"answer":"<yours>"} (docs/answering-a-run.md)`;
-  return `add_decision(key: "${key}", text: "Overrules the automatic answer: <yours>")`;
+  return `add_decision(key: "${key}", text: "Overrules the automatic answer of ${new Date(at).toISOString()}: <yours>")`;
 }

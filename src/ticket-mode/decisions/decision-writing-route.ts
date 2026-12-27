@@ -4,7 +4,6 @@ import { decisionRoute } from "./decision-route.ts";
 import type { DecisionDependencies } from "./decision-route.types.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { markOverruled } from "../auto-answers/record.ts";
-import { isOverrulingDecision } from "../auto-answers/person-decision.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 import type { DecisionBoard, WritingRequest } from "./decision-writing-route.types.ts";
@@ -47,8 +46,8 @@ export async function decisionWritingRoute(board: DecisionBoard, request: Writin
  * @param answered the decision route's status and body
  */
 function noteOverrule({ settings, now }: DecisionBoard, { key, body }: WritingRequest, answered: [number, unknown]): [number, unknown] {
-  if (answered[0] !== 200 || !isOverrulingDecision(String(body.text))) return answered;
-  const marked = attempt(() => markOverruled(settings.stateDir, key, now()));
+  if (answered[0] !== 200) return answered;
+  const marked = attempt(() => markOverruled(settings.stateDir, key, { text: String(body.text), now: now() }));
   if (!marked.ok) process.stderr.write(`ticket:serve: ${key}: its automatic answer could not be marked overruled: ${messageOf(marked.error)}\n`);
   return answered;
 }

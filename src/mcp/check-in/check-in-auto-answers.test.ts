@@ -6,7 +6,7 @@ import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { checkInTools } from "./check-in-tool.ts";
 
 const SINCE = NOW - 20 * MINUTE;
-const LONG = `agent-org ${"and more ".repeat(40)}END`;
+const LONG = `agent-org\n${"and more ".repeat(40)}END`;
 
 const listed = (key: string, more: object = {}) =>
   ({ key, question: "Which repository?\nThe ticket names two.", answer: "agent-org", confidence: 0.97, sources: ["the ticket", "the parent ticket K-9"], at: SINCE, overruleBy: "decision", ...more });
@@ -27,7 +27,7 @@ test("each answer says its ticket, the question's first line, the answer, how su
     `- K-1: ${line}`,
     "  overrule: POST /api/queue/K-1/answer {\"answer\":\"<yours>\"} (docs/answering-a-run.md)",
     `- K-2: ${line}`,
-    "  overrule: add_decision(key: \"K-2\", text: \"Overrules the automatic answer: <yours>\")",
+    `  overrule: add_decision(key: "K-2", text: "Overrules the automatic answer of ${new Date(SINCE).toISOString()}: <yours>")`,
     `- K-3: ${line}; overruled by a person`,
     "Since 17:40Z:",
   ].join("\n")), text);
@@ -38,7 +38,8 @@ test("the concise words cut a long answer, and detail gives it whole", async () 
   const concise = await checkIn(held);
   const whole = await checkIn(held, { detail: true });
   assert.ok(!concise.includes("END"), concise);
-  assert.ok(whole.includes(LONG), whole);
+  assert.ok(concise.includes("agent-org and more"), concise);
+  assert.ok(whole.includes(JSON.stringify(LONG).slice(1, -1)), whole);
 });
 
 test("there is no part when nothing was answered, nor for a board that does not say", async () => {
