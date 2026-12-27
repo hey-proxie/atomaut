@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { scopesOf } from "./live.ts";
+import { isUnitLoaded, scopesOf } from "./live.ts";
 
 const FILES: Record<string, string> = {
   "/sys/fs/cgroup/slice/a.scope/cgroup.procs": "10\n11\n12\n",
@@ -31,4 +31,23 @@ test("HEY-467: a failed scope is read with how it ended and no processes, and an
   const [failed, active] = scopesOf(shown, (path) => (path === "/sys/fs/cgroup/cgroup.procs" ? "1\n" : read(path)));
   assert.deepEqual(failed, { name: "b.scope", processes: 0, sessions: [], commands: [], failed: { result: "oom-kill", peakBytes: 10, capBytes: 20 } });
   assert.equal(active!.failed, undefined);
+});
+
+test("HEY-484: a unit is asked for its load state, and only not-found says it is not loaded", async () => {
+  const asked: (readonly string[])[] = [];
+  const answering = (state: string) => async (commandArguments: readonly string[]) => {
+    asked.push(commandArguments);
+    return `LoadState=${state}\n`;
+  };
+  assert.deepEqual([await isUnitLoaded("a.scope", answering("not-found")), await isUnitLoaded("b.scope", answering("loaded"))], [false, true]);
+  assert.deepEqual(asked, [["show", "--property=LoadState", "a.scope"], ["show", "--property=LoadState", "b.scope"]]);
+});
+
+/** A manager that cannot be asked. */
+const unreachable = async (): Promise<string> => {
+  throw new Error("Failed to connect to bus");
+};
+
+test("HEY-484: a unit whose load state cannot be asked is neither loaded nor not: the call rejects", async () => {
+  await assert.rejects(isUnitLoaded("a.scope", unreachable), /Failed to connect to bus/);
 });

@@ -17,7 +17,7 @@ import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import type { Lease } from "../jobserver/index.types.ts";
-import { liveScopeSeams } from "../run-scope/live.ts";
+import { isUnitLoaded, liveScopeSeams } from "../run-scope/live.ts";
 import { CpuLimits } from "./apply.ts";
 import type { BusyScope, Hog, Used } from "./limits.host.types.ts";
 
@@ -161,7 +161,7 @@ async function quotaAfter(directory: string, held: Lease): Promise<string> {
 
 /** Write the board's limits for `leases` over the slice at `directory`, with one ask waiting, so nothing is free. */
 async function boardLimits(directory: string, leases: Lease[]): Promise<void> {
-  const limits = new CpuLimits({ busctl: liveScopeSeams().busctl, log: (line) => assert.fail(line) });
+  const limits = new CpuLimits({ busctl: liveScopeSeams().busctl, isLoaded: isUnitLoaded, log: (line) => assert.fail(line) });
   await limits.apply({ leases, waiting: 1, sample: await sampleOf(directory) });
 }
 

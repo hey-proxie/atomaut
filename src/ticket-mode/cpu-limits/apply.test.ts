@@ -5,7 +5,7 @@ import { hostSample, scopeSample } from "../host-pressure/samples.test.support.t
 import type { Lease } from "../jobserver/index.types.ts";
 import { cpuQuotaArguments } from "../run-scope/scope.ts";
 import { CpuLimits } from "./apply.ts";
-import type { Refusing } from "./apply.test.types.ts";
+import type { Failing, Loaded, Refusing } from "./apply.test.types.ts";
 import type { LimitsLook } from "./limits.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";
@@ -22,6 +22,7 @@ function made(isRefusing: Refusing = () => false) {
       written.push([commandArguments[5], commandArguments[7], commandArguments.at(-3), commandArguments.at(-1)]);
       if (isRefusing()) throw new Error("Access denied\nmore");
     },
+    isLoaded: async () => true,
   });
   return { limits, written, logged };
 }
@@ -69,4 +70,84 @@ test("HEY-477: a refused write is said once while it lasts, and again after it h
 test("HEY-477: a refusal of the very first write is said", async () => {
   const { limits, logged } = made(() => true);
   assert.equal(await saidAfter(limits, logged), 1);
+});
+
+/** Limits whose write to each scope of `failing` fails with its text, the manager answering for each as `loaded` says: a scope it does not name cannot be asked about. */
+function failingFor(failing: Failing, loaded: Loaded) {
+  const logged: string[] = [];
+  const limits = new CpuLimits({
+    log: (line) => void logged.push(line),
+    busctl: async (commandArguments) => {
+      const why = failing[commandArguments[7]!];
+      if (why !== undefined) throw new Error(why);
+    },
+    isLoaded: async (scope) => {
+      const answer = loaded[scope];
+      if (answer === undefined) throw new Error("Failed to connect to bus");
+      return answer;
+    },
+  });
+  return { limits, logged };
+}
+
+const REFUSED = `cpu limits: a scope cannot be held to its cores: ${COMMAND}: Access denied`;
+const NOT_FOUND = `Call failed: Unit ${OWN} not found.`;
+
+test("HEY-484: one scope gone and one refused in the same look gives one line, about the refused one", async () => {
+  const { limits, logged } = failingFor({ [OWN]: NOT_FOUND, [COMMAND]: "Access denied" }, { [OWN]: false, [COMMAND]: true });
+  await limits.apply(look(undefined, 4));
+  assert.deepEqual(logged, [REFUSED]);
+});
+
+test("HEY-484: one scope gone alone gives no line, and a refusal at the next look is said", async () => {
+  const failing: Failing = { [OWN]: NOT_FOUND };
+  const { limits, logged } = failingFor(failing, { [OWN]: false, [COMMAND]: true });
+  await limits.apply(look());
+  assert.deepEqual(logged, []);
+  delete failing[OWN];
+  failing[COMMAND] = "Access denied";
+  await limits.apply(look(1, 4));
+  assert.deepEqual(logged, [REFUSED]);
+});
+
+test("HEY-484: a look with only a gone scope leaves a refusal that was said as said", async () => {
+  const failing: Failing = { [COMMAND]: "Access denied" };
+  const { limits, logged } = failingFor(failing, { [OWN]: false, [COMMAND]: true });
+  await limits.apply(look(1, 4));
+  failing[OWN] = NOT_FOUND;
+  await limits.apply(look(undefined));
+  await limits.apply(look(1, 4));
+  assert.deepEqual(logged, [REFUSED]);
+});
+
+test("HEY-484: a write that was made beside one to a gone scope ends the refusal that was said", async () => {
+  const failing: Failing = { [COMMAND]: "Access denied" };
+  const { limits, logged } = failingFor(failing, { [OWN]: false, [COMMAND]: true });
+  await limits.apply(look(1, 4));
+  delete failing[COMMAND];
+  failing[OWN] = NOT_FOUND;
+  await limits.apply(look(undefined, 4));
+  failing[COMMAND] = "Access denied";
+  await limits.apply(look(1, 4));
+  assert.deepEqual(logged, [REFUSED, REFUSED]);
+});
+
+test("HEY-484: a look with nothing to write ends the refusal that was said", async () => {
+  const { limits, logged } = failingFor({ [COMMAND]: "Access denied" }, { [COMMAND]: true });
+  await limits.apply(look(1, 4));
+  await limits.apply(look(1));
+  await limits.apply(look(1, 4));
+  assert.deepEqual(logged, [REFUSED, REFUSED]);
+});
+
+test("HEY-484: a failed write is said with its own error when the scope cannot be asked about", async () => {
+  const { limits, logged } = failingFor({ [COMMAND]: "Access denied" }, {});
+  await limits.apply(look(1, 4));
+  assert.deepEqual(logged, [REFUSED]);
+});
+
+test("HEY-484: a failed write whose error holds \"not found\" is said while the scope is loaded", async () => {
+  const { limits, logged } = failingFor({ [OWN]: NOT_FOUND }, { [OWN]: true });
+  await limits.apply(look());
+  assert.deepEqual(logged, [`cpu limits: a scope cannot be held to its cores: ${OWN}: ${NOT_FOUND}`]);
 });
