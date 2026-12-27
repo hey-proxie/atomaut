@@ -75,6 +75,33 @@ test("a parked elastic lease is not grown by its share", () => {
   assert.deepEqual(jobsOf(made), [0]);
 });
 
+test("a command stopped while its lease is parked is learnt with the jobs it gave back", () => {
+  const made = madeUpDesk();
+  asked(made.desk, { pid: 1, jobs: 8, name: "check", scope: "s" });
+  made.desk.park(1, {});
+  made.desk.stopped({ pid: 1, scope: "s", peakBytes: 1, capBytes: 1024 ** 3 });
+  assert.equal(Object.values(made.world.peaks)[0]!.at(-1)!.jobs, 8);
+});
+
+test("a parked elastic lease takes no part of what the other elastic leases share", () => {
+  const made = madeUpDesk();
+  asked(made.desk, { pid: 1, elastic: true, name: "one" });
+  made.desk.park(1, {});
+  asked(made.desk, { pid: 2, elastic: true, name: "two" });
+  const other = made.desk.leases()[1]!;
+  const share = made.desk.share({ pid: 2, name: "two", at: 0, startedJobs: other.jobs, perJobBytes: 1, running: 1 });
+  assert.equal(share.ok && share.jobs, other.jobs);
+});
+
+test("a parked lease is not listed as held back by its quota", () => {
+  const made = madeUpDesk();
+  asked(made.desk, { pid: 1, jobs: 8, name: "check", scope: "s.scope" });
+  made.world.sample = { ...made.world.sample, scopes: [{ scope: "s.scope", unit: "u", bytes: 1, throttledShare: 1 }] } as unknown as typeof made.world.sample;
+  assert.equal(made.desk.heldBack().length, 1);
+  made.desk.park(1, {});
+  assert.deepEqual(made.desk.heldBack(), []);
+});
+
 const jobsOf = (made: ReturnType<typeof holding>): number[] => made.desk.leases().map((lease) => lease.jobs);
 
 /** A desk on a host where the run of process 1 holds a lease of 8. */

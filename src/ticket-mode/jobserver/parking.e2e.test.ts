@@ -12,6 +12,7 @@ import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
 import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
 import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
 import { asked, closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
+import { connectJobserver } from "./client.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 
 const scratch = temporaryDirectoryForFile("suite-parking-");
@@ -60,4 +61,18 @@ test("while a check waits for a slot the budget shows none of its cores booked, 
   assert.equal(await run, 0);
   assert.equal(existsSync(marker), true);
   assert.equal(desk.leases()[0]!.jobs, 8);
+});
+
+test("a lease is booked again when the connection that parked it closes", async () => {
+  const path = jobserverSocket(socketStateDirectory());
+  const { desk } = madeUpDesk();
+  const served = await serveJobserver(path, desk);
+  closedAfter(() => served.close());
+  asked(desk, { pid: 1, jobs: 8, name: "check" });
+  const client = await connectJobserver(path);
+  assert.deepEqual(await client.park(1), { ok: true });
+  const budget = await client.budget(1);
+  assert.deepEqual(budget.parked, [{ name: "check", jobs: 8 }]);
+  client.close();
+  await until("the lease to be booked again", () => desk.held().jobs === 8);
 });

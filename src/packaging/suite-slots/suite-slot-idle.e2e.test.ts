@@ -121,4 +121,5 @@ describe("a holder that does nothing is ended, and one that works or waits is no
 test("the idle time is 180 seconds, looked at every 15, unless a test says otherwise", () => {
   assert.equal(IDLE_MS, 180_000);
   assert.deepEqual(watchArguments({ pid: 1, slot: 0, slotDir: "/s", label: "x", since: 0, maxHoldMs: 1000, graceMs: 1000 }).slice(8, 11), ["180", "15", "240"]);
+  assert.deepEqual(watchArguments({ pid: 1, slot: 0, slotDir: "/s", label: "x", since: 0, maxHoldMs: 1000, graceMs: 1000, idleMs: 3000 }).slice(8, 11), ["3", "1", "63"]);
 });

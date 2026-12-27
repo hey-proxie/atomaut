@@ -36,3 +36,11 @@ test("the record of a wait for a lease holds this process's start time in the sl
   await answered();
   assert.equal(existsSync(file), false);
 });
+
+test("the budget lists a parked lease by the cores it gave back", async () => {
+  const made = await command();
+  made.desk.acquire({ pid: 1, name: "check", jobs: 8 }, () => {});
+  made.desk.park(1, {});
+  assert.equal(await main([], made.deps), 0);
+  assert.match(made.out.join("\n"), /parked: check gave back 8 cores while it waits for a suite slot/);
+});
