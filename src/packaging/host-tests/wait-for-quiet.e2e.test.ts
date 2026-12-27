@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet.ts";
+import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { IO_FULL_MARK } from "../../ticket-mode/host-pressure/io-full-mark.ts";
 import { IO_SOME_MARK } from "../../ticket-mode/host-pressure/io-some-mark.ts";
@@ -16,17 +16,17 @@ const SCRIPT = fileURLToPath(new URL("../../../scripts/host-tests/wait-for-quiet
 
 const psiLines = (some: number, full: number): string => `some avg10=${some.toFixed(2)} avg60=0.00 avg300=0.00 total=1\nfull avg10=${full.toFixed(2)} avg60=0.00 avg300=0.00 total=1\n`;
 
+/** One look at a disk where some tasks stalled for `some` percent of the last 10 s, and all of them for `full`. */
+const lookAt = (some: number, full: number) => run(pressureFile(psiLines(some, full)));
+
+/** One look of the script at the pressure file `pressure`. */
+const run = (pressure: string) => spawnSync(process.execPath, [SCRIPT, pressure, "1"], { encoding: "utf8" });
+
 function pressureFile(text: string): string {
   const pressure = join(temporaryDirectory("pressure-"), "io");
   writeFileSync(pressure, text);
   return pressure;
 }
-
-/** One look of the script at the pressure file `pressure`. */
-const run = (pressure: string) => spawnSync(process.execPath, [SCRIPT, pressure, "1"], { encoding: "utf8" });
-
-/** One look at a disk where some tasks stalled for `some` percent of the last 10 s, and all of them for `full`. */
-const lookAt = (some: number, full: number) => run(pressureFile(psiLines(some, full)));
 
 test("a runner's steady 2% passes, and prints what it read", () => {
   const { status, stdout } = run(pressureFile("some avg10=2.10 avg60=2.30 avg300=2.20 total=1\nfull avg10=1.96 avg60=2.21 avg300=2.12 total=1\n"));
@@ -48,7 +48,9 @@ test("each mark of the wait is half of the figure the tests refuse at", () => {
   assert.equal(lookAt(IO_SOME_MARK / 2, 0).status, 1);
 });
 
-/** A host with nothing stalling but its disk. */
+const stateAt = (some: number, full: number) => pressureState(sampleWithIo(some, full), null).state;
+
+/** A host with nothing stalling but its disk: `some` of its tasks for that percent of the last 10 s, all of them for `full`. */
 function sampleWithIo(some: number, full: number): HostSample {
   const still = { avg10: 0, avg60: 0 };
   const calm = { some: still, full: still };
@@ -57,7 +59,6 @@ function sampleWithIo(some: number, full: number): HostSample {
 }
 
 test("the figures the wait imports are the ones the memory tests are judged by", () => {
-  const stateAt = (some: number, full: number) => pressureState(sampleWithIo(some, full), null).state;
   assert.equal(stateAt(IO_SOME_MARK - 0.01, IO_FULL_MARK - 0.01), "calm");
   assert.equal(stateAt(0, IO_FULL_MARK), "pressure");
   assert.equal(stateAt(IO_SOME_MARK, 0), "busy");
@@ -67,12 +68,15 @@ test("a pressure file that cannot be read fails and says so, never a pass", () =
   const missing = run(join(temporaryDirectory("pressure-"), "none"));
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /::error::wait-for-quiet: ENOENT/);
-  for (const text of ["", "full avg10=0.00 avg60=0.00 avg300=0.00 total=1\n", "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"]) {
-    const { status, stderr } = run(pressureFile(text));
-    assert.equal(status, 1, text);
-    assert.match(stderr, /no readable some and full lines/);
-  }
+  for (const text of ["", "full avg10=0.00 avg60=0.00 avg300=0.00 total=1\n", "some avg10=0.00 avg60=0.00 avg300=0.00 total=1\n"]) assertUnreadable(text);
 });
+
+/** Assert that a pressure file holding `text` fails the script for having nothing to read. */
+function assertUnreadable(text: string): void {
+  const { status, stderr } = run(pressureFile(text));
+  assert.equal(status, 1, text);
+  assert.match(stderr, /no readable some and full lines/);
+}
 
 test("a run that names no pressure file or no count of looks fails and says so", () => {
   const none = spawnSync(process.execPath, [SCRIPT], { encoding: "utf8" });
@@ -96,7 +100,8 @@ test("a busy disk is looked at again 5 s later, and passes once it is quiet", as
 
 test("a disk that stays busy fails after the last look, with no wait past it", async () => {
   const waits: number[] = [];
-  await assert.rejects(waitForQuiet(pressureFile(psiLines(0, IO_FULL_MARK)), 3, async (ms) => void waits.push(ms)), /still busy/);
+  const busy = pressureFile(psiLines(0, IO_FULL_MARK));
+  await assert.rejects(waitForQuiet(busy, 3, async (ms) => void waits.push(ms)), /still busy/);
   assert.equal(waits.length, 2);
 });
 
