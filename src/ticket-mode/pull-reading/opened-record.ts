@@ -5,8 +5,8 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 import type { BashOutput, OpenedPull, OpenedRecord, RecordText } from "./opened-record.types.ts";
 
-/** A command that creates a pull request and prints its address: `gh pr create`, and the tool's own `pr:open create`, at the head of a command (after `cd x &&`, a pipe or a new line), not named inside another's arguments. */
-const CREATING = /(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*(?:gh\s+pr\s+create\b|(?:\S+\s+){0,2}\S*pr:open\b[^\n;&|]*\bcreate\b)/;
+/** A command that creates a pull request and prints its address: `gh pr create`, and the tool's own `pr:open create`, at the head of a command (after `cd x &&`, a pipe or a new line), not named inside another's arguments. `pr:open edit` creates none, whatever its arguments say. */
+const CREATING = /(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*(?:gh\s+pr\s+create\b|(?:\S+\s+){0,2}\S*pr:open\b(?!\s+edit\b)[^\n;&|]*\bcreate\b)/;
 
 /**
  * A line of output that is a pull request's address and nothing else, and the repository it names. A creating command prints the new address on a line of its own (`gh pr create`, and `pr:open create`), whereas an address a test log or a
