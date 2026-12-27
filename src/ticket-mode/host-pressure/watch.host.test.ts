@@ -10,9 +10,10 @@
 import { after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -54,9 +55,6 @@ function restoreSessionBus(): void {
 }
 
 const systemctl = (...arguments_: string[]): void => void execFileSync("systemctl", ["--user", ...arguments_], { stdio: "ignore" });
-
-/** Whether the process `pid` lives. */
-const isAlive = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/^\d+ \(.*\) [ZX]/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
 
 /** The reader: it drops the file from the page cache (which needs no privilege for a clean file) and reads all of it, again and again, until it is killed. */
 const READER = `import os, sys
@@ -130,7 +128,7 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   const first = await inScope(unitA, slice, ["sh", shell, "tool"]);
   children.push(first.child);
   const sliceDirectory = join(first.dir, "..");
-  const readerPid = (): number | undefined => pidsOf(first.dir).find((pid) => isAlive(pid) && commandOf(pid).startsWith("python3 "));
+  const readerPid = (): number | undefined => pidsOf(first.dir).find((pid) => isProcessRunning(pid) && commandOf(pid).startsWith("python3 "));
   await until("run A's reader reads", () => readerPid() !== undefined, UNIT_WAIT_MS);
   const reader = readerPid()!;
   const firstPids = pidsOf(first.dir).filter((pid) => pid !== reader);
@@ -146,7 +144,7 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   const told: string[] = [];
   const sent: string[] = [];
   const stateDirectory = temporaryDirectory("watch-host-");
-  const isReading = (): boolean => isAlive(reader);
+  const isReading = (): boolean => isProcessRunning(reader);
   const watch = new PressureWatch({
     stateDir: stateDirectory,
     processes: (scopes) => readRunProcesses(proc, sliceDirectory, scopes),
@@ -181,12 +179,12 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   assert.equal(stopped[0]!.body.pid, reader);
   assert.equal(stopped[0]!.body.resource, "io");
   assert.match(told[0]!, /^agent-org-run-HOSTTEST_1: The board stopped your command `python3 /);
-  await until("the reader has ended", () => !isAlive(reader), 10_000);
+  await until("the reader has ended", () => !isProcessRunning(reader), 10_000);
 
   const calm = await look();
   assert.ok(sent.every((each) => each.endsWith(` ${reader}`)), `only the reader was signalled: ${sent.join(", ")}`);
-  assert.ok(firstPids.every(isAlive), "run A's shell, agent and tool's shell live");
-  assert.ok(secondPids.every(isAlive), "run B's processes all live");
+  assert.ok(firstPids.every((pid) => isProcessRunning(pid)), "run A's shell, agent and tool's shell live");
+  assert.ok(secondPids.every((pid) => isProcessRunning(pid)), "run B's processes all live");
   assert.ok(!("unavailable" in calm) && calm.psi.io.full.avg10 === 0, "the io figures have fallen");
   await look();
   await look();

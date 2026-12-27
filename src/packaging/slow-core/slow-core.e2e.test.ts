@@ -11,6 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { runFiles } from "../../../scripts/slow-core/run.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
 import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Check } from "./slow-core.e2e.types.ts";
@@ -117,8 +118,6 @@ test("a test or hook has a minute, so that a hang fails while the check still ha
   assert.deepEqual([slow.testTimeout, slow.hookTimeout], [60_000, 60_000]);
 });
 
-const isAlive = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
-
 async function until(isDone: Check): Promise<void> {
   while (!isDone()) await delay(100);
 }
@@ -132,5 +131,5 @@ test("interrupting the command ends the test run it started", async () => {
   const exited = once(running, "exit");
   running.kill("SIGINT");
   assert.deepEqual(await exited, [130, null]);
-  await until(() => !isAlive(worker));
+  await until(() => !isProcessRunning(worker));
 });
