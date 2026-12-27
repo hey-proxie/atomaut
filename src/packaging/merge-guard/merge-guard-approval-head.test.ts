@@ -68,6 +68,6 @@ test("the gate verdict is REFUSED with the reason, CANNOT_ASK when unread, and R
   const pr = { headRefOid: WORK, number: 1, state: "open" };
   const uncovered = { ownShas: [APPROVED_SHA, WORK], approvals: [approvedAt([{ sha: WORK, parents: [APPROVED_SHA] }])] };
   assert.equal(mergeSafetyVerdict({ pr, branchTip: WORK, approvals: uncovered }).code, 1);
-  assert.equal(mergeSafetyVerdict({ pr, branchTip: WORK, approvals: null }).code, 2, "unread is not covered");
+  assert.equal(mergeSafetyVerdict({ pr, branchTip: WORK, approvals: { unreadable: "this PR's reviews" } }).code, 2, "unread is not covered");
   assert.equal(mergeSafetyVerdict({ pr, branchTip: WORK, approvals: { ownShas: [], approvals: [] } }).code, 0);
 });

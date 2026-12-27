@@ -170,7 +170,7 @@ test("CONTROL: an OWNERSHIP label is not a hold, and the normal case is a PR wit
 test("MUTATION: UNREADABLE LABELS ARE CANNOT_ASK, NOT UNHELD -- and the message must not say `held`, "
   + "because `nobody looked` and `somebody holds it` send a reader to different places", () => {
   const verdict = mergeSafetyVerdict({
-    pr: { number: 819, headRefOid: HEAD }, branchTip: HEAD, prLabels: null });
+    pr: { number: 819, headRefOid: HEAD }, branchTip: HEAD, prLabels: { unreadable: "this PR's labels" } });
   assert.equal(verdict.code, 2, `expected CANNOT_ASK, got ${verdict.code}`);
   assert.match(verdict.reasons[0], /labels could not be read/);
   assert.match(verdict.reasons[0], /INCONCLUSIVE, not unheld/);

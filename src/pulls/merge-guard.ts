@@ -11,6 +11,7 @@ import { REPO } from "../project/project-identity.ts";
 
 import { delegates } from "../plugins/rows.ts";
 import type { ArmedPrNumber, MergeFacts, MergeOutcomeReport, MergeReadiness, ReadinessFacts } from "./merge-guard.types.ts";
+import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import { lookup, lookupRequiredContexts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
   lookupApprovalFacts }
   from "../merge-guard/lookups.ts";
@@ -217,7 +218,7 @@ function ciGateFacts(number: number) {
   const testsFirst = pr.state === "open"
     ? lookupTestsFirstFacts({ number: pr.number, head: pr.headRefOid, author, body })
     : undefined;
-  return { pr, branchTip, prLabels, approvals, testsFirst };
+  return { pr, branchTip, prLabels: factOf(prLabels, "this PR's own labels (which say whether somebody is holding it)"), approvals, testsFirst };
 }
 
 /**
@@ -248,7 +249,7 @@ function ciGateFacts(number: number) {
 export function mergeReadiness(facts: MergeFacts): MergeReadiness {
   const { pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, session, approvals = undefined, testsFirst = undefined } = facts;
   const missingLookups = missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst });
-  if (missingLookups.length > 0) return cannotSayReadiness(pr.number, missingLookups);
+  if (missingLookups.length > 0 || isUnreadable(approvals) || isUnreadable(testsFirst)) return cannotSayReadiness(pr.number, missingLookups);
   const notes = pr.state === "OPEN" ? []
     : [`note: #${pr.number} is ${pr.state}, so this is a post-mortem rather than a merge decision.`];
   const reasons = readinessReasons({ pr, session, behindBy, approvals, testsFirst,
@@ -294,6 +295,6 @@ function missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip,
   return [
     required === null && "the required status checks for `main` (branch protection)", runs === null && `the check runs for head ${pr.headRefOid.slice(0, 10)}`, mainTipIso === null && "the current tip of `main`",
     behindBy === null && "whether this head contains `main`'s tip (the compare API)", branchTip === null && "the branch's real tip (`git ls-remote`)", closes === null && "which rows this PR would close (the closingIssuesReferences lookup)",
-    prLabels === null && "this PR's own labels (which say whether somebody is holding it)", approvals === null && "this PR's reviews and the commits since each approval (#5038)", testsFirst === null && "the tests its rows name, its first commit and its reviews (#5109)",
+    prLabels === null && "this PR's own labels (which say whether somebody is holding it)", isUnreadable(approvals) && approvals.unreadable, isUnreadable(testsFirst) && testsFirst.unreadable,
   ].filter(Boolean);
 }

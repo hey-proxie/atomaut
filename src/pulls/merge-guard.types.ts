@@ -1,5 +1,6 @@
 import type { ApprovalFacts } from "../merge-guard/approval-head-rule.ts";
 import type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 
 /** The facts one merge decision is made from: the pull request, its required checks and runs, the main tip, and what the rows and reviews say. */
 export type MergeFacts = {
@@ -12,10 +13,8 @@ export type MergeFacts = {
   closes: { number: number; title?: string; labels: string[]; }[] | null;
   prLabels: string[] | null;
   session: string | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- lookupApprovalFacts gives null when the reviews could not be read, and a caller that does not ask leaves it out (mergeReadiness is exported)
-  approvals?: ApprovalFacts | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- lookupTestsFirstFacts gives null when it could not read, and merge-guard.ts ciGateFacts gives undefined for a pull request that is not open, which is not asked
-  testsFirst?: TestsFirstFacts | null;
+  approvals?: ApprovalFacts | Unreadable;
+  testsFirst?: TestsFirstFacts | Unreadable;
 };
 
 /** The facts a readiness decision is made from, once every lookup has answered. */
@@ -23,8 +22,8 @@ export type ReadinessFacts = {
   pr: MergeFacts["pr"];
   session: string | null;
   behindBy: number | null;
-  approvals: MergeFacts["approvals"];
-  testsFirst: MergeFacts["testsFirst"];
+  approvals?: ApprovalFacts;
+  testsFirst?: TestsFirstFacts;
   knownRequired: string[];
   knownRuns: NonNullable<MergeFacts["runs"]>;
   knownMainTipIso: string;
