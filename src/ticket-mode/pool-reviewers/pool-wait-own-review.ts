@@ -96,7 +96,7 @@ function owedHeadOf(url: string, reads: ReadonlyMap<string, PullFeedback>, start
 }
 
 /** Whether `read` is an open pull request with no required check failing or unconcluded and no verdict at its head. PURE. */
-const isOpenGreenAndUnruled = (read: PullFeedback): boolean => read.state === "open" && read.failing.length === 0 && (read.pendingRequired ?? []).length === 0 && !read.verdictAtHead;
+const isOpenGreenAndUnruled = (read: PullFeedback): boolean => read.state === "open" && read.failing.length === 0 && (read.pendingRequired ?? []).length === 0 && (read.verdictAtHead ?? "none") === "none";
 
 
 async function startOwedReview(context: PoolContext, entry: Entry, { url, head }: OwedReview): Promise<void> {

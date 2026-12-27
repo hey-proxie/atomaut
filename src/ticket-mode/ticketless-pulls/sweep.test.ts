@@ -277,7 +277,7 @@ test("A11-618: a host whose rerun throws is read as one that refused, and the sw
 const NOT_THE_CASE: readonly (readonly [string, PullFeedback, ReviewState?])[] = [
   ["not armed", stuck([FIRST_CANCELLED], { armed: false })],
   ["not BLOCKED", stuck([FIRST_CANCELLED], { blocked: false })],
-  ["not approved at the head", stuck([FIRST_CANCELLED], { verdictAtHead: null })],
+  ["not approved at the head", stuck([FIRST_CANCELLED], { verdictAtHead: "none" })],
   ["a required run that is red, not cancelled (the host lists no cancelled run then)", stuck([], { failing: ["gate"], failedAt: NOW - 30 * MIN })],
   ["a draft", stuck([FIRST_CANCELLED]), { ...approvedDependabot(), view: { isDraft: true } }],
 ];

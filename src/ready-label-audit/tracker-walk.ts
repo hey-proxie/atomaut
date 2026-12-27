@@ -1,9 +1,10 @@
 /**
  * How the audit reads its tracker: the scope its checks run in, the walk that asks GitHub for every page, and the open-row reads that every check starts from.
  */
+import { presentFields } from "../lib/present-fields.ts";
 import { REPO } from "../project/project-identity.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
-import type { ListedIssue } from "../plugins/contracts/code-host-rows-audit.types.ts";
+import type { ListedPage, ListedIssue } from "../plugins/contracts/code-host-rows-audit.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { asListJson } from "../ticket-port/rows-since.ts";
@@ -51,7 +52,7 @@ const FIRST_ASK = 500;
  * @param given.milestone when named, the rows of that milestone alone
  */
 export const issuePages = ({ state, fields, milestone }: IssuePageRequest) =>
-  (limit: number, what: string) => hostRows().issueListingOf({ repo: trackerRepository(), state, limit, fields, what, ...(milestone === undefined ? {} : { milestone }), run: ghRun() });
+  (limit: number, what: string) => presentRows(hostRows().issueListingOf({ repo: trackerRepository(), state, limit, fields, what, ...(milestone === undefined ? {} : { milestone }), run: ghRun() }));
 
 /**
  * One page of the code repository's pull requests, as `listUntilShort` asks for it.
@@ -60,7 +61,13 @@ export const issuePages = ({ state, fields, milestone }: IssuePageRequest) =>
  * @param given.fields the fields of each pull request
  */
 export const pullPages = ({ state, fields }: PullPageRequest) =>
-  (limit: number, what: string) => hostRows().pullListingOf({ repo: codeRepository(), state, limit, fields, what, run: ghRun() });
+  (limit: number, what: string) => presentRows(hostRows().pullListingOf({ repo: codeRepository(), state, limit, fields, what, run: ghRun() }));
+
+/**
+ * A listing's page with each field a host of code host contract 5.11 answers `null` left out, as 5.12 words it.
+ * @param page the page as the host answered it
+ */
+const presentRows = <Row>(page: ListedPage<Row>): ListedPage<Row> => ("rows" in page ? { rows: page.rows.map((row) => presentFields<Row>(row)) } : page);
 
 /**
  * Reads the open issues and checks them against GitHub's own search index, refusing the whole read as partial when the two differ.

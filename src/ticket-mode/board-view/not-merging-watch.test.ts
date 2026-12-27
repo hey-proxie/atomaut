@@ -117,7 +117,7 @@ test("A11-291: a pull request that edits an arm workflow the repository already 
   assert.equal(edits.entry().mergeNote, undefined);
   assert.equal(runStatus(edits.entry()), "awaiting-review");
   const unapproved = approvedPool({ files: [ARM] });
-  unapproved.host.pullAt(PR)!.feedback = { reviewDecision: "review-required", verdictAtHead: null };
+  unapproved.host.pullAt(PR)!.feedback = { reviewDecision: "review-required", verdictAtHead: "none" };
   await unapproved.pool.watchFeedback();
   assert.equal(unapproved.entry().mergeNote, undefined, "it waits for its review as any pull request does");
 });

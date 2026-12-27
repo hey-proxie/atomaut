@@ -36,7 +36,7 @@ test("A11-397: a pull request the queue removed is armed again on the reviewer's
   assert.deepEqual([refused.heads[URL]?.step, changes.host.stackMerges.requests], ["named", []], "GitHub asks for changes, whatever the verdict says");
   assert.match(refused.heads[URL]?.note ?? "", /not armed again: it is not approved at this head$/);
   const none = world(lostRun);
-  const noneAnswer = await answerQueue(none.ctx, entryWith(), [{ url: URL, read: read({ verdictAtHead: null }) }]);
+  const noneAnswer = await answerQueue(none.ctx, entryWith(), [{ url: URL, read: read({ verdictAtHead: "none" }) }]);
   assert.deepEqual([noneAnswer.heads[URL]?.step, none.host.stackMerges.requests], ["named", []], "no verdict at the head, and no approval by anyone else");
   const older = world(lostRun);
   const person = await answerQueue(older.ctx, entryWith(), [{ url: URL, read: read({ approvedAtHead: true, verdictAtHead: undefined }) }]);
