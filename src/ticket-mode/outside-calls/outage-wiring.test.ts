@@ -1,11 +1,9 @@
 /** HEY-503: the places the board's lines pass, and the start of the outage's lines on the board. */
 import assert from "node:assert/strict";
-import type { IncomingMessage, ServerResponse } from "node:http";
 import { test } from "node:test";
 import { lightPluginDependencies } from "../../plugins/code-host-slot.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { readMissed, startOutageLines } from "../repeated-reads/board-reads.ts";
-import { answerFailed } from "../request-thread.ts";
 import { callOutcomes, createCallLedger } from "./call-outcomes.ts";
 import type { CallLedger } from "./call-outcomes.types.ts";
 import { githubOutages } from "./outage-lines.ts";
@@ -15,12 +13,11 @@ const REFUSED = "GitHub is unavailable: 12 calls in a row failed, so it is not a
 
 const unanswered = (): Promise<never> => Promise.reject(new TypeError("fetch failed"));
 
-test("HEY-503: a plugin's line and the request thread's that quote a refused read state info", async () => {
+test("HEY-503: a plugin's line that quotes a refused read states info", async () => {
   const lines = await captureStderr(async () => {
     lightPluginDependencies({ env: {}, stateDir: "", pick: "assigned" }).log(`CI could not be read: ${REFUSED}`);
-    for (const method of ["GET", "POST"]) answerFailed({ method, url: "/api/x?y=1" } as IncomingMessage, { headersSent: true, destroy: () => {} } as unknown as ServerResponse, new Error(REFUSED));
   });
-  assert.deepEqual(lines.map((line) => line.trimEnd()), [`CI could not be read: ${REFUSED} level=info`, `ticket:serve: GET /api/x: ${REFUSED} level=info`, `ticket:serve: POST /api/x: ${REFUSED}`]);
+  assert.deepEqual(lines.map((line) => line.trimEnd()), [`CI could not be read: ${REFUSED} level=info`]);
 });
 
 /** A read counted under `key`, of the board on the ledger `calls`, missed twice 11 minutes apart. */

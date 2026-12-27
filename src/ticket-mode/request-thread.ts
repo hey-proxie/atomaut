@@ -31,7 +31,6 @@ import type { AnswerHandler, AnswerTimedOptions, RequestListener, BoardPort, Com
 import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { quietRefusedRead } from "./outside-calls/outage-lines.ts";
 import { timedApartFromTracker } from "./outside-calls/tracker-wait.ts";
 
 /**
@@ -117,9 +116,8 @@ function answerEach(options: AnswerTimedOptions): RequestListener {
   };
 }
 
-export function answerFailed(request: IncomingMessage, response: ServerResponse, error: unknown): void {
-  const line = `ticket:serve: ${request.method} ${request.url?.split("?", 1)[0]}: ${String((error as Error)?.message ?? error)}`;
-  process.stderr.write(`${request.method === "GET" ? quietRefusedRead(line) : line}\n`);
+function answerFailed(request: IncomingMessage, response: ServerResponse, error: unknown): void {
+  process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?", 1)[0]}: ${String((error as Error)?.message ?? error)}\n`);
   if (response.headersSent) response.destroy();
   else sendJson(response, 500, { value: { error: "the instance failed to answer" } });
 }

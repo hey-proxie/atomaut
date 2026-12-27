@@ -1,4 +1,4 @@
-An outage of GitHub is one warning when the breaker opens, one line at its end, and one error only when it lasts 10 minutes. A read the breaker refused is not an error; a write that was not made, a failed run or tracker write, and a failed `POST` to the board stay errors (HEY-503).
+An outage of GitHub is one warning when the breaker opens, one line at its end, and one error only when it lasts 10 minutes. A refused read that is tried again is not an error; a write, a run or a request that ended without its result stays one (HEY-503).
 
 Acceptance:
 ```bash

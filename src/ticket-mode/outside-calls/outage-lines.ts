@@ -37,6 +37,9 @@ export function quietRefusedRead(line: string): string {
   return REFUSED_READ.test(words) && !STATES_LEVEL.test(words) && !FAILED_WORK.test(words) ? levelLine(words, "info") : line;
 }
 
+/** `words` of work or a read that is not tried again, as the error it is even when it quotes a refused read (HEY-503's Decision): what was lost decides the level. PURE. */
+export const lostLine = (words: string): string => levelLine(words, "error");
+
 /** The writer of GitHub's outage lines, on the clock it is given. */
 export class GitHubOutageLines implements OutageLines {
   readonly #now: Required<OutageClock>["now"];

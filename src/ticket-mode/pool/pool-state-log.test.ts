@@ -6,6 +6,10 @@ import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { compiledPatterns } from "../../monitoring/scan-program.ts";
 import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { errorLine } from "../failure-alerts/error-line.ts";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import { duringBoardStop } from "./board-stop.ts";
 import { log } from "./pool-state.ts";
 
@@ -49,6 +53,15 @@ test("HEY-503: a line that quotes a refused read states info; a 404, a refused w
   assert.equal(line, `ticket:serve: CI could not be read: ${read} level=info\n`);
   assert.equal(levelOf(line), "info");
   for (const message of ["CI could not be read: gh: Not Found (HTTP 404)", "CI was not rerun: GitHub is unavailable: 12 calls in a row failed, so this write was not made", `CI could not be read: ${read} level=error`]) await assertKeptAsAnError(message);
+});
+
+test("HEY-503: a crashed run that quotes the refusal is an error with its tail unchanged; a refused repeated read is not", async () => {
+  const read = "GitHub is unavailable: 12 calls in a row failed, so it is not asked again until 2026-12-27T18:58:08.000Z";
+  await assertKeptAsAnError(errorLine(`A-1 crashed: ${read}`, { code: "run-crashed", ticket: "A-1" }));
+  await assertKeptAsAnError(lostLine(`A-1: ${read}`));
+  const reads = new RepeatedReads({ now: () => 0, calls: createCallLedger(() => 0), log });
+  const repeated = await boardLogOf(async () => reads.missed({ key: "a", words: `CI could not be read: ${read}`, undone: "CI is not counted" }));
+  assert.deepEqual(repeated.map((line) => levelOf(line)), ["info"]);
 });
 
 /** `log` writes `message` as it is, and the monitoring counts it an error. */

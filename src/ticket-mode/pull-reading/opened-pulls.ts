@@ -9,6 +9,7 @@ import type { Entry, PullRequest } from "../queue/queue-entries-and-outcomes.ts"
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Keywords } from "../ticket-source/source.ts";
 import { declarationOf, referencesIn } from "../ticket-source/ticket-references.ts";
+import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Candidate } from "./opened-pulls.types.ts";
@@ -37,7 +38,7 @@ export async function openedPullsOf(context: PoolContext, entry: Entry): Promise
   try {
     return await readOpened(context, entry);
   } catch (error) {
-    log(`${key}: the pull requests its ticket has could not be read: ${messageOf(error).split("\n", 1)[0]}`);
+    log(lostLine(`${key}: the pull requests its ticket has could not be read: ${messageOf(error).split("\n", 1)[0]}`));
     return [];
   }
 }
@@ -90,7 +91,7 @@ async function namingPullsOf(context: PoolContext, key: string): Promise<readonl
   try {
     return await listNamingPulls(context, key);
   } catch (error) {
-    log(`${key}: the pull requests that name it could not be listed: ${messageOf(error).split("\n", 1)[0]}`);
+    log(lostLine(`${key}: the pull requests that name it could not be listed: ${messageOf(error).split("\n", 1)[0]}`));
     return [];
   }
 }

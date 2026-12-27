@@ -14,6 +14,7 @@ import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
 import { replyAuthorsOf, standingBlock } from "../../reviewer-port/reviewer-port.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { isRereviewComment } from "../../round-limits/standoff-words.ts";
+import { lostLine } from "../../outside-calls/outage-lines.ts";
 import type { Finding } from "../../queue/queue-finding-rounds.types.ts";
 import type { ReplyWindow, Round } from "./pool-feedback-round-end.types.ts";
 import type { BlockedPull } from "../../round-limits/feedback-round-end.types.ts";
@@ -42,7 +43,7 @@ async function roundOf(context: PoolContext, { ticket, startedAt, standoff }: En
 async function readBlocked(context: PoolContext, url: string, round: Round): Promise<BlockedPull | null> {
   const read = await attemptAsync(() => blockedPull(context, url, round));
   if (read.ok) return read.value;
-  log(`${round.key}: whether its round answered the review of ${url} could not be checked (${messageOf(read.error).split("\n", 1)[0]}), so it ends reviewed`);
+  log(lostLine(`${round.key}: whether its round answered the review of ${url} could not be checked (${messageOf(read.error).split("\n", 1)[0]}), so it ends reviewed`));
   return null;
 }
 
