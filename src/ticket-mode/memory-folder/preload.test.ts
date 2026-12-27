@@ -229,7 +229,7 @@ test("HEY-494: a disposable's remove and its dispose symbol each remove the fold
   assert.deepEqual(asked, Array.from({ length: 4 }, () => ["removed", `unlink ${AT}`]).flat());
 });
 
-test("HEY-494: a disposable's folder that will not go reaches the caller and keeps its link, and a link that will not go does not", async () => {
+test("HEY-494: a disposable's folder that will not go reaches the caller and keeps its link", async () => {
   const kept = linking();
   const stuck = disposables(kept.links, () => { throw new Error("EBUSY"); });
   const made = [stuck.sync.mkdtempDisposableSync(PROFILE), await stuck.later.mkdtempDisposable(PROFILE)] as const;
@@ -237,6 +237,9 @@ test("HEY-494: a disposable's folder that will not go reaches the caller and kee
   assert.throws(() => made[0].remove(), /EBUSY/);
   await assert.rejects(async () => made[1].remove(), /EBUSY/);
   assert.deepEqual(kept.asked, []);
+});
+
+test("HEY-494: a disposable's link that will not go is left, and the caller hears nothing of it", async () => {
   const removable = disposables(linking(["unlink"]).links, () => {});
   const other = await removable.later.mkdtempDisposable(PROFILE);
   removable.sync.mkdtempDisposableSync(PROFILE).remove();
