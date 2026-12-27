@@ -123,7 +123,7 @@ function wrappersBefore(words: readonly string[]): number[] {
   return before;
 }
 
-/** Where the nearest wrapper stands once the word at `at` is read, `previous` being the one before it: a word `previous`'s option takes as its value, as in `sudo -u time`, is none. */
+/** Where the nearest wrapper stands once the word of `words` at `at` is read, `previous` being the one before it: a word `previous`'s option takes as its value, as in `sudo -u time`, is none. */
 function nearestWrapper(words: readonly string[], at: number, previous: number): number {
   if (!WRAPPERS.has(baseName(words[at]))) return previous;
   const isValue = previous !== -1 && doesTakeValue(baseName(words[previous]), words[at - 1]);
