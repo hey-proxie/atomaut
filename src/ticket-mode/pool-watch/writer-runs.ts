@@ -14,10 +14,10 @@ import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merg
 import { observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { wasDialogAnswered } from "./run-dialogs.ts";
-import { isHeldOnResumeMenu } from "./board-run-menu.ts";
+import { holdOnResumeMenu } from "./board-run-menu.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
-import type { WriterMissedRead, WriterEndRead, WaitingFile } from "./writer-runs.types.ts";
+import type { WriterMissedRead, WriterEndRead, WaitingFile, DialogLook } from "./writer-runs.types.ts";
 
 const HOUR_MS = 60 * 60_000;
 
@@ -70,8 +70,20 @@ async function watchOneWriter(context: PoolContext, listed: WriterRun, { status,
   if (overdue !== null) return endWriter(context, run, overdue);
   const seen = status.get(place.name);
   if (seen === undefined || seen === "unknown") return endIfWriterMissed(context, run, { seen, quick });
-  if (await wasDialogAnswered(context, place, seen) || await isHeldOnResumeMenu(context, { place, seen, quick, waiting: run.waiting !== undefined, isUnderWay: () => isUnderWay(context, run.id) }) || !isUnderWay(context, run.id)) return;
+  if (await dealWithDialogs(context, run, { place, seen, quick })) return;
   await settleWriterEnd(context, run, { seen, quick });
+}
+
+/**
+ * Answer the start dialog or the resume menu on the pane of a new-ticket run, and say whether this look ends there: one was dealt with, or the run was stopped while its pane was read.
+ * @param context the pool
+ * @param run the run as the queue holds it
+ * @param look where the run is, its status, and whether the look is quick
+ */
+async function dealWithDialogs(context: PoolContext, run: WriterRun, look: DialogLook): Promise<boolean> {
+  if (await wasDialogAnswered(context, look.place, look.seen)) return true;
+  const held = await holdOnResumeMenu(context, { ...look, waiting: run.waiting !== undefined, isUnderWay: () => isUnderWay(context, run.id) });
+  return held || !isUnderWay(context, run.id);
 }
 
 /** Whether the new-ticket run `id` of the pool `context` is still running: it may have been stopped while its pane was read. */

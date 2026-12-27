@@ -188,6 +188,17 @@ testEach("HEY-481: a run stopped while its pane is read is neither pressed nor t
     assert.deepEqual([made.keys(), made.prompts()], [[], []]);
   });
 
+test("HEY-481: a carry-on line refused after an unanswered menu is still logged", async () => {
+  const made = started({ kind: "quick", status: "idle" });
+  const lines = await boardLogOf(async () => {
+    await made.advance(30_000);
+    await made.advance(61_000);
+    made.refusing.verb = "prompt";
+    await made.see("idle");
+  });
+  assert.equal(lines.filter((line) => line.includes("could not be told to carry on")).length, 1, lines.join(""));
+});
+
 test("HEY-481: a run with an outcome is told nothing after the menu, and ends on it", async () => {
   const made = started({ kind: "publish", status: "idle" });
   await made.advance(30_000);
