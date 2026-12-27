@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Outcome, Tried } from "./index.types.ts";
-import { reportOf, resultWords } from "./table.ts";
+import { progressWords, reportOf, resultWords, stoppedWords } from "./table.ts";
 
 const GB = 1024 ** 3;
 const words = (outcome: Outcome): string | null => resultWords(outcome, 4 * GB);
@@ -25,4 +25,20 @@ test("HEY-439: the table has a row for each fault no failing test caught, pipes 
   assert.equal(report.split("\n").filter((line) => line.startsWith("| src/")).length, 2);
   assert.ok(report.startsWith("Left out, failing with no fault: t"));
   assert.ok(report.endsWith("break-check: 3 faults, 2 tried, 1 caught, 1 not caught, 1 not reached."));
+});
+
+const named = (words: string, outcome: Outcome): Tried => ({ fault: { ...tried(outcome).fault, words }, outcome });
+
+test("HEY-489: progress says what is done, under way and left, and a stopped run how to go on", () => {
+  assert.equal(progressWords(12, 28, 4), "break-check: 12 of 28 done, 4 under way, 12 left");
+  assert.equal(progressWords(27, 28, 4), "break-check: 27 of 28 done, 1 under way, 0 left");
+  assert.equal(stoppedWords({ done: 16, total: 28, isFresh: false }), "Stopped: 16 of 28 done, 12 left. Run the same command again to go on.");
+  assert.equal(stoppedWords({ done: 1, total: 2, isFresh: true }), "Stopped: 1 of 2 done, 1 left. Run the same command again, without `--fresh`, to go on.");
+});
+
+test("HEY-489: with the worker's own faults a caught one has a row, with its exit code where that decided, and a name of two lines stays in its cell", () => {
+  const results = { tried: [named("by a test", { kind: "caught" }), named("by\nexit", { kind: "caught", exit: 1 })], alreadyFailing: [], problems: [], isEveryRow: true };
+  const report = reportOf(results, 4 * GB, []);
+  assert.ok(report.includes("| src/a.ts:3 | by a test | caught |"));
+  assert.ok(report.includes("| src/a.ts:3 | by exit | caught (exit 1) |"));
 });

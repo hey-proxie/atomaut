@@ -8,7 +8,17 @@ export type Hunk = Readonly<{ from: number; to: number; removed: string }>;
 export type ChangedFile = Readonly<{ path: string; oldPath: string | null; hunks: readonly Hunk[] }>;
 
 /** One small fault: replace `source.slice(start, end)` of `file` with `text`. `words` says what it does, and `line` where. */
-export type Fault = Readonly<{ file: string; line: number; words: string; start: number; end: number; text: string; isData?: boolean }>;
+export type Fault = Readonly<{
+  file: string;
+  line: number;
+  words: string;
+  start: number;
+  end: number;
+  text: string;
+  isData?: boolean;
+  /** Why this fault is `not-run` without any run of the tests. */
+  unrunnable?: string;
+}>;
 
 /** A replacement of `from..to`, told as `words`; `anchor` is the node that must be new for the fault to be tried, and `context` the node whose text says whether it is. */
 export type Edit = Readonly<{ anchor: ts.Node; from: number; to: number; text: string; words: string; context?: ts.Node; isData?: boolean }>;
@@ -28,6 +38,10 @@ export type Selection = Readonly<{
   /** The name in the environment that says where the command writes its JSON report. */
   reportName: string;
   files: Readonly<Record<string, readonly ReachingTest[]>>;
+  /** The command is run as it stands, with no test file after it (a command given after `--`). */
+  isWholeCommand?: boolean;
+  /** No report is read: the exit code and the output say how the run ended. */
+  isByExitCode?: boolean;
 }>;
 
 /** The part of rstest's JSON report that is read. */
@@ -46,7 +60,17 @@ export type Verdict =
 export type Stop = "memory" | "time" | "host" | "deadline" | "paused";
 
 /** How one run of the tests ended: null `stopped` when the command ended by itself, null `report` when it wrote none. */
-export type RunEnd = Readonly<{ stopped: Stop | null; report: TestReport | null; wallMs: number }>;
+export type RunEnd = Readonly<{
+  stopped: Stop | null;
+  report: TestReport | null;
+  wallMs: number;
+  /** The last lines of what a command given after `--` printed. */
+  tail?: string;
+  /** The exit code, where it decided the result. */
+  exit?: number;
+  /** The exit code decided, and the output is of no runner break-check knows. */
+  isUnknownRunner?: boolean;
+}>;
 
 /** One run of the tests: of `files`, in the copy of job `job`, with `fault` or without one. */
 export type RunRequest = Readonly<{ job: number; files: readonly string[]; fault: Fault | null; timeLimitMs: number | null; bail: boolean }>;
@@ -57,7 +81,7 @@ export type Clock = () => number;
 
 /** What a fault came to. */
 export type Outcome =
-  | Readonly<{ kind: "caught" }>
+  | Readonly<{ kind: "caught"; exit?: number; isUnknownRunner?: boolean }>
   | Readonly<{ kind: "limit"; limit: "memory" | "time"; limitMs: number }>
   | Readonly<{ kind: "not-caught"; isSkipped: boolean }>
   | Readonly<{ kind: "partial"; ran: number; of: number; isSkipped: boolean }>
@@ -75,10 +99,15 @@ export type Trials = Readonly<{
   deadline: number;
   now: Clock;
   run: Run;
+  /** Told of each fault as it settles. */
+  onSettled?: (tried: Tried) => void;
 }>;
 
 /** An unbroken run that can be compared with, or why there is none. */
 export type Unbroken = Readonly<{ observed: Observed; wallMs: number }> | Readonly<{ why: string }>;
+
+/** How a command ended, and the last of what it printed where that was asked for. */
+export type LimitedEnd = Readonly<{ stopped: Stop | null; code: number | null; output: string }>;
 
 /** What the jobs of one trial share. */
 export type SharedTrials = Trials & Readonly<{
@@ -107,6 +136,8 @@ export type TrialResults = Readonly<{
   alreadyFailing: readonly string[];
   /** Why unbroken runs could not be used, each once. */
   problems: readonly string[];
+  /** Whether a fault a failing test caught gets a row too, as with the worker's own faults. */
+  isEveryRow?: boolean;
 }>;
 
 /** The words of each kind of outcome, or null for one that gets no row. */
@@ -124,6 +155,8 @@ export type LimitedRun = Limits & Readonly<{
   control: UnitControl;
   /** Aborts when the whole run's time ends, or break-check is stopped. */
   signal: AbortSignal;
+  /** Whether the last of what it prints is kept. */
+  isCaptured?: boolean;
 }>;
 
 /** A process of the host, with its resident memory. */
@@ -145,6 +178,10 @@ export type RunnerSetup = Readonly<{
   scopeName: ScopeName | null;
   control: UnitControl;
   signal: AbortSignal;
+  /** The folder of a copy that the command runs in, from the copy's root; "" for the root. */
+  folder: string;
+  /** What each run's environment is given beside the usual. */
+  extra: NodeJS.ProcessEnv;
 }>;
 
 export type ScopeName = (count: number) => string;
@@ -158,10 +195,40 @@ export type Granted =
   | Readonly<{ kind: "busy" }>
   | Readonly<{ kind: "refused" }>;
 
-export type Options = Readonly<{ base: string; selector: string | null; minutes: number; memoryBytes: number }>;
+export type Options = Readonly<{
+  base: string;
+  selector: string | null;
+  minutes: number;
+  memoryBytes: number;
+  /** The test command given after `--`, or null for the selector's. */
+  command: readonly string[] | null;
+  /** The file of the worker's own faults, as it was given, or null. */
+  faultsFile: string | null;
+  reportName: string | null;
+  /** Ignored paths of the checkout to link into each copy, as they were given. */
+  links: readonly string[];
+  isFresh: boolean;
+}>;
 
 /** A checkout with something to try. */
-export type Found = Readonly<{ root: string; selector: string; options: Options; faults: readonly Fault[] }>;
+export type Found = Readonly<{
+  root: string;
+  /** Null when a command was given. */
+  selector: string | null;
+  options: Options;
+  faults: readonly Fault[];
+  /** The folder the command runs in, from the root; "" for the root. */
+  folder: string;
+  /** What is linked into each copy. */
+  linked: Linked;
+  /** The faults file, from the root, which the copies leave out; null when there is none inside the checkout. */
+  leftOut: string | null;
+  /** What the reader has to know beside the table. */
+  notes: readonly string[];
+}>;
+
+/** The paths of a checkout, from its root, that a copy links to: the `node_modules` directories, and whatever `--link` named. */
+export type Linked = Readonly<{ packages: readonly string[]; paths: readonly string[] }>;
 
 /** What the faults are tried from, `jobs` at a time. `since` is when the whole run's time started. */
 export type Plan = Found & Readonly<{ jobs: number; since: number }>;
@@ -209,6 +276,39 @@ export type ScopeNaming = Readonly<{ unit: string | undefined; since: number; pi
 /** A checkout with a change to check, and what was asked. */
 export type Changed = Checkout & Readonly<{ options: Options }>;
 
+/** One entry of a faults file. */
+export type OwnFault = Readonly<{ name: string; path: string; old: string; new: string }>;
+
+/** What checking a faults file has to know of the checkout. */
+export type CheckoutFacts = Readonly<{
+  /** The text of the file at `path` from the root, or why it cannot be a fault's. */
+  read: (path: string) => Promise<Readonly<{ text: string }> | Readonly<{ why: string }>>;
+  /** Whether `text` is a whole program in the language of `path`; true for a language that is not checked. */
+  parses: (path: string, text: string) => Promise<boolean>;
+}>;
+
+/** What a finished command said of its tests: its exit code and the last of what it printed. */
+export type CommandEnd = Readonly<{ code: number | null; output: string; hasRanLine: boolean }>;
+
+/** What identifies the trial whose settled faults a later run may keep. */
+export type JournalParts = Readonly<{
+  root: string;
+  tree: string;
+  folder: string;
+  command: readonly string[] | null;
+  selector: string | null;
+  reportName: string | null;
+  links: readonly string[];
+  memoryBytes: number;
+}>;
+
+export type Journal = Readonly<{
+  /** The kept outcome of `fault`, or undefined. */
+  outcomeOf: (fault: Fault) => Outcome | undefined;
+  /** Keep what `tried` came to, when a later run may take it over. */
+  keep: (tried: Tried) => void;
+}>;
+
 /** A destructured name with a default. */
 export type NamedDefault = Readonly<{ name: ts.Identifier; initializer: ts.Expression }>;
 
@@ -218,4 +318,64 @@ export type Waited = Readonly<{ code: number; isStopped: boolean; isBusy: boolea
 export type SandboxProbe = () => Promise<boolean>;
 
 /** One job of a run: the run's directory, the checkout, and whether a sandbox can be made. */
-export type Isolated = Readonly<{ directory: string; root: string; job: number; isSandboxed: boolean }>;
+export type Isolated = Readonly<{ directory: string; root: string; job: number; isSandboxed: boolean; folder: string; linked: Linked }>;
+
+/** What a copy is made with. */
+export type CopyOptions = Readonly<{ linked: Linked; leftOut: string | null; folder: string }>;
+
+/** Where the faults are tried, what stops them, and who is told of each as it settles. */
+export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: (tried: Tried) => void }>;
+
+/** What was found, and what an earlier run settled of it. */
+export type Asked = Readonly<{ found: Found; before: readonly Tried[] }>;
+
+/** Where a copy's links are made from and to. */
+export type Places = Readonly<{ root: string; realRoot: string; into: string }>;
+
+/** A runner's setup, with which runner its run without a fault showed. */
+export type Seeing = RunnerSetup & Readonly<{ seen: Set<"unittest"> }>;
+
+/** The last of what a command printed, once it ended. */
+export type KeptOutput = () => Promise<string>;
+
+/** A scoped command that ended, and what it printed. */
+export type ScopedEnd = Readonly<{ ended: Ended; output: KeptOutput }>;
+
+/** One line of a journal. */
+export type JournalLine = Readonly<{ fault: string; outcome: Outcome }>;
+
+/** Where the fault `entry` was found: at `start` of `source`. */
+export type Placing = Readonly<{ source: string; start: number; facts: CheckoutFacts }>;
+
+/** What is asked of `budget run`: room for `most` runs at once, each limited to `memoryBytes`. */
+export type Wanted = Readonly<{ memoryBytes: number; most: number }>;
+
+/** The faults of a trial that are still to be tried, and those an earlier run settled. */
+export type Remaining = Readonly<{ before: readonly Tried[]; left: readonly Fault[]; journal: Journal }>;
+
+/** A run that ended, and what was made for it. */
+export type Ran = Readonly<{ end: LimitedEnd; made: Made }>;
+
+/** The faults of a checkout, and the paths `--link` named in it. */
+export type Listed = Readonly<{ faults: readonly Fault[]; links: readonly string[] }>;
+
+/** Why a path cannot be linked. */
+export type Refused = Readonly<{ why: string }>;
+
+/** The copies of a run under its `directory`, and what ends its runs. */
+export type Copied = Readonly<{ directory: string; copies: readonly string[]; signal: AbortSignal }>;
+
+/** How a journal is opened: `isFresh` removes what it held. */
+export type Opening = Readonly<{ isFresh: boolean }>;
+
+/** How far a stopped run got, and whether its command has `--fresh`. */
+export type StoppedAt = Readonly<{ done: number; total: number; isFresh: boolean }>;
+
+/** What keeping the faults as they settle needs. */
+export type Keeping = Readonly<{ journal: Journal; settled: Tried[]; stop: AbortSignal; say: () => void }>;
+
+export type OnSettled = (tried: Tried) => void;
+
+export type Append = (line: string) => void;
+
+export type Kept = () => string;

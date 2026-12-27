@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { attemptAsync } from "../lib/attempt.ts";
 import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { BYTES_PER_GB } from "../ticket-mode/jobserver/budget.ts";
-import type { Granted, ShareWait, Waited } from "./index.types.ts";
+import type { Granted, ShareWait, Waited, Wanted } from "./index.types.ts";
 
 const MOST_JOBS = 4;
 /** What one run is booked at: a run of the tests peaks near 1.5 GB at most, far under its limit, which only a fault reaches. */
@@ -26,26 +26,27 @@ export const isInsideBudget = (environment: NodeJS.ProcessEnv): boolean => envir
  * The runs at once a share allows: its jobs, but no more than its memory holds of what each needs, and at least one. With no share, one. PURE.
  * @param environment what `budget run` set
  * @param memoryBytes the memory limit of one run
+ * @param most the most runs at once that are asked for
  */
-export function jobsFor(environment: NodeJS.ProcessEnv, memoryBytes: number): number {
+export function jobsFor(environment: NodeJS.ProcessEnv, memoryBytes: number, most: number = MOST_JOBS): number {
   const jobs = Number(environment[JOBS_ENV] ?? 1);
   const fits = environment[MEMORY_ENV] === undefined ? jobs : Math.floor(Number(environment[MEMORY_ENV]) / neededBytes(memoryBytes));
-  return Math.max(1, Math.min(jobs, fits, MOST_JOBS));
+  return Math.max(1, Math.min(jobs, fits, most));
 }
 
-/** Start `break-check` with `argv` again under `atomaut budget run`, for runs limited to `memoryBytes`, waiting at most `waitMs` for the share. */
-export async function underBudget(argv: readonly string[], memoryBytes: number, waitMs: number): Promise<Granted> {
+/** Start `break-check` with `argv` again under `atomaut budget run`, for `most` runs at once limited to `memoryBytes` each, waiting at most `waitMs` for the share. */
+export async function underBudget(argv: readonly string[], { memoryBytes, most }: Wanted, waitMs: number): Promise<Granted> {
   const directory = await mkdtemp(join(tmpdir(), "break-check-share-"));
-  const command = budgetArguments(memoryBytes, [process.execPath, binPath(), "break-check", ...argv]);
+  const command = budgetArguments(memoryBytes, [process.execPath, binPath(), "break-check", ...argv], most);
   const granted = await attemptAsync(() => startUnderBudget(command, join(directory, "granted"), waitMs));
   await rm(directory, { recursive: true, force: true });
   if (!granted.ok) throw granted.error;
   return granted.value;
 }
 
-/** The `budget run` that starts `command` again with room for what {@link MOST_JOBS} runs limited to `memoryBytes` need. PURE. */
-export const budgetArguments = (memoryBytes: number, command: readonly string[]): string[] =>
-  ["budget", "run", "--name=break-check", `--jobs=${MOST_JOBS}`, "--min-jobs=1", `--memory=${neededBytes(memoryBytes) * MOST_JOBS}`, "--", ...command];
+/** The `budget run` that starts `command` again with room for what `most` runs limited to `memoryBytes` need. PURE. */
+export const budgetArguments = (memoryBytes: number, command: readonly string[], most: number = MOST_JOBS): string[] =>
+  ["budget", "run", "--name=break-check", `--jobs=${most}`, "--min-jobs=1", `--memory=${neededBytes(memoryBytes) * most}`, "--", ...command];
 
 const binPath = (): string => fileURLToPath(new URL("../bin.ts", import.meta.url));
 

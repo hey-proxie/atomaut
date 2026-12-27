@@ -1,21 +1,32 @@
-/** HEY-439: the worker's brief asks for `break-check` before the pull request opens, and says that it blocks nothing. */
+/** HEY-439: the worker's brief asks for `break-check` before the pull request opens, and says that it blocks nothing. HEY-489: in every repository, and never a fault in the real tree. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BREAK_CHECK_RULE } from "./break-check-rule.ts";
 
-test("HEY-439: the command runs before the pull request opens, where the repository says which tests reach a file, and its table goes in the body", () => {
-  for (const words of ["Before you open the pull request, run `atomaut break-check`", "each worktree whose repository has `scripts/tests-reaching.ts`", "`--base origin/<the branch the pull request merges into>`", "under `## Break check`",
-    "It can take 10 minutes", "gets a test, or one line saying why it cannot matter", "puts its last line there", "leave the `NOT RUN` rows out"]) {
-    assert.ok(BREAK_CHECK_RULE.includes(words), `the rule says "${words}"`);
-  }
+const unsaid = (...expected: string[]): string[] => expected.filter((words) => !BREAK_CHECK_RULE.includes(words));
+
+test("HEY-489: a worker never writes a fault into its real tree, and nothing tells it to make one by hand", () => {
+  assert.deepEqual(unsaid("Never write a fault into your real worktree, by hand or by a script"), []);
+  assert.doesNotMatch(BREAK_CHECK_RULE, /hand-fault|by hand runs/);
+});
+
+test("HEY-489: the command runs in every worktree, alone where the repository has a selector and else with the test command", () => {
+  assert.deepEqual(unsaid("Before you open the pull request, run `atomaut break-check` in every worktree", "alone where the repository has `scripts/tests-reaching.ts`", "`atomaut break-check -- <the test command for what you changed>`",
+    "`--base origin/<the branch the pull request merges into>`"), []);
+});
+
+test("HEY-489: the worker's own faults go in a file of four fields, for Python, another kind and a NOT RUN one", () => {
+  assert.deepEqual(unsaid("For Python, for a kind of fault it does not make, and for one it reports `NOT RUN`", "`--faults <file>`", "\"name\"", "\"path\"", "\"old\"", "\"new\""), []);
+});
+
+test("HEY-489: the command named is the smallest, and a stopped run goes on", () => {
+  assert.deepEqual(unsaid("Name the smallest command that holds the change", "it runs once for each fault", "it can take 25 minutes", "start it as background work", "it goes on where it was"), []);
+});
+
+test("HEY-439: its table goes in the body", () => {
+  assert.deepEqual(unsaid("under `## Break check`", "it can take 10 minutes", "gets a test, or one line saying why it cannot matter", "puts its last line there", "leave the `NOT RUN` rows out"), []);
 });
 
 test("HEY-439: the check blocks nothing", () => {
-  for (const words of ["It blocks nothing", "a busy host, a `NOT RUN`, an exit of 2 or any other failure", "carry on"]) assert.ok(BREAK_CHECK_RULE.includes(words), `the rule says "${words}"`);
-});
-
-test("HEY-439: a fault the command tried is not made again by hand, and one made by hand runs inside limits", () => {
-  for (const words of ["Do not repeat by hand what it tried", "the run answers it for each fault it made and has no `NOT RUN` row for", "a catch by a failing test gets no row", "Linux with systemd", "make no fault there that could loop", "atomaut budget run --name=hand-fault --single --memory=2G -- timeout <three times the unbroken run, in seconds> <test command>", "a limit of 4 GB"]) {
-    assert.ok(BREAK_CHECK_RULE.includes(words), `the rule says "${words}"`);
-  }
+  assert.deepEqual(unsaid("It blocks nothing", "a busy host, a `NOT RUN`, an exit of 2 or any other failure", "carry on"), []);
 });
