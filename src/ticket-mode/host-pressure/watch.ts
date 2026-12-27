@@ -10,6 +10,9 @@
  * nor the agent (its direct child): they are protected by their place in the process tree, not by their name, so the rule holds for any agent. Each process is read again by pid and start time before each signal, so a pid another process
  * has reused is never signalled. The run goes on: its agent's tool call fails, and the worker is told why.
  *
+ * WHAT THE BOARD MAY NOT READ IS UNKNOWN (HEY-460): on a disk hold with an unread process at work, and on a CPU hold with a process whose `stat` is refused, no run is named and nothing is stopped, and the signal says why. An unread
+ * process is never the command stopped.
+ *
  * A LOOP IS STOPPED WITH WHAT RUNS BELOW IT (HEY-381): when no one process moved the bytes but the successive children of one did, or the board already stopped a command below it in this hold, that parent gets SIGTERM first, so it
  * starts no more, then each process below it. Otherwise the one command is stopped alone. `Hold.choose` says which it is.
  *
@@ -218,7 +221,7 @@ function stoppedSignal(hold: Hold, now: number, stopAfterMs: number): BoardSigna
  */
 function signalOf(hold: Hold, now: number, stopAfterMs: number): BoardSignal {
   const { cause } = hold;
-  const isNamed = cause !== null && cause.share >= CAUSE_SHARE;
+  const isNamed = hold.unreadAtWork.length === 0 && cause !== null && cause.share >= CAUSE_SHARE;
   const act = hold.choice === null ? "the board stops nothing; look at what runs on the host" : `the board stops the command at ${Math.round(stopAfterMs / MINUTE_MS)} min; to end it now, stop the run's command in its pane`;
   return { kind: "pressure-cause", key: isNamed ? ticketKeyOf({ unit: cause.unit }) : null, since: hold.since, reason: reasonOf(hold, now, stopAfterMs), act };
 }
@@ -234,10 +237,17 @@ function reasonOf(hold: Hold, now: number, ending: number | "stopped"): string {
   const { cause } = hold;
   const minutes = Math.floor((now - hold.since) / MINUTE_MS);
   const held = `${hold.resource === "io" ? "io full" : "cpu some"} held ${hold.starts} start${hold.starts === 1 ? "" : "s"}`;
+  if (hold.unreadAtWork.length > 0) return `${held} for ${minutes} min, and the board may not read what ${unreadPhrase(hold.unreadAtWork)} did: nothing is stopped`;
   if (cause === null) return `${held} for ${minutes} min, and no run's processes show what moved: nothing is stopped`;
   if (cause.share < CAUSE_SHARE) return `${held} for ${minutes} min: no single run causes it (the largest, ${nameOf(cause.unit)}, has ${Math.round(cause.share * 100)}%)`;
   if (hold.choice === null) return `${nameOf(cause.unit)} caused it (${figureOf(hold.resource, cause.figure)} in ${minutes} min while ${held}), and no command of it runs that may be stopped`;
   return `${commandPhrase(hold, hold.choice.command, minutes)} while ${held}; ${ending === "stopped" ? "the board stopped it" : `the board stops it at ${Math.round(ending / MINUTE_MS)} min`}`;
+}
+
+/** How many processes `unread` are, and of which runs. PURE. */
+function unreadPhrase(unread: readonly RunProcess[]): string {
+  const runs = [...new Set(unread.map(({ unit }) => nameOf(unit)))].toSorted((a, b) => a.localeCompare(b));
+  return `${unread.length} process${unread.length === 1 ? "" : "es"} of ${runs.join(", ")}`;
 }
 
 /**

@@ -47,7 +47,7 @@ async function tellingsOf(table: ReadonlyMap<number, Planted>, writers: readonly
 /** The `/proc/<pid>/stat` line of `pid`, under `ppid` in `state`, having used `ticks`. */
 const statLine = (pid: number, { ppid, state = "S" }: Planted, ticks: number): string => `${pid} (made-up) ${[state, ppid, 0, 0, 0, 0, 0, 0, 0, 0, 0, ticks, 0, 0, 0, 0, 0, 0, 0, 1000 + pid].join(" ")}`;
 
-/** The reads of a made-up `/proc` and slice holding `table`, keeping what is refused. */
+/** The reads of a made-up `/proc` and slice holding `table`. */
 function procOf(table: ReadonlyMap<number, Planted>): ProcSeams {
   let readings = 0;
   const textOf = (pid: number, file: string): string => {
@@ -61,7 +61,7 @@ function procOf(table: ReadonlyMap<number, Planted>): ProcSeams {
     const [pid, file] = path.split("/").slice(-2);
     return textOf(Number(pid), file!);
   };
-  return { procRoot: "/proc", children: async () => [], read, keepRefused: true };
+  return { procRoot: "/proc", children: async () => [], read };
 }
 
 /** The agent, the command's idle shell, and `planted` under the shell with a busy child below it. */
@@ -93,10 +93,4 @@ test("HEY-367: a process that has ended is left out, and the idle command is tol
 test("HEY-367: a zombie, whose io the kernel refuses, has ended and the idle command is told", async () => {
   const table = new Map<number, Planted>([[AGENT, { ppid: 1 }], [SHELL, { ppid: AGENT }], [PLANTED, { ppid: SHELL, state: "Z", fails: refusedIo }]]);
   assert.equal(await tellingsOf(table), 1);
-});
-
-test("HEY-367: a reading that does not keep refused processes leaves them out, as the pressure watch reads", async () => {
-  const proc = { ...procOf(tree({ ppid: SHELL, fails: refusedIo })), keepRefused: false };
-  const processes = await readRunProcesses(proc, "/slice", [SCOPE]);
-  assert.deepEqual(processes.map(({ pid }) => pid), [AGENT, SHELL, CHILD]);
 });

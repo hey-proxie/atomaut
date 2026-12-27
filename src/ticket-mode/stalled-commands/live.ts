@@ -13,7 +13,7 @@ import type { FileState, GuardSeams } from "./watch.types.ts";
 
 /** What this machine reads for the guard, with the runs' slice at `sliceDirectory`. */
 export function liveGuardReads(sliceDirectory: SliceDirectory): Pick<GuardSeams, "processes" | "links" | "fileState" | "slotWaiters"> {
-  return { processes: liveProcessReads(sliceDirectory, { keepRefused: true }).processes, links: linksOf, fileState, slotWaiters: () => waitersIn(slotDirectory()) };
+  return { processes: liveProcessReads(sliceDirectory).processes, links: linksOf, fileState, slotWaiters: () => waitersIn(slotDirectory()) };
 }
 
 /** Where the stdout and stderr of process `pid` lead. A process that ended, or a descriptor that cannot be read, leads nowhere. */

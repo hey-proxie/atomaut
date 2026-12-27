@@ -38,7 +38,7 @@ function treeOf(unit: string, standing: Standing): Tree {
 /** The nearest ancestor of `command` in `tree` that may be stopped and was above a command the hold stopped, unless `command` is one of those stopped: a process that outlives its stop is not its parent's fault. */
 function aboveAStop(command: RunProcess, tree: Tree): RunProcess | undefined {
   if (tree.stopped.has(keyOf(command))) return undefined;
-  return ancestorsOf(command, tree).find((ancestor) => tree.aboveStopped.has(keyOf(ancestor)) && !tree.tallyOf(ancestor).guarded);
+  return ancestorsOf(command, tree).find((ancestor) => ancestor.unread !== true && tree.aboveStopped.has(keyOf(ancestor)) && !tree.tallyOf(ancestor).guarded);
 }
 
 /** The loop of `tree` with the smallest tree total, with what runs below it, or null when none has the share of the run's `figure`. */
@@ -54,12 +54,12 @@ function wholeOf(process: RunProcess, tree: Tree): Choice {
 }
 
 /**
- * Whether `process` of `tree` is a loop, the source of the run's bytes through successive children: it may be stopped, its tree has at least {@link CAUSE_SHARE} of the run's `figure`, an ended child of it moved something, and no
+ * Whether `process` of `tree` is a loop, the source of the run's bytes through successive children: it may be stopped and is not unread, its tree has at least {@link CAUSE_SHARE} of the run's `figure`, an ended child of it moved something, and no
  * single child, ended or living, has that share of its tree. So a shell whose one heavy command has ended is none.
  */
 function isLoop(process: RunProcess, tree: Tree, figure: number): boolean {
   const { guarded, endedMax } = tree.tallyOf(process);
-  if (guarded || endedMax === 0) return false;
+  if (guarded || endedMax === 0 || process.unread === true) return false;
   const total = treeTotal(process, tree);
   const largest = Math.max(endedMax, ...(tree.children.get(process.pid) ?? []).map((child) => treeTotal(child, tree)));
   return total >= figure * CAUSE_SHARE && largest < total * CAUSE_SHARE;
