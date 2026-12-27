@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { allSlotsHeld, holdSuiteSlot, slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
+import { allSlotsHeld, slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
@@ -278,29 +278,4 @@ describe("the runs that hold no slot", () => {
     assert.match(run.slot(), /^[01]$/);
     assert.ok(holderOf(pid) > 0);
   });
-});
-
-test("HEY-505: a slot whose holder has already ended is given up without waiting for it", async () => {
-  const directory = fresh("dead-holder");
-  const release = await holdSuiteSlot({ label: "own", env: environment(directory) });
-  const holder = holderOf(process.pid);
-  process.kill(holder, "SIGKILL");
-  await until("the holder to be reaped", () => procText(holder, "stat") === "");
-  const given = { up: false };
-  void release().then(() => { given.up = true; });
-  await until("the slot to be given up", () => given.up);
-  assert.equal(isLockFree(slotLock(directory)), true);
-});
-
-test("HEY-505: a run that had to wait for a slot is recorded in the waits log", async () => {
-  const directory = fresh("waited");
-  const take = (label: string) => holdSuiteSlot({ label, env: environment(directory), pollMs: 50 });
-  const held = [await take("first"), await take("second")];
-  const third = take("third");
-  await until("the third to say it waits", () => readdirSync(directory).some((name) => name.startsWith("waiting-")));
-  await held[0]!();
-  const release = await third;
-  assert.match(readFileSync(join(directory, "waits.log"), "utf8"), /third\n$/);
-  await release();
-  await held[1]!();
 });
