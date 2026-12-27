@@ -2,16 +2,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { startGithubStatus, GITHUB_STATUS_TIMEOUT_MS } from "../../work-gate/causes/org-health-github-incident.ts";
 import { summary } from "./work-gate-github-incident.test.support.ts";
-import type { HeldPage, ServedPage, StaleReadingCase, StatusPageCase, StatusReading } from "./work-gate-github-incident.e2e.types.ts";
+import type { HeldCase, HeldCheck, HeldPage, ServedPage, StaleReadingCase, StatusPageCase, StatusReading } from "./work-gate-github-incident.e2e.types.ts";
 
 /**
  * The status page, on a thread of its own: `settle()` blocks the gate's own thread until the bound, so a server on the test's thread could never answer it.
@@ -89,31 +89,71 @@ test("a reading left by an EARLIER tick is never this tick's: the file is matche
   }
 });
 
-/** A second call reuses the first one's path, so the first one's file must be out of the way. */
+function assertEveryCallReadsItsOwnAnswer({ url, file }: StaleReadingCase) {
+  for (const call of ["first", "second"]) {
+    assert.equal((startGithubStatus({ url, timeoutMs: 3000, file }).settle() as StatusReading).state, "incident", `the ${call} call`);
+  }
+}
+
 test("two calls on one file each read their own answer", async () => {
   const { url, stop } = await serve(summary());
   const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
-  const file = join(directory, "status.json");
   try {
-    for (const call of ["first", "second"]) {
-      assert.equal((startGithubStatus({ url, timeoutMs: 3000, file }).settle() as StatusReading).state, "incident", `the ${call} call`);
-    }
+    assertEveryCallReadsItsOwnAnswer({ url, stop, file: join(directory, "status.json") });
   } finally {
     stop();
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-/** A page that takes the request and answers only when the test says. It runs on the test's thread, so no test that calls `settle()` can use it. */
-const holdingPage = () => new Promise<HeldPage>((done) => {
-  const server = createServer();
-  const request = once(server, "request").then(([, response]) => response as ServerResponse);
-  server.listen(0, "127.0.0.1", () => done({
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/summary.json`,
-    request,
-    stop: () => { server.closeAllConnections(); server.close(); },
-  }));
+function assertEarlierCallKeepsItsAnswer({ url, file }: StaleReadingCase) {
+  const earlier = startGithubStatus({ url, timeoutMs: 3000, file });
+  startGithubStatus({ url: "http://127.0.0.1:1/unreachable", timeoutMs: 300, file });
+  assert.equal((earlier.settle() as StatusReading).state, "incident", "a later call on the same file took the earlier call's answer");
+}
+
+test("HEY-488: a call started before another is settled still reads its own answer", async () => {
+  const { url, stop } = await serve(summary());
+  const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
+  const file = join(directory, "status.json");
+  try {
+    assertEarlierCallKeepsItsAnswer({ url, stop, file });
+  } finally {
+    stop();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
+
+/** Runs `check` against a held page and an empty folder for the answer, and removes both whatever `check` did. */
+async function withHeldPage<T>(check: HeldCheck<T>): Promise<T> {
+  const page = await holdingPage();
+  const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
+  const children: ChildProcess[] = [];
+  try {
+    return await check({ page, directory, children });
+  } finally {
+    release({ page, directory, children });
+  }
+}
+
+/** A page that takes the request and answers only when the test says. It runs on the test's thread, so no test that calls `settle()` can use it. */
+async function holdingPage(): Promise<HeldPage> {
+  const server = createServer();
+  const request = once(server, "request") as Promise<[IncomingMessage, ServerResponse]>;
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const stop = () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/summary.json`, request, stop };
+}
+
+function release({ page, directory, children }: HeldCase): void {
+  for (const child of children) child.kill("SIGKILL");
+  page.stop();
+  rmSync(directory, { recursive: true, force: true });
+}
 
 const STATUS_MODULE = new URL("../../work-gate/cause-parts/github-status-reading.ts", import.meta.url).href;
 
@@ -123,43 +163,51 @@ const [url, file] = process.argv.slice(1);
 startGithubStatus({ url, timeoutMs: 60000, file });
 process.stdin.once("data", () => process.exit(0));`;
 
-test("HEY-488: the status child ends with the program that started it", async () => {
-  const page = await holdingPage();
-  const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
+/**
+ * Whether the status child closed its connection once its parent was told to exit; the deadline is far inside the child's own 60 s limit.
+ * It asks `page` for that connection, gives the answer's file a place in `directory`, and adds the parent to `children` so it is killed afterwards.
+ */
+async function connectionAfterStarterExits({ page, directory, children }: HeldCase): Promise<"closed" | "still open"> {
   const starter = spawn(process.execPath, ["--input-type=module", "-e", STARTER, page.url, join(directory, "status.json")], { stdio: ["pipe", "ignore", "inherit"] });
+  children.push(starter);
+  const [, response] = await page.request;
+  const closed = once(response, "close", { signal: AbortSignal.timeout(10_000) });
+  starter.stdin?.write("exit\n");
+  return await connectionState(closed);
+}
+
+async function connectionState(closed: Promise<unknown>): Promise<"closed" | "still open"> {
   try {
-    const response = await page.request;
-    const closed = once(response, "close", { signal: AbortSignal.timeout(10_000) });
-    starter.stdin?.write("exit\n");
-    await assert.doesNotReject(closed, "the status child still held its connection after its parent was told to exit");
-  } finally {
-    starter.kill("SIGKILL");
-    page.stop();
-    rmSync(directory, { recursive: true, force: true });
+    await closed;
+    return "closed";
+  } catch {
+    return "still open";
   }
+}
+
+test("HEY-488: the status child ends with the program that started it", async () => {
+  assert.equal(await withHeldPage(connectionAfterStarterExits), "closed", "the status child outlived the parent that was told to exit");
 });
 
-test("HEY-488: the status child writes to no path, so it adds nothing to a folder made where its answer's was", async () => {
-  const page = await holdingPage();
-  const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
-  const started: ChildProcess[] = [];
-  const keeping = ((...words: Parameters<typeof spawn>) => {
-    const child = spawn(...words);
-    started.push(child);
+/**
+ * Swaps `directory`, the answer's folder, for an empty one while the child waits for `page`, and reads the folder once the child has ended.
+ * The child is added to `children` so it is killed afterwards.
+ */
+async function replacedFolderAfterAnswer({ page, directory, children }: HeldCase) {
+  const keeping = ((_node: string, words: string[], options: SpawnOptions) => {
+    const child = spawn(process.execPath, words, options);
+    children.push(child);
     return child;
-  }) as typeof spawn;
-  try {
-    startGithubStatus({ url: page.url, timeoutMs: 60_000, file: join(directory, "status.json"), spawnWorker: keeping });
-    const response = await page.request;
-    rmSync(directory, { recursive: true });
-    mkdirSync(directory);
-    const exited = once(started[0] as ChildProcess, "exit");
-    response.end(summary());
-    assert.deepEqual(await exited, [0, null]);
-    assert.deepEqual(readdirSync(directory), []);
-  } finally {
-    started[0]?.kill("SIGKILL");
-    page.stop();
-    rmSync(directory, { recursive: true, force: true });
-  }
+  }) as unknown as typeof spawn;
+  startGithubStatus({ url: page.url, timeoutMs: 60_000, file: join(directory, "status.json"), spawnWorker: keeping });
+  const [, response] = await page.request;
+  rmSync(directory, { recursive: true });
+  mkdirSync(directory);
+  const exited = once(children[0] as ChildProcess, "exit");
+  response.end(summary());
+  return { exit: await exited, left: readdirSync(directory) };
+}
+
+test("HEY-488: the status child writes to no path, so it adds nothing to a folder made where its answer's was", async () => {
+  assert.deepEqual(await withHeldPage(replacedFolderAfterAnswer), { exit: [0, null], left: [] });
 });

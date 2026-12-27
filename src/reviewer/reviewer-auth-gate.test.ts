@@ -10,6 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import type { SpawnOptions } from "node:child_process";
 import { join } from "node:path";
 import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
@@ -72,8 +73,9 @@ async function gateInFreshHome(): Promise<GateRun> {
 /** Answers the status page's child `node`, which is started and not waited for, by writing the file it would write: every component operational. */
 function standInStatusWorker(): void {
   const body = JSON.stringify({ components: [{ name: "Actions", status: "operational" }] });
-  childProcessNow.spawn = ((_node: string, words: string[], { stdio }: { stdio: [string, number, string] }) => {
-    writeFileSync(stdio[1], JSON.stringify({ token: words.at(-1), status: 200, body }));
+  childProcessNow.spawn = ((_node: string, words: string[], options: SpawnOptions) => {
+    const answerFile = (options.stdio as number[])[1] as number;
+    writeFileSync(answerFile, JSON.stringify({ token: words.at(-1), status: 200, body }));
     return { on: () => {}, unref: () => {}, kill: () => true };
   }) as unknown as typeof childProcessNow.spawn;
   syncBuiltinESMExports();

@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, fstatSync, mkdirSync, openSync, readSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { GITHUB_STATUS_URL } from "../github-status-url.ts";
-import type { GithubIncident, GithubStatusReading, IncidentNaming, StartGithubStatusOptions, StatusCollectInput, StatusComponent, StatusEnvelope, StatusIncident, StatusSummary, StatusWorkerStart } from "./github-status-reading.types.ts";
+import type { GithubIncident, GithubStatusReading, IncidentNaming, StartGithubStatusOptions, StartedStatusWorker, StatusCollectInput, StatusComponent, StatusEnvelope, StatusIncident, StatusSummary, StatusWorkerStart } from "./github-status-reading.types.ts";
 
 /**
  * The gate's call to GitHub's status page, made once a tick, and the reading of its answer: whether the three components the runner gate depends on are down, clear or unknown.
@@ -46,9 +46,9 @@ fetch(url, { signal: AbortSignal.timeout(Number(timeoutMs)) })
 const sleepMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * START THE ONE STATUS CALL and return the means of collecting it. The child is killed when this process exits, however it exits. STARTING costs a process spawn and nothing else, so the tick's first read is not
+ * START THE ONE STATUS CALL and return the means of collecting it. The child is killed when this process exits on its own (an early exit, a throw, the normal end). STARTING costs a process spawn and nothing else, so the tick's first read is not
  * delayed by it; `settle()` is called once the orders are decided and finds the answer already written. IT NEVER WAITS PAST THE BOUND: with no answer by
- * `timeoutMs` plus the worker's boot it returns `unknown`, and a worker that could not be started is `unknown` at once; its failed start leaves no file, which `settle` reads as unknown. The call's own wall comes back as
+ * `timeoutMs` plus the worker's boot it returns `unknown`, and a worker that could not be started is `unknown` at once. The call's own wall comes back as
  * `wallMs` (the worker times itself), which `main` prints so the tick's cost can be read per call.
  *
  * @param options the call's settings
@@ -62,45 +62,77 @@ export function startGithubStatus({ url = GITHUB_STATUS_URL, timeoutMs = GITHUB_
   spawnWorker = spawn, nowMs = () => Date.now() }: StartGithubStatusOptions = {}): GithubStatusReading {
   const token = randomUUID();
   const began = nowMs();
-  const failure = startWorker({ url, timeoutMs, file, token, spawnWorker });
-  if (failure !== null) return { settle: () => ({ state: "unknown", why: `the worker could not start (${failure})` }) };
-  return { settle: () => collectGithubStatus({ file, token, deadline: began + timeoutMs + GITHUB_STATUS_GRACE_MS, nowMs }) };
+  const { answer, failure } = startWorker({ url, timeoutMs, file, token, spawnWorker });
+  if (answer === undefined) return { settle: () => ({ state: "unknown", why: `the worker could not start (${failure})` }) };
+  return { settle: () => collectGithubStatus({ answer, token, deadline: began + timeoutMs + GITHUB_STATUS_GRACE_MS, nowMs }) };
 }
 
-function startWorker(start: StatusWorkerStart): string | null {
+function startWorker(start: StatusWorkerStart): StartedStatusWorker {
   try {
-    launchWorker(start);
-    return null;
+    return { answer: launchWorker(start) };
   } catch (error) {
-    return Error.isError(error) ? error.message : String(error);
+    return { failure: Error.isError(error) ? error.message : String(error) };
   }
 }
 
-/** The old file is removed first, so each call has a file of its own and two overlapping gates never write into one. */
-function launchWorker({ url, timeoutMs, file, token, spawnWorker }: StatusWorkerStart): void {
+/**
+ * Answers a descriptor that reads this call's own file, which stays this call's when a later gate replaces the one at the path.
+ *
+ * @param start what the child is started with
+ */
+function launchWorker(start: StatusWorkerStart): number {
+  const written = openOwnAnswerFile(start.file);
+  try {
+    startAnsweringInto(written, start);
+    return openSync(start.file, "r");
+  } finally {
+    closeSync(written);
+  }
+}
+
+/**
+ * The old file is removed first, so each call has a file of its own and two overlapping gates never write into one.
+ *
+ * @param file where this call's answer goes
+ */
+function openOwnAnswerFile(file: string): number {
   mkdirSync(dirname(file), { recursive: true });
   rmSync(file, { force: true });
-  const answerFile = openSync(file, "wx");
+  return openSync(file, "wx");
+}
+
+/**
+ * The child is killed by an exit handler registered where it is started, so no way out of the gate (an early `process.exit`, a throw, a late answer) can
+ * leave it running.
+ *
+ * @param answerFile the open file the child writes its answer to
+ * @param start what the child is started with
+ */
+function startAnsweringInto(answerFile: number, start: StatusWorkerStart): void {
+  const { url, timeoutMs, token, spawnWorker } = start;
+  const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), token], { stdio: ["ignore", answerFile, "ignore"] });
+  worker.on("error", () => {});
+  worker.unref();
+  process.once("exit", () => worker.kill("SIGKILL"));
+}
+
+function collectGithubStatus(input: StatusCollectInput): GithubIncident {
   try {
-    const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), token], { stdio: ["ignore", answerFile, "ignore"] });
-    worker.on("error", () => {});
-    worker.unref();
-    // Registered where the child is started, so no way out of the gate (an early `process.exit`, a throw, a late answer) can leave it running.
-    process.once("exit", () => worker.kill("SIGKILL"));
+    return waitForOwnAnswer(input);
   } finally {
-    closeSync(answerFile);
+    closeSync(input.answer);
   }
 }
 
-function collectGithubStatus({ file, token, deadline, nowMs }: StatusCollectInput): GithubIncident {
+function waitForOwnAnswer(input: StatusCollectInput): GithubIncident {
   for (;;) {
-    const reading = readOwnAnswerOrWait({ file, token, deadline, nowMs });
+    const reading = readOwnAnswerOrWait(input);
     if (reading !== null) return reading;
   }
 }
 
-function readOwnAnswerOrWait({ file, token, deadline, nowMs }: StatusCollectInput): GithubIncident | null {
-  const envelope = readJsonOrNull(file);
+function readOwnAnswerOrWait({ answer, token, deadline, nowMs }: StatusCollectInput): GithubIncident | null {
+  const envelope = readJsonOrNull(answer);
   if (envelope?.token === token) return githubIncidentOf(envelope);
   if (nowMs() >= deadline) return { state: "unknown", why: "no answer within the bound" };
   sleepMs(GITHUB_STATUS_POLL_MS);
@@ -159,13 +191,24 @@ function incidentNamed(summary: StatusSummary | null, down: StatusComponent[]): 
 }
 
 /**
- * @param path the file to read
- * @returns the parsed file, or `null` when it is absent or not yet whole -- the caller asks again until its deadline
+ * @param answer the descriptor of the file to read
+ * @returns the parsed file, or `null` when it is not yet whole -- the caller asks again until its deadline
  */
-function readJsonOrNull(path: string): any {
+function readJsonOrNull(answer: number): any {
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return JSON.parse(wholeTextOf(answer));
   } catch {
     return null;
   }
+}
+
+/**
+ * Reads from the start each time, since the file grows while it is asked about.
+ *
+ * @param answer the descriptor of the file to read
+ */
+function wholeTextOf(answer: number): string {
+  const bytes = Buffer.alloc(fstatSync(answer).size);
+  readSync(answer, bytes, 0, bytes.length, 0);
+  return bytes.toString("utf8");
 }
