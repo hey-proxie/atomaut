@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { messageOf } from "../attempt.ts";
-import type { Forget, KeptText, Loss, SayFailed, Unlanded, Writer } from "./kept-writes.types.ts";
+import type { Forget, KeptText, SayFailed, Unlanded, Writer } from "./kept-writes.types.ts";
 
 const unlanded = new Map<string, Unlanded>();
 const writer: Writer = { say: null, last: Promise.resolve(), failed: { count: 0, error: null } };
@@ -36,11 +36,10 @@ export function stopBackgroundWrites(): void {
  * Write `text` as the whole of the file at `path`. Without background writing it is there on return, and a failure is THROWN. With it, the promise resolves once the file holds the text and rejects when it cannot.
  * @param path the state file
  * @param text its whole new text
- * @param loss what a failed background write of it means: by default it refuses whoever waits on {@link keptLanded}, and `said` is for a file that only reports, whose failure is said and refuses nothing
  */
-export function writeKept(path: string, text: string, loss: Loss = "refuses"): Promise<void> {
+export function writeKept(path: string, text: string): Promise<void> {
   if (writer.say === null) return writtenNow(path, text);
-  const write: Unlanded = { text, loss };
+  const write: Unlanded = { text };
   unlanded.delete(path);
   unlanded.set(path, write);
   const landed = landAfter(writer.last, path, write);
@@ -120,7 +119,7 @@ async function settled(landed: Promise<void>, path: string, write: Unlanded): Pr
 }
 
 function sayFailed(path: string, write: Unlanded, error: unknown): void {
-  if (write.loss === "refuses") writer.failed = { count: writer.failed.count + 1, error };
+  writer.failed = { count: writer.failed.count + 1, error };
   forget(path, write);
   writer.say?.(`${path} cannot be written, so it is as it was: ${messageOf(error).split("\n", 1)[0]}`);
 }

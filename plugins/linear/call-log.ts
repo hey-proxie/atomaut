@@ -1,7 +1,7 @@
 // @ts-check
-import { join } from "node:path";
-import { writeKept } from "../../src/lib/state-files/kept-writes.ts";
-import type { Attempt, CallCounts, CallLog, CallLogOptions, SnapshotKeeper, SnapshotWrite } from "./call-log.types.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Attempt, CallCounts, CallLog, CallLogOptions, SnapshotKeeper } from "./call-log.types.ts";
 
 /** The window the rate is kept over. */
 export const WINDOW_MS = 60 * 60 * 1000;
@@ -56,7 +56,7 @@ function countsIn(found: Partial<CallCounts> | null): CallCounts | null {
  * @param options.now the clock, in milliseconds, that dates each attempt
  * @param options.write the function that writes the snapshot file
  */
-export function callLog({ stateDir, now = Date.now, write = keptWrite }: CallLogOptions): CallLog {
+export function callLog({ stateDir, now = Date.now, write = writeFileSync }: CallLogOptions): CallLog {
   const attempts: Attempt[] = [];
   const keep = snapshotKeeper(stateDir, write);
   return {
@@ -68,9 +68,6 @@ export function callLog({ stateDir, now = Date.now, write = keptWrite }: CallLog
   };
 }
 
-/** The default write of the snapshot's `text` to its `file`: whole or not at all, and off the board's thread (HEY-490). */
-const keptWrite: SnapshotWrite = (file, text) => void writeKept(file, text, "said");
-
 function countAttempt(attempts: Attempt[], attempt: Attempt): CallCounts {
   const { at } = attempt;
   attempts.push(attempt);
@@ -78,7 +75,7 @@ function countAttempt(attempts: Attempt[], attempt: Attempt): CallCounts {
   return { at, windowMs: WINDOW_MS, calls: attempts.length, failures: attempts.filter((each) => each.failed).length };
 }
 
-function snapshotKeeper(stateDirectory: string, write: SnapshotWrite): SnapshotKeeper {
+function snapshotKeeper(stateDirectory: string, write: typeof writeFileSync): SnapshotKeeper {
   let wrote = -Infinity;
   return (counts, isFailed) => {
     if (stateDirectory === "" || !(counts.at - wrote >= (isFailed ? WRITE_AFTER_FAILURE_MS : WRITE_EVERY_MS))) {
@@ -90,7 +87,7 @@ function snapshotKeeper(stateDirectory: string, write: SnapshotWrite): SnapshotK
   };
 }
 
-function writeWherePossible(stateDirectory: string, counts: CallCounts, write: SnapshotWrite): void {
+function writeWherePossible(stateDirectory: string, counts: CallCounts, write: typeof writeFileSync): void {
   try {
     writeCounts(join(stateDirectory, CALLS_FILE), counts, write);
   } catch {
@@ -98,7 +95,8 @@ function writeWherePossible(stateDirectory: string, counts: CallCounts, write: S
   }
 }
 
-/** Writes `counts` to `file` with `write`. THROWS when it cannot. */
-function writeCounts(file: string, counts: CallCounts, write: SnapshotWrite): void {
+/** Writes `counts` to `file` with `write`, making its folder first. THROWS when it cannot. */
+function writeCounts(file: string, counts: CallCounts, write: typeof writeFileSync): void {
+  mkdirSync(dirname(file), { recursive: true });
   write(file, `${JSON.stringify(counts)}\n`);
 }

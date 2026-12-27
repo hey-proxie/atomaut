@@ -7,6 +7,7 @@
  * WHAT CHANGED IS TOLD BY REFERENCE: the store keeps the reference of every part that says the same (`settle.ts`), so no row is compared by its content, and none that stayed is made into JSON.
  */
 import { renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import { attempt } from "../../lib/attempt.ts";
@@ -116,7 +117,7 @@ export class QueueDatabase {
 
   /** SQLite's own checkpoint is off on this database, open at `path`, so a thread that ends is started again while it is open, and `say` told why: the log must not grow without bound. */
   #checkpointElsewhere(path: string, say: LineSink): void {
-    const thread = new Worker(new URL("./checkpoint-thread.ts", import.meta.url), { workerData: { path } });
+    const thread = new Worker(join(import.meta.dirname, "checkpoint-thread.ts"), { workerData: { path } });
     thread.unref();
     thread.on("error", (error: Error) => say(`the board database's checkpoint thread failed, and is started again: ${error.message}`));
     thread.once("exit", () => {

@@ -4,6 +4,7 @@
  *
  * @module
  */
+import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { Abort, ProgramAnswer, ProgramAnswered, ProgramRequest, ProgramThread } from "./program-thread.types.ts";
 
@@ -56,7 +57,7 @@ function abortOn(signal: AbortSignal, abort: Abort): void {
 
 function threadNow(): Worker {
   if (state.thread !== null) return state.thread;
-  const started = new Worker(new URL("./program-thread-worker.ts", import.meta.url));
+  const started = new Worker(join(import.meta.dirname, "program-thread-worker.ts"));
   started.on("message", answered);
   started.on("error", (error: Error) => ended(started, error.message));
   started.on("exit", () => ended(started, "the thread that starts programs ended"));

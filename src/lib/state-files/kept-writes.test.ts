@@ -92,14 +92,3 @@ test("HEY-490: a caller that holds what it wrote is told to drop it when that wr
   await assert.rejects(keptLanding(path));
   assert.equal(isHeld, false);
 });
-
-test("HEY-490: a failed write of a file that only reports is said, and refuses nothing that waits", async () => {
-  const directory = temporaryDirectory("kept-writes-");
-  writeFileSync(join(directory, "file"), "");
-  const said: string[] = [];
-  startBackgroundWrites((line) => { said.push(line); });
-  const before = keptFailures();
-  void writeKept(join(directory, "file", "a.json"), "one", "said");
-  await keptLanded(before);
-  assert.equal(said.length, 1);
-});

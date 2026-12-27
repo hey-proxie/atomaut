@@ -7,7 +7,6 @@ import { heldName } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { findingsOf } from "../pool-ticket-text/pool-ticket-text.ts";
@@ -362,9 +361,9 @@ export async function writeRunFiles(context: PoolContext, entry: Entry, given: R
   writeCapMark(entry, directory);
   writeCycleMark(entry, directory);
   writeGateFiles(context, entry, directory);
-  await mkdir(join(folder, ".claude"), { recursive: true });
+  mkdirSync(join(folder, ".claude"), { recursive: true });
   const settingsText = JSON.stringify(workerSettings({ model: runChoice(context, entry).model, ticketDir: directory, readDirs: Object.values(context.settings.clones), hook: context.hook, plugins: context.settings.plugins }), null, 2);
-  await writeFile(join(folder, SETTINGS_FILE), `${settingsText}\n`);
+  writeFileSync(join(folder, SETTINGS_FILE), `${settingsText}\n`);
 }
 
 function writeTalkMark(entry: Entry, directory: string): void {

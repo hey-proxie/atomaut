@@ -30,12 +30,13 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 | --- | --- | --- |
 | `legacy-temporary.ts` reads | 7,651 | asynchronous |
 | `run-isolation.ts` `utimesSync` | 5,700 | asynchronous |
-| `board-signals/store.ts`, `reviewer-stall/record.ts`, `wait-days/file.ts`, `host-pressure/peaks.ts`, `ci-spend/ledger.ts`, `unrouted-waits/state.ts`, `ticketless-pulls/hand-off-ledger.ts`, `plugins/linear/call-log.ts` | 5,728 | written by the shared writer (`lib/state-files/kept-writes.ts`): one after another, in the order asked among these writes |
+| `board-signals/store.ts`, `reviewer-stall/record.ts`, `wait-days/file.ts`, `host-pressure/peaks.ts`, `ci-spend/ledger.ts`, `unrouted-waits/state.ts`, `ticketless-pulls/hand-off-ledger.ts` | 5,728 | written by the shared writer (`lib/state-files/kept-writes.ts`): one after another, in the order asked among these writes |
 | `outside-client.ts` `execFile` (the `gh` calls) | 3,025 | programs run through `realExecAsync` start on a thread of their own (`plugins/program-thread.ts`) |
 | `ticket-process/record.ts` reads | 2,604 | the board's pass reads with `node:fs/promises` |
 | `bounded-removal.ts` `unlinkSync` | 2,333 | asynchronous |
 | `queue-store/database.ts` `exec` | 1,629 | the checkpoint runs on a thread of its own; the commit is unchanged |
-| `pool-prepare.ts` `writeFileSync` | 1,397 | the run's settings file is written with `node:fs/promises` |
+| `pool-prepare.ts` `writeFileSync` | 1,397 | **Left**: a run's settings file. Writing it asynchronously moved the start of a run into later turns, and ten tests of the pool's order failed. |
+| `plugins/linear/call-log.ts` `writeFileSync` | 1,302 | **Left**: a plugin may import only types from the core, so it cannot use the shared writer. |
 | `queue-store/files.ts` `renameSync` | 1,142 | **Left**: the queue's `queue.json` export, part of the queue store's synchronous save, which compares the file's identity right after writing it. |
 
 ## Also left
