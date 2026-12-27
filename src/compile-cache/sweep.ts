@@ -8,7 +8,7 @@ import { basename, join } from "node:path";
 import { takeByAge } from "./aged-folder.ts";
 import { cacheFolderOf, rootRefusal, statOrNull } from "./cache-root.ts";
 import type { CacheFolder } from "./cache-root.types.ts";
-import { eachEntry, doesGoOn, newPass } from "./pass.ts";
+import { eachEntry, doesGoOn, newPass, nodesNow } from "./pass.ts";
 import type { Entry, Pass, SweepOptions } from "./pass.types.ts";
 import { setAside } from "./set-aside.ts";
 import { type Tally } from "./tally.ts";
@@ -110,6 +110,7 @@ function readUnlessGone(read: Act): void {
 
 /** Whether no Node the `pass` knows of has the version of `folder` and nothing has written to it, at `written`, for a day. Never so when the search for Nodes cannot be trusted. */
 function isUnused(pass: Pass, folder: CacheFolder, written: number): boolean {
-  const { nodes, now } = pass.options;
-  return nodes.unsure.length === 0 && !nodes.versions.has(folder.version) && now - written >= FOLDER_BUSY_MS;
+  if (pass.options.now - written < FOLDER_BUSY_MS) return false;
+  const nodes = nodesNow(pass);
+  return nodes.unsure.length === 0 && !nodes.versions.has(folder.version);
 }

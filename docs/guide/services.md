@@ -121,12 +121,14 @@ The files are in `<stateDir>/tickets/<KEY>/processes/<name>/`. It needs systemd'
 
 ## Node's compile cache
 
-Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`), and every worktree and release adds some. The `<prefix>compile-cache-prune.timer` unit (in both host modes) runs `atomaut prune-compile-cache --timer` hourly at minute 35, niced and at idle I/O, and each run stops after 40 minutes:
+Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`), and every worktree and release adds some. The `<prefix>compile-cache-prune.timer` unit (in both host modes) runs `atomaut prune-compile-cache --timer` hourly at minute 35, niced and at idle I/O. A run lasts at most 5 h 50 min, and the timer starts no second one while it is active:
 
 - a folder of a Node version that no installed or running program uses goes whole;
 - in a used version's folder, an entry neither written nor read for 7 days goes;
-- a used version's folder whose index (the folder's own size) is over 64 MB is set aside: renamed to `.prune-doomed-<name>` and emptied whole, at the same pace, and Node makes it again. Ageing cannot repair such a folder, because an ext4 index does not shrink. One made before the first run waits for the same permission as below, and none is set aside while an older set-aside folder of its name is still there; either way its old entries still go. `board_status` says when the last one was set aside;
-- it removes at most 100 entries a second, waits while the host's I/O is pressed, and rests 24 hours after a pass that was complete or removed nothing.
+- a used version's folder whose index (the folder's own size) is over 64 MB is set aside: renamed to `.prune-doomed-<name>` and emptied whole, and Node makes it again. Ageing cannot repair such a folder, because an ext4 index does not shrink. One made before the first run waits for the same permission as below, and none is set aside while an older set-aside folder of its name is still there; either way its old entries still go. `board_status` says when the last one was set aside;
+- entries that go by age: at most 100 a second, waiting while `io full avg10` is 10 or more;
+- a folder that goes whole is emptied in inode order, 500,000 names at a time (GNU `ls`; where it cannot list so, in the order the directory gives, at the pace of entries that go by age, and the run says why). It stops while `io full avg10` is 2 or more, and removes at most 400 entries a second. Its progress is in the journal, at each 100,000 removals and when its turn ends: `compile-cache-progress folder=<name> removed=<n> left_estimate=<n|unknown>`;
+- it rests 24 hours after a pass that was complete or removed nothing, unless the pass's time ran out while it waited for the disk.
 
 **What was there before the first run on a host waits.** The timer lists it and removes none of it until you run `atomaut prune-compile-cache --allow-clearing` there; `--hold-clearing` takes that back. `atomaut prune-compile-cache` with no flag only lists, and prints the figures.
 

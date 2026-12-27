@@ -3,6 +3,7 @@
  * `atomaut prune-compile-cache [--timer | --allow-clearing | --hold-clearing]`: keeps Node's shared compile cache within a limit (HEY-320). It only lists unless it is started with `--timer`.
  * @module
  */
+import { writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { cacheRootOf } from "./cache-root.ts";
 import { readMountInfo, resolved, doesRecordReads } from "./mounts.ts";
@@ -16,8 +17,8 @@ import type { SetAsideFolder, SweepOptions } from "./pass.types.ts";
 import type { CompileCacheStatus, TimerPass } from "./status.types.ts";
 import type { CommandDependencies, Run } from "./command.types.ts";
 
-/** How long a run of the timer may take, waiting included. The next one starts from the front, which has shrunk. */
-export const TIMER_RUN_MS = 40 * 60 * 1000;
+/** How long a run of the timer may take, waiting included: long, so that a calm disk is used, and bounded, so that a run on a host that is never calm ends and reports (HEY-509). */
+export const TIMER_RUN_MS = (5 * 60 + 50) * 60 * 1000;
 /** How long the timer stays away after a pass that was complete, or removed nothing. */
 export const TIMER_REST_MS = 24 * 60 * 60 * 1000;
 
@@ -54,7 +55,7 @@ function prune(mode: SweepOptions["mode"], dependencies: CommandDependencies): s
   const run = newRun({ deps: dependencies, env: environment, home, mode, startedAt }, previous);
   const options = optionsOf(run);
   const tally = sweep(options);
-  keep(run, tally);
+  keep(run, tally, options.pace);
   return reportLines(tally, options);
 }
 
@@ -76,7 +77,8 @@ function optionsOf(run: Run): SweepOptions {
   const { deps, env, home, mode } = run;
   const root = cacheRootOf(env, home);
   const pace = new Pace(deps, mode === "pass" ? TIMER_RUN_MS : Infinity);
-  const asked = { root, mode, pace, openDir: deps.openDir, indexBytes: deps.indexBytes, now: run.startedAt, pileBefore: Date.parse(run.firstRunAt) };
+  const say = deps.say ?? ((line: string) => void writeSync(1, `${line}\n`));
+  const asked = { root, mode, pace, say, listBatch: deps.listBatch, openDir: deps.openDir, indexBytes: deps.indexBytes, now: run.startedAt, pileBefore: Date.parse(run.firstRunAt) };
   const recordSetAside = (aside: SetAsideFolder) => keepSetAside(run, aside);
   return { ...asked, ...hostOf(run, root), mayClearPile: () => isClearingAllowed(env, home), recordSetAside };
 }
@@ -93,23 +95,24 @@ function hostOf(run: Run, root: string): Pick<SweepOptions, "uid" | "nodes" | "r
   const { deps, env, home } = run;
   const nodes = deps.nodes ?? (() => nodesInUse({ home, pathEnv: env.PATH ?? "" }));
   const readsRecorded = doesRecordReads((deps.mountInfo ?? readMountInfo)(), resolved(root));
-  return { uid: deps.uid ?? process.getuid!(), nodes: nodes(), readsRecorded };
+  return { uid: deps.uid ?? process.getuid!(), nodes, readsRecorded };
 }
 
-/** Replaces the status with what `run` found in its `tally`. A listing is no pass of the limit, so it keeps the last one's. */
-function keep(run: Run, tally: Tally): void {
+/** Replaces the status with what `run`, paced by `pace`, found in its `tally`. A listing is no pass of the limit, so it keeps the last one's. */
+function keep(run: Run, tally: Tally, pace: Pace): void {
   const path = statusPath(run.env, run.home);
   const endedAt = new Date((run.deps.now ?? Date.now)()).toISOString();
   const [removed, left, waiting] = [tally.figure("removed"), tally.figure("left"), tally.figure("waiting")];
   const complete = tally.complete();
-  const lastTimerPass = timerPassOf(run, { endedAt, complete, removed: removed.entries });
+  const lastTimerPass = timerPassOf(run, { endedAt, complete, removed: removed.entries }, pace);
   const times = { firstRunAt: run.firstRunAt, startedAt: new Date(run.startedAt).toISOString(), endedAt };
   const lastSetAside = readStatus(path)?.lastSetAside;
   writeStatus(path, { ...times, complete, removed, left, waiting, bytesEstimated: tally.bytesEstimated(), lastTimerPass, lastSetAside });
 }
 
-/** The pass the next start of the timer waits on, after `run` made `pass`: none when the permission arrived while it ran, so the next one goes at once. */
-function timerPassOf(run: Run, pass: TimerPass): TimerPass | undefined {
+/** The pass the next start of the timer waits on, after `run`, paced by `pace`, made `pass`: none when the permission arrived while it ran, or its time ran out as it waited for the disk, so the next one goes at once. */
+function timerPassOf(run: Run, pass: TimerPass, pace: Pace): TimerPass | undefined {
   if (run.mode === "listing") return readStatus(statusPath(run.env, run.home))?.lastTimerPass;
-  return !run.allowedAtStart && isClearingAllowed(run.env, run.home) ? undefined : pass;
+  const goesAtOnce = pace.ranOutWaiting() || (!run.allowedAtStart && isClearingAllowed(run.env, run.home));
+  return goesAtOnce ? undefined : pass;
 }

@@ -13,3 +13,6 @@ export type PaceSeams = Readonly<{
   pause?: PauseWait;
   pressure?: PressureReader;
 }>;
+
+/** How removals are paced: the pause after each group of them, and the `io full avg10` at which they wait */
+export type Pacing = Readonly<{ restMs: number; ioFullAtLeast: number }>;

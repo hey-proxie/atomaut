@@ -1,0 +1,80 @@
+name: hey-509-measure
+# TEMPORARY (HEY-509): measures what emptying a large folder reads from a real ext4 disk, in the directory stream's order and in inode order. Removed before the pull request.
+on:
+  push:
+    branches: [admin/hey-509-fixcompile-cache-a-folder-set-aside-is-emptied]
+permissions: {}
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [stream, sorted-500000, sorted-100000, rm]
+        cache: [cold-once, dropped-every-5000]
+    steps:
+      - name: Write the script
+        run: |
+          cat > "$RUNNER_TEMP/measure.mjs" <<'EOF'
+          import { execFileSync, spawn } from "node:child_process";
+          import { closeSync, mkdirSync, opendirSync, openSync, readFileSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
+
+          const [order, cache, dir] = process.argv.slice(2);
+          const CREATED = 3_000_000;
+          const drop = () => { execFileSync("sync"); writeFileSync("/proc/sys/vm/drop_caches", "3"); };
+          const shell = (command, ...args) => execFileSync(command, args, { encoding: "utf8" }).trim();
+
+          mkdirSync(dir);
+          for (let i = 0; i < CREATED; i += 1) closeSync(openSync(`${dir}/${String(i).padStart(7, "0")}-compile-cache-entry`, "w"));
+          for (let i = 0; i < CREATED; i += 1) if (i % 10 !== 0) unlinkSync(`${dir}/${String(i).padStart(7, "0")}-compile-cache-entry`);
+          const device = shell("findmnt", "-no", "MAJ:MIN", "-T", dir);
+          console.log(`filesystem=${shell("findmnt", "-no", "FSTYPE", "-T", dir)} device=${device} files=${CREATED / 10} memory=${shell("free", "-m").split("\n")[1]}`);
+          const disk = () => {
+            const fields = readFileSync("/proc/diskstats", "utf8").split("\n").map((line) => line.trim().split(/\s+/)).find((f) => `${f[0]}:${f[1]}` === device.replace(/\s/g, ""));
+            return { reads: Number(fields[3]), mb: (Number(fields[5]) * 512) / 1e6 };
+          };
+          const repeated = cache === "dropped-every-5000";
+          drop();
+          const [before, started] = [disk(), Date.now()];
+          let removed = 0;
+          const unlink = (name) => { unlinkSync(`${dir}/${name}`); removed += 1; if (repeated && removed % 5000 === 0) drop(); };
+          if (order === "stream") {
+            const stream = opendirSync(dir);
+            for (let entry = stream.readSync(); entry !== null; entry = stream.readSync()) unlink(entry.name);
+            stream.closeSync();
+          } else if (order === "rm") {
+            const free = () => statfsSync(`${dir}/..`).ffree;
+            const atStart = free();
+            let drops = 0;
+            const child = spawn("rm", ["-rf", "--", dir], { stdio: "inherit" });
+            const watch = setInterval(() => { const due = Math.floor((free() - atStart) / 5000); if (repeated && due > drops) { drops = due; drop(); } }, 20);
+            await new Promise((done) => child.on("exit", done));
+            clearInterval(watch);
+            removed = free() - atStart;
+            console.log(`drops=${drops}`);
+          } else {
+            const batch = order.split("-")[1];
+            for (;;) {
+              const out = execFileSync("sh", ["-c", 'ls -1Uip --zero -- "$1" | head -z -n "$2"', "sh", dir, batch], { encoding: "utf8", maxBuffer: 1 << 28 });
+              const names = out.split("\0").filter(Boolean).map((record) => { const [, ino, name] = /^\s*(\d+) (.*)$/s.exec(record); return { ino: Number(ino), name }; });
+              if (names.length === 0) break;
+              names.sort((a, b) => a.ino - b.ino);
+              for (const { name } of names) unlink(name);
+            }
+          }
+          execFileSync("sync");
+          const after = disk();
+          console.log(`RESULT order=${order} cache=${cache} removed=${removed} seconds=${((Date.now() - started) / 1000).toFixed(1)} read_mb=${(after.mb - before.mb).toFixed(0)} reads=${after.reads - before.reads}`);
+          EOF
+      - name: Measure
+        run: |
+          sudo "$(command -v node)" "$RUNNER_TEMP/measure.mjs" '${{ matrix.order }}' '${{ matrix.cache }}' "$RUNNER_TEMP/folder"
+      - name: What ls asks the kernel
+        if: matrix.order == 'sorted-500000' && matrix.cache == 'cold-once'
+        run: |
+          command -v strace >/dev/null || sudo apt-get install -y strace
+          mkdir "$RUNNER_TEMP/few"
+          for i in $(seq 1 2000); do : > "$RUNNER_TEMP/few/$i"; done
+          ls --version | head -1
+          strace -c -f ls -1Uip --zero -- "$RUNNER_TEMP/few" > /dev/null
