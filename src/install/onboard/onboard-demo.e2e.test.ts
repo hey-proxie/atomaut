@@ -150,7 +150,7 @@ test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub
   assert.match(onboard.stdout, /^installed linear as the tracker$/m, "the internal names are there with --verbose");
   assert.match(onboard.stdout, /^installed github as the code host$/m);
   assert.match(onboard.stdout, /^tracker: linear \(enabled, contract 1\.16, plugins\/linear\)$/m, "and --verbose ends with the doctor's whole report, a section per plugin");
-  assert.match(onboard.stdout, /^code host: github \(enabled, contract 5\.11, plugins\/github\)$/m);
+  assert.match(onboard.stdout, /^code host: github \(enabled, contract 5\.12, plugins\/github\)$/m);
   assert.doesNotMatch(onboard.stdout + onboard.stderr, new RegExp(KEY), "the key is never printed");
 
   const list = machine.run("plugin", "list");
