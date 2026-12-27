@@ -346,7 +346,7 @@ async function captureInto(written: string[], act: WatchedStep): Promise<void> {
 
 test("HEY-457: a backlog of run directories does not keep /tmp from its turn, and a pass removes MAX_REMOVALS_PER_PASS in all, at most LEGACY_REMOVALS_PER_PASS of them in /tmp", async () => {
   const now = Date.now();
-  const { base, directory } = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
+  const { base } = baseWithBacklog(MAX_REMOVALS_PER_PASS + 50, now);
   const legacyRoot = legacyWithOld(150, now);
   await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now, legacyRoot }));
   assert.equal(readdirSync(legacyRoot).length, 50, "/tmp had its 100 and no more");
@@ -458,7 +458,6 @@ test("HEY-490: a folder that is held by the time it would be set aside is left",
   const context = sweepContext(base, entries, { now: Date.now() });
   let reads = 0;
   const get = context.store.get;
-  // The first reads see the run ended; the read just before the rename sees it running again.
   const rerun = () => (++reads < 3 ? get() : { ...get(), entries: [{ ticket: { key: "A11-1" }, phase: "running" } as Entry] });
   await sweepRunTemporary({ ...context, store: { ...context.store, get: rerun } });
   assert.deepEqual(readdirSync(base), ["run-t-A11-1"]);

@@ -45,7 +45,8 @@ const RUNS_READ_AT_ONCE = 8;
 export async function gatherPending(state: PassState): Promise<Pending[]> {
   const pending: Pending[] = await dueDetectors(state);
   const bound: Bound<PendingFinding>[] = [];
-  for (const { run, found, requested } of await filesOf(runsOf(state))) pending.push(...(await pendingFindings(state, { run, found }, bound)), ...(await pendingRequests(state, { run, requested })));
+  const runsRead = await filesOf(runsOf(state));
+  for (const { run, found, requested } of runsRead) pending.push(...(await pendingFindings(state, { run, found }, bound)), ...(await pendingRequests(state, { run, requested })));
   await sendElsewhere(state, bound);
   return pending;
 }
@@ -148,11 +149,14 @@ const sinceOf = async (state: PassState, id: string, path: string): Promise<numb
 /**
  * The findings of `run` that the cap governs, with a line said for each thing in its file that was not read.
  * @param state the pass
- * @param run a run on the queue, or one that left it with something held
+ * @param file the run's file as read
+ * @param file.run a run on the queue, or one that left it with something held
+ * @param file.found what its findings file holds
  * @param bound where the findings bound for another board are collected
  */
-async function pendingFindings(state: PassState, { run, found: fileRead }: Pick<RunFiles, "run" | "found">, bound: Bound<PendingFinding>[]): Promise<PendingFinding[]> {
-  const { findings, skipped, unread } = fileRead;
+async function pendingFindings(state: PassState, file: Pick<RunFiles, "run" | "found">, bound: Bound<PendingFinding>[]): Promise<PendingFinding[]> {
+  const { run } = file;
+  const { findings, skipped, unread } = file.found;
   for (const line of skipped) state.say(`board filing: ${line}`);
   if (unread === true) holdUnread(state, run, FOUND_PREFIX);
   const read = await Promise.all(onceEach(findings, ({ title }) => title).map(async (found) => ({ found, finding: await findingOf(state, run, found) })));
@@ -370,10 +374,13 @@ function reposOf(state: PassState, run: Run): string[] {
 /**
  * The requests of `run` to the ticket writer that are unsettled, with a line said for each thing in its file that was not read. A machine with no `tickets.writer` has none, and says so.
  * @param state the pass
- * @param run a run on the queue, or one that left it with something held
+ * @param file the run's file as read
+ * @param file.run a run on the queue, or one that left it with something held
+ * @param file.requested what its requests file holds
  */
-async function pendingRequests(state: PassState, { run, requested }: Pick<RunFiles, "run" | "requested">): Promise<PendingRequest[]> {
-  const { requests, skipped, unread } = requested;
+async function pendingRequests(state: PassState, file: Pick<RunFiles, "run" | "requested">): Promise<PendingRequest[]> {
+  const { run } = file;
+  const { requests, skipped, unread } = file.requested;
   for (const line of skipped) state.say(`board filing: ${line}`);
   if (unread === true) holdUnread(state, run, WRITER_REQUEST_PREFIX);
   const open = onceEach(requests, (request) => request).map((request) => ({ id: writerRequestId(run.key, request), key: run.key, request })).filter(({ id }) => isOpen(state, run, id));

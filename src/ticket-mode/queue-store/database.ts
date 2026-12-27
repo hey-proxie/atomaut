@@ -13,7 +13,8 @@ import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { SavedQueue } from "./queue.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow } from "./database.types.ts";
+import type { EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow, Checkpoints, Checkpointing } from "./database.types.ts";
+import type { LineSink } from "./store.types.ts";
 
 /** The version of the tables below, kept in the file: a database of a later one is refused, not misread. */
 const SCHEMA_VERSION = 1;
@@ -42,6 +43,7 @@ const OWN_TABLES: ReadonlySet<string> = new Set<keyof Queue>(["entries", "runLog
 /** An open database of the board's state. */
 export class QueueDatabase {
   readonly #db: DatabaseSync;
+  #checkpointer: Worker | null = null;
 
   private constructor(database: DatabaseSync) {
     this.#db = database;
@@ -64,7 +66,10 @@ export class QueueDatabase {
 
   /** The database at `path`, which is there. THROWS for one of another version, an empty one included: what it held is not known to be nothing. */
   static open(path: string): QueueDatabase {
-    return new QueueDatabase(openBoardDatabase(path));
+    const { say } = checkpoints;
+    const database = new QueueDatabase(openBoardDatabase(path, say === null ? "here" : "elsewhere"));
+    if (say !== null) database.#checkpointElsewhere(path, say);
+    return database;
   }
 
   /** The database at `path`, to read alone. THROWS when there is none, or it is of another version. */
@@ -110,11 +115,24 @@ export class QueueDatabase {
   }
 
   /** Closes the database when a `using` declaration that holds it ends. */
+  /** SQLite's own checkpoint is off on this database, open at `path`, so a thread that ends is started again while it is open, and `say` told why: the log must not grow without bound. */
+  #checkpointElsewhere(path: string, say: LineSink): void {
+    const thread = new Worker(new URL("./checkpoint-thread.ts", import.meta.url), { workerData: { path } });
+    thread.unref();
+    thread.on("error", (error: Error) => say(`the board database's checkpoint thread failed, and is started again: ${error.message}`));
+    thread.once("exit", () => {
+      if (this.#checkpointer === thread) setTimeout(() => this.#checkpointer === thread && this.#checkpointElsewhere(path, say), RESTART_MS).unref();
+    });
+    this.#checkpointer = thread;
+  }
+
   [Symbol.dispose](): void {
     this.close();
   }
 
   close(): void {
+    void this.#checkpointer?.terminate();
+    this.#checkpointer = null;
     this.#db.close();
   }
 
@@ -164,34 +182,22 @@ export class QueueDatabase {
 /**
  * The board's database at `path`, which is there, open to write with the board's settings. THROWS, with nothing left open, for one of another version.
  * @param path the database's file
+ * @param checkpointing who checkpoints it: SQLite itself, or a thread, its own checkpoint off
  */
-export function openBoardDatabase(path: string): DatabaseSync {
+export function openBoardDatabase(path: string, checkpointing: Checkpointing = "here"): DatabaseSync {
   const database = new DatabaseSync(path, { timeout: BUSY_MS });
-  database.exec(checkpoints === null ? "PRAGMA synchronous = NORMAL" : "PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0");
-  const opened = ofThisVersion(database, path);
-  if (checkpoints !== null) checkpointElsewhere(opened, path, checkpoints);
-  return opened;
+  database.exec(checkpointing === "elsewhere" ? "PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0" : "PRAGMA synchronous = NORMAL");
+  return ofThisVersion(database, path);
 }
 
-/** Where a failed checkpoint thread is said, once the board has asked for one; null in a command and a test. */
-let checkpoints: ((line: string) => void) | null = null;
+const checkpoints: Checkpoints = { say: null };
 
 /**
- * Checkpoint each database opened from now on from a thread of its own (HEY-490): the checkpoint is what forces the drive, and in a commit it held the board's thread. A commit itself does not change.
+ * Checkpoint each database a {@link QueueDatabase} opens from now on from a thread of its own (HEY-490): the checkpoint is what forces the drive, and in a commit it held the board's thread. A commit itself does not change.
  * @param say where a thread that failed is said
  */
-export function startBackgroundCheckpoints(say: (line: string) => void): void {
-  checkpoints = say;
-}
-
-/** SQLite's own checkpoint is off on `database`, so a thread that ends is started again while the database is open: the log must not grow without bound. */
-function checkpointElsewhere(database: DatabaseSync, path: string, say: (line: string) => void): void {
-  const thread = new Worker(new URL("./checkpoint-thread.ts", import.meta.url), { workerData: { path } });
-  thread.unref();
-  thread.on("error", (error: Error) => say(`the board database's checkpoint thread failed, and is started again: ${error.message}`));
-  thread.once("exit", () => {
-    if (database.isOpen) setTimeout(() => database.isOpen && checkpointElsewhere(database, path, say), RESTART_MS).unref();
-  });
+export function startBackgroundCheckpoints(say: LineSink): void {
+  checkpoints.say = say;
 }
 
 const RESTART_MS = 10_000;

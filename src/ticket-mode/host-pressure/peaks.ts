@@ -129,9 +129,9 @@ function peaksIn(file: Record<string, unknown>): Peaks {
 const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs));
 
 /** Write `peaks` to the file at `stateDirectory`, over a neighbour renamed onto it, and remove the {@link CHARGED_PEAKS_FILE}. THROWS when it cannot be written. */
-export function savePeaks(stateDirectory: string, peaks: Peaks): void {
-  const removed = (): Promise<void> => rm(join(stateDirectory, CHARGED_PEAKS_FILE), { force: true });
-  void writeKept(join(stateDirectory, PEAKS_FILE), `${JSON.stringify(peaks)}\n`).then(removed, () => undefined);
+export function savePeaks(stateDirectory: string, peaks: Peaks): Promise<void> {
+  const landed = writeKept(join(stateDirectory, PEAKS_FILE), `${JSON.stringify(peaks)}\n`);
+  return removedAfter(landed, join(stateDirectory, CHARGED_PEAKS_FILE));
 }
 
 
@@ -203,3 +203,8 @@ const isCommandScope = ({ scope, unit }: ScopeSample): boolean => scope.startsWi
 /** The heavy commands of the `scopes` of one look, each by its scope. PURE. */
 const commandsOf = (scopes: readonly ScopeSample[]): Map<string, Seen> =>
   new Map(scopes.filter(isCommandScope).map((scope) => [scope.scope, { scopes: [scope], memoryBytes: heldTogether([scope]) }]));
+
+async function removedAfter(landed: Promise<void>, path: string): Promise<void> {
+  await landed;
+  await rm(path, { force: true });
+}

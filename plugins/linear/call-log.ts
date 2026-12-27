@@ -68,7 +68,7 @@ export function callLog({ stateDir, now = Date.now, write = keep }: CallLogOptio
   };
 }
 
-/** The default write of the snapshot: whole or not at all, and off the board's thread (HEY-490). */
+/** The default write of the snapshot's `text` to its `file`: whole or not at all, and off the board's thread (HEY-490). */
 const keep: SnapshotWrite = (file, text) => void writeKept(file, text);
 
 function countAttempt(attempts: Attempt[], attempt: Attempt): CallCounts {

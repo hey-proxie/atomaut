@@ -13,7 +13,7 @@ import type { ProbeRequest } from "./manifest.types.ts";
 import type { HostPlaceReading } from "./manifest.types.ts";
 import type { ExecResult } from "./manifest.types.ts";
 import type { ExecOptions } from "./manifest.types.ts";
-import type { ExecAsyncOutcome, ExecFailure } from "./real-seams.types.ts";
+import type { ElsewhereRun, ExecAsyncOutcome, ExecFailure } from "./real-seams.types.ts";
 import { askProgramThread, hasProgramThread } from "./program-thread.ts";
 
 /** How long a program may run when its caller names no limit: a Keychain prompt a person is reading, or a marketplace add, takes minutes. */
@@ -131,15 +131,22 @@ function execAsyncOnce(file: string, commandArguments: readonly string[], option
   const environment = environmentOf(options);
   const refused = refuseUnderTests(file, environment, commandArguments);
   if (refused !== null) return Promise.resolve(notStarted(refused));
-  if (hasProgramThread()) return execElsewhere(file, commandArguments, options, environment);
+  if (hasProgramThread()) return execElsewhere({ file, commandArguments, options, environment });
   return new Promise((done) => {
     const child = execFile(file, [...commandArguments], execAsyncOptionsOf(options, environment), (error, stdout, stderr) => done(execAsyncAnswer({ file, error, stdout, stderr })));
     if (options.input !== undefined) child.stdin?.end(options.input);
   });
 }
 
-/** {@link execAsyncOnce} on the program thread: the signal stays here and is passed on as an abort. */
-async function execElsewhere(file: string, commandArguments: readonly string[], options: ExecOptions, environment: NodeJS.ProcessEnv): Promise<ExecResult> {
+/**
+ * {@link execAsyncOnce} on the program thread: the signal stays here and is passed on as an abort.
+ * @param run the program to start
+ * @param run.file the program
+ * @param run.commandArguments its arguments
+ * @param run.options the call's options
+ * @param run.environment the environment it runs in
+ */
+async function execElsewhere({ file, commandArguments, options, environment }: ElsewhereRun): Promise<ExecResult> {
   const { signal, ...passed } = execAsyncOptionsOf(options, environment);
   const request = { file, commandArguments: [...commandArguments], options: { ...passed, env: { ...environment } }, ...(options.input === undefined ? {} : { input: options.input }) };
   const { error, stdout, stderr } = await askProgramThread(request, signal);

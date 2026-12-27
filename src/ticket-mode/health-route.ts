@@ -48,7 +48,7 @@ export function startHealth(name: string, load?: Pick<BoardLoad, "endMinute" | "
 
 const noGithubCalls = (): null => null;
 
-/** Whether the watcher of holds runs: always, unless `ATOMAUT_LOOP_HOLDS` is `off`, which is how its own cost is measured on a host (HEY-490). PURE. */
+/** Whether the watcher of holds runs under `environment`: always, unless `ATOMAUT_LOOP_HOLDS` is `off`, which is how its own cost is measured on a host (HEY-490). PURE. */
 export const isHoldWatcherOn = (environment: Readonly<Record<string, string | undefined>>): boolean => environment.ATOMAUT_LOOP_HOLDS !== "off";
 
 /**

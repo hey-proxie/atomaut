@@ -6,5 +6,12 @@ export interface Unlanded {
   readonly text: string;
 }
 
-/** How many writes failed since the start, and what the last of them threw. */
-export type Failed = Readonly<{ count: number; error: unknown }>;
+/** Where a failed write is said. */
+export type SayFailed = (line: string) => void;
+
+/** What the writer holds in this process: `say` is there only while it writes off the asking thread; `last` ends with the last write asked; `failed` counts the writes that failed. */
+export interface Writer {
+  say: SayFailed | null;
+  last: Promise<void>;
+  failed: Readonly<{ count: number; error: unknown }>;
+}

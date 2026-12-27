@@ -1,5 +1,5 @@
 // @ts-check
-import type { Dirent } from "node:fs";
+import type { Dir, Dirent } from "node:fs";
 import { opendir, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { EntryRemoval, Guard, RemovalScope } from "./bounded-removal.types.ts";
@@ -69,16 +69,21 @@ async function isEntrySpent({ directory, entry, guard, budget }: EntryRemoval): 
 
 /** At most `limit` entries of `directory`, read from a directory stream that is closed again, so a directory of any size costs a batch. */
 async function takeEntries(directory: string, limit: number): Promise<Dirent[]> {
-  const stream = await opendir(directory);
-  try {
-    const taken: Dirent[] = [];
-    while (taken.length < limit) {
-      const entry = await stream.read();
-      if (entry === null) break;
-      taken.push(entry);
-    }
-    return taken;
-  } finally {
-    await stream.close();
+  await using stream = await opendir(directory);
+  return await drainStream(stream, limit);
+}
+
+async function drainStream(stream: Dir, limit: number): Promise<Dirent[]> {
+  const taken: Dirent[] = [];
+  while (taken.length < limit) {
+    if (!(await isNextEntryPushed(stream, taken))) break;
   }
+  return taken;
+}
+
+async function isNextEntryPushed(stream: Dir, taken: Dirent[]): Promise<boolean> {
+  const entry = await stream.read();
+  if (entry === null) return false;
+  taken.push(entry);
+  return true;
 }

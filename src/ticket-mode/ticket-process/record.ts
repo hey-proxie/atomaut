@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { AllRecords, BoardNote, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading } from "./record.types.ts";
+import type { AllRecords, BoardNote, ProcessRecord, ProcessSpec, ProcessState, ProcessStatus, Reading, AsyncReading } from "./record.types.ts";
 
 /** A ticket's processes are on the disk and cannot be read. The message names the path and says why. */
 export class UnreadableRecord extends Error {
@@ -87,7 +87,7 @@ export function allRecords(stateDirectory: string): AllRecords {
   };
 }
 
-/** {@link allRecords} with every read off the calling thread, for the board's pass (HEY-490): it lists and reads the same, in the same order. */
+/** {@link allRecords} of `stateDirectory` with every read off the calling thread, for the board's pass (HEY-490): it lists and reads the same, in the same order. */
 export async function allRecordsAsync(stateDirectory: string): Promise<AllRecords> {
   const keys = await foldersInAsync(ticketsDirectory(stateDirectory));
   const records: ProcessRecord[] = [];
@@ -102,13 +102,15 @@ export async function allRecordsAsync(stateDirectory: string): Promise<AllRecord
 
 async function recordsOfAsync(ticketDirectory: string, key: string): Promise<ProcessRecord[]> {
   const found: ProcessRecord[] = [];
-  for (const name of (await foldersInAsync(join(ticketDirectory, "processes"))).toSorted(compareCodeUnits)) {
-    const directory = processDirectory(ticketDirectory, name);
-    const spec = checkedSpec(directory, await readJsonAsync<ProcessSpec>(directory, SPEC));
-    const state = checkedState(directory, await readJsonAsync<ProcessState>(directory, STATE));
-    if (spec !== null && state !== null) found.push({ key, dir: directory, spec, state, note: await readJsonAsync<BoardNote>(directory, NOTE) });
-  }
+  const names = await foldersInAsync(join(ticketDirectory, "processes"));
+  for (const name of names.toSorted(compareCodeUnits)) found.push(...(await recordIn(processDirectory(ticketDirectory, name), key)));
   return found;
+}
+
+async function recordIn(directory: string, key: string): Promise<ProcessRecord[]> {
+  const spec = checkedSpec(directory, await readJsonAsync<ProcessSpec>(directory, SPEC));
+  const state = checkedState(directory, await readJsonAsync<ProcessState>(directory, STATE));
+  return spec === null || state === null ? [] : [{ key, dir: directory, spec, state, note: await readJsonAsync<BoardNote>(directory, NOTE) }];
 }
 
 async function foldersInAsync(path: string): Promise<string[]> {
@@ -122,7 +124,7 @@ async function readJsonAsync<T>(directory: string, name: string): Promise<T | nu
   return text === null ? null : objectIn<T>(path, text);
 }
 
-async function unlessAbsentAsync<T>(path: string, read: () => Promise<T>): Promise<T | null> {
+async function unlessAbsentAsync<T>(path: string, read: AsyncReading<T>): Promise<T | null> {
   const done = await attemptAsync(read);
   if (done.ok) return done.value;
   return absentOrThrow(path, done.error);

@@ -30,3 +30,6 @@ export type AllRecords = Readonly<{ records: readonly ProcessRecord[]; unreadabl
 
 /** A read of a file or folder, which may throw. */
 export type Reading<T> = () => T;
+
+/** {@link Reading}, off the calling thread. */
+export type AsyncReading<T> = () => Promise<T>;

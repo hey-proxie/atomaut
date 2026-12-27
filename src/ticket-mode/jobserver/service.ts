@@ -187,13 +187,13 @@ export class Jobserver {
     const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).flatMap(keysOfLease);
     const leaseOf = (scope: string): Lease | undefined => this.#desk.leases().find((lease) => lease.scope === scope);
     const jobs = (scope: string): number | null => mostHeld(leaseOf(scope));
-    return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => this.#keep(keys, peak));
+    return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => { void this.#keep(keys, peak); });
   }
 
   /** Add `peak` under each of `keys`, and write the file. A refused write is said once while it lasts. */
-  #keep(keys: readonly string[], peak: Peak): void {
+  async #keep(keys: readonly string[], peak: Peak): Promise<void> {
     for (const key of keys) this.#peaks = withPeak(this.#peaks, key, peak);
-    const saved = attempt(() => savePeaks(this.#options.stateDir, this.#peaks));
+    const saved = await attemptAsync(() => savePeaks(this.#options.stateDir, this.#peaks));
     if (!saved.ok && !this.#unsavedSaid) this.#options.log(`jobserver: the learnt peaks cannot be written: ${firstLine(saved.error)}`);
     this.#unsavedSaid = !saved.ok;
   }

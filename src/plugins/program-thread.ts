@@ -5,25 +5,22 @@
  * @module
  */
 import { Worker } from "node:worker_threads";
-import type { ProgramAnswered, ProgramRequest, ProgramAnswer } from "./program-thread.types.ts";
+import type { Abort, ProgramAnswer, ProgramAnswered, ProgramRequest, ProgramThread } from "./program-thread.types.ts";
 
-let isOn = false;
-let thread: Worker | null = null;
-let asked = 0;
-const waiting = new Map<number, ProgramAnswered>();
+const state: ProgramThread = { isOn: false, thread: null, asked: 0, waiting: new Map() };
 
 /** Start each later program of {@link askProgramThread}'s callers on a thread of its own. */
 export function startProgramThread(): void {
-  isOn = true;
+  state.isOn = true;
 }
 
 /** Start programs on the calling thread again, and end the thread. For tests. */
 export async function stopProgramThread(): Promise<void> {
-  isOn = false;
-  await thread?.terminate();
+  state.isOn = false;
+  await state.thread?.terminate();
 }
 
-export const hasProgramThread = (): boolean => isOn;
+export const hasProgramThread = (): boolean => state.isOn;
 
 /**
  * Run the program of `request` on the program thread, and answer what `execFile`'s callback was given there. A thread that ended answers every program it held with why.
@@ -31,43 +28,53 @@ export const hasProgramThread = (): boolean => isOn;
  * @param signal ends the program when it fires
  */
 export function askProgramThread(request: Omit<ProgramRequest, "id">, signal?: AbortSignal): Promise<ProgramAnswer> {
-  asked += 1;
-  const id = asked;
-  return new Promise((done) => {
-    const abort = (): void => thread?.postMessage({ abort: id });
-    waiting.set(id, (answer) => {
-      signal?.removeEventListener("abort", abort);
-      done(answer);
-    });
-    const running = threadNow();
-    running.ref();
-    running.postMessage({ ...request, id });
-    if (signal?.aborted === true) abort();
-    else signal?.addEventListener("abort", abort, { once: true });
+  state.asked += 1;
+  const id = state.asked;
+  return new Promise((done) => ask({ ...request, id }, done, signal));
+}
+
+function ask(request: ProgramRequest, done: ProgramAnswered, signal: AbortSignal | undefined): void {
+  const abort = (): void => state.thread?.postMessage({ abort: request.id });
+  state.waiting.set(request.id, (answer) => {
+    signal?.removeEventListener("abort", abort);
+    done(answer);
   });
+  send(request);
+  if (signal !== undefined) abortOn(signal, abort);
+}
+
+function send(request: ProgramRequest): void {
+  const running = threadNow();
+  running.ref();
+  running.postMessage(request);
+}
+
+function abortOn(signal: AbortSignal, abort: Abort): void {
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
 }
 
 function threadNow(): Worker {
-  if (thread !== null) return thread;
+  if (state.thread !== null) return state.thread;
   const started = new Worker(new URL("./program-thread-worker.ts", import.meta.url));
   started.on("message", answered);
   started.on("error", (error: Error) => ended(started, error.message));
   started.on("exit", () => ended(started, "the thread that starts programs ended"));
-  thread = started;
+  state.thread = started;
   return started;
 }
 
 function answered(answer: ProgramAnswer): void {
-  const done = waiting.get(answer.id);
-  waiting.delete(answer.id);
-  if (waiting.size === 0) thread?.unref();
+  const done = state.waiting.get(answer.id);
+  state.waiting.delete(answer.id);
+  if (state.waiting.size === 0) state.thread?.unref();
   done?.(answer);
 }
 
 function ended(which: Worker, why: string): void {
-  if (thread !== which) return;
-  thread = null;
-  const held = [...waiting];
-  waiting.clear();
+  if (state.thread !== which) return;
+  state.thread = null;
+  const held = [...state.waiting];
+  state.waiting.clear();
   for (const [id, done] of held) done({ id, error: { message: why }, stdout: "", stderr: "" });
 }

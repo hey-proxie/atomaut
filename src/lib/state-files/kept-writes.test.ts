@@ -26,9 +26,9 @@ test("HEY-490: a background write leaves the caller before the drive has it, is 
   const later = writeKept(second, "two");
   assert.equal(onDrive(first), "before");
   assert.equal(readKept(first), "one");
-  const whenSecondLanded = later.then(() => onDrive(first));
+  await later;
+  assert.equal(onDrive(first), "one", "the earlier file is there by the time the later one is");
   await landed;
-  assert.equal(await whenSecondLanded, "one");
   assert.equal(onDrive(second), "two");
 });
 
@@ -49,7 +49,7 @@ test("HEY-490: a background write that fails is said, rejects, leaves the file a
   writeFileSync(path, "before");
   mkdirSync(`${path}.next`);
   const said: string[] = [];
-  startBackgroundWrites((line) => said.push(line));
+  startBackgroundWrites((line) => { said.push(line); });
   const landed = writeKept(path, "one");
   const all = assert.rejects(keptLanded());
   await assert.rejects(landed);
@@ -68,5 +68,6 @@ test("HEY-490: what still waits is on the drive when background writing stops, a
 });
 
 test("HEY-490: a file that is not there reads as null", () => {
-  assert.equal(readKept(join(temporaryDirectory("kept-writes-"), "none.json")), null);
+  const directory = temporaryDirectory("kept-writes-");
+  assert.equal(readKept(join(directory, "none.json")), null);
 });

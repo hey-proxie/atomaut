@@ -11,27 +11,25 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { messageOf } from "../attempt.ts";
-import type { Failed, KeptText, Unlanded } from "./kept-writes.types.ts";
+import type { KeptText, SayFailed, Unlanded, Writer } from "./kept-writes.types.ts";
 
 const unlanded = new Map<string, Unlanded>();
-let background: { say: (line: string) => void } | null = null;
-let last: Promise<void> = Promise.resolve();
-let failed: Failed = { count: 0, error: null };
+const writer: Writer = { say: null, last: Promise.resolve(), failed: { count: 0, error: null } };
 
 /**
  * Make each later write run off the thread that asks for it, and land what is still waiting when the process exits.
  * @param say where a write that failed is said
  */
-export function startBackgroundWrites(say: (line: string) => void): void {
-  if (background === null) process.on("exit", landKeptNow);
-  background = { say };
+export function startBackgroundWrites(say: SayFailed): void {
+  if (writer.say === null) process.on("exit", landKeptNow);
+  writer.say = say;
 }
 
 /** Land every waiting write now and write at once again. For the board's end and for tests. */
 export function stopBackgroundWrites(): void {
   landKeptNow();
   process.removeListener("exit", landKeptNow);
-  background = null;
+  writer.say = null;
 }
 
 /**
@@ -40,22 +38,30 @@ export function stopBackgroundWrites(): void {
  * @param text its whole new text
  */
 export function writeKept(path: string, text: string): Promise<void> {
-  if (background === null) {
-    writeNow(path, text);
-    return Promise.resolve();
-  }
+  if (writer.say === null) return writtenNow(path, text);
   const write: Unlanded = { text };
+  unlanded.delete(path);
   unlanded.set(path, write);
-  const landed = last.then(() => land(path, write));
-  last = landed.catch((error: unknown) => sayFailed(path, write, error));
+  const landed = landAfter(writer.last, path, write);
+  writer.last = settled(landed, path, write);
   return landed;
 }
 
-/** Resolves once every write asked so far has landed, and REJECTS when one failed since the call. */
-export async function keptLanded(): Promise<void> {
-  const before = failed.count;
-  await last;
-  if (failed.count > before) throw failed.error;
+function writtenNow(path: string, text: string): Promise<void> {
+  writeNow(path, text);
+  return Promise.resolve();
+}
+
+/** How many writes failed so far: what {@link keptLanded} is given to judge from an earlier moment. */
+export const keptFailures = (): number => writer.failed.count;
+
+/**
+ * Resolves once every write asked so far has landed, and REJECTS when one failed since `before`.
+ * @param before the failures there were when the writes being awaited began, by default at this call
+ */
+export async function keptLanded(before = keptFailures()): Promise<void> {
+  await writer.last;
+  if (writer.failed.count > before) throw writer.failed.error;
 }
 
 /**
@@ -63,8 +69,10 @@ export async function keptLanded(): Promise<void> {
  * @param path the state file
  */
 export function readKept(path: string): KeptText {
-  const waiting = unlanded.get(path);
-  if (waiting !== undefined) return waiting.text;
+  return unlanded.get(path)?.text ?? readOnDrive(path);
+}
+
+function readOnDrive(path: string): KeptText {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {
@@ -73,31 +81,49 @@ export function readKept(path: string): KeptText {
   }
 }
 
-async function land(path: string, write: Unlanded): Promise<void> {
-  // Nothing of this file waits any more: {@link landKeptNow} wrote it.
+/**
+ * Write `write` to `path` once `earlier`, the write asked before it, has ended. A path that waits no more was written by {@link landKeptNow}.
+ */
+async function landAfter(earlier: Promise<void>, path: string, write: Unlanded): Promise<void> {
+  await earlier;
   if (!unlanded.has(path)) return;
   await mkdir(dirname(path), { recursive: true });
   await writeFile(`${path}.next`, write.text);
   await rename(`${path}.next`, path);
-  if (unlanded.get(path) === write) unlanded.delete(path);
+  forget(path, write);
+}
+
+/** `landed`, the landing of `write` at `path`, never rejected, so that one write that fails stops no later one. */
+async function settled(landed: Promise<void>, path: string, write: Unlanded): Promise<void> {
+  try {
+    await landed;
+  } catch (error) {
+    sayFailed(path, write, error);
+  }
 }
 
 function sayFailed(path: string, write: Unlanded, error: unknown): void {
-  failed = { count: failed.count + 1, error };
-  if (unlanded.get(path) === write) unlanded.delete(path);
-  background?.say(`${path} cannot be written, so it is as it was: ${messageOf(error).split("\n", 1)[0]}`);
+  writer.failed = { count: writer.failed.count + 1, error };
+  forget(path, write);
+  writer.say?.(`${path} cannot be written, so it is as it was: ${messageOf(error).split("\n", 1)[0]}`);
 }
 
-/** A name of its own for the neighbour: a write under way may still hold `<path>.next`. */
+function forget(path: string, write: Unlanded): void {
+  if (unlanded.get(path) === write) unlanded.delete(path);
+}
+
+/** A neighbour of its own name: a write under way may still hold `<path>.next`. */
 function landKeptNow(): void {
-  for (const [path, { text }] of unlanded) {
-    try {
-      writeNow(path, text, `${path}.exit.next`);
-    } catch (error) {
-      background?.say(`${path} cannot be written at exit: ${messageOf(error).split("\n", 1)[0]}`);
-    }
-  }
+  for (const [path, { text }] of unlanded) landAtExit(path, text);
   unlanded.clear();
+}
+
+function landAtExit(path: string, text: string): void {
+  try {
+    writeNow(path, text, `${path}.exit.next`);
+  } catch (error) {
+    writer.say?.(`${path} cannot be written at exit: ${messageOf(error).split("\n", 1)[0]}`);
+  }
 }
 
 function writeNow(path: string, text: string, next = `${path}.next`): void {

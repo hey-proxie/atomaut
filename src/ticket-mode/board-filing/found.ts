@@ -90,7 +90,8 @@ export const findingHash = (title: string): string => createHash("sha256").updat
  */
 export async function writtenAt(path: string): Promise<number | null> {
   try {
-    return (await lstat(path)).mtimeMs;
+    const stat = await lstat(path);
+    return stat.mtimeMs;
   } catch {
     return null;
   }

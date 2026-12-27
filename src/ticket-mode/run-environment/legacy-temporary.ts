@@ -64,7 +64,7 @@ async function sweepOrLog({ context, config, uid, budget }: LegacySweepOptions):
 
 async function sweepPass({ context, config, uid, budget }: LegacySweepOptions): Promise<void> {
   const state = context.legacySweep;
-  const pass: Pass = { config, uid, dev: (await lstat(config.root)).dev, now: context.now(), budget, isKept: keptFor(config.root, context.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
+  const pass: Pass = { config, uid, dev: await deviceOf(config.root), now: context.now(), budget, isKept: keptFor(config.root, context.runTmpBase), open: openOnce(config), guard: underRoot(config.root) };
   await finishDoomed(pass, state);
   if (budget.left === 0) return;
   const { names, ended } = await namesFrom(config.root, state.skip, LEGACY_EXAMINED_PER_PASS);
@@ -113,7 +113,8 @@ export async function openEntriesOf(root: string, procRoot = "/proc"): Promise<S
 
 async function pidsOf(procRoot: string): Promise<string[] | null> {
   try {
-    return (await readdir(procRoot)).filter((name) => /^\d+$/.test(name));
+    const names = await readdir(procRoot);
+    return names.filter((name) => /^\d+$/.test(name));
   } catch {
     return null;
   }
@@ -194,10 +195,7 @@ function realPathOf(path: string): string {
  */
 async function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepState): Promise<Taken> {
   const { budget } = pass;
-  const legacy: string[] = [];
-  for (const name of names) {
-    if (await isTakeable(name, pass)) legacy.push(name);
-  }
+  const legacy = await takeableOf(names, pass);
   const open = legacy.length === 0 ? null : await pass.open();
   let gone = 0;
   const orphans = legacy.filter((each) => open?.has(each) === false);
@@ -208,6 +206,14 @@ async function takeLegacy(pass: Pass, names: readonly string[], state: LegacySwe
   return { gone, reached: names.length };
 }
 
+
+async function takeableOf(names: readonly string[], pass: Pass): Promise<string[]> {
+  const takeable: string[] = [];
+  for (const name of names) {
+    if (await isTakeable(name, pass)) takeable.push(name);
+  }
+  return takeable;
+}
 async function isTakeable(name: string, pass: Pass): Promise<boolean> {
   try {
     return await isTakeableEntry(name, await lstat(join(pass.config.root, name)), pass);
@@ -257,12 +263,8 @@ export function isLegacy(name: string, info: Pick<Stats, "uid" | "dev" | "mtimeM
  */
 async function isStillInUse(path: string, now: number): Promise<boolean> {
   try {
-    const stream = await opendir(path);
-    try {
-      return await isIdleBelow({ stream, path, now });
-    } finally {
-      await stream.close();
-    }
+    await using stream = await opendir(path);
+    return await isIdleBelow({ stream, path, now });
   } catch {
     return true;
   }
@@ -292,7 +294,7 @@ async function childVerdict(child: Dirent | null, path: string, now: number): Pr
 async function take(pass: Pass, name: string, state: LegacySweepState): Promise<void> {
   const { config: { root }, uid, budget, guard } = pass;
   const path = join(root, name);
-  if (!(await lstat(path)).isDirectory()) {
+  if (!(await isFolder(path))) {
     await unlinkEntry(pass, path);
     return;
   }
@@ -321,12 +323,8 @@ async function unlinkEntry(pass: Pass, path: string): Promise<void> {
  * @param take how many names to read
  */
 async function namesFrom(root: string, skip: number, take: number): Promise<NamesRead> {
-  const stream = await opendir(root);
-  try {
-    return await readNames({ stream, skip, take });
-  } finally {
-    await stream.close();
-  }
+  await using stream = await opendir(root);
+  return await readNames({ stream, skip, take });
 }
 
 async function readNames({ stream, skip, take }: NamesReadOptions): Promise<NamesRead> {
@@ -352,3 +350,13 @@ async function isThere(path: string): Promise<boolean> {
     return false;
   }
 }
+
+const deviceOf = async (path: string): Promise<number> => {
+  const info = await lstat(path);
+  return info.dev;
+};
+
+const isFolder = async (path: string): Promise<boolean> => {
+  const info = await lstat(path);
+  return info.isDirectory();
+};

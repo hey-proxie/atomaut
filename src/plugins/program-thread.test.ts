@@ -23,5 +23,6 @@ test("HEY-490: a program cut at its bound, ended by its signal or missing says s
   const controller = new AbortController();
   const aborted = askProgramThread({ file: process.execPath, commandArguments: script("setInterval(() => {}, 1000)"), options: { encoding: "utf8" } }, controller.signal);
   controller.abort();
-  assert.notEqual((await aborted).error, null);
+  const answer = await aborted;
+  assert.notEqual(answer.error, null);
 });

@@ -54,7 +54,6 @@ async function checkOneStack(context: PoolContext, entry: Entry): Promise<void> 
  */
 async function rebaseOneStack(context: PoolContext, entry: Entry): Promise<void> {
   const read = await stackBaseOf(context, entry);
-  // The queue moved on while the file was read: what is changed below is the entry as it is now.
   const now = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
   if (read === undefined || now === undefined) return;
   const found = now.stackBase ?? read;

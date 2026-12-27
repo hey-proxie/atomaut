@@ -1,6 +1,7 @@
 // @ts-check
 /** The run directory's name starts with `run-`, so no removal here can leave the base. The user tmpfiles rule leaves it alone (`x`, HEY-478), so this module's sweep is what removes it. The name holds the run's id and nothing random, so a re-seated run gets the directory it was started with, and it stays short so Unix socket paths stay under their limit. */
-import { lstat, readdir, rename, unlink, utimes } from "node:fs/promises";
+import { renameSync } from "node:fs";
+import { lstat, readdir, unlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { requirePrivate } from "../../test-host/private-temporary.ts";
@@ -35,6 +36,9 @@ export const SWEEP_GRACE_MS = 10 * 60_000;
 /** The name an ended run's folder is renamed to before its removal starts, so a removal a stop cut short is finished by a later pass. */
 export const REMOVING_PREFIX = `${RUN_TMP_PREFIX}removing-`;
 
+/** The folders given to a run since the pool's sweep began: the sweep read herdr's sessions before them, so it takes none of them. */
+const givenOut = new WeakMap<PoolContext, Set<string>>();
+
 /**
  * `env` with its private `TMPDIR` and its memory folder made before the run's shell exists. A directory that cannot be made leaves the run on the shared `/tmp`, said in the log, and `env` without a `TMPDIR` or a cache in it: the run is not refused for it.
  * A memory folder that cannot be made leaves the run without one (HEY-487). An `env` that names no `TMPDIR` (the pool gives runs none) is returned as it is.
@@ -43,6 +47,7 @@ export const REMOVING_PREFIX = `${RUN_TMP_PREFIX}removing-`;
  * @param runId the run's id, for the log
  */
 export function withRunTemporaryMade(context: PoolContext, environment: Record<string, string>, runId: string): Record<string, string> {
+  givenOut.get(context)?.add(runTemporaryName(runId));
   const directory = environment.TMPDIR;
   if (directory === undefined) return environment;
   const refusal = makeRunTemporary(context.runTmpBase!, directory);
@@ -75,6 +80,7 @@ const queuedNames = (context: PoolContext): Set<string> => new Set(context.store
  * @param context the pool's context
  */
 export function sweepRunTemporary(context: PoolContext): Promise<void> | void {
+  givenOut.set(context, new Set());
   if (context.runTmpBase === undefined) return sweepLegacyTemporary(context, new Budget(MAX_REMOVALS_PER_PASS));
   return sweepLegacyThenRunDirectories(context, context.runTmpBase);
 }
@@ -132,7 +138,8 @@ async function sweepRunDirectories({ context, base, budget, listSessions, make }
 
 async function listRunDirectoryNames(base: string): Promise<string[] | null> {
   try {
-    return (await readdir(base)).filter((name) => name.startsWith(RUN_TMP_PREFIX));
+    const names = await readdir(base);
+    return names.filter((name) => name.startsWith(RUN_TMP_PREFIX));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directories under ${base} could not be listed: ${(error as Error).message.split("\n", 1)[0]}`);
     return null;
@@ -140,10 +147,8 @@ async function listRunDirectoryNames(base: string): Promise<string[] | null> {
 }
 
 async function removeUnownedRuns({ context, base, names, sessions, budget, make }: UnownedRunsOptions): Promise<void> {
-  const queued = queuedNames(context);
   for (const name of names) {
-    // A folder already set aside is nobody's: a run of its name has a folder of its own.
-    const fate = name.startsWith(REMOVING_PREFIX) ? "ended" : fateOf(name, queued, sessions);
+    const fate = isSetAside(name) ? "ended" : fateOf(name, queuedNames(context), sessions);
     if (!(await didSweepOne({ context, base, name, fate, budget, make }))) return;
   }
 }
@@ -222,24 +227,33 @@ async function removeEnded({ context, base, name, budget }: RunEndedOptions): Pr
   const directory = join(base, name);
   const info = await lstat(directory);
   if (!info.isDirectory()) {
-    await unlink(requirePrivate(directory, base));
-    budget.spend();
-    return;
+    return unlinkRun(directory, base, budget);
   }
-  const isSetAside = name.startsWith(REMOVING_PREFIX);
-  if (!isSetAside && context.now() - info.mtimeMs < SWEEP_GRACE_MS) return;
-  const doomed = isSetAside ? directory : await setAside({ context, base, name });
+  if (!isSetAside(name) && context.now() - info.mtimeMs < SWEEP_GRACE_MS) return;
+  const doomed = isSetAside(name) ? directory : setAside({ context, base, name });
   if (doomed !== null) await isRemovedWithin(doomed, (path) => requirePrivate(path, base), budget);
 }
 
+async function unlinkRun(directory: string, base: string, budget: RunEndedOptions["budget"]): Promise<void> {
+  await unlink(requirePrivate(directory, base));
+  budget.spend();
+}
+
+/** Whether `name` is of a folder already set aside: nobody's, since a run of that name has a folder of its own. */
+const isSetAside = (name: string): boolean => name.startsWith(REMOVING_PREFIX);
+
 /**
  * Rename the folder `name` of an ended run out of the way, in one step, before it is removed: the board works on while it is emptied, and a run that starts again under that name gets a fresh folder. The queue is read just before
- * the rename, and a folder held by then is left: null.
+ * the rename, with nothing between them, and a folder held by then, or given to a run since the pass began, is left: null.
+ * @param run the ended run's folder
+ * @param run.context the pool's context, whose queue and clock are read
+ * @param run.base the directory the run directories are under
+ * @param run.name the folder's name under `base`
  */
-async function setAside({ context, base, name }: Omit<RunEndedOptions, "budget">): Promise<string | null> {
-  if (heldNames(context).has(name)) return null;
+function setAside({ context, base, name }: Omit<RunEndedOptions, "budget">): string | null {
+  if (heldNames(context).has(name) || givenOut.get(context)?.has(name) === true) return null;
   const aside = join(base, `${REMOVING_PREFIX}${context.now()}-${name}`);
-  await rename(requirePrivate(join(base, name), base), requirePrivate(aside, base));
+  renameSync(requirePrivate(join(base, name), base), requirePrivate(aside, base));
   return aside;
 }
 

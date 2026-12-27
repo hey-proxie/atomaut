@@ -7,7 +7,7 @@
  * answers a write (`flush`), and as the process exits (`flushAtExit`), so only a SIGKILL loses readings, and the board reads those again.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { keptLanded } from "../../lib/state-files/kept-writes.ts";
+import { keptFailures, keptLanded } from "../../lib/state-files/kept-writes.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOnlyReadings } from "./readings.ts";
 import { settleQueue } from "./settle.ts";
@@ -107,10 +107,10 @@ function timerOf(run: Task, ms: number): CallOff {
  * @param answer the answer as the write's route works it out
  */
 export async function onceSaved<T>(store: Pick<SavingStore, "flush">, answer: Promise<T>): Promise<T> {
+  const before = keptFailures();
   const routed = await attemptAsync(() => answer);
-  // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the flush runs even when the write failed, so what waits is saved before the failure is thrown
   const saved = attempt(() => store.flush());
-  const landed = await attemptAsync(keptLanded);
+  const landed = await attemptAsync(() => keptLanded(before));
   if (!routed.ok) throw routed.error;
   if (!saved.ok) throw saved.error;
   if (!landed.ok) throw landed.error;
