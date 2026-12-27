@@ -22,8 +22,8 @@ import type { CodexTrustSeams, HooksListReply, ListedHook, LocalReviewSeams, Mak
 const ANSWER_MS = 30_000;
 const runAsync = promisify(execFile);
 
-/** The flags already asked, by Codex's version and the hook's text. */
-const asked = new Map<string, readonly string[]>();
+/** The flags already made, by Codex's version and the hook's text, so that one hash is asked once. */
+const madeFlags = new Map<string, readonly string[]>();
 
 const hostRoots = (): SearchRoots => searchRootsOf(readTicketSettings(process.env));
 const logged = (line: string): void => { console.error(line); };
@@ -83,9 +83,9 @@ export async function guardedCodexReview(ask: ReviewAsk, settings: Parameters<ty
 export async function codexHookArguments(roots: SearchRoots, { version = codexVersion, answerMs = ANSWER_MS, list = (config) => listedHooks(config, answerMs) }: CodexTrustSeams = {}): Promise<readonly string[]> {
   const command = codexHookCommand(roots);
   const config = codexHookConfig(command);
-  const asking = `${await version()}\n${config}`;
-  const flags = asked.get(asking) ?? ["-c", config, ...trustFlags(await list(config), command)];
-  asked.set(asking, flags);
+  const versionAndHook = `${await version()}\n${config}`;
+  const flags = madeFlags.get(versionAndHook) ?? ["-c", config, ...trustFlags(await list(config), command)];
+  madeFlags.set(versionAndHook, flags);
   return flags;
 }
 
