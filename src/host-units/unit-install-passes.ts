@@ -16,6 +16,7 @@ import { removeUnaskedUnits } from "./unit-removal.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
 import { refreshRules, refreshReleaseScript } from "../monitoring/refresh.ts";
+import { refreshDashboards } from "../monitoring/project-dashboards/refresh-dashboards.ts";
 import { defaultGit, defaultSystemctl, orphanedUnits } from "./host-drift-findings-and-notes.ts";
 import type { Finding } from "./host-drift-findings-and-notes.ts";
 import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, RestartPassSeams, OrphanPlace } from "./unit-install-passes.types.ts";
@@ -92,6 +93,7 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
     { name: "the monitoring rules", run: () => refreshRules({ place: dependencies.monitoring?.place, seams: dependencies.monitoring?.seams }) },
     { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(dependencies.monitoring?.place, dependencies.monitoring?.seams) },
+    { name: "the dashboards", run: () => refreshDashboards({ place: dependencies.monitoring?.place, seams: dependencies.monitoring?.dashboards }) },
   ];
 }
 

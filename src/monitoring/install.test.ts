@@ -7,6 +7,7 @@ import { parse } from "yaml";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles } from "./install-program.ts";
 import type { Place, Seams } from "./install.types.ts";
+import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { authorizedKeysLine, socketBlock } from "./tunnel.ts";
 import { holdsNoSecret, receiveConfig, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
@@ -123,6 +124,7 @@ function fakeHost() {
     settle: async () => {},
     scan: async () => "scan: 0 lines",
     viewerToken: async () => {},
+    takeDashboards: () => {},
     say: (line) => void said.push(line),
     uid: 1234,
   };
@@ -427,4 +429,32 @@ const idleMinutesOf = (store: Service): number => Number(/^-http\.idleConnTimeou
 test("HEY-364: both stores keep an idle connection longer than the 90 s Vector keeps one", () => {
   const { victorialogs, victoriametrics } = compose.services;
   for (const store of [victorialogs, victoriametrics]) assert.ok(idleMinutesOf(store) * 60 > 90, (store.command ?? []).join(" "));
+});
+
+const unreadable = () => { throw new Error("HTTP 502"); };
+const refusedDashboards = () => { throw new Error("example/shop grafana/a.json is refused"); };
+
+test("HEY-497: a second install keeps the projects' dashboards when the code host cannot be read, and replaces atomaut's", async () => {
+  const { place, said, seams } = fakeHost();
+  await install(optionsOf(["--role=store"]), place, seams);
+  const folder = join(place.dir, "grafana/dashboards");
+  const project = join(folder, "projects/example/shop/a.json");
+  mkdirSync(dirname(project), { recursive: true });
+  writeFileSync(project, JSON.stringify({ uid: "a", title: "A", panels: [] }));
+  writeFileSync(join(folder, "copied.json"), "{}");
+  writeFileSync(join(folder, "hosts-and-failures.json"), "old");
+  const take = (to: Place) => refreshDashboards({ place: to, seams: { repositories: () => ["example/shop"], code: () => ({ rows: { treeFilesOf: unreadable, rawFileTextOf: unreadable }, run: unreadable }), say: seams.say } });
+  await install(optionsOf(["--role=store"]), place, { ...seams, takeDashboards: take });
+  assert.ok(existsSync(project));
+  assert.equal(existsSync(join(folder, "copied.json")), false);
+  assert.notEqual(readFileSync(join(folder, "hosts-and-failures.json"), "utf8"), "old");
+  assert.ok(said.some((line) => line.startsWith("cannot read grafana/ of example/shop: HTTP 502")), said.join("\n"));
+});
+
+test("HEY-497: a dashboard the install refuses is said and does not fail it, and a shipper takes none", async () => {
+  const store = fakeHost();
+  await install(optionsOf(["--role=store"]), store.place, { ...store.seams, takeDashboards: refusedDashboards });
+  assert.ok(store.said.includes("COULD NOT INSTALL the dashboards: example/shop grafana/a.json is refused"), store.said.join("\n"));
+  const shipper = fakeHost();
+  await install(optionsOf(["--role=shipper"]), shipper.place, { ...shipper.seams, takeDashboards: () => assert.fail("asked") });
 });

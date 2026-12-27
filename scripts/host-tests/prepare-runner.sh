@@ -32,7 +32,7 @@ if [ "$group" = "memory" ]; then
   curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:4747/ > /dev/null || missing "a stand-in board on 127.0.0.1:4747"
   # Both files refuse to start on a host under pressure, and the install just before leaves the disk busy.
   sync
-  "$(dirname "$0")/wait-for-quiet.sh" /proc/pressure/io 60
+  node "$(dirname "$0")/wait-for-quiet.ts" /proc/pressure/io 60
 fi
 
 if [ "$group" = "shipping" ]; then

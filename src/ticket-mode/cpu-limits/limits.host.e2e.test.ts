@@ -1,5 +1,6 @@
 /**
- * HEY-477, ON THE HOST: 16 busy processes under a budget of 1, in a command's scope or as a bare command in a run's scope, leave booked work its cores. Run with ATOMAUT_HOST_TESTS=1 on a Linux host with a user
+ * HEY-477, ON THE HOST: 16 busy processes under a budget of 1, in a command's scope or as a bare command in a run's scope, leave booked work its cores. HEY-501: 16 under a lease of 2 use 2 and more once it grows, and
+ * a scope with a low weight yields. Run with ATOMAUT_HOST_TESTS=1 on a Linux host with a user
  * systemd bus and at least 8 CPUs.
  *
  * THE PROCESSES TOUCH NO REAL RUN: their scopes are in a slice of the test's own, outside the runs' slice, and the sample reads that slice alone. Each ends by itself.
@@ -81,6 +82,31 @@ test("HEY-477: in a scope with a quota of one core, the host's cores are still r
   assert.equal(said.trim(), `1 ${cpus().length}`);
 });
 
+test("HEY-501: 16 busy processes under a lease of 2 use at most 2 cores, and more once the lease grows", TEST, async (context) => {
+  const slice = ownSlice(context);
+  const scope = `${RUN_UNIT}-cmd-${Date.now()}4.scope`;
+  const directory = await directoryOf(busy({ slice, unit: scope, count: HOG }), slice);
+  const [held = 0, grown = 0] = await Array.fromAsync([2, 5], async (jobs) => {
+    await quotaAfter(directory, lease(scope, jobs));
+    await sleep(500);
+    const [cores = 0] = await coresOver([directory], 3000);
+    return cores;
+  });
+  context.diagnostic(`16 busy processes used ${held.toFixed(2)} cores under a lease of 2, and ${grown.toFixed(2)} under one of 5`);
+  assert.ok(held <= 2.2, `under a lease of 2 they used ${held} cores`);
+  assert.ok(grown > 3, `under a lease of 5 they used ${grown} cores`);
+});
+
+test("HEY-501: on the same 2 CPUs, processes in a scope of weight 25 yield to those in one of weight 100", TEST, async (context) => {
+  const slice = ownSlice(context);
+  const groups = [{ unit: `${RUN_UNIT}-cmd-${Date.now()}5.scope`, properties: ["-p", "CPUWeight=25"] }, { unit: `${RUN_UNIT}-cmd-${Date.now()}6.scope`, properties: [] }];
+  const directories = await Promise.all(groups.map((group) => directoryOf(busy({ ...group, slice, count: 4, cpus: "0,1" }), slice)));
+  await sleep(500);
+  const [low = 0, usual = 0] = await coresOver(directories, 4000);
+  context.diagnostic(`weight 25 used ${low.toFixed(2)} cores, weight 100 ${usual.toFixed(2)}`);
+  assert.ok(usual >= 0.7 * (low + usual), `weight 100 used ${usual} of ${low + usual} cores`);
+});
+
 /** Write the board's limits beside the booked work's lease in the scope `booked`, over the slice at `directory`. */
 const holdBooked = (directory: string, booked: string): Promise<void> => boardLimits(directory, [lease(booked, BOOKED_JOBS)]);
 
@@ -110,10 +136,11 @@ function ownSlice(context: TestContext): string {
   return slice;
 }
 
-/** `count` processes that spin, in the scope `unit` of `slice` with its `properties`. */
-function busy({ slice, unit, count, properties = [] }: BusyScope): ChildProcess {
+/** `count` processes that spin, in the scope `unit` of `slice` with its `properties`, on the CPUs `pinned` names, if any. */
+function busy({ slice, unit, count, properties = [], cpus: pinned }: BusyScope): ChildProcess {
   const script = `for i in $(seq ${count}); do timeout ${SECONDS} sh -c 'while :; do :; done' & done; wait`;
-  return spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, ...properties, "--", "sh", "-c", script], { stdio: "ignore" });
+  const shell = [...(pinned === undefined ? [] : ["taskset", "-c", pinned]), "sh", "-c", script];
+  return spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, ...properties, "--", ...shell], { stdio: "ignore" });
 }
 
 /** The cgroup directory of the scope the process of `child` is in, once it is in one of `slice`. */

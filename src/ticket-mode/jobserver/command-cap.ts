@@ -16,7 +16,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import type { NextAllowed, UnitControl } from "./index.types.ts";
-import type { Capped, PeakAndCap, ScopeEnd, TellStopped } from "./command-cap.types.ts";
+import type { CanScope, Capped, PeakAndCap, ScopeEnd, TellStopped } from "./command-cap.types.ts";
 
 const LEAST_HEADROOM = 2 * BYTES_PER_GB;
 const MOST_HEADROOM = 4 * BYTES_PER_GB;
@@ -29,6 +29,12 @@ const SETTLE_TRIES = 20;
 /** A command killed for memory is waited for longer, 10 seconds: a scope that settles after its `budget run` has gone stays failed. */
 const STOP_SETTLE_TRIES = 100;
 const SETTLED_PROPERTIES = ["LoadState", "ActiveState", "Result", "MemoryPeak", "MemoryMax"];
+
+/** The flag that has `systemd-run` pass the command's arguments as they are. From 254 it replaces `${NAME}` in them, so a shell script given whole lost its own variables; an older one replaces nothing and refuses the flag. */
+const VERBATIM_FLAG = "--expand-environment=no";
+
+/** The `systemd-run` arguments that keep a command's words as given: the flag, where `canScope` says `systemd-run` takes it. */
+export const verbatimArguments = async (canScope: CanScope): Promise<string[]> => ((await canScope([VERBATIM_FLAG])) ? [VERBATIM_FLAG] : []);
 
 /** What a lease of `leaseBytes` may grow past itself: half of it, but at least 2 GB and at most 4 GB. PURE. */
 const headroomOf = (leaseBytes: number): number => Math.min(Math.max(Math.round(leaseBytes / 2), LEAST_HEADROOM), MOST_HEADROOM);

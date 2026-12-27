@@ -11,8 +11,8 @@ import { command, GB, silentBoard } from "./budget-command.test.support.ts";
 import type { CappedOptions, CouldHoldLease, JobsAnswer, Made, OnRaise } from "./budget-command.types.ts";
 import type { Host, Run } from "./budget-command.test.support.types.ts";
 import { HOLD_RETRY_MS } from "./share-hold.ts";
-import { FLOOR, hostSample } from "../host-pressure/samples.test.support.ts";
-import { UNIT_A, until } from "./desk.test.support.ts";
+import { FLOOR, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { asked, UNIT_A, until } from "./desk.test.support.ts";
 
 const LOCAL = new RegExp(String.raw`^budget: ${NOT_ANSWERING} \(.+\)$`);
 
@@ -109,7 +109,7 @@ test("HEY-143: run holds a lease around the command, names its scope after the r
   assert.equal(await main(["run", "--name=suite", "--jobs=4", "--memory=2G", "--", "npm", "test", "--jobs=9"], deps), 3);
   const [{ argv, env, held }] = ran as [Run];
   const scope = `${UNIT_A}-cmd-771.scope`;
-  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=atomaut-herdr.service", "-p", `MemoryMax=${4 * GB}`, "-p", "MemorySwapMax=0", "-p", "OOMPolicy=kill", "-p", "CPUQuota=400%", "--", "npm", "test", "--jobs=9"]);
+  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "--expand-environment=no", "-p", "PartOf=atomaut-herdr.service", "-p", `MemoryMax=${4 * GB}`, "-p", "MemorySwapMax=0", "-p", "OOMPolicy=kill", "-p", "CPUQuota=400%", "-p", "CPUWeight=25", "--", "npm", "test", "--jobs=9"]);
   assert.deepEqual([env[JOBS_ENV], env[MEMORY_ENV], env[RUN_ENV], held], ["4", String(2 * GB), "1:suite", 1]);
   await until(() => desk.leases().length === 0);
 });
@@ -471,4 +471,23 @@ test("HEY-446: an elastic run booked at its peak raises its cap by what each job
   };
   await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], { ...dependencies, run });
   assert.deepEqual(said, ["3", `set-property --runtime ${UNIT_A}-cmd-771.scope MemoryMax=${16 * GB}`, "12"]);
+});
+
+test("HEY-501: budget names each lease its quota holds back, in words and in --json", async () => {
+  const { deps, out, desk, world } = await command();
+  const scope = `${UNIT_A}-cmd-9.scope`;
+  asked(desk, { pid: 1, name: "break-check", jobs: 4, scope });
+  world.sample = hostSample({ scopes: [scopeSample({ unit: UNIT_A, scope, bytes: GB, throttledShare: 1, quota: 4 })] });
+  await main([], deps);
+  await main(["--json"], deps);
+  assert.ok(out[0]!.split("\n").includes(`break-check (${UNIT_A}) is held back by its CPU quota of 4 cores`), out[0]);
+  assert.deepEqual(JSON.parse(out[1]!).heldBack, [{ name: "break-check", unit: UNIT_A, cores: 4 }]);
+});
+
+test("HEY-501: a board that says nothing of leases held back, as an older one, prints nothing of them", async () => {
+  const { deps, out } = await command();
+  await main([], deps);
+  await main(["--json"], deps);
+  assert.doesNotMatch(out[0]!, /held back/);
+  assert.equal("heldBack" in JSON.parse(out[1]!), false);
 });

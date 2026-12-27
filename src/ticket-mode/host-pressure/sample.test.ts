@@ -111,3 +111,13 @@ test("HEY-290: a scope with no readable memory.stat is left out, as its charge a
   const sample = await takeSample(host({ "agent-org-run-HEY_1-1.scope": { "memory.current": "1000\n" } }));
   assert.deepEqual("unavailable" in sample ? null : sample.scopes, []);
 });
+
+test("HEY-501: a scope's quota periods and those it was throttled in are in the sample, and absent with no CPU controller", async () => {
+  const files = { "memory.current": "1\n", "memory.stat": NO_CACHE };
+  const sample = await takeSample(host({
+    "agent-org-run-HEY_9-1.scope": { ...files, "cpu.stat": "usage_usec 5\nnr_periods 40\nnr_throttled 30\n" },
+    "agent-org-run-HEY_9-2.scope": { ...files, "cpu.stat": "usage_usec 5\n" },
+  }));
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual(sample.scopes.toSorted((a, b) => a.scope.localeCompare(b.scope)).map(({ periods, throttled }) => [periods, throttled]), [[40, 30], [undefined, undefined]]);
+});

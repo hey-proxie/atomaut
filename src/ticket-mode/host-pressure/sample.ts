@@ -100,7 +100,7 @@ async function scopeOf(seams: SampleSeams, path: string, judged: Judged): Promis
   const charged = wholeNumber(current);
   if (charged === null || stat === "") return null;
   const bytes = heldBytes(charged, stat);
-  return { scope: name, unit, bytes, cpuUsec: usageOf(cpu), swapBytes: wholeNumber(swap) ?? 0, ...(await shareOf(seams, path, judged)) };
+  return { scope: name, unit, bytes, cpuUsec: usageOf(cpu), ...periodsOf(cpu), swapBytes: wholeNumber(swap) ?? 0, ...(await shareOf(seams, path, judged)) };
 }
 
 /**
@@ -187,6 +187,12 @@ export function runUsage(scopes: readonly ScopeSample[]): Readonly<UnitUsage>[] 
 
 /** `text` as a cgroup file writes one number, or null. PURE. */
 const wholeNumber = (text: string): number | null => (/^\d+\s*$/.test(text) ? Number(text) : null);
+
+/** The quota periods the `cpu.stat` file `text` counts, and those it was throttled in; neither where the scope has no CPU controller. PURE. */
+function periodsOf(text: string): Pick<ScopeSample, "periods" | "throttled"> {
+  const [periods, throttled] = ["nr_periods", "nr_throttled"].map((name) => new RegExp(String.raw`^${name} (\d+)$`, "m").exec(text)?.[1]);
+  return periods === undefined || throttled === undefined ? {} : { periods: Number(periods), throttled: Number(throttled) };
+}
 
 /** The CPU time the `cpu.stat` file `text` counts, or null. PURE. */
 function usageOf(text: string): number | null {

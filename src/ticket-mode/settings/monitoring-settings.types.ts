@@ -8,4 +8,6 @@ export type MonitoringSettings = Readonly<{
   logs: string | null;
   /** VictoriaMetrics' address, or a shipping host's door to it, which the board's counters are sent to. */
   metrics: string | null;
+  /** The repositories whose `grafana/` dashboards the store host takes (HEY-497), in order; absent when the host file names none. */
+  dashboards?: readonly string[];
 }>;

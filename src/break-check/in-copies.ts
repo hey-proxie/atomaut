@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { JOBS_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
+import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
@@ -15,6 +15,7 @@ import { isOwnForm } from "./options.ts";
 import { WHOLE_COMMAND } from "./output-verdict.ts";
 import { runnerOf } from "./runner.ts";
 import { scopeNameOf } from "./scope-name.ts";
+import { copyShare } from "./share.ts";
 import { progressWords, reportOf, stoppedWords } from "./table.ts";
 import { runTrials } from "./trials.ts";
 
@@ -89,7 +90,8 @@ async function preparedOf(dependencies: BreakCheckDependencies, plan: Plan): Pro
   const selection = plan.selector === null ? wholeCommandOf(plan) : await selectionOf(plan, plan.selector);
   const scopeName = await scopeNames(dependencies, plan.options);
   const jobs = scopeName === null ? 1 : plan.jobs;
-  return { dependencies, plan: { ...plan, jobs }, selection, scopeName };
+  const scopeOptions = scopeName === null ? [] : await verbatimArguments(dependencies.canScope);
+  return { dependencies, plan: { ...plan, jobs }, selection, scopeName, scopeOptions };
 }
 
 /** Try the faults of `trial` in copies under a directory of this run's own, which is gone afterwards, until `stop` says so. */
@@ -119,10 +121,10 @@ async function selectionOf({ root, faults }: Plan, selector: string): Promise<Se
   return JSON.parse(stdout) as Selection;
 }
 
-/** Where `canScope` says a scope holds both limits, `memoryBytes` among them, the name of each run's scope, in the run `environment` names; else null. */
-async function scopeNames({ canScope, environment }: BreakCheckDependencies, { memoryBytes }: Options): Promise<ScopeName | null> {
+/** Where `canScope` says a scope holds both limits, `memoryBytes` among them, the name of each run's scope, in the run `environment` names and beside the scope `cgroup` says this process is in; else null. */
+async function scopeNames({ canScope, environment, cgroup }: BreakCheckDependencies, { memoryBytes }: Options): Promise<ScopeName | null> {
   if (!(await canScope(scopeProperties({ memoryBytes, timeLimitMs: MS_PER_MINUTE })))) return null;
-  const run = { unit: environment[RUN_UNIT_ENV], since: Date.now(), pid: process.pid };
+  const run = { unit: environment[RUN_UNIT_ENV], since: Date.now(), pid: process.pid, cgroup: cgroup?.() ?? "" };
   return (count) => scopeNameOf(run, count);
 }
 
@@ -183,11 +185,11 @@ function endingAt(deadline: number, stop: AbortSignal): AbortSignal {
   return AbortSignal.any([stop, AbortSignal.timeout(left)]);
 }
 
-/** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, sandboxed where `isSandboxed`, over `dependencies`. */
-async function runnerIn({ dependencies, plan, selection, scopeName, isSandboxed }: CopyTrial, { directory, copies, signal }: Copied): Promise<Run> {
+/** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, started with `scopeOptions`, sandboxed where `isSandboxed`, over `dependencies`. */
+async function runnerIn({ dependencies, plan, selection, scopeName, scopeOptions, isSandboxed }: CopyTrial, { directory, copies, signal }: Copied): Promise<Run> {
   const isolations = await Promise.all(copies.map((_, job) => isolationOf({ ...plan, directory, job, isSandboxed })));
-  const extra = isOwnForm(plan.options) ? { [JOBS_ENV]: "1" } : {};
-  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, extra, memoryBytes: plan.options.memoryBytes, scopeName, control: dependencies.control, signal });
+  const { quotaPercent, told } = copyShare(dependencies.environment, plan.jobs);
+  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, extra: told, quotaPercent, memoryBytes: plan.options.memoryBytes, scopeName, scopeOptions, control: dependencies.control, signal });
 }
 
 /** What the reader has to know beside the table: how the run went, which `scopeName` says, and the files of `faults` that are not among `files`. */
