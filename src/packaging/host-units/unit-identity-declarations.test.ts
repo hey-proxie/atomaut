@@ -9,7 +9,7 @@ import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
 import { WITHOUT_MESSAGING, staleWithIdentity, directories, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, hasLine } from "./host-units-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { shippedUnits, SHIPPED_DIR, execCommands, entriesFromCommand, opaqueCommands } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { shippedUnits, SHIPPED_DIR, execCommands, entriesFromCommand, opaqueCommands, programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { type Finding, unitState, unitDrift, orphanedUnits, ghSpawnReachedFrom, identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport } from "../../host-units.ts";
 
@@ -254,4 +254,11 @@ test("#2000: the unit passes `--apply`, or the clock runs a REPORT and the backl
     "and the service has NO [Install]: `WantedBy=default.target` would also prune at boot, while `herdr` "
     + "is restoring sessions into trees that have by definition been git-quiet for longer than "
     + "ACTIVITY_WINDOW_MS. Install and the calendar are the two entry points; boot is not one of them");
+});
+
+test("#3038: a unit's script is still found behind node's own leading options, and `bash -c` is still read as nothing", () => {
+  const found = programCandidates("/usr/bin/node --import=./src/lib/preload.ts src/work-gate.ts", { repoRoot: "/r", scripts: {} });
+  assert.deepEqual(found, ["/r/src/work-gate.ts"], "without this the unit leaves `unitsSpendingGh`'s population, silently");
+  assert.deepEqual(programCandidates("/usr/bin/bash -c 'echo hi'", { repoRoot: "/r", scripts: {} }), []);
+  assert.deepEqual(programCandidates("/usr/bin/node src/update-tool.ts", { repoRoot: "/r", scripts: {} }), ["/r/src/update-tool.ts"]);
 });
