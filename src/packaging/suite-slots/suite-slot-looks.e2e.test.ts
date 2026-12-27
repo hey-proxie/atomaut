@@ -21,6 +21,8 @@ import type { FullHost } from "./suite-slot-looks.test.types.ts";
 
 /** How many times a waiting run looks before a slot is freed for it. */
 const LOOKS = 5;
+/** A command that fails while a `flock` still waits on a slot of the folder `$0`. The brackets keep its own command line from matching. */
+const NONE_WAITS = '! grep -qsa -- "no-for[k].$0/slot-" /proc/[0-9]*/cmdline';
 /** The programs a whole wait starts with both slots held, then one freed: the take, and where no lock is shown, a try and a waiting `flock` for each slot before it. */
 const SHOWN_CALLS = 1;
 const UNSHOWN_CALLS = 5;
@@ -54,7 +56,7 @@ async function holding(file: string): Promise<ChildProcess> {
 
 const wholeWait = (directory: string): number => (locksAreListed(directory) ? SHOWN_CALLS : UNSHOWN_CALLS);
 
-test("a command that waits for a slot starts no program at each look", async () => {
+test("a command that waits for a slot starts no program at each look, and leaves no `flock` waiting once it has one", async () => {
   const host = await fullHost();
   let looks = 0;
   const sleep = async (): Promise<void> => {
@@ -62,7 +64,7 @@ test("a command that waits for a slot starts no program at each look", async () 
     if (looks === LOOKS) host.free();
     await pause(20);
   };
-  assert.equal(await runUnderSlot({ command: "true", env: host.env, dir: host.directory, sleep, write: () => {}, output: "ignore" }), 0);
+  assert.equal(await runUnderSlot({ command: "sh", args: ["-c", NONE_WAITS, host.directory], env: host.env, dir: host.directory, sleep, write: () => {}, output: "ignore" }), 0);
   assert.ok(looks >= LOOKS);
   assert.equal(host.calls(), wholeWait(host.directory));
 });

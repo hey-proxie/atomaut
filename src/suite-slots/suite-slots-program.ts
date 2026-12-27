@@ -291,6 +291,7 @@ async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | 
 function startSlot(tries: SlotTries, index: number, pid: number): CeilingEnd {
   const waited = tries.wait.waited();
   tries.wait.taken();
+  tries.looks.stop();
   if (waited !== null) recordWait({ slotDir: tries.slotDir, index, waited, label: tries.named, cwd: tries.cwd, at: tries.now(), write: tries.write });
   recordRun({ slotDir: tries.slotDir, slot: index, slots: tries.slots, pid, label: tries.named, at: tries.now(), write: tries.write });
   return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, idleMs: tries.idleMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write, start: tries.start });
