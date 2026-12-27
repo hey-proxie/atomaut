@@ -1,7 +1,7 @@
 /**
  * agent-org#715: THE TICK KEEPS SEVEN OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
  *
- * `work-gate.ts`, `work-tick.ts` and `wake.ts` run from the host's installed checkout BEFORE any install, so nothing they reach can be a bare
+ * `work-gate.ts` and `wake.ts` run from the host's installed checkout BEFORE any install, so nothing they reach can be a bare
  * `@hey-proxie/toolchain` import: a tick that cannot load raises nothing and the org sleeps (#2174, #535). The ceo ruled on agent-org#522 that
  * the stems they reach stay declared copies. A copy with no check is the `cross-repo-copies` defect (chairman, #4425), so: after install,
  * compare each copy with the toolchain's `lib/<stem>` at the version `package.json` declares. The comparison reads NAMES and BEHAVIOUR,
@@ -30,7 +30,7 @@ import { realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  INSTALLED, LIB, ROOT, STEMS, TICK_ENTRIES, TOOLCHAIN, VERSION, call, closureOf, copiedStemsIn, declaredRange, fixtures, inProcess, put, satisfies, scratch,
+  INSTALLED, LIB, ROOT, STEMS, GATE_ENTRIES, TOOLCHAIN, VERSION, call, closureOf, copiedStemsIn, declaredRange, fixtures, inProcess, put, satisfies, scratch,
   type Context,
 } from "./copy-check-fixture.ts";
 import type { Module } from "./copy-check-fixture.types.ts";
@@ -251,9 +251,9 @@ test("the version check reads ranges: an install the manifest does not declare i
 });
 
 test("the stems are derived from the tick's closure and every one is reached", () => {
-  const closure = closureOf(TICK_ENTRIES);
-  for (const entry of TICK_ENTRIES) assert.ok(closure.includes(entry), `${entry} is not in its own closure: the walk found nothing`);
-  assert.ok(closure.length > TICK_ENTRIES.length, "the closure of the tick is only its three entries, so the walk followed no import");
+  const closure = closureOf(GATE_ENTRIES);
+  for (const entry of GATE_ENTRIES) assert.ok(closure.includes(entry), `${entry} is not in its own closure: the walk found nothing`);
+  assert.ok(closure.length > GATE_ENTRIES.length, "the closure is only its two entries, so the walk followed no import");
   assert.ok(STEMS.length > 0, "no `// COPIED FROM` file is in the tick's closure: the comparison below has nothing to compare, and the control that proves the walk works is the next test");
   for (const stem of STEMS) assert.ok(closure.includes(join(LIB, `${stem}.ts`)), `${stem} was derived without being in the closure`);
 });

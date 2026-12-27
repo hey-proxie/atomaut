@@ -16,8 +16,8 @@ import assert from "node:assert/strict";
 
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const LIB = join(ROOT, "src", "lib");
-/** The three modules the tick's unit runs (`work-tick.ts`, the gate it calls, and the wake it hands orders through). */
-export const TICK_ENTRIES = ["src/work-gate.ts", "src/work-tick.ts", "src/commands/wake-cli.ts"].map((path) => join(ROOT, path));
+/** The two modules that run before any install: the gate, and the wake that delivers its orders. */
+export const GATE_ENTRIES = ["src/work-gate.ts", "src/commands/wake-cli.ts"].map((path) => join(ROOT, path));
 /** A `// COPIED FROM` line, or the same line inside a file's leading doc comment: the lint keeps only a doc comment, so a copy with no `//` comment of its own has its header there. */
 const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `[^`]+` at /m;
 export const TOOLCHAIN = "@hey-proxie/toolchain";
@@ -38,7 +38,7 @@ export function copiedStemsIn(closure: string[], library: string): string[] {
     .toSorted(compareCodeUnits);
 }
 
-export const STEMS = copiedStemsIn(closureOf(TICK_ENTRIES), LIB);
+export const STEMS = copiedStemsIn(closureOf(GATE_ENTRIES), LIB);
 
 /** The nearest installed toolchain package, found the way node's own resolution walks up from `ROOT`. */
 function installedToolchain(): InstalledToolchain | null {

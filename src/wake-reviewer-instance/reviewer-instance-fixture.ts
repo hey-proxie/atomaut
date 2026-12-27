@@ -32,7 +32,7 @@ export const agents = (spec: Record<string, string>) =>
 export const ROSTER: string[] = [];
 /** The mode of the stub commands: the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
 export const STUB_MODE = 0o755;
-export const TICK_ENTRY = fileURLToPath(new URL("../work-tick.ts", import.meta.url));
+export const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 
 /**
  * The order the gate emits for PR `prNumber`: addressed to `reviewer-<prNumber>`, the name `parityOwner` returns.

@@ -1,5 +1,3 @@
-export { startAbsentSeats } from "./release-line-and-seats/absent-seat-starts.ts";
-export { checkChairmanPath } from "./release-line-and-seats/chairman-selftest-step.ts";
 export { CLEAN_CYCLES_TARGET, activeDrain, drainInForce, isReleaseLine, drainedRoles, cyclesReport, consecutiveClean } from "./release-line-and-seats/drain-and-cycle-count.ts";
 export { rowOfOrder, spawnClaimability, sayClaimRefusal } from "./release-line-and-seats/spawn-claimability-and-refusals.ts";
 export type { RouteKey } from "./release-line-and-seats/spawn-claimability-and-refusals.types.ts";

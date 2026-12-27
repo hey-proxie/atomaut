@@ -10,7 +10,6 @@ import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readHostDrift } from "./work-gate/tick/tick-decisions-and-flags.ts";
-import { checkChairmanPath } from "./wake/release-line-and-seats.ts";
 
 const SRC = fileURLToPath(new URL(".", import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "spawned-programs-"));
@@ -33,9 +32,4 @@ after(() => {
 
 test("the gate's host read spawns `host-units.ts --json`", () => {
   assert.deepEqual(readHostDrift()?.map((finding) => finding.unit), [`${SRC}commands/host-units-cli.ts --json`]);
-});
-
-test("the tick's chairman-path step spawns `messaging/selftest.ts --tick`", () => {
-  const lines = checkChairmanPath({ ask: () => ({ spawn: true, line: null }), queueFile: join(scratch, "queue"), now: 0 });
-  assert.deepEqual(lines, [`${SRC}commands/messaging/selftest/selftest-cli.ts --tick`]);
 });

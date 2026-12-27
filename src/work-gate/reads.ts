@@ -254,8 +254,8 @@ export function readOpenRows({ run = defaultRun, conditional = isGhRun(run) ? co
   return rows;
 }
 
-/** The due-index file under the state directory: `work-tick.ts`'s `DUE_INDEX_ENTRY`, named again here because this file does not import the tick (a test holds the two equal). */
-export const DUE_INDEX_ENTRY = "due-index.json";
+/** The due-index file under the state directory. */
+const DUE_INDEX_ENTRY = "due-index.json";
 
 /** A failed write is said and the rows are still returned: the tick then reads an index that is older than the rows, which only makes it read more, never less than it did.
  *
