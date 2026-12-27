@@ -1,4 +1,5 @@
 import type { LimitsLook } from "../cpu-limits/limits.types.ts";
+import type { LimitSeams } from "../memory-folder/limits.types.ts";
 import type { BoardLoad } from "../board-load/board-load.ts";
 import type { MemoryLimits } from "../memory-folder/limits.ts";
 import type { Relief } from "../host-pressure/relief.ts";
@@ -19,7 +20,7 @@ export type WriteLimits = (look: LimitsLook) => Promise<void>;
 export type LogLine = (line: string) => void;
 
 /** What the pressure guard is made from: what runs are named by, the fleet client's argv and the board's own load. */
-export type PressureGuardGiven = Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad; memoryBase?: string | undefined }>;
+export type PressureGuardGiven = Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad; memoryBase?: string | undefined; memoryBytesUnder?: LimitSeams["bytesUnder"] | undefined }>;
 
 /** The jobserver, the relief and the scan of the forced saves the pressure guard hands out. */
 export type PressureGuard = Readonly<{ jobserver: Jobserver; relief: Relief; forcedSaves: Pick<ForcedSaves, "onSample" | "read"> }>;

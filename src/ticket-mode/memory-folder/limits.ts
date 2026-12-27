@@ -18,8 +18,9 @@ export const FULL_MARKER = ".full";
 /**
  * This machine's sizes and log.
  * @param say where a line of the limits goes
+ * @param measure how big an entry is
  */
-export const liveLimitSeams = (say: Say): LimitSeams => ({ bytesUnder, say });
+export const liveLimitSeams = (say: Say, measure: LimitSeams["bytesUnder"] = bytesUnder): LimitSeams => ({ bytesUnder: measure, say });
 
 /**
  * The bytes `path` holds in memory, itself and all below it; a symlink is measured as itself and never followed. What goes while it is read counts as nothing.

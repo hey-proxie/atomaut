@@ -31,21 +31,28 @@ import { log } from "../pool/pool-state.ts";
  * @param named.load the board's own load, which says what of the host's stalls the board causes itself (HEY-274)
  * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
  * @param named.memoryBase the base of the runs' memory folders, when the host has them (HEY-487)
+ * @param named.memoryBytesUnder how big an entry of a memory folder is, for a test's stand-in
  */
 export function pressureGuardOf(stateDirectory: string, board: BoardRead, named: PressureGuardGiven): PressureGuard {
   const { sliceDir } = liveMemorySeams();
   const relief = new Relief({ stateDir: stateDirectory, log, sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
-  const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load, ...memoryLimitsOf(named.memoryBase) };
+  const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load, ...memoryLimitsOf(named) };
   const jobserver = new Jobserver({ stateDir: stateDirectory, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
     own: () => named.load.look(), limits: cpuLimitsOf(log), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     onSample: (sample, state) => afterLook(looked, sample, state) });
   return { jobserver, relief, forcedSaves: looked.forcedSaves };
 }
 
-/** What holds the runs' memory folders under `base` to their limits at each look, or nothing for a host without them. */
-const memoryLimitsOf = (base: string | undefined): Pick<LookedOn, "memoryLimits"> => (base === undefined ? {} : { memoryLimits: new MemoryLimits(base, liveLimitSeams(log)) });
+/**
+ * What holds the runs' memory folders to their limits at each look, or nothing for a host without them.
+ * @param named what the pressure guard is made from
+ * @param named.memoryBase the base of the runs' memory folders, when the host has them
+ * @param named.memoryBytesUnder how big an entry of one is, for a test's stand-in
+ */
+const memoryLimitsOf = ({ memoryBase, memoryBytesUnder }: PressureGuardGiven): Pick<LookedOn, "memoryLimits"> =>
+  (memoryBase === undefined ? {} : { memoryLimits: new MemoryLimits(memoryBase, liveLimitSeams(log, memoryBytesUnder)) });
 
 /** What writes the CPU limits of each look through the user manager (HEY-477), saying a refusal to `writeLog`. */
 function cpuLimitsOf(writeLog: LogLine): WriteLimits {

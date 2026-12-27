@@ -93,11 +93,11 @@ async function activeWithReviewing(settings: TicketSettings, heads: Map<string, 
  * @param plugins what was activated for the board
  * @param around what the board is made with besides them
  */
-function boardDependenciesOf(settings: TicketSettings, plugins: Plugins, around: Around): MadeBoardDependencies {
+export function boardDependenciesOf(settings: TicketSettings, plugins: Plugins, around: Around): MadeBoardDependencies {
   const { source, codeHost, active } = plugins;
   const key = boardKey(boardKeyPath(settings.stateDir));
   const paths = boardPaths(settings.stateDir);
-  const memory = memoryPlaceOf({ stateDir: settings.stateDir, say: log });
+  const memory = memoryPlaceOf({ stateDir: settings.stateDir, say: log, seams: around.memoryHost?.place });
   const { jobserver, pressure } = guardedBy(settings, around, memory?.base);
   const boardDependencies: BoardDependencies = {
     settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => around.live.thread?.queueChanged(), budget: () => jobserver.view(), pressure,
@@ -111,9 +111,9 @@ function boardPaths(stateDirectory: string): BoardPaths {
   return { queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json") };
 }
 
-function guardedBy(settings: TicketSettings, { load, board }: Around, memoryBase: string | undefined): GuardedBoard {
+function guardedBy(settings: TicketSettings, { load, board, memoryHost }: Around, memoryBase: string | undefined): GuardedBoard {
   const guard = pressureGuardOf(settings.stateDir, board, {
-    keys: () => ({ queue: board().store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load, memoryBase,
+    keys: () => ({ queue: board().store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load, memoryBase, memoryBytesUnder: memoryHost?.bytesUnder,
   });
   return { jobserver: guard.jobserver, pressure: pressureReaderOf(guard, { load, board }) };
 }
