@@ -21,3 +21,6 @@ export type HeldCase = { page: HeldPage; directory: string; children: ChildProce
 
 /** What a test does with a held page, answering what it saw. */
 export type HeldCheck<T> = (given: HeldCase) => Promise<T>;
+
+/** Ends the program that started a status child, given that program and its child's pid. */
+export type EndStarter = (starter: ChildProcess, childPid: number) => void;

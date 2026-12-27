@@ -6,12 +6,13 @@ import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { startGithubStatus, GITHUB_STATUS_TIMEOUT_MS } from "../../work-gate/causes/org-health-github-incident.ts";
 import { summary } from "./work-gate-github-incident.test.support.ts";
-import type { HeldCase, HeldCheck, HeldPage, ServedPage, StaleReadingCase, StatusPageCase, StatusReading } from "./work-gate-github-incident.e2e.types.ts";
+import type { EndStarter, HeldCase, HeldCheck, HeldPage, ServedPage, StaleReadingCase, StatusPageCase, StatusReading } from "./work-gate-github-incident.e2e.types.ts";
 
 /**
  * The status page, on a thread of its own: `settle()` blocks the gate's own thread until the bound, so a server on the test's thread could never answer it.
@@ -197,22 +198,29 @@ function release({ page, directory, children }: HeldCase): void {
 
 const STATUS_MODULE = new URL("../../work-gate/cause-parts/github-status-reading.ts", import.meta.url).href;
 
-/** A program that starts the status call and exits, without collecting it, when anything arrives on its stdin. */
-const STARTER = `import { startGithubStatus } from ${JSON.stringify(STATUS_MODULE)};
+/** A program that starts the status call, says its child's pid, and exits without collecting it when anything arrives on its stdin. */
+const STARTER = `import { spawn } from "node:child_process";
+import { startGithubStatus } from ${JSON.stringify(STATUS_MODULE)};
 const [url, file] = process.argv.slice(1);
-startGithubStatus({ url, timeoutMs: 60000, file });
+const reporting = (...words) => {
+  const child = spawn(...words);
+  process.stdout.write(child.pid + "\\n");
+  return child;
+};
+startGithubStatus({ url, timeoutMs: 60000, file, spawnWorker: reporting });
 process.stdin.once("data", () => process.exit(0));`;
 
 /**
- * Whether the status child closed its connection once its parent was told to exit; the deadline is far inside the child's own 60 s limit.
+ * Whether the status child closed its connection once `end` had ended its parent; the deadline is far inside the child's own 60 s limit.
  * It asks `page` for that connection, gives the answer's file a place in `directory`, and adds the parent to `children` so it is killed afterwards.
  */
-async function connectionAfterStarterExits({ page, directory, children }: HeldCase): Promise<"closed" | "still open"> {
-  const starter = spawn(process.execPath, ["--input-type=module", "-e", STARTER, page.url, join(directory, "status.json")], { stdio: ["pipe", "ignore", "inherit"] });
+async function connectionAfterStarterEnds({ page, directory, children }: HeldCase, end: EndStarter): Promise<"closed" | "still open"> {
+  const starter = spawn(process.execPath, ["--input-type=module", "-e", STARTER, page.url, join(directory, "status.json")], { stdio: ["pipe", "pipe", "inherit"] });
   children.push(starter);
+  const said = once(starter.stdout as Readable, "data");
   const [, response] = await page.request;
   const closed = once(response, "close", { signal: AbortSignal.timeout(10_000) });
-  starter.stdin?.write("exit\n");
+  end(starter, Number(await said));
   return await connectionState(closed);
 }
 
@@ -225,9 +233,23 @@ async function connectionState(closed: Promise<unknown>): Promise<"closed" | "st
   }
 }
 
-test("HEY-488: the status child ends with the program that started it", async () => {
-  assert.equal(await withHeldPage(connectionAfterStarterExits), "closed", "the status child outlived the parent that was told to exit");
+/** A stopped child reads nothing, so it cannot see its parent go: only the parent's own kill ends it. */
+const exitWithChildStopped: EndStarter = (starter, childPid) => {
+  process.kill(childPid, "SIGSTOP");
+  starter.stdin?.write("exit\n");
+};
+
+test("HEY-488: a parent that exits kills its status child, even one that cannot act for itself", async () => {
+  const connection = await withHeldPage((given) => connectionAfterStarterEnds(given, exitWithChildStopped));
+  assert.equal(connection, "closed", "the status child outlived the parent that was told to exit");
 });
+
+for (const signal of ["SIGTERM", "SIGINT", "SIGKILL"] as const) {
+  test(`HEY-488: the status child ends when ${signal} kills the program that started it`, async () => {
+    const connection = await withHeldPage((given) => connectionAfterStarterEnds(given, (starter) => starter.kill(signal)));
+    assert.equal(connection, "closed", `the status child outlived the parent that ${signal} killed`);
+  });
+}
 
 /**
  * Swaps `directory`, the answer's folder, for an empty one while the child waits for `page`, and reads the folder once the child has ended.

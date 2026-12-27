@@ -1,4 +1,4 @@
-`work:gate` refuses by name on a ticket-only host before it starts or writes anything. Its GitHub status child is ended when the gate exits, and writes to a file the gate opened, never to a path (HEY-488).
+`work:gate` refuses by name on a ticket-only host before it starts or writes anything. Its GitHub status child does not outlive the gate, and writes to a file the gate opened, never to a path (HEY-488).
 
 Acceptance:
 

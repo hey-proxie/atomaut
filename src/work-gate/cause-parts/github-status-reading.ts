@@ -32,9 +32,12 @@ const COMPONENT_STATUSES = Object.freeze(["operational", "degraded_performance",
  * The one HTTP call of the tick, run by a CHILD `node` so the gate -- which is synchronous -- does not wait for it: it is started before the first read and
  * collected after the last, by which time it is long finished. It writes its answer once, to the file the gate opened as its stdout, carrying the token of the
  * tick that asked, so a reading an earlier tick left can never stand in for this tick's. It is given no path, so it cannot add an entry to a folder that is
- * being removed (HEY-488). It never throws past its own end: any failure is an `error` in the file.
+ * being removed (HEY-488). Its stdin is a pipe from the gate that nothing is written to: it ends when the gate dies by any means, a signal included, and the
+ * child exits with it. It never throws past its own end: any failure is an `error` in the file.
  */
 const GITHUB_STATUS_WORKER = `
+process.stdin.on("end", () => process.exit()).resume();
+process.stdin.unref();
 const [url, timeoutMs, token] = process.argv.slice(1);
 const began = performance.now();
 const answer = (reading) => process.stdout.write(JSON.stringify({ token, wallMs: Math.round(performance.now() - began), ...reading }));
@@ -46,9 +49,8 @@ fetch(url, { signal: AbortSignal.timeout(Number(timeoutMs)) })
 const sleepMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * START THE ONE STATUS CALL and return the means of collecting it. The child is killed when this process exits on its own (an early exit, a throw, the
- * normal end). STARTING costs a process spawn and nothing else, so the tick's first read is not
- * delayed by it; `settle()` is called once the orders are decided and finds the answer already written. IT NEVER WAITS PAST THE BOUND: with no answer by
+ * START THE ONE STATUS CALL and return the means of collecting it. The child does not outlive this process. STARTING costs a process spawn and nothing
+ * else, so the tick's first read is not delayed by it; `settle()` is called once the orders are decided and finds the answer already written. IT NEVER WAITS PAST THE BOUND: with no answer by
  * `timeoutMs` plus the worker's boot it returns `unknown`, and a worker that could not be started is `unknown` at once. The call's own wall comes back as
  * `wallMs` (the worker times itself), which `main` prints so the tick's cost can be read per call.
  *
@@ -104,14 +106,14 @@ function openOwnAnswerFile(file: string): number {
 
 /**
  * The child is killed by an exit handler registered where it is started, so an early `process.exit`, a throw or a late answer cannot leave it running.
- * A signal that kills the gate runs no handler: the child then ends at its own bound, and can write only to the file already open.
+ * A signal that kills the gate runs no handler: the child ends itself when its stdin pipe closes.
  *
  * @param answerFile the open file the child writes its answer to
  * @param start what the child is started with
  */
 function startAnsweringInto(answerFile: number, start: StatusWorkerStart): void {
   const { url, timeoutMs, token, spawnWorker } = start;
-  const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), token], { stdio: ["ignore", answerFile, "ignore"] });
+  const worker = spawnWorker(process.execPath, ["-e", GITHUB_STATUS_WORKER, url, String(timeoutMs), token], { stdio: ["pipe", answerFile, "ignore"] });
   worker.on("error", () => {});
   worker.unref();
   process.once("exit", () => worker.kill("SIGKILL"));
