@@ -457,7 +457,7 @@ export interface CodeHost extends CodeHostPort, CodeHostReleases {
   runsInProgress?(detailsUrls: readonly string[], head: string): Promise<boolean | null>;
   /**
    * How long the check at `detailsUrl` has taken (contract 4.17): the durations, in milliseconds, of the job of the same name in successful runs of the same workflow, or null for "could not ask". Fewer, or none, when the job has seldom run: that is an answer, never null.
-   * From contract 5.15 they are those of the longest of the newest 100 successful runs, in no promised order. It may take a call for each run read, so the board asks only about a check that is late already, and keeps the answer. A host without it cannot tell.
+   * From contract 5.15 they are those of the longest of the newest 100 successful runs, in no promised order; a plugin may stop after a number of those runs (the GitHub one reads at most 25). It may take a call for each run read, so the board asks only about a check that is late already, and keeps the answer. A host without it cannot tell.
    */
   readUsualDurations?(detailsUrl: string): Promise<readonly number[] | null>;
   /** How far the running check at `detailsUrl` has got (contract 5.15), or null for "could not ask" (no job named, a refused read): never "no step has finished", which is `finishedAt: null`. The board stops a check over its time that it cannot ask about. */
