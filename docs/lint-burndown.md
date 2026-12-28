@@ -18,9 +18,9 @@ To see a rule's reports: `npx eslint --rule '{"clean-code/filename-matches-modul
 1. Read the rule's page. It says what the rule is for, and often shows the shape it wants.
 2. Change the code to that shape.
 3. If the rule has a setting for the case, set it in `eslint.config.ts`, with a comment that says why.
-4. Only then write an ignore comment. It names one rule and gives the reason that holds for this line: `// eslint-disable-next-line <rule> -- <reason>`.
+4. If it has no such setting, turn the rule off in `eslint.config.ts` for the files it is wrong for, named one by one, with a comment that says why.
 
-An ignore comment that no longer hides a report is itself reported.
+No comment turns a rule off. `eslint-disable` does nothing here (`noInlineConfig`), and it is refused, as are `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck`.
 
 ## Where two rules meet
 

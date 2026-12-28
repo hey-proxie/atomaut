@@ -117,18 +117,27 @@ const STORED_FILE_NAME: Linter.Config = {
  * `no-token:`: a test is judged by running it, with a `gh` that refuses real calls, and not by what it says about itself.
  * `requires:` and `writes:`: what a test needs is read from its code. `slow-core:`: the files whose programs end on time are listed in `scripts/slow-core/ends-on-time.ts`.
  */
-const NO_COMMENT_AS_DATA: Linter.Config = {
-  files: ["**/*.ts", "**/*.tsx"],
-  rules: { "no-warning-comments": ["error", { terms: ["command:", "no-token:", "requires:", "slow-core:", "writes:"], location: "start", decoration: ["*"] }] },
+const COMMENTS_AS_DATA = ["command:", "no-token:", "requires:", "slow-core:", "writes:"];
+
+/** Comments that hide a report of ESLint or TypeScript. `noInlineConfig` makes ESLint's do nothing, but only warns that they are there, and it does not reach TypeScript's. */
+const IGNORE_COMMENTS = ["eslint-disable", "eslint-enable", "@ts-expect-error", "@ts-ignore", "@ts-nocheck"];
+
+const REFUSED_COMMENTS: Linter.Config = {
+  files: ["**/*.{js,mjs,ts,tsx,astro}"],
+  rules: { "no-warning-comments": ["error", { terms: [...COMMENTS_AS_DATA, ...IGNORE_COMMENTS], location: "start", decoration: ["*"] }] },
 };
+
+/** No comment turns a rule off: a rule that is wrong for some files is set in this file, where a reviewer sees it. */
+const NO_IGNORE_COMMENTS: Linter.Config = { linterOptions: { noInlineConfig: true } };
 
 export default [
   NOT_SOURCE,
+  NO_IGNORE_COMMENTS,
   ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
   PLAIN_HTTP,
   STORED_FILE_NAME,
-  NO_COMMENT_AS_DATA,
+  REFUSED_COMMENTS,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,
