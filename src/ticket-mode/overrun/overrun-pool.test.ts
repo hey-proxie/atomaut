@@ -28,7 +28,7 @@ const jobAt = (attempt: number): string => `https://github.com/${REPOSITORY}/act
 /** The job of the `gate` that a cancel leaves behind. */
 const GATE = `https://github.com/${REPOSITORY}/actions/runs/51093527407/job/9`;
 /** `ui` took 4 minutes in each of its last five runs. */
-const USUAL = [4, 4, 4, 4, 4].map((minutes) => minutes * MINUTE);
+const PAST = [4, 4, 4, 4, 4].map((minutes) => minutes * MINUTE);
 
 const NOTHING_ON_HEAD: Partial<PullFeedback> = { running: [], failing: [], failures: [], failedAt: null, pendingRequired: [], cancelledRequired: [], cancelled: [] };
 const GREEN = NOTHING_ON_HEAD;
@@ -39,13 +39,13 @@ const runningUi = (attempt: number, startedAt: number): Partial<PullFeedback> =>
 /** What the head shows once `ui` failed at `attempt`, at `failedAt`, and the gate with it. */
 const failedUi = (attempt: number, failedAt: number): Partial<PullFeedback> => ({ ...NOTHING_ON_HEAD, failing: ["gate"], failures: [{ name: "ui", detailsUrl: jobAt(attempt) }, { name: "gate", detailsUrl: GATE }], failedAt });
 
-/** The board over the ticket finished on pull request #2572, on a paused queue so that a round stays queued. `known` is the record its head already has, `standing` what else the host says of the pull request, and `usual` how long `ui` took before. `watch` is one watch some minutes later with the head showing what it is given, `round` the round the board queued or null, and `reruns` every attempt it made to run the check again, by either way it reruns. */
-function world({ known, standing = {}, usual = USUAL }: OverrunSetup = {}) {
+/** The board over the ticket finished on pull request #2572, on a paused queue so that a round stays queued. `known` is the record its head already has, `standing` what else the host says of the pull request, and `past` how long `ui` took before. `watch` is one watch some minutes later with the head showing what it is given, `round` the round the board queued or null, and `reruns` every attempt it made to run the check again, by either way it reruns. */
+function world({ known, standing = {}, past = PAST }: OverrunSetup = {}) {
   const clock = { ms: START };
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 2572, { head: HEAD, feedback: standing });
   const checks = host.checksAndClaims;
-  for (const attempt of [1, 2, 3]) checks.usualDurations.set(jobAt(attempt), usual);
+  for (const attempt of [1, 2, 3]) checks.usualDurations.set(jobAt(attempt), past);
   const fixture = poolFixture({ keys: [KEY], now: () => clock.ms, clones: { atomaut: "/repos/atomaut" } });
   const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "atomaut", url: URL }] }, { at: START - 10 });
   fixture.store.set({ ...finished, paused: true });
@@ -99,14 +99,14 @@ test("HEY-278: a check that hangs once is stopped, rerun once when its run has e
   const board = world();
   await board.watch(14, runningUi(1, START));
   assert.deepEqual([board.checks.cancels, board.reruns()], [[[jobAt(1)]], []], "stopped first: GitHub reruns no run that is going");
-  assert.equal(board.card(), `ui has run 14 min on ${AT}, usually 4: stopped, and it will be run again once`);
+  assert.equal(board.card(), `ui has run 14 min on ${AT}, and its longest healthy run took 4 (its steps could not be read): stopped, and it will be run again once`);
   board.checks.runsInProgress = true;
   await board.watch(1, CANCELLED);
   assert.deepEqual(board.reruns(), [], "not while a run of the workflow is still going at the head");
   board.checks.runsInProgress = false;
   await board.watch(1, CANCELLED);
   assert.deepEqual(board.reruns(), [[jobAt(1)]]);
-  assert.equal(board.card(), `Reran ui on ${AT}: it ran 14 min, usually 4. If it runs too long again, the worker is asked`);
+  assert.equal(board.card(), `Reran ui on ${AT}: it ran 14 min, and its longest healthy run took 4 (its steps could not be read). If it runs too long again, the worker is asked`);
   await board.watch(3, runningUi(2, board.clock.ms));
   await board.watch(2, GREEN);
   await board.watch(1, GREEN);
@@ -114,13 +114,13 @@ test("HEY-278: a check that hangs once is stopped, rerun once when its run has e
   assert.deepEqual([board.checks.cancels.length, board.reruns().length, board.round()], [1, 1, null]);
 });
 
-test("HEY-278: a check that hangs twice is stopped twice and rerun once, and the worker is asked, with how long each attempt ran, its usual duration and the end of its log", async () => {
+test("HEY-278: a check that hangs twice is stopped twice and rerun once, and the worker is asked, with how long each attempt ran, its longest healthy run and the end of its log", async () => {
   const board = world();
   board.checks.logs.set(jobAt(2), "2026-12-22T15:55:37.1Z ui:test stopped itself after 10 min\n2026-12-22T15:55:37.2Z ##[error]The operation was canceled.\n2026-12-22T15:55:43.5Z Terminate orphan process: pid (2908) (MainThread)\n");
   await overrunOnce(board);
   await overrunAgain(board);
   const round = board.round() ?? "";
-  assert.match(round, /ui ran too long on the head commit of .*2572: ui ran 14 min on the first attempt, and ui ran 13 min on the second, usually 4 min\./);
+  assert.match(round, /ui ran too long on the head commit of .*2572: on the first attempt ui ran 14 min, and its longest healthy run took 4 \(its steps could not be read\); on the second ui ran 13 min, and its longest healthy run took 4 \(its steps could not be read\)\. /);
   assert.match(round, /Find what does not end, and push a fix\. The board will not run it again at this commit\..*`Blocked-by:`/);
   assert.match(round, /\n {2}ui:test stopped itself after 10 min/);
   assert.doesNotMatch(round, /orphan process|operation was canceled/, "the runner's clean-up is not the job's log");
@@ -157,7 +157,7 @@ test("HEY-278: a job GitHub's limit cut, rerun as a red check, that then runs to
   await board.watch(1, failedUi(1, START));
   assert.equal(board.reruns().length, 1, "the ordinary rerun of a red check");
   await overrunAgain(board);
-  assert.match(board.round() ?? "", /the board had already rerun the jobs of this commit once, and then ui ran 13 min, usually 4 min/);
+  assert.match(board.round() ?? "", /the board had already rerun the jobs of this commit once, and then ui ran 13 min, and its longest healthy run took 4/);
   assert.equal(board.reruns().length, 1);
 });
 
@@ -174,17 +174,17 @@ test("HEY-278: a job the board stopped and reran, which then fails, goes to the 
   assert.match(lost.card() ?? "", /ui failed on 8e702f39 for an infrastructure reason after the one rerun the commit gets: a person decides/);
 });
 
-test("HEY-278: a check that is not late, not three times its usual, queued, with four past durations, or on a host without the new operations is left alone", async () => {
+test("HEY-278: a check that is not late, not over one and a half times its longest run, queued, with four past durations, or on a host that cannot say it or stop it is left alone", async () => {
   const leftAlone = async (board: World, minutes: number, shows: Partial<PullFeedback>) => {
     await board.watch(minutes, shows);
     assert.deepEqual([board.checks.cancels, board.reruns(), board.record(), board.card()], [[], [], undefined, null]);
   };
-  const early = world({ usual: [1, 1, 1, 1, 1].map((minutes) => minutes * MINUTE) });
+  const early = world({ past: [1, 1, 1, 1, 1].map((minutes) => minutes * MINUTE) });
   await leftAlone(early, 10, runningUi(1, START));
   assert.deepEqual(early.host.calls.filter((call) => call.startsWith("readUsualDurations")), [], "and past durations are not read for it");
-  await leftAlone(world(), 12, runningUi(1, START));
+  await leftAlone(world({ past: [10, 4, 4, 4, 4].map((minutes) => minutes * MINUTE) }), 15, runningUi(1, START));
   await leftAlone(world(), 60, { ...NOTHING_ON_HEAD, pendingRequired: ["ui"] });
-  await leftAlone(world({ usual: USUAL.slice(1) }), 60, runningUi(1, START));
+  await leftAlone(world({ past: PAST.slice(1) }), 60, runningUi(1, START));
   const unasked = world();
   unasked.checks.usualDurations.clear();
   await leftAlone(unasked, 60, runningUi(1, START));
@@ -197,8 +197,8 @@ test("HEY-278: a check that is not late, not three times its usual, queued, with
   await leftAlone(world(), 60, { ...runningUi(1, START), running: undefined });
 });
 
-test("HEY-278: what is usual is asked once a day for a check, and again at the next watch when the host could not say", async () => {
-  const board = world();
+test("HEY-278: the past durations are asked once a day for a check, and again at the next watch when the host could not say", async () => {
+  const board = world({ past: PAST.map((ms) => ms * 2) });
   const asked = () => board.host.calls.filter((call) => call.startsWith("readUsualDurations")).length;
   await board.watch(11, runningUi(1, START));
   await board.watch(1, runningUi(1, START));
@@ -206,7 +206,7 @@ test("HEY-278: what is usual is asked once a day for a check, and again at the n
   const unread = world();
   unread.checks.usualDurations.clear();
   await unread.watch(14, runningUi(1, START));
-  unread.checks.usualDurations.set(jobAt(1), USUAL);
+  unread.checks.usualDurations.set(jobAt(1), PAST);
   await unread.watch(1, runningUi(1, START));
   assert.equal(unread.checks.cancels.length, 1);
 });
@@ -238,10 +238,10 @@ test(`HEY-278: ${MAX_REFUSALS} refused cancels end in the card's note, with GitH
   const board = world();
   board.checks.cancelRefusal = "Resource not accessible by integration";
   await board.watch(14, runningUi(1, START));
-  assert.equal(board.card(), `ui has run 14 min on ${AT}, usually 4, and could not be stopped yet (Resource not accessible by integration): asked again next watch`);
+  assert.equal(board.card(), `ui has run 14 min on ${AT}, and its longest healthy run took 4 (its steps could not be read), and could not be stopped yet (Resource not accessible by integration): asked again next watch`);
   for (const minutes of [1, 1, 1, 1]) await board.watch(minutes, runningUi(1, START));
   assert.equal(board.host.calls.filter((call) => call === "cancelRuns").length, MAX_REFUSALS);
-  assert.equal(board.card(), `ui has run 14 min on ${AT}, usually 4, and could not be stopped (Resource not accessible by integration): a person decides`);
+  assert.equal(board.card(), `ui has run 14 min on ${AT}, and its longest healthy run took 4 (its steps could not be read), and could not be stopped (Resource not accessible by integration): a person decides`);
   await board.watch(1, GREEN);
   assert.deepEqual([board.card(), board.reruns(), board.flakes()], [null, [], []], "it passed by itself: nothing is said of it and it is no flake");
 });
@@ -260,7 +260,7 @@ test("HEY-278: a run still going 15 minutes after the host took the cancel is na
   await board.watch(14, runningUi(1, START));
   assert.match(board.card() ?? "", /stopped, and it will be run again once$/);
   await board.watch(1, runningUi(1, START));
-  assert.equal(board.card(), `ui has run 14 min on ${AT}, usually 4, and could not be stopped (it still runs 15 min after the code host took the cancel): a person decides`);
+  assert.equal(board.card(), `ui has run 14 min on ${AT}, and its longest healthy run took 4 (its steps could not be read), and could not be stopped (it still runs 15 min after the code host took the cancel): a person decides`);
   assert.equal(board.checks.cancels.length, 1);
   await board.watch(1, CANCELLED);
   assert.equal(board.reruns().length, 1);
@@ -271,7 +271,7 @@ test("HEY-278: a rerun the host refuses goes to the worker with the reason", asy
   await board.watch(14, runningUi(1, START));
   board.checks.rerunRefusal = "This workflow run cannot be retried";
   await board.watch(1, CANCELLED);
-  assert.match(board.round() ?? "", /ui ran 14 min, usually 4 min, on the head commit of .*could not rerun it \(This workflow run cannot be retried\)/);
+  assert.match(board.round() ?? "", /ui ran 14 min, and its longest healthy run took 4 \(its steps could not be read\), on the head commit of .*could not rerun it \(This workflow run cannot be retried\)/);
 });
 
 test("HEY-278: a check that failed by itself before the cancel landed is rerun as any red check is, and the head then gets no other rerun", async () => {
@@ -328,10 +328,10 @@ test("HEY-278: once the overlong check passed on its rerun, a cancelled duplicat
 });
 
 test("HEY-278: a job of the same name in another workflow is judged by its own past durations", async () => {
-  const board = world();
+  const board = world({ past: PAST.map((ms) => ms * 2) });
   await board.watch(11, runningUi(1, START));
   const other = `https://github.com/${REPOSITORY}/actions/runs/77/job/1`;
-  board.checks.usualDurations.set(other, USUAL.map((ms) => ms * 8));
+  board.checks.usualDurations.set(other, PAST.map((ms) => ms * 8));
   await board.watch(9, { ...NOTHING_ON_HEAD, running: [{ name: "ui", startedAt: START, detailsUrl: other }] });
   assert.deepEqual([board.checks.cancels, board.record()], [[], undefined]);
 });
@@ -339,7 +339,7 @@ test("HEY-278: a job of the same name in another workflow is judged by its own p
 test("HEY-278: of two overlong checks, one that ended is not asked for again, and only the one that was cancelled is rerun", async () => {
   const board = world();
   const slow = { name: "bench", startedAt: START, detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/88/job/1` };
-  board.checks.usualDurations.set(slow.detailsUrl, USUAL);
+  board.checks.usualDurations.set(slow.detailsUrl, PAST);
   const ui = runningUi(1, START);
   board.checks.cancelRefusal = "HTTP 502";
   await board.watch(14, { ...ui, running: [...ui.running!, slow] });
@@ -369,7 +369,7 @@ test("HEY-278: a rerun cancelled by its own time limit, with the gate red behind
   await overrunOnce(board);
   await board.watch(15, { ...NOTHING_ON_HEAD, failing: ["gate"], failures: [{ name: "gate", detailsUrl: GATE }], failedAt: board.clock.ms + 15 * MINUTE, cancelled: [{ name: "ui", detailsUrl: jobAt(2) }] });
   assert.deepEqual([board.flakes(), board.reruns().length], [[], 1]);
-  assert.match(board.round() ?? "", /ui ran 14 min, usually 4 min.*that run was cancelled before it ended/);
+  assert.match(board.round() ?? "", /ui ran 14 min, and its longest healthy run took 4.*that run was cancelled before it ended/);
 });
 
 test("HEY-278: a duplicate run's cancelled check says nothing of the rerun that passed: it is a flake, and the duplicate's gate is rerun", async () => {
@@ -437,4 +437,77 @@ test("HEY-278: a held check main has mended brings the branch up to date after a
   board.host.seedDefaultBranch(REPOSITORY, [], { passing: ["lint"], pending: [] });
   await board.watch(6, { ...GREEN, ...lintRed, pendingRequired: ["suite"] });
   assert.deepEqual([board.host.branchUpdates.asked.map(({ url }) => url), board.round()], [[URL], null]);
+});
+
+/** The progress of a job whose newest finished step ended `ago` minutes before the clock of `board`. */
+const finished = (board: World, ago: number) => ({ finishedAt: board.clock.ms - ago * MINUTE, step: "pnpm ui:test" });
+
+test("HEY-548: a long run of a usually short check that still makes progress is left alone, and is stopped once it makes none", async () => {
+  const board = world();
+  board.checks.checkProgress.set(jobAt(1), { finishedAt: START + 13 * MINUTE, step: "pnpm ui:test" });
+  await board.watch(14, runningUi(1, START));
+  assert.deepEqual([board.checks.cancels, board.record(), board.card()], [[], undefined, null]);
+  await board.watch(4, runningUi(1, START));
+  assert.deepEqual(board.checks.cancels, [], "a step that ended 5 minutes ago still shows progress");
+  await board.watch(1, runningUi(1, START));
+  assert.deepEqual(board.checks.cancels, [[jobAt(1)]]);
+  assert.equal(board.card(), `ui has run 19 min on ${AT}, with no step finished for 6 min (in "pnpm ui:test"), and its longest healthy run took 4: stopped, and it will be run again once`);
+});
+
+test("HEY-548: a check with no progress is stopped at the first watch past its limit: an old step, no finished step, an unread, refused or unsupported read", async () => {
+  const stoppedCard = async (arrange: (board: World) => void): Promise<string | null> => {
+    const board = world();
+    arrange(board);
+    await board.watch(14, runningUi(1, START));
+    assert.deepEqual(board.checks.cancels, [[jobAt(1)]]);
+    return board.card();
+  };
+  const unread = `ui has run 14 min on ${AT}, and its longest healthy run took 4 (its steps could not be read): stopped, and it will be run again once`;
+  assert.equal(await stoppedCard((board) => board.checks.checkProgress.set(jobAt(1), { finishedAt: START + MINUTE, step: null })), `ui has run 14 min on ${AT}, with no step finished for 13 min, and its longest healthy run took 4: stopped, and it will be run again once`);
+  assert.match(await stoppedCard((board) => board.checks.checkProgress.set(jobAt(1), { finishedAt: null, step: "Set up job" })) ?? "", /with no step finished for 14 min \(in "Set up job"\)/);
+  assert.equal(await stoppedCard(() => undefined), unread);
+  assert.equal(await stoppedCard((board) => { board.host.readCheckProgress = async () => { throw new Error("HTTP 502"); }; }), unread);
+  assert.equal(await stoppedCard((board) => { Reflect.deleteProperty(board.host, "readCheckProgress"); }), unread);
+});
+
+test("HEY-548: the steps of a check are read only when it is over its limit", async () => {
+  const board = world({ past: PAST.map((ms) => ms * 3) });
+  await board.watch(17, runningUi(1, START));
+  assert.deepEqual(board.host.calls.filter((call) => call.startsWith("readCheckProgress")), []);
+  await board.watch(2, runningUi(1, START));
+  assert.deepEqual(board.host.calls.filter((call) => call.startsWith("readCheckProgress")), [`readCheckProgress ${jobAt(1)}`]);
+});
+
+/** The seconds `host-tests (shipping)` took in the 20 newest successful `ci` runs before #3075's two stops, newest first. */
+const SHIPPING_SECONDS = [3, 3, 7, 5, 3, 17, 619, 255, 259, 4, 3, 4, 4, 3, 16, 24, 5, 3, 18, 3];
+
+/** One watch of `host-tests (shipping)` at each of `minutes` after it began, its last finished step `stepSeconds` after that, on a board with its recorded durations. */
+async function shipping(stepSeconds: number, minutes: readonly number[]): Promise<World> {
+  const board = world({ past: SHIPPING_SECONDS.map((seconds) => seconds * 1000) });
+  board.checks.checkProgress.set(jobAt(1), { finishedAt: START + stepSeconds * 1000, step: "The host tests the change reaches, then what they left behind" });
+  let at = 0;
+  for (const minute of minutes) {
+    await board.watch(minute - at, { ...runningUi(1, START), running: [{ name: "host-tests (shipping)", startedAt: START, detailsUrl: jobAt(1) }] });
+    at = minute;
+  }
+  return board;
+}
+
+test("HEY-548: #3075's `host-tests (shipping)` is left alone at 12 and 12.5 minutes in both attempts, and stopped at 16", async () => {
+  // First attempt: 14:47:36 to a last step at 14:48:14. Second: 15:02:16 to 15:03:09.
+  for (const stepSeconds of [38, 53]) {
+    assert.deepEqual((await shipping(stepSeconds, [12, 12.5])).checks.cancels, []);
+    assert.deepEqual((await shipping(stepSeconds, [16])).checks.cancels, [[jobAt(1)]]);
+  }
+});
+
+test("HEY-548: two checks of one name that both run long and make progress have their past durations read once each", async () => {
+  const board = world({ past: PAST });
+  const other = `https://github.com/${REPOSITORY}/actions/runs/77/job/1`;
+  board.checks.usualDurations.set(other, PAST);
+  const both = { ...NOTHING_ON_HEAD, running: [jobAt(1), other].map((detailsUrl) => ({ name: "ui", startedAt: START, detailsUrl })) };
+  for (const detailsUrl of [jobAt(1), other]) board.checks.checkProgress.set(detailsUrl, { finishedAt: START + 14 * MINUTE, step: null });
+  await board.watch(14, both);
+  await board.watch(1, both);
+  assert.equal(board.host.calls.filter((call) => call.startsWith("readUsualDurations")).length, 2);
 });

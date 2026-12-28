@@ -1,5 +1,5 @@
 /**
- * The fake code host's checks and review claims: the logs, reruns, cancels and usual durations of checks, and the claims a test seeded and the ones written.
+ * The fake code host's checks and review claims: the logs, reruns, cancels, past durations and progress of checks, and the claims a test seeded and the ones written.
  */
 import type { CodeHost } from "../../contracts/code-host.types.ts";
 import type { FakeChecksAndClaims } from "../repository/code-host-fake-state.types.ts";
@@ -10,12 +10,12 @@ import type { ChecksScope } from "./code-host-fake-checks.types.ts";
  * @param state what the test seeded for the checks and claims
  * @param calls where each read and write is recorded
  */
-export function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Pick<CodeHost, "readCheckLog" | "rerunFailedChecks" | "rerunRuns" | "runsInProgress" | "cancelRuns" | "readUsualDurations" | "readReviewClaims" | "writeReviewClaim"> {
+export function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Pick<CodeHost, "readCheckLog" | "rerunFailedChecks" | "rerunRuns" | "runsInProgress" | "cancelRuns" | "readUsualDurations" | "readCheckProgress" | "readReviewClaims" | "writeReviewClaim"> {
   const scope: ChecksScope = { state, calls };
   return { ...checkReadsOf(scope), ...rerunsOf(scope), ...runsInProgressOf(scope), ...cancelRunsOf(scope), ...claimReadsOf(scope), ...claimWritesOf(scope) };
 }
 
-function checkReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readCheckLog" | "readUsualDurations"> {
+function checkReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readCheckLog" | "readUsualDurations" | "readCheckProgress"> {
   return {
     async readCheckLog(detailsUrl) {
       calls.push(`readCheckLog ${detailsUrl}`);
@@ -24,6 +24,10 @@ function checkReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readCheckL
     async readUsualDurations(detailsUrl) {
       calls.push(`readUsualDurations ${detailsUrl}`);
       return state.usualDurations.get(detailsUrl) ?? null;
+    },
+    async readCheckProgress(detailsUrl) {
+      calls.push(`readCheckProgress ${detailsUrl}`);
+      return state.checkProgress.get(detailsUrl) ?? null;
     },
   };
 }

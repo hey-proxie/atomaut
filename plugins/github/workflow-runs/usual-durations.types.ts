@@ -6,3 +6,9 @@ export type ActionsRead = (path: string) => Promise<any>;
 
 /** The run and job whose usual durations are read. */
 export type JobAddress = Readonly<{ runId: number; jobId: number }>;
+
+/** A successful run as the list of a workflow's runs gives it, as far as its length is read from it. */
+export type ListedRun = Readonly<{ id?: unknown; created_at?: unknown; updated_at?: unknown }>;
+
+/** A listed run with how long it took as a whole, in milliseconds. */
+export type TimedRun = Readonly<{ id: unknown; ms: number }>;

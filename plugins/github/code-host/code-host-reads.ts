@@ -25,6 +25,7 @@ import { readReplies } from "../reviews/replies.ts";
 import { stackMergeFactsOfAsync } from "../stack/stack-merge.ts";
 import { createStackSettleReader } from "../stack/stack-settles.ts";
 import { createArtifactFilesReader, readArtifactFile } from "../workflow-runs/artifacts.ts";
+import { readCheckProgress } from "../workflow-runs/check-progress.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "../workflow-runs/ci-run.ts";
 import { readBranchCi } from "../workflow-runs/ci-spend.ts";
 import { createReleaseCommitsReader } from "../workflow-runs/release-commits.ts";
@@ -158,6 +159,7 @@ export function checkReadsOf({ deps, ghAsync }: HostSeams) {
     readCheckLog: (detailsUrl, options) => readCheckLogAsync(detailsUrl, ghAsync, { log: deps.log, onNoAnswer: options?.onNoAnswer }),
     runsInProgress: (detailsUrls, head) => runsInProgressAsync(detailsUrls, head, ghAsync),
     readUsualDurations: (detailsUrl) => readUsualDurations(detailsUrl, ghAsync),
+    readCheckProgress: (detailsUrl) => readCheckProgress(detailsUrl, ghAsync),
   } satisfies Partial<CodeHost>;
 }
 

@@ -325,6 +325,11 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     reason: "the code host has no readUsualDurations, which is optional (contract 4.17)",
     run: async ({ host }) => expect(await host.readUsualDurations!(NO_JOB) === null, "readUsualDurations must answer null for an address that names no job: null is never 'it never ran'"),
   },
+  "readCheckProgress answers null for an address that names no job": {
+    applies: ({ host }) => typeof host.readCheckProgress === "function",
+    reason: "the code host has no readCheckProgress, which is optional (contract 5.15)",
+    run: async ({ host }) => expect(await host.readCheckProgress!(NO_JOB) === null, "readCheckProgress must answer null for an address that names no job: null is never 'no step has finished'"),
+  },
   "cancelRuns of no runs cancels nothing and says so": {
     applies: ({ host }) => typeof host.cancelRuns === "function",
     reason: "the code host has no cancelRuns, which is optional (contract 4.17)",

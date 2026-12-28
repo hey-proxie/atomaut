@@ -2,20 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import { carryOverrun, isOverlong, overrunAt, overrunFound, stopStep, usualOf, withoutHold } from "./overrun-step.ts";
-import { logEnd, stoppedNote } from "./overrun-words.ts";
+import { carryOverrun, isOverlong, isQuiet, longestOf, overrunAt, overrunFound, stopStep, withoutHold } from "./overrun-step.ts";
+import { logEnd, reranNote, stoppedNote } from "./overrun-words.ts";
 
 const MINUTE = 60_000;
 const HEAD = "8e702f39".padEnd(40, "0");
-const UI = { name: "ui", ranMs: 14 * MINUTE, usualMs: 4 * MINUTE, detailsUrl: "https://github.com/o/r/actions/runs/1/job/2" };
+const UI = { name: "ui", ranMs: 14 * MINUTE, longestMs: 4 * MINUTE, detailsUrl: "https://github.com/o/r/actions/runs/1/job/2" };
 const found = (known?: CheckHead) => overrunFound(known, { head: HEAD, overdue: [UI], now: 0 });
 
-test("HEY-278: too long is over 10 minutes and over three times the usual, both", () => {
-  assert.deepEqual([[10, 1], [11, 1], [12, 4], [13, 4]].map(([ran, usual]) => isOverlong(ran * MINUTE, usual * MINUTE)), [false, true, false, true]);
+test("HEY-548: too long is over 10 minutes and over one and a half times the longest run, both", () => {
+  assert.deepEqual([[10, 1], [11, 1], [15, 10], [16, 10]].map(([ran, longest]) => isOverlong(ran * MINUTE, longest * MINUTE)), [false, true, false, true]);
 });
 
-test("HEY-278: the usual duration is the median, and fewer than five say nothing", () => {
-  assert.deepEqual([usualOf([1, 2, 3, 4]), usualOf([9, 1, 5, 2, 3]), usualOf([1, 2, 3, 5, 9, 9])], [null, 3, 4]);
+test("HEY-548: the longest duration decides, and fewer than five say nothing", () => {
+  assert.deepEqual([longestOf([1, 2, 3, 4]), longestOf([2, 9, 5, 1, 3])], [null, 9]);
+});
+
+test("HEY-548: a check is quiet when no step finished in the last 5 minutes, none has, or the host cannot say", () => {
+  const now = 20 * MINUTE;
+  const progress = (finishedAt: number | null) => ({ finishedAt, step: null });
+  assert.deepEqual([progress(now - 5 * MINUTE), progress(now - 5 * MINUTE - 1), progress(null), null].map((read) => isQuiet(read, now)), [false, true, true, true]);
 });
 
 test("HEY-278: an overrun is final at a head that had its rerun, whatever that was for, and not at a new head or one only held as red elsewhere", () => {
@@ -39,9 +45,20 @@ test("HEY-278: a hold that comes after a rerun of the head keeps that it was mad
   assert.equal(carryOverrun(hold, { head: "old", step: "rerun" }, 5), hold);
 });
 
-test("HEY-278: the note names each check that ran too long, with its own figures", () => {
-  const checks = [UI, { ...UI, name: "suite (1)", ranMs: 20 * MINUTE, usualMs: 5 * MINUTE }];
-  assert.equal(stoppedNote(HEAD, { stage: "stopping", checks }), "ui and suite (1) have run 14 and 20 min on 8e702f39, usually 4 and 5: stopped, and it will be run again once");
+test("HEY-548: the note names each check with the signal it went by and its own figures", () => {
+  const read = { ...UI, quietMs: 13 * MINUTE, step: "pnpm ui:test" };
+  const unread = { ...UI, name: "suite (1)", ranMs: 20 * MINUTE, longestMs: 5 * MINUTE };
+  const note = (checks: (typeof UI)[]) => stoppedNote(HEAD, { stage: "stopping", checks });
+  const readClause = 'ui has run 14 min on 8e702f39, with no step finished for 13 min (in "pnpm ui:test"), and its longest healthy run took 4';
+  assert.equal(note([read]), `${readClause}: stopped, and it will be run again once`);
+  assert.equal(note([unread]), "suite (1) has run 20 min on 8e702f39, and its longest healthy run took 5 (its steps could not be read): stopped, and it will be run again once");
+  assert.equal(note([read, unread]), `${readClause}; suite (1) has run 20 min, and its longest healthy run took 5 (its steps could not be read): stopped, and it will be run again once`);
+  assert.equal(reranNote(HEAD, [read, unread]), 'Reran ui and suite (1) on 8e702f39: ui ran 14 min, with no step finished for 13 min (in "pnpm ui:test"), and its longest healthy run took 4; suite (1) ran 20 min, and its longest healthy run took 5 (its steps could not be read). If it runs too long again, the worker is asked');
+});
+
+test("HEY-548: a record written before the upgrade, with only what was usual, still words its note", () => {
+  const old = { name: "ui", ranMs: 14 * MINUTE, usualMs: 4 * MINUTE, detailsUrl: UI.detailsUrl };
+  assert.equal(stoppedNote(HEAD, { stage: "stopping", checks: [old] }), "ui has run 14 min on 8e702f39, usually 4: stopped, and it will be run again once");
 });
 
 test("HEY-278: the end of a log is the job's own last 20 lines, also when no cancellation is written there", () => {
