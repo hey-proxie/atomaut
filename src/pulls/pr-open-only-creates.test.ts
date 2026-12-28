@@ -23,7 +23,7 @@ test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one va
 function recordedAsks(): Ask[] {
   const asked: Ask[] = [];
   const base = createFakeCodeHost();
-  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (commandArguments: readonly string[]) => { asked.push({ request, args: commandArguments }); return ""; } } });
+  substituteCodeHost({ ...base, rows: { ...base.rows, runnerWith: (request: any) => (commandArguments: readonly string[]) => { asked.push({ request, args: commandArguments }); return ""; } } });
   return asked;
 }
 

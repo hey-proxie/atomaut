@@ -47,7 +47,7 @@ test("A11-535: a create the tracker refuses for its limit answers the tracker's 
 test("A11-535: a create refused for another reason writes no signal, and a ticket filed after a refusal clears it", async () => {
   const filer = createFakeTracker();
   const refusing = { words: "Linear answered 400: Argument Validation Error" };
-  const { board, signals } = boardFiling((input) => (refusing.words === "" ? filer.createTicket!(input) : Promise.reject(new Error(refusing.words))));
+  const { board, signals } = boardFiling((input) => (refusing.words === "" ? filer.createTicket(input) : Promise.reject(new Error(refusing.words))));
   const awaitedValueNext = await board.api("POST", FILING, { body: FILE });
   assert.equal(awaitedValueNext[0], 502);
   assert.deepEqual(await signals(), [], "only the limit's words are the limit");
@@ -64,7 +64,7 @@ test("A11-535: a create refused for another reason writes no signal, and a ticke
 test("HEY-273: a refused create, and a ticket filed after it, keep the checked runs' items", async () => {
   const filer = createFakeTracker();
   const refusing = { words: "usage limit exceeded" };
-  const { board, signals, dir: directory } = boardFiling((input) => (refusing.words === "" ? filer.createTicket!(input) : Promise.reject(new Error(refusing.words))));
+  const { board, signals, dir: directory } = boardFiling((input) => (refusing.words === "" ? filer.createTicket(input) : Promise.reject(new Error(refusing.words))));
   setSignals(directory, "tracker-upkeep", [{ kind: "needs-you", key: "A11-9", target: "checked-run:A11-9", reason: "r", since: NOW, act: "a" }]);
   await board.api("POST", FILING, { body: FILE });
   const signalsResultNext = await signals();
@@ -82,7 +82,7 @@ test("A11-535: a record that cannot be written leaves the tracker's answer as it
   assert.equal(status, 502);
   assert.match((answer as ErrorBody).error, /^the tracker did not file the ticket: usage limit exceeded; the board could not record it in tracker-upkeep\.json: /);
   const filer = createFakeTracker();
-  const filed = boardFiling((input) => filer.createTicket!(input));
+  const filed = boardFiling((input) => filer.createTicket(input));
   writeFileSync(join(filed.dir, "tracker-upkeep.json"), "{ not json");
   const [okStatus, okAnswer] = await filed.board.api("POST", FILING, { body: FILE });
   assert.equal(okStatus, 200, "the ticket was filed, and the answer says so");

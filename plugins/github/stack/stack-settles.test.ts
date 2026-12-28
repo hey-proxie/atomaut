@@ -184,7 +184,7 @@ test("HEY-23: the GitHub code host serves the read through its own gh, as the on
     [timelineArguments(REPOSITORY, 2001, 1)[1]]: [stacked(), by("added_to_merge_queue", ARM, "12:10")],
   };
   const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: JSON.stringify(answers[arguments_.at(-1) ?? ""] ?? []), stderr: "" }; } }));
-  const settles = await host.readStackSettles!(REPOSITORY, SINCE);
+  const settles = await host.readStackSettles(REPOSITORY, SINCE);
   assert.deepEqual(settles?.map(({ number, actor, bot }) => [number, actor, bot]), [[2001, "arm-bot[bot]", true]]);
   assert.deepEqual(asked.map((arguments_) => arguments_.at(-1)), [pullsArguments(REPOSITORY, 1)[1], timelineArguments(REPOSITORY, 2001, 1)[1]]);
 });

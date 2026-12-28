@@ -53,7 +53,7 @@ test("#1053 (A11-160, step 8): board-data.ts's `gh` hands the code host's runner
   const asked: NonNullable<Parameters<NonNullable<typeof host.rows>["runnerWith"]>[0]>[] = [];
   const ran: string[][] = [];
   const runner = (arguments_: string[]) => { ran.push([...arguments_]); return ""; };
-  host.rows!.runnerWith = (request = {}) => { asked.push(request); return runner; };
+  host.rows.runnerWith = (request = {}) => { asked.push(request); return runner; };
   substituteCodeHost(host);
   gh(["issue", "list"]);
   assert.equal(asked.length, 1, "one runner is asked for per call");

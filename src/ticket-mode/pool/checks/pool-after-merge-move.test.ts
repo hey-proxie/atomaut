@@ -76,7 +76,7 @@ async function planned(plan: string, { batch = false, ...tracking }: PlannedOpti
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
   const entry = (key = KEY) => queue.entries.find((item) => item.ticket.key === key)!;
   const recordEntry = async (text: string): Promise<void> => {
-    await tracker.updateTicketText!(KEY, { description: `${tracker.ticketOf(KEY)!.description}\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** ${text}\n` });
+    await tracker.updateTicketText(KEY, { description: `${tracker.ticketOf(KEY)!.description}\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** ${text}\n` });
     queue = withBoardRecord(queue, KEY, text);
   };
   return { tick, entry, recordEntry, writes, attached, reads, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description, prompts: () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1))) };
@@ -95,9 +95,9 @@ function trackerOf({ attempt = () => {}, writable = true }: Tracking) {
   const reads = { refused: false };
   const readOnly = withoutKeys(tracker, "updateTicketText");
   const source: TicketSource = { ...(writable ? tracker : readOnly),
-    attachPlan: async (key, files, state) => { attached.push([...files]); attempt(attached.length, key); return tracker.attachPlan!(key, files, state); },
+    attachPlan: async (key, files, state) => { attached.push([...files]); attempt(attached.length, key); return tracker.attachPlan(key, files, state); },
     read: async (key) => { if (reads.refused) throw Object.assign(new Error("Linear answered 401: not signed in"), { status: 401 }); return tracker.read(key); },
-    ...(writable && { updateTicketText: async (key: string, text: TicketTextUpdate) => { writes.push(text.description ?? ""); return tracker.updateTicketText!(key, text); } }) };
+    ...(writable && { updateTicketText: async (key: string, text: TicketTextUpdate) => { writes.push(text.description ?? ""); return tracker.updateTicketText(key, text); } }) };
   return { tracker, source, writes, attached, reads };
 }
 

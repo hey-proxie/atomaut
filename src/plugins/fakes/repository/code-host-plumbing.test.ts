@@ -18,7 +18,7 @@ function seeded() {
   const world = host.rowsWorld;
   world.repo = "a11ign/a11ign";
   world.rows.set(7, fakeRow(world, 7, { title: "a worker's row", body: "the body", labels: ["tier:haiku", "in-progress"] }));
-  return { world, rows: host.rows!, plumbing: world.tail.plumbing };
+  return { world, rows: host.rows, plumbing: world.tail.plumbing };
 }
 
 test("a seeded release answers its date, a release with none answers null, and an unseeded or refused one throws", () => {

@@ -35,7 +35,7 @@ const PLAN_NAME = "NBF-1-0001-plan-first.md";
 async function briefedRun(kind: PlannerRoundKind) {
   const tracker = trackerWith(BEFORE);
   const attached: string[] = [];
-  const attachPlan = tracker.attachPlan!.bind(tracker);
+  const attachPlan = tracker.attachPlan.bind(tracker);
   tracker.attachPlan = async (key, files, state) => { attached.push(key); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN, descriptions: { "NBF-1": BEFORE } });
   const { store } = run.fixture;
@@ -43,7 +43,7 @@ async function briefedRun(kind: PlannerRoundKind) {
   const setEntry = (over: Partial<Entry>): void => store.set({ ...store.get(), entries: [{ ...run.entry(), ...over }] });
   setEntry({ briefedAgainst: ticketReadOf({ description: BEFORE }, 0) });
 
-  const change = async (description: string): Promise<void> => { await tracker.updateTicketText!("NBF-1", { description }); };
+  const change = async (description: string): Promise<void> => { await tracker.updateTicketText("NBF-1", { description }); };
   const tick = async (): Promise<void> => { clock.ms += MINUTE; await run.pool.tick(); await settled(); };
   const startRound = async (): Promise<void> => {
     if (kind === "cap") store.set(capPlannerRound(store.get(), run.entry(), { feedback: "the reviewer asks again", now: clock.ms }));

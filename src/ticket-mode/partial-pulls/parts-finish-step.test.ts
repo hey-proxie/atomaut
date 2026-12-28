@@ -37,7 +37,7 @@ async function settle(made: World, url: string, end: PullEnd): Promise<void> {
 }
 
 const isCompleted = async (made: World): Promise<boolean> => {
-  const states = await made.tracker.stateTypes!(["NBF-1"]);
+  const states = await made.tracker.stateTypes(["NBF-1"]);
   return states.get("NBF-1") === "completed";
 };
 

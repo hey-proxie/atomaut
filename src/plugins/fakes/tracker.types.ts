@@ -1,8 +1,11 @@
-import type { NewStateType } from "../contracts/tracker.types.ts";
+import type { NewStateType, TicketSource } from "../contracts/tracker.types.ts";
 import type { Ticket } from "../contracts/tracker-records.types.ts";
 import type { FakeRelation, Tickets } from "./tickets/tracker-held.types.ts";
 import type { BoardComment } from "./tickets/tracker-reads.types.ts";
 import type { UpkeepPlan } from "./tickets/tracker-upkeep.types.ts";
+
+/** The fake as a tracker: it has every optional operation but `runFiling`, which a test that needs it adds. */
+export type FakeTicketSource = Required<Omit<TicketSource, "runFiling">> & Pick<TicketSource, "runFiling">;
 
 /** What the fake files a ticket with (contract 1.10): the instance's ticket label, the team `tickets.pick` names, and the labels each team has. A test changes them with `setFiling`. */
 export type FakeFiling = { ticketLabel: string | null; pickTeam: string | null; teams: string[]; labels: Record<string, string[]> };

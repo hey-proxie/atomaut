@@ -24,7 +24,7 @@ function seeded() {
   world.pulls.set(12, { number: 12, body: "", headRefName: "b", labels: ["session:reviewer-1"], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-04T09:00:00Z", comments: [] });
   world.pulls.set(13, { number: 13, body: "", headRefName: "c", labels: [], isDraft: false, armed: false, merged: true, mergedAt: "2026-10-04T09:30:00Z", createdAt: "2026-10-04T09:00:00Z", comments: [] });
   world.foreignRows.set("a11ign/other#3", fakeRow(world, 3, { title: "Three", labels: ["parked"] }));
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("a row's title, comments with their authors, labels, state and body are what the world holds, in the repository named or among another tracker's rows", () => {

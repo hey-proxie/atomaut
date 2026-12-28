@@ -7,7 +7,7 @@ import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListene
 import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./checks/code-host-ci.ts";
 import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./checks/code-host-ci.types.ts";
 import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
-import type { NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
+import type { FakeHost, NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
 import { equalPatchesOf } from "./pulls/code-host-fake-equal-patch.ts";
 import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMergesOf } from "./pulls/code-host-fake-pull-actions.ts";
@@ -153,11 +153,11 @@ function ciWorldOf() {
   return { ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, releases, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };
 }
 
-function hostOf(world: FakeWorld): CodeHost {
+function hostOf(world: FakeWorld): FakeHost {
   return { ...listenerHostOf(world.listeners), ...pullHostOf(world), ...writeHostOf(world), ...ciHostOf(world), ...repositoryHostOf(world) };
 }
 
-function listenerHostOf(listeners: Map<string, PullListener>): Pick<CodeHost, "listenToPull"> {
+function listenerHostOf(listeners: Map<string, PullListener>): Required<Pick<CodeHost, "listenToPull">> {
   return {
     listenToPull: (url, listener) => {
       listeners.set(url, listener);
@@ -194,7 +194,7 @@ function ciHostOf(world: FakeWorld) {
   };
 }
 
-function repositoryHostOf(world: FakeWorld): Pick<CodeHost, "sweepRetargets" | "wrapper" | "verdictDoor" | "rows" | "repositories" | "repoViewArgs" | "repoCloneArgs"> {
+function repositoryHostOf(world: FakeWorld): Required<Pick<CodeHost, "sweepRetargets" | "wrapper" | "verdictDoor" | "rows" | "repositories" | "repoViewArgs" | "repoCloneArgs">> {
   return {
     sweepRetargets: sweepOf(world.pulls, world.retargets), wrapper: wrapperOf(world.wrapperState), verdictDoor: FAKE_DOOR, rows: createFakeRows(world.rowsWorld),
     repositories: repositoriesOf(world.repositoriesWorld, world.calls), repoViewArgs: (repository) => ["fake-repo-view", repository], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
@@ -340,7 +340,7 @@ function wrapperOf(state: FakeWrapperState): CodeHostWrapper {
  * @param state what the test seeded for the workflow runs
  * @param calls where each read is recorded
  */
-function ciRunsOf(state: FakeCiRuns, calls: string[]): Pick<CodeHost, "readCiRun"> {
+function ciRunsOf(state: FakeCiRuns, calls: string[]): Required<Pick<CodeHost, "readCiRun">> {
   return {
     async readCiRun(repository, runId) {
       const key = `${repository}#${runId}`;
@@ -357,7 +357,7 @@ function ciRunsOf(state: FakeCiRuns, calls: string[]): Pick<CodeHost, "readCiRun
  * @param calls where each read is recorded
  * @returns the fake's artifact read
  */
-function runArtifactsOf(state: FakeCiRuns, calls: string[]): Pick<CodeHost, "readRunArtifacts"> {
+function runArtifactsOf(state: FakeCiRuns, calls: string[]): Required<Pick<CodeHost, "readRunArtifacts">> {
   return {
     async readRunArtifacts(repository, runId, name) {
       const key = `${repository}#${runId}`;
@@ -373,7 +373,7 @@ function runArtifactsOf(state: FakeCiRuns, calls: string[]): Pick<CodeHost, "rea
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-function closedWorkOf(pulls: Pulls, calls: string[]): Pick<CodeHost, "readClosedWork"> {
+function closedWorkOf(pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readClosedWork">> {
   return {
     async readClosedWork(url) {
       calls.push(`readClosedWork ${url}`);
@@ -390,7 +390,7 @@ function closedWorkOf(pulls: Pulls, calls: string[]): Pick<CodeHost, "readClosed
  * @param flows the merge flow of each repository a test seeded
  * @param calls where each read is recorded
  */
-function mergeFlowsOf(flows: Map<string, MergeFlow>, calls: string[]): Pick<CodeHost, "readMergeFlow"> {
+function mergeFlowsOf(flows: Map<string, MergeFlow>, calls: string[]): Required<Pick<CodeHost, "readMergeFlow">> {
   return {
     async readMergeFlow(repository) {
       calls.push(`readMergeFlow ${repository}`);
@@ -405,7 +405,7 @@ function mergeFlowsOf(flows: Map<string, MergeFlow>, calls: string[]): Pick<Code
  * @param names the names the test seeded, by the name asked about
  * @param calls the calls the fake records
  */
-function repositoryNamesOf(names: ReadonlyMap<string, string | null>, calls: string[]): Pick<CodeHost, "currentRepositoryName" | "readRepositoryName"> {
+function repositoryNamesOf(names: ReadonlyMap<string, string | null>, calls: string[]): Required<Pick<CodeHost, "currentRepositoryName" | "readRepositoryName">> {
   const named = (call: string, repository: string): string | null => {
     calls.push(`${call} ${repository}`);
     return names.get(repository) ?? null;

@@ -41,12 +41,12 @@ export { verdictReader } from "./port/verdict-reader.ts";
  * starts a reviewer again only for a head it has not reviewed. It refuses a head whose checks have not settled green: the gate's verdict is asked only of settled checks.
  * `settings` is what the host file sets for it. `helpers` is what the port reads of the board and the gate, and `seams` what it runs through (`{}` for the gate's own).
  */
-export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams, settings: ReviewerSettings = {}): ReviewerPort {
+export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams, settings: ReviewerSettings = {}): Required<ReviewerPort> {
   const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map(), frozenRows: new Map(), verdicts: verdictReader(seams.openFile) };
   return { ...reviewerReadsOf(context), ...reviewerCallsOf(context) };
 }
 
-function reviewerReadsOf(context: Context): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls" | "seatLabelOf"> {
+function reviewerReadsOf(context: Context): Required<Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls" | "seatLabelOf">> {
   return {
     seatLabelOf: (pr) => seatLabelOfPull(context, pr),
     live: (ref) => isLiveReviewer(context, ref),
@@ -58,7 +58,7 @@ function reviewerReadsOf(context: Context): Pick<ReviewerPort, "live" | "progres
   };
 }
 
-function reviewerCallsOf(context: Context): Pick<ReviewerPort, "start" | "nudge" | "repostVerdict" | "reprompt" | "unblock" | "close" | "retire"> {
+function reviewerCallsOf(context: Context): Required<Pick<ReviewerPort, "start" | "nudge" | "repostVerdict" | "reprompt" | "unblock" | "close" | "retire">> {
   return {
     start: (ref, brief, how) => startReviewerOnce({ context, ref, brief, how }),
     nudge: (ref) => nudgeReviewer(context, ref),
@@ -157,33 +157,33 @@ async function retireReviewer(context: Context, pr: string, how?: RetireHow): Pr
  * The port for a host where the gate does not load (a host with no `primary`): it starts nothing and holds nothing, answering as an empty session would, so a caller that asks before it reads
  * `refusal()` gets an answer and not the gate's own exception. `refusal` is asked at each call, so a gate that loads later is the port again. `port` is the port the gate's calls are made through.
  */
-export function portWhereGateLoads(port: ReviewerPort, refusal: GateRefusal): ReviewerPort {
+export function portWhereGateLoads(port: Required<ReviewerPort>, refusal: GateRefusal): Required<ReviewerPort> {
   const refused = (pr: string): string => `no reviewer for ${pr}: the reviewer's gate does not load on this host: ${refusal()}`;
   const doesLoad = (): boolean => refusal() === null;
   const gate: LoadGate = { loads: doesLoad, refused };
   return { ...gatedReadsOf(port, gate), ...gatedCallsOf(port, gate) };
 }
 
-function gatedReadsOf(port: ReviewerPort, { loads }: LoadGate): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls" | "seatLabelOf"> {
+function gatedReadsOf(port: Required<ReviewerPort>, { loads }: LoadGate): Required<Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls" | "seatLabelOf">> {
   return {
-    seatLabelOf: (pr) => (loads() ? port.seatLabelOf?.(pr) ?? null : null),
-    progress: async (ref) => (loads() ? (await port.progress?.(ref)) ?? null : null),
+    seatLabelOf: (pr) => (loads() ? port.seatLabelOf(pr) : null),
+    progress: async (ref) => (loads() ? port.progress(ref) : null),
     live: async (ref) => loads() && port.live(ref),
     listedPulls: async () => (loads() ? port.listedPulls() : []),
     settled: async (ref) => (loads() ? port.settled(ref) : "gone"),
     verdictFileOf: (ref) => (loads() ? port.verdictFileOf(ref) : null),
-    blockedOf: (ref) => (loads() ? port.blockedOf?.(ref) ?? null : null),
+    blockedOf: (ref) => (loads() ? port.blockedOf(ref) : null),
   };
 }
 
-function gatedCallsOf(port: ReviewerPort, { loads, refused }: LoadGate): Pick<ReviewerPort, "start" | "nudge" | "repostVerdict" | "reprompt" | "unblock" | "close" | "retire"> {
+function gatedCallsOf(port: Required<ReviewerPort>, { loads, refused }: LoadGate): Required<Pick<ReviewerPort, "start" | "nudge" | "repostVerdict" | "reprompt" | "unblock" | "close" | "retire">> {
   return {
     start: async (ref, brief, how) => (loads() ? port.start(ref, brief, how) : { refusal: refused(ref.pr) }),
-    nudge: async (ref) => (loads() && port.nudge !== undefined ? port.nudge(ref) : { refusal: refused(ref.pr) }),
+    nudge: async (ref) => (loads() ? port.nudge(ref) : { refusal: refused(ref.pr) }),
     close: async (ref) => (loads() ? port.close(ref) : { refusal: refused(ref.pr) }),
     retire: async (pr, how) => (loads() ? port.retire(pr, how) : { refusal: refused(pr) }),
     repostVerdict: async (ref, file) => (loads() ? port.repostVerdict(ref, file) : { refusal: refused(ref.pr), final: true }),
     reprompt: async (ref, brief) => (loads() ? port.reprompt(ref, brief) : { refusal: refused(ref.pr) }),
-    unblock: async (ref) => (loads() ? (await port.unblock?.(ref)) ?? null : null),
+    unblock: async (ref) => (loads() ? port.unblock(ref) : null),
   };
 }

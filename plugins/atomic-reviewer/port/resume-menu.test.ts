@@ -35,7 +35,7 @@ async function claudeOnMenu(status: string) {
 
 test("HEY-481: a Claude reviewer on the resume menu is stuck when blocked and ended when idle, and no key is pressed", async () => {
   const blocked = await claudeOnMenu("blocked");
-  const answer = await blocked.port.unblock!(REF);
+  const answer = await blocked.port.unblock(REF);
   assert.ok(answer !== null && "stuck" in answer, JSON.stringify(answer));
   const idle = await claudeOnMenu("idle");
   assert.equal(await idle.port.settled(REF), "working");

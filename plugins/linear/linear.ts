@@ -82,7 +82,7 @@ export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: RowCallsOptions)
  * @param options.now the clock
  * @param options.ticketLabel the label createTicket gives each ticket, left out when the block does not set one
  */
-export function linearSource({ key, fetch: request = fetch, outside = once, pick = "assigned", stateDir: stateDirectory = "", log = () => undefined, now = Date.now, ticketLabel }: LinearSourceOptions): TicketSource {
+export function linearSource({ key, fetch: request = fetch, outside = once, pick = "assigned", stateDir: stateDirectory = "", log = () => undefined, now = Date.now, ticketLabel }: LinearSourceOptions): Required<TicketSource> {
   const client: Client = { key, endpoint: LINEAR_API, request, outside, log, calls: callLog({ stateDir: stateDirectory, now }) };
   return {
     keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), { ticketLabel: ticketLabel ?? null, pick }), ...upkeepOf(callsOf(client)),
@@ -92,7 +92,7 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
   };
 }
 
-function listReads(client: Client, pick: PickScope): Pick<TicketSource, "assigned" | "people" | "scoped" | "labelled" | "projects" | "projectPage" | "search"> {
+function listReads(client: Client, pick: PickScope): Required<Pick<TicketSource, "assigned" | "people" | "scoped" | "labelled" | "projects" | "projectPage" | "search">> {
   return {
     assigned: async () => assignedTickets(client, pick),
     people: () => peopleOf(client),
@@ -102,7 +102,7 @@ function listReads(client: Client, pick: PickScope): Pick<TicketSource, "assigne
   };
 }
 
-function ticketReads(client: Client): Pick<TicketSource, "viewer" | "me" | "read" | "stateTypes" | "texts" | "changedSince" | "readComments"> {
+function ticketReads(client: Client): Required<Pick<TicketSource, "viewer" | "me" | "read" | "stateTypes" | "texts" | "changedSince" | "readComments">> {
   return {
     viewer: () => viewerName(client),
     me: () => me(client),
@@ -114,7 +114,7 @@ function ticketReads(client: Client): Pick<TicketSource, "viewer" | "me" | "read
   };
 }
 
-function relatedReads(client: Client): Pick<TicketSource, "pullStates" | "projectSummaries" | "claims" | "blockers"> {
+function relatedReads(client: Client): Required<Pick<TicketSource, "pullStates" | "projectSummaries" | "claims" | "blockers">> {
   return {
     pullStates: (keys) => pullStatesOf(client, keys),
     projectSummaries: (keys) => projectSummariesOf(client, keys),
@@ -123,7 +123,7 @@ function relatedReads(client: Client): Pick<TicketSource, "pullStates" | "projec
   };
 }
 
-function stateWrites(client: Client): Pick<TicketSource, "moveToWorkingState" | "restoreState" | "undoAutomaticCompletion" | "updateTicketText" | "complete" | "comment" | "claim"> {
+function stateWrites(client: Client): Required<Pick<TicketSource, "moveToWorkingState" | "restoreState" | "undoAutomaticCompletion" | "updateTicketText" | "complete" | "comment" | "claim">> {
   return {
     moveToWorkingState: async (identifier, state) => moveWorking(client, identifier, state),
     restoreState: (identifier, move) => restoreStateOf(client, identifier, move),
@@ -135,7 +135,7 @@ function stateWrites(client: Client): Pick<TicketSource, "moveToWorkingState" | 
   };
 }
 
-function fileWrites(client: Client): Pick<TicketSource, "detachPlan" | "addBlockers" | "attachPlan" | "download"> {
+function fileWrites(client: Client): Required<Pick<TicketSource, "detachPlan" | "addBlockers" | "attachPlan" | "download">> {
   return {
     detachPlan: async (identifier, titles) => detachPlanOf(client, identifier, titles),
     addBlockers: async (identifier, blockerKeys) => addBlockersTo(client, identifier, blockerKeys),

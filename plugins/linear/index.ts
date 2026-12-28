@@ -16,7 +16,7 @@ export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
  * @param settings the plugin's block from the project's settings, with its `key`
  * @param dependencies what core gives the plugin: fetch, log, pick, outside and the state dir, among others
  */
-export const create = (settings: PluginSettings, dependencies: PluginDependencies): TicketSource =>
+export const create = (settings: PluginSettings, dependencies: PluginDependencies): Required<TicketSource> =>
   linearSource({ key: keyOf(keySource(settings.key), dependencies), fetch: dependencies.freshFetch ?? dependencies.fetch, ...(dependencies.outside !== undefined && { outside: dependencies.outside }), pick: dependencies.pick, stateDir: dependencies.recordCalls === true ? dependencies.stateDir : "", log: dependencies.log,
     ticketLabel: ticketLabelOf(settings) ?? undefined });
 

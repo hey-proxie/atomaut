@@ -104,7 +104,7 @@ test("A11-491: a comment that fails on the network keeps the run running with th
   let fails = 1;
   const flaky: TicketSource = { ...source, comment: async (key, text) => {
     if (fails > 0) { fails -= 1; throw new TypeError("fetch failed"); }
-    return tracker.comment!(key, text);
+    return tracker.comment(key, text);
   } };
   const run = await doneRun(flaky);
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome], ["running", undefined], "not ended, and no person");
@@ -128,7 +128,7 @@ test("A11-491: a comment the tracker took whose response was lost is not posted 
   let tries = 0;
   const lost: TicketSource = { ...source, comment: async (key, text) => {
     tries += 1;
-    await tracker.comment!(key, text);
+    await tracker.comment(key, text);
     if (tries === 1) throw new TypeError("fetch failed");
   } };
   const run = await doneRun(lost);

@@ -21,7 +21,7 @@ function seeded() {
   fakePull(world, 10, { headRefName: "agent/one", createdAt: "2026-10-10T09:00:00Z", labels: ["hold:worker-1"], armed: true, closes: [{ number: 7, labels: [] }] });
   fakePull(world, 11, { headRefName: "agent/two", createdAt: "2026-10-10T10:00:00Z" });
   fakePull(world, 12, { headRefName: "agent/merged", createdAt: "2026-10-10T11:00:00Z", merged: true, mergedAt: "2026-10-10T12:00:00Z" });
-  return { world, rows: host.rows! };
+  return { world, rows: host.rows };
 }
 
 test("the builders answer fake argument lists that name the step and the facts it was asked for", () => {

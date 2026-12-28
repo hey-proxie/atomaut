@@ -135,7 +135,7 @@ test("A11-534: a read that rejects is read as could not ask, and another source'
 
 test("A11-534: a code host without the read is not asked, and no signal file is written", async () => {
   const board = boardOver();
-  board.host.recentWorkflowRuns = undefined;
+  Reflect.deleteProperty(board.host, "recentWorkflowRuns");
   await board.sweep();
   assert.equal(existsSync(boardSignalsPath(board.dir)), false);
 });
@@ -235,7 +235,7 @@ test("A11-605: a file that could not be read keeps the signal: a null answer, a 
 test("A11-605: a code host with no readRepoPath keeps every stuck trigger, as before", async () => {
   const board = boardOver();
   board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
-  board.host.readRepoPath = undefined;
+  Reflect.deleteProperty(board.host, "readRepoPath");
   await board.sweep();
   assert.equal(loadSignals(board.dir).length, 1);
 });

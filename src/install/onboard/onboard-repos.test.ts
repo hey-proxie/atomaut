@@ -83,7 +83,7 @@ function pickerOver({ cwd, home, answers, verbose = false }: PickerOverOptions) 
   const { prompts, asked } = scripted(answers);
   const printed: string[] = [];
   const dependencies: PickerDependencies = {
-    cwd, home, repositories: host.repositories!, prompts, out: onboardOutput({ log: (text: string) => { printed.push(text); } }, { verbose, color: false }),
+    cwd, home, repositories: host.repositories, prompts, out: onboardOutput({ log: (text: string) => { printed.push(text); } }, { verbose, color: false }),
     isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
     exists: (path) => existsSync(path), readFile: (path) => readFileSync(path, "utf8"),
     listDir: (path) => listDirectory(path),

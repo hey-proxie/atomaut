@@ -72,7 +72,7 @@ test("HEY-499: after a decision, one retry closes the workspace of a run stopped
   const stopped = made.entry();
   assert.equal(stopped.outcome?.kind === "needs-human" ? stopped.outcome.escalation : undefined, "contradicts");
   assert.ok(stopped.workspace !== undefined, "the planning run is parked");
-  await made.tracker.updateTicketText!(KEY, { description: `${made.tracker.ticketOf(KEY)!.description}\n## Decisions\n\n* **Decision:** accept it\n` });
+  await made.tracker.updateTicketText(KEY, { description: `${made.tracker.ticketOf(KEY)!.description}\n## Decisions\n\n* **Decision:** accept it\n` });
   await made.pool.retry(KEY);
   const retried = made.entry();
   assert.deepEqual([retried.phase, retried.workspace, retried.plan, retried.outcome], ["queued", undefined, PLAN, undefined]);

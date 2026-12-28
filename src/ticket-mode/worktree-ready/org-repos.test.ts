@@ -44,15 +44,15 @@ test("the organisation is the owner of the clones' origins, listed live: every r
 test("A11-282: the organisation is listed through the code host's asynchronous read when it has one, and through the synchronous one when it has not", async () => {
   const { clones, host } = machine();
   const asked: string[] = [];
-  const asynchronous = { ...host, repositories: { ...host.repositories!, readRepositories: () => { asked.push("sync"); return null; },
-    readRepositoriesAsync: (owner: OwnerLogin) => { asked.push(`async ${owner.login}`); return Promise.resolve(host.repositories!.readRepositories({ login: owner.login, kind: "organisation" })); } } };
+  const asynchronous = { ...host, repositories: { ...host.repositories, readRepositories: () => { asked.push("sync"); return null; },
+    readRepositoriesAsync: (owner: OwnerLogin) => { asked.push(`async ${owner.login}`); return Promise.resolve(host.repositories.readRepositories({ login: owner.login, kind: "organisation" })); } } };
   const read = await readOrganisationAsync(clones, asynchronous);
   assert.deepEqual(asked, ["async acme"], "the synchronous read, which holds the process still, is not asked");
   assert.deepEqual(read, readOrganisation(clones, host), "and the answer is the one the synchronous read gives");
   assert.deepEqual(await readOrganisationAsync(clones, host), readOrganisation(clones, host), "a code host with no asynchronous read is read synchronously");
   const lone = await readOrganisationAsync({ lone: join(machine().root, "nowhere") }, host);
   assert.match((lone as Unreadable).unreadable, /no clone names the organisation/);
-  const failing = { ...host, repositories: { ...host.repositories!, readRepositoriesAsync: () => Promise.resolve(null) } };
+  const failing = { ...host, repositories: { ...host.repositories, readRepositoriesAsync: () => Promise.resolve(null) } };
   assert.match(((await readOrganisationAsync(clones, failing)) as Unreadable).unreadable, /repositories of acme could not be listed/);
 });
 
@@ -78,7 +78,7 @@ test("an organisation that cannot be listed is unreadable, never empty: no origi
 test("HEY-75: a code host that says why it cannot list is read with that: a rate limit's time, or the reason beside the owner; the list it gives is the organisation's", () => {
   const { clones, host } = machine();
   const reading = (listRepositories: NonNullable<NonNullable<typeof host.repositories>["listRepositories"]>) =>
-    readOrganisation(clones, { ...host, repositories: { ...host.repositories!, readRepositories: () => null, listRepositories } });
+    readOrganisation(clones, { ...host, repositories: { ...host.repositories, readRepositories: () => null, listRepositories } });
   assert.deepEqual(reading(() => ({ rateLimitedUntil: "2026-12-25T10:32:00Z" })), { unreadable: "rate limited, retry after 2026-12-25T10:32:00Z" });
   assert.equal(isRateLimited("rate limited, retry after 2026-12-25T10:32:00Z"), true);
   assert.deepEqual(reading(() => ({ unreadable: "HTTP 500" })), { unreadable: "the repositories of acme could not be listed: HTTP 500" });

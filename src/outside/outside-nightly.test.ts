@@ -104,7 +104,7 @@ function issue928(comments: IssueComment[], { postFails = false, reads }: IssueW
   for (const { at, body, issue = REPORT_ISSUE } of comments) rowOf(issue).comments.push({ id: world.nextCommentId++, body, createdAt: new Date(at).toISOString() });
   const before = rowOf(REPORT_ISSUE).comments.length;
   if (postFails) world.failures.set("commentOnIssue", new Error("HTTP 403"));
-  substituteCodeHost({ ...host, rows: { ...host.rows!, ...commentReadsOf(reads) } });
+  substituteCodeHost({ ...host, rows: { ...host.rows, ...commentReadsOf(reads) } });
   const said: string[] = [];
   const advance = (minutes: number) => { clock += minutes * 60_000; };
   const gh: Dependencies["gh"] = reads !== undefined && "ghPrints" in reads ? reads.ghPrints : noGh;

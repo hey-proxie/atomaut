@@ -30,11 +30,11 @@ test("HEY-275: why a reviewer could give no verdict is read from its seat's chec
   const tree = temporaryDirectory("reviewer-blocked-");
   writeFileSync(join(tree, "review-blocked.json"), JSON.stringify({ head: H1, fault: "environment", command: "pnpm test", reason: "read-only" }));
   const { port } = verdictPort(tree);
-  const read = port.blockedOf!({ pr: PR_URL, head: H1 });
+  const read = port.blockedOf({ pr: PR_URL, head: H1 });
   assert.ok(read !== null && "reason" in read && read.reason === "read-only");
-  assert.equal(port.blockedOf!({ pr: PR_URL, head: H2 }), null);
-  assert.equal(port.blockedOf!({ pr: "https://example.com/no/pull", head: H1 }), null);
-  assert.equal(portWhereGateLoads(port, () => "the gate does not load").blockedOf!({ pr: PR_URL, head: H1 }), null);
+  assert.equal(port.blockedOf({ pr: PR_URL, head: H2 }), null);
+  assert.equal(port.blockedOf({ pr: "https://example.com/no/pull", head: H1 }), null);
+  assert.equal(portWhereGateLoads(port, () => "the gate does not load").blockedOf({ pr: PR_URL, head: H1 }), null);
 });
 
 test("A11-290: the copy the door keeps of a refused verdict is found where the reviewer's own file is, so the result survives the reviewer deleting its file", async () => {

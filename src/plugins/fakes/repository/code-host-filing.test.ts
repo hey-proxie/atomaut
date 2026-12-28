@@ -11,7 +11,7 @@ const never = (): string => { throw new Error("the fake must not run a program")
 
 function world() {
   const host = createFakeCodeHost();
-  return { host, rows: host.rows!, world: host.rowsWorld };
+  return { host, rows: host.rows, world: host.rowsWorld };
 }
 
 test("a blocker is the row's state and body, and a row the world does not hold is null", () => {

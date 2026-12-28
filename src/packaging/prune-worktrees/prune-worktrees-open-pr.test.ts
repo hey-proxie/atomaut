@@ -122,8 +122,8 @@ function openPullsOf(pulls: OpenPull[], unread?: string) {
   world.unreadOpenPulls = unread;
   const asked: PullListRead[] = [];
   const { rows } = host;
-  const read = rows!.readOpenPullHeads;
-  const watched = watchedRows({ ...host, rows: { ...rows!, readOpenPullHeads: (repository, run, limit) => { asked.push({ repo: repository, limit }); return read(repository, run, limit); } } });
+  const read = rows.readOpenPullHeads;
+  const watched = watchedRows({ ...host, rows: { ...rows, readOpenPullHeads: (repository, run, limit) => { asked.push({ repo: repository, limit }); return read(repository, run, limit); } } });
   substituteCodeHost(watched.host);
   return { asked, listed: () => watched.calls.filter((call) => call.op === "readOpenPullHeads").length };
 }

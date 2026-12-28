@@ -144,7 +144,7 @@ export function runCli(run: GitRunner = recordedRun) {
   const out: string[] = [];
   const error: string[] = [];
   const pages: number[] = [];
-  const base = placedHost.current.rows!;
+  const base = placedHost.current.rows;
   substituteCodeHost({ ...placedHost.current, rows: { ...base, pullHeadRefsPageOf: (request) => { pages.push(request.page); return base.pullHeadRefsPageOf(request); } } });
   const status = strandedMain([], { run, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
   return { status, stdout: out.join(""), stderr: error.join(""), pages };

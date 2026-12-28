@@ -69,7 +69,7 @@ function world(over: WorldOver = {}) {
   host.seedPull(REPOSITORY, 3, { head: "a11-3-the-top-member", base: NEXT_BRANCH });
   host.pullAt(NEXT)!.head = NEXT_HEAD;
   const { headAfterUpdate } = over;
-  const moving: CodeHost = headAfterUpdate === undefined ? host : { ...host, updateBranch: (url, head) => { host.pullAt(url)!.head = headAfterUpdate; return host.updateBranch!(url, head); } };
+  const moving: CodeHost = headAfterUpdate === undefined ? host : { ...host, updateBranch: (url, head) => { host.pullAt(url)!.head = headAfterUpdate; return host.updateBranch(url, head); } };
   const entries = { bottom: bottomRun(), next: stackedRun({ key: "A11-2", url: NEXT, blocker: { key: "A11-1", branch: BOTTOM_BRANCH }, over: over.next }) };
   let queue: Queue = { entries: over.entries?.(entries) ?? [entries.bottom, entries.next] } as unknown as Queue;
   const context = {
@@ -320,7 +320,7 @@ test("HEY-90: a restack held back for a stopped run is not recorded as made: it 
 test("HEY-90: a ticket the tracker settles while the sweep is reading is not restacked", async () => {
   const { sweep, updates, run } = world({ codeHost: (fake) => ({ ...fake, stackMergeFactsOf: async (url) => {
     Object.assign(run(), { trackerState: "completed" });
-    return fake.stackMergeFactsOf!(url);
+    return fake.stackMergeFactsOf(url);
   } }) });
   await sweep();
   assert.deepEqual(updates(), []);
@@ -347,7 +347,7 @@ test("A11-248: a code host that cannot update a branch restacks nothing, and the
 
 test("A11-248: a pull request the code host cannot read keeps the restack note it had", async () => {
   const note = "#2 conflicts with main after #1 merged: a conflict round resolves it";
-  const { host, sweep, run } = world({ next: { retargets: { [NEXT]: note } }, codeHost: (fake) => ({ ...fake, stackMergeFactsOf: async (url) => (url === NEXT ? null : fake.stackMergeFactsOf!(url)) }) });
+  const { host, sweep, run } = world({ next: { retargets: { [NEXT]: note } }, codeHost: (fake) => ({ ...fake, stackMergeFactsOf: async (url) => (url === NEXT ? null : fake.stackMergeFactsOf(url)) }) });
   await sweep();
   assert.deepEqual(host.branchUpdates.asked, []);
   assert.deepEqual(run().retargets, { [NEXT]: note });

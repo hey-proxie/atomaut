@@ -292,8 +292,8 @@ test("#992 (5) the sweep's `refusalBeforeArming` refuses the SAME pull request, 
   assert.equal(ask2({}, { refuseChecks: true }).kind, "cannot-ask");
   const { host } = labWorld({ prLog: LAB81_LEG_LOG });
   const checkRunReads: string[] = [];
-  const checkRuns = host.rows!.checkRunsOfHead;
-  host.rows!.checkRunsOfHead = (repository, head, run) => { checkRunReads.push(head); return checkRuns(repository, head, run); };
+  const checkRuns = host.rows.checkRunsOfHead;
+  host.rows.checkRunsOfHead = (repository, head, run) => { checkRunReads.push(head); return checkRuns(repository, head, run); };
   assert.equal(refusalBeforeArming({ number: "81", repo: PRIMARY, author: "worker-1", prBody: BODY }).kind, "clear");
   assert.deepEqual(checkRunReads, [], "a primary PR is not asked about a leg");
 });

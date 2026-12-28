@@ -17,7 +17,7 @@ export { keep, ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
  * @param settings the plugin's settings from the manifest, of which only the workers' `gh` folder is read
  * @param dependencies the plugin's dependencies, whose `exec` runs `gh` and `git`
  */
-export const create = (settings: PluginSettings, dependencies: PluginDependencies): CodeHost => createCodeHost(dependencies, { listingDir: dependencies.env.GH_CONFIG_DIR || workerAccount(settings.gh, {}).GH_CONFIG_DIR });
+export const create = (settings: PluginSettings, dependencies: PluginDependencies): Required<CodeHost> => createCodeHost(dependencies, { listingDir: dependencies.env.GH_CONFIG_DIR || workerAccount(settings.gh, {}).GH_CONFIG_DIR });
 
 /**
  * The rows doctor shows for the plugin: the installed `gh` wrapper, the roles it routes to Apps and each App's token, then the stacking extension for the workers' account and whether GitHub makes

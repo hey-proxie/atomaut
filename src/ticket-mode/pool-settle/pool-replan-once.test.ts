@@ -56,7 +56,7 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     calls += 1;
     attempt(calls, key);
     attached.push(key);
-    return tracker.attachPlan!(key, files, state);
+    return tracker.attachPlan(key, files, state);
   } };
   const keys = batch ? [KEY, OTHER] : [KEY];
   let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));

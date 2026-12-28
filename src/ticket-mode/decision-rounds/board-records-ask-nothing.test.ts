@@ -113,7 +113,7 @@ test("HEY-406: the line is still the board's when the tracker writes its address
   const run = await approvedRun();
   await run.arm();
   const description = await run.description();
-  await run.tracker.updateTicketText!(KEY, { description: description.replace(run.url, () => `[${run.url}](<${run.url}>)`) });
+  await run.tracker.updateTicketText(KEY, { description: description.replace(run.url, () => `[${run.url}](<${run.url}>)`) });
   await sweeps(run);
   assertLeftAlone(run);
 });
@@ -156,7 +156,7 @@ test("HEY-406: a person's decision that begins with Arm still counts", async () 
 
 test("HEY-406: a sweep that runs before the tracker's write has ended starts no round", async () => {
   const run = await approvedRun();
-  const write = run.tracker.updateTicketText!.bind(run.tracker);
+  const write = run.tracker.updateTicketText.bind(run.tracker);
   run.tracker.updateTicketText = async (key, text) => {
     await write(key, text);
     await sweeps(run);

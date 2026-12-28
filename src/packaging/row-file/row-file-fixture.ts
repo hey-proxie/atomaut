@@ -221,7 +221,7 @@ function seedFiledRow(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"],
  */
 function recordWrites(host: ReturnType<typeof createFakeCodeHost>) {
   const log = { order: [] as string[], itemAdds: [] as BoardItemAdd[], edits: [] as string[][] };
-  const code = host.rows!;
+  const code = host.rows;
   const addToProject = code.addRowToProject;
   code.addRowToProject = (request) => { log.order.push("board"); log.itemAdds.push({ owner: request.owner, number: request.projectNumber, url: request.url }); addToProject(request); };
   const addLabels = code.addLabelsToRowIn;

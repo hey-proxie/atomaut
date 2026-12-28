@@ -4,6 +4,7 @@
  * THE DOCTOR'S LISTING IS THE EXCEPTION (HEY-75): `listRepositories` runs as the workers' account where the environment names none, guarded as the doctor's other calls are, and says why it could not list.
  */
 import type { CodeHostRepositories, HostRepository, RepositoryListing, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { Offering } from "../../../src/plugins/has-features.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { guardedExec } from "../checks/doctor-gh.ts";
@@ -56,7 +57,7 @@ const listArguments = (owner: RepositoryOwner): string[] =>
  * @param dependencies the plugin's dependencies: its exec, an asynchronous exec when the caller has one, and the environment
  * @param listingDirectory the `gh` folder `listRepositories` runs as, absent for the environment's own
  */
-export function createRepositories(dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "execAsync" | "env">>, listingDirectory?: string): CodeHostRepositories {
+export function createRepositories(dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "execAsync" | "env">>, listingDirectory?: string): Offering<CodeHostRepositories, "listRepositories"> {
   const gh = ghRunner(dependencies);
   const cloning = ghRunner(dependencies, { timeoutMs: CLONE_TIMEOUT_MS });
   return {
@@ -69,7 +70,7 @@ export function createRepositories(dependencies: Pick<PluginDependencies, "exec"
 }
 
 /** The reads of owners and their repositories through `gh`; `listRepositories` makes its own with `listing`, for each call. */
-const listingsOf = (gh: Gh, listing: GhFactory): Pick<CodeHostRepositories, "readOwners" | "readRepositories" | "listRepositories"> => ({
+const listingsOf = (gh: Gh, listing: GhFactory): Required<Pick<CodeHostRepositories, "readOwners" | "readRepositories" | "listRepositories">> => ({
   readOwners: () => readOwners(gh),
   readRepositories: (owner) => readRepositories(owner, gh),
   listRepositories: (owner) => listRepositories(owner, listing()),

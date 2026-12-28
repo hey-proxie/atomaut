@@ -278,7 +278,7 @@ test("HEY-52: no card while the model is asked, one after two minutes, and a lat
 
 /** What may happen while the model is asked that drops its answer. */
 const MOVED: readonly (readonly [string, Change])[] = [
-  ["a person decided something", async (run) => { await run.tracker.updateTicketText!("NBF-1", { description: `${DESCRIPTION}\n\n## Decisions (Dana, 2026-12-26)\n\n* **Decision:** Hold the plan.` }); }],
+  ["a person decided something", async (run) => { await run.tracker.updateTicketText("NBF-1", { description: `${DESCRIPTION}\n\n## Decisions (Dana, 2026-12-26)\n\n* **Decision:** Hold the plan.` }); }],
   ["the run ran and finished again", async ({ fixture, entry }) => { fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), finishedAt: 99 }] }); }],
   ["the reviewer's verdict at the head was replaced", async ({ host, url, pool }) => { Object.assign(host.pullAt(url)!.reviews[0], { body: verdict({ reading2: "record something else." }) }); await pool.reviewNewHeads(); }],
   ["the run started again", async ({ fixture, entry }) => { fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "running" }] }); }],

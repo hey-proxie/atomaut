@@ -128,7 +128,7 @@ function fakeRow(options: FakeRowOptions) {
   const writes: string[] = [];
   const comments: string[] = [];
   const ensured: string[][] = [];
-  const code = host.rows!;
+  const code = host.rows;
   const setLabels = code.setRowLabels;
   code.setRowLabels = (request) => {
     if (options.failLabelWrite) throw new Error("HTTP 502: Bad gateway (github.com)");
