@@ -27,14 +27,14 @@ test("a folder that cannot be listed throws with what python3 said", () => {
   assert.throws(() => listBatch(join(temporaryDirectory("inode-order-"), "gone"), 10), /python3 could not list .*No such file/);
 });
 
-test("with no lister given, the program empties a set-aside folder through the real python3", () => {
-  const at = host({ listBatch: undefined });
+test("with no lister or line writer given, the program empties a set-aside folder through the real python3 and writes its progress", () => {
+  const at = host({ listBatch: undefined, say: undefined });
   noPile(at);
   const directory = folder(at.root, DOOMED_PREFIX + UNUSED, { entries: {} });
   for (const name of NAMES) writeFileSync(join(directory, name), "x");
   const lines = timer(at);
   assert.equal(existsSync(directory), false);
-  assert.ok(lines.every((line) => !line.includes("not in inode order")), lines.join("\n"));
+  assert.ok(lines.every((line) => !line.includes("not in inode order") && !line.includes("progress could not be written")), lines.join("\n"));
 });
 
 test("where python3 is not found the listing throws", () => {

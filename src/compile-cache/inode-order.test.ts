@@ -15,6 +15,7 @@ import { aged, folder, host, listed, noPile, NOW, status, timer, UNUSED, USED } 
 import { BATCH_ENTRIES } from "./inode-order.ts";
 import type { BatchLister } from "./inode-order.types.ts";
 import type { Between } from "./inode-order.test.types.ts";
+import type { EntryStream } from "./pass.types.ts";
 import { PRESSURE_WAIT_MS, SET_ASIDE_PACE } from "./pace.ts";
 import { statusPath } from "./status.ts";
 import { PROGRESS_EVERY } from "./whole-folder.ts";
@@ -214,7 +215,8 @@ test("where the folder cannot be listed with inode numbers it is emptied as the 
 test("a directory in a set-aside folder is noted once, and ends the folder's turn", () => {
   const calls: unknown[][] = [];
   const said: string[] = [];
-  const made = setAsideHost(2, { listBatch: counted(calls), say: (line) => { said.push(line); } });
+  const directoryFirst: BatchLister = (path, limit) => counted(calls)(path, limit).map((entry) => (entry.isDirectory ? { ...entry, ino: 0 } : entry));
+  const made = setAsideHost(2, { listBatch: directoryFirst, say: (line) => { said.push(line); } });
   mkdirSync(join(made.directory, "sub"));
   const lines = timer(made.at);
   assert.deepEqual(readdirSync(made.directory), ["sub"]);
@@ -352,15 +354,14 @@ test("the count reads the pressure at every 1,000 entries, and a set-aside folde
 
 test("used folders are aged first, then set-aside ones, then those that go whole, however the cache lists them", () => {
   const opened: string[] = [];
+  const busy = "v20.0.0-x64-9ac5647c-1000";
   const at = host({
     openDir: (path) => {
       opened.push(basename(path));
-      const entries = readdirSync(path, { withFileTypes: true }).toSorted((left, right) => right.name.localeCompare(left.name));
-      return { readSync: () => entries.shift() ?? null, closeSync: () => {} };
+      return streamInOrder(path, [UNUSED, DOOMED, busy]);
     },
   });
   noPile(at);
-  const busy = "v20.0.0-x64-9ac5647c-1000";
   folder(at.root, DOOMED, { entries: { a: 1 } });
   folder(at.root, busy, { entries: { a: 1 }, written: 0.5 });
   folder(at.root, UNUSED, { entries: { a: 1 } });
@@ -373,7 +374,7 @@ test("a set-aside folder that only waits for permission is counted after one tha
   const at = host({
     openDir: (path) => {
       opened.push(basename(path));
-      return opendirSync(path);
+      return streamInOrder(path, [DOOMED, DOOMED_PREFIX + USED]);
     },
   });
   folder(at.root, DOOMED, { entries: { a: 30 } });
@@ -398,4 +399,11 @@ test("a progress line is written at once to the descriptor it is given", () => {
 /** Waits until the real clock reads `time`, so that what is made next was made after it: a birth time cannot be set. */
 function passClockTo(time: number): void {
   while (Date.now() < time) continue;
+}
+
+/** A stream over `directory` that gives the names in `order` first, in that order. */
+function streamInOrder(directory: string, order: readonly string[]): EntryStream {
+  const rank = (name: string): number => order.indexOf(name);
+  const entries = readdirSync(directory, { withFileTypes: true }).toSorted((left, right) => rank(left.name) - rank(right.name));
+  return { readSync: () => entries.shift() ?? null, closeSync: () => {} };
 }
