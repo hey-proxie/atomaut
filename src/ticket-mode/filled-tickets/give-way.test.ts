@@ -147,7 +147,8 @@ const timesFrom = (from: number, length: number): number[] => Array.from({ lengt
 
 testEach("HEY-523: the trim of a long log keeps the newest queueing, once, and drops the oldest of the rest", [
   { name: "an old one stays first", first: [queuedEvent(BY_FILL)], resumed: RUN_LOG_MAX + 1, times: [1, ...timesFrom(4, RUN_LOG_MAX - 1)] },
-  { name: "a recent one is not repeated", first: [queuedEvent(BY_FILL)], resumed: RUN_LOG_MAX - 1, times: timesFrom(1, RUN_LOG_MAX) },
+  { name: "one trim drops exactly one event", first: [queuedEvent(BY_FILL)], resumed: RUN_LOG_MAX, times: [1, ...timesFrom(3, RUN_LOG_MAX - 1)] },
+  { name: "a recent one is not repeated", first: [{ at: 0, kind: "resumed" } as RunEvent, queuedEvent(BY_FILL)], resumed: 3, times: timesFrom(0, 5) },
   { name: "a log with none is trimmed as before", first: [], resumed: RUN_LOG_MAX + 1, times: timesFrom(3, RUN_LOG_MAX) },
 ], ({ first, resumed, times }) => {
   assert.deepEqual(timesAfter(first, resumed), times);
