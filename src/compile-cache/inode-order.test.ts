@@ -378,7 +378,7 @@ test("a set-aside folder that only waits for permission is counted after one tha
   });
   folder(at.root, DOOMED, { entries: { a: 30 } });
   const made = Date.now();
-  while (Date.now() < made + 20) continue;
+  passClockTo(made + 20);
   mkdirSync(join(at.home, ".atomaut"), { recursive: true });
   writeFileSync(statusPath({}, at.home), JSON.stringify({ firstRunAt: new Date(made + 10).toISOString() }));
   const newer = DOOMED_PREFIX + USED;
@@ -394,3 +394,8 @@ test("a progress line is written at once to the descriptor it is given", () => {
   assert.equal(readFileSync(path, "utf8"), "compile-cache-progress folder=x removed=1 left_estimate=0\n");
   closeSync(descriptor);
 });
+
+/** Waits until the real clock reads `time`, so that what is made next was made after it: a birth time cannot be set. */
+function passClockTo(time: number): void {
+  while (Date.now() < time) continue;
+}

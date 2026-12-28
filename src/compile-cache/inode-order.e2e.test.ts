@@ -9,6 +9,7 @@ import { folder, host, noPile, timer, UNUSED } from "./compile-cache.test.suppor
 import type { Act } from "./index.types.ts";
 import { listBatch } from "./inode-order.ts";
 import type { ListedEntry } from "./inode-order.types.ts";
+import type { Variable } from "./inode-order.test.types.ts";
 
 const NAMES = ["-rf", "two\nlines", " spaced ", ".hidden", "plain"];
 const byName = (left: ListedEntry, right: ListedEntry) => Number(left.name > right.name) - Number(left.name < right.name);
@@ -38,7 +39,7 @@ test("with no lister given, the program empties a set-aside folder through the r
 
 test("where python3 is not found the listing throws", () => {
   const empty = temporaryDirectory("inode-order-bin-");
-  withOnlyPath(empty, () => assert.throws(() => listBatch(empty, 10), /ENOENT/));
+  withEnvironment({ name: "PATH", value: empty }, () => assert.throws(() => listBatch(empty, 10), /ENOENT/));
 });
 
 test("a listing of more than a megabyte is read whole", () => {
@@ -50,29 +51,26 @@ test("a listing of more than a megabyte is read whole", () => {
 test("what PYTHONPATH names is not run by the lister", () => {
   const directory = temporaryDirectory("inode-order-");
   writeFileSync(join(directory, "sitecustomize.py"), "print('not an entry')\n");
-  const before = process.env.PYTHONPATH;
-  process.env.PYTHONPATH = directory;
-  assert.deepEqual(listBatch(directory, 10).map(({ name }) => name), ["sitecustomize.py"]);
-  restorePythonPath(before);
+  withEnvironment({ name: "PYTHONPATH", value: directory }, () => assert.deepEqual(listBatch(directory, 10).map(({ name }) => name), ["sitecustomize.py"]));
 });
 
-/** Puts `PYTHONPATH` back to `before`. */
-function restorePythonPath(before: string | undefined): void {
-  if (before === undefined) delete process.env.PYTHONPATH;
-  else process.env.PYTHONPATH = before;
+/** Runs `act` while the environment variable `name`, which the lister's program inherits, is `value`, and puts it back. */
+function withEnvironment({ name, value }: Variable, act: Act): void {
+  runThenRestore(act, { name, value }, process.env[name]);
 }
 
-/** Runs `act` with `directory` as the whole `PATH`, where the lister's program is looked for. */
-function withOnlyPath(directory: string, act: Act): void {
-  runThenRestore(act, directory, process.env.PATH);
-}
-
-/** Runs `act` while `PATH` is `during`, and puts `after` back. */
-function runThenRestore(act: Act, during: string, after: string | undefined): void {
+/** Runs `act` while `during` is set, and puts its variable back to `before`. */
+function runThenRestore(act: Act, during: Variable, before: string | undefined): void {
   try {
-    process.env.PATH = during;
+    process.env[during.name] = during.value;
     act();
   } finally {
-    process.env.PATH = after;
+    restore(during.name, before);
   }
+}
+
+/** Sets the environment variable `name` back to `before`, which may be unset. */
+function restore(name: string, before: string | undefined): void {
+  if (before === undefined) delete process.env[name];
+  else process.env[name] = before;
 }
