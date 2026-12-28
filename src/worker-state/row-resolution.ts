@@ -8,8 +8,8 @@ import { failureLine } from "./command-output.ts";
 import type { Declaration, DoneWhenReading, Gh, Refusal, RowLook } from "./index.types.ts";
 import type {
   CandidatesArguments, CandidatesOutcome, ChosenRowArguments, ClosedRowArguments, DoneItemsArguments, DoneItemsOutcome, FoundRow, HeldRow, ReadingCheck, ReadingsOutcome,
-  RefusedOutcome,   ResolveBlockedOutcome, ResolveDoneDependencies, ResolveDoneOutcome, ResolvedRowRef, ResolveRowRefDependencies, RowLookupArguments, RowLookupOutcome, RowReadDependencies, RowRef,
-TrackerRef, TrackersNamedOutcome,
+  RefusedOutcome, ResolveBlockedOutcome, ResolveDoneDependencies, ResolveDoneOutcome, ResolvedRowRef, ResolveRowRefDependencies, RowLookupArguments, RowLookupOutcome,
+  RowReadDependencies, RowRef, TrackerRef, TrackersNamedOutcome,
 } from "./row-resolution.types.ts";
 
 /**

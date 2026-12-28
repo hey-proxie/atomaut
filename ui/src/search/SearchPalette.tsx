@@ -14,8 +14,8 @@ import { countText, matchesOf, metaOf, noMatchText, partsOf, SEARCH_HINT, status
 import type { Match } from "./search-model.types.ts";
 import { SearchIcon } from "./SearchIcon.tsx";
 import type {
-  ChoiceMove, CloseButtonProps, HighlightedProps, NoteProps, OpenDependencies, Openers, PaletteAction, PaletteState, PaletteStateProps, PaletteStateViewProps, RecentNotesProps, RefusalProps,
-  ResultRowProps, RowActionsProps, RowContext, RowLineProps, RowMainProps, ScopeProps, SearchPaletteProps, SkeletonRowProps, TrapKey,
+  ChoiceMove, CloseButtonProps, HighlightedProps, NoteProps, OpenDependencies, Openers, PaletteAction, PaletteState, PaletteStateProps, PaletteStateViewProps, RecentNotesProps,
+  RefusalProps, ResultRowProps, RowActionsProps, RowContext, RowLineProps, RowMainProps, ScopeProps, SearchPaletteProps, SkeletonRowProps, TrapKey,
 } from "./SearchPalette.types.ts";
 
 /** How many skeleton rows the palette draws while it searches, and how wide each one's title is, as the board draws them. */

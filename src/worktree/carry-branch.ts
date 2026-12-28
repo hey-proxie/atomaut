@@ -18,8 +18,8 @@ import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import type {
-  CarryArguments, CarryBranchDependencies, CarryFailure, CarryMainDependencies, CarryNoteOptions, CarryNoteResult, CarryResult, CommandRun,
-  CommandRunDependencies, DetachedCarry, PullLookup, PullNote, ScratchRemoval, ScratchRemovalDependencies, ScratchRemovalLine, TextSink,
+  CarryArguments, CarryBranchDependencies, CarryFailure, CarryMainDependencies, CarryNoteOptions, CarryNoteResult, CarryResult, CommandRun, CommandRunDependencies, DetachedCarry,
+  PullLookup, PullNote, ScratchRemoval, ScratchRemovalDependencies, ScratchRemovalLine, TextSink,
 } from "./carry-branch.types.ts";
 import { stampWorktree } from "./worktree-owner-program.ts";
 import { recordRemoval } from "./worktree-removal-log.ts";

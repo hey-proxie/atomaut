@@ -16,10 +16,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { attributed,
-clearThenPrompt as settlingClearThenPrompt, DEEP_QUEUE,   deepQueueRefusal,   deliveredText, EXIT, NEEDS_DECISION_FLAG, promptable, queueable, queueDepth,
-queueDepthNote, queueOrLose, resolveSender, senderName }
-  from "../../sessions/prompt-session-program.ts";
+import {
+  attributed, clearThenPrompt as settlingClearThenPrompt, DEEP_QUEUE, deepQueueRefusal, deliveredText, EXIT, NEEDS_DECISION_FLAG, promptable, queueable, queueDepth,
+  queueDepthNote, queueOrLose, resolveSender, senderName,
+} from "../../sessions/prompt-session-program.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
 import { readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";

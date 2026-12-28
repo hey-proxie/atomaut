@@ -13,11 +13,10 @@ import { REPO } from "../project/project-identity.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import type { GhRun } from "./board-data.types.ts";
 import type { AbsentRowsClassification, AbsentRowsRead, BoardItem, BoardItemsDependencies, HeldSnapshotReuse, MissingStatusCauses, NumberedEntry, PathCheck, ProcessSnapshot, ProcessSnapshotState, ReadyIssueOptions, ReadyRowsMissingStatus, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, UnaccountedReadyRowsOptions, WriteSnapshotDependencies } from "./board-snapshot.types.ts";
-import { forgetScopedSnapshots,
-  graphqlErrorFromFailedRun, persistSnapshot, PROJECT_NUMBER, PROJECT_OWNER,   readTouchedItems, readUnlessProjectUnreadable,
-  scopedStatusOf, SNAPSHOT_DIR, snapshotRoute, snapshotStamp,
-touchedIssues, withScopedSnapshot }
-  from "./board-snapshot-scope.ts";
+import {
+  forgetScopedSnapshots, graphqlErrorFromFailedRun, persistSnapshot, PROJECT_NUMBER, PROJECT_OWNER, readTouchedItems, readUnlessProjectUnreadable, scopedStatusOf, SNAPSHOT_DIR,
+  snapshotRoute, snapshotStamp, touchedIssues, withScopedSnapshot,
+} from "./board-snapshot-scope.ts";
 import type { Mutation } from "./board-snapshot-scope.types.ts";
 import { statusCensus, statusContradictions, vocabularyDrift } from "./board-status-health.ts";
 

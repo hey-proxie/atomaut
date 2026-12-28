@@ -7,7 +7,8 @@ import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/versions/release-tag.ts";
 import type {
   DependencyDrift, DependencyDriftOptions, DependencyInstall, DependencyInstallOptions, DependencyManifest, FailedInstallInput, FreshInstallInput, GitRun, InstallRunner,
-  PackageManifestVersion, PendingFindingUnit, PendingFindingWhere, SupersededNodeModules } from "./dependency-install.types.ts";
+  PackageManifestVersion, PendingFindingUnit, PendingFindingWhere, SupersededNodeModules,
+} from "./dependency-install.types.ts";
 
 /**
  * The package manager is pnpm (this repository's `no-npm-spawn` guard: a spawn of `npm` from `src/` is refused), reached through `pnpmCliInvocation`. The release carries no lockfile, so

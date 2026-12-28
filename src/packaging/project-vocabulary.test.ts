@@ -35,16 +35,13 @@ import { blankComments } from "../lib/blank-comments.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { type Declaration, judgePin } from "../lib/test-runs/pin-ratchet.ts";
 import { NEEDS_CHAIRMAN } from "../messaging/sources/requests.ts";
-import {
-  IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY,
-} from "../messaging/sources/summary.ts";
+import { IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY } from "../messaging/sources/summary.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import {
-  ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, DECLINED_FROM_READY_LABEL, FLEET_FIELD,
-  FLEET_QUESTION, LANE_ANY_LABEL, LANE_PREFIX, LANES_FILE_PATH, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL,
-  OUT_OF_RELEASE_MILESTONE, parseVocabulary,
-READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
-  STARTED_LABEL, } from "../project/project-vocabulary.ts";
+  ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, DECLINED_FROM_READY_LABEL, FLEET_FIELD, FLEET_QUESTION, LANE_ANY_LABEL, LANE_PREFIX,
+  LANES_FILE_PATH, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL, OUT_OF_RELEASE_MILESTONE, parseVocabulary, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
+  STARTED_LABEL,
+} from "../project/project-vocabulary.ts";
 import { laneReason } from "../row-claim/runner-rule.ts";
 import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";

@@ -9,10 +9,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import {
-ARM_LABELS_FROM, attributionFor,   claimsFromEvents, claimsWithNoEvent, closingPrFromResponse, describeClaims, fetchClosedRowEvents, fetchClosingPullRequest,
-labelEventsByIssue,
-  parseClosedRows, parseEventLines, PROVENANCE_REQUIRED_FROM,
-  reportableUnattributable, unattributableClosedRows, } from "../../claims/claim-provenance.ts";
+  ARM_LABELS_FROM, attributionFor, claimsFromEvents, claimsWithNoEvent, closingPrFromResponse, describeClaims, fetchClosedRowEvents, fetchClosingPullRequest, labelEventsByIssue,
+  parseClosedRows, parseEventLines, PROVENANCE_REQUIRED_FROM, reportableUnattributable, unattributableClosedRows,
+} from "../../claims/claim-provenance.ts";
 import type { ClosedRowListingEntry, LabelEvent } from "../../claims/claim-provenance.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

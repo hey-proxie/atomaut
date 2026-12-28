@@ -9,10 +9,10 @@ import { REPO } from "../project/project-identity.ts";
 import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import type { CommandRun } from "./carry-branch.types.ts";
 import type {
-  AgeLimit, AheadCountRecord, AuditReport, CloseCall, CloseCheckoutCall, ClosingPR, ClosingRun, DecidedPR,
-  DecisionReport, DecisionSet, ExitCodedError, GhDependencies, HeadPageRequest, HeadRefs, HeadWalk, KeepReasonInput,   LineSink, ListingDependencies, MainDependencies, MaybeExitCodedError,
-OpenPRDecisionInput, PRDecision, PullRequestDecisionInput, PullRequestsSweepOptions,
-  PushedAndPRs, RunDependencies, StrandedCandidate, StrandedDependencies, SweepCommandDependencies, SweepFailure, SweepOptions, SweepOutcome,
+  AgeLimit, AheadCountRecord, AuditReport, CloseCall, CloseCheckoutCall, ClosingPR, ClosingRun, DecidedPR, DecisionReport, DecisionSet, ExitCodedError, GhDependencies,
+  HeadPageRequest, HeadRefs, HeadWalk, KeepReasonInput, LineSink, ListingDependencies, MainDependencies, MaybeExitCodedError, OpenPRDecisionInput, PRDecision,
+  PullRequestDecisionInput, PullRequestsSweepOptions, PushedAndPRs, RunDependencies, StrandedCandidate, StrandedDependencies, SweepCommandDependencies, SweepFailure, SweepOptions,
+  SweepOutcome,
 } from "./stranded-branches.types.ts";
 
 /**

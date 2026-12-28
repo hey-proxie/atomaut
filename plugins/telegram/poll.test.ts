@@ -19,8 +19,7 @@ import { createOffsetStore } from "../../src/messaging/offsets.ts";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import {
-  ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff,
-  nextCursor, PollConflictError, runListener,
+  ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff, nextCursor, PollConflictError, runListener,
 } from "./poll.ts";
 import type { HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, PressOptions, RunEnvironment, RunOptions, SignalInit } from "./poll.types.ts";
 import { CHAIRMAN, fakeTelegram, freshDirectory, reply, TOKEN, update } from "./poll-fixture.ts";

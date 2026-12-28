@@ -27,8 +27,8 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { contractOf } from "../ticket-mode/brief-text/done-when.ts";
 import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";
 import type {
-  ClosedRow, EvalDependencies, EvalPr, EvaluateOptions, FixtureCommits, FlagSeams, Label, MainIo, ParsedRequest, Plan, PooledWork, PromptInputs, RecordedCase,   ReportRun, RequireAsk, Requirement,
-Result, ReviewInputs, ReviewRequest, Row, RunIo, Score, ScratchPlace, TextSink, WrittenInputs, WrittenPaths,
+  ClosedRow, EvalDependencies, EvalPr, EvaluateOptions, FixtureCommits, FlagSeams, Label, MainIo, ParsedRequest, Plan, PooledWork, PromptInputs, RecordedCase, ReportRun,
+  RequireAsk, Requirement, Result, ReviewInputs, ReviewRequest, Row, RunIo, Score, ScratchPlace, TextSink, WrittenInputs, WrittenPaths,
 } from "./review-eval.types.ts";
 
 /** Where the recorded pull requests are: `pull-request.md` and `ticket.md`, each opening `# <title>`, `fixture.json` with the two commits, and, where a case is also replayed with one, the `decision.md` the board would write on the ticket. */

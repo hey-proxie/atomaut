@@ -1,8 +1,8 @@
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { parsePlaceholders } from "../placeholders.ts";
 import type {
-  BriefEventParts, BriefEventQuery, BriefLinesReading, BriefReading, ChairmanOption, OptionsReading, ProcedureCheck, RequestEventQuery,
-  RequestEventReading, RequestKeyParts, RowComment, Step, StepLineOutcome, StepPlace, StepsReading, VerifyReading, Walk, WalkReading,
+  BriefEventParts, BriefEventQuery, BriefLinesReading, BriefReading, ChairmanOption, OptionsReading, ProcedureCheck, RequestEventQuery, RequestEventReading, RequestKeyParts,
+  RowComment, Step, StepLineOutcome, StepPlace, StepsReading, VerifyReading, Walk, WalkReading,
 } from "./requests.types.ts";
 
 export const NEEDS_CHAIRMAN = "needs:chairman";

@@ -16,9 +16,7 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { REPO } from "../../board/board-data.ts";
-import {
-  categoryIdFor, EDITION_CATEGORY_SLUG,
-editionDay, editionFor, editionTitle, publishEdition, todaysEditionExists, } from "../../board/board-discussion.ts";
+import { categoryIdFor, EDITION_CATEGORY_SLUG, editionDay, editionFor, editionTitle, publishEdition, todaysEditionExists } from "../../board/board-discussion.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeDiscussion } from "../../plugins/fakes/reports/code-host-board.ts";

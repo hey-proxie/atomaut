@@ -13,9 +13,8 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
 import {
-blockedByExceptionNote,
-findMeasurementComment,   lookupIssueOpenState, lookupOwnPrComments,
-  MEASUREMENT_MARKER, parseBlockedByFlag, resolveBlockedByOverride, } from "../../row-claim/blocked-by-rule.ts";
+  blockedByExceptionNote, findMeasurementComment, lookupIssueOpenState, lookupOwnPrComments, MEASUREMENT_MARKER, parseBlockedByFlag, resolveBlockedByOverride,
+} from "../../row-claim/blocked-by-rule.ts";
 import type { RefusedClaim } from "./row-claim-blocked-by-rule.types.ts";
 
 afterEach(() => forgetActivation());

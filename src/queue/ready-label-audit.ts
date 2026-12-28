@@ -24,9 +24,9 @@ import type { StaleClaim } from "../ready-label-audit/dead-claims.types.ts";
 import {  reportBothBoardLabels, reportHandClaims, reportMutexViolations, reportStateLabels, reportStrandedByIncompleteDecline } from "../ready-label-audit/label-contradictions.ts";
 import type { AuditScope } from "../ready-label-audit/tracker-walk.types.ts";
 import type {
-  AuditCheck, AuditCheckInput,   AuditOptions, AuditResult, AuditTrackerInput, BranchAgeLine, CheckGaps,
-CommandRunner, CredentialGapInput, FailedCheck,
-PartialAudit, RefusalInput, RunCheckInput, SkippedCheckInput, TrackerDeclaration, } from "./ready-label-audit.types.ts";
+  AuditCheck, AuditCheckInput, AuditOptions, AuditResult, AuditTrackerInput, BranchAgeLine, CheckGaps, CommandRunner, CredentialGapInput, FailedCheck, PartialAudit, RefusalInput,
+  RunCheckInput, SkippedCheckInput, TrackerDeclaration,
+} from "./ready-label-audit.types.ts";
 export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
 export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
 import { reportAbsentFromBoard, reportStatusLabelDisagreements, reportUnclaimableReadyRows,   } from "../ready-label-audit/board-and-template-checks.ts";

@@ -5,7 +5,8 @@ import type { ActionsJob, RequiredContexts, RowsRun } from "../../../../src/plug
 import { presentFields } from "../../present-fields.ts";
 import type { RepositoryRowArguments, RunCarrying } from "../index.types.ts";
 import type {
-  ActionsJobRequest, Attempt, BranchPull, BranchPullsRequest, CheckRunSummary, ClassicProtection, CommitArguments, CompareArguments, LabelPrefixRequest, MainTip, MergedPull, MergeGroupJobsRequest, MergeGroupRun, MergeGroupRunsRequest, OpenRowsRequest, PullNumberArguments, RequiredContextsRequest, RequiredSource, RequiredSourceRequest,
+  ActionsJobRequest, Attempt, BranchPull, BranchPullsRequest, CheckRunSummary, ClassicProtection, CommitArguments, CompareArguments, LabelPrefixRequest, MainTip, MergedPull,
+  MergeGroupJobsRequest, MergeGroupRun, MergeGroupRunsRequest, OpenRowsRequest, PullNumberArguments, RequiredContextsRequest, RequiredSource, RequiredSourceRequest,
 } from "./gate-pull-reads.types.ts";
 
 /**

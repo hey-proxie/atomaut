@@ -13,18 +13,11 @@ import { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
 import { lookupArmedPrStatus, racesAnArmedMerge } from "../merge-guard/armed-race-rule.ts";
 import { baseReason } from "../merge-guard/base-rule.ts";
 import { checkReasons } from "../merge-guard/checks-rule.ts";
-import {
-applyAllowClaimedClose,
-  closingClaimReasons, } from "../merge-guard/claimed-row-rule.ts";
+import { applyAllowClaimedClose, closingClaimReasons } from "../merge-guard/claimed-row-rule.ts";
 import { headTipMismatchReason } from "../merge-guard/head-tip-rule.ts";
-import { lookup,   lookupApprovalFacts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues,
-lookupRequiredContexts }
-  from "../merge-guard/lookups.ts";
+import { lookup, lookupApprovalFacts, lookupBranchTip, lookupCheckRuns, lookupClosingIssues, lookupRequiredContexts } from "../merge-guard/lookups.ts";
 import { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
-import {
-agreementLogPath,   appendJsonl, latestVerdictFor,
-  realOutcomeFor, reconcile,
-recordVerdict, verdictLogPath, } from "../merge-guard/reconciliation.ts";
+import { agreementLogPath, appendJsonl, latestVerdictFor, realOutcomeFor, reconcile, recordVerdict, verdictLogPath } from "../merge-guard/reconciliation.ts";
 import { stalenessReason } from "../merge-guard/staleness-rule.ts";
 import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
@@ -45,9 +38,7 @@ export { reasonKind } from "../merge-guard/reason-kind.ts";
 export { agreementLogPath, appendJsonl, gitCommonDirectory, latestVerdictFor, realOutcomeFor, reconcile, recordVerdict, verdictLogPath } from "../merge-guard/reconciliation.ts";
 export { stalenessReason } from "../merge-guard/staleness-rule.ts";
 
-import {
-  EXIT, lookupTestsFirstFacts, mergeSafetyVerdict,
-testsFirstEditReasons, } from "../merge-guard/safety-verdict.ts";
+import { EXIT, lookupTestsFirstFacts, mergeSafetyVerdict, testsFirstEditReasons } from "../merge-guard/safety-verdict.ts";
 export { closedRowsOf, lookupTestsFirstFacts, mergeSafetyVerdict, readTestsFirstFlag, testsFirstEditReasons, testsFirstFlagOf, testsFirstOf } from "../merge-guard/safety-verdict.ts";
 export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 

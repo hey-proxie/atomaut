@@ -15,8 +15,8 @@ import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import type { TreeRoot } from "../region-paths/tree-root.types.ts";
 import type {
-  CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry,
-  TopLevelWhere, TrackedListingReader, TrackedListingSeam, UnreadRegionItem,
+  CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry, TopLevelWhere,
+  TrackedListingReader, TrackedListingSeam, UnreadRegionItem,
 } from "./region-paths.types.ts";
 
 export { rootFilesOnMain } from "../region-paths/root-file-reading.ts";

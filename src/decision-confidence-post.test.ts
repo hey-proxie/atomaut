@@ -7,8 +7,8 @@ import { afterEach, test } from "node:test";
 
 import type { Answer, ChatOptions, Delivery, MessengerDelivery, PostResult, TrackerDelivery } from "./decision-confidence-post.types.ts";
 import {
-  CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, postConfidenceReading, questionsOverTheLine, renderConfidencePost,
-TRACKER_EPIC, } from "./decision-confidence-post-program.ts";
+  CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, postConfidenceReading, questionsOverTheLine, renderConfidencePost, TRACKER_EPIC,
+} from "./decision-confidence-post-program.ts";
 import { confidenceReading } from "./decisions/provider-confidence-program.ts";
 import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";

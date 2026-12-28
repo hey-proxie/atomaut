@@ -34,9 +34,8 @@ import type { Restore } from "../board-snapshot/drift-report.types.ts";
 import type { ExtraEnvironmentOf, ModuleCall, PathOf, PnpmInvocation, ProbeTable, RefusalCase, RefusalCommand, StubbedExit, SuiteStartVerdict, WorktreeResolutionReading } from "./bootstrap-copies-match-toolchain.types.ts";
 import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./compare-copies.test.support.ts";
 import {
-call, closureOf,   type Context,
-copiedStemsIn, declaredRange, fixtures, GATE_ENTRIES, inProcess,   INSTALLED, LIB, put, ROOT, satisfies, scratch,
-STEMS, TOOLCHAIN, VERSION, } from "./copy-check-fixture.ts";
+  call, closureOf, type Context, copiedStemsIn, declaredRange, fixtures, GATE_ENTRIES, inProcess, INSTALLED, LIB, put, ROOT, satisfies, scratch, STEMS, TOOLCHAIN, VERSION,
+} from "./copy-check-fixture.ts";
 import type { Module } from "./copy-check-fixture.types.ts";
 
 /** The stems whose probes run git, compared in `bootstrap-copies-match-toolchain.e2e.test.ts`. */

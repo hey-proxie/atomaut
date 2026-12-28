@@ -19,8 +19,8 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import type {
-  CheckoutDirectory, CheckoutMergeOf, CheckoutMergeSeams, CheckoutRun, CheckoutSeam, CwdAction, EligibilitySeams, EligibilityVerdict, InstallSeams,
-  OrgSidePullRequest, OrgSideSeams, OrgSideVerdict, OutsideSwitches, ReleaseSeams, ReportOutcome, ReportRun, RowLabelsPart, ShadowAcceptance, ShadowAcceptanceOptions,
+  CheckoutDirectory, CheckoutMergeOf, CheckoutMergeSeams, CheckoutRun, CheckoutSeam, CwdAction, EligibilitySeams, EligibilityVerdict, InstallSeams, OrgSidePullRequest,
+  OrgSideSeams, OrgSideVerdict, OutsideSwitches, ReleaseSeams, ReportOutcome, ReportRun, RowLabelsPart, ShadowAcceptance, ShadowAcceptanceOptions,
 } from "./acceptance-commands.types.ts";
 
 /**

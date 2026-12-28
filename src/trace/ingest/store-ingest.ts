@@ -13,30 +13,9 @@ import type { TraceIndex } from "../store/trace-index.types.ts";
 import { fingerprint, HEAD_BYTES, planRead } from "./ingest-state.ts";
 import type { Carry, FileState } from "./ingest-state.types.ts";
 import type {
-  DeferralFileResult,
-  DeferralFileRun,
-  DeferralLogRead,
-  DeferralSink,
-  DeferralsOutcome,
-  DeferralsReport,
-  DeferralsRun,
-  DeferralStateReading,
-  FoundTranscript,
-  IngestResult,
-  IngestRun,
-  RangeRead,
-  TranscriptCounts,
-  TranscriptPass,
-  TranscriptPassPlan,
-  TranscriptPassResult,
-  TranscriptRead,
-  TranscriptReader,
-  TranscriptReadFrom,
-  TranscriptReading,
-  TranscriptRoots,
-  TranscriptSink,
-  TranscriptStateReading,
-  TranscriptWalk,
+  DeferralFileResult, DeferralFileRun, DeferralLogRead, DeferralSink, DeferralsOutcome, DeferralsReport, DeferralsRun, DeferralStateReading, FoundTranscript, IngestResult,
+  IngestRun, RangeRead, TranscriptCounts, TranscriptPass, TranscriptPassPlan, TranscriptPassResult, TranscriptRead, TranscriptReader, TranscriptReadFrom, TranscriptReading,
+  TranscriptRoots, TranscriptSink, TranscriptStateReading, TranscriptWalk,
 } from "./store-ingest.types.ts";
 
 const NEWLINE = 0x0a;

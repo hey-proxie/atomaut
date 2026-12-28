@@ -9,8 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { DECISION_FLAG, DEEP_QUEUE, deepQueueRefusal, FYI_FLAG, NEEDS_DECISION_FLAG,   parseStance, queueOrLose, STANCE,
-stanceNote } from "../sessions/prompt-session-program.ts";
+import { DECISION_FLAG, DEEP_QUEUE, deepQueueRefusal, FYI_FLAG, NEEDS_DECISION_FLAG, parseStance, queueOrLose, STANCE, stanceNote } from "../sessions/prompt-session-program.ts";
 import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import { decisionHeader, HANDOFF_BATCH_BYTES, handoffBatches, handoffOrder, MAX_LISTED_DECISIONS } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 import { declaresDecision, handoffBacklog, handoffId, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";

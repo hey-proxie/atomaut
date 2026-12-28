@@ -28,13 +28,11 @@ import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { forgetActivation } from "./plugins/active.ts";
 import type { Act, ClaimAttempt, ClaimTreeDependencies, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord, SeenRecord, StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
 import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
+import { BODY, CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS } from "./row-claim/two-tracker-fake.ts";
 import {
-  BODY, CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh,
-ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, } from "./row-claim/two-tracker-fake.ts";
-import {
-claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, labelSetForClaim, latestCheckFor,
-  moveProjectStatus,   NO_BOARD_DECLARED, recordCheck, recordConflict, type Tracker,
-trackerClaimRefusal, } from "./row-claim-program.ts";
+  claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED,
+  recordCheck, recordConflict, type Tracker, trackerClaimRefusal,
+} from "./row-claim-program.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {

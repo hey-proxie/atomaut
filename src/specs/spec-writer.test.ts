@@ -7,9 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import {
-isSpecWriterFlagOn, proveTestsFail, readSpecWriterPrompt,   SPEC_WRITER_PROMPT_PATH, writeSpec,
-} from "./spec-writer.ts";
+import { isSpecWriterFlagOn, proveTestsFail, readSpecWriterPrompt, SPEC_WRITER_PROMPT_PATH, writeSpec } from "./spec-writer.ts";
 import type { HarnessOptions, PromotedSpec, PromptRefusal, ProofFailing, ProofRefused, SpecDraft } from "./spec-writer.types.ts";
 
 const RED = { exitCode: 1, output: "not ok 1 - a refused claim names the row\n  AssertionError: expected a reason, got null" };

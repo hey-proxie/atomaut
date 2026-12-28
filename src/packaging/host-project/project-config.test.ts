@@ -22,12 +22,7 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import {
-  HOME_CHECKOUT,
-  parseProjectDeclaration,
-  PROJECT_DECLARATION_PATH,
-  ProjectDeclarationRefusal,
-  readProjectDeclaration,
-  SUPPORTED_SCHEMA,
+  HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal, readProjectDeclaration, SUPPORTED_SCHEMA,
 } from "../../project/project-config.ts";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "../fixtures/document-edits.ts";
 import { A11IGN_LITERAL, filesCarryingTheLiteral, SECOND_PROJECT, withFixtureProject } from "./project-config.test.support.ts";
