@@ -56,5 +56,6 @@ test("HEY-530: a release is recorded once, keeps the releases before it, and nee
   const once = releaseMergedSteps(queueOf(step("running"), waiting({ brokenBlockers: [before] })), 5);
   const twice = releaseMergedSteps(once, 9).entries[1].brokenBlockers;
   assert.deepEqual(twice?.map(({ key, since }) => [key, since]), [["A11-7", 1], ["A11-1046", 5]]);
-  assert.equal(releaseMergedSteps(queueOf(waiting()), 5).entries[0].brokenBlockers, undefined);
+  const alone = queueOf(waiting());
+  assert.equal(releaseMergedSteps(alone, 5).entries[0].brokenBlockers, undefined);
 });
