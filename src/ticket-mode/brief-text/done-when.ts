@@ -7,8 +7,6 @@ const LEVEL_TWO = /^##(?!#)\s/;
 const DONE_WHEN = /^##\s+done[\s-]*when\s*$/i;
 const ACCEPTANCE = /^##\s+acceptance(?:[\s-]*criteria)?\s*$/i;
 
-const BEFORE_MERGE_HEADING = /^###(?!#)\s+before[\s-]*merge\b/i;
-const LIST_MARK = /^\s*(?:[-*]\s+)?/;
 const AFTER_MERGE_HEADING = /^###(?!#)\s+after[\s-]*merge\b/i;
 const ANY_HEADING = /^#{1,6}\s/;
 const BULLET = /^\s*[-*]\s+(.*)$/;
@@ -77,35 +75,18 @@ const isContinuingBullet = (text: string): boolean => /^\s/.test(text) && text.t
  * @param description the ticket's description, as the tracker stores it
  */
 export function afterMergeLines(description: string | undefined): AfterMergeLine[] {
-  const part = partOf(description, AFTER_MERGE_HEADING);
-  return bulletsUnder(part).filter((line) => line !== "" && !NONE.test(line)).map((line) => ({ line, owner: ownerOf(line) }));
-}
-
-/**
- * The lines of the part of the ticket's Done-when under the heading `heading` matches, up to the next heading of any level; none when there is no such part. PURE.
- * @param description the ticket's description, as the tracker stores it
- * @param heading what the part's heading matches
- */
-function partOf(description: string | undefined, heading: RegExp): string[] {
-  const lines = doneWhenOf(description)?.split("\n") ?? [];
-  const from = lines.findIndex((line) => heading.test(line.trimEnd()));
+  const section = doneWhenOf(description);
+  if (section === null) return [];
+  const lines = section.split("\n");
+  const from = lines.findIndex((line) => AFTER_MERGE_HEADING.test(line.trimEnd()));
   if (from === -1) return [];
-  const rest = lines.slice(from + 1);
+  return bulletsUnder(lines.slice(from + 1)).filter((line) => line !== "" && !NONE.test(line)).map((line) => ({ line, owner: ownerOf(line) }));
+}
+
+function bulletsUnder(rest: string[]): string[] {
   const next = rest.findIndex((line) => ANY_HEADING.test(line));
-  return next === -1 ? rest : rest.slice(0, next);
-}
-
-/**
- * Whether the ticket's Done-when has a Before-merge part that says `None` and lists nothing else, as a ticket that builds nothing is written (HEY-385). A description with no such part says nothing, so it is not one. PURE.
- * @param description the ticket's description, as the tracker stores it
- */
-export function hasNothingBeforeMerge(description: string | undefined): boolean {
-  const said = partOf(description, BEFORE_MERGE_HEADING).filter((line) => line.trim() !== "");
-  return NONE.test(said[0]?.replace(LIST_MARK, "") ?? "") && said.slice(1).every(isContinuingBullet);
-}
-
-function bulletsUnder(scanned: string[]): string[] {
   const bullets: string[] = [];
+  const scanned = next === -1 ? rest : rest.slice(0, next);
   for (const text of scanned) {
     const bullet = BULLET.exec(text);
     if (bullet !== null) bullets.push(bullet[1].trim());

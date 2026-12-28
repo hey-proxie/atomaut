@@ -237,6 +237,7 @@ test("HEY-171: an invalid done the board rewrote names only what is wrong, not t
 test("HEY-273: a checked says whether its ticket is finished, and what is left and who acts when it is not", () => {
   assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: true })), { kind: "checked", reason: "r", finished: true });
   assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: false, left: " the reading ", who: " the Owner " })), { kind: "checked", reason: "r", finished: false, left: "the reading", who: "the Owner" });
+  assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: false, left: "l", who: "w", onlyAfterMerge: true })), { kind: "checked", reason: "r", finished: false, left: "l", who: "w", onlyAfterMerge: true }, "HEY-385");
 });
 
 /** A `checked` that wrote `written` beside its reason is a near miss with `problem`, read as a plain checked. */

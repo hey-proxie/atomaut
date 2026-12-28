@@ -2,4 +2,4 @@
 "atomaut": patch
 ---
 
-A ticket with nothing before merge and no pull request now has its After-merge checks listed and run, and is completed, when its run ends `checked` with work left.
+A run with no pull request can now end `checked` with `"onlyAfterMerge": true`: the board lists and runs the ticket's After-merge checks and completes it.

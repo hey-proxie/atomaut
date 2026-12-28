@@ -265,27 +265,24 @@ test("HEY-406: an entry the board wrote for the record is no change of the ticke
   assert.equal(completed.length, 1);
 });
 
-const LEFT_TO_CHECKS = { kind: "checked", reason: "Only the check is left.", finished: false, left: "the After-merge line", who: "the board" } as const;
+const UNSAID = { kind: "checked", reason: "Only the check is left.", finished: false, left: "the After-merge line", who: "the board" } as const;
 const LISTED = [{ line: "the board's read.", owner: null }];
 
-/** A finished run of `A-1` whose ticket has `before` as its Before merge line and one After-merge line, ended on {@link LEFT_TO_CHECKS}; `over` is set over the run. */
-const leftRun = (before: string, over: Partial<Entry> = {}): Entry => {
-  const description = `## Done-when\n\n### Before merge\n\n* ${before}\n\n### After merge\n\n* the board's read.`;
-  return runOf("A-1", { ticket: { key: "A-1", title: "A-1", description } as Entry["ticket"], outcome: LEFT_TO_CHECKS, ...over });
-};
+/** A finished run of `A-1` that said only its After-merge lines are left; `over` is set over the run. */
+const leftRun = (over: Partial<Entry> = {}): Entry => runOf("A-1", { outcome: { ...UNSAID, onlyAfterMerge: true }, ...over });
 
 test("HEY-385: a run whose After-merge checks the board listed has its ticket completed", async () => {
   const { source, completed } = trackerOf("A-1");
-  const board = boardOver(source, [leftRun("None.", { afterMerge: LISTED })]);
+  const board = boardOver(source, [leftRun({ afterMerge: LISTED })]);
   await board.sweep();
   assert.deepEqual(completed, [["A-1", "Only the check is left."]]);
   assert.deepEqual(board.items(), []);
 });
 
-test("HEY-385: a ticket whose checks are not listed yet, or that has a Before merge line, stays open", async () => {
+test("HEY-385: a ticket whose checks are not listed yet, or whose run did not say only they are left, stays open", async () => {
   const unlisted = trackerOf("A-1");
-  await assertStaysOpen(unlisted.source, leftRun("None."), { left: /Left: the After-merge line/ });
-  const unbuilt = trackerOf("A-1");
-  await assertStaysOpen(unbuilt.source, leftRun("a test", { afterMerge: LISTED }), { left: /Left: the After-merge line/ });
-  assert.deepEqual([...unlisted.completed, ...unbuilt.completed], []);
+  await assertStaysOpen(unlisted.source, leftRun(), { left: /Left: the After-merge line/ });
+  const unsaid = trackerOf("A-1");
+  await assertStaysOpen(unsaid.source, leftRun({ outcome: UNSAID, afterMerge: LISTED }), { left: /Left: the After-merge line/ });
+  assert.deepEqual([...unlisted.completed, ...unsaid.completed], []);
 });
