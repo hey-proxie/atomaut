@@ -29,3 +29,10 @@ Every run passed. 8 workers on 1 core took 1.22 times as long as 1 worker, under
 - `$ATOMAUT_BUDGET_JOBS` says how many workers to start. For such a run that can be more than the cores it holds.
 - Many workers on few cores raise the kernel's CPU pressure figure. At 80% processor use or more, the host then reads as busy sooner.
 - Tests with tight time limits run slower while the run has few cores, and may fail for that.
+
+## A run starts several workers though memory holds one job (HEY-552)
+
+A job of a command is booked the memory of its measured runs for each, so on a host short of memory a test run was booked one job, started one worker, and kept that pool of one for its whole run while cores came free. On 2026-12-28 two such runs held both suite slots with 11 of 16 cores free, one of them for over 25 minutes. A wide run now has 4 workers, or a smaller `--jobs`, wherever the free memory holds what the added ones are booked (0.25 GiB each) beside its one job, and `check:changed` and both rstest configs start them. On 974 tests of this repository 1, 4 and 8 workers took 25, 8 and 7 s and peaked at 513, 715 and 1032 MiB.
+
+Batches that ask for the cores before each would not fit, since rstest cannot change its pool while it runs, and a least number of cores would hold a run back while the host could run it.
+

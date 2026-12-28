@@ -5,8 +5,9 @@
  */
 import { availableParallelism } from "node:os";
 
-import { JOBS_ENV } from "../src/ticket-mode/jobserver/budget-arguments.ts";
+import { CORES_ENV, JOBS_ENV, WIDE_LEAST_WORKERS } from "../src/ticket-mode/jobserver/budget-arguments.ts";
 import { memoryLimit } from "./memory-limit.ts";
+import type { Told } from "./test-workers.types.ts";
 
 const GIB = 1024 ** 3;
 /** What the run takes besides its workers. */
@@ -18,11 +19,11 @@ const HEAVY_WORKER_BYTES = 0.9 * GIB;
  * the toolchain's rule for a machine's cores, and fewer where memory holds fewer: rstest starts after lint and typecheck, when the quota of a run that started wide already shows its cores and not its workers (HEY-528).
  * @param limit the bytes the command may use, or null for no limit
  * @param cores the cores of the machine, half of which the toolchain starts off CI
- * @param jobs the jobs `atomaut budget run` told its command to start, or null outside one
+ * @param run what `atomaut budget run` told its command, read from the environment when not said
  * @returns the arguments
  */
-export function workerArguments(limit: number | null = memoryLimit(), cores = availableParallelism(), jobs: string | null = process.env[JOBS_ENV] ?? null): string[] {
-  const budgeted = budgetWorkers(limit, jobs);
+export function workerArguments(limit: number | null = memoryLimit(), cores = availableParallelism(), run: Told = budgetRun()): string[] {
+  const budgeted = budgetWorkers(limit, run);
   if (budgeted !== null) return [`--pool.maxWorkers=${budgeted}`];
   const fits = workersThatFit(limit);
   return fits < Math.floor(cores / 2) ? [`--pool.maxWorkers=${fits}`] : [];
@@ -31,13 +32,23 @@ export function workerArguments(limit: number | null = memoryLimit(), cores = av
 /**
  * The workers a run under `atomaut budget run` starts, or null outside one: what both rstest configs set, since a run that waited for its slot would otherwise size its pool from a quota that has narrowed (HEY-546).
  * @param limit the bytes the command may use, or null for no limit
- * @param jobs the jobs `atomaut budget run` told its command to start, or null outside one
+ * @param run what that run told its command, read from the environment when not said: its `jobs`, and for a wide one the cores it `held`
  */
-export function budgetWorkers(limit: number | null = memoryLimit(), jobs: string | null = process.env[JOBS_ENV] ?? null): number | null {
+export function budgetWorkers(limit: number | null = memoryLimit(), run: Told = budgetRun()): number | null {
+  const { jobs, held } = run;
   if (jobs === null) return null;
   const half = Math.floor(Number(jobs) / 2);
-  return Math.min(workersThatFit(limit), Math.max(1, half));
+  return Math.max(leastWorkers(Number(jobs), held), Math.min(workersThatFit(limit), Math.max(1, half)));
 }
+
+/**
+ * The fewest workers of a run of `jobs`: for a wide one, which is told the cores it has `held` beside them, {@link WIDE_LEAST_WORKERS} or its jobs when they are fewer, whatever its memory holds of heavy ones, since its
+ * pool is fixed for the whole run while its cores are not, and the board booked those workers (HEY-552). PURE.
+ */
+const leastWorkers = (jobs: number, held: string | null): number => (held === null ? 1 : Math.min(jobs, WIDE_LEAST_WORKERS));
+
+/** What the `atomaut budget run` this process is in told its command. */
+const budgetRun = (): Told => ({ jobs: process.env[JOBS_ENV] ?? null, held: process.env[CORES_ENV] ?? null });
 
 /** The workers that fit under `limit` beside the runner, at least one; no bound with no limit. PURE. */
 const workersThatFit = (limit: number | null): number => (limit === null ? Infinity : Math.max(1, Math.floor((limit - RUNNER_BYTES) / HEAVY_WORKER_BYTES)));

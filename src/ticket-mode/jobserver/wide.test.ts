@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { commandKey, withPeak } from "../host-pressure/peaks.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
-import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { nextAllowed } from "./booking.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
 import { asked, madeUpDesk, UNIT_B } from "./desk.test.support.ts";
@@ -181,4 +181,27 @@ test("HEY-541: a wide lease is not raised to what it started with past the most 
   const started = { startedJobs: 4, perJobBytes: GB, workers: 8 };
   assert.equal(wideResized(leaseOf("wide", { elastic: { ...started, most: 8 } }), next).jobs, 4);
   assert.equal(wideResized(leaseOf("wide", { elastic: { ...started, most: 2 } }), next).jobs, 2);
+});
+
+test("HEY-552: a wide run that memory holds one job of still starts 4 workers, with their memory booked, or its --jobs", () => {
+  const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
+  const asked = (ask: Partial<Ask>) => wideSized({ ask: { pid: 9, name: "sw", wide: true, ...ask }, asker: { pid: 9, unit: null }, since: 0 } as never, lookOf([], FLOOR + 7 * GB), peaks);
+  const one = asked({ jobs: 1 });
+  const eight = asked({ jobs: 8, minJobs: 1 });
+  assert.deepEqual([one.workers, eight.jobs, eight.workers, Math.round((eight.memoryBytes - one.memoryBytes) / (GB / 4))], [1, 1, 4, 3]);
+  assert.equal(asked({ jobs: 2, minJobs: 1 }).workers, 2);
+});
+
+test("HEY-552: a run leased 1 core at its start, on a host that then has 11 free, holds 4 cores or more within a minute", () => {
+  const { desk, world } = madeUpDesk();
+  desk.hold({ pid: 2, name: "other", jobs: 13, memoryBytes: 1, at: 0 });
+  const suite = asked(desk, { pid: 1, name: "suite", wide: true, jobs: 8, minJobs: 1, scope: "agent-org-run-HEY_1-cmd-1.scope" });
+  const [answer] = suite.answers;
+  assert.ok(answer!.ok, JSON.stringify(answer));
+  assert.deepEqual([answer!.lease.jobs, answer!.lease.elastic!.workers! >= 4], [1, true]);
+  world.dead.add(2);
+  desk.sweep();
+  world.now += 60_000;
+  desk.sweep();
+  assert.ok(desk.leases().find((lease) => lease.pid === 1)!.jobs >= 4, JSON.stringify(desk.leases()));
 });
