@@ -79,5 +79,6 @@ export function afterMergeComment(entry: Entry, checks: ChecksFile): string | nu
   if (records === null) return null;
   const merged = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] === "merged").map(({ url }) => pullLabel(url));
   const lines = (entry.afterMerge ?? []).map(({ line, owner }, at) => `- ${line} (${namedOwner(owner) ?? namedOwner(records[at].owner) ?? runnerPhrase(records[at].runner)})`);
-  return [`After-merge checks for ${entry.ticket.key}, now that ${merged.join(", ")} merged:`, ...lines].join("\n");
+  const why = merged.length === 0 ? "which has no pull request" : `now that ${merged.join(", ")} merged`;
+  return [`After-merge checks for ${entry.ticket.key}, ${why}:`, ...lines].join("\n");
 }

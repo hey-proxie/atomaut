@@ -14,6 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, messageOf, update } from "../pool/pool-state.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { isLeftToAfterMerge } from "../queue/queue-after-merge.ts";
 import { shortReason } from "../queue/run-log.ts";
 import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
@@ -53,13 +54,16 @@ async function stillOpen(source: TicketSource, runs: readonly CheckedRun[]): Pro
  */
 async function settle(pass: Pass, run: CheckedRun): Promise<BoardSignal[]> {
   const { outcome } = run;
-  if (outcome.finished === false) return [itemOf(run, { left: brief(outcome.left), who: brief(outcome.who) })];
+  if (outcome.finished === false && !isLeftToListedChecks(run)) return [itemOf(run, { left: brief(outcome.left), who: brief(outcome.who) })];
   const read = await attemptAsync(() => leftOf(pass.ctx, run));
   if (!read.ok) return keptItems(pass, run, read.error);
   if (read.value !== null) return [itemOf(run, { left: read.value, who: SESSION })];
   const unclosed = await closeOrSay(pass, run);
   return unclosed === null ? [] : [itemOf(run, { left: unclosed, who: SESSION })];
 }
+
+/** Whether what `run` left is its After-merge lines and the board has listed them as checks, so its ticket is closed as a merged one is (HEY-385). PURE. */
+const isLeftToListedChecks = (run: CheckedRun): boolean => isLeftToAfterMerge(run) && run.afterMerge !== undefined;
 
 /** The item the `last` pass wrote for `run`, once the pass has the board's log (`say`) hold the read that failed with `error`. */
 function keptItems({ last, say }: Pass, run: CheckedRun, error: unknown): BoardSignal[] {

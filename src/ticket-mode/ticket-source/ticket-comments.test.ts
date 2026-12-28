@@ -120,6 +120,13 @@ test("the read asks the tracker once, and a refusal or a tracker without comment
   assert.deepEqual(await readTicketComments({}, "ABC-7"), { kind: "unread", why: "this tracker does not give the board a ticket's comments" });
 });
 
+test("HEY-385: the list of a run with no pull request says so, and reads as bookkeeping", () => {
+  const unmerged = { ...merged, prs: [], pullStates: {} } as unknown as Entry;
+  const comment = afterMergeComment(unmerged, seedChecks(emptyChecks(), [unmerged], { now: 1 }))!;
+  assert.equal(comment.split("\n", 1)[0], "After-merge checks for ABC-7, which has no pull request:");
+  assert.equal(isBoardComment(comment), true);
+});
+
 const NO_OWNER = "For a week, no Needs-you card asks the chairman for a check that only a release can do.";
 
 /** A run of A11-275 that finished at 5 with `lines`, none of which the run recorded an owner for. */
