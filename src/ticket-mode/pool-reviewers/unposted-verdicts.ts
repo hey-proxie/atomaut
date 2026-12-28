@@ -66,15 +66,14 @@ export async function unpostedOf(on: ReviewedHead, { posted }: PostedCheck): Pro
 
 /**
  * Whether the verdict of the head of `state`, the pull request at `url`, is refused over the block of `reviewer` at an earlier commit (HEY-250), recorded already (`refusedOver`) or still only in the door's copy of a reviewer that has ended, in the
- * pool `context`. `isTurnLost` is the word of a restart pass that the reviewer has ended although its restored pane reads as working (HEY-550). Posting it again, or starting another reviewer, would be refused the same way. A block that is dismissed ends it. No attempt can post it, so the caller keeps none, one an older board scheduled included.
+ * pool `context`. Posting it again, or starting another reviewer, would be refused the same way. A block that is dismissed ends it. No attempt can post it, so the caller keeps none, one an older board scheduled included.
  */
-export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state }: ReviewedHead, isTurnLost = false): Promise<boolean> {
+export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state }: ReviewedHead): Promise<boolean> {
   const look = context.reviewerMemory.looks.get(`${url}@${state.head}`);
   if (look === undefined || earlierBlock(state.reviews, state.head) === null) return false;
   if (look.refusedOver !== undefined) return true;
   const ref = { pr: url, head: state.head };
-  const isOver = isTurnLost || await reviewer.settled(ref) !== "working";
-  return isOver && await wasRefusedNotConvincedSince(reviewer, ref, look.at);
+  return await reviewer.settled(ref) !== "working" && await wasRefusedNotConvincedSince(reviewer, ref, look.at);
 }
 
 /**
@@ -190,7 +189,8 @@ async function startFreshRereview(on: ReviewedHead, owed: UnpostedRereview, how:
   const started = held === undefined || canRereviewDecision(held) ? await startOnLookingAgain(on, { posted: owed.posted, ...look }, () => rereviewInPlace({ ...on, fresh: { counts } }, owed.answered))
     : WORKER_AT_WORK;
   const isForSweepToClose = how.isStillEnded !== undefined;
-  if (!isForSweepToClose && (started === WORKER_AT_WORK || isLeavingPaneIdle(started))) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
+  const isDoneWith = started === WORKER_AT_WORK || isLeavingPaneIdle(started);
+  if (isDoneWith && !isForSweepToClose) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
   return started;
 }
 

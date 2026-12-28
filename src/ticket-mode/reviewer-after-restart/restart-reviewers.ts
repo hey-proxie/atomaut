@@ -124,7 +124,7 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   if (state === null) throw new Error("the pull request could not be read");
   const { head } = state;
   const key = `${url}@${head}`;
-  if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(pass, url, state, isTurnEndedByRestart(pass, { pr: url, head }))) return null;
+  if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(asItStands(pass, { pr: url, head }), url, state)) return null;
   const posted = isReviewPostedAt(state.reviews, head);
   if (posted && !await isRereviewCutShort(pass, url, state)) return null;
   const rereview = posted || isRereviewOfEarlier(pass.ctx, key, state);
@@ -132,11 +132,11 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   return lost === null ? null : { head, rereview, posted, ...lost };
 }
 
-/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250); or with word that it can give none (HEY-275), kept here when no sweep has seen it yet. `isTurnLost` says the restart ended its turn, whatever its pane reads. */
-async function hasRunToItsEnd({ ctx, reviewer }: Pass, url: string, state: ReviewState, isTurnLost: boolean): Promise<boolean> {
+/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250); or with word that it can give none (HEY-275), kept here when no sweep has seen it yet. The `reviewer` given says how its turn stands, as {@link asItStands} makes it. */
+async function hasRunToItsEnd({ ctx, reviewer }: Pass, url: string, state: ReviewState): Promise<boolean> {
   const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
-  if (await keepUnseenBlock({ ctx, reviewer, url, state }, isTurnLost)) return true;
-  return look?.asked !== undefined || look?.refusedOver !== undefined || await isRefusedOverEarlier({ ctx, reviewer, url, state }, isTurnLost);
+  if (await keepUnseenBlock({ ctx, reviewer, url, state })) return true;
+  return look?.asked !== undefined || look?.refusedOver !== undefined || await isRefusedOverEarlier({ ctx, reviewer, url, state });
 }
 
 /**
@@ -200,6 +200,12 @@ async function lostPaneOf(pass: Pass, ref: ReviewerRef): Promise<LostPane | null
   return isTurnEndedByRestart(pass, ref) ? { turnLost: true } : null;
 }
 
+/** `pass`, whose reviewer reads the one for `ref` as ended when the restart ended its turn, although its restored pane reads as working. */
+function asItStands(pass: Pass, ref: ReviewerRef): Pass {
+  if (!isTurnEndedByRestart(pass, ref)) return pass;
+  return { ...pass, reviewer: { ...pass.reviewer, settled: async () => "ended" } };
+}
+
 /** Whether the restart of `pass` ended the turn of the reviewer for `ref`: herdr's own did, to one started before it (HEY-550). */
 function isTurnEndedByRestart(pass: Pass, ref: ReviewerRef): boolean {
   return pass.restart !== "instance" && didStartBeforeHerdr(pass, ref);
@@ -214,6 +220,7 @@ function didStartBeforeHerdr({ ctx, herdrStartedMs }: Pass, ref: ReviewerRef): b
   const look = ctx.reviewerMemory.looks.get(key);
   const counted = ctx.reviewerMemory.starts.findLast((start) => start.key === key)?.at;
   const looked = look === undefined ? undefined : startOfLook(look);
-  if (herdrStartedMs === null || counted === undefined && looked === undefined) return false;
+  const isStartUnknown = counted === undefined && looked === undefined;
+  if (herdrStartedMs === null || isStartUnknown) return false;
   return Math.max(counted ?? 0, looked ?? 0) < herdrStartedMs;
 }

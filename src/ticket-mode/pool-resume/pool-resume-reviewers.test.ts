@@ -189,6 +189,7 @@ test("HEY-550: a herdr restart starts again, once, a reviewer started before her
   await reviewByHand(run.ctx, run.url, { restart: false });
   await run.pass();
   run.ctx.reviewerMemory.starts.splice(0, run.ctx.reviewerMemory.starts.length, { key: `${run.url}@${HEAD}`, at: 100_000 - 600_000, restart: false });
+  run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 100_000 - 600_001, body: "" });
   run.held.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000);
   const before = run.reviewer.started.length;
   const lines = await run.pass();
