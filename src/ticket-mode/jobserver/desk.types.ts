@@ -3,6 +3,7 @@ import type { Answer, Ask, Asker, Look } from "./index.types.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import type { Lease } from "./index.types.ts";
+import type { WaitingStart } from "./waiting-starts.types.ts";
 
 export type Reply = (answer: Answer) => void;
 
@@ -33,6 +34,8 @@ export type DeskSeams = Readonly<{
   serviceOf: (pid: number) => string | null;
   isAlive: (pid: number) => boolean;
   now: () => number;
+  /** The rounds on open pull requests that wait for CPU (HEY-526); left out, none waits. */
+  starts?: () => readonly WaitingStart[];
   newId: () => string;
   log: (line: string) => void;
   /** Keep `peak` under each of `keys`. */

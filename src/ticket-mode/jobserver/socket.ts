@@ -167,13 +167,14 @@ const OPS: Readonly<Record<string, CallHandler>> = {
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
 
-/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, the leases that hold too little, those their CPU quota holds back and the asks that wait when there are any. */
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, the leases that hold too little, those their CPU quota holds back, those that give cores back and the asks that wait when there are any. */
 function budget({ desk, socket, message }: Call): void {
   const small = desk.small();
   const waiting = desk.waiting();
   const heldBack = desk.heldBack();
   const parked = parkedIn(desk.leases());
-  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length === 0 ? {} : { small }), ...(heldBack.length === 0 ? {} : { heldBack }), ...(waiting.length === 0 ? {} : { waiting }), ...(parked.length === 0 ? {} : { parked }) });
+  const givingBack = desk.givingBack();
+  sendLine(socket, { ok: true, ...(givingBack.length === 0 ? {} : { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length === 0 ? {} : { small }), ...(heldBack.length === 0 ? {} : { heldBack }), ...(waiting.length === 0 ? {} : { waiting }), ...(parked.length === 0 ? {} : { parked }) });
 }
 
 /** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */
@@ -251,6 +252,7 @@ const SHARE_PARTS: Readonly<Record<string, ValueTest>> = {
   at: (value) => Number.isFinite(value),
   startedJobs: isCount,
   most: (value) => value === undefined || isCount(value),
+  least: (value) => value === undefined || isCount(value),
   perJobBytes: (value) => Number.isFinite(value) && (value as number) > 0,
   allowedPerJobBytes: (value) => value === undefined || (Number.isFinite(value) && (value as number) > 0),
   running: (value) => Number.isSafeInteger(value) && (value as number) >= 0,
@@ -268,8 +270,8 @@ export const REASON_LIMIT = 500;
 /** Whether `value` is what an elastic lease keeps. PURE. */
 function isElasticPart(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
-  const { startedJobs, perJobBytes, allowedPerJobBytes, most } = value as Message;
-  return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isBytes)(allowedPerJobBytes) && optional(isCount)(most);
+  const { startedJobs, perJobBytes, allowedPerJobBytes, most, least } = value as Message;
+  return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isBytes)(allowedPerJobBytes) && optional(isCount)(most) && optional(isCount)(least);
 }
 
 /** The parts of a `hold`, as {@link SHARE_PARTS} are those of a `share`. */

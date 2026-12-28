@@ -172,3 +172,18 @@ test("HEY-467: a stop with a field not of its kind is refused, saying which, as 
   const long = "c".repeat(201);
   assert.equal(await raw(path, `${JSON.stringify({ op: "acquire", pid: 1, name: "n", command: long })}\n`), JSON.stringify({ ok: false, reason: "command is not of its kind" }));
 });
+
+test("HEY-526: the least of an elastic lease goes with a hold and with a share, and one that is no count is refused", async () => {
+  const { desk, path } = await served();
+  const client = await connectJobserver(path);
+  closedAfter(() => client.close());
+  const hold = { pid: 1, name: "check", jobs: 2, memoryBytes: 10, at: 0 };
+  const elastic = { startedJobs: 2, perJobBytes: 5, least: 0 };
+  assert.deepEqual(await client.hold({ ...hold, elastic }), { ok: false, reason: "elastic is not of its kind" });
+  const held = await client.hold({ ...hold, elastic: { ...elastic, least: 2 } });
+  assert.equal(held.ok, true);
+  const share = { pid: 2, name: "other", at: 0, startedJobs: 2, perJobBytes: 5, running: 1 };
+  assert.deepEqual(await client.share({ ...share, least: 0 }), { ok: false, reason: "least is not of its kind" });
+  await client.share({ ...share, least: 1 });
+  assert.deepEqual(desk.leases().map((lease) => lease.elastic?.least), [2, 1]);
+});

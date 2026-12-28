@@ -10,6 +10,8 @@
  *
  * A LEASE TAKEN AS ELASTIC (HEY-291) is resized when its holder asks for its share (`elastic.ts`), and a restarted board, which holds no lease, takes it back on at that ask.
  *
+ * AN ELASTIC LEASE THAT NAMED A LEAST GIVES CORES BACK to a round that waits for CPU and to an ask that has waited a minute (HEY-526, `called-back.ts`).
+ *
  * A SHARE WHOSE HOLDER LOST ITS CONNECTION, or never had one, IS PUT ON THE LEDGER BY `hold` with no admission check (HEY-339, ADR 0030): the command already runs. The leases may then add up to more than the cores, and
  * nothing more is leased until enough of them end.
  *
@@ -18,13 +20,15 @@
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after `DETACHED_IDLE_MS` (`desk-lapsed.ts`) with no heartbeat.
  */
-import { asOneProcess, loneBytes, narrowest, wholeCommand } from "./desk-whole.ts";
+import { asOneProcess, narrowest, oneThatDoesNotFit, roomFor, underLeast, wholeCommand } from "./desk-whole.ts";
 import { noteStop } from "./desk-stop.ts";
 import { isLapsed } from "./desk-lapsed.ts";
-import { allowedPerJob, bookedAt, bookedBytes, cutTo, elasticOf, isElasticAsk, mostThatFit, totalFor } from "./booking.ts";
-import { budgetFor, gigabytes, memoryRoom, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
+import { bookedAt, bookedBytes, cutTo, elasticOf, isElasticAsk, mostThatFit, totalFor } from "./booking.ts";
+import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
+import type { CalledBack, GivingBack } from "./called-back.types.ts";
+import { budgetFor, gigabytes, neverFits, shortOfMemory, tokensFor, waitReason } from "./budget.ts";
 import type { Budget, Look, Wanted } from "./index.types.ts";
-import type { ElasticLease } from "./elastic.types.ts";
+import type { ElasticLease, ShareNow } from "./elastic.types.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, owedJobs, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
 import type { SmallLease } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
@@ -153,11 +157,29 @@ export class Desk {
   #resizedShare(found: ElasticLease, ask: ShareAsk): ShareAnswer {
     const lease = withMost(found, ask.jobs);
     this.#put(lease);
-    const { jobs, reason } = shareNow({ lease, look: this.#look(), owed: this.#owed(), settled: this.#isSettled(), kept: this.#reservation() !== null });
+    const { jobs, reason } = this.#shareOf(lease);
     const resized = resizedTo(lease, Math.max(jobs, ask.running));
     this.#put(restartedWhenGrown(resized, lease, this.#seams.now()));
     this.serve();
     return { ok: true, jobs, memoryBytes: capFigure(resized), reason };
+  }
+
+  /** What the elastic `lease` may have under way now. */
+  #shareOf(lease: ElasticLease): ShareNow {
+    return shareNow({ lease, look: this.#look(), owed: this.#owed(), settled: this.#isSettled(), kept: this.#reservation() !== null, called: this.#called() });
+  }
+
+  /** What is called back from the elastic leases now (HEY-526): nothing while the host is under pressure or its floor, when nothing is given. */
+  #called(): CalledBack {
+    const look = this.#look();
+    const { sample } = look;
+    if ("unavailable" in sample || look.state?.state === "pressure" || shortReason(sample) !== null) return NONE_CALLED;
+    return calledBy({ ...look, sample }, { rounds: this.#seams.starts?.() ?? [], waiters: this.#waiters, now: this.#seams.now(), owedTo: (waiter) => this.#owedTo(waiter, look), peaks: this.#seams.peaks() });
+  }
+
+  /** The leases that give cores back to those who wait. */
+  givingBack(): GivingBack[] {
+    return givingBackOf(this.#ledger, this.#called(), (lease) => this.#shareOf(lease).jobs);
   }
 
   /** Learn that the command of the process `pid` was stopped at the cap (`capBytes`) of its `scope`, say so on its run's log, and answer what its next run will be allowed. */
@@ -196,7 +218,7 @@ export class Desk {
 
   /** The leases that hold far less than the host could give. */
   small(): SmallLease[] {
-    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null });
+    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null, called: this.#called() });
   }
 
   /** The leases that their CPU quota held back lately. */
@@ -268,14 +290,14 @@ export class Desk {
 
   /** The elastic lease that `ask` names, made from what its holder says. */
   #madeAgain(ask: ShareAsk): Lease {
-    const { pid, name, command, scope, most, startedJobs, perJobBytes, allowedPerJobBytes, running } = ask;
+    const { pid, name, command, scope, most, least, startedJobs, perJobBytes, allowedPerJobBytes, running } = ask;
     const isUnread = "unavailable" in this.#seams.look().sample;
     const jobs = Math.max(1, running, isUnread ? startedJobs : 0);
     const asker = { pid, unit: this.#seams.unitOf(pid) };
     const again = { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), ...(most === undefined ? {} : { jobs: most }) };
     const allowed = allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes };
     const made = this.#leaseOf({ asker, ask: again }, { jobs, ...bookedAt(jobs * (allowedPerJobBytes ?? perJobBytes), jobs * perJobBytes) });
-    return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...allowed, ...(most === undefined ? {} : { most }) } };
+    return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...allowed, ...(most === undefined ? {} : { most }), ...(least === undefined ? {} : { least }) } };
   }
 
   /** Put `lease` on the ledger. */
@@ -335,37 +357,19 @@ export class Desk {
   #sizedByAsk(waiter: Waiter, look: Look): Wanted {
     const { ask } = waiter;
     const budget = budgetFor(waiter.asker, look);
-    const [peaks, room] = [this.#seams.peaks(), this.#room(budget, look)];
+    const [peaks, room] = [this.#seams.peaks(), roomFor(budget, look)];
     const whole = wholeCommand(ask, { peaks, budget, look, room });
     if (whole !== null) return whole;
     const free = Math.max(1, budget.jobs);
-    const declared = isElasticAsk(ask) ? Math.min(ask.jobs ?? free, free) : (ask.jobs ?? free);
+    const declared = isElasticAsk(ask) ? Math.max(ask.minJobs ?? 1, Math.min(ask.jobs ?? free, free)) : (ask.jobs ?? free);
     if (ask.jobs === undefined && ask.memoryBytes !== undefined) return totalFor(peaks, ask, { total: ask.memoryBytes, declared });
     const fits = mostThatFit(declared, (jobs) => bookedBytes(peaks, ask, { jobs, basis: free }) <= room);
-    return fits >= 1 ? cutTo(peaks, ask, { jobs: fits, basis: free }) : this.#oneThatDoesNotFit(ask, budget, look.ledger);
-  }
-
-  /** The one job of `ask` that the room does not hold: on an empty `ledger` it is given no more than its `budget` has, so that it waits rather than start in none. */
-  #oneThatDoesNotFit(ask: Ask, budget: Budget, ledger: Ledger): Wanted {
-    const cap = (bytes: number): number => (ledger.length === 0 ? loneBytes(bytes, budget) : bytes);
-    const peaks = this.#seams.peaks();
-    const basis = Math.max(1, budget.jobs);
-    return { jobs: 1, ...bookedAt(cap(allowedPerJob(peaks, ask, basis)), cap(bookedBytes(peaks, ask, { jobs: 1, basis }))) };
+    return fits >= 1 ? cutTo(peaks, ask, { jobs: fits, basis: free }) : oneThatDoesNotFit(ask, { peaks, budget, look, room });
   }
 
   /** Why the host cannot give `waiter` what is `wanted` now, or null when it can. */
   #shortage(waiter: Waiter, wanted: Wanted): string | null {
-    return waitReason(waiter.asker, wanted, this.#look()) ?? this.#underLeast(waiter);
-  }
-
-  /** Why `waiter` is short of memory for the `--min-jobs` it named, which bounds the cut made by memory, or null. */
-  #underLeast(waiter: Waiter): string | null {
-    const { ask } = waiter;
-    const look = this.#look();
-    if (ask.minJobs === undefined || ask.jobs === undefined || "unavailable" in look.sample) return null;
-    const room = this.#room(budgetFor(waiter.asker, look), look);
-    const needed = bookedBytes(this.#seams.peaks(), ask, { jobs: Math.min(ask.minJobs, ask.jobs), basis: ask.jobs });
-    return needed <= room ? null : `waits for memory: needs about ${gigabytes(needed)}, ${gigabytes(room)} free`;
+    return waitReason(waiter.asker, wanted, this.#look()) ?? underLeast(waiter, this.#look(), this.#seams.peaks());
   }
 
   /** The reservation that stands now: that of the first ask which has been passed over for long and could be satisfied once leases end. One that already fits has it until it is given its lease, so no younger one is kept cores before it. */
@@ -380,7 +384,7 @@ export class Desk {
   /** The reservation `waiter` would have, or null when it has waited too little or could not be satisfied by leases that end. */
   #reservationFor(waiter: Waiter): Reservation | null {
     if (this.#seams.now() - waiter.patience.from < PASSED_OVER_MS) return null;
-    const least = waiter.resumes?.wanted.jobs ?? this.#leastOf(waiter) ?? 1;
+    const least = waiter.resumes?.wanted.jobs ?? this.#leastOf(waiter) ?? waiter.ask.minJobs ?? 1;
     const capacity = capacityOf(waiter.asker, this.#look(), this.#waiters.map((each) => each.asker));
     if (least > capacity) return null;
     return { waiter, room: roomPast(capacity, least) };
@@ -420,12 +424,6 @@ export class Desk {
     const { sample } = look;
     if (short === null || "unavailable" in sample || !isShortOfCpu(short)) return null;
     return tokensFor(waiter.asker, { ...look, sample });
-  }
-
-  /** The memory that jobs may take together on `look`; for a host that cannot be read, what the `budget` estimates. */
-  #room(budget: Budget, look: Look): number {
-    const { sample } = look;
-    return "unavailable" in sample ? budget.memoryBytes : Math.min(budget.memoryBytes, memoryRoom({ ...look, sample }));
   }
 
   /** Put the lease of `waiter`, for what is `wanted`, on the ledger with its `mark`, and tell it. */
@@ -492,7 +490,7 @@ export class Desk {
     const look = this.#look();
     const { sample } = look;
     if ("unavailable" in sample) return false;
-    return shortOfMemory(this.#wantedBy(waiter), { ...look, sample }) !== null || this.#underLeast(waiter) !== null;
+    return shortOfMemory(this.#wantedBy(waiter), { ...look, sample }) !== null || underLeast(waiter, look, this.#seams.peaks()) !== null;
   }
 
 }

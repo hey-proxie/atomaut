@@ -34,8 +34,7 @@ function wrongLeast(commandArguments: readonly string[], { jobs, minJobs }: Amou
   if (minJobs === undefined) return null;
   if (jobs === undefined) return "--min-jobs needs --jobs";
   if (minJobs > jobs) return "--min-jobs must not be above --jobs";
-  const other = ["--single", "--elastic"].find((each) => commandArguments.includes(each));
-  return other === undefined ? null : `--min-jobs and ${other} do not go together`;
+  return commandArguments.includes("--single") ? "--min-jobs and --single do not go together" : null;
 }
 
 /** The jobs and memory `commandArguments` name, or why one of them is wrong. PURE. */

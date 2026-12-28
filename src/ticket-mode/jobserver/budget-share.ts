@@ -130,7 +130,7 @@ function localShare(seams: ShareSeams, ask: Ask, estimate: Estimate): Share {
 function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
   if (ask.single === true) return { jobs: 1, memoryBytes: ask.memoryBytes ?? singleBytes(budget.memoryBytes) };
   const free = Math.max(1, budget.jobs);
-  const declared = ask.elastic === true ? Math.min(ask.jobs ?? free, free) : (ask.jobs ?? free);
+  const declared = ask.elastic === true ? Math.max(ask.minJobs ?? 1, Math.min(ask.jobs ?? free, free)) : (ask.jobs ?? free);
   const perJob = ask.jobs === undefined || ask.memoryBytes === undefined ? BYTES_PER_GB : ask.memoryBytes / ask.jobs;
   const jobs = Math.max(1, Math.min(declared, Math.floor(budget.memoryBytes / perJob)));
   const named = ask.memoryBytes ?? Math.max(BYTES_PER_GB, budget.memoryBytes);
@@ -141,7 +141,7 @@ function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
 function heldAsEstimated(ask: Ask, share: Share, why: string): HoldAsk {
   const { pid, name, command, scope, jobs: asked, single, elastic, memoryBytes: named } = ask;
   const { jobs, memoryBytes } = share;
-  const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked === undefined ? {} : { most: asked }) } } : {};
+  const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked === undefined ? {} : { most: asked }), ...(ask.minJobs === undefined ? {} : { least: ask.minJobs }) } } : {};
   return { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), jobs, memoryBytes, at: Date.now(), ...(asked === undefined ? {} : { asked }), ...(single === undefined ? {} : { single }), ...kept, ...(named === undefined ? { givesBack: true } : {}), estimated: why.slice(0, REASON_LIMIT) };
 }
 

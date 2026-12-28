@@ -190,3 +190,108 @@ async function takeAndGiveBack(take: TakePart): Promise<void> {
 test("HEY-508: after a check inside a caller's elastic lease that names no --jobs ends, that lease can grow as far as it could before", async () => {
   assert.equal(await callersShareAfterACheck(), 12);
 });
+
+test("HEY-526: while the copies have more than the cores held, each copy that ends is told to the board at once, none is stopped, and no copy starts above the new share", async () => {
+  const { board, take } = lease({ started: 4, most: 4, copies: 4 });
+  const running = [await take(), await take(), await take(), await take()];
+  board.jobs = 2;
+  board.now += 5000;
+  let next: CopyPart | undefined;
+  const waiting = (async () => {
+    next = await take();
+  })();
+  await settled();
+  const asked = board.asked.length;
+  running[0]!.release();
+  await settled();
+  running[1]!.release();
+  await settled();
+  assert.deepEqual([board.asked.slice(asked), next], [[[3, 4], [2, 4]], undefined]);
+  running[2]!.release();
+  await waiting;
+  assert.equal(next!.quotaPercent, 100);
+});
+
+test("HEY-526: a copy that ends with no other to start is told too, and one within the cores held waits its 5 seconds", async () => {
+  const { board, take } = lease({ started: 4, copies: 4 });
+  const running = [await take(), await take(), await take()];
+  board.jobs = 1;
+  board.now += 5000;
+  const last = await Promise.race([take(), settled()]);
+  assert.equal(last, undefined);
+  const before = board.asked.length;
+  running[0]!.release();
+  await settled();
+  assert.equal(board.asked.length, before + 1);
+  const quiet = lease({ started: 4, copies: 4 });
+  const part = await quiet.take();
+  part.release();
+  await settled();
+  assert.equal(quiet.board.asked.length, 1);
+});
+
+test("HEY-526: after a slow answer a copy that ends is not told before the 60 seconds are over", async () => {
+  const { board, take } = lease({ started: 4, copies: 4 });
+  const running = [await take(), await take(), await take()];
+  board.jobs = 1;
+  board.takes = 5001;
+  board.now += 5000;
+  const waiting = take();
+  await settled();
+  const asked = board.asked.length;
+  running[0]!.release();
+  await settled();
+  assert.equal(board.asked.length, asked);
+  running[1]!.release();
+  running[2]!.release();
+  const last = await waiting;
+  last.release();
+});
+
+test("HEY-526: at the end of a check, with no copy left to start, a copy that ends after 5 seconds asks, and the next one tells at once", async () => {
+  const { board, take } = lease({ started: 4, copies: 4 });
+  const running = [await take(), await take(), await take(), await take()];
+  board.jobs = 1;
+  board.now += 5000;
+  const asked = board.asked.length;
+  running[0]!.release();
+  await settled();
+  running[1]!.release();
+  await settled();
+  assert.deepEqual(board.asked.slice(asked), [[3, 4], [2, 4]]);
+});
+
+/** A lease of 4 cores on 4 copies whose board, once `hold` is called, answers 2 and only when the test lets it. */
+function slowToAnswer() {
+  const board = { asked: [] as number[], now: 1000, isHeld: false, answer: (): void => {} };
+  const environment = { ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_SHARE: JSON.stringify({ most: 4 }) };
+  const take = heldCoresOf({
+    environment, copies: 4, say: () => {}, now: () => board.now,
+    ask: async (running) => {
+      board.asked.push(running);
+      if (!board.isHeld) return 4;
+      await new Promise<void>((done) => void (board.answer = done));
+      return 2;
+    },
+  });
+  return { board, take };
+}
+
+test("HEY-526: a copy that ends while the board is asked is told as soon as the answer is in", async () => {
+  const { board, take } = slowToAnswer();
+  const running = [await take(), await take(), await take(), await take()];
+  board.isHeld = true;
+  board.now += 5000;
+  const waiting = take();
+  await settled();
+  running[0]!.release();
+  await settled();
+  running[1]!.release();
+  board.answer();
+  await settled();
+  assert.deepEqual(board.asked.slice(1), [4, 2]);
+  board.answer();
+  running[2]!.release();
+  const next = await waiting;
+  next.release();
+});

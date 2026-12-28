@@ -34,6 +34,7 @@ import { jobserverSocket, serveJobserver } from "./socket.ts";
 import type { JobserverSocket, Serving } from "./socket.types.ts";
 import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
 import type { WaitingAsk } from "./index.types.ts";
+import { waitingStarts } from "./waiting-starts.ts";
 
 /** A holder tries again every 2 s, so each has at least two chances in this long. */
 export const SETTLE_MS = 5_000;
@@ -172,10 +173,15 @@ export class Jobserver {
       unitOf: this.#options.unitOf ?? ((pid) => unitOfProcess(pid)),
       serviceOf: this.#options.serviceOf ?? ((pid) => serviceOfProcess(pid)),
       isAlive: this.#options.isAlive ?? isProcessLive,
-      now: this.#seams.now,
+      ...this.#deskTimes(),
       newId: () => randomBytes(4).toString("hex"),
       ...this.#deskWrites(),
     });
+  }
+
+  /** When the desk reads, and the rounds that wait then. */
+  #deskTimes(): Pick<DeskSeams, "now" | "starts"> {
+    return { now: this.#seams.now, starts: () => waitingStarts(this.#options.keys(), this.#peaks, this.#sample) };
   }
 
   /** What the desk writes: its log lines, the peaks it learns and the stops it says. */

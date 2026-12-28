@@ -395,10 +395,10 @@ test("HEY-306: run --min-jobs=4 with 4 cores free starts at once, and the comman
   assert.equal(err[0], "budget: 4 jobs, 2.0 GB for replay (no --memory named: may use 4.0 GB, stopped past 6.0 GB; what it does not use goes back) (6 asked; 4 cores free: start at most $ATOMAUT_BUDGET_JOBS)");
 });
 
-test("HEY-306: a --min-jobs that is wrong, has no --jobs or goes with --single or --elastic exits 2, taking nothing", async () => {
+test("HEY-306: a --min-jobs that is wrong, has no --jobs or goes with --single exits 2, taking nothing", async () => {
   const { deps, desk, ran } = await command();
   const run = ["run", "--name=x"];
-  const wrong = [[...run, "--min-jobs=2"], [...run, "--jobs=2", "--min-jobs=3"], [...run, "--jobs=2", "--min-jobs=0"], [...run, "--jobs=2", "--min-jobs=1", "--single"], [...run, "--jobs=2", "--min-jobs=1", "--elastic"]];
+  const wrong = [[...run, "--min-jobs=2"], [...run, "--jobs=2", "--min-jobs=3"], [...run, "--jobs=2", "--min-jobs=0"], [...run, "--jobs=2", "--min-jobs=1", "--single"]];
   for (const argv of wrong) assert.equal(await main([...argv, "--", "make"], deps), 2, argv.join(" "));
   assert.deepEqual([desk.leases().length, ran.length], [0, 0]);
 });

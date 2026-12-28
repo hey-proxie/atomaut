@@ -1,6 +1,6 @@
 /**
  * The cores break-check holds while its copies run (HEY-508). An elastic lease is asked for them again before a copy starts, so a check that began on few cores takes more when they come free. A copy keeps what it was
- * given until it ends. A fixed lease is never asked, and every copy has the same part of it.
+ * given until it ends. While the copies have more than the cores now held, each one that ends is told to the board at once, so the lease falls with it (HEY-526). A fixed lease is never asked, and every copy has the same part of it.
  */
 import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
@@ -49,6 +49,10 @@ class HeldCores {
   /** What the running copies have, as percent of one core. */
   #under = 0;
   #nextAskAt = 0;
+  /** The last ask was slow, so nothing is asked before its time. */
+  #isSlow = false;
+  /** A copy ended while the copies had more than the cores held, which the board is told at once (HEY-526). */
+  #isEndUntold = false;
   /** Takes go one at a time, so two copies never take the same free core. */
   #turn: Promise<unknown> = Promise.resolve();
   #freed: Freed | undefined;
@@ -87,19 +91,50 @@ class HeldCores {
   #partOf(quotaPercent: number): CopyPart {
     this.#under += quotaPercent;
     const release = (): void => {
+      const wasOver = this.#under > CORE * this.#held;
       this.#under -= quotaPercent;
       this.#freed?.();
+      if (wasOver) this.#isEndUntold = true;
+      if (this.#under > 0) this.#turn = this.#askAfter(this.#turn);
     };
     return { ...shareOfQuota(this.#setup.environment, quotaPercent), release };
+  }
+
+  async #askAfter(turn: Promise<unknown>): Promise<void> {
+    await turn;
+    await this.#askWhenDue();
   }
 
   async #askWhenDue(): Promise<void> {
     const { now = Date.now, everyMs = ASK_EVERY_MS, say } = this.#setup;
     const since = now();
-    if (since < this.#nextAskAt) return;
+    if (!this.#isDue(since)) return;
+    this.#isEndUntold = false;
+    const told = this.#under;
     const jobs = Math.min(await this.#ask(Math.ceil(this.#under / CORE), this.#named), this.#most);
-    this.#nextAskAt = now() - since > SLOW_MS ? now() + AFTER_SLOW_MS : since + everyMs;
+    this.#setNextAsk(since, everyMs);
     if (jobs !== this.#held) say(`break-check: holds ${jobs} core${jobs === 1 ? "" : "s"} now (${this.#held} before)`);
     this.#held = jobs;
+    await this.#askAgainWhenStale(told);
+  }
+
+  /** Note when the board is asked next, after an ask made at `since` that may have been slow: else `everyMs` later. */
+  #setNextAsk(since: number, everyMs: number): void {
+    const { now = Date.now } = this.#setup;
+    this.#isSlow = now() - since > SLOW_MS;
+    this.#nextAskAt = this.#isSlow ? now() + AFTER_SLOW_MS : since + everyMs;
+  }
+
+  /** A copy that ended while the board was asked, when it was told of copies with `told` percent of a core and they had more than the cores it answered, is told at once too. */
+  async #askAgainWhenStale(told: number): Promise<void> {
+    if (this.#under >= told || told <= CORE * this.#held) return;
+    this.#isEndUntold = true;
+    await this.#askWhenDue();
+  }
+
+  /** Whether the board is asked at `since`: its time has come, or a copy ended over the cores held and the last answer was not slow. */
+  #isDue(since: number): boolean {
+    const isToldAtOnce = this.#isEndUntold && !this.#isSlow;
+    return isToldAtOnce || since >= this.#nextAskAt;
   }
 }

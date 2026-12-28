@@ -1,9 +1,10 @@
 // @ts-check
 /** What a command is given as a whole, whatever jobs it could have (HEY-434, HEY-467): a `single` process takes its whole peak, and a command whose total was learnt is given it on any number of free cores. PURE. */
-import { isElasticAsk, isTakingLearntTotal, learntTotal, totalBooking } from "./booking.ts";
-import { BYTES_PER_GB, heldToHost, singleBytes } from "./budget.ts";
-import type { Sizing } from "./desk.types.ts";
-import type { Ask, Budget, Wanted } from "./index.types.ts";
+import { allowedPerJob, bookedAt, bookedBytes, isElasticAsk, isTakingLearntTotal, learntTotal, totalBooking } from "./booking.ts";
+import { budgetFor, BYTES_PER_GB, gigabytes, heldToHost, memoryRoom, singleBytes } from "./budget.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Sizing, Waiter } from "./desk.types.ts";
+import type { Ask, Budget, Look, Wanted } from "./index.types.ts";
 
 /** What the lone job of an empty ledger is given of the `perJob` bytes it takes: the `memoryBytes` its budget has when that is less, though not under a gigabyte, so that it waits rather than start in none (HEY-249). PURE. */
 export const loneBytes = (perJob: number, { memoryBytes }: Budget): number => Math.min(perJob, Math.max(memoryBytes, BYTES_PER_GB));
@@ -41,9 +42,33 @@ export function asOneProcess(ask: Ask): Ask {
   return { ...ask, jobs: ask.memoryBytes === undefined ? 1 : undefined, minJobs: undefined };
 }
 
-/** The least `ask` could ever be given, which decides whether the host could give it at all: the `--min-jobs` it named, else its jobs, and the memory it named for each of them. An elastic ask starts on what is free. PURE. */
+/** The least `ask` could ever be given, which decides whether the host could give it at all: the `--min-jobs` it named, else its jobs, and the memory it named for each of them. An elastic ask starts on what is free, but not under its `--min-jobs`. PURE. */
 export function narrowest(ask: Ask): Wanted {
   const { jobs, minJobs, memoryBytes = 0 } = ask;
   if (jobs === undefined) return { jobs: 0, memoryBytes };
-  return { jobs: isElasticAsk(ask) ? 0 : (minJobs ?? jobs), memoryBytes: (memoryBytes / jobs) * (minJobs ?? 1) };
+  return { jobs: isElasticAsk(ask) ? (minJobs ?? 0) : (minJobs ?? jobs), memoryBytes: (memoryBytes / jobs) * (minJobs ?? 1) };
+}
+
+/** The one job of `ask` that the room does not hold, by what `sizing` says: on an empty ledger it is given no more than the budget has, so that it waits rather than start in none. PURE. */
+export function oneThatDoesNotFit(ask: Ask, sizing: Sizing): Wanted {
+  const { peaks, budget, look } = sizing;
+  const cap = (bytes: number): number => (look.ledger.length === 0 ? loneBytes(bytes, budget) : bytes);
+  const basis = Math.max(1, budget.jobs);
+  return { jobs: 1, ...bookedAt(cap(allowedPerJob(peaks, ask, basis)), cap(bookedBytes(peaks, ask, { jobs: 1, basis }))) };
+}
+
+/** Why `waiter` is short of memory on `look` for the `--min-jobs` it named, which bounds the cut made by memory, by `peaks`, or null. One job of an elastic ask is given as one of any other is, so a `--min-jobs` of 1 bounds nothing there. PURE. */
+export function underLeast(waiter: Waiter, look: Look, peaks: Peaks): string | null {
+  const { ask: { minJobs, jobs }, ask } = waiter;
+  const isUnbounded = minJobs === undefined || jobs === undefined || (minJobs === 1 && isElasticAsk(ask));
+  if (isUnbounded || "unavailable" in look.sample) return null;
+  const room = roomFor(budgetFor(waiter.asker, look), look);
+  const needed = bookedBytes(peaks, ask, { jobs: Math.min(minJobs, jobs), basis: jobs });
+  return needed <= room ? null : `waits for memory: needs about ${gigabytes(needed)}, ${gigabytes(room)} free`;
+}
+
+/** The memory that jobs may take together on `look`; for a host that cannot be read, what the `budget` estimates. PURE. */
+export function roomFor(budget: Budget, look: Look): number {
+  const { sample } = look;
+  return "unavailable" in sample ? budget.memoryBytes : Math.min(budget.memoryBytes, memoryRoom({ ...look, sample }));
 }

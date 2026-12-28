@@ -41,11 +41,11 @@ export function smallLeases(seen: SmallSeen): SmallLease[] {
   return read.ledger.filter((lease) => lease.single !== true && lease.parked === undefined && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, seen));
 }
 
-/** `lease` as a small one on `read`, or nothing when it holds enough. An elastic one could hold no more than its next ask would be given, by the `look`, `settled`, `owed` and `kept` of the seen, whose `now` says how long it was held. PURE. */
-function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept }: SmallSeen): SmallLease[] {
+/** `lease` as a small one on `read`, or nothing when it holds enough. An elastic one could hold no more than its next ask would be given, by the `look`, `settled`, `owed`, `kept` and `called` of the seen, whose `now` says how long it was held. PURE. */
+function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept, called }: SmallSeen): SmallLease[] {
   const { id, name, unit, service, jobs, at } = lease;
   const free = couldHoldOf(lease, read);
-  const couldHold = isElastic(lease) ? Math.min(free, shareNow({ lease, look, owed, settled, kept }).jobs) : free;
+  const couldHold = isElastic(lease) ? Math.min(free, shareNow({ lease, look, owed, settled, kept, called }).jobs) : free;
   if (couldHold < jobs * SMALL_FACTOR || couldHold < jobs + SMALL_GAP) return [];
   return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service === undefined ? {} : { service }) }];
 }
@@ -60,7 +60,9 @@ function couldHoldOf({ jobs, memoryBytes, allowedBytes = memoryBytes, givesBack,
 /** The jobs the lease of `state` may have under way now: never under 1, and never over the most it can use. PURE. */
 export function shareNow(state: ShareState): ShareNow {
   const { jobs, reason } = unbounded(state);
-  return { jobs: Math.max(1, Math.min(jobs, mostOf(state.lease))), reason };
+  const own = Math.max(1, Math.min(jobs, mostOf(state.lease)));
+  const most = state.called?.most.get(state.lease.id) ?? Infinity;
+  return most < own ? { jobs: Math.max(1, most), reason: `cores are called back: ${state.called!.waiting[0]} waits` } : { jobs: own, reason };
 }
 
 /** The most jobs a lease can use, by its `elastic` record. PURE. */
