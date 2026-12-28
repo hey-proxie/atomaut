@@ -195,7 +195,7 @@ async function startedAfterLastRead(last: ReviewerProgress | null): Promise<numb
   await run.work();
   await run.look("done", IDLE);
   await run.look("done", IDLE);
-  const progress = run.reviewer.progress!;
+  const progress = run.reviewer.progress;
   let reads = 0;
   Object.assign(run.reviewer, { progress: async (ref: typeof run.ref) => { reads += 1; return reads > 1 ? last : progress(ref); } });
   await run.look("done", IDLE);
@@ -225,7 +225,7 @@ test("HEY-550: a re-reviewer heard again at the last read is left alone, not clo
   await run.work();
   await run.look("done", IDLE);
   await run.look("done", IDLE);
-  const progress = run.reviewer.progress!;
+  const progress = run.reviewer.progress;
   let reads = 0;
   Object.assign(run.reviewer, { progress: async (ref: typeof run.ref) => { reads += 1; return reads > 1 ? { output: "done", error: null } : progress(ref); } });
   run.reviewer.wrote(run.ref, null);
