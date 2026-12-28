@@ -34,14 +34,20 @@ The file's header says what it needs. The two files of the `memory` group (`ramp
 
 `atomaut break-check [--base origin/main]` (HEY-439) makes small faults in the lines a branch adds or changes, one at a time, runs the tests that reach the file, and prints a Markdown table of the faults that no test caught, for a pull request's body. A worker's brief asks it to run this before it opens the pull request and to put the table under `## Break check`; it holds nothing back. The faults are: a condition inverted; an early `return`, `throw` or `continue` dropped; one operand of `&&`, `||` or `??` dropped; the last argument of a call dropped; a parameter or destructured default made to apply always; a boolean flipped or a number moved by one; and one member of an array or property of an object dropped. In a `*.test.ts` file only conditions outside a test's body are broken. A change of only types or comments, and a file moved as git sees it, give none, and then nothing is run.
 
-Every fault is tried against the nearest tests before any is tried against farther ones, and faults of literals and list members come last, so that the time goes to what matters first. The tests are chosen by the checkout's own `scripts/tests-reaching.ts` (`--selector=<file>` names another); a checkout without one gives the test command (below), else it exits 2. The faults are made in copies under the system's temporary directory, never in the working tree. It takes its share from `atomaut budget run` and one suite slot, and stops after 5 minutes (`--minutes=<n>`). Each run of the tests has 4 GB of memory (`--memory=<size>`) and three times the time of the run without a fault: on Linux a systemd scope holds both, elsewhere they are watched and one fault is tried at a time.
+Faults of literals and list members come last, so that the time goes to what matters first. The tests are chosen by the checkout's own `scripts/tests-reaching.ts` (`--selector=<file>` names another), and each fault is tried against them in this order, eight test files to a run, every fault getting its first run before any gets its second (HEY-515):
+
+1. The test files the branch adds or changes that reach the fault's file, at any distance: committed, staged, unstaged and untracked, since the merge base with `--base`. With `--faults` and no merge base this step is left out.
+2. The near ones, with at most one import between, and the test file named after the source beside it (`publish.test.ts` for `publish.ts`), at any distance.
+3. The rest, nearest first.
+
+A run of the branch's own tests whose run without the fault cannot be used does not end the fault's trial: the other tests are still tried. A checkout without a selector gives the test command (below), else it exits 2. The faults are made in copies under the system's temporary directory, never in the working tree. It takes its share from `atomaut budget run` and one suite slot, and stops after 5 minutes (`--minutes=<n>`). Each run of the tests has 4 GB of memory (`--memory=<size>`) and three times the time of the run without a fault: on Linux a systemd scope holds both, elsewhere they are watched and one fault is tried at a time.
 
 | Result | Meaning |
 |---|---|
 | `caught` | a test that passed without the fault failed with it (only counted, no row) |
 | `caught (memory limit, …)`, `caught (time limit, …)` | the run reached its own limit and was stopped |
 | `NOT CAUGHT` | every test that reaches the file ran, and none failed. A test skipped with the fault is not a catch |
-| `NOT CAUGHT by K of M test files` | the nearest K passed, and the time ended before the rest |
+| `NOT CAUGHT by K of M test files` | the first K in that order passed, and the time ended before the rest (or a run of the branch's own tests could not be used). It does not say that no test catches the fault. `(N of the test files this change adds or changes gave no verdict)` says how many of the branch's own that reach the file said nothing |
 | `NO TEST` | no test reaches the file |
 | `NOT RUN` | no test ran to a verdict: none that reaches the file passes without the fault, the time ended, the run failed before a test started or a test file did not load, or the host stopped or paused it |
 
