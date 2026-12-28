@@ -2,9 +2,9 @@ The metrics store has 512 MB, and `atomaut update` applies a changed `compose.ya
 
 Acceptance:
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/monitoring/store-settings/store-settings.test.ts src/monitoring/install.test.ts src/host-units/unit-node.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/monitoring/store-settings/store-settings.test.ts src/monitoring/install.test.ts
 ```
 
-Mutation: make `refreshStoreSettings` return at once and the apply cases of `store-settings.test.ts` and the store step of `unit-node.test.ts` fail; set `mem_limit` of `victoriametrics` back to `128m` and the limit test of `install.test.ts` fails.
+Mutation: make `refreshStoreSettings` return at once and the apply cases of `store-settings.test.ts` fail, as does the store step of `unit-node.test.ts` (CI runs it: it needs git history); set `mem_limit` of `victoriametrics` back to `128m` and the limit test of `install.test.ts` fails.
 
 Consumer-declaration: none -- no host file key or contract changes.
