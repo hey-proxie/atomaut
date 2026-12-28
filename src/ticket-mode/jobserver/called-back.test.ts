@@ -1,5 +1,4 @@
 /** HEY-526: who is counted, who gives how much, and what `atomaut budget` says of it */
-import { madeUpDesk } from "./desk.test.support.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
@@ -8,6 +7,7 @@ import type { Waiter } from "./desk.types.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
 import type { Caller, LeaseShape } from "./called-back.types.ts";
 import type { Elastic, Lease, ReadLook } from "./index.types.ts";
+import { madeUpDesk } from "./desk.test.support.ts";
 
 /** An elastic lease of `jobs` under `id`, which may go down to `least` (0 for none); `over` changes the lease. */
 const lease = (id: string, jobs: number, { least = 1, over = {} }: LeaseShape = {}): Lease => {

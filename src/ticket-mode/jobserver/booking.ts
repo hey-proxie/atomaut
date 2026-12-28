@@ -68,17 +68,20 @@ export const isTakingLearntTotal = (peaks: Peaks, ask: Ask): boolean => ask.memo
 
 /** What the next run of the command `lease` holds will be allowed when it names no memory, by `peaks`, on the host of `sample`: a wide one is asked for again as its workers (HEY-528), and one that was fixed until it gave cores back as the fixed one it was (HEY-541). PURE. */
 export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAllowed {
-  const { pid, name, command, single, asked, coresUsed } = lease;
-  const elastic = coresUsed?.wasFixed === true ? undefined : lease.elastic;
+  const { pid, name, command, single, asked } = lease;
+  const { elastic, jobs: started } = beforeGivingBack(lease);
   const declared = elastic?.workers ?? asked;
   const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
   const again: Ask = { pid, name, ...(command === undefined ? {} : { command }), ...(single === true ? { single } : {}), ...(declared === undefined ? {} : { jobs: declared }), ...(isAskedElastic ? { elastic: true } : {}) };
-  const jobs = declared ?? (coresUsed?.wasFixed === true ? lease.elastic!.startedJobs : lease.jobs);
+  const jobs = declared ?? started;
   const isTotal = single === true || isTakingLearntTotal(peaks, again);
   const wanted = isTotal ? learntTotal(peaks, again)! : jobs * allowedPerJob(peaks, again, jobs);
   const nextBytes = heldToHost(wanted, sample);
   return { nextBytes: Math.round(nextBytes), isMost: nextBytes < wanted };
 }
+
+/** What a lease of `jobs`, with its `elastic` record and its `coresUsed`, is sized from: one that was fixed until it gave cores back is the fixed one of the jobs it started with (HEY-541). PURE. */
+const beforeGivingBack = ({ jobs, elastic, coresUsed }: Lease): Pick<Lease, "jobs" | "elastic"> => (coresUsed?.wasFixed === true ? { jobs: elastic!.startedJobs } : { jobs, ...(elastic === undefined ? {} : { elastic }) });
 
 /** `jobs` of the `ask`: what they are booked at and allowed, by `peaks`, a learnt total shared over `basis` jobs. PURE. */
 export function cutTo(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): Wanted {
