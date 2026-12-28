@@ -60,8 +60,8 @@ export type SignalHandler = () => void;
 /** Stops an instance and resolves once it, and its process group, has exited. */
 export type Stopper = () => Promise<void>;
 
-/** What a stopper is made from: the instance, what releases its gate, and what stops following the caller. */
-export type StopperInput = { instance: ChildProcess; releaseGh: Release; unfollow: Unfollow };
+/** What a stopper is made from: the instance, its environment, what releases its gate, and what stops following the caller. */
+export type StopperInput = { instance: ChildProcess; env: NodeJS.ProcessEnv; releaseGh: Release; unfollow: Unfollow };
 
 /** The instance and what a start waits on, with the `output` it kept and how to `stop` it. */
 export type StartWait = Readonly<{ port: number; uiPort: number; instance: ChildProcess; output: OutputTail; stop: Stopper }>;

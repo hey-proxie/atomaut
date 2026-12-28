@@ -21,3 +21,6 @@ export type StandInsInput = { dir: string; stub: string; hold: GhHold };
 
 /** What the environment of the throwaway instance is made from: its folder, the stand-ins' folder, the board thread's hold, and whether it is quiet. */
 export type EnvironmentInput = { dir: string; stub: string; boardHold: BoardHold | null; quiet: boolean };
+
+/** How a memory base is removed: the account's own, which is never touched, and where one that is left is said. */
+export type MemoryBaseRemoval = Readonly<{ accountBase?: string; say?: (line: string) => void }>;

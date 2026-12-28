@@ -33,6 +33,12 @@ export const liveMemoryPlaceSeams = (): MemoryPlaceSeams => ({
 });
 
 /**
+ * The base of the memory folders of the board that `seams` describes, whether or not it is there.
+ * @param seams what tells the board's base apart
+ */
+export const memoryBaseOf = (seams: MemoryPlaceSeams): string => `${accountMemoryBase(seams.uid, seams.root)}${otherBoardSuffix(seams)}`;
+
+/**
  * The memory folders' place on this host, with its base made and the preload installed; undefined where `/dev/shm` is absent, and undefined and said where it cannot be used. Never throws.
  * @param given where the preload is installed, where a refusal is said, and the reads
  * @param given.stateDir the board's state directory
@@ -54,7 +60,7 @@ export function memoryPlaceOf({ stateDir, say, seams = liveMemoryPlaceSeams() }:
 function makeMemoryBase(seams: MemoryPlaceSeams): string {
   if (seams.filesystemType(seams.root) !== TMPFS) throw new Error(`${seams.root} is not a tmpfs`);
   seams.access(seams.root);
-  const base = `${accountMemoryBase(seams.uid, seams.root)}${otherBoardSuffix(seams)}`;
+  const base = memoryBaseOf(seams);
   ensureMemoryBase(base, seams.uid);
   return base;
 }

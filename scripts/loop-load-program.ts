@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { signalGroup, isGroupStopped } from "../src/lib/processes/stop-child.ts";
 import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
-import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, throwaway } from "./loop-load-stand-ins.ts";
+import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, memoryBaseIn, removeMemoryBase, throwaway } from "./loop-load-stand-ins.ts";
 import type { AnsweredRead, Condition, Health, PortPair, PortPicker, ReadAnswer, ReadTimes, Result, RoundLimits, RoundsRead, RouteTimes, SignalHandler, SpawnedInstance, Starter, StartFailureFacts, StartOptions, StartWait, Stopper, StopperInput, Throwaway, Unfollow } from "./loop-load.types.ts";
 import type { RequestHealthView } from "../src/ticket-mode/health-route.types.ts";
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.types.ts";
@@ -260,7 +260,7 @@ async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gat
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
   const holdBoardThread = () => { writeFileSync(join(directory, "board-thread.start"), ""); };
   const { instance, output, unfollow } = spawnInstance(env);
-  const stop = stopperOf({ instance, releaseGh, unfollow });
+  const stop = stopperOf({ instance, env, releaseGh, unfollow });
   await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
   return { port, key: BOARD_KEY, dir: directory, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, output: () => output.text(), stop };
 }
@@ -288,11 +288,12 @@ function spawnInstance(environment: NodeJS.ProcessEnv): SpawnedInstance {
   return { instance, output, unfollow };
 }
 
-function stopperOf({ instance, releaseGh, unfollow }: StopperInput): Stopper {
+function stopperOf({ instance, env, releaseGh, unfollow }: StopperInput): Stopper {
   return async (): Promise<void> => {
     releaseGh();
     unfollow();
-    if (!(await isGroupStopped(instance, STOP_GRACE_MS))) process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
+    if (await isGroupStopped(instance, STOP_GRACE_MS)) removeMemoryBase(memoryBaseIn(env));
+    else process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
   };
 }
 
