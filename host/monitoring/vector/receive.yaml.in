@@ -33,8 +33,10 @@ sinks:
     compression: gzip
     healthcheck:
       enabled: false
+    # A post is answered only once the store has its lines. A full one, of the 1,000 lines a sender's `logs` sink holds (`vector.yaml`), must fill this batch at once: change the two together (HEY-542).
     batch:
-      timeout_secs: 5
+      max_events: 1000
+      timeout_secs: 1
     acknowledgements:
       enabled: true
   relayed_metrics:

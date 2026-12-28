@@ -6,14 +6,28 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { defaultPlace } from "./install-program.ts";
 import type { Place } from "./install.types.ts";
-import type { CommandRecord, InstalledOptions, Refreshed, RefusalRule } from "./refresh.types.ts";
+import type { CommandRecord, InstalledOptions, OldUnitCollector, Refreshed, RefusalRule, UnitSeen } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { refreshReleaseScript, refreshRules } from "./refresh.ts";
-import { receiveConfig, serviceText, vectorConfig } from "./render.ts";
+import { collectorUnit, receiveConfig, vectorConfig } from "./render.ts";
 import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 
 const STATED_INFO = "r' level=info$'";
+
+/** A receiving collector with this release's rules and the unit of the release before, whose limit was 128M, with a limit set by hand above it. */
+function installedOldUnit(): OldUnitCollector {
+  const { place, current } = installed({ receive: true });
+  writeFileSync(join(place.dir, "vector.yaml"), current);
+  writeFileSync(join(place.dir, "receive.yaml"), receiveConfig());
+  const unit = join(place.unitDir, "monitoring-vector.service");
+  const released = collectorUnit({ directory: place.dir, isReceiving: true });
+  const old = released.replace("MemoryMax=256M", "MemoryMax=128M");
+  writeFileSync(unit, old);
+  const handSetLimit = join(temporaryDirectory("monitoring-hand-set-"), "50-MemoryMax.conf");
+  writeFileSync(handSetLimit, LIMIT_BY_HAND);
+  return { place, current, unit, old, released, handSetLimit };
+}
 
 /** A temporary place with the collector installed as given: its unit when `unit` says so (with the door for a shipper when `receive`), and `vector.yaml` holding this release's rules without its ` level=info` rule. */
 function installed({ unit = true, receive = false }: InstalledOptions = {}) {
@@ -22,8 +36,7 @@ function installed({ unit = true, receive = false }: InstalledOptions = {}) {
   mkdirSync(place.unitDir, { recursive: true });
   const current = vectorConfig(join(place.dir, "vector-data"), secretPatterns());
   const old = current.replaceAll(STATED_INFO, "r'never'");
-  const door = receive ? ` --config "${place.dir}/receive.yaml"` : "";
-  if (unit) writeFileSync(join(place.unitDir, "monitoring-vector.service"), serviceText("monitoring-vector.service", { DIR: place.dir, RECEIVE: door, TARGET: "" }));
+  if (unit) writeFileSync(join(place.unitDir, "monitoring-vector.service"), collectorUnit({ directory: place.dir, isReceiving: receive }));
   writeFileSync(join(place.dir, "vector.yaml"), old);
   const read = (name = "vector.yaml") => readFileSync(join(place.dir, name), "utf8");
   return { place, current, old, read };
@@ -33,6 +46,17 @@ function assertQuiet(place: Place): void {
   const { ran, said, seams } = standIn(place.dir);
   refreshRules({ place, seams });
   assert.deepEqual([ran, said], [[], []]);
+}
+
+/** A stand-in for the collector at `place` that refuses what `isRefused` picks, and also records, at each command, what the `unit` holds and whether `handSetLimit` is still there. */
+function unitStandIn({ place, unit, handSetLimit }: OldUnitCollector, isRefused: RefusalRule = () => false) {
+  const seen: UnitSeen[] = [];
+  const { ran, said, seams } = standIn(place.dir, isRefused);
+  const run = (command: string, arguments_: readonly string[]) => {
+    seen.push([[command, ...arguments_].join(" ").replaceAll(place.dir, "DIR"), readFileSync(unit, "utf8"), existsSync(handSetLimit)]);
+    seams.run(command, arguments_);
+  };
+  return { ran, said, seen, seams: { ...seams, run, handSetLimit } };
 }
 
 /** A runner for the collector in `directory` that records each command and what `vector.yaml` held when it ran, and refuses one whose words `isRefused` picks, given how often they were run. */
@@ -51,6 +75,8 @@ const VALIDATE = "DIR/vector validate --no-environment DIR/vector.refresh.yaml";
 const ACTIVE = "systemctl --user is-active monitoring-vector.service";
 const TRY_RESTART = "systemctl --user try-restart monitoring-vector.service";
 const RESTART = "systemctl --user restart monitoring-vector.service";
+const RELOAD = "systemctl --user daemon-reload";
+const LIMIT_BY_HAND = "[Service]\nMemoryMax=268435456\n";
 
 test("old rules are replaced, validated first and kept as a copy, then the running collector is restarted, asked again and one line says so", () => {
   const { place, current, old, read } = installed();
@@ -172,3 +198,76 @@ function refreshedOldDashboard(place: Place): Refreshed {
   refreshDashboards({ place, seams: { repositories: () => [], files: () => [], code: () => assert.fail("asked"), say: (line) => void said.push(line) } });
   return { dashboard: readFileSync(path, "utf8"), said };
 }
+
+test("an old unit is replaced and read again by systemd before the restart, and the limit set by hand goes first (HEY-542)", () => {
+  const collector = installedOldUnit();
+  const { place, unit, old, released, handSetLimit } = collector;
+  const { seen, said, seams } = unitStandIn(collector);
+  refreshRules({ place, seams });
+  assert.deepEqual(seen.map(([words]) => words), [`${VALIDATE} DIR/receive.refresh.yaml`, ACTIVE, RELOAD, TRY_RESTART, ACTIVE]);
+  assert.deepEqual(seen[2]?.slice(1), [released, false], "the new unit is in place and the override gone when systemd reads them");
+  assert.deepEqual([readFileSync(unit, "utf8"), readFileSync(`${unit}.bak`, "utf8"), existsSync(handSetLimit)], [released, old, false]);
+  assert.match(said.join("\n"), /set by hand in .*50-MemoryMax\.conf was removed/);
+  assert.deepEqual(readdirSync(place.unitDir).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["monitoring-vector.service", "monitoring-vector.service.bak"]);
+  assert.equal(existsSync(join(place.dir, "restart.owed")), false);
+});
+
+test("with no limit set by hand nothing is said of one, and a shipper's unit keeps 128M (HEY-542)", () => {
+  const { place } = installed();
+  const unit = join(place.unitDir, "monitoring-vector.service");
+  writeFileSync(unit, collectorUnit({ directory: place.dir, isReceiving: false }).replace("MemoryMax=128M", "MemoryMax=64M"));
+  const { said, seams } = standIn(place.dir);
+  refreshRules({ place, seams: { ...seams, handSetLimit: join(place.dir, "none.conf") } });
+  assert.equal(readFileSync(unit, "utf8"), collectorUnit({ directory: place.dir, isReceiving: false }));
+  assert.equal(said.length, 1);
+});
+
+test("a unit that is current causes no reload, and a limit set by hand stays (HEY-542)", () => {
+  const collector = installedOldUnit();
+  const { place, unit, released, handSetLimit, old } = collector;
+  writeFileSync(unit, released);
+  writeFileSync(join(place.dir, "vector.yaml"), collector.current.replaceAll(STATED_INFO, "r'never'"));
+  assert.notEqual(old, released);
+  const { ran, seams } = unitStandIn(collector);
+  refreshRules({ place, seams });
+  assert.deepEqual([ran.some(({ words }) => words === RELOAD), readFileSync(handSetLimit, "utf8"), existsSync(`${unit}.bak`)], [false, LIMIT_BY_HAND, false]);
+});
+
+const FAILED_UNIT_RESTARTS = { ...FAILED_RESTARTS, "a reload that is refused": (words: string, times: number) => words === RELOAD && times === 1 };
+
+for (const [name, fails] of Object.entries(FAILED_UNIT_RESTARTS)) {
+  test(`with a replaced unit, ${name} puts the old unit and the limit set by hand back and has systemd read them (HEY-542)`, () => {
+    const collector = installedOldUnit();
+    const { place, unit, old, released, handSetLimit } = collector;
+    const { seen, seams } = unitStandIn(collector, fails);
+    assert.throws(() => refreshRules({ place, seams }), /refused/);
+    assert.deepEqual(seen.slice(-2), [[RELOAD, old, true], [RESTART, old, true]]);
+    assert.deepEqual([readFileSync(unit, "utf8"), readFileSync(handSetLimit, "utf8")], [old, LIMIT_BY_HAND]);
+    assert.equal(existsSync(join(place.dir, "restart.owed")), false);
+    refreshRules({ place, seams: unitStandIn(collector).seams });
+    assert.equal(readFileSync(unit, "utf8"), released);
+  });
+}
+
+test("an update cut off after the unit was replaced has systemd read it before the restart (HEY-542)", () => {
+  const collector = installedOldUnit();
+  const { place, unit, released, handSetLimit } = collector;
+  writeFileSync(unit, released);
+  writeFileSync(join(place.dir, "restart.owed"), "unit");
+  const { ran, seams } = unitStandIn(collector);
+  refreshRules({ place, seams });
+  assert.deepEqual(ran.map(({ words }) => words), [ACTIVE, RELOAD, TRY_RESTART, "settle", ACTIVE]);
+  assert.equal(existsSync(handSetLimit), false);
+});
+
+test("a unit still owed to systemd stays owed when a later release changes only the rules (HEY-542)", () => {
+  const collector = installedOldUnit();
+  const { place, unit, released, handSetLimit } = collector;
+  writeFileSync(unit, released);
+  writeFileSync(join(place.dir, "vector.yaml"), collector.current.replaceAll(STATED_INFO, "r'never'"));
+  writeFileSync(join(place.dir, "restart.owed"), "unit");
+  const { ran, seams } = unitStandIn(collector);
+  refreshRules({ place, seams });
+  assert.deepEqual(ran.map(({ words }) => words), [`${VALIDATE} DIR/receive.refresh.yaml`, ACTIVE, RELOAD, TRY_RESTART, "settle", ACTIVE]);
+  assert.equal(existsSync(handSetLimit), false);
+});

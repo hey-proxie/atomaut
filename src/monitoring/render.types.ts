@@ -38,3 +38,6 @@ export type ProvisioningFile = { groups?: { rules: { uid: string }[] }[]; delete
 
 /** Which ports the receiving store listens on, and which the shipping host sends to: each defaults to the installer's. */
 export type ReceiveConfigOptions = Readonly<{ ports?: Ports; receive?: Ports }>;
+
+/** A collector as its unit is rendered: its folder, and whether it has the door for a shipping host. */
+export type Collector = Readonly<{ directory: string; isReceiving: boolean }>;

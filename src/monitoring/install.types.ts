@@ -116,3 +116,6 @@ export interface Override {
 
 /** The Grafana dashboard file, as far as the test reads it: its panels and their overrides. */
 export type Dashboard = { panels: { title: string; fieldConfig: { overrides: Override[] } }[] };
+
+/** A rendered Vector configuration, as far as a test reads how much each sink puts in one request. */
+export type BatchedConfig = { sinks: Record<string, { batch?: Record<string, number> }> };
