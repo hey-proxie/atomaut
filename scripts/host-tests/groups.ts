@@ -16,6 +16,7 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
     "src/monitoring/vector.host.test.ts",
     "src/monitoring/idle-connections.host.test.ts",
     "src/monitoring/log-store-memory.host.test.ts",
+    "src/monitoring/store-settings/store-settings.host.test.ts",
   ],
 };
 
