@@ -156,7 +156,6 @@ testEach("a source that fails costs only its part, which says so", [
 async function withPartTimeDue<T>(work: Work<T>): Promise<TimedWork<T>> {
   const real = globalThis.setTimeout;
   let timers = 0;
-  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the global timer is the only seam the part timers read, so the test must swap it itself
   globalThis.setTimeout = ((done: TimerDone, ms: number) => real(done, ms === PART_MS && ++timers ? 0 : ms)) as typeof setTimeout;
   const result = await thenRestore(work, real);
   return { result, timers };
@@ -171,7 +170,6 @@ async function thenRestore<T>(work: Work<T>, real: typeof setTimeout): Promise<T
   try {
     return await work();
   } finally {
-    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- putting the real timer back is the other half of the swap above
     globalThis.setTimeout = real;
   }
 }
