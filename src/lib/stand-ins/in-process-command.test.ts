@@ -75,17 +75,17 @@ const ignoreWritten = () => {};
 async function recordingWrites(frame: Buffer, use: CommandRun): Promise<unknown[][]> {
   const real = process.stdout.write;
   const passed: unknown[][] = [];
-  const isAcceptedWrite = function (this: unknown, ...words: Parameters<typeof real>): boolean {
+  const canWriteMore = function (this: unknown, ...words: Parameters<typeof real>): boolean {
     if ((words[0] as unknown) !== frame) return real.apply(process.stdout, words);
     passed.push([this, ...words]);
     return false;
   };
-  process.stdout.write = isAcceptedWrite as typeof real;
-  await restoring(real, use);
+  process.stdout.write = canWriteMore as typeof real;
+  await runThenRestore(real, use);
   return passed;
 }
 
-async function restoring(write: typeof process.stdout.write, use: CommandRun): Promise<void> {
+async function runThenRestore(write: typeof process.stdout.write, use: CommandRun): Promise<void> {
   try {
     await use();
   } finally {

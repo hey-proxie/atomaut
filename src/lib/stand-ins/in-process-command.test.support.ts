@@ -112,8 +112,8 @@ function capture(said: Said): Undo {
   const into = (stream: keyof Said) => (chunk: unknown) => (said[stream].push(String(chunk)), true);
   const line = (stream: keyof Said) => (...words: unknown[]) => void said[stream].push(`${format(...words)}\n`);
   Object.assign(console, { log: line("stdout"), error: line("stderr"), warn: line("stderr") });
-  const command = into("stdout");
-  process.stdout.write = ((chunk: unknown, ...rest: []) => (isRunnerFrame(chunk) ? out.call(process.stdout, chunk as Uint8Array, ...rest) : command(chunk))) as typeof process.stdout.write;
+  const keptAsOutput = into("stdout");
+  process.stdout.write = ((...words: Parameters<typeof out>) => (isRunnerFrame(words[0]) ? out.apply(process.stdout, words) : keptAsOutput(words[0]))) as typeof out;
   process.stderr.write = into("stderr") as typeof process.stderr.write;
   return () => (Object.assign(console, { log, error, warn }), (process.stdout.write = out), void (process.stderr.write = stderrWrite));
 }
