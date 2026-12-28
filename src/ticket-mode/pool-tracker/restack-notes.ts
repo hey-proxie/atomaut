@@ -1,5 +1,5 @@
 /** The restack and the follow of a finished run's stack: the member below that merged is found, its open member is brought up to date, and what each pull request needs said (A11-248, HEY-89). */
-import { doesMergeBase, doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase, doesResumeOnConflict } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { followBelow, isFollowNote } from "../pool-base-merge/pool-follow-below.ts";
 import type { FollowSweep } from "../pool-base-merge/pool-follow-below.types.ts";

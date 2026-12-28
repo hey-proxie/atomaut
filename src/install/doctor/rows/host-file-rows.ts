@@ -8,7 +8,7 @@ import { statSync } from "node:fs";
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import type { ProviderBlock } from "../../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
-import { parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../../ticket-mode/settings/settings-parse.ts";
 import { hasTicketOnlyShape } from "../../../ticket-mode/settings/ticket-only-shape.ts";
 import { knownHostFile } from "../../../ticket-mode/settings/unknown-settings.ts";
 import { describeMoves, planHostFix, writeHostFix } from "../../migration/migrate-host.ts";

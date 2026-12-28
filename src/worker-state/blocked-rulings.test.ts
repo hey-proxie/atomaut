@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
-import { applyBlocked, type Declaration, parseDeclaration, readDeclarations, resolveBlockedRow, type RowComment, rulingOn, WORKER_STATE_DIR } from "../agents/worker-state.ts";
 import { MANAGER_SEATS } from "../decisions/decided-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { applyBlocked, rulingOn } from "./blocked-application.ts";
 import type { BlockedCommentArguments, RedeclareResult, SeatCommentArguments } from "./blocked-rulings.types.ts";
+import { readDeclarations, WORKER_STATE_DIR } from "./declaration-store.ts";
+import { parseDeclaration } from "./declare-parse.ts";
+import type { Declaration, RowComment } from "./index.types.ts";
+import { resolveBlockedRow } from "./row-resolution.ts";
 import { byNumber, fakeWriter, NO_RUN, opsOf, parse, scratch, T0, TRACKERS, writableHost } from "./worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());

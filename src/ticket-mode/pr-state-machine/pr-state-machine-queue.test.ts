@@ -5,9 +5,11 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Random, Restore } from "./index.types.ts";
-import type { QueueEvent, QueuePull, ReadCheck } from "./pr-state-machine.ts";
-import { HOLD_AFTER, MAX_REARMS, QUEUE_RERUNS_PER_HEAD, queueStep } from "./pr-state-machine.ts";
+import { queueStep } from "./merge-queue-transition.ts";
+import { HOLD_AFTER, MAX_REARMS, QUEUE_RERUNS_PER_HEAD } from "./merge-queue-types.ts";
+import type { QueueEvent, QueuePull } from "./merge-queue-types.types.ts";
 import type { Cause, QueueActionStep } from "./pr-state-machine-queue.types.ts";
+import type { ReadCheck } from "./red-check-transitions.types.ts";
 
 const MINUTE = 60_000;
 const URL = "https://github.com/a11ign/agent-org/pull/7";

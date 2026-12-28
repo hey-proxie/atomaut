@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";

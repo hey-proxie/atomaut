@@ -1,6 +1,6 @@
 // @ts-check
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { firstLine, releaseOf, sayOnce } from "./context.ts";
 import type { SweepContext } from "./context.types.ts";
 import { reaskOf } from "./filed.ts";

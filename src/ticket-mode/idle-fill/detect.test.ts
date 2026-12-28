@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { chooseFill, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 
 const LABEL = "Ticket mode";

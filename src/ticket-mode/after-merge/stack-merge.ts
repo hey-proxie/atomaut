@@ -1,5 +1,5 @@
 /**
- * What a `stack-merge` window made of the stacked pull requests a code host said were settled since it began (HEY-23). A LEAF: it imports only the contract's type, so `observe.ts` can read a window through it.
+ * What a `stack-merge` window made of the stacked pull requests a code host said were settled since it began (HEY-23). A LEAF: it imports only the contract's type, so `observe/` can read a window through it.
  *
  * The first stacked pull request that a bot settled passes the window, quoted with the repository, the number, what the bot did, who it was and when. A stacked pull request a person settled does not: it is named for the handoff to an
  * agent, `#2002 queued by <login> at <time>`, so a verifier can fail the check citing it.

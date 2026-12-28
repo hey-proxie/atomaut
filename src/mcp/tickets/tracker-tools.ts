@@ -1,6 +1,6 @@
 // @ts-check
+import { LINK_KINDS, PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
 import { LINK_WORDS } from "../../ticket-mode/board-routes/tracker-write-route.ts";
-import { LINK_KINDS, PRIORITIES } from "../../ticket-mode/ticket-source/source.ts";
 import { actionTool } from "../action-tools.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";

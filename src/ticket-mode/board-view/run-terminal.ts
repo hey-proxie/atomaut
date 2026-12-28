@@ -1,4 +1,4 @@
-import { isParked } from "./pull-status-and-notes.ts";
+import { isParked } from "./crashed-blockers.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 
 /**

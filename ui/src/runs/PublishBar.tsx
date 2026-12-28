@@ -1,4 +1,4 @@
-import { publishLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { publishLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes/publish-state.ts";
 import { SELECTION_NOTE } from "./publish-model.ts";
 import type { PublishBarProps } from "./PublishBar.types.ts";
 

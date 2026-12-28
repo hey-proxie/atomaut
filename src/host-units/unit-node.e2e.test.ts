@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readlinkSync } from "node:fs";
 import { test } from "node:test";
 
-import { hostInstallUnattended, hostUnitsInstallWithNode, upkeepSteps } from "../host-units.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { hostInstallUnattended, hostUnitsInstallWithNode, upkeepSteps } from "./unit-install-passes.ts";
 import { bareHost, janitorsNode } from "./unit-node.test.support.ts";
 
 const typeSupportOf = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();

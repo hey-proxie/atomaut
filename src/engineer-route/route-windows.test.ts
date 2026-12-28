@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { isWindowTooSmall, recordWindowTooSmall, windowReadings, windowReportLines } from "../routes/engineer-route-program.ts";
+import { isWindowTooSmall, recordWindowTooSmall, windowReadings, windowReportLines } from "./route-window-report.ts";
 
 test("windowReadings and windowReportLines: the last route line per row, its verdict and outcome, grouped by route and window against the store's compactions", () => {
   const at = 1;

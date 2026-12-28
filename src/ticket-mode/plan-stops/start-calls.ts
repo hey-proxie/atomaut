@@ -1,5 +1,5 @@
 /** The tool calls that start a finished run again, read from the refusals the board answers them with, so that an `act` and a refusal cannot drift apart (HEY-499). PURE. */
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { queueToContinue } from "../queue/queue-next-step.ts";
 import { respondRefusal } from "../queue/queue-respond-refusal.ts";

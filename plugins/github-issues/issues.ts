@@ -1,5 +1,5 @@
 // @ts-check
-import type { PullState, Ticket } from "../../src/plugins/contracts/tracker.ts";
+import type { PullState, Ticket } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { callGitHub, fetchAllPages, isStatus } from "./client.ts";
 import type { Client, IssueJson, Repository } from "./index.types.ts";
 import type { AttachmentText, CommentJson, LinkedPulls, NumberOfKey, TicketExtras, TimelineEvent } from "./issues.types.ts";

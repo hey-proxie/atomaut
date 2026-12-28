@@ -1,6 +1,6 @@
 // @ts-check
-import type { Keywords } from "../../src/plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import type { Keywords } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import { upkeepOf } from "./archive.ts";
 import { addBlockersTo, blockersOf, pullStatesOf } from "./blockers.ts";

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 

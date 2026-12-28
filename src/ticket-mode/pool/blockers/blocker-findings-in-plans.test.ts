@@ -15,13 +15,13 @@ import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { learnsLine } from "../../board-view/ticket-change.ts";
 import { stopVerdict } from "../../hook.ts";
 import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE } from "../../worker-files/worker-files.ts";
 import { ANNOUNCEMENT_PULL, attachStamped, blockedByMerged, editedBehind, FINDINGS, FIT, FIT_AND_REPLAY, followed, freeTheSlot, NAMES_PULL, PLAN_BODY, PLAN_NAME, plannedWithFindings, queuedBehind, T09 } from "../fixtures/plan-and-ci-fixture.test.support.ts";

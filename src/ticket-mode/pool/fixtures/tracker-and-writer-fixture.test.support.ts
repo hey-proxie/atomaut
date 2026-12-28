@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
 import { queueWriter, writerOf } from "../../queue-store/queue.ts";
 import type { RepostAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../reviewer-port/reviewer-port.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { CREATED_FILE } from "../../run-filing/writer.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import { idleTeardown, idleVerdict, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";

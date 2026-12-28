@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import { type TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "./local-review-record.ts";
 import type { TextReader } from "./local-review-record.types.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";

@@ -1,4 +1,5 @@
-import type { LinkKind, PullState, Ticket, TicketComment } from "../../contracts/tracker.ts";
+import type { LinkKind } from "../../contracts/tracker-records.ts";
+import type { PullState, Ticket, TicketComment } from "../../contracts/tracker-records.types.ts";
 
 /** A relation `link` recorded (contract 1.10): from the ticket it was asked on, to the other, of a kind. */
 export type FakeRelation = Readonly<{ key: string; other: string; kind: LinkKind }>;

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { acceptanceReport, classifyCommand, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { closureRequirementMessage, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { REAL_FILE, SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);

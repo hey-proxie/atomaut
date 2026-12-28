@@ -1,6 +1,6 @@
 // @ts-check
 import type { IdleAction, IdleBlocker } from "./idle-blocker.types.ts";
-import { waitsOn } from "./pull-status-and-notes.ts";
+import { waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
 import type { ViewBlocker, ViewEntry } from "./view-types-and-filters.ts";
 import { sequencedBlockers } from "./waits-on.ts";
 

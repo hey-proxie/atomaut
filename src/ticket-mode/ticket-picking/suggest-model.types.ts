@@ -1,5 +1,5 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 /** What the footer shows: the model and effort, the first-pass rate as a whole percent, the sample size, the kind it was read from, and the reason in words. */
 export type Suggestion = Readonly<{ model: string; effort: string; firstPass: number; n: number; label: string; repo: string; reason: string }>;

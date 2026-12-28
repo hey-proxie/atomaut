@@ -11,8 +11,8 @@ import { NO_RERUN_ADVICE } from "../overrun/overrun-words.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { hasSaidUnrelated, isCallingUnrelated } from "../pr-state-machine/failure-words.ts";
-import type { CheckStep, ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
-import { checkNames, checkStep, shortHead, takenRerun } from "../pr-state-machine/pr-state-machine.ts";
+import { checkNames, checkStep, shortHead, takenRerun } from "../pr-state-machine/red-check-transitions.ts";
+import type { CheckStep, ReadCheck } from "../pr-state-machine/red-check-transitions.types.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { QUOTED_LINES, readCheckWhenAnswered } from "./check-log-reading.ts";
@@ -22,12 +22,12 @@ import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LoggedSte
 import type { RedChecks } from "./pool-checks-red.types.ts";
 import { NO_FOREIGN_REDS } from "./pool-foreign-checks.ts";
 import type { ForeignReds, ForeignRedsRead } from "./pool-foreign-checks.types.ts";
-export type { ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+export type { ReadCheck } from "../pr-state-machine/red-check-transitions.types.ts";
 export { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./check-log-reading.ts";
 export { askUpdate } from "./held-pull-update.ts";
 
 
-/** A failing check with what its job's log says of it, as `pr-state-machine.ts` defines it: exported here too, where the log is read. */
+/** A failing check with what its job's log says of it, as `pr-state-machine/` defines it: exported here too, where the log is read. */
 
 /**
  * The line that names the checks a round is not about because they fail where the run's files are not (A11-179). PURE.

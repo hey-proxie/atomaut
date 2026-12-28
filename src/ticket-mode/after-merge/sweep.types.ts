@@ -3,7 +3,7 @@ import type { BranchCiRun, CodeHost } from "../../plugins/contracts/code-host.ts
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { CheckRecord } from "./check-record.types.ts";
 import type { Merge } from "./installed.types.ts";
-import type { DoctorLine, Sighting } from "./observe.ts";
+import type { DoctorLine, Sighting } from "./observe/watch-model.types.ts";
 import type { ReleaseMemory } from "./release-reading.types.ts";
 import type { KeptSettles } from "./stack-settles-read.types.ts";
 import type { EventFacts } from "./wait-event.types.ts";

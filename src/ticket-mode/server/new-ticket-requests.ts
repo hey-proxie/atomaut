@@ -1,6 +1,7 @@
 /**
  * The new-ticket requests: a ticket-writer run queued from a person's form or an agent's request, and the Grill, dismiss, stop and retry routes that act on those runs.
  */
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { loadLedger } from "../board-filing/ledger.ts";
 import { agentName, freshId, queueAgentWriterRequest } from "../board-filing/writer-requests.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
@@ -17,7 +18,6 @@ import { placementOf } from "../run-filing/writer-placement.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { sectionsNeeded } from "../ticket-source/open-decisions.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { noteQueued } from "../tracker-upkeep/sweep.ts";

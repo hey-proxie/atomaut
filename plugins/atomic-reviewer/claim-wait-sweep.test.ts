@@ -24,7 +24,7 @@ import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitio
 import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { FEEDBACK_MS } from "../../src/ticket-mode/server.ts";
-import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../src/ticket-mode/settings/settings-parse.ts";
 import type { RestoreLog, SlowPoolOptions, StatusWrite, UntilCondition } from "./claim-wait-sweep.types.ts";
 import type { LogAct } from "./index.types.ts";
 import { atomicReviewerPort } from "./port.ts";

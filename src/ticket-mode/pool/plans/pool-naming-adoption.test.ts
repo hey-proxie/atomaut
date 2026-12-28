@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPullAt, type World, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordPullStates } from "../../queue/queue-transitions.ts";

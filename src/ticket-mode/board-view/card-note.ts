@@ -7,13 +7,16 @@
 import { reviewLinesOf } from "../queue-view/board-view.ts";
 import type { QueueListEntry } from "../queue-view/queue-view.ts";
 import type { CardNoteContext } from "./card-note.types.ts";
-import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
+import { crashedHoldsNote, crashedRunOf, isCrashedBlocker, isParked } from "./crashed-blockers.ts";
 import { criticalPathNote } from "./critical-path.ts";
 import { movedLine } from "./moved-paths.ts";
 import { cutListNote } from "./overlap-hold.ts";
 import { publishingOffLine } from "./publishing-off.ts";
 import { conflictNote } from "./pull-conflict.ts";
-import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, stackedOn, stackNote, verdictNote, waitNote, waitsOn, workingNote } from "./pull-status-and-notes.ts";
+import { overrideNote, retargetNote, verdictNote, workingNote } from "./pull-status-and-notes/run-notes.ts";
+import { rebaseNote, stackNote } from "./pull-status-and-notes/stack-notes.ts";
+import { stackedOn, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
+import { releasedNote, waitNote } from "./pull-status-and-notes/waits-text.ts";
 import { readoptNote } from "./readopt-note.ts";
 import { checkNote, promptNote, queueNote, reasonOf, updateLines } from "./run-reason.ts";
 import { sharedRunNote } from "./run-terminal.ts";

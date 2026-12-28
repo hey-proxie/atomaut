@@ -1,6 +1,6 @@
 // @ts-check
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import type { MainTip, SweepSay } from "./trunk-sweep.types.ts";
 

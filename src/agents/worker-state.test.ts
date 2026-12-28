@@ -6,10 +6,14 @@ import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, afterEach, test } from "node:test";
 
 import { COMMANDS } from "../commands.ts";
+import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import { lastDeliveredTo } from "../worker-state/declaration-reading.ts";
+import { DECLARED_STATES } from "../worker-state/declaration-shapes.ts";
+import { readDeclarations, WORKER_STATE_DIR, writeDeclaration } from "../worker-state/declaration-store.ts";
+import { parseDeclaration, splitArguments } from "../worker-state/declare-parse.ts";
+import type { Declaration } from "../worker-state/index.types.ts";
 import { MIN, parse, runMain, scratch, T0 } from "../worker-state/worker-state.test.support.ts";
-import type { Declaration } from "./worker-state.ts";
-import { DECLARED_STATES, DEFAULT_ANSWERER, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, WORKER_STATE_DIR, writeDeclaration } from "./worker-state.ts";
 import type { ParsedDeclaration, RefusedParse, RefusedWhy } from "./worker-state.types.ts";
 
 afterEach(() => forgetActivation());

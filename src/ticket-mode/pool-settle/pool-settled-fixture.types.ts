@@ -1,6 +1,6 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 
 /** Lets work a test holds end. */
 export type Release = () => void;

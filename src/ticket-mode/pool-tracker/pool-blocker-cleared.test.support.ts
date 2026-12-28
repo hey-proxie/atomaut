@@ -1,9 +1,9 @@
 /** What the tests of a parked needs-human run share (A11-258, HEY-108): a pool over the in-memory tracker and code host, and the run NBF-1 parked on a question. */
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { AsyncStep } from "./index.types.ts";
 import type { Parked, Restore, SeededPull, WorldClock } from "./pool-blocker-cleared.types.ts";
 

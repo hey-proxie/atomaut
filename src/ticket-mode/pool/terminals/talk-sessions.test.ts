@@ -15,13 +15,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../../plugins/contracts/tracker-records.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
-import { rebaseNote, runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { rebaseNote } from "../../board-view/pull-status-and-notes/stack-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { recordStackBase } from "../../queue/queue-transitions.ts";
 import { talk } from "../../queue/talk.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import type { PullState, TicketSource } from "../../ticket-source/source.ts";
 import { herdrName } from "../pool.ts";
 
 /** The question a run that a person must answer is reserved to a person with, as the board words it. */

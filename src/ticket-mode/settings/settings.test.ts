@@ -9,7 +9,10 @@ import { test } from "node:test";
 
 import { SCHEMA } from "../config-schema/config-schema.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
-import { defaultInstance, hasPlansInBatches, parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
+import { defaultInstance } from "./instance-identity.ts";
+import { hasPlansInBatches } from "./planning-readers.ts";
+import { parseTicketSettings } from "./settings-parse.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 test("HEY-52: the switch for a reviewer's ask is off by default, is its own, and takes only true or false", () => {
   assert.equal(parseTicketSettings({ clones }).autoAnswer?.reviews, false);

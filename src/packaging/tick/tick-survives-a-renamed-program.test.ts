@@ -1,6 +1,6 @@
 /**
  * The checkout's git is the in-memory one, which `tick-survives-a-renamed-program.e2e.test.ts` holds to real git; the `host-units-project.ts` import comes first: it makes a fixture project the tool's, so this runs from a bare clone with no `ATOMAUT_HOST`.
- * Do not import `host-units.ts` here: it reaches `git log --all`, and a test file importing it joins the `history` population that `work-gate.test.ts` ratchets.
+ * Do not import `host-units/` here: it reaches `git log --all`, and a test file importing it joins the `history` population that `work-gate.test.ts` ratchets.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -76,7 +76,7 @@ const renameTickPrograms: Release = (files) => files.map((file) => file.replace(
 const renameBin: Release = (files) => files.map((file) => (file === "src/bin.mjs" ? "src/bin.ts" : file));
 
 /**
- * What `host-units.ts` adds to `hostUnitDrift` (and the gate reads from `--json`), for the tool and the units this case laid out.
+ * What `host-units/` adds to `hostUnitDrift` (and the gate reads from `--json`), for the tool and the units this case laid out.
  * @param host the tool, the installed units and the launcher of one case
  */
 const findingsOf = (host: Host) => installPendingFindings({

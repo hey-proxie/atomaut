@@ -1,5 +1,5 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** A ticket's text, as a case writes it: its description. */

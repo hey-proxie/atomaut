@@ -3,7 +3,7 @@
  */
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import type { Decision, ItemEvent, ItemRef, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../../ticket-port/port.types.ts";
-import type { GithubTicketAdapter } from "../../contracts/code-host-rows.ts";
+import type { GithubTicketAdapter } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { EventFilter, Subscriber } from "./code-host-rows-port.types.ts";
 

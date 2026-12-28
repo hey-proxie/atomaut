@@ -1,7 +1,7 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Decided, Source } from "../decisions/auto-answer.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Verdict } from "./review-gate.types.ts";
 
 /** Writes a run's note again, once the answerer has let go of it. */

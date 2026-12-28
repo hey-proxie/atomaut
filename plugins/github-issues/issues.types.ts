@@ -1,4 +1,4 @@
-import type { PullState } from "../../src/plugins/contracts/tracker.ts";
+import type { PullState } from "../../src/plugins/contracts/tracker-records.types.ts";
 
 /** A comment on an issue, as GitHub answers it. */
 export type CommentJson = Readonly<{ id: number; body: string | null; created_at: string; user: { login: string; type?: string } | null }>;

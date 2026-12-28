@@ -259,7 +259,7 @@ function environmentOf(file: string): "github-actions" | "control-plane" | "lab"
 }
 
 /**
- * The file whose `gh` spawn `entry` reaches through its local import closure, or `null`. It walks its own small copy rather than `host-units.ts`'s, because importing that would add a full-clone requirement this file does not need. Comments are stripped first, so a prose example of a spawn inside a docstring is not a hit.
+ * The file whose `gh` spawn `entry` reaches through its local import closure, or `null`. It walks its own small copy rather than `host-units/`'s, because importing that would add a full-clone requirement this file does not need. Comments are stripped first, so a prose example of a spawn inside a docstring is not a hit.
  * @param entry the file to start the walk from
  * @param seen the files already visited, so an import cycle ends
  */

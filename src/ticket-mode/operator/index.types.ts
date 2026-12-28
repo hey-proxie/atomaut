@@ -1,5 +1,5 @@
 import type { AttentionItem } from "../../mcp/needs-attention.types.ts";
-import type { LINK_KINDS } from "../ticket-source/source.ts";
+import type { LINK_KINDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Action, Route } from "./items.ts";
 import type { Offer, OperatorKind } from "./items.types.ts";
 

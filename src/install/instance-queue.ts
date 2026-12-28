@@ -1,12 +1,13 @@
 // @ts-check
 import { join } from "node:path";
 
+import { HOST_FILE_ENV } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { liveRunCount } from "../ticket-mode/queue/live-runs.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { startingRunCount } from "../ticket-mode/queue/queue-readopt.ts";
 import { readQueueAt } from "../ticket-mode/queue-store/read.ts";
+import { readTicketSettings } from "../ticket-mode/settings/host-file-reading.ts";
 import type { TicketSettings } from "../ticket-mode/settings/index.types.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { hostFilePath } from "./paths.ts";
 
 /**

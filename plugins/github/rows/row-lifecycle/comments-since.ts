@@ -1,4 +1,4 @@
-import type { CommentRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CommentRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CommentsSinceArguments } from "./comments-since.types.ts";
 
 /**

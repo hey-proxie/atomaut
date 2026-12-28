@@ -1,5 +1,5 @@
 // @ts-check
-import type { Assignee, People } from "../ticket-source/source.ts";
+import type { Assignee, People } from "../../plugins/contracts/tracker-records.types.ts";
 
 /**
  * What the tracker is asked for beyond the lists: whose key this is, who holds the open tickets, whether the Assignee row reads scopes one at a time, whether the Pick view is narrowed to

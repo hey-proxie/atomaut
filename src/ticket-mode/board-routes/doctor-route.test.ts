@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { DoctorLine } from "../after-merge/observe.ts";
+import type { DoctorLine } from "../after-merge/observe/watch-model.types.ts";
 import { doctorRoute, sharedDoctor } from "./doctor-route.ts";
 import type { DoctorRead } from "./doctor-route.types.ts";
 import { mcpRoutes } from "./mcp-routes.ts";

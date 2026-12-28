@@ -11,7 +11,7 @@ import { after, afterEach, test } from "node:test";
 
 import { AT_2328, HEAD, PERSON_READIED } from "../../holds/person-hold.fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";

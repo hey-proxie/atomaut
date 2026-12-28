@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { originChecks } from "./origin-rows.ts";
 
 const SETTINGS = { clones: { "agent-org": "/r/agent-org", plugin: "/r/plugin", unread: "/r/unread" } } as unknown as TicketSettings;

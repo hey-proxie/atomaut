@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { planDecisionWords } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { checkOutcome, OUTCOME_EXAMPLES } from "../ticket-source/outcome.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../worker-files/worker-files.ts";
 import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, escalationItem, escalationList, escalationReason, OFF_LIST_PREFIX, offListRefusal, questionEscalation, questionText, SESSION_WAIT_SENTENCE } from "./escalation.ts";
 import type { OutcomeProblem } from "./escalation.types.ts";

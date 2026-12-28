@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
-import { aggregate } from "../aggregate.ts";
+import { aggregate } from "../aggregate/report.ts";
 import type { TraceEvent } from "../store.ts";
 import { repriceEvents } from "../store.ts";
 import { buildMap, LOOPS, MAP_DEFINITIONS, PHASES, processMap, renderMap } from "./map.ts";

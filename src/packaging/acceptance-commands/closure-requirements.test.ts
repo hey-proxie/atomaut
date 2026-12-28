@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { acceptanceReport, classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { closureRequirementMessage, deriveClosureRequirements, unmetClosureRequirements, unmetScriptRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { singleNodeInvocation } from "../../acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts";
 import { BOARD_STYLE_FIXTURE, spawnLineOf, spell, startFixtureProject, syntheticBoardDocument, WITH_TOKEN } from "./acceptance-commands-fixture.ts";
 import type { ImportLineWriter, ToolReachEntries } from "./closure-requirements.types.ts";
 

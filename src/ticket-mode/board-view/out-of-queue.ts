@@ -1,9 +1,9 @@
 // @ts-check
+import { isParked } from "./crashed-blockers.ts";
 import type { OutOfQueuePull, OutOfQueueStamp } from "./out-of-queue.types.ts";
 import { pullLabel } from "./pull-label.ts";
 import { isSpeakingOfMerge } from "./pull-readiness.ts";
 import { shortHead } from "./pull-review-state.ts";
-import { isParked } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 
 const MINUTE_MS = 60_000;

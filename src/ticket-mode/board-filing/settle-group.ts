@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
-import type { TicketArchived } from "../../plugins/contracts/tracker.ts";
+import type { TicketArchived } from "../../plugins/contracts/tracker-records.types.ts";
 import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";

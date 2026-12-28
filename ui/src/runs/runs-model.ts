@@ -3,7 +3,7 @@
  */
 import { cardNoteLines, NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";
 import { ciNote } from "../../../src/ticket-mode/board-view/ci-note.ts";
-import { runsShown, shownStatus, statusCounts } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { runsShown, shownStatus, statusCounts } from "../../../src/ticket-mode/board-view/pull-status-and-notes/shown-status.ts";
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { isSlotFree } from "../../../src/ticket-mode/queue/slot-free-wait.ts";

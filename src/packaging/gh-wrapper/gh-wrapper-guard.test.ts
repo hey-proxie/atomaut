@@ -1,6 +1,6 @@
 /**
  * Import `host-units-project.ts` first: it names the fixture project the tool resolves at import.
- * The tests import `host-units.ts`, which reads git history to say where an orphaned unit came from.
+ * The tests import `host-units/`, which reads git history to say where an orphaned unit came from.
  */
 import { PROJECT_ROOT } from "../host-units-project.ts";
 

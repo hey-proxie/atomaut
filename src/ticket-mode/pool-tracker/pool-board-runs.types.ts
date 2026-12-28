@@ -1,8 +1,8 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import type { WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
 import type { WrittenTicket } from "../run-filing/tickets.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 /** The folder and the outcome text of a finished writer run, as the board reads them. */
 export type WriterFinish = Readonly<{ place: RunPlace; text: string }>;

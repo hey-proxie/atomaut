@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "
 import { join } from "node:path";
 
 import { readUnitsDeclaration, TEMPLATE_SUFFIX } from "../host/host-config.ts";
-import { type Finding } from "./host-drift-findings-and-notes.ts";
+import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import type { KeepDependencies } from "./keep-previous.types.ts";
 import { HOST_DATA_ENTRIES, INSTALLED_DIR, namesIn, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedContext, type ShippedDependencies, shippedUnitNames, shippedUnitText, TOOL_ENTRIES, TOOL_FOLDERS } from "./shipped-unit-texts-and-declarations.ts";
@@ -94,7 +94,7 @@ function strayEntries(shippedDirectory: string, readDirectory: typeof readdirSyn
     detail: Object.hasOwn(HOST_DATA_ENTRIES, name)
       ? `${name} is host data now: it is \`${HOST_DATA_ENTRIES[name]}\` in host.json, and is rendered rather than shipped`
       : `${shippedDirectory} holds ${name}, which is not one of the tool's ${TOOL_ENTRIES.length} entries. Add it to TOOL_ENTRIES in `
-        + "host-units.ts if it is the tool's, or move it to the project's `.agent-org/units/` and list it in `units.own`",
+        + "unit-inventory-tables.ts if it is the tool's, or move it to the project's `.agent-org/units/` and list it in `units.own`",
   }));
 }
 

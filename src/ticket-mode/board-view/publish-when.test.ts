@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { PUBLISH_WHEN } from "./publish-when.ts";
-import { isPublishable, isWatched, runStatus, shownStatus, type ViewPublish } from "./pull-status-and-notes.ts";
+import { isPublishable } from "./pull-status-and-notes/publish-offers.ts";
+import type { ViewPublish } from "./pull-status-and-notes/publish-state.types.ts";
+import { isWatched } from "./pull-status-and-notes/pull-watch.ts";
+import { shownStatus } from "./pull-status-and-notes/shown-status.ts";
+import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1990";

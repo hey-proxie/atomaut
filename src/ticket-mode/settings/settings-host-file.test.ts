@@ -7,9 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
-import type { TicketSettingsRefusal } from "./settings.ts";
-import { claimantOf, HOST_FILE_ENV, instanceIdOf, parseTicketSettings, readTicketSettings } from "./settings.ts";
+import { readTicketSettings } from "./host-file-reading.ts";
+import { claimantOf, instanceIdOf } from "./instance-identity.ts";
+import { parseTicketSettings } from "./settings-parse.ts";
+import type { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 /**
  * The host file read from the default path, with the environment given: the path asked for is ~/.atomaut/host.json, and the three clones are read.

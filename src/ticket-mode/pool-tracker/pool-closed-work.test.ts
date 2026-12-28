@@ -5,6 +5,8 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { CLOSED_PULLS_DIR, closedWorkComment, closedWorkMarkdown, COMMENT_FILES, recordName } from "../brief-text/closed-work.ts";
@@ -12,7 +14,6 @@ import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { AsyncStep } from "./index.types.ts";
 import type { WorldOverrides } from "./pool-closed-work.types.ts";
 

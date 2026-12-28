@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { fillFiguresOf, newFillState, runFiguresOf } from "../instance-health/health-figures.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
 import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "../queue-store/queue.ts";
-import type { Blocker, TicketSource } from "../ticket-source/source.ts";
 import type { BlockersSwitch, HostLoad } from "./pool-figures.types.ts";
 import { deliberateHold } from "./pool-start.ts";
 

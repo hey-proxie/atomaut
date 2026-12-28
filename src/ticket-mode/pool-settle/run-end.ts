@@ -3,7 +3,7 @@
 /** How a run is ended and held: the end of a run and what its end starts, the refusal of an outcome, and the restore of a ticket the board moved. */
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { StateMove } from "../../plugins/contracts/tracker-records.types.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import { CONCLUDED, HANDED_BACK, pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";

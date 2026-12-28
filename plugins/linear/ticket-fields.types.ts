@@ -1,4 +1,4 @@
-import type { Assignee } from "../../src/plugins/contracts/tracker.ts";
+import type { Assignee } from "../../src/plugins/contracts/tracker-records.types.ts";
 
 /** A file a ticket carries as an attachment: its address and its title. */
 export type Upload = { url: string; title: string };

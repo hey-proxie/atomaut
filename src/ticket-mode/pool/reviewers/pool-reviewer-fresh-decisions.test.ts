@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
@@ -14,7 +15,6 @@ import { decisionLanded } from "../../pool-ticket-text/pool-decisions-change.ts"
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../../queue/queue-held-text.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
 

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { Ticket } from "../src/plugins/contracts/tracker-records.types.ts";
 import { answeredQuestions, answerToReview, asksOn, bodyAt, dayOf, firstAsks, queuedQuestions, withoutDecisionsFrom } from "../src/ticket-mode/auto-answers/past-cases.ts";
 import type { BodyRead, PastPull, PostedAsk, RecordedQuestion } from "../src/ticket-mode/auto-answers/past-cases.types.ts";
 import { sourcesFor } from "../src/ticket-mode/decisions/auto-answer.ts";
@@ -20,8 +21,7 @@ import type { PoolContext } from "../src/ticket-mode/pool/pool-context.types.ts"
 import { planTexts } from "../src/ticket-mode/pool-ticket-text/pool-ticket-text.ts";
 import { trackerOf } from "../src/ticket-mode/pull-opening/pr-open-ticket.ts";
 import { loadReviewerGate } from "../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import type { Ticket } from "../src/ticket-mode/ticket-source/source.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/host-file-reading.ts";
 import type { LeftOut, SessionFile, SourcesAsked, SourcesThen, TicketsThen } from "./collect-auto-answers.types.ts";
 
 const DOCUMENTS = ["AGENTS.md", "CLAUDE.md", "README.md"] as const;

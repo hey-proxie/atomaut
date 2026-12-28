@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ACCOUNT_LIMIT_FLAG } from "../accounts/account-limit.ts";
-import { writeJsonObject } from "../claims/claim-stall.ts";
+import { writeJsonObject } from "../claims/nudge-memory.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh/gh-author-fallback.ts";
 import { OPEN_PR_HOLD_FLAG } from "../lib/state-files/open-pr-hold-flag.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../messaging/core.ts";
@@ -22,7 +22,8 @@ import { CHAIRMAN_REFUSAL_FLAG } from "../work-gate/causes/rows-offer.ts";
 import { SESSION_PR_OUTSIDE_FLAG } from "../work-gate/outside-session-pr.ts";
 import { OWNERLESS_ASK_FLAG } from "../work-gate/ownerless-asks.ts";
 import { PACING_FLAG } from "../work-gate/pacing.ts";
-import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG, SAME_HEAD_REFAIL_FLAG } from "../work-gate/pr-orders/pr-gate-readings.ts";
+import { SAME_HEAD_REFAIL_FLAG } from "../work-gate/pr-orders/pr-gate-readings/checks-failing-order.ts";
+import { PR_OWNER_ROUTING_FLAG, ROW_REVIEW_SKILL_FLAG } from "../work-gate/pr-orders/pr-gate-readings/order-switches.ts";
 import { RECHECK_FLAG } from "../work-gate/shared-file-orders.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import type { AuditedFlagRecord, FlagOutcome, FlagSwitch, MachineryFlagSeams, StateReading, SwitchArguments, SwitchedFlagRecord, TextWriter } from "./machinery-flag.types.ts";

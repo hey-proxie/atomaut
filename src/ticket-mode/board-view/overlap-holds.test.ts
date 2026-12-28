@@ -5,8 +5,9 @@ import { CHANGESET_SCAFFOLD, SCAFFOLD_DIRS } from "../../host/scaffold-directori
 import { REGION_EXEMPT } from "../../pulls/pr-open-region.ts";
 import { ACCEPTANCE_DIR } from "../../specs/acceptance-file.ts";
 import { cutListNote, doesPathsOverlap, footprintOf, overlapWait } from "./overlap-hold.ts";
-import * as pullStatusAndNotes from "./pull-status-and-notes.ts";
-import { runStatus, waitNote } from "./pull-status-and-notes.ts";
+import { retargetNote } from "./pull-status-and-notes/run-notes.ts";
+import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "./pull-status-and-notes/waits-text.ts";
 import { holderOf, pulled, waitingOn } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 
@@ -149,8 +150,8 @@ test("A11-82: a run is not held by its own blockers, by a run that is blocked by
 test("A11-106: a finished run shows what its stacked pull requests need said of their bases, and no other run does", () => {
   const note = "Needs retarget: https://github.com/a11ign/agent-org/pull/1749 still targets nbf-1-fit, whose branch is gone: retarget it by hand";
   const finished = { ticket: { key: "NBF-2" }, phase: "finished", retargets: { "https://github.com/a11ign/agent-org/pull/1749": note } } as ViewEntry;
-  assert.equal(pullStatusAndNotes.retargetNote(finished), note);
-  assert.equal(pullStatusAndNotes.retargetNote({ ...finished, phase: "running" } as ViewEntry), null, "a running run says nothing of its bases");
-  assert.equal(pullStatusAndNotes.retargetNote({ ticket: { key: "NBF-3" }, phase: "finished" } as ViewEntry), null, "a run with no note says nothing");
+  assert.equal(retargetNote(finished), note);
+  assert.equal(retargetNote({ ...finished, phase: "running" } as ViewEntry), null, "a running run says nothing of its bases");
+  assert.equal(retargetNote({ ticket: { key: "NBF-3" }, phase: "finished" } as ViewEntry), null, "a run with no note says nothing");
   assert.equal(runStatus(finished), runStatus({ ticket: { key: "NBF-2" }, phase: "finished" } as ViewEntry), "the run's status does not change for the note");
 });

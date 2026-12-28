@@ -1,5 +1,6 @@
-import { nearestRank, NOT_DERIVABLE } from "../aggregate.ts";
-export {NOT_DERIVABLE} from "../aggregate.ts";
+import { NOT_DERIVABLE } from "../aggregate/constants.ts";
+import { nearestRank } from "../aggregate/tallies.ts";
+export { NOT_DERIVABLE } from "../aggregate/constants.ts";
 
 import type { TraceEvent } from "../store.ts";
 import type { ActionFiguresOptions, ColdFigures, FirstTurn, MoneyOptions, RenderExtra, SeatReportOptions, SeatWakes, SeatWakesOptions, TokenCounts, WakeCacheOptions, WakeTurns, WindowActionOptions, WritesByTtl } from "./wake-cache.types.ts";

@@ -37,7 +37,7 @@ import type { CheckedPushEnd, HeldLostPush, LostPushHandBack, PlannerSettling, P
 import { completeDone, handBackOfEdit, isWaitingToRetryWrite, resultWriteFailed } from "./result-completion.ts";
 import { appendOutcomes, roundEndsAt } from "./round-records.ts";
 import { end, finishRun, refuseOnce, settleFailed, whileHolding } from "./run-end.ts";
-export { reviewAtHead } from "../pr-state-machine/pr-state-machine.ts";
+export { reviewAtHead } from "../pr-state-machine/settle-and-review.ts";
 export { resettleRefusedPlans } from "./parked-plans.ts";
 export { blockedPullsOf, headCommitsOf, pullFilesOf, pullHeadsOf } from "./pull-reads.ts";
 export { NOT_COMPLETED_NOTE } from "./result-completion.ts";

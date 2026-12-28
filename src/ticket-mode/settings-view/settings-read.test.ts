@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { readSettingsView } from "./settings-read.ts";
 import type { SettingsReadOptions } from "./settings-read.types.ts";
 import type { View } from "./settings-view.types.ts";

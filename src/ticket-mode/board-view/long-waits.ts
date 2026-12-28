@@ -5,7 +5,7 @@ import { idleBlockerOf, idleWords } from "./idle-blocker.ts";
 import type { DeclaredWait, HolderMove, LongWait, RunMove, WaitTarget } from "./long-waits.types.ts";
 import { overlapWait } from "./overlap-hold.ts";
 import { reservedBy } from "./overlap-reserve.ts";
-import { waitsOn, workStatus } from "./pull-status-and-notes.ts";
+import { waitsOn, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { dayOf } from "./run-reason.ts";
 import { clockOf } from "./update-banner.ts";
 import { openPulls, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";

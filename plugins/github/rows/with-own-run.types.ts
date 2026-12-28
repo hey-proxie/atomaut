@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RunCarrying } from "./index.types.ts";
 
 /** An operation that takes a request, which carries the `run` its `gh` calls go through. */

@@ -1,4 +1,4 @@
-import type { QueueStep } from "./pr-state-machine.ts";
+import type { QueueStep } from "./merge-queue-types.types.ts";
 
 /** Why the merge group behind a removal failed. */
 export type Cause = "code" | "infrastructure";

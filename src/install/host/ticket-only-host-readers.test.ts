@@ -25,7 +25,7 @@ import type { ExecResult } from "../../plugins/manifest.ts";
 import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
 import { readProjectDeclaration } from "../../project/project-config.ts";
 import { homeRolesDirectory } from "../../project/project-roles.ts";
-import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks/promotion-gate.ts";
 import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
 import { freshDirectory, inProjectDirectory } from "./ticket-only-host-readers.test.support.ts";
 import type { Run } from "./ticket-only-host-readers.types.ts";

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { primaryCheckoutCdReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { primaryCheckoutCdReason } from "../../acceptance-commands/suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { builtInCheckoutOf } from "../../project/built-in-checkout.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";

@@ -9,7 +9,7 @@ import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { isPassedLine, jobFailureOf } from "../check-failures/job-failure.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+import type { ReadCheck } from "../pr-state-machine/red-check-transitions.types.ts";
 import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
 import type { CheckFromLogInput, CheckLogRead, LogReader } from "./check-log-reading.types.ts";
 

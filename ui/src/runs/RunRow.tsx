@@ -1,4 +1,6 @@
-import { isPublishable, repositoryLabel, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { isPublishable } from "../../../src/ticket-mode/board-view/pull-status-and-notes/publish-offers.ts";
+import { repositoryLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes/repository-labels.ts";
+import { shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes/shown-status.ts";
 import type { PullRef } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { pullsOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";

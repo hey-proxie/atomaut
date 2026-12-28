@@ -26,7 +26,7 @@
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";

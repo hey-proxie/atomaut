@@ -5,7 +5,7 @@ import type { DryRunOption, RepairableFinding } from "./host-finding-repairs.typ
  * `access` or `frozen` fix is left for a person lives in one place. Answers one line for each finding that carries a repair. A finding is a failure by being one, so each is a failed row named
  * `<unit>: <problem>`; no host repair restarts what live runs use, so no run is ever live to it. NEVER THROWS: a repair that fails is its line. The caller diagnoses again to see what is left.
  *
- * THE RUNNER IS IMPORTED HERE, NOT WITH THIS MODULE: the work gate imports `host-units.ts`, which imports this, and a static import would load the doctor's whole repair graph into every process that reads host drift.
+ * THE RUNNER IS IMPORTED HERE, NOT WITH THIS MODULE: the work gate imports `host-units/`, which imports this, and a static import would load the doctor's whole repair graph into every process that reads host drift.
  */
 export async function repairHostFindings(findings: readonly RepairableFinding[], { dryRun }: Readonly<DryRunOption>): Promise<string[]> {
   const { repairAll } = await import("../install/doctor/doctor-repair.ts");

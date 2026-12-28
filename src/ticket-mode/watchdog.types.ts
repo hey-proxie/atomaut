@@ -1,7 +1,7 @@
 import type { Sample } from "./host-pressure/sample.types.ts";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import type { WatchdogReason } from "./instance-health/watchdog-record.types.ts";
-import type { TicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 
 /** What `/api/health` answered, as far as the watchdog reads it. */
 export type HealthAnswer = Readonly<{ boardSnapshotAgeMs: number; figures: HealthFigures | null }>;

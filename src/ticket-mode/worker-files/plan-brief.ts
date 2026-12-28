@@ -4,6 +4,7 @@
  * The planning brief: the brief of a run that plans one ticket, and of a batch of tickets planned together, with the repositories, claims and lessons it is given.
  */
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
@@ -20,7 +21,6 @@ import { lessonsText } from "../retro/lessons-brief.ts";
 import type { DenyRule } from "../settings/index.types.ts";
 import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { filesText, parentText, replacedText, reposText, ticketCommentsText } from "./brief-sections.ts";
 import type { BatchBriefInputs, BatchTicket, PlanBriefInputs } from "./plan-brief.types.ts";
 import { PARENT_ONLY_PLAN, PATHS_RULE, PLANNER_DECISIONS } from "./planner-brief-rules.ts";

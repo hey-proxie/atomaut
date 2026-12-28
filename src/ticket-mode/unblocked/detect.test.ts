@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { idleTooLong, isAllDone, isFollowed, NONE_SEEN, observe, queued, UNBLOCKED_IDLE_MS } from "./detect.ts";
 import type { Listed } from "./detect.types.ts";
 

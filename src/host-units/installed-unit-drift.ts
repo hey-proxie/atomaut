@@ -10,8 +10,14 @@ import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-vers
 import { LATEST } from "../lib/versions/release-tag.ts";
 import { installPendingFindings } from "../update-tool-program.ts";
 import { reviewerDoorDrift } from "./gh-wrapper-and-notes.ts";
-import type { Finding } from "./host-drift-findings-and-notes.ts";
-import { codexTrustDrift, defaultSystemctl, failedUnits, hostIdentityDrift, humanLoginOnHost, identityDrift, orphanedUnits, supersededHostScripts, systemdUserAvailable, unitDrift, unitState } from "./host-drift-findings-and-notes.ts";
+import { codexTrustDrift } from "./host-drift-findings-and-notes/codex-trust-reading.ts";
+import { humanLoginOnHost } from "./host-drift-findings-and-notes/host-gh-login-reading.ts";
+import { hostIdentityDrift } from "./host-drift-findings-and-notes/identity-files-findings.ts";
+import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
+import { orphanedUnits } from "./host-drift-findings-and-notes/orphaned-units-findings.ts";
+import { supersededHostScripts } from "./host-drift-findings-and-notes/superseded-host-scripts.ts";
+import { defaultSystemctl, failedUnits, systemdUserAvailable, unitDrift, unitState } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
+import { identityDrift } from "./host-drift-findings-and-notes/unit-identity-findings.ts";
 import { modelEffortDrift, permissionModeDrift } from "./host-settings-drift.ts";
 import type { EmptyProjectUnitsSeams, HostInstallPendingSeams, HostUnitDriftOptions, NamesOrError, UnitNamePredicate } from "./installed-unit-drift.types.ts";
 import { missingUnitNodes, missingUnitPrograms } from "./missing-program-findings.ts";

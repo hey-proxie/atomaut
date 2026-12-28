@@ -27,8 +27,14 @@ const watched = new WeakMap<PoolContext, Map<string, number>>();
 /** Until when each pool reads the panes of its new-ticket and publish runs for the menu, whatever herdr calls them, after a restart. */
 const boardRunsUntil = new WeakMap<PoolContext, number>();
 
+/** How many boots and herdr restarts each pool has read. */
+const restartsRead = new WeakMap<PoolContext, number>();
+
+export const boardRunRestartsRead = (context: PoolContext): number => restartsRead.get(context) ?? 0;
+
 /** A boot or a herdr restart was just read by the pool `context`: its new-ticket and publish runs may be restored onto the menu. */
 export function watchBoardRunMenus(context: PoolContext): void {
+  restartsRead.set(context, boardRunRestartsRead(context) + 1);
   boardRunsUntil.set(context, context.now() + MENU_WATCH_MS);
 }
 

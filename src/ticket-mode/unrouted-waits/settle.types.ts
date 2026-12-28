@@ -1,5 +1,5 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { WaitKind } from "./detect.ts";
 import type { FiringWait } from "./detect.types.ts";
 import type { KindRecord } from "./state.types.ts";

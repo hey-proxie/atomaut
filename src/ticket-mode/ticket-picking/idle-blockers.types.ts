@@ -1,6 +1,7 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { IdleBlocker } from "../board-view/idle-blocker.types.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 
 /** What the sweep needs of the board: the tracker's reads and its completion, the queue and its one add, the saved choice, and who this instance is. */
 export type IdleBlockerDependencies = Readonly<{

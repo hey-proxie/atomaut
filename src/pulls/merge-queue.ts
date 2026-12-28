@@ -7,7 +7,7 @@ import { appendFileSync } from "node:fs";
 
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
+import type { QueuePull } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { gitCommonDirectory } from "./merge-guard.ts";

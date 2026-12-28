@@ -3,7 +3,7 @@
 /** How the board reads the heads, approvals and files of a run's open pull requests from GitHub's read of them. */
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { type PullHead } from "../board-view/view-types-and-filters.ts";
-import { reviewAtHead } from "../pr-state-machine/pr-state-machine.ts";
+import { reviewAtHead } from "../pr-state-machine/settle-and-review.ts";
 import type { PullRead } from "./pool-outcome.types.ts";
 import type { HeadTest } from "./pull-reads.types.ts";
 

@@ -1,6 +1,6 @@
 // @ts-check
 import type { PlannedCheck } from "./checks.types.ts";
-import type { ObserveSpec } from "./observe.ts";
+import type { ObserveSpec } from "./observe/watch-model.types.ts";
 
 /** A ticket line as the plan's section copies it: its text, its fields by name, and the fields that spilled past their line. */
 export type Written = { line: string; fields: Map<string, string>; spilled: Set<string> };

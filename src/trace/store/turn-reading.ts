@@ -1,11 +1,11 @@
 /**
  * Turns of a transcript, built from its records in one pass: the cost and the tool calls of each message, the time it ran, and the GitHub and repository writes it made.
  */
+import type { Tokens } from "../../ticket-mode/outcomes/index.types.ts";
 import type { Rec } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
+import { costOf } from "../../ticket-mode/outcomes/prices.ts";
+import { tokensOf } from "../../ticket-mode/outcomes/tokens.ts";
 import type { Previous } from "../ingest/ingest-state.types.ts";
-import { costOf } from "../pricing/prices.ts";
-import type { Tokens } from "../pricing/tokens.ts";
-import { tokensOf } from "../pricing/tokens.ts";
 import { commandHead } from "../shell-commands/command-head.ts";
 import type { TraceEvent } from "./event-types.ts";
 import type { ToolCall, ToolRead } from "./index.types.ts";

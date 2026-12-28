@@ -1,7 +1,7 @@
 /**
  * The lists of tickets the board reads: the Pick view's list, a person's or a label's, and the search, each with the query text it is read with.
  */
-import type { ScopePage, SearchOptions, Ticket } from "../../src/plugins/contracts/tracker.ts";
+import type { ScopePage, SearchOptions, Ticket } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import { issue, PAGE, query, TICKET_KEY } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";
