@@ -60,10 +60,11 @@ export const resizable = (ledger: Ledger): Lease[] => ledger.filter((lease) => i
 
 /**
  * The wide `lease` as it is after a look, by the `next` jobs: what it may have under way (`share`) and the most it may hold for those who wait (`called`). It is never under what it started with, whatever the
- * host's state, but for a call-back, and is not raised by that floor once it has gone under it. PURE.
+ * host's state, but for a call-back, and is not raised by that floor once it has gone under it, or past the most it can use (HEY-541). PURE.
  */
 export function wideResized(lease: ElasticLease, { share, called }: NextJobs): Lease {
-  return resizedTo(lease, Math.max(share, Math.min(lease.jobs, lease.elastic.startedJobs, called)));
+  const { startedJobs, most = Infinity } = lease.elastic;
+  return resizedTo(lease, Math.max(share, Math.min(lease.jobs, startedJobs, called, most)));
 }
 
 /** The jobs owed to the `claims` of the asks that wait, on `look`, by `lease` or by all leases: a wide one owes nothing to an ask short of memory, which its cores would not free. PURE. */

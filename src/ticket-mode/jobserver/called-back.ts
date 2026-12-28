@@ -13,7 +13,7 @@ import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { CallContext, CalledBack, Caller, Callers, Claimed, GivingBack, NextShare, Spare } from "./called-back.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import { holderWords, isElastic } from "./elastic.ts";
-import type { ElasticLease } from "./elastic.types.ts";
+import type { ElasticLease, HolderNames } from "./elastic.types.ts";
 import type { Lease, Ledger, ReadLook, Wanted } from "./index.types.ts";
 import { BREAK_CHECK_LEASE } from "./lease-parts.ts";
 import { tokensLeft, isWide } from "./ledger.ts";
@@ -32,11 +32,11 @@ const isGiver = (lease: Lease): lease is ElasticLease => isElastic(lease) && lea
 const callerOf = (waiter: Waiter, owed: Wanted): Caller => {
   const { ask, asker: { unit }, service } = waiter;
   const { jobs, memoryBytes } = owed;
-  return { label: `${ask.name} (${holderOf(unit, service ?? undefined)})`, jobs, memoryBytes };
+  return { label: `${ask.name} (${holderLabel({ unit, ...(service === null ? {} : { service }) })})`, jobs, memoryBytes };
 };
 
 /** How a person reads who holds `unit`, or `service`: its ticket's key, else {@link holderWords}. PURE. */
-const holderOf = (unit: string | null, service?: string): string => ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service ? { service } : {}) });
+export const holderLabel = ({ unit, service }: Readonly<HolderNames>): string => ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service === undefined ? {} : { service }) });
 
 /** What is called back from the leases of `look` by those of `from` who call: every one of its `rounds`, then each of its `waiters` that has waited long enough by `now`, sized by its `--min-jobs` with the `peaks`, else by `owedTo`. PURE. */
 export function calledBy(look: ReadLook, from: Callers): CalledBack {
@@ -118,5 +118,5 @@ export function givingBackWords(given: GivingBack): string {
   const items = name === BREAK_CHECK_LEASE ? "copies" : "items";
   const waits = more === 0 ? `${caller} waits` : `${caller} and ${more} more wait`;
   const when = wide === true ? "at the next look" : `after its running ${items}`;
-  return `${name} (${holderOf(unit, service)}) gives back ${cores} core${cores === 1 ? "" : "s"} ${when}: ${waits}`;
+  return `${name} (${holderLabel({ unit, ...(service === undefined ? {} : { service }) })}) gives back ${cores} core${cores === 1 ? "" : "s"} ${when}: ${waits}`;
 }

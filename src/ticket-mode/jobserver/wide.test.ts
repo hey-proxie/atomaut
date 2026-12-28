@@ -9,7 +9,7 @@ import { couldHoldOf, resizedTo, shareNow } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Ask, Lease, ReadLook } from "./index.types.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
-import { wideElastic, wideSized } from "./wide.ts";
+import { wideElastic, wideResized, wideSized } from "./wide.ts";
 import { commandKey, withPeak } from "../host-pressure/peaks.ts";
 import { lentBy, loansReturned } from "./ledger.ts";
 import { returnedMemory } from "./memory-return.ts";
@@ -173,4 +173,11 @@ test("HEY-528: a named total starts the workers it holds though few cores are fr
   const waiter = { ask: { pid: 9, name: "sw", wide: true, memoryBytes: 8 * GB }, asker: { pid: 9, unit: null }, since: 0 };
   const wanted = wideSized(waiter as never, lookOf([leaseOf("other", { jobs: 12 })]), {});
   assert.ok(wanted.jobs < 8 && wanted.workers! >= 8, JSON.stringify(wanted));
+});
+
+test("HEY-541: a wide lease is not raised to what it started with past the most it can use, and one whose most is its workers is resized as before", () => {
+  const next = { share: 1, called: Infinity };
+  const started = { startedJobs: 4, perJobBytes: GB, workers: 8 };
+  assert.equal(wideResized(leaseOf("wide", { elastic: { ...started, most: 8 } }), next).jobs, 4);
+  assert.equal(wideResized(leaseOf("wide", { elastic: { ...started, most: 2 } }), next).jobs, 2);
 });
