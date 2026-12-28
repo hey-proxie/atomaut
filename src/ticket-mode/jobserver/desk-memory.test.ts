@@ -8,6 +8,7 @@ import type { Look } from "./desk-memory.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
 
 const SCOPE = `${UNIT_A}-cmd-9.scope`;
+const OTHER_SCOPE = `${UNIT_A}-cmd-8.scope`;
 const MINUTE = 60_000;
 
 const granted = ({ answers }: ReturnType<typeof asked>): Lease => {
@@ -64,6 +65,14 @@ function hostUsing(bytes: number, availableBytes = 30 * GB) {
 /** Let `ms` pass on the clock of `world`. */
 function passed(world: MadeDesk["world"], ms: number): void {
   Object.assign(world, { now: world.now + ms });
+}
+
+/** A look, `minutes` later, at a host with `availableBytes` free where the command of `made` and a second one each use `bytes`. */
+function lookAtBoth(made: MadeDesk, { bytes, minutes = 1, availableBytes = 30 * GB }: Look): void {
+  const scopes = [SCOPE, OTHER_SCOPE].map((scope) => scopeSample({ unit: UNIT_A, scope, bytes }));
+  Object.assign(made.world, { sample: hostSample({ availableBytes, scopes }) });
+  passed(made.world, minutes * MINUTE);
+  made.desk.sweep();
 }
 
 const figures = ({ desk }: MadeDesk): number[] => {
@@ -258,7 +267,8 @@ test("HEY-525: nothing moves on a host that cannot be read", () => {
 test("HEY-525: a command with a history is booked at it, not at half a gigabyte a job", () => {
   const { desk, world } = madeUpDesk();
   Object.assign(world, { peaks: { "cmd:tests": [{ memoryBytes: 8 * GB, cores: 1, at: 0, jobs: 4 }] } });
-  assert.equal(tenths(granted(asked(desk, run({ jobs: 4 }))).memoryBytes), 9.6);
+  const lease = granted(asked(desk, run({ jobs: 4 })));
+  assert.equal(tenths(lease.memoryBytes), 9.6);
 });
 
 test("HEY-525: an elastic lease that holds fewer jobs than it has held books their share of what the command used", () => {
@@ -306,4 +316,44 @@ test("HEY-525: a lease whose scope is not seen is held back in full from the fre
   const before = made.desk.budget(null).memoryBytes;
   asked(made.desk, run({ jobs: 2, memoryBytes: 2 * GB }));
   assert.equal(before - made.desk.budget(null).memoryBytes, 2 * GB);
+});
+
+test("HEY-525: exactly half a gigabyte above the figure goes back all at once", () => {
+  const made = madeUpDesk();
+  asked(made.desk, run({ jobs: 1 }));
+  look(made, { bytes: 0 });
+  assert.equal(figures(made)[0], 0.5 * GB);
+});
+
+test("HEY-525: a lease booked at all it may use is still allowed that once it has given back, and is booked up to it", () => {
+  const made = madeUpDesk();
+  asked(made.desk, run({ jobs: 1 }));
+  look(made, { bytes: 0 });
+  look(made, { bytes: 0.8 * GB, minutes: 0 });
+  assert.deepEqual(figures(made), [GB, GB]);
+});
+
+test("HEY-525: an elastic lease that asks often and does not grow still gives back", () => {
+  const made = madeUpDesk();
+  const lease = granted(asked(made.desk, run({ jobs: 4, elastic: true })));
+  Object.assign(made.world, { state: { state: "busy", why: "load", quiet: 0 } });
+  asked(made.desk, { pid: 2, name: "other", jobs: 8 });
+  const ask = { pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: 4, perJobBytes: GB, running: 1 };
+  made.desk.share(ask);
+  for (const minutes of [1, 1, 1, 1]) {
+    look(made, { bytes: 0.4 * GB, minutes });
+    made.desk.share(ask);
+  }
+  const [{ elastic, jobs, mostJobs }] = made.desk.leases() as [Lease];
+  assert.deepEqual([elastic!.startedJobs, jobs < mostJobs!, tenths(elastic!.perJobBytes * mostJobs!)], [4, true, 0.9]);
+});
+
+test("HEY-525: two commands that grow at the same look share the free memory, not each take all of it", () => {
+  const made = madeUpDesk();
+  asked(made.desk, run({ jobs: 4 }));
+  asked(made.desk, run({ pid: 2, scope: OTHER_SCOPE, jobs: 4 }));
+  for (const minutes of [1, 1, 1, 1]) lookAtBoth(made, { bytes: 0.1 * GB, minutes });
+  lookAtBoth(made, { bytes: 3 * GB, minutes: 0, availableBytes: FLOOR + 2.4 * GB });
+  const booked = made.desk.leases().map((lease) => lease.memoryBytes);
+  assert.deepEqual(booked.map(tenths), [3.4, 3]);
 });
