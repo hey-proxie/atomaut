@@ -20,3 +20,7 @@ test("HEY-525: the three largest gaps are named, none under 1 GB and none that w
   assert.deepEqual(unusedBookings(ledger).map(({ name }) => name), ["four", "three", "two"]);
   assert.deepEqual(unusedBookings([leaseOf("under", 1.5, 0.6), leaseOf("unseen", 9)]), []);
 });
+
+test("HEY-525: a lease that booked exactly 1 GB more than it used is named", () => {
+  assert.deepEqual(unusedBookings([leaseOf("edge", 1.5, 0.5)]).map(({ name }) => name), ["edge"]);
+});

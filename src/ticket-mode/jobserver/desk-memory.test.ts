@@ -227,9 +227,83 @@ test("HEY-525: an elastic lease that grows has a minute for its new jobs before 
   look(made, { bytes: 0.4 * GB, minutes: 0 });
   look(made, { bytes: 0.4 * GB, minutes: 1 });
   const before = made.desk.leases()[0]!;
+  passed(made.world, 5 * MINUTE);
   const answer = made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: lease.jobs, perJobBytes: GB, running: lease.jobs });
   assert.ok(answer.ok && answer.jobs > before.jobs, JSON.stringify(answer));
   const grown = figures(made)[0];
   look(made, { bytes: 0.4 * GB, minutes: 59 / 60 });
   assert.equal(figures(made)[0], grown);
+  look(made, { bytes: 0.4 * GB, minutes: 1 / 60 });
+  assert.equal(figures(made)[0]! < grown!, true);
+});
+
+test("HEY-525: the peak is the most ever used, so a command that uses less again keeps its booking for that", () => {
+  const made = madeUpDesk();
+  asked(made.desk, run({ jobs: 9 }));
+  look(made, { bytes: 5 * GB, minutes: 0 });
+  lookMinutes(made, 8);
+  assert.deepEqual([made.desk.leases()[0]!.peakBytes, tenths(figures(made)[0]!)], [5 * GB, 6]);
+});
+
+test("HEY-525: nothing moves on a host that cannot be read", () => {
+  const made = madeUpDesk();
+  asked(made.desk, run({ jobs: 9 }));
+  look(made, { bytes: 0.4 * GB, minutes: 0 });
+  Object.assign(made.world, { sample: { unavailable: "no psi" } });
+  passed(made.world, 5 * MINUTE);
+  made.desk.sweep();
+  assert.equal(figures(made)[0], 4.5 * GB);
+});
+
+test("HEY-525: a command with a history is booked at it, not at half a gigabyte a job", () => {
+  const { desk, world } = madeUpDesk();
+  Object.assign(world, { peaks: { "cmd:tests": [{ memoryBytes: 8 * GB, cores: 1, at: 0, jobs: 4 }] } });
+  assert.equal(tenths(granted(asked(desk, run({ jobs: 4 }))).memoryBytes), 9.6);
+});
+
+test("HEY-525: an elastic lease that holds fewer jobs than it has held books their share of what the command used", () => {
+  const made = madeUpDesk();
+  const lease = granted(asked(made.desk, run({ jobs: 4, elastic: true })));
+  made.world.state = { state: "busy", why: "load", quiet: 0 };
+  asked(made.desk, { pid: 2, name: "other", jobs: 8 });
+  made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: 4, perJobBytes: GB, running: 1 });
+  const held = made.desk.leases()[0]!;
+  lookMinutes(made, 6);
+  const share = (0.9 * GB * held.jobs) / held.mostJobs!;
+  assert.equal(tenths(figures(made)[0]!), tenths(share));
+});
+
+test("HEY-525: the minute of a lease taken on by hold starts at the hold, however old the command is", () => {
+  const made = madeUpDesk();
+  made.world.now = 10 * MINUTE;
+  made.desk.hold({ pid: 1, name: "tests", scope: SCOPE, jobs: 4, memoryBytes: 4 * GB, at: 0, givesBack: true });
+  look(made, { bytes: 0.4 * GB, minutes: 59 / 60 });
+  assert.equal(figures(made)[0], 4 * GB);
+});
+
+test("HEY-525: a share that corrects a lease taken on by hold keeps the peak and the minute", () => {
+  const made = madeUpDesk();
+  const elastic = { startedJobs: 4, perJobBytes: GB };
+  made.desk.hold({ pid: 1, name: "tests", scope: SCOPE, jobs: 4, memoryBytes: 4 * GB, at: 0, givesBack: true, elastic });
+  look(made, { bytes: 2 * GB, minutes: 0 });
+  made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: 0, ...elastic, running: 4 });
+  const [{ peakBytes, stepAt }] = made.desk.leases() as [Lease];
+  assert.deepEqual([peakBytes, stepAt], [2 * GB, 1000]);
+});
+
+test("HEY-525: only an ask that waits for memory is told who holds unused memory", () => {
+  const made = madeUpDesk();
+  asked(made.desk, run({ jobs: 9 }));
+  look(made, { bytes: 0.4 * GB, minutes: 0 });
+  asked(made.desk, { pid: 2, name: "reading", jobs: 12, wait: true, memoryBytes: GB });
+  const [waiting] = made.desk.waiting();
+  assert.deepEqual([waiting!.reason.startsWith("waits for memory"), waiting!.unused], [false, undefined]);
+});
+
+test("HEY-525: a lease whose scope is not seen is held back in full from the free memory", () => {
+  const made = madeUpDesk();
+  Object.assign(made.world, { sample: hostSample({ availableBytes: FLOOR + 8 * GB }) });
+  const before = made.desk.budget(null).memoryBytes;
+  asked(made.desk, run({ jobs: 2, memoryBytes: 2 * GB }));
+  assert.equal(before - made.desk.budget(null).memoryBytes, 2 * GB);
 });
