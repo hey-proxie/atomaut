@@ -174,7 +174,7 @@ export class Desk {
   /** The asks that wait, the leases, and who is filled: with `asking`, an ask that is being answered, among them. */
   #asks(asking?: Waiter): Asks {
     const waiters = asking === undefined || this.#waiters.includes(asking) ? this.#waiters : [...this.#waiters, asking];
-    return { waiters, ledger: this.#ledger, isFilled: this.#seams.isFilled ?? (() => false), canStart: (waiter) => this.#canStart(waiter) };
+    return { waiters, ledger: this.#ledger, isFilled: this.#seams.isFilled, canStart: (waiter) => this.#canStart(waiter) };
   }
 
   /** What is called back from the elastic leases now (HEY-526), or from `lease`: nothing while the host is under pressure or its floor, when nothing is given. */

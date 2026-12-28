@@ -40,7 +40,7 @@ test("HEY-523: a new filled ask that would fit waits while a person's ask waits,
   assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 10, minJobs: 10, wait: true })));
   const filled = asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true });
   assert.ok(isWaiting(filled));
-  assert.match(JSON.stringify(filled.answers), new RegExp(String.raw`waits behind person \(${UNIT_B}\)`));
+  assert.match(JSON.stringify(filled.answers), new RegExp(String.raw`waits behind person \(${UNIT_B}\), which asked 0 min ago`));
   desk.serve();
   assert.ok(isWaiting(filled), "it still waits at the next pass");
 });
@@ -70,6 +70,8 @@ test("HEY-523: a filled run's elastic lease does not grow while a person's ask w
   const held = freedElastic(made, FILLED);
   assert.ok(isWaiting(asked(made.desk, { pid: PERSON, name: "person", jobs: 13, minJobs: 13, wait: true })));
   assert.equal(shareOf(made, held), held.jobs);
+  const answer = made.desk.share({ pid: FILLED, name: "check", at: held.at, startedJobs: held.elastic!.startedJobs, perJobBytes: held.elastic!.perJobBytes, running: held.jobs });
+  assert.match(JSON.stringify(answer), /so this one does not grow/);
 });
 
 test("HEY-523: a person's elastic lease gives no core to a filled ask that waits", () => {
@@ -116,6 +118,43 @@ test("HEY-523: what a filled run's lease gives back to the same run is listed", 
   assert.ok(isWaiting(asked(desk, { pid: FILLED, name: "second", jobs: 8, minJobs: 8, wait: true })));
   world.now += 61_000;
   assert.deepEqual(desk.givingBack().map(({ name }) => name), ["check"]);
+});
+
+test("HEY-523: a filled run's elastic lease gives back what it was lent to a person's ask", () => assertLentIsReturnedTo(PERSON));
+
+test("HEY-523: a filled run's elastic lease gives back what it was lent to an ask of its own run", () => assertLentIsReturnedTo(FILLED));
+
+/** Assert that a grown elastic lease of the filled run is told fewer jobs once an ask of the process `waiting` waits. */
+function assertLentIsReturnedTo(waiting: number): void {
+  const made = withFilled();
+  const { lease, jobs } = grownElastic(made, FILLED);
+  assert.ok(isWaiting(asked(made.desk, { pid: waiting, name: "other", jobs: 8, minJobs: 8, wait: true })));
+  assert.ok(shareOf(made, { ...lease, jobs }) < jobs);
+}
+
+test("HEY-523: a person's ask short of cores for longer than ten minutes still holds a filled ask", () => {
+  const { desk, world } = withFilled();
+  granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 8 }));
+  assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 10, minJobs: 10, wait: true })));
+  world.now += MEMORY_KEPT_MS;
+  assert.ok(isWaiting(asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true })));
+});
+
+/** The names of the leases listed as holding far less than they could, on the free host of `made`. */
+const smallNames = (made: MadeDesk): string[] => made.desk.small().map(({ name }) => name);
+
+test("HEY-523: a filled run's elastic lease is not listed as small while it may not grow", () => {
+  const made = withFilled();
+  const blocker = granted(asked(made.desk, { pid: SHELL, name: "blocker", jobs: 12 }));
+  granted(asked(made.desk, { pid: FILLED, name: "filled", jobs: 12, elastic: true }));
+  granted(asked(made.desk, { pid: PERSON, name: "person", jobs: 1 }));
+  made.desk.release(blocker.id);
+  made.desk.sweep();
+  made.world.now += 3_600_000;
+  made.desk.sweep();
+  assert.ok(smallNames(made).includes("filled"), "it is listed while nobody waits");
+  assert.ok(isWaiting(asked(made.desk, { pid: SHELL, name: "wide", jobs: 13, minJobs: 13, wait: true })));
+  assert.ok(!smallNames(made).includes("filled"));
 });
 
 /** What a grown elastic lease of the person's run is told once an ask of the process `waiting` waits for the cores it was lent, and what it had. */
