@@ -1,5 +1,5 @@
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 /** How long the read-back waits before each new try when the tracker cannot be read (A11-361): four reads in all, the last 20 seconds after the first. */
 export const READ_BACK_BACKOFF_MS: readonly number[] = [1000, 4000, 15_000];

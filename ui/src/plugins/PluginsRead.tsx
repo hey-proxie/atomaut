@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
-import { isRestartLike } from "../../../src/ticket-mode/board-view/reconnect.ts";
+import { isRestartLike, nextDelay } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
-import { nextDelay } from "../api/poll-schedule.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
 import type { PluginsAnswer, ViewConnection } from "../api/types.ts";
 import { dataAfterFailure } from "../api/use-poll.ts";

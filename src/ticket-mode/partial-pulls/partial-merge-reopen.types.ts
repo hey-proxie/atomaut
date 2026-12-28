@@ -1,6 +1,6 @@
 // @ts-check
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullState } from "../ticket-source/source.ts";
 
 /** The message a refusal carries, or null when it has none. */
 export type RefusalMessage = { message: string | null };

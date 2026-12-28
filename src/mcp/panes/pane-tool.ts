@@ -1,5 +1,5 @@
 // @ts-check
-import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "../../ticket-mode/pane-screen/pane-lines.ts";
 import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts";
 import { entryOf, readPane, readQueue } from "../board/board-reads.ts";

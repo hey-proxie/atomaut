@@ -13,8 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import type { MainAsked } from "./pool-foreign-checks.types.ts";
-import type { ForeignReds, ForeignRedsRead, MainRead, PassRead } from "./pool-foreign-checks.types.ts";
+import type { ForeignReds, ForeignRedsRead, MainAsked, MainRead, PassRead } from "./pool-foreign-checks.types.ts";
 
 /**
  * What a pass knows of the checks that fail where the run cannot mend them, for the open pull request at a URL of an entry (A11-215): `names` are the checks failing on the default branch's head or on other runs' pull requests,
@@ -38,7 +37,7 @@ const isTouchingNone = (read: PullFeedback, repository: string, paths: readonly 
 
 /**
  * Whether two runs are sequenced on purpose, one the other's blocker: the one stacked on the other runs its checks over the other's code, so a failure of one is the other's code speaking and says nothing
- * of the first (`exempt` in `pull-status-and-notes.ts` keeps them from holding each other for the same reason). PURE.
+ * of the first (`exempt` in `pull-status-and-notes/` keeps them from holding each other for the same reason). PURE.
  * @param entry one run
  * @param other the run it may be sequenced with
  */

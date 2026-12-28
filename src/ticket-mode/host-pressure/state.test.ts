@@ -4,10 +4,9 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import type { HostSample } from "./sample.types.ts";
-import {GB, hostSample, scopeSample, stall} from "./samples.test.support.ts";
+import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { cpuStall, heldLoad, heldLoadAfter, pressureState } from "./state.ts";
-import type { PressureState } from "./state.types.ts";
-import type { PressureCase } from "./state.types.ts";
+import type { PressureCase, PressureState } from "./state.types.ts";
 
 const psi = (over: Partial<HostSample["psi"]>): Partial<HostSample> => ({ psi: { memory: stall(), cpu: stall(), io: stall(), ...over } });
 

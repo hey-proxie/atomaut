@@ -2,7 +2,7 @@
 // @ts-check
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import { doesMergeBase, doesResumeOnConflict, isWatched } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase, doesResumeOnConflict, isWatched } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import { blockRoundLine } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "../change-hints/watch-scope.ts";

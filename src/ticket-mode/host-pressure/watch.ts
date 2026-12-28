@@ -39,8 +39,7 @@ import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
 import { CPU_SOME_MARK, cpuStall, IO_FULL_MARK, isMemoryPressed } from "./state.ts";
 import type { SetAside } from "./state.types.ts";
-import type { CommandStopped, WatchOptions, WatchSeams } from "./watch.types.ts";
-import type { KillTarget, Part } from "./watch.types.ts";
+import type { CommandStopped, KillTarget, Part, WatchOptions, WatchSeams } from "./watch.types.ts";
 
 /** The looks without pressure in a row that end a hold (15 s at one look in 5 s): the rule `state.ts` leaves `pressure` by. */
 export const QUIET_LOOKS = 3;

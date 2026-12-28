@@ -1,5 +1,4 @@
-import type { ScopeSample } from "./sample.types.ts";
-import type { HostSample } from "./sample.types.ts";
+import type { HostSample, ScopeSample } from "./sample.types.ts";
 
 /** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. `jobs` is how many jobs a command's lease held, so its memory can be shared out for each (HEY-246); a peak from an earlier release has none. */
 export type Peak = Readonly<{ memoryBytes: number; cores: number; at: number; jobs?: number }>;

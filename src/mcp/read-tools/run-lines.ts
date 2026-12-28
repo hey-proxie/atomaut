@@ -4,7 +4,7 @@
 
 import { currentStepOf } from "../../ticket-mode/board-view/plan-steps.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../ticket-mode/board-view/run-reason.ts";
 import type { PullHead, ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { pullsOf } from "../../ticket-mode/board-view/view-types-and-filters.ts";

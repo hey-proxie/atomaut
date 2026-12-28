@@ -1,6 +1,6 @@
+import { nextDelay } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import { failedToSend } from "./answer.ts";
 import type { Answer } from "./answer.types.ts";
-import { nextDelay } from "./poll-schedule.ts";
 import type { InFlight, Poller, PollerOptions, PollRunOptions } from "./poller.types.ts";
 
 const isHidden = (): boolean => document.visibilityState === "hidden";

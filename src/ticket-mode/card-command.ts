@@ -9,7 +9,7 @@
 import { queueFileOf } from "../install/instance-queue.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { cardNoteLines, NOTE_JOIN } from "./board-view/card-note.ts";
-import { shownStatus } from "./board-view/pull-status-and-notes.ts";
+import { shownStatus } from "./board-view/pull-status-and-notes/shown-status.ts";
 import { RUN_STATUSES } from "./board-view/view-types-and-filters.ts";
 import type { Card, CardPrinter, CardRequest, CardResult } from "./card-command.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";

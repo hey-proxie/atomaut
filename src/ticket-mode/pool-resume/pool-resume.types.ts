@@ -1,8 +1,7 @@
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { Entry, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
-import type { Restart, RestartRead } from "./owed-runs.types.ts";
-import type { OwedRun } from "./owed-runs.types.ts";
+import type { OwedRun, Restart, RestartRead } from "./owed-runs.types.ts";
 
 /** What one run's restart prompt runs over: the pool, the status this pass read, the restart and the owed runs, the listed run and the runs prompted so far. */
 export type PromptOnePr = Readonly<{ ctx: PoolContext; status: ReadonlyMap<string, string>; read: RestartRead; listed: Entry; prompted: Set<string>; }>;

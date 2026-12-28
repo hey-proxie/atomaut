@@ -9,7 +9,10 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CheckProgress, FailingCheck, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
 import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import { checkNames, type CheckStep, MAX_REFUSALS, runIdOf, shortHead } from "../pr-state-machine/pr-state-machine.ts";
+import { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
+import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
+import { checkNames, shortHead } from "../pr-state-machine/red-check-transitions.ts";
+import type { CheckStep } from "../pr-state-machine/red-check-transitions.types.ts";
 import type { OverrunFound, OverrunHead, StopRead, StopStep } from "./overrun-step.types.ts";
 
 const MINUTE_MS = 60_000;

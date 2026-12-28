@@ -1,4 +1,5 @@
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 
 /** What a search says of a target: a ticket covers it (`alike` when only its title is like it, `same-defect.ts`), none does, or the tracker could not be asked, which is an unknown and files nothing. */

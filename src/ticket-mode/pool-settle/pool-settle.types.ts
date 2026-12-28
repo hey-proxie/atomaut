@@ -1,6 +1,5 @@
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { ProposedEdit } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { Outcome, ProposedEdit } from "../queue/queue-entries-and-outcomes.ts";
 import type { EditOutcome } from "./index.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { PushCheck } from "./pool-push-check.types.ts";

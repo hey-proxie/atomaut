@@ -6,8 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { RowsRunners } from "../index.types.ts";
-import type { CommandRunner } from "../index.types.ts";
+import type { CommandRunner, RowsRunners } from "../index.types.ts";
 import { addBlockedByEdge, addSubIssueTo, closeCompletedRow, closingRowsOf, fileRowInMilestone, rateLimitDumpOf } from "./closing-rows.ts";
 
 /** A `run` that records the argument list it was given and answers what `answer` makes of it. */

@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import type { WorktreeGit } from "../../prune-worktrees/worktree-git.ts";
+import type { WorktreeGit } from "../../prune-worktrees/index.types.ts";
 import type { MemoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 import { formatAppliedReport, formatDryRunReport, formatStranded, SALVAGE_REF_PREFIX, strandedWork } from "../../prune-worktrees-program.ts";
 import type { RunBody } from "../index.types.ts";

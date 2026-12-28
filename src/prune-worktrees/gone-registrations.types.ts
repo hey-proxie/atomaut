@@ -1,5 +1,4 @@
-import type { WorktreeGit } from "./index.types.ts";
-import type { PruneReport } from "./index.types.ts";
+import type { PruneReport, WorktreeGit } from "./index.types.ts";
 /** What taking away the gone registrations runs with: the git reader, the clock, the dry-run flag and the report. */
 export type Take = { git: WorktreeGit; now: number; dryRun: boolean; report: PruneReport; };
 /** An error that may carry a `code` of any type, as Node's system errors do. */

@@ -1,8 +1,8 @@
 // @ts-check
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import { hostFileTextForRows, loadedCodeHost, PluginActivationRefusal, registerRowsReadHelpers } from "./code-host-slot.ts";
-import type { RowsRun } from "./contracts/code-host-rows.ts";
 import type { CodeHostRows } from "./contracts/code-host-rows.types.ts";
+import type { RowsRun } from "./contracts/code-host-rows/record-shapes.types.ts";
 import { defaultCatalog } from "./registry.ts";
 import type { OperationCall, RowOperation } from "./rows.types.ts";
 import { rowsReadHelpers } from "./rows-light-helpers.ts";

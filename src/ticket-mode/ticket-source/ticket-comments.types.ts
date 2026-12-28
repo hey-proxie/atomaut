@@ -1,4 +1,4 @@
-import type { TicketComment } from "./source.ts";
+import type { TicketComment } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** What the board read of a ticket's comments: the comments and whether the tracker gave every one, or why it read none. */
 export type CommentsRead = Readonly<{ kind: "read"; comments: readonly TicketComment[]; complete: boolean } | { kind: "unread"; why: string }>;

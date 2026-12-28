@@ -2,9 +2,7 @@ import type { TakeLook } from "../outside-calls/claim-retry.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ApprovedPull } from "../queue/run-log.types.ts";
 import type { Mend } from "../review-blocks/ask-worker.types.ts";
-import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewerRef } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewerRef, ReviewState } from "../reviewer-port/reviewer-port.ts";
 
 /** What a round answers of the reviewer's word: its `lines`, and the heads they ask about, those with requested changes (`requested`) and those with a block to mend (`mends`). */
 export type ReviewerWord = { lines: string[]; requested: ApprovedPull[]; mends: Mend[] };

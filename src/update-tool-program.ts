@@ -38,7 +38,7 @@
  * this command moved the checkout under the INSTALLED `a11ign-work-tick.service`, which still named them, and the tick crashed (exit 70). The tick is the only thing that
  * wakes `orchestrator`, whose job is to run `host:install`, so the break kept the one session that could mend it asleep. The programs are read off the installed units
  * and the installed `atomaut` launcher (a copy that `exec`s `src/bin.ts`: a rename of THAT breaks the command for every agent, not one unit); a tracked file at HEAD
- * that the release tag does not have is "lost by the move". With any lost the checkout STAYS, `host-units.ts` reports `host-install-pending` for the holders (the
+ * that the release tag does not have is "lost by the move". With any lost the checkout STAYS, `host-units/` reports `host-install-pending` for the holders (the
  * gate's `hostDriftOrders` wakes `orchestrator` with their names), and once the install has rewritten them to name programs the tag HAS the same check passes and the
  * checkout advances. A program already missing at HEAD is not "lost": the move cannot make it worse, and holding for it would hold for ever.
  *
@@ -82,7 +82,7 @@ const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const tagNames = (run: GitRunner): string[] => run(["tag", "--list"]).split("\n").filter((name) => name !== "");
 
 /**
- * THE INSTALL THE HELD CHECKOUT IS WAITING FOR, as `host:check` findings (`host-units.ts` adds them to `hostUnitDrift`, so the gate's `hostDriftOrders` wakes `orchestrator` with the
+ * THE INSTALL THE HELD CHECKOUT IS WAITING FOR, as `host:check` findings (`host-units/` adds them to `hostUnitDrift`, so the gate's `hostDriftOrders` wakes `orchestrator` with the
  * unit names from a tick that still runs). The SAME `programsLostByMove` and `dependencyDrift` the move asks, of the release it would pick, so the hold and the report cannot disagree. It
  * clears itself: once the install has rewritten the holders to name programs the release HAS, or `node_modules` holds the dependencies it declares, the next update advances.
  * A dependency finding is one `package.json` finding naming the command; `update-tool` runs that install itself on every tick, so it stands only after that install failed.
@@ -181,7 +181,7 @@ export function programsLostByMove({ tag, holders, root, run }: ProgramsLostQuer
 
 /**
  * The tracked files, relative to `root`, that a unit's `Exec*=` lines or the launcher's `exec` line name. Read by SHAPE (a token ending in a source extension, resolved against
- * the unit's last `WorkingDirectory=`), because this file must not import `host-units.ts` (see `longRunningUnits`); `node_modules/...` and the like are named by the same
+ * the unit's last `WorkingDirectory=`), because this file must not import `host-units/` (see `longRunningUnits`); `node_modules/...` and the like are named by the same
  * tokens and are dropped later by `programsLostByMove`, which asks git rather than the disk.
  * @param text @param {string} root @returns {string[]}
  */

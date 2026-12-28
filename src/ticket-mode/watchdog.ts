@@ -69,7 +69,7 @@ export async function main(argv: string[], seams: CommandSeams = {}): Promise<nu
 const logWithTime = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
 
 async function runCommand({ readSettings, err: reportError = (line) => process.stderr.write(`${line}\n`) }: CommandSeams): Promise<number> {
-  const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings/settings.ts"), import("../install/service.ts"), import("./remote-access/board-key.ts")]);
+  const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings/host-file-reading.ts"), import("../install/service.ts"), import("./remote-access/board-key.ts")]);
   const settings = settingsOrRefusal(readSettings ?? readTicketSettings, reportError);
   if (settings === null) return REFUSED_EXIT;
   const dependencies = service.defaultServiceDependencies();

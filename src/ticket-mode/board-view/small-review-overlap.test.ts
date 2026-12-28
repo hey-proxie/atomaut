@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { overlapHits, overlapHolders, overlapWait } from "./overlap-hold.ts";
-import { waitNote } from "./pull-status-and-notes.ts";
+import { waitNote } from "./pull-status-and-notes/waits-text.ts";
 import type { HoldCase } from "./small-review-overlap.types.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

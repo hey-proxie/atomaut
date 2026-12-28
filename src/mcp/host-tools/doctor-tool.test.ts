@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { DoctorLine } from "../../ticket-mode/after-merge/observe.ts";
+import type { DoctorLine } from "../../ticket-mode/after-merge/observe/watch-model.types.ts";
 import { CALL_MS } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";

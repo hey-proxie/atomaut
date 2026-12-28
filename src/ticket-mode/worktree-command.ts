@@ -2,9 +2,9 @@
 import { existsSync } from "node:fs";
 
 import { stepBranchOf } from "./board-view/plan-steps.ts";
-import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
+import { HOST_FILE_ENV,RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
+import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
 import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
 import type { CommandResult, MakeWorktreeOptions, Seams, TicketOptions, WorktreeRun } from "./worktree-command.types.ts";
 import { installDependencies } from "./worktree-ready/install.ts";

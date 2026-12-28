@@ -1,4 +1,4 @@
-import type { TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Text } from "./descent/subject.types.ts";
 
 /** A finding as it is compared: its title, the runs that found it, whose own tickets never cover it, and the titles held beside it, which say how common each word is. */

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
-import { waitNote, waitsOn } from "./pull-status-and-notes.ts";
+import { waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "./pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const AT = Date.UTC(2026, 9, 30, 12, 0);

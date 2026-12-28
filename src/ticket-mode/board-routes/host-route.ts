@@ -16,8 +16,7 @@ import { reserveOf } from "../jobserver/budget.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import { freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
-import type { ProcessorPart } from "./host-route.types.ts";
-import type { DefaultReaders, ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureRead, PressureSource, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
+import type { DefaultReaders, ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureRead, PressureSource, ProcessorPart, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
 
 /** The longest one service's state call may take before it is answered as failed. */
 const STATE_MS = 5000;

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { RESUME_PROMPT } from "../pool-resume/resume-prompt.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { whyNothingStarts } from "../pool-start/pool-start.ts";

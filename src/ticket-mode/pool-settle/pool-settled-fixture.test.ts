@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { poolWorkSettled, releasingAfter } from "./pool-settled-fixture.ts";
 import type { Gate, GateState, Held, Left, WhileHeld } from "./pool-settled-fixture.types.ts";

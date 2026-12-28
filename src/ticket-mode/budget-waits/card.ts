@@ -11,8 +11,7 @@ import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { askedWords, minutesWords } from "../jobserver/waiting.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import type { Line } from "./card.types.ts";
-import type { AskWaits, LaidCard, QueueUpdate } from "./card.types.ts";
+import type { AskWaits, LaidCard, Line, QueueUpdate } from "./card.types.ts";
 
 /** What lays the lines of the asks that `waits` reads over a queue. With no reader, or nobody waiting, a queue is answered as it came. */
 export function budgetCard(waits: AskWaits | undefined): QueueUpdate {

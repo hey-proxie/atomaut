@@ -4,7 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
-import type { Ticket } from "../../src/plugins/contracts/tracker.ts";
+import type { Ticket } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { send } from "./call-send.ts";
 import { issue } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";

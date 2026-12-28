@@ -18,8 +18,7 @@
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { Cores, TokensAndMemory } from "./budget.types.ts";
 import { ordinaryFloor, shortReason } from "./floor.ts";
-import type { Ledger } from "./index.types.ts";
-import type { Asker, Budget, Look, ReadLook, Reserve, Wanted } from "./index.types.ts";
+import type { Asker, Budget, Ledger, Look, ReadLook, Reserve, Wanted } from "./index.types.ts";
 import { freeMemory, freeTokens, holderOf } from "./ledger.ts";
 
 

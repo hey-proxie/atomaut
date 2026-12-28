@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 
 import { type HostConfig, parseHostConfig } from "../host/host-config.ts";
 import { writeGhWrapper } from "../host-units/gh-wrapper-and-notes.ts";
-import { wrapperFile, wrapperOf } from "../host-units/host-drift-findings-and-notes.ts";
+import { wrapperFile, wrapperOf } from "../host-units/host-drift-findings-and-notes/identity-files-findings.ts";
 import { keepPrevious } from "../host-units/keep-previous.ts";
 import { textOf } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { wrapperToolRefusal } from "../host-units/wrapper-tool-rule.ts";
@@ -20,8 +20,7 @@ import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
 import type { JudgedHost, MendableHostTool, ToolCheckIo, ToolCheckOutcome, WrapperPlan } from "./host-tool-cli.types.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "./paths.ts";
 import { DISK_READS, judgeHostTool, linkRefusal } from "./tool-copy/host-tool.ts";
-import { installedToolLink } from "./tool-copy/tool-versions.ts";
-import { toolDirectory as toolDirectory } from "./tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory as toolDirectory } from "./tool-copy/tool-versions.ts";
 
 const OK = 0;
 const NOT_OK = 1;

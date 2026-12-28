@@ -1,6 +1,6 @@
 // @ts-check
+import { isParked } from "../board-view/crashed-blockers.ts";
 import { isCompletedWithPartialOpen } from "../board-view/pull-settled.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";

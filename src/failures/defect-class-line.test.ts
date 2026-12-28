@@ -11,7 +11,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main as prOpen } from "../pulls/pr-open.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
+import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { kindRefusal, withKindLabel } from "../row-file/title-kind-and-label-refusals.ts";
 import { classLinesIn, DEFECT_LABEL, defectClassReport } from "./defect-class-line.ts";
 import type { OpenPrReaders, Restore } from "./defect-class-line.types.ts";

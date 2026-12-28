@@ -1,4 +1,4 @@
-import type { Blocker } from "../../ticket-source/source.ts";
+import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
 import type { setup } from "./run-setup-fixture.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";
 

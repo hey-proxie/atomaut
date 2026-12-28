@@ -16,11 +16,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, respond } from "../queue/queue-transitions.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { spendSendBack } from "./fixtures/plan-and-ci-fixture.test.support.ts";
 import { approvedRun } from "./fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { approvedPr, PLANNER, setup, source, startedRun, ticket, turnLine, writeTranscript } from "./fixtures/run-setup-fixture.test.support.ts";

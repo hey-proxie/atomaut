@@ -1,4 +1,4 @@
-import type { RowsRun as Run, TestsFirstFacts } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run, TestsFirstFacts } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ApproversOfArguments, FilesBetweenArguments, PathsOf, SubmittedReviewsOfResult, TestPathsNamedByArguments, TestsFirstReadsOfArguments } from "./tests-first-reads.types.ts";
 
 /**

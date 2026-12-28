@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

@@ -4,7 +4,8 @@
  */
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import type { BoardDeadlineClock, CheckOutcomeFields, EngineerLoad, Figure, FigureFields, MainColourReading, MetricRow, NamedCheck, PassRate, PassRateRun, QueueFailing, QueuePr, QueueReport, RedHoursFigure, Utilisation, WatchArguments, WatchReading } from "./org-watch.types.ts";
-import { mainColour, redWindows, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
+import type { redWindows } from "./org-watch/main-colour-reading.ts";
+import { mainColour, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 
 export { firstFailingAssertion, mainColour, redWindows, RUNS_PAGE_SIZE, runsHaveStopped } from "./org-watch/main-colour-reading.ts";

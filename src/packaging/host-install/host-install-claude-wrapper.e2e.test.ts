@@ -10,7 +10,7 @@
  *  2. WHAT IT LEAVES ALONE: a subcommand, a `--`, no workspace, a herdr that does not answer or answers for another workspace.
  *
  * WHAT IS NOT HERE: the roster that the seat list is rendered from, the install, `host:check` and the shadowing note are `host-units.test.ts`'s ("a11ign#4823"),
- * because they import `host-units.ts`, and a test file that does is charged `History: full` and declared in `work-gate.test.ts` (#2174). This file imports
+ * because they import `host-units/`, and a test file that does is charged `History: full` and declared in `work-gate.test.ts` (#2174). This file imports
  * nothing of the tool, so the row's Acceptance is the running half, which is the half no other file can pin.
  */
 import assert from "node:assert/strict";

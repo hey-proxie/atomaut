@@ -5,16 +5,13 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { parseLine } from "../../gh-ledger/parse-ledger.ts";
-import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { BOT, parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
-import { LEDGER_NOW } from "./reviewer-app-role.test.support.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { BOT, LEDGER_NOW, parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
 
 /**
  * Writes the wrapper a host renders for the identity and returns its path. It is built inside each test, never at import: a role the reader refuses turns that test red and not the whole file.

@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { standInTrackedListing } from "../../specs/region-paths.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { missEntries, missList } from "./list.ts";
 import { paperworkOf } from "./misses.ts";
 import type { Miss, PaperworkFacts } from "./misses.types.ts";

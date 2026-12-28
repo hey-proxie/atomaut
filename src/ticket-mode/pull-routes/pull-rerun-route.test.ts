@@ -8,8 +8,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { PullRouteDependencies } from "./index.types.ts";
-import type { ErrorBody } from "./index.types.ts";
+import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
 import { pullRerunRoute } from "./pull-rerun-route.ts";
 import type { BoardOptions } from "./pull-rerun-route.types.ts";
 

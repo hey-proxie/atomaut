@@ -2,8 +2,7 @@
 import { dirname } from "node:path";
 
 import { readLiveRuns } from "../instance-queue.ts";
-import { herdrSessionOfHost, type ServiceDependencies, ServiceRefusal, type Started, startService, unitFor } from "../service.ts";
-import { defaultServiceDependencies } from "../service.ts";
+import { defaultServiceDependencies, herdrSessionOfHost, type ServiceDependencies, ServiceRefusal, type Started, startService, unitFor } from "../service.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";
 import type { AnswerInUnitInput, MoveDependencies, MoveStartOptions, MoveTarget, RefusalInput, RegisterUnitInput, SayLine, StartInUnitInput, StepInput, StopOutsideInput } from "./herdr-move.types.ts";
 import { hostHerdrPlace } from "./herdr-place.ts";

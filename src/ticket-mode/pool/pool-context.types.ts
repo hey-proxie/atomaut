@@ -1,6 +1,7 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { IdleReason } from "../background-work/idle-reason.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { ClaudeLoginState } from "../claude-account/claude-login-hold.types.ts";
@@ -15,21 +16,18 @@ import type { WriteRetry } from "../outside-calls/result-write-retry.types.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { FlakeLog } from "../pull-reading/flakes.types.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
+import type { Queue, ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { MissingReviewer } from "../reviewer-missing/missing.ts";
 import type { ReviewerState } from "../reviewer-port/concern-states.types.ts";
 import type { ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
-import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
-import type { ReviewerRef } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
 import type { HostAlertState } from "../run-environment/host-alerts.types.ts";
 import type { LegacySweepState } from "../run-environment/legacy-temporary.types.ts";
 import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import type { WaitPolls } from "../wait-on/wait-watch.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
@@ -39,8 +37,7 @@ import type { OwnLogin } from "./own-login.ts";
 import type { WorkspaceCloses } from "./pool-close.types.ts";
 import type { ExposureState } from "./pool-exposure.types.ts";
 import type { Herdr, HerdrAsync } from "./pool-herdr.types.ts";
-import type { AttachRetry } from "./pool-seams.types.ts";
-import type { PoolDependencies } from "./pool-seams.types.ts";
+import type { AttachRetry, PoolDependencies } from "./pool-seams.types.ts";
 import type { Miss } from "./pool-state.types.ts";
 import type { createGate } from "./preflight.ts";
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */
@@ -147,7 +144,7 @@ export type PoolContext = Readonly<{
   restackSaid: Set<string>;
   /** What the board did about each pull request's base at the head it was read at, by the pull request's address (A11-286): one try for each head. Kept in memory: a restart asks the host once more, which answers a branch that has its base with up-to-date. */
   baseMerges: Map<string, BaseMerge>;
-  /** What the board last read of each repository's merge flow, by `owner/name` (A11-291), with when: kept for `MERGE_FLOW_TTL_MS` (`pool-watch.ts`), so a pull request that needs the reason is not a call to the host on every watch. Kept in memory: a restart asks once more. */
+  /** What the board last read of each repository's merge flow, by `owner/name` (A11-291), with when: kept for `MERGE_FLOW_TTL_MS` (`pool-watch/`), so a pull request that needs the reason is not a call to the host on every watch. Kept in memory: a restart asks once more. */
   mergeFlows: Map<string, Readonly<{ at: number; flow: MergeFlow | null }>>;
   /** The pull requests a read found merged or closed (A11-286), so a pull request the board opened and no entry holds any more is read once for a process and not again. */
   settledPulls: Set<string>;

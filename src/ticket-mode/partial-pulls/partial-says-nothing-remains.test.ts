@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { declarationOf, doesSayNothingRemain, namedTicketClosesReport, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1877";

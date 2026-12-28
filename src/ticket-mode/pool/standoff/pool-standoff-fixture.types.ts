@@ -1,5 +1,4 @@
-import type { FakePull } from "../../../plugins/fakes/code-host.ts";
-import type { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import type { createFakeCodeHost, FakePull } from "../../../plugins/fakes/code-host.ts";
 import type { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import type { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import type { Pool } from "../pool.ts";

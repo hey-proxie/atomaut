@@ -3,8 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Fetch } from "../api/request.types.ts";
 import type { QueueView } from "../api/types.ts";
 import type { DialogOverOptions } from "./new-ticket-after-writing.types.ts";
-import { writerRun, writingConfig } from "./new-ticket-fixtures.ts";
-import { writerBoard } from "./new-ticket-fixtures.ts";
+import { writerBoard, writerRun, writingConfig } from "./new-ticket-fixtures.ts";
 import { inDialog, openDialog, pageOver, pageWith, sent, standOn, strips, textOf, typeRequest } from "./new-ticket-harness.tsx";
 
 const QUEUE_DEFAULTS = { model: "sonnet", effort: "high", planModel: "opus", planEffort: "low", writerModel: "", writerEffort: "" };

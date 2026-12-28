@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { DuringHooks, FakeTicketOptions, Reads } from "./changed-tickets.types.ts";
 

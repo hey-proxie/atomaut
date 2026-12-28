@@ -36,7 +36,7 @@ import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { checkBody } from "../../pulls/pr-open.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { digest, editComment, editRefusal } from "../../tracker-comment-program.ts";
 import type { Ipv4Octets, NeuteredCheck, PatternEntry, RestorePatterns } from "./tracker-leak-refusal.types.ts";

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
@@ -11,7 +12,6 @@ import { RETRY_MS } from "../dependency-updates/sweep.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { fixKey } from "./fix-record.ts";
 import type { BoardOptions, QueuedCall } from "./sweep.types.ts";
 

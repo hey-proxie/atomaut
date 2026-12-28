@@ -1,7 +1,7 @@
 import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import type { PullState } from "../ticket-source/source.ts";
 
 /** A pull request a run holds that has no posted record yet, with its ticket's key and the record it has, if any. */
 export type Held = Readonly<{ key: string; url: string; record: ClosedWorkRecord | null; known: PullState | undefined }>;

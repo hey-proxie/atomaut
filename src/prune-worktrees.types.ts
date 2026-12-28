@@ -1,6 +1,4 @@
-import type { PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/index.types.ts";
-import type { OpenPulls } from "./prune-worktrees/index.types.ts";
-import type { WorktreeGit } from "./prune-worktrees/worktree-git.ts";
+import type { OpenPulls, PruneReport, Recovery, ReportedWorktree, WorktreeGit } from "./prune-worktrees/index.types.ts";
 import type { TicketHold } from "./ticket-mode/worktree-ready/worktree-hold.types.ts";
 import type { claimRefusal, recordRemoval, rowsClosed } from "./worktree/worktree-removal.ts";
 

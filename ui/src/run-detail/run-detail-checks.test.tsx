@@ -1,5 +1,4 @@
-import { RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
-import { detailStand } from "../../test/run-detail/run-detail-stand.ts";
+import { detailStand, RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
 import type { TicketCheck } from "../api/types.ts";
 import { pageFor, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 import { checkRowsOf } from "./run-detail-model.ts";

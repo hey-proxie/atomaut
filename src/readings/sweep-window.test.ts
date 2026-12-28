@@ -52,7 +52,7 @@ const {
   readSweepWindows, reportSweepWindows, sweepFilingReason, sweepFreezeReason, sweepMinutesLeft, sweepWindowState,
 } = await import("./sweep-window.ts");
 const { reportB4, sessionEligibilityReason } = await import("../row-claim-program.ts");
-const { createIssue } = await import("../row-file/roadmap-and-milestone-checks.ts");
+const { createIssue } = await import("../row-file/roadmap-and-milestone-checks/filing-a-row.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
 
 const MIN = 60_000;

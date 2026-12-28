@@ -7,7 +7,8 @@ import { test } from "node:test";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { buildCatalog } from "../../plugins/registry.ts";
 import { clones, PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
-import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
+import { parseTicketSettings } from "./settings-parse.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 /**
  * The settings a publisher block with the given fields gives the board.

@@ -1,10 +1,10 @@
 // @ts-check
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Written } from "../after-merge/follow-up.types.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { ReadBoard } from "../read-routes.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketCheck } from "./board-view.types.ts";
 import type { QueueListEntry } from "./queue-view.ts";
 

@@ -7,8 +7,8 @@ import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { rowsClosedBy } from "../../readings/wakes-per-row.ts";
 import { rowTracker } from "../../row-tracker.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import type { Move, TrackerClass } from "../aggregate.ts";
-import { MOVES } from "../aggregate.ts";
+import type { Move, TrackerClass } from "../aggregate/index.types.ts";
+import { MOVES } from "../aggregate/moves.ts";
 import type { TraceEvent } from "../store.ts";
 import { subjectOf, subjectsOf as subjectsOfKey } from "../store.ts";
 import { BUDGET_SPENT, isSpent } from "./github-budget.ts";
@@ -394,7 +394,7 @@ function namedByWakes(held: TraceEvent[], since: number) {
 const numbers = (list: unknown[]) => list.filter((number) => typeof number === "number");
 
 /**
- * The rows and pull requests ONE ledger key names, the way `aggregate.ts` reads it, so what is read here is what a repeat is judged by. A key naming none (`ready-queue-empty`) names none.
+ * The rows and pull requests ONE ledger key names, the way `aggregate/` reads it, so what is read here is what a repeat is judged by. A key naming none (`ready-queue-empty`) names none.
  * @param key the cause key of a wake
  */
 function namedByKey(key: string): Named[] {

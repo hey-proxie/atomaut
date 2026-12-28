@@ -1,7 +1,6 @@
 /**
  * A new identity goes live on one repository first and proves its effect there before it widens. The import of host-units-project.ts must come first: it names the fixture project the tool resolves at import.
  */
-import "../host-units-project.ts";
 import { PROJECT_ROOT } from "../host-units-project.ts";
 
 import assert from "node:assert/strict";

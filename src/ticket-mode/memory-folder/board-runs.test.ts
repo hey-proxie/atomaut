@@ -12,8 +12,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { startAgent } from "../pool-start/agent-pane-start.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { activateForReview } from "../review-command.ts";
-import { activeWithReviewing } from "../server/instance.ts";
-import { boardDependenciesOf } from "../server/instance.ts";
+import { activeWithReviewing, boardDependenciesOf } from "../server/instance.ts";
 import type { ActivationSeams } from "../server/instance.types.ts";
 import type { Activation, ActivationStandIn, InstanceParts, ReviewersPlace, ReviewersRemembered } from "./board-runs.test.types.ts";
 

@@ -27,7 +27,7 @@ const SPAWNING_MODULES: Readonly<Record<string, string>> = {
 
 /** The operations of the code host whose `gh` still runs through the synchronous runner `gh` of `code-host/code-host.ts`, each with why it never holds the instance's loop. Every other operation answers a promise (`ASYNCHRONOUS_READS`, `ASYNCHRONOUS_EVENT_OPERATIONS`). */
 const STILL_SYNCHRONOUS: Readonly<Record<string, string>> = {
-  armMerge: "no caller on the instance's loop: `CodeHostPort.armMerge` is declared in `ticket-port/port.ts` and nothing in ticket mode calls it; row mode arms through `arm-pr.ts` in a process of its own",
+  armMerge: "no caller on the instance's loop: `CodeHostPort.armMerge` is declared in `ticket-port/port.types.ts` and nothing in ticket mode calls it; row mode arms through `arm-pr.ts` in a process of its own",
 };
 
 const PULL = "https://github.com/owner/repo/pull/7";

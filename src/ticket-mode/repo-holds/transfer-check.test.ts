@@ -11,6 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { heldRuns } from "../pool-start/pool-figures.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { releaseRepository } from "./holds.ts";
 import type { StderrCapture, WhileLogged } from "./push-hold.types.ts";
@@ -123,7 +124,7 @@ test("HEY-109: a clone whose origin cannot be read, or is not a GitHub address, 
 });
 
 test("HEY-109: the release route refuses a transfer hold while the origin still names the moved repository, and releases it once the origin is repointed", async () => {
-  let queue = { entries: [], max: 3, paused: false, repoHolds: { [CLONE]: { kind: "transfer" as const, reason: "moved", since: 1, configured: OLD, movedTo: NEW } } } as import("../queue/queue-entries-and-outcomes.ts").Queue;
+  let queue = { entries: [], max: 3, paused: false, repoHolds: { [CLONE]: { kind: "transfer" as const, reason: "moved", since: 1, configured: OLD, movedTo: NEW } } } as Queue;
   const store = { get: () => queue, set: (next: typeof queue) => { queue = next; } };
   const answer = (origin: string | undefined) => repositoryHoldRoute({ store, clones: { [CLONE]: "/x" }, origins: async () => originOf(origin), wake: () => {}, view: () => "view" }, "POST", `/api/repo-holds/${CLONE}/release`);
   assert.deepEqual(await answer(`https://github.com/${OLD}.git`), [409, { error: `${CLONE}'s origin still names ${OLD}, which GitHub moved to ${NEW}: point the clone's origin at it first` }]);

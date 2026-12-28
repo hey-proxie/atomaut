@@ -1,5 +1,5 @@
 // @ts-check
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 import type { RoundCause } from "./run-log.types.ts";

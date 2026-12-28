@@ -5,7 +5,8 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 
 import { withinTime } from "../../install/time-limit.ts";
-import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { repositoryOf } from "../board-view/waits-on.ts";
 import { parsePaths } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -21,7 +22,6 @@ import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import type { BlockerAnswer, BlockersAsk, BlockerSettlement, BranchedBlocker, HeadNote, HeadRead, HeadReadArguments, HeadReads, HeadReadsArguments, PlanPaths, ProjectRepositoryArguments, ProjectSummaries } from "./blocker-and-plan-reads.types.ts";
 
 

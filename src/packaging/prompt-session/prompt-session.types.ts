@@ -1,3 +1,4 @@
+import type * as promptSessionProgramModule from "../../sessions/prompt-session-program.ts";
 import type { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session-program.ts";
 
 /** The parts of one clear-then-prompt call in these tests: the herdr runner, the session, the order's text, and its settings. */
@@ -12,4 +13,4 @@ export type TemporaryDirectoryBody = (directory: string) => void;
 /** A queue file to write: its path, how many orders it holds, and the age of the oldest in hours. */
 export type AgedOrderQueue = { path: string; count: number; oldestHours: number };
 /** What a test of a refused order changes about it. */
-export type RefusedOrder = Partial<Parameters<typeof import("../../sessions/prompt-session-program.ts").queueOrLose>[0]>;
+export type RefusedOrder = Partial<Parameters<typeof promptSessionProgramModule.queueOrLose>[0]>;

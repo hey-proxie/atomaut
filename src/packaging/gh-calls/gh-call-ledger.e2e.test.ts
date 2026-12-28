@@ -22,7 +22,7 @@ const WORKERS = "a11ign-ai-workers";
 const COST = 3;
 const GRAPHQL_BODY = `{"data":{"viewer":{"login":"x"}},"rateLimit":{"remaining":4990,"cost":${COST},"resetAt":"2026-10-04T15:00:00Z"}}`;
 
-/** NOT rendered through `host-units.ts`, which needs the project's git history, and the acceptance job that runs this file has none. */
+/** NOT rendered through `host-units/`, which needs the project's git history, and the acceptance job that runs this file has none. */
 const WRAPPER = renderedWrapper("gh-ledger-render-");
 
 /**

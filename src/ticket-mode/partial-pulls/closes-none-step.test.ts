@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { ciClosesReport, closesDeclarationReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
-import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { closingMentionsIn, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import { briefText } from "../worker-files/worker-files.ts";
 

@@ -1,4 +1,4 @@
-import type { StateMove } from "../../src/plugins/contracts/tracker.ts";
+import type { StateMove } from "../../src/plugins/contracts/tracker-records.types.ts";
 
 /** What moving a ticket's state reads of it: its id, its state's type and name, and the states its team has, with each one's type and position. */
 export type Stateful = { id: string; state: { type: string; name: string }; team: { states: { nodes: { id: string; name: string; type: string; position: number }[] } } };

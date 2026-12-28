@@ -7,8 +7,10 @@ import "../host-units-project.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { hostUnitDrift, permissionModeDrift, sessionModelDrift } from "../../host-units.ts";
 import { liveClaudeSessions, sessionModelNotes } from "../../host-units/gh-wrapper-and-notes.ts";
+import { permissionModeDrift } from "../../host-units/host-settings-drift.ts";
+import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
+import { sessionModelDrift } from "../../host-units/session-and-seat-drift.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import { answered, inTemporaryDirectory, keys, NO_SYSTEMD, rosterSeats, sessionsDirectory, settings, tierRows } from "./host-units-fixture.ts";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import { MAX_CAP_PLANS } from "../../queue/queue-cap.ts";

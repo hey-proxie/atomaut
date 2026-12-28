@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
@@ -16,7 +17,6 @@ import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory, writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Heard, WorldGiven } from "./pool-check-work.types.ts";
 

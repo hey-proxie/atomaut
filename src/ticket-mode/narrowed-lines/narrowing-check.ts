@@ -1,13 +1,13 @@
 // @ts-check
 
 /** What the board holds a plan's narrowings to before it writes them on the ticket (HEY-452): the judge's answer for a plan about to be attached, and no new one for a plan amended while the building runs. */
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { isTransient } from "../outside-calls/attach-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { HandedBackOutcome } from "../pool-settle/plan-attach.types.ts";
 import { askHeadless } from "../readiness/headless-claude.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Judgement, Narrowing } from "./narrowed-lines.types.ts";
 import { isWritten, unwrittenNarrowings } from "./narrowing-entry.ts";
 import { JUDGE_BOUNDS, judgeNarrowings } from "./narrowing-judge.ts";

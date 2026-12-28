@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 
 import type { PullRequest, RowReading } from "../../readings/wakes-per-row.ts";
-import { aggregate } from "../aggregate.ts";
 import { PRICES, type TraceEvent } from "../store.ts";
 import type { PullFields, ReadingFields, ReportForWeek, RepositoryPullFields, TurnFields, WakeFields, WeekStart } from "./aggregate-fixture.types.ts";
+import { aggregate } from "./report.ts";
 
 /**
  * Every source is a fixture: nothing here reads the real store, the home directory or GitHub. The two weeks are there so that "never pooled" can fail: an open row would move a figure if an average let it in.

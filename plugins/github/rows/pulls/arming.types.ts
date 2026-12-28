@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** A row's blocked-by edges as `gh issue view --json blockedBy` returns them. */
 export type BlockedByRow = { blockedBy?: { nodes?: unknown; totalCount?: unknown } } | null;

@@ -4,11 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { dismiss as dismissRun } from "../queue/queue-entries-and-outcomes.ts";
-import { claimantOf } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { claimantOf } from "../settings/instance-identity.ts";
 import { board, inProgress, queueFinished, ticket, trackerClaimedBy } from "./board-fixture.ts";
 
 /** Queues NBF-1 on board `served`: the answer's status, and its refusal's sentence, when it has one. */

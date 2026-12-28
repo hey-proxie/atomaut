@@ -1,8 +1,7 @@
 // @ts-check
 import { GENERIC_LEAK_PATTERNS } from "../../lib/guards/generic-leak-patterns.ts";
 import { stripAnsi } from "../../lib/text/strip-ansi.ts";
-import type { LeakPattern, Redacted, Redaction } from "./pane-redact.types.ts";
-import type { ErrorField } from "./pane-redact.types.ts";
+import type { ErrorField, LeakPattern, Redacted, Redaction } from "./pane-redact.types.ts";
 import { readSafetyPrompt } from "./safety-prompt.ts";
 import type { PanePrompt } from "./safety-prompt.types.ts";
 

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { declarationsDue, declare, mergedPullSet, recordDeclared, runPullUrls } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { declarationOf, doesSayCompletesOnMerge, pullsNamedIn } from "../ticket-source/ticket-references.ts";
 
 const A11_370_WORDS = "this is one of the run's two pull requests; the other is a11ign/agent-org (the board's wait note, start priority and its own `ci.yml`). The ticket completes when both have merged.";

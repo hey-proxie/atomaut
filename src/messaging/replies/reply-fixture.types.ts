@@ -1,8 +1,10 @@
+import type { Readers } from "../placeholders.types.ts";
+
 /** The settings a reply harness is built with: the most characters a reply may hold. */
 export type HarnessSettings = { maxText?: number; };
 
 /** The options a reply harness is built with: the readers that replace the fixture's own, and the settings. */
-export type HarnessOptions = HarnessSettings & { overrides?: Partial<import("../placeholders.types.ts").Readers>; };
+export type HarnessOptions = HarnessSettings & { overrides?: Partial<Readers>; };
 
 /** A reader as the counting wraps it: the arguments each takes differ. */
 export type CountedRead = (...given: never[]) => unknown;

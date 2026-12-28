@@ -1,3 +1,4 @@
+import type * as herdrAgentsModule from "../agents/herdr-agents.ts";
 import type { RebootHost } from "../host-kernel-program.ts";
 import type { TicketReads } from "../install/ticket-drain.types.ts";
 
@@ -12,7 +13,7 @@ export type HostRig = { calls: string[][]; clock: HostClock; stored: HostStored;
 
 /** The overrides a test gives `host` to shape the fake host it builds. */
 export type HostOptions = {
-    running?: string; boot?: string[]; agents?: ReturnType<typeof import("../agents/herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("../agents/herdr-agents.ts").readAgents>);
+    running?: string; boot?: string[]; agents?: ReturnType<typeof herdrAgentsModule.readAgents> | (() => ReturnType<typeof herdrAgentsModule.readAgents>);
     jobs?: string; record?: any; failReboot?: boolean; failStop?: boolean; unreadableRecord?: boolean; ignoreSeats?: string[];
     facts?: RebootHost | (() => RebootHost); tickets?: TicketReads; failHold?: boolean;
 };

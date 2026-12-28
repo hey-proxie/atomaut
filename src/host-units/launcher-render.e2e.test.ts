@@ -4,7 +4,7 @@
  * host.json's `tool` is a checkout that `update-tool` moves, while every unit runs `<agent-org home>/tool/current`. A launcher rendered with the checkout was a second version of the tool on every
  * agent's PATH, and the doctor's `atomaut command` row would fail on that host for good. So `@@tool@@` renders as `current` when this machine has one, and as host.json's `tool` when it has not.
  *
- * The import of `../packaging/host-units-project.ts` stays first: it makes a fixture project that `host-units.ts` resolves at import.
+ * The import of `../packaging/host-units-project.ts` stays first: it makes a fixture project that `host-units/` resolves at import.
  */
 import "../packaging/host-units-project.ts";
 

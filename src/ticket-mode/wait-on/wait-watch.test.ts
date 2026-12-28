@@ -4,8 +4,7 @@ import { test } from "node:test";
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitSeams } from "./wait-read.types.ts";
 import { judgedWait, POLL_EVERY_MS, pollWhenDue, UNREADABLE_SAID_AFTER } from "./wait-watch.ts";
-import type { WaitPolls } from "./wait-watch.types.ts";
-import type { BrokenWhen } from "./wait-watch.types.ts";
+import type { BrokenWhen, WaitPolls } from "./wait-watch.types.ts";
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const note = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "r", at: 1000, waits: [{ kind: "fleetJob", id: "fj-1" }, { kind: "fleetJob", id: "fj-2" }], ...over });

@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { checkedRuns } from "../checked-runs/detect.ts";
 import { listEntry } from "../queue-view/queue-view.ts";

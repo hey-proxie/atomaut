@@ -197,7 +197,7 @@ test("NEGATIVE CONTROL: a plugin file that imports core's code at run time is re
   const plugin = join(PLUGINS, "linear", "fixture.ts");
   assert.deepEqual(pluginFindings(plugin, 'import { escapeRegExp } from "../../src/lib/text/escape-regexp.ts";\n'), ["line 1: imports ../../src/lib/text/escape-regexp.ts at run time, outside its folder: a plugin imports core's types only"]);
   assert.deepEqual(pluginFindings(plugin, 'const lib = await import("../../src/lib/text/escape-regexp.ts");\n'), ["line 1: imports ../../src/lib/text/escape-regexp.ts at run time, outside its folder: a plugin imports core's types only"]);
-  assert.deepEqual(pluginFindings(plugin, 'import type { Ticket } from "../../src/plugins/contracts/tracker.ts";\nimport { keySource } from "./key.ts";\nimport { readFileSync } from "node:fs";\n'), []);
+  assert.deepEqual(pluginFindings(plugin, 'import type { Ticket } from "../../src/plugins/contracts/tracker.types.ts";\nimport { keySource } from "./key.ts";\nimport { readFileSync } from "node:fs";\n'), []);
 });
 
 test("A11-162 NEGATIVE CONTROL: a core file that runs tailscale, or names a tailnet host or Telegram's API, is reported (twin: a name used as a value, prose and a comment are not)", () => {

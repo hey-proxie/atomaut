@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { createLedger } from "../ledger/ledger.ts";
+import type { Readers } from "../placeholders.types.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply } from "./reply.ts";
 import type { SendOutcome } from "./reply.types.ts";
@@ -29,7 +30,7 @@ const ledgerNumbers = (function* countFrom() {
  * @param overrides the readers that replace the fixture's own
  * @param text the reply to send
  */
-export async function replyOver(overrides: Partial<import("../placeholders.types.ts").Readers>, text: string) {
+export async function replyOver(overrides: Partial<Readers>, text: string) {
   const { reply, provider } = harness({ overrides });
   return { provider, result: (await reply.send(text)) };
 }
@@ -81,7 +82,7 @@ export function refusalOf(outcome: SendOutcome) {
  * The fixture supplies no `open`, `fleet`, `gate` or `release`: a case that reads one passes it in `overrides`, and any other read of it fails by name.
  * @param overrides the readers that replace the fixture's own
  */
-export function fixtureReaders(overrides: Partial<import("../placeholders.types.ts").Readers> = {}) {
+export function fixtureReaders(overrides: Partial<Readers> = {}) {
   const calls: Record<string, number> = {};
   const counted = (name: string, read: CountedRead) => async (...arguments_: any[]) => {
     calls[name] = (calls[name] ?? 0) + 1;
@@ -97,7 +98,7 @@ export function fixtureReaders(overrides: Partial<import("../placeholders.types.
  */
 const unsupplied = (name: string) => async () => { throw new Error(`the fixture supplies no ${name} reader`); };
 
-function fixtureReaderTable(counted: CountedReader, overrides: Partial<import("../placeholders.types.ts").Readers>) {
+function fixtureReaderTable(counted: CountedReader, overrides: Partial<Readers>) {
   return ({
     ...suppliedReaders(counted),
     open: unsupplied("open"),

@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { RECOVERY_RESTARTS, RECOVERY_WINDOW_MS } from "../outside-calls/crash-retry.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { CrashFailures } from "./pool-crash-recovery.types.ts";
 
 const KEY = "NBF-1";

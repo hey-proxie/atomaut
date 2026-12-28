@@ -5,7 +5,10 @@ import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { APPROVED, ARM, FIRST_FLOW_NOTE, flowOf, FULL_FLOW, HEAD, HOUR_NOTE, LINE, MINUTE, never, NO_FLOW, NOW, PR, PRS, read, REPO, runWith, STUCK } from "./not-merging.test.support.ts";
 import { firstFlowNote, markedHeads, mergeNote, NOT_MERGING_MINUTES, NOT_MERGING_NEEDS_YOU_MINUTES, notMergingLine, stuckForAnHourNote, whyNotMerging } from "./not-merging.ts";
 import type { MarkWatch } from "./not-merging.types.ts";
-import { isWatched, runActions, runStatus, shownStatus, WAITS_ON_REVIEW, workStatus } from "./pull-status-and-notes.ts";
+import { isWatched } from "./pull-status-and-notes/pull-watch.ts";
+import { runActions } from "./pull-status-and-notes/run-actions.ts";
+import { shownStatus } from "./pull-status-and-notes/shown-status.ts";
+import { runStatus, WAITS_ON_REVIEW, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
 import { type PullHead, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 

@@ -1,4 +1,4 @@
-import type { StackBase } from "./pull-status-and-notes.ts";
+import type { StackBase } from "./pull-status-and-notes/blocker-stacking.types.ts";
 
 /**
  * The run a queued run was started stacked on because their files overlap (A11-374), recorded as the start is decided: the base's key, its repository, its branch, the commit the branch was at (`head`, null before it was read) and its first open pull request there (`url`),

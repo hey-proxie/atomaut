@@ -4,8 +4,7 @@ import type { PluginCheck, PluginSettings, Repair } from "../../src/plugins/mani
 import type { AnsweringCheckInput, EntryCheckInput, LocalPorts, ServedChecksInput, ServedPort, TailnetInput } from "./checks.types.ts";
 import { tailnetPortsOf } from "./exposure.ts";
 import { isMissing, parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, tailnetHosts, TAILSCALE_MS, tailscaleResultOf } from "./tailnet.ts";
-import type { PortState, Self } from "./tailnet.types.ts";
-import type { TailscaleResult } from "./tailnet.types.ts";
+import type { PortState, Self, TailscaleResult } from "./tailnet.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });

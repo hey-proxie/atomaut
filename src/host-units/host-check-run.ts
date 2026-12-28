@@ -10,8 +10,9 @@ import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.t
 import { hostIdentityInstall, hostNotes, reviewerDoorInstall, tickAppRoleSilent, tickRerenderGhWrapper, toolVersionNotes } from "./gh-wrapper-and-notes.ts";
 import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check-report.ts";
 import type { FixRun, SystemdAsked } from "./host-check-run.types.ts";
-import { wrapperOf } from "./host-drift-findings-and-notes.ts";
-import { readToolVersionAgreement, systemdUserAvailable, toolVersionFindings } from "./host-drift-findings-and-notes.ts";
+import { wrapperOf } from "./host-drift-findings-and-notes/identity-files-findings.ts";
+import { systemdUserAvailable } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
+import { readToolVersionAgreement, toolVersionFindings } from "./host-drift-findings-and-notes/tool-version-findings.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
 import { hostUnitDrift } from "./installed-unit-drift.ts";
 import { rowReviewSkillInstall } from "./row-review-skill.ts";

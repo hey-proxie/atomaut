@@ -1,6 +1,7 @@
 /**
  * The paths of the org's own machinery and the three lines a change to them must declare (flag, health signals, revert), checked before anything is sent (a11ign#5100).
  */
+import type { DiffReading } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.ts";
 
 /**
@@ -37,7 +38,7 @@ const NONE_WITH_REASON = /^none[ \t]*(?:—|--)[ \t]*\S.*$/;
  * @param diff the local diff reading, which is skipped when it is unreadable
  * @param body the pull request body
  */
-export function machineryRefusal(diff: import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading, body: string): string | null {
+export function machineryRefusal(diff: DiffReading, body: string): string | null {
   if (!diff.ok) return null;
   const touched = machineryFilesIn(diff.files);
   if (touched.length === 0) return null;

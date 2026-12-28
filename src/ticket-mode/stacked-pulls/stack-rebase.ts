@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { leftAlone } from "../board-view/pull-status-and-notes.ts";
+import { leftAlone } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

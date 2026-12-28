@@ -1,5 +1,5 @@
 /**
- * A leaf that imports only `node:` modules and one type, as `host-pnpm.ts` does: `host-units.ts` resolves the project it serves when it is imported, so a check that needs only a binary's output and a config file can be asked without one.
+ * A leaf that imports only `node:` modules and one type, as `host-pnpm.ts` does: `host-units/` resolves the project it serves when it is imported, so a check that needs only a binary's output and a config file can be asked without one.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

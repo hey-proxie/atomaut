@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { MergedOptions } from "./pool-sites.types.ts";
 import { refusingWrite } from "./refusing-fixture.ts";
 

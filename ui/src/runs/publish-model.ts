@@ -2,7 +2,9 @@
  * THE RULE IS board-view's. `publishable` decides which runs can be published, `isBeingPublished` which are held by the publish run under way, and `publishLabel`, `publishNote` and `publishTerminalLink` word them; this
  * file only adds the machine's gate (`/api/config`'s `publish`) and the words the five Publish boards draw.
  */
-import { isBeingPublished, isPublishable, publishNote, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { isPublishable } from "../../../src/ticket-mode/board-view/pull-status-and-notes/publish-offers.ts";
+import { isBeingPublished, publishNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes/publish-state.ts";
+import { shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes/shown-status.ts";
 import type { ConfigView } from "../api/types.ts";
 import type { RunEntry } from "./index.types.ts";
 import type { Publishing, PublishState, QueuePublish } from "./publish-model.types.ts";

@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { parseHostConfig } from "../host/host-config.ts";
-import { hostUnitsUpkeep } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { unitDrift } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 import { handOverSocket } from "./socket-handover.ts";
 import type { HandoverDependencies, ManagedUnits, ManagerChanges, ManagerStart } from "./socket-handover.types.ts";
+import { hostUnitsUpkeep } from "./unit-install-passes.ts";
 
 const SOCKET = "p-event-receiver.socket";
 const SERVICE = "p-event-receiver.service";

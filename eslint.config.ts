@@ -130,6 +130,15 @@ const REFUSED_COMMENTS: Linter.Config = {
 };
 
 /**
+ * Files that only pass on what others define, on purpose: each is an address that code outside `src/` imports from, so what stands behind it can move.
+ * Plugins take the messaging contract, its suite and its stand-in from `src/plugins/`, and other projects import `atomaut/tree-wide-guard`.
+ */
+const ENTRY_POINTS: Linter.Config = {
+  files: ["src/lib/tree-wide-guard.ts", "src/plugins/conformance/messaging.ts", "src/plugins/contracts/messaging.ts", "src/plugins/fakes/messaging.ts"],
+  rules: { "unicorn/no-barrel-files": "off" },
+};
+
+/**
  * The package's limit is 200 lines. This stays at the 500 the repository already keeps until the longer files are split, so that no file grows past 500 meanwhile.
  * `docs/lint-burndown.md` counts the files that are left.
  */
@@ -166,6 +175,7 @@ export default [
   STORED_FILE_NAME,
   REFUSED_COMMENTS,
   LONGEST_FILE,
+  ENTRY_POINTS,
   LOADED_FIRST,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,

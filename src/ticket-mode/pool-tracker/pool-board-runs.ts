@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
 import { numberIn } from "../../lib/values/number-in.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { afterMergeChecksPath, changeChecks } from "../after-merge/store.ts";
 import { recordWorkTickets } from "../after-merge/work.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
@@ -27,7 +28,6 @@ import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { noteFiled } from "../tracker-upkeep/sweep.ts";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "../worker-files/worker-files.ts";
 import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";

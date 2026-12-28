@@ -15,7 +15,7 @@ import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { BACKGROUND_GONE_MS, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { batchTracker, finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { agentIs, BATCH, BATCH_PLANNER, captureStderr, closes, endedOn, plannedBatch, PLANNER, put, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";

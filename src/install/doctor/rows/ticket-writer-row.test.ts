@@ -4,8 +4,7 @@ import { test } from "node:test";
 import type { PluginContract } from "../../../ticket-mode/plugin-settings/plugins.ts";
 import { diagnose } from "../diagnose.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { byName, HOST, hostWith, loaded, pluginsAs, TERMINAL } from "../fake-machine-fixture.ts";
-import { dependencies } from "../fake-machine-fixture.ts";
+import { byName, dependencies, HOST, hostWith, loaded, pluginsAs, TERMINAL } from "../fake-machine-fixture.ts";
 import type { TicketWriterRun } from "./ticket-writer-row.types.ts";
 
 /**

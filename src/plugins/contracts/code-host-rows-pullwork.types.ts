@@ -1,6 +1,6 @@
 /** Types of code-host-rows-pullwork. */
 
-import type { RowsRun } from "./code-host-rows.ts";
+import type { RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /** The head of a pull request: the branch it was opened from and the commit it is at. */
 export type PullHead = { ref: string; oid: string };

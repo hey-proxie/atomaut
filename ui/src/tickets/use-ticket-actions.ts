@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { batchChoice } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { batchChoice } from "../../../src/ticket-mode/board-view/pull-status-and-notes/pick-and-queue-labels.ts";
 import type { TicketView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady } from "./terminal.ts";

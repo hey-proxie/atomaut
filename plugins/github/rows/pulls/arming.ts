@@ -1,4 +1,4 @@
-import type { ArmingPullRead, QueueSeat } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ArmingPullRead, QueueSeat } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { armedNodeOf, armedReason } from "./armed-state.ts";
 import type { AddLabelsArguments, ArmMergeSeams, ArmOutcome, BlockedByRow, CommentBody, CommentOnPullArguments, ErrorSink, JumpToFrontArguments, LabelName, PullReadArguments, PullRefArguments, RowOfRepositoryArguments, TrunkRunsPageArguments } from "./arming.types.ts";
 

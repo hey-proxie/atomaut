@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { PullCommit } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /** What `blockedByOf` answers. */

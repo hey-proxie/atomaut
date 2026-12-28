@@ -2,6 +2,7 @@
  * The git part of a crash recovery: the tracked files a crash truncated are restored from HEAD, and the empty git files it left are moved aside and refetched.
  */
 
+import type { Dirent } from "node:fs";
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -102,7 +103,7 @@ function walkEmpty(directory: string, isWanted: EntryFilter = () => true): strin
   });
 }
 
-function readEntries(directory: string): import("node:fs").Dirent[] {
+function readEntries(directory: string): Dirent[] {
   try {
     return readdirSync(directory, { withFileTypes: true });
   } catch {

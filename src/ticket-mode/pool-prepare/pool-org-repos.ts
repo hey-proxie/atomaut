@@ -2,14 +2,14 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { holdWhileRunning } from "../../lib/running-work.ts";
 import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
-import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
+import { repositoryOf } from "../board-view/waits-on.ts";
+import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { hostFilePath } from "../settings/settings.ts";
 import { canCloneOrganisation, NOT_PICKED_WORDS } from "../worktree-ready/clone-organisation.ts";
 import { cloneKeyOf, ensureCloned, namedIn, readOrganisationAsync, unclonedOf } from "../worktree-ready/org-repos.ts";
 import type { OrgReading } from "../worktree-ready/org-repos.types.ts";

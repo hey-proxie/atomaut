@@ -1,5 +1,5 @@
 /** The `run` is handed in and nothing here spawns `gh`. */
-import type { Page, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { Page, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CollectedRows } from "./index.types.ts";
 import { readUnlessRefused } from "./rows-by-label.ts";
 import type { CutShort, FoldPageArguments, FoldPageResult, NewestMergedOfArguments, NodesCarrying, PageCall, PageWalkResult, ReadMergedPullRequestsArguments, ReadRowsSinceArguments, ReadRowsSinceAsyncArguments, RowsSinceDependencies, WalkedRows, WindowCutShortCarrying } from "./rows-since.types.ts";

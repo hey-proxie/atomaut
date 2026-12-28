@@ -3,8 +3,8 @@
  * Whether a ticket covers what the board is about to file (A11-554): a search of the tracker for an open ticket that names it, then for one closed in the last 7 days that does. A search that fails is an unknown, not a clear:
  * nothing is filed for it, and the next pass asks again.
  */
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { messageOf } from "../pool/pool-state.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 import type { Covering, SayLine, Sought, Tracker } from "./covering.types.ts";
 import { doesNameTarget } from "./detectors.ts";

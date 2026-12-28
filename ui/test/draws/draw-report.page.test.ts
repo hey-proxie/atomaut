@@ -12,8 +12,7 @@ import { NOW, outcomesFiles } from "../outcomes/outcomes-stand.ts";
 import { DETAIL_KEY, serveResponsive } from "../responsive/responsive-stand.ts";
 import { launchBrowser, startSite } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
-import type { Appended, Opener } from "./draw-report.page.types.ts";
-import type { DrawGlobal } from "./draw-report.page.types.ts";
+import type { Appended, DrawGlobal, Opener } from "./draw-report.page.types.ts";
 
 const shared = {} as SharedSite;
 beforeAll(async () => {

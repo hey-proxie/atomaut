@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a read about one commit of a repository: the repository, the commit's full id, and the executor that asks. */
 export type RepositoryCommitArguments = { repo: string; sha: string; run: RowsRun };

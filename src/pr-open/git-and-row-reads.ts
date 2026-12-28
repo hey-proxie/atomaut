@@ -3,10 +3,11 @@
  */
 import { execFileSync } from "node:child_process";
 
+import type { DiffReading } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/git/diff-base.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { readVerifyStamp } from "../specs/verify-stamp.ts";
@@ -118,7 +119,7 @@ export function loginThrough(gh: CommandRead, role?: string): string {
  * @param rest the args handed to `gh pr <mode>`
  * @param git the function that runs one git command and returns its stdout
  */
-export function localDiffReading(rest: string[], git: CommandRead = defaultGit): import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
+export function localDiffReading(rest: string[], git: CommandRead = defaultGit): DiffReading {
   const base = diffBaseOf(rest, git);
   try {
     return changedFilesReading(base, git);
@@ -132,7 +133,7 @@ export function localDiffReading(rest: string[], git: CommandRead = defaultGit):
  * @param base the ref the diff is taken against
  * @param git runs one git command and returns its stdout
  */
-function changedFilesReading(base: string, git: CommandRead): import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
+function changedFilesReading(base: string, git: CommandRead): DiffReading {
   const files = git(["diff", "--name-only", "--no-renames", "--diff-filter=ACMR", "-z", `${base}...HEAD`]);
   const added = git(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", `${base}...HEAD`]);
   return { ok: true, files: files.split("\0").filter(Boolean), added: added.split("\0").filter(Boolean) };

@@ -1,4 +1,4 @@
-import type { ReadGh, RowsTracker as Tracker } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ReadGh, RowsTracker as Tracker } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The page information of a project items read. */
 export type ProjectItemsPageInfo = { hasNextPage: boolean; endCursor: string };

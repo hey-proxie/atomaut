@@ -11,6 +11,7 @@ import { delimiter, join } from "node:path";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 
 import { loadActive, realPluginDependencies } from "../plugins/active.ts";
+import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { sendJson } from "./board-routes/local-http.ts";
@@ -18,6 +19,7 @@ import { startRequestHealth } from "./health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs } from "./instance-health/loop-minutes.ts";
 import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
 import { cachedWatchdogView, watchdogPath } from "./instance-health/watchdog-record.ts";
+import { hostFilePath } from "./jobserver/ticket-state-directory.ts";
 import { timedApartFromTracker } from "./outside-calls/tracker-wait.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
 import { pluginsApi } from "./plugin-settings/plugins-api.ts";
@@ -29,10 +31,8 @@ import type { AnswerHandler, AnswerTimedOptions, BoardPort, CommandOnPath, Lates
 import { reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { onListenFailure } from "./server/start-exit.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { hostFilePath } from "./settings/settings.ts";
 import type { RequestThreadData } from "./thread-messages.ts";
 import { applyCopies, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD } from "./thread-messages.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
 
 /**
  * What a read is given for the Claude Code plugins' contracts in place of running a program: the release read on the board thread, and the PATH read from the disk.

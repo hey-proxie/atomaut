@@ -1,4 +1,4 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** A workflow run on main as the reading takes it: its conclusion (`null` while in flight), its creation time and its ids. */
 export type MainRun = { conclusion: string | null; created_at: string; databaseId?: number; id?: number; };

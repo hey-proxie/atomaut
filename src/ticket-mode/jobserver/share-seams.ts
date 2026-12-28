@@ -6,8 +6,7 @@ import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import { budgetFor } from "./budget.ts";
 import { connectJobserver } from "./client.ts";
-import type { Budget } from "./index.types.ts";
-import type { ShareSeams } from "./index.types.ts";
+import type { Budget, ShareSeams } from "./index.types.ts";
 import type { StateDirectory } from "./share-seams.types.ts";
 import { jobserverSocket } from "./socket.ts";
 

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import type { ProgramExec, ProgramRun } from "./claim-runners-and-vocabulary.types.ts";

@@ -8,7 +8,7 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { QUIET_MS } from "../reviewer-stall/decide.ts";

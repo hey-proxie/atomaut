@@ -1,7 +1,7 @@
 /**
  * A ticket's blockers and the pull requests it links: the relations Linear stores, and the state of each pull request.
  */
-import type { Blocker, PullState } from "../../src/plugins/contracts/tracker.ts";
+import type { Blocker, PullState } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { Attached, BlockedTarget, BlockedTicket, BlockerLookup, BlockerRelations, IssueRelationCreateAnswer, TicketId } from "./blockers.types.ts";
 import { eachIssue, issue, noSuchTicket, query } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";

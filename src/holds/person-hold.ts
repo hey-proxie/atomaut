@@ -5,9 +5,8 @@
  *
  * @module
  */
-import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
-import type { PersonHold } from "./person-hold.types.ts";
-import type { PersonHoldInput } from "./person-hold.types.ts";
+import type { HoldEvent } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { PersonHold, PersonHoldInput } from "./person-hold.types.ts";
 
 const LIFTING_EVENTS: ReadonlySet<string> = new Set(["ReadyForReviewEvent", "AddedToMergeQueueEvent"]);
 const PUSH_EVENTS: ReadonlySet<string> = new Set(["PullRequestCommit", "HeadRefForcePushedEvent"]);

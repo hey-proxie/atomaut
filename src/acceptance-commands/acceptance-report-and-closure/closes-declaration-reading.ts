@@ -1,7 +1,7 @@
 /**
  * Reads a pull request's `Closes` declaration, the rows or tickets it names, and the reports the CI closes check prints from them.
  */
-import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker.ts";
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { CLOSES_FIELD } from "../../project/project-vocabulary.ts";
 import { namedTicketClosesReport } from "../../ticket-mode/ticket-source/ticket-references.ts";
 import { type ClosesDeclaration, type ClosesListDeclaration } from "../command-classes-and-declarations.ts";

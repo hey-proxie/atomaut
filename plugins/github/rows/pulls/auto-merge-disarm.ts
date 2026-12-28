@@ -1,4 +1,4 @@
-import type { DisarmSeat } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { DisarmSeat } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { PullDisarmArguments } from "./auto-merge-disarm.types.ts";
 
 const DISARM_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r)"

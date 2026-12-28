@@ -1,5 +1,5 @@
-import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { TicketText } from "../../plugins/contracts/tracker-records.types.ts";
 import type { TextsRead } from "../start-order/follow-priority.types.ts";
 export type Reads = { changedSince: number[]; stateTypes: string[][]; texts: string[][] };
 

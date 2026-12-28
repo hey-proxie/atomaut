@@ -1,6 +1,5 @@
 /**
  * This file must not import the stall clock: its imports reach `arm-pr.ts`, which asks `closes-mismatch-check.ts` for a claim, so that import would be a cycle.
- * `claim-stall.ts` re-exports every name here, so renaming one breaks its importers.
  */
 import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
 import type { ClaimRecord, RowComment } from "./claim-record.types.ts";

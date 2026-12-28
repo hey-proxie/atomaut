@@ -5,7 +5,8 @@
  */
 import { overlapWait, repositoryPath } from "../../../ticket-mode/board-view/overlap-hold.ts";
 import { fileWaits, reservedBy } from "../../../ticket-mode/board-view/overlap-reserve.ts";
-import { runActions, waitsOn } from "../../../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runActions } from "../../../ticket-mode/board-view/pull-status-and-notes/run-actions.ts";
+import { waitsOn } from "../../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "../../board/board-reads.types.ts";
 import type { AttentionItem } from "../../needs-attention.types.ts";

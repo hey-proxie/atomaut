@@ -1,4 +1,5 @@
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** What the route reads and writes the ticket through, and the clock its entry is dated by: `landed` is told of the ticket as the tracker shows it with the decision, for a caller that keeps a copy (HEY-207); `wait` is the pause before a read-back that lacks the entry is made again. */
 export type DecisionDependencies = Readonly<{ source: TicketSource; now: () => number; landed?: (ticket: Ticket) => void; wait?: () => Promise<void>; recorded?: DecisionRecorder }>;

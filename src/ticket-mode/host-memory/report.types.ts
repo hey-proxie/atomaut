@@ -1,5 +1,4 @@
-import type { Sample } from "../host-pressure/sample.types.ts";
-import type { HostSample } from "../host-pressure/sample.types.ts";
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 
 /** What the report reads and writes: the sample (none when absent), the watchdog's record, which the marker lies beside, and its log. */

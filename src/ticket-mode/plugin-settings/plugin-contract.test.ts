@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { contractRows, hostFactsOf, readPluginContract, skillRefs } from "./plugin-contract.ts";
 import type { Contract, ContractOnly, ContractRow, HostFacts, MalformedReason, RowsOptions } from "./plugin-contract.types.ts";
 

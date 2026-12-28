@@ -4,8 +4,7 @@
  */
 
 import type { LedgerEntry } from "./index.types.ts";
-import type { SharePr } from "./settle-points.types.ts";
-import type { PlacePr } from "./settle-points.types.ts";
+import type { PlacePr, SharePr } from "./settle-points.types.ts";
 
 /**
  * @param entry the ledger line of one call

@@ -4,11 +4,11 @@
  * The grill brief: the brief of a run that asks a person the open decisions and the behaviour of one ticket, and writes their answers to the run's decisions file.
  */
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { MISSING_SKILL, quoted } from "../brief-text/brief-common.ts";
 import { DECISIONS_FILE } from "../run-filing/writer.ts";
 import { openDecisionOf, sectionsNeeded } from "../ticket-source/open-decisions.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketFolder, TicketInput } from "./grill-brief.types.ts";
 
 /**

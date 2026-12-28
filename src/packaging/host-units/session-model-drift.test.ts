@@ -8,8 +8,10 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { after, test } from "node:test";
 
-import { hostUnitDrift, modelEffortDrift, permissionModeDrift, sessionModelDrift } from "../../host-units.ts";
 import { lastModelIn } from "../../host-units/gh-wrapper-and-notes.ts";
+import { modelEffortDrift, permissionModeDrift } from "../../host-units/host-settings-drift.ts";
+import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
+import { sessionModelDrift } from "../../host-units/session-and-seat-drift.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { CLAUDE_EFFORTS, DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL, PROFILES } from "../../worker-profile.ts";

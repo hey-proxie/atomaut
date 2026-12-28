@@ -13,7 +13,10 @@ import type { RecordVerdict } from "./acceptance-report-and-closure/mutation-mea
 import { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
 import type { Classification, ClosesListDeclaration, ClosesReference, Section } from "./command-classes-and-declarations.ts";
 import { deriveClosureRequirements, doesNeedToken, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities } from "./command-classes-and-declarations.ts";
-import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, testFilesRunBy, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
+import { runAcceptanceCommand } from "./suite-and-checkout-commands/acceptance-command-runner.ts";
+import { primaryCheckoutCdReason, tsxAcceptanceReason } from "./suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
+import { extractAcceptanceSection, extractSection, stripTrailingCommentary } from "./suite-and-checkout-commands/pr-body-section-reading.ts";
+import { namedTestFiles, runsTheWholeSuite, testFilesRunBy } from "./suite-and-checkout-commands/suite-test-file-population.ts";
 export type { BodyReport, BodyReportInput } from "./acceptance-report-and-closure.types.ts";
 export { ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
 export { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "./acceptance-report-and-closure/command-line-checks.ts";

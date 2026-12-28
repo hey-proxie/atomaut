@@ -1,4 +1,4 @@
-import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ToolVerdictOptions } from "./tool-verdicts.types.ts";
 
 /** A call of an `mcp__` tool: the tool as it was named, the name it is judged under, its input, and the options of the run. */

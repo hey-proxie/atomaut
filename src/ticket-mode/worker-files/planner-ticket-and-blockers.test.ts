@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { diffText } from "../brief-text/brief-ticket-text.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { BLOCKERS, clones, FINDING, OPEN_PULL, READ, READ_LINE, ticket, UNREAD_PULL } from "./brief-fixture.ts";
 import { batchPlanBriefText, planBriefText } from "./worker-files.ts";

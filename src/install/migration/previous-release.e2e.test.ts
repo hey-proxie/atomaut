@@ -45,7 +45,7 @@ function previousRelease(): string {
 /** What the program run in the previous release prints: what the two readers its runs use (tolerant since v0.468.5) answer for a host file, and the keys it describes. */
 const PROBE = `
 import { readFileSync } from "node:fs";
-import { readTicketSettings } from "./src/ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "./src/ticket-mode/settings/host-file-reading.ts";
 import { parseHostConfig } from "./src/host/host-config.ts";
 import { defaultSchema } from "./src/plugins/schema.ts";
 const text = readFileSync(process.argv[2], "utf8");

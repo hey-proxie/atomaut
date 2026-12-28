@@ -1,8 +1,7 @@
 import type { BrowserContext, Page } from "playwright-core";
 
 import { serveInstance } from "./instance-routes.ts";
-import type { Seen } from "./return-visit.page.types.ts";
-import type { SkeletonGlobal } from "./return-visit.page.types.ts";
+import type { Seen, SkeletonGlobal } from "./return-visit.page.types.ts";
 import { runsStand } from "./runs/runs-stand.ts";
 import { launchBrowser, startSite } from "./site.ts";
 import type { SharedSite } from "./site.types.ts";

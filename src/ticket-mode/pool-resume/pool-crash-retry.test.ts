@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { messageOf } from "../pool/pool-state.ts";
@@ -10,7 +11,6 @@ import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { adoptCrashed } from "../queue/queue-readopt.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { finishCrashed } from "./pool-crash-retry.ts";
 import type { ErrorSource, FailureSource } from "./pool-crash-retry.types.ts";
 

@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runActions, runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
+import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { enqueue, retry } from "./queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, pr, queuedA, readyToMerge, ticket } from "./queue-fixture.ts";
