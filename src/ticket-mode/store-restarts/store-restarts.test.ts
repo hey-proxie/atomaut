@@ -205,8 +205,8 @@ test("a kill in such a gap is counted, with its own time", async () => {
   await gap.look();
   gap.kill();
   gap.state.containers = [container({ restarts: 1 })];
-  const [line] = await gap.reasons((3 * LISTED_MS) / MINUTE);
-  assert.match(line ?? "", /restarted 1 time since 2026-12-27 23:01Z, when the board had last looked, last at 23:01Z; the kernel killed it for memory 1 time/);
+  const [line = ""] = await gap.reasons((3 * LISTED_MS) / MINUTE);
+  assert.match(line, /restarted 1 time since 2026-12-27 23:01Z, when the board had last looked, last at 23:01Z; the kernel killed it for memory 1 time/);
 });
 
 test("the first look only takes the counts down, and a kill before it is never counted", async () => {
