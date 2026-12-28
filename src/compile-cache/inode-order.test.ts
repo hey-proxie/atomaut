@@ -199,13 +199,13 @@ test("where the folder cannot be listed with inode numbers it is emptied as the 
   let disk = 0;
   const listBatch: BatchLister = () => {
     disk = 9;
-    throw new Error("ls could not list it: unrecognized option '--zero'");
+    throw new Error("spawnSync python3 ENOENT");
   };
   const made = setAsideHost(101, { listBatch, pressure: () => pressed(disk) });
   const lines = timer(made.at);
   assert.equal(existsSync(made.directory), false);
   assert.deepEqual(made.at.pauses, [1_000]);
-  assert.ok(lines.includes(`  ${DOOMED} is emptied in the order its directory gives, not in inode order: ls could not list it: unrecognized option '--zero'`), lines.join("\n"));
+  assert.ok(lines.includes(`  ${DOOMED} is emptied in the order its directory gives, not in inode order: spawnSync python3 ENOENT`), lines.join("\n"));
 });
 
 test("a directory in a set-aside folder is noted once, and ends the folder's turn", () => {

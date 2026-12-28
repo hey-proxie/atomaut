@@ -1,4 +1,4 @@
-/** HEY-509: the real `ls` and `head` behind the lister, and the program's own default for it. */
+/** HEY-509: the real `python3` behind the lister, and the program's own default for it. */
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,11 +22,11 @@ test("the lister names every entry with its inode number and says which is a dir
   assert.equal(listBatch(directory, 2).length, 2);
 });
 
-test("a folder that cannot be listed throws with what ls said", () => {
-  assert.throws(() => listBatch(join(temporaryDirectory("inode-order-"), "gone"), 10), /ls could not list .*No such file/);
+test("a folder that cannot be listed throws with what python3 said", () => {
+  assert.throws(() => listBatch(join(temporaryDirectory("inode-order-"), "gone"), 10), /python3 could not list .*No such file/);
 });
 
-test("with no lister given, the program empties a set-aside folder through the real ls", () => {
+test("with no lister given, the program empties a set-aside folder through the real python3", () => {
   const at = host({ listBatch: undefined });
   noPile(at);
   const directory = folder(at.root, DOOMED_PREFIX + UNUSED, { entries: {} });
@@ -36,16 +36,14 @@ test("with no lister given, the program empties a set-aside folder through the r
   assert.ok(lines.every((line) => !line.includes("not in inode order")), lines.join("\n"));
 });
 
-test("an ls that is not GNU's, which would read every file, is not used, and gnuls is taken before ls", () => {
-  const bin = temporaryDirectory("inode-order-bin-");
-  writeFileSync(join(bin, "gnuls"), "#!/bin/sh\necho 'ls (uutils coreutils) 0.10.0'\n", { mode: 0o755 });
-  withFirstOnPath(bin, () => assert.throws(() => listBatch(bin, 10), /gnuls is not GNU ls/));
+test("where python3 is not found the listing throws", () => {
+  const empty = temporaryDirectory("inode-order-bin-");
+  withOnlyPath(empty, () => assert.throws(() => listBatch(empty, 10), /ENOENT/));
 });
 
-/** Runs `act` with `directory` searched before every other on `PATH`, which the lister's shell inherits. */
-function withFirstOnPath(directory: string, act: Act): void {
-  const before = process.env.PATH;
-  runThenRestore(act, `${directory}:${before}`, before);
+/** Runs `act` with `directory` as the whole `PATH`, where the lister's program is looked for. */
+function withOnlyPath(directory: string, act: Act): void {
+  runThenRestore(act, directory, process.env.PATH);
 }
 
 /** Runs `act` while `PATH` is `during`, and puts `after` back. */

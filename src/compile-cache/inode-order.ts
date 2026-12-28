@@ -17,16 +17,17 @@ import type { Whole } from "./whole-folder.types.ts";
 export const BATCH_ENTRIES = 500_000;
 
 /**
- * The folder and the number are arguments, never shell text. Only GNU `ls` will do: with `-U` it streams, and `-i` and `-p` come from the directory entry, so no file is read. uutils' `ls`, which is
- * `ls` on Ubuntu 26.04, takes the same flags and reads every file, so it is refused; GNU's is `gnuls` there.
+ * Python, because `os.scandir` takes a name, its inode number and its type from the directory entry, and reads no file: `ls -i` reads every one, GNU's too, which costs the random reads this order
+ * saves. The folder and the number are arguments, never program text.
  */
-const LIST_SCRIPT = [
-  'ls="$(command -v gnuls || command -v ls)"',
-  '"$ls" --version | grep -q "GNU coreutils" || { echo "$ls is not GNU ls, and another reads every file it lists" >&2; exit 1; }',
-  '"$ls" -1UAip --zero -- "$1" | head -z -n "$2"',
+const LIST_PROGRAM = [
+  "import itertools, os, sys",
+  "with os.scandir(os.fsencode(sys.argv[1])) as entries:",
+  "    for entry in itertools.islice(entries, int(sys.argv[2])):",
+  String.raw`        sys.stdout.buffer.write(b"%d %s%s\0" % (entry.inode(), entry.name, b"/" if entry.is_dir(follow_symlinks=False) else b""))`,
 ].join("\n");
 const LIST_OUTPUT_BYTES = 1 << 28;
-const RECORD = /^ *(\d+) ([^/]+)(\/?)$/;
+const RECORD = /^(\d+) ([^/]+)(\/?)$/;
 
 /** The folder could not be listed with its inode numbers: the one failure after which it is emptied another way. */
 export class UnlistableFolder extends Error {}
@@ -87,20 +88,18 @@ function didRemoveListed(whole: Whole, take: EntryTaker, { name, isDirectory }: 
   return removedOf(whole) > before;
 }
 
-/**
- * The {@link BatchLister} over GNU `ls` and `head`: at most `limit` entries of `folder`. The pipeline's status is `head`'s, so a failing `ls` is known by what it says.
- */
+/** The {@link BatchLister} over `python3`: at most `limit` entries of `folder`. `-I` keeps a module in the working folder from being imported. */
 export function listBatch(folder: string, limit: number): ListedEntry[] {
-  const run = spawnSync("sh", ["-c", LIST_SCRIPT, "sh", folder, String(limit)], { encoding: "utf8", maxBuffer: LIST_OUTPUT_BYTES });
+  const run = spawnSync("python3", ["-I", "-c", LIST_PROGRAM, folder, String(limit)], { encoding: "utf8", maxBuffer: LIST_OUTPUT_BYTES });
   if (run.error !== undefined) throw run.error;
-  if (run.status !== 0 || run.stderr !== "") throw new Error(`ls could not list ${folder}: ${run.stderr.trim() || `exit ${run.status}`}`);
+  if (run.status !== 0) throw new Error(`python3 could not list ${folder}: ${run.stderr.trim().split("\n").at(-1)}`);
   return run.stdout.split("\0").filter(Boolean).map(entryOf);
 }
 
-/** The entry one `record` of `ls -ip --zero` names. THROWS for a record that is none, so that no guessed name is unlinked. PURE. */
+/** The entry one `record` of the listing names. THROWS for a record that is none, so that no guessed name is unlinked. PURE. */
 function entryOf(record: string): ListedEntry {
   const found = RECORD.exec(record);
-  if (found === null) throw new Error(`ls printed an entry that cannot be read: ${JSON.stringify(record)}`);
+  if (found === null) throw new Error(`the listing printed an entry that cannot be read: ${JSON.stringify(record)}`);
   return { ino: Number(found[1]), name: found[2]!, isDirectory: found[3] === "/" };
 }
 

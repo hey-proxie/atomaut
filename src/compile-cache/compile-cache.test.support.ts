@@ -34,7 +34,7 @@ export function host(extra: Partial<CommandDependencies> = {}): Host {
   return { home, root, deps: dependencies, pauses };
 }
 
-/** The first `limit` entries of `directory` as `ls -i` would name them: a unit test starts no program. */
+/** The first `limit` entries of `directory` as the lister would name them: a unit test starts no program. */
 export function listed(directory: string, limit: number): ListedEntry[] {
   return readdirSync(directory, { withFileTypes: true }).slice(0, limit)
     .map((entry) => ({ name: entry.name, ino: lstatSync(join(directory, entry.name)).ino, isDirectory: entry.isDirectory() }));

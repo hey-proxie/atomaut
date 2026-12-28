@@ -19,7 +19,7 @@ export type SweepOptions = Readonly<{
   root: string;
   uid: number;
   nodes: () => NodesInUse;
-  /** Lists a batch of a set-aside folder with its inode numbers; GNU `ls` where this is not given. */
+  /** Lists a batch of a set-aside folder with its inode numbers; `python3` where this is not given. */
   listBatch?: BatchLister;
   /** Writes one line to the run's output at once. */
   say: (line: string) => void;
