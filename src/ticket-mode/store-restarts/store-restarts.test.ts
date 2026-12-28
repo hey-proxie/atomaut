@@ -337,3 +337,70 @@ test("the board's sweep runs the source before the stalls", () => {
   const names = SOURCES.map(({ name }) => name);
   assert.ok(names.includes("store restarts") && names.indexOf("store restarts") < names.indexOf("stalls"));
 });
+
+test("the containers are inspected by their ids, and the kernel is asked for its oom-kill lines", async () => {
+  const board = host();
+  await board.look();
+  board.state.containers = [container({ restarts: 1 })];
+  await board.look();
+  const [, inspect] = board.calls;
+  assert.deepEqual(inspect, ["docker", "inspect", "--format", "{{.Id}} {{.Name}} {{.RestartCount}} {{.State.OOMKilled}} {{.HostConfig.Memory}}", ID]);
+  const asked = board.calls.find(([program]) => program === "journalctl");
+  assert.deepEqual(asked?.slice(0, -1), ["journalctl", "-k", "--output=json", "--no-pager", "--grep", "oom-kill:"]);
+});
+
+test("a container that did not rise is left out although another did, whatever the kernel gave", async () => {
+  const quiet = container({ id: OTHER, name: "atomaut-monitoring-victorialogs-1" });
+  const board = host([container(), quiet]);
+  await board.look();
+  board.kill(containerKill(OTHER));
+  board.state.containers = [container({ restarts: 1 }), quiet];
+  const first = await board.look();
+  assert.deepEqual(first.map(({ target }) => target), [NAME]);
+  board.state.journalError = "denied";
+  board.state.containers = [container({ restarts: 2 }), quiet];
+  const listed = await board.look();
+  assert.deepEqual(listed.map(({ target }) => target), [NAME]);
+});
+
+test("Docker's flag alone, with no kill in the readable lines, is no line", async () => {
+  const board = host();
+  await board.look();
+  board.state.containers = [container({ oomKilled: true })];
+  assert.deepEqual(await board.look(), []);
+});
+
+test("a flag that stood at the first look is not said when the lines cannot be read", async () => {
+  const board = host([container({ oomKilled: true })]);
+  await board.look();
+  board.state.journalError = "denied";
+  assert.deepEqual(await board.look(), []);
+});
+
+test("a counted kill is not counted again after quiet looks", async () => {
+  const board = host();
+  await board.look();
+  board.kill();
+  board.state.containers = [container({ restarts: 1 })];
+  await board.look();
+  await board.look();
+  board.state.containers = [container({ restarts: 2 })];
+  assert.match(await board.reason(), /restarted 2 times .* killed it for memory 1 time/);
+});
+
+test("a container the record does not know has its kills counted", async () => {
+  const board = host();
+  await board.look();
+  board.kill(containerKill(OTHER));
+  board.state.containers = [container({ id: OTHER, restarts: 1 })];
+  assert.match(await board.reason(), /killed it for memory 1 time/);
+});
+
+test("a long reason for unread lines is cut at 160 characters", async () => {
+  const board = host();
+  await board.look();
+  board.state.journalError = "x".repeat(200);
+  board.state.containers = [container({ restarts: 1 })];
+  const line = await board.reason();
+  assert.ok(line.endsWith(`(${"x".repeat(160)})`), line);
+});
