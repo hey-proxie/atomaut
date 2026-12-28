@@ -7,6 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultBinDirectory, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "../worker-files/worker-files.ts";
 import type { CallForm, StateRun } from "./hook-mentions.types.ts";
 import assert from "node:assert/strict";
+import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 
 /** A run on a machine with `tickets.drafts: false`: {@link runDirectory} with the board's mark of it. */
 function readyDirectory(): string {
@@ -216,10 +217,11 @@ test("HEY-304: a command that only mentions a call still passes when the reader 
 const LONG_PIPELINE = 20_000;
 
 test("HEY-304: a long pipeline and a long run of git options are judged in bounded time", () => {
-  const started = Date.now();
-  toolVerdict("Bash", { command: `${"x | ".repeat(LONG_PIPELINE)}x` }, {});
-  isHeldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
-  assert.ok(Date.now() - started < 10_000);
+  const cpuMs = threadCpuMs(() => {
+    toolVerdict("Bash", { command: `${"x | ".repeat(LONG_PIPELINE)}x` }, {});
+    isHeldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
+  });
+  assert.ok(cpuMs < 10_000);
 });
 
 const READY_WHY = /marking a pull request ready is the person's/;
@@ -249,9 +251,8 @@ test("HEY-332: a gh pr ready with no argument is refused when it may be given on
 });
 
 test("HEY-332: a long pipeline that mentions a board file is judged in bounded time", () => {
-  const started = Date.now();
-  assert.equal(toolVerdict("Bash", { command: `${"x | ".repeat(LONG_PIPELINE)}grep ready-run f` }, {}).code, 0);
-  assert.ok(Date.now() - started < 10_000);
+  const cpuMs = threadCpuMs(() => assert.equal(toolVerdict("Bash", { command: `${"x | ".repeat(LONG_PIPELINE)}grep ready-run f` }, {}).code, 0));
+  assert.ok(cpuMs < 10_000);
 });
 
 /** A run in `<state>/tickets/HEY-1`, and the exit code of the hook on a command of its, run in `cwd` (a worktree of its when absent). */

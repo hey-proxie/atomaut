@@ -38,6 +38,14 @@ export const SWEEP_MS = 1_000;
 const QUIET_TICK_MS = 5_000;
 /** How often a quiet board refreshes the tracker and sweeps for feedback: longer than any test runs, so it does each only as it starts. */
 const QUIET_SWEEP_MS = 10 * 60_000;
+/** The period of a board whose passes are asked for (`loop-load-pass.ts`): a value no other timer has, which is how the preload knows the pass's. */
+const ASKED_PASS_MS = 2_000_000_017;
+/** The preload that makes a board's pass when the test asks (`loop-load-pass.ts`). */
+const PASS_PRELOAD = new URL("./loop-load-pass.ts", import.meta.url).href;
+/** The file in the throwaway folder that asks for a pass. */
+export const PASS_START = "pass.start";
+/** The file in the throwaway folder where such a board says it has settled: `started` before its pass, `passed` after. */
+export const PASS_SETTLED = "pass.settled";
 /** The clone sweep's interval: the longest a timer takes, so it never runs. It would check out and install this checkout, the host's one clone, since the project the host declares lets it read that nothing else moves the clone. */
 const NO_CLONE_SWEEP_MS = 2 ** 31 - 1;
 
@@ -72,8 +80,9 @@ export const boardHoldIn = (directory: string): BoardHold => ({ env: { LOOP_LOAD
  * @param seams.hold how the `gh` stand-in holds its calls
  * @param seams.boardHold the variables that hold the board thread, or null when it is not held
  * @param seams.quiet whether the board makes no background checks and sees a calm host
+ * @param seams.passes `asked` for a board that makes a pass only when the test asks
  */
-export async function throwaway({ dir, port, uiPort, hold, boardHold, quiet }: ThrowawaySeams): Promise<ThrowawayRun> {
+export async function throwaway({ dir, port, uiPort, hold, boardHold, quiet, passes }: ThrowawaySeams): Promise<ThrowawayRun> {
   const stateDirectory = join(dir, "state");
   const stub = join(dir, "stub");
   mkdirSync(stub, { recursive: true });
@@ -81,7 +90,7 @@ export async function throwaway({ dir, port, uiPort, hold, boardHold, quiet }: T
   for (const folder of temporaryFolders) mkdirSync(folder, { recursive: true });
   await writeHostFiles({ dir, stateDirectory, port, uiPort });
   writeStandIns({ dir, stub, hold });
-  return { env: environmentOf({ dir, stub, boardHold, quiet }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
+  return { env: environmentOf({ dir, stub, boardHold, quiet, passes }), ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
 }
 
 async function writeHostFiles({ dir, stateDirectory, port, uiPort }: HostFilesInput): Promise<void> {
@@ -134,11 +143,11 @@ function writeStandIns({ dir, stub, hold }: StandInsInput): void {
   for (const program of ["gh", "tailscale", "herdr", "systemctl"]) chmodSync(join(stub, program), 0o755);
 }
 
-function environmentOf({ dir, stub, boardHold, quiet }: EnvironmentInput): NodeJS.ProcessEnv {
+function environmentOf({ dir, stub, boardHold, quiet, passes }: EnvironmentInput): NodeJS.ProcessEnv {
   const hostPath = join(dir, "host.json");
   return { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
-    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(quiet ? [`--import=${QUIET_PRELOAD}`] : [])].filter(Boolean).join(" "),
-    ...temporaryPlacesIn(dir), ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ATOMAUT_TICK_MS: String(quiet ? QUIET_TICK_MS : SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? quietHostIn(dir) : {}) };
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`]), ...(quiet ? [`--import=${QUIET_PRELOAD}`] : []), ...(passes === "asked" ? [`--import=${PASS_PRELOAD}`] : [])].filter(Boolean).join(" "),
+    ...temporaryPlacesIn(dir), ...boardHold?.env, ATOMAUT_CLONE_INSTALL_MS: String(NO_CLONE_SWEEP_MS), ...sweepsEvery(quiet ? QUIET_SWEEP_MS : SWEEP_MS), ...(quiet ? { ...quietLooks(), ...quietHostIn(dir) } : {}), ...passesEvery(dir, { quiet, passes }) };
 }
 
 /**
@@ -168,9 +177,26 @@ export function removeEmptyMemoryBase(base: string, { accountBase = accountMemor
   }
 }
 
+/**
+ * The variables of the board's pass: asked for by a file, else on a timer, further apart on a quiet board.
+ * @param directory the throwaway folder, which the files of an asked pass are in
+ * @param board whether it is `quiet`, and whether its `passes` are asked for
+ * @param board.quiet whether the board is quiet
+ * @param board.passes `asked` for a board that makes a pass only when asked
+ */
+function passesEvery(directory: string, { quiet, passes }: Pick<EnvironmentInput, "quiet" | "passes">): NodeJS.ProcessEnv {
+  if (passes === "asked") return { ATOMAUT_TICK_MS: String(ASKED_PASS_MS), LOOP_LOAD_PASS_START: join(directory, PASS_START), LOOP_LOAD_PASS_SETTLED: join(directory, PASS_SETTLED) };
+  return { ATOMAUT_TICK_MS: String(quiet ? QUIET_TICK_MS : SWEEP_MS) };
+}
+
 /** The variables that make the tracker refresh and the feedback sweeps come every `ms`. */
 function sweepsEvery(ms: number): NodeJS.ProcessEnv {
   return { ATOMAUT_TRACKER_MS: String(ms), ATOMAUT_FEEDBACK_MS: String(ms) };
+}
+
+/** The variables that put a quiet board's stall look and review start as far apart as its sweeps: on their own minute, a slow host's test lived to see one and a fast host's did not (HEY-539). */
+function quietLooks(): NodeJS.ProcessEnv {
+  return { ATOMAUT_STALL_LOOK_MS: String(QUIET_SWEEP_MS), ATOMAUT_REVIEW_START_MS: String(QUIET_SWEEP_MS) };
 }
 
 /** The variables of a quiet board whose throwaway folder is `directory`, which it writes the memory figures into: the runs' slice is a folder that holds nothing, so systemd is not asked for it. */

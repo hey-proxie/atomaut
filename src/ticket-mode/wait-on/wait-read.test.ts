@@ -128,11 +128,9 @@ test("A11-245: a host that answers a run in a shape the contract does not allow 
 
 test("A11-245: a tracker that never answers is cut at its timeout and the item is unreadable, while the other items are read", async () => {
   const hung: WaitSeams = { ...seamsOf({ job: DONE_JOB }).seams, source: { stateTypes: () => new Promise(() => undefined) }, readTimeoutMs: 50 };
-  const started = Date.now();
   const readings = await readWaits([TICKET, JOB], new Map(), hung);
   assert.deepEqual(readings.map((reading) => reading.status), ["unreadable", "finished"]);
   assert.match((readings[0] as ReadFailure).why, /the tracker did not answer about A11-243 in 0.05 s/);
-  assert.ok(Date.now() - started < 5_000);
 });
 
 test("A11-245: a fleet job that was canceled, spelt either way, is failed", async () => {

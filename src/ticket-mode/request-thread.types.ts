@@ -55,4 +55,4 @@ export type TerminalAddressRead = () => Promise<BoardSnapshot["terminal"]>;
 export type RequestListener = (request: IncomingMessage, response: ServerResponse) => Promise<void>;
 
 /** What a test may drive in place of a real interval and of the plugins' checks. */
-export type ServeSeams = Pick<RequestHealthDependencies, "every"> & Readonly<{ plugins?: ReadBoard["plugins"] }>;
+export type ServeSeams = Pick<RequestHealthDependencies, "every"> & Readonly<{ plugins?: ReadBoard["plugins"]; tracker?: ReadBoard["source"] }>;

@@ -18,6 +18,10 @@ export type Result = Readonly<{ routes: readonly RouteTimes[]; health: Health | 
 export type Throwaway = Readonly<{ port: number; key: string; dir: string; env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string; ghDoneLog: string; releaseGh: () => void;
   /** Begins the held call of the board thread (`holdsBoardThread` only): it ends when `releaseGh()` opens the gate, or after a few seconds. */
   holdBoardThread: () => void;
+  /** Asks for the board's one pass (`passes: "asked"` only, `loop-load-pass.ts`). */
+  startPass: () => void;
+  /** Whether every program such a board started has ended, with none following: before its pass (`started`) or after it (`passed`). */
+  hasSettled: (when: "started" | "passed") => boolean;
   /** What the instance has written to stdout and stderr so far: the last of it (`OutputTail`). */
   output: () => string;
   /**
@@ -43,7 +47,7 @@ export type AnsweredRead = Readonly<{ ms: number; status: number; body: string }
 export type RoundsRead = Readonly<{ routes: readonly RouteTimes[]; health: Health | null; rounds: number }>;
 
 /** How the instance is started: whether every `gh` call waits for its gate, whether the board thread is held, and whether it is quiet: no background checks, and a calm host. */
-export type StartOptions = Readonly<{ gated?: boolean; holdsBoardThread?: boolean; quiet?: boolean }>;
+export type StartOptions = Readonly<{ gated?: boolean; holdsBoardThread?: boolean; quiet?: boolean; passes?: "asked" }>;
 
 /** The two ports an instance is started on: the instance's own and the board's page. */
 export type PortPair = { port: number; uiPort: number };

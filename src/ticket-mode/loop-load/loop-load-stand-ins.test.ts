@@ -34,6 +34,22 @@ test("HEY-67: the throwaway instance never sweeps its clones, which would check 
   assert.equal(env.ATOMAUT_CLONE_INSTALL_MS, String(2 ** 31 - 1));
 });
 
+test("HEY-539: a board whose passes are asked for makes none on a timer, and loads the preload that makes one when asked", async () => {
+  const directory = temporaryDirectory("loop-load-stand-ins-asked-");
+  const { env } = await throwaway({ dir: directory, port: 41001, uiPort: 41002, hold: { kind: "sleep" }, boardHold: null, quiet: true, passes: "asked" });
+  assert.equal(env.ATOMAUT_TICK_MS, "2000000017");
+  assert.match(env.NODE_OPTIONS ?? "", /loop-load-pass\.ts/);
+  assert.equal(env.LOOP_LOAD_PASS_START, join(directory, "pass.start"));
+  assert.equal(env.LOOP_LOAD_PASS_SETTLED, join(directory, "pass.settled"));
+});
+
+test("HEY-539: a quiet board spaces the stall look and the review start as far apart as its sweeps, so none comes round on a slow host; another board keeps its own", async () => {
+  const { env } = await throwaway({ dir: temporaryDirectory("loop-load-stand-ins-looks-"), port: 41001, uiPort: 41002, hold: { kind: "sleep" }, boardHold: null, quiet: true });
+  assert.deepEqual([env.ATOMAUT_STALL_LOOK_MS, env.ATOMAUT_REVIEW_START_MS, env.ATOMAUT_TICK_MS], ["600000", "600000", "5000"]);
+  const busy = await throwawayIn(temporaryDirectory("loop-load-stand-ins-busy-"));
+  assert.deepEqual([busy.env.ATOMAUT_STALL_LOOK_MS, busy.env.ATOMAUT_TICK_MS], [process.env.ATOMAUT_STALL_LOOK_MS, "1000"]);
+});
+
 test("the throwaway is laid again in the same folder, as a start on other ports does", async () => {
   const directory = temporaryDirectory("loop-load-stand-ins-again-");
   await throwawayIn(directory);

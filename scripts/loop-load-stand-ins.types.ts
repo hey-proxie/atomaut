@@ -8,7 +8,7 @@ export type GhHold = Readonly<{ kind: "sleep" }> | Readonly<{ kind: "gate"; gate
 export type BoardHold = Readonly<{ env: Readonly<Record<string, string>> }>;
 
 /** What the throwaway instance is started with: its folder, its two ports, how the `gh` stand-in holds, whether the board thread is held, and whether it is quiet. */
-export type ThrowawaySeams = { dir: string; port: number; uiPort: number; hold: GhHold; boardHold: BoardHold | null; quiet: boolean };
+export type ThrowawaySeams = { dir: string; port: number; uiPort: number; hold: GhHold; boardHold: BoardHold | null; quiet: boolean; passes?: "asked" };
 
 /** The environment the throwaway instance runs in, and the logs its stand-ins write. */
 export type ThrowawayRun = Readonly<{ env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string }>;
@@ -20,7 +20,7 @@ export type HostFilesInput = { dir: string; stateDirectory: string; port: number
 export type StandInsInput = { dir: string; stub: string; hold: GhHold };
 
 /** What the environment of the throwaway instance is made from: its folder, the stand-ins' folder, the board thread's hold, and whether it is quiet. */
-export type EnvironmentInput = { dir: string; stub: string; boardHold: BoardHold | null; quiet: boolean };
+export type EnvironmentInput = { dir: string; stub: string; boardHold: BoardHold | null; quiet: boolean; passes?: "asked" };
 
 /** How a memory base is removed: the account's own, which is never touched, and where one that is left is said. */
 export type MemoryBaseRemoval = Readonly<{ accountBase?: string; say?: (line: string) => void }>;
