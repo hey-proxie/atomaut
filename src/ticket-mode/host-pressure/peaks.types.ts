@@ -16,11 +16,11 @@ export type PeakKeys = Readonly<{ run: (unit: string) => readonly string[]; comm
 /** Who is told the keys and peak of each run and command that is gone. */
 export type PeakRecord = (keys: readonly string[], peak: Peak) => void;
 
-/** What is known of a run or a command while its scopes live: its keys, the most memory, and each scope's CPU time at the first and latest look. */
-export type Tracked = Readonly<{ keys: readonly string[]; jobs?: number; memoryBytes: number; from: number; to: number; cpu: ReadonlyMap<string, Readonly<{ first: number; last: number }>> }>;
+/** What is known of a run or a command while its scopes live: its keys, the most memory, the most parts of it seen at one look, and each scope's CPU time at the first and latest look. */
+export type Tracked = Readonly<{ keys: readonly string[]; jobs?: number; parts: number; memoryBytes: number; from: number; to: number; cpu: ReadonlyMap<string, Readonly<{ first: number; last: number }>> }>;
 
-/** The scopes of one look that one tracked run or command is made of, and the memory they make now. */
-export type Seen = Readonly<{ scopes: readonly ScopeSample[]; memoryBytes: number }>;
+/** The scopes of one look that one tracked run or command is made of, the memory they make now, and how many of them are parts of a command's own scope. */
+export type Seen = Readonly<{ scopes: readonly ScopeSample[]; memoryBytes: number; parts: number }>;
 
 /** One look, for one kind of thing tracked: when it was, how one is named, and who is told of one that is gone. */
 export type Look = Readonly<{ at: number; keys: (name: string) => readonly string[]; jobs?: (name: string) => number | null; record: PeakRecord }>;

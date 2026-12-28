@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { expectedPeak, expectedPerJob, isUnknownKind, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak, COMMANDS_KEPT, learntKey } from "./peaks.ts";
 import type { Peak, Peaks } from "./peaks.types.ts";
-import { hostSample, scopeSample } from "./samples.test.support.ts";
+import { bookedBytes } from "../jobserver/booking.ts";
+import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
 import type { KeysOfUnit } from "./peaks.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";
@@ -214,3 +215,74 @@ test("HEY-490: peaks whose old file cannot be removed reject the save, for the c
   mkdirSync(join(directory, "resource-peaks.json"));
   await assert.rejects(savePeaks(directory, {}), /EISDIR/);
 });
+
+/** The `n`th copy of the break check in the lease whose scope is `lease`, holding `bytes`. */
+const copyOf = (lease: string, n: number, bytes: number) => scopeSample({ unit: UNIT, scope: `${lease.slice(0, -".scope".length)}${n}-break-check.scope`, bytes });
+const leaseScope = (bytes: number) => scopeSample({ unit: UNIT, scope: COMMAND, bytes });
+const OTHER = `${UNIT}-cmd-300.scope`;
+
+test("HEY-520: a break check's peak is the most its own scope and its copies' held together at one look, swap included", () => {
+  const told: (readonly [readonly string[], Peak])[] = [];
+  const see = peakLearner({ run: () => [], command: (scope) => (scope === COMMAND ? ["cmd:break-check"] : []), jobs: (scope) => (scope === COMMAND ? 2 : null) }, (keys, peak) => { told.push([keys, peak]); });
+  see(hostSample({ at: 0, scopes: [leaseScope(200), copyOf(COMMAND, 1, 900), copyOf(COMMAND, 2, 100)] }));
+  see(hostSample({ at: 5000, scopes: [leaseScope(200), copyOf(COMMAND, 1, 100), { ...copyOf(COMMAND, 2, 700), swapBytes: 300 }] }));
+  see(hostSample({ at: 10_000, scopes: [leaseScope(250), copyOf(COMMAND, 2, 100), copyOf(COMMAND, 3, 800)] }));
+  see(hostSample({ at: 15_000 }));
+  assert.deepEqual(told, [[["cmd:break-check"], { memoryBytes: 1300, cores: 0, at: 15_000, jobs: 2 }]]);
+});
+
+test("HEY-520: the CPU time of a break check's copies counts in its cores", () => {
+  const { told, see } = learner();
+  const look = (at: number, own: number, copy: number) => hostSample({ at, scopes: [{ ...leaseScope(1), cpuUsec: own }, { ...copyOf(COMMAND, 1, 1), cpuUsec: copy }] });
+  see(look(0, 0, 0));
+  see(look(10_000, 1_000_000, 30_000_000));
+  see(hostSample({ at: 20_000 }));
+  assert.deepEqual(told.map(([, { cores }]) => cores), [3.1]);
+});
+
+test("HEY-520: after three such peaks a break check is booked at what its copies held, with 20% over", () => {
+  let peaks: Peaks = {};
+  const see = peakLearner({ run: () => [], command: () => ["cmd:break-check"], jobs: () => 2 }, (keys, peak) => { for (const key of keys) peaks = withPeak(peaks, key, peak); });
+  for (const at of [0, 10_000, 20_000]) {
+    see(hostSample({ at, scopes: [leaseScope(GB / 4), copyOf(COMMAND, 1, GB / 2), copyOf(COMMAND, 2, GB / 2)] }));
+    see(hostSample({ at: at + 5000 }));
+  }
+  const ask = { pid: 1, name: "break-check", jobs: 2, memoryBytes: 3 * GB, capsApart: true, elastic: true };
+  assert.equal(bookedBytes(peaks, ask, { jobs: 2, basis: 2 }), Math.ceil((GB / 4 + GB / 2 + GB / 2) * 1.2));
+});
+
+test("HEY-520: two break checks of one run each learn only their own copies", () => {
+  const { told, see } = twoLeases();
+  see(hostSample({ at: 0, scopes: [leaseScope(100), copyOf(COMMAND, 1, 1000), scopeSample({ unit: UNIT, scope: OTHER, bytes: 200 }), copyOf(OTHER, 1, 5000), copyOf(OTHER, 2, 6000)] }));
+  see(hostSample({ at: 5000 }));
+  assert.deepEqual(told.map(([keys, peak]) => [keys[0], peak.memoryBytes]), [["cmd:one", 1100], ["cmd:two", 11_200]]);
+});
+
+test("HEY-520: a copy whose lease's scope is not in the look records nothing, and stays out of its run's peak", () => {
+  const { told, see } = learner();
+  see(hostSample({ at: 0, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 500 }), copyOf(COMMAND, 1, 9000)] }));
+  see(hostSample({ at: 5000 }));
+  assert.deepEqual(told.map(([keys, peak]) => [keys[0], peak.memoryBytes]), [["run:worker:a/x", 500]]);
+});
+
+/** The jobs a peak names for a lease that holds `held` jobs while `copies` copies of its break check run. */
+function jobsSaid(held: number | null, copies: number): number | undefined {
+  const told: (number | undefined)[] = [];
+  const see = peakLearner({ run: () => [], command: () => ["cmd:break-check"], jobs: () => held }, (_keys, peak) => { told.push(peak.jobs); });
+  see(hostSample({ at: 0, scopes: [leaseScope(1), ...Array.from({ length: copies }, (_, n) => copyOf(COMMAND, n, 1))] }));
+  see(hostSample({ at: 5000, scopes: [leaseScope(1)] }));
+  see(hostSample({ at: 10_000 }));
+  return told[0];
+}
+
+test("HEY-520: a lease that holds more cores than its break check has copies is learnt by the copy, and never by more jobs than it held", () => {
+  assert.deepEqual([jobsSaid(4, 1), jobsSaid(4, 3), jobsSaid(2, 3), jobsSaid(4, 0), jobsSaid(null, 2)], [1, 3, 2, 4, undefined]);
+});
+
+/** A learner that knows two commands of one run, {@link COMMAND} and {@link OTHER}. */
+function twoLeases() {
+  const told: (readonly [readonly string[], Peak])[] = [];
+  const names = new Map([[COMMAND, ["cmd:one"]], [OTHER, ["cmd:two"]]]);
+  const see = peakLearner({ run: () => [], command: (scope) => names.get(scope) ?? [] }, (keys, peak) => { told.push([keys, peak]); });
+  return { told, see };
+}
