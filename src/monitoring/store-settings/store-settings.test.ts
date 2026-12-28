@@ -87,6 +87,19 @@ test("an owed apply runs though no container is left, as when an update was cut 
   assert.equal(ups().length, 1);
 });
 
+test("a container that first appears after the start and has already restarted counts from 0", () => {
+  const { refresh, answers } = store();
+  answers.containers = (_installed, look) => (look === 0 ? ["b grafana running 4"] : ["a metrics running 1", "b grafana running 4"]);
+  assert.throws(refresh, /restarting: metrics/);
+});
+
+test("with no container left after the start nothing is inspected, and every service is said not to run", () => {
+  const { refresh, answers, ran } = store();
+  answers.containers = (installed) => (installed === NEW ? [] : ["a metrics running 0"]);
+  assert.throws(refresh, /not running: metrics, grafana/);
+  assert.ok(ran.every((words) => words !== "inspect" && !words.endsWith("}}")), ran.join("\n"));
+});
+
 test("no command takes the store down or touches its volumes", () => {
   const { refresh, ran, answers } = store();
   answers.refused = (words, installed) => words.endsWith("up --detach") && installed === NEW;
