@@ -1,8 +1,8 @@
-Grafana shows each log collector's memory beside its limit and its swap, a rule fires above 85% of the limit, and `atomaut update` delivers the alert rules to the store, restarting only Grafana. `collector-memory.test.ts` holds the rule and the panel, `refresh-alert-rules.test.ts` and `unit-node.test.ts` the delivery. What Grafana raises is in `collector-memory.host.test.ts` (CI's host-tests group `alerts`, or by hand with `ATOMAUT_HOST_TESTS=1` and Docker), and what Vector sends in `vector.host.test.ts` (group `shipping`).
+The receiving collector no longer takes a whole burst in one post (a sender posts at most 1,000 lines, and the receiver passes them on at 1,000 or after 1 s), its unit has 256M where a shipper's keeps 128M, and `atomaut update` delivers the unit and removes a limit set by hand on it. `refresh.test.ts` and `install.test.ts` hold the unit, the override and the batch settings. `collector-restart.host.test.ts` (run by CI's host-tests group `stores`, or by hand with `ATOMAUT_HOST_TESTS=1` and `ATOMAUT_VECTOR_BIN`) holds that no line is lost over a kill and a stop.
 
 Acceptance:
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/monitoring/collector-memory.test.ts src/monitoring/alert-rules/refresh-alert-rules.test.ts src/host-units/unit-node.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/monitoring/refresh.test.ts src/monitoring/install.test.ts
 ```
 
 Consumer-declaration: none -- the monitoring stack is the tool's own; no consumer imports what changed.
