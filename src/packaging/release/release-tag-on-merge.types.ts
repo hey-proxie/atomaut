@@ -5,7 +5,7 @@ export interface Job { uses?: string; with?: Record<string, unknown>; secrets?: 
 export interface Workflow { jobs: Record<string, Job> }
 
 /** The parts of package.json this test reads: its pinned package manager, its scripts and its dependencies. */
-export interface PackageJson { packageManager?: string; scripts: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
+export interface PackageJson { packageManager?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
 
 /** One property of the release call, checked: the problems it finds, each as a sentence. */
 export type WorkflowCheck = (workflow: Workflow) => string[];

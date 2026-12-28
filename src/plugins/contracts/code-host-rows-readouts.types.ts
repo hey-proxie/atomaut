@@ -59,14 +59,15 @@ export interface RowsReadouts {
    */
   workflowDefinitionOf(request: { repo: string; workflow: string; run: RowsRun }): WorkflowDefinition | null;
   /**
-   * `path` of `repo` as its default branch holds it, raw text. THROWS when the read is refused.
+   * `path` of `repo` as `ref` holds it, or its default branch when no `ref` is given, raw text. THROWS when the read is refused. A host of contract 5.12 or older ignores `ref`.
    *
    * @param request the repo, the path of the file, and the `run` that makes the read
    * @param request.repo the repo the file belongs to
-   * @param request.path the path of the file on the default branch
+   * @param request.path the path of the file from the repository's root
+   * @param request.ref the branch to read (contract 5.13); the default branch when absent
    * @param request.run the `run` that makes the read
    */
-  rawFileTextOf(request: { repo: string; path: string; run: RowsRun }): string;
+  rawFileTextOf(request: { repo: string; path: string; ref?: string; run: RowsRun }): string;
   /**
    * The newest `perPage` runs of `workflow` that a `schedule` started, as REST lists them (`id`, `event`, `created_at`, `conclusion`, `status`); `undefined` when the answer carries no list. THROWS when the read is refused or is not JSON.
    *

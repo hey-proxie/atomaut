@@ -16,6 +16,13 @@ test("the tree of a repository is its default branch's recursive tree, the blobs
   assert.throws(() => treeFilesOf({ repo: "r/r", run: () => { throw new Error("jq: error: tree truncated"); } }), /tree truncated/);
 });
 
+test("a file is asked at the branch named, encoded, and at no `ref` when none is", () => {
+  const { run, asked } = recording("text");
+  rawFileTextOf({ repo: "a/b", path: "ops/a.json", ref: "release/1.x", run });
+  rawFileTextOf({ repo: "a/b", path: "ops/a.json", run });
+  assert.deepEqual(asked.map((call) => call[1]), ["repos/a/b/contents/ops/a.json?ref=release%2F1.x", "repos/a/b/contents/ops/a.json"]);
+});
+
 test("the workflow is read from `actions/workflows/<file>`, its file raw from `contents/<path>`, its schedule runs with `event=schedule` and the page size asked", () => {
   const seen: string[][] = [];
   const answers: Record<string, string> = {

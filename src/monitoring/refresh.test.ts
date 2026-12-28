@@ -169,6 +169,6 @@ function refreshedOldDashboard(place: Place): Refreshed {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, "old");
   const said: string[] = [];
-  refreshDashboards({ place, seams: { repositories: () => [], code: () => assert.fail("asked"), say: (line) => void said.push(line) } });
+  refreshDashboards({ place, seams: { repositories: () => [], files: () => [], code: () => assert.fail("asked"), say: (line) => void said.push(line) } });
   return { dashboard: readFileSync(path, "utf8"), said };
 }

@@ -1,8 +1,8 @@
-/** HEY-356: the `test-titles` job's scripts, run as the runner runs them, so a broken body read, copy, install or condition turns this red. */
+/** HEY-356: the `test-titles` job's scripts, run as the runner runs them, so a broken body read, install or condition turns this red. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,7 @@ function runJob(run: ScriptRun): JobOutcome {
     out += ran.out;
     return ran.ok;
   });
-  return { ok, out, laidOut: existsSync(join(runner.temp, "test-titles")) };
+  return { ok, out, installed: existsSync(join(runner.bin, "installed")) };
 }
 
 /** The job only reads its checkout, so one serves every run. */
@@ -76,7 +76,7 @@ function runsOn(condition: string | undefined, event: string): boolean {
 
 /**
  * A repository checked out at a pull request's merge commit, as the job's checkout leaves it: the first parent is `main`, the second loses the title `two`.
- * The check's own modules are committed on `main`, from this checkout.
+ * The check's own modules are committed on `main`, from this checkout, and `typescript` is linked from it, as the install would leave it.
  */
 function mergeCheckout(): string {
   const directory = temporaryDirectoryForFile("test-titles-job-");
@@ -90,6 +90,9 @@ function mergeCheckout(): string {
   cpSync(`${REPO}src/test-titles`, join(directory, "src", "test-titles"), { recursive: true, filter: (path) => !path.endsWith(".test.ts") });
   mkdirSync(join(directory, "src", "lib"));
   cpSync(`${REPO}src/lib/git-environment.ts`, join(directory, "src", "lib", "git-environment.ts"));
+  writeFileSync(join(directory, ".gitignore"), "node_modules\n");
+  mkdirSync(join(directory, "node_modules"));
+  symlinkSync(TYPESCRIPT, join(directory, "node_modules", "typescript"));
   commit(`test("one", f);\ntest("two", f);\n`);
   git("checkout", "-q", "-b", "change");
   commit(`test("one", f);\n`);
@@ -99,7 +102,7 @@ function mergeCheckout(): string {
 }
 
 /**
- * The stand-ins: `gh` answers the one read of the pull request through the step's own `--jq` filter, and `npm` installs only the `typescript` range the job names, from this checkout.
+ * The stand-ins: `gh` answers the one read of the pull request through the step's own `--jq` filter, and `pnpm` accepts only the frozen install, and records that it ran.
  * @param bin the folder they are written into, with the files they read
  * @param run what the API answers
  * @param run.body the body the API holds
@@ -112,10 +115,11 @@ function writeStandIns(bin: string, { body, apiFails = false }: ScriptRun): void
 [ "$1 $2 $3" = "api repos/owner/repo/pulls/7 --jq" ] || { echo "unexpected gh call: $*" >&2; exit 99; }
 jq -r "$4" "${join(bin, "pull.json")}"
 `);
-  writeFileSync(join(bin, "npm"), `#!/bin/bash
-case " $* " in *" install "*" typescript@^6.0.3 "*) mkdir -p node_modules && ln -s "${TYPESCRIPT}" node_modules/typescript ;; *) echo "unexpected npm call: $*" >&2; exit 99 ;; esac
+  writeFileSync(join(bin, "pnpm"), `#!/bin/bash
+[ "$*" = "install --frozen-lockfile --ignore-scripts" ] || { echo "unexpected pnpm call: $*" >&2; exit 99; }
+touch "${join(bin, "installed")}"
 `);
-  for (const name of ["gh", "npm"]) chmodSync(join(bin, name), 0o755);
+  for (const name of ["gh", "pnpm"]) chmodSync(join(bin, name), 0o755);
 }
 
 test("HEY-356: the job's script is red on a pull request that loses a title and has an empty body", { skip: NEEDS_JQ }, () => {
@@ -142,15 +146,15 @@ test("HEY-356: a merge queue or push run compares nothing and is green", { skip:
   for (const event of ["merge_group", "push"]) assertComparesNothing(runJob({ event, apiFails: true }));
 });
 
-function assertNamesTheLoss({ ok, out, laidOut }: JobOutcome): void {
+function assertNamesTheLoss({ ok, out, installed }: JobOutcome): void {
   assert.equal(ok, false, out);
-  assert.equal(laidOut, true);
+  assert.equal(installed, true);
   assert.match(out, /^gone: src\/a\.test\.ts: two$/m);
   assert.match(out, /^Tests-removed: 1 -- <why>$/m);
 }
 
-function assertComparesNothing({ ok, out, laidOut }: JobOutcome): void {
+function assertComparesNothing({ ok, out, installed }: JobOutcome): void {
   assert.equal(ok, true, out);
-  assert.equal(laidOut, false, "only a pull request's run lays the tool out");
+  assert.equal(installed, false, "only a pull request's run installs anything");
   assert.match(out, /the pull request's own run decided/);
 }

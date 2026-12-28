@@ -28,8 +28,9 @@ export function workflowDefinitionOf({ repo, workflow, run }: RepositoryWorkflow
   return JSON.parse(run(["api", `repos/${repo}/actions/workflows/${workflow}`]));
 }
 
-export function rawFileTextOf({ repo, path, run }: RepositoryPathArguments): string {
-  return run(["api", `repos/${repo}/contents/${path}`, ...RAW]);
+export function rawFileTextOf({ repo, path, ref, run }: RepositoryPathArguments): string {
+  const at = ref === undefined ? "" : `?ref=${encodeURIComponent(ref)}`;
+  return run(["api", `repos/${repo}/contents/${path}${at}`, ...RAW]);
 }
 
 /**

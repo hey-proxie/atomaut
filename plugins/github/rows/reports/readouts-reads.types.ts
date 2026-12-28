@@ -3,8 +3,8 @@ import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.t
 /** The arguments of a read about one workflow of a repository. */
 export type RepositoryWorkflowArguments = { repo: string; workflow: string; run: RowsRun };
 
-/** The arguments of a read of a file under a path of a repository. */
-export type RepositoryPathArguments = { repo: string; path: string; run: RowsRun };
+/** The arguments of a read of a file under a path of a repository, at a branch when one is given. */
+export type RepositoryPathArguments = { repo: string; path: string; ref?: string; run: RowsRun };
 
 /** The arguments of a read of the scheduled runs of one workflow: how many to ask for. */
 export type WorkflowRunsArguments = { repo: string; workflow: string; perPage: number; run: RowsRun };
