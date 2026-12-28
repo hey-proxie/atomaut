@@ -52,10 +52,11 @@ function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept
   return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service === undefined ? {} : { service }) }];
 }
 
-/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. A booking that `givesBack` says what the command used so far, so one more job is taken to need its share of the `allowedBytes`. PURE. */
+/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. The workers of a wide one have their memory booked already, so only cores bound it. A booking that `givesBack` says what the command used so far, so one more job is taken to need its share of the `allowedBytes`. PURE. */
 export function couldHoldOf({ jobs, memoryBytes, allowedBytes = memoryBytes, givesBack, asked = Infinity, elastic }: Lease, look: ReadLook): number {
-  const perJob = elastic?.workers === undefined ? (elastic?.perJobBytes ?? (givesBack === true ? allowedBytes : memoryBytes) / jobs) : 0;
-  const more = Math.max(0, Math.min(coresLeft(look), memoryJobs(look, perJob)));
+  const perJob = elastic?.perJobBytes ?? (givesBack === true ? allowedBytes : memoryBytes) / jobs;
+  const isBooked = elastic?.workers !== undefined;
+  const more = Math.max(0, Math.min(coresLeft(look), isBooked ? Infinity : memoryJobs(look, perJob)));
   return Math.min(jobs + more, asked, elastic?.most ?? Infinity);
 }
 
@@ -113,8 +114,8 @@ function calmShare(state: ShareState, look: ReadLook): ShareNow {
 /** The most jobs that a lease's `memoryBytes`, at the figure of its `elastic` record, and what is free on `look` hold together, since every job of a resized lease is reserved at its figure; a wide one has the memory of all its workers already. PURE. */
 const mostInMemory = ({ memoryBytes, elastic }: ElasticLease, look: ReadLook): number => elastic.workers ?? Math.floor((memoryBytes + memoryRoom(look)) / elastic.perJobBytes);
 
-/** How many more jobs of `perJobBytes` each the memory of `look` holds: any number of those that take none, as the workers of a wide lease do, whose memory is booked. PURE. */
-const memoryJobs = (look: ReadLook, perJobBytes: number): number => (perJobBytes === 0 ? Infinity : Math.floor(memoryRoom(look) / perJobBytes));
+/** How many more jobs of `perJobBytes` each the memory of `look` holds. PURE. */
+const memoryJobs = (look: ReadLook, perJobBytes: number): number => Math.floor(memoryRoom(look) / perJobBytes);
 
 /** The part of `lease` when the cores left on `look` and those of every elastic lease, less the `owed` jobs, are shared evenly: one that can use less leaves the rest, and a remainder goes to the oldest. Those of filled runs share only what the others leave, by the `isFilled` of the `state` (HEY-523). PURE. */
 function fairPart(state: ShareState, look: ReadLook): number {

@@ -11,7 +11,7 @@ import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
 import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { isWaitingForCores } from "../jobserver/waiting.ts";
-import type { BudgetReads, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
+import type { BudgetReads, CoreReads, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
 
 /** The most values of `name` that one figure keeps, {@link OTHER} included; the 0 of a name that has gone comes on top. */
 export const MAX_NAMES = 20;
@@ -46,11 +46,19 @@ function hostSamples(sample: MakeSample, host: HostView | undefined): Sample[] {
   const { sample: read, ledger, runs = 0, couldHold } = host;
   const held = runCores(ledger, read, runs);
   return [
-    sample("atomaut_cores_total", read.cores),
-    sample("atomaut_cores_free", freeTokens(ledger, read, held)),
-    sample("atomaut_cores_runs", held), sample("atomaut_cores_services", serviceTokens(unleasedServices(ledger, read.services))),
+    ...coreSamples(sample, { read, ledger, held }),
     sample("atomaut_memory_free_bytes", freeMemory(ledger, read)),
     ...couldHoldSamples(sample, couldHold),
+  ];
+}
+
+/** The cores the host has, as `read`, and who holds them on `ledger` beside the `held` cores of the live runs, made with `sample`. PURE. */
+function coreSamples(sample: MakeSample, { read, ledger, held }: CoreReads): Sample[] {
+  return [
+    sample("atomaut_cores_total", read.cores),
+    sample("atomaut_cores_free", freeTokens(ledger, read, held)),
+    sample("atomaut_cores_runs", held),
+    sample("atomaut_cores_services", serviceTokens(unleasedServices(ledger, read.services))),
   ];
 }
 

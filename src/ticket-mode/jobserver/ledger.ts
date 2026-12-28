@@ -55,8 +55,8 @@ function returned(lease: Lease): Lease {
 
 /** What the leases of `ledger` have on loan. A wide lease lends cores and no memory (HEY-528). PURE. */
 export function lentBy(ledger: Ledger): Lent {
-  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : { jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes, isWide: elastic.workers !== undefined }));
-  const paying = loans.filter((loan) => !loan.isWide);
+  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : { jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes, isLendingMemory: !isWide({ elastic }) }));
+  const paying = loans.filter((loan) => loan.isLendingMemory);
   return {
     jobs: loans.reduce((sum, loan) => sum + loan.jobs, 0),
     memoryBytes: paying.reduce((sum, loan) => sum + loan.jobs * loan.perJobBytes, 0),

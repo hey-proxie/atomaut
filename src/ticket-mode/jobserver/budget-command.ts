@@ -210,10 +210,7 @@ async function run(dependencies: CommandDependencies, request: BudgetRequest): P
   if (clash !== null) return usage(dependencies, clash);
   const outer = outerRun(dependencies.env);
   if (outer !== null) return nested(dependencies, outer);
-  const unit = runUnitOf(dependencies), oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
-  const scope = await scopeFor(dependencies, unit);
-  const ask = await asked(dependencies, asSized(request, oneProcess), { name, scope });
-  return runShared(dependencies, { ask, command, inRun: unit !== null, scope, ...(oneProcess === null ? {} : { oneProcess }), ...(request.elastic ? { askedElastic: true as const } : {}) });
+  return runShared(dependencies, await sharedOf(dependencies, request, name));
 }
 
 /** Why the flags of `request`, its `elastic`, `single` and `wide`, do not go together, or null. PURE. */
@@ -221,6 +218,16 @@ function clashOf({ elastic, single, wide }: BudgetRequest): string | null {
   if (elastic && single) return "--elastic and --single do not go together: a single process has no items to ask between";
   const isResized = elastic || single;
   return wide === true && isResized ? "--wide goes with neither --elastic nor --single" : null;
+}
+
+/** What `request` runs under `name` over `dependencies`: its ask, sized for its command, and the scope it gets. */
+async function sharedOf(dependencies: CommandDependencies, request: BudgetRequest, name: string): Promise<Shared> {
+  const { command, elastic } = request;
+  const unit = runUnitOf(dependencies);
+  const oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
+  const scope = await scopeFor(dependencies, unit);
+  const ask = await asked(dependencies, asSized(request, oneProcess), { name, scope });
+  return { ask, command, inRun: unit !== null, scope, ...(oneProcess === null ? {} : { oneProcess }), ...(elastic ? { askedElastic: true as const } : {}) };
 }
 
 /** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), with what its command is. */
