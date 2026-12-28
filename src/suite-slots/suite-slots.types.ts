@@ -45,11 +45,11 @@ export type TryOutcome = { held: false; } | { held: true; status: number; };
 /** One try at a slot: its number, the tools, the folder, the command and its name, the seams a test gives, and what is called when it starts. */
 export type TryOnceOptions = {
   index: number; tools: SlotTools; dir: string; command: string; args: string[]; label: string; since: number;
-  env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter; start: Start; lease: SlotLease | null;
+  env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter; start: Start;
 };
 
 /** A try at a slot, as the holder of the slot starts it: its lock file, when it began, its label, tools, command, environment, number, and how it is settled. */
-export type SlotAttempt = Readonly<{ lockFile: string; since: number; label: string; tools: SlotTools; command: string; args: string[]; env: Record<string, string | undefined>; index: number; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter; start: Start; lease: SlotLease | null; settle: (outcome: TryOutcome) => void; fail: (cause: unknown) => void }>;
+export type SlotAttempt = Readonly<{ lockFile: string; since: number; label: string; tools: SlotTools; command: string; args: string[]; env: Record<string, string | undefined>; index: number; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter; start: Start; settle: (outcome: TryOutcome) => void; fail: (cause: unknown) => void }>;
 
 /** The run a holder has started, once it has said it is started: the function that answers whether it was ended at the ceiling. */
 export type StartedHolder = { close?: CeilingEnd };

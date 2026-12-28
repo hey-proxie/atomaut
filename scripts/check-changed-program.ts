@@ -7,6 +7,7 @@ import { changesetPackageProblems } from "../src/lib/versions/changeset-packages
 import { settleStamp, treeOfWorkingCopy } from "../src/lib/test-runs/check-stamp.ts";
 import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots-program.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
+import { startLeased } from "../src/suite-slots/leased-start.ts";
 import type { CheckArguments, ChecksInput, ExecuteBy, PlanOptions, RstestSpawn, RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
 import type { CheckedRun } from "../src/lib/test-runs/check-stamp.types.ts";
 import { describeRun, failedStages, recordRun, runStages } from "./check-stages.ts";
@@ -40,11 +41,11 @@ const changedFileCount = (count: number): string => `${count} changed file${coun
 /** The variables `npm run` adds to a script's environment. CI runs rstest outside npm, so the suite is not run with them. */
 const NPM_RUN_ENV_NAME = /^(npm_|INIT_CWD$)/;
 
-/** Run `check:changed` with `argv` in the checkout at `root`: inside one of the host's suite slots when {@link needsSlot} says one is needed, and as it is otherwise. */
-export async function entry(argv: readonly string[], root: string): Promise<number> {
-  if (needsSlot(argv, process.env, process.platform)) return runInSlot(root);
+/** Run `check:changed` with `argv` in the checkout at `root`: inside one of the host's suite slots when {@link needsSlot} says one is needed, and as it is otherwise. `acts` stand for the real ones in a test. */
+export async function entry(argv: readonly string[], root: string, acts?: RunActs): Promise<number> {
+  if (needsSlot(argv, process.env, process.platform)) return runLeasedInSlot(root);
   if (process.platform !== "linux" && !isInsideSlot(process.env)) console.error("check:changed: not on Linux, so no host suite slot is taken (A11-513)");
-  return main(argv, root, { record: { dir: slotDirectory(process.env), label: labelWithTicket(`check:changed (${root})`, process.env) } });
+  return main(argv, root, { record: { dir: slotDirectory(process.env), label: labelWithTicket(`check:changed (${root})`, process.env) }, acts });
 }
 
 /**
@@ -77,6 +78,12 @@ export function parseArguments(argv: readonly string[]): CheckArguments | null {
     else return null;
   }
   return { plan: flags.has("--plan"), base, ...(flags.has("--fresh") ? { fresh: true as const } : {}) };
+}
+
+/** {@link runInSlot} in the checkout at `root`, under a lease of the board that is asked for first when this run has none (HEY-546): a slot is never held by a run that waits for cores. */
+async function runLeasedInSlot(root: string): Promise<number> {
+  const leased = await startLeased({ name: "check:changed" });
+  return leased ?? (await runInSlot(root));
 }
 
 /** Start this same run again under a suite slot, in the checkout at `root`, and answer its exit code. */

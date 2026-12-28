@@ -21,8 +21,22 @@ const HEAVY_WORKER_BYTES = 0.9 * GIB;
  * @returns the arguments
  */
 export function workerArguments(limit: number | null = memoryLimit(), cores = availableParallelism(), jobs: string | null = process.env[JOBS_ENV] ?? null): string[] {
-  const fits = limit === null ? Infinity : Math.max(1, Math.floor((limit - RUNNER_BYTES) / HEAVY_WORKER_BYTES));
-  const half = jobs === null ? null : Math.max(1, Math.floor(Number(jobs) / 2));
-  if (half !== null) return [`--pool.maxWorkers=${Math.min(fits, half)}`];
+  const budgeted = budgetWorkers(limit, jobs);
+  if (budgeted !== null) return [`--pool.maxWorkers=${budgeted}`];
+  const fits = workersThatFit(limit);
   return fits < Math.floor(cores / 2) ? [`--pool.maxWorkers=${fits}`] : [];
 }
+
+/**
+ * The workers a run under `atomaut budget run` starts, or null outside one: what both rstest configs set, since a run that waited for its slot would otherwise size its pool from a quota that has narrowed (HEY-546).
+ * @param limit the bytes the command may use, or null for no limit
+ * @param jobs the jobs `atomaut budget run` told its command to start, or null outside one
+ */
+export function budgetWorkers(limit: number | null = memoryLimit(), jobs: string | null = process.env[JOBS_ENV] ?? null): number | null {
+  if (jobs === null) return null;
+  const half = Math.floor(Number(jobs) / 2);
+  return Math.min(workersThatFit(limit), Math.max(1, half));
+}
+
+/** The workers that fit under `limit` beside the runner, at least one; no bound with no limit. PURE. */
+const workersThatFit = (limit: number | null): number => (limit === null ? Infinity : Math.max(1, Math.floor((limit - RUNNER_BYTES) / HEAVY_WORKER_BYTES)));

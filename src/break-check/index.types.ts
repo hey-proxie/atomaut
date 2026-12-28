@@ -246,12 +246,6 @@ export type ScopeName = (count: number) => string;
 /** A file that holds `text` while something runs, and `original` afterwards. */
 export type Rewritten = Readonly<{ path: string; text: string; original: string }>;
 
-/** How the part of break-check that `budget run` starts went. */
-export type Granted =
-  | Readonly<{ kind: "ran"; code: number }>
-  | Readonly<{ kind: "busy" }>
-  | Readonly<{ kind: "refused" }>;
-
 export type Options = Readonly<{
   base: string;
   selector: string | null;
@@ -327,9 +321,6 @@ export type RunInCopy = () => Promise<RunEnd>;
 /** The scope of one run, where one can be made, and where its report is written. */
 export type Made = Readonly<{ scope: string | null; report: string }>;
 
-/** A look, now and then, for whether the host was too busy to give a share. */
-export type ShareWait = Readonly<{ look: NodeJS.Timeout; isBusy: () => boolean }>;
-
 /** Whether a test is skipped that would have said whether a fault is caught. */
 export type Skipping = Readonly<{ isSkipped: boolean }>;
 
@@ -378,9 +369,6 @@ export type Journal = Readonly<{
 
 /** A destructured name with a default. */
 export type NamedDefault = Readonly<{ name: ts.Identifier; initializer: ts.Expression }>;
-
-/** What was seen of the part under `budget run`: how it exited, whether it was told to stop, given up on, or had its share. */
-export type Waited = Readonly<{ code: number; isStopped: boolean; isBusy: boolean; isGranted: boolean }>;
 
 export type SandboxProbe = () => Promise<boolean>;
 

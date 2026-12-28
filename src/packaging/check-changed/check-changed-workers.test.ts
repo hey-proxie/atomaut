@@ -59,3 +59,17 @@ function underBudgetOf(jobs: string): string[] {
     else process.env.ATOMAUT_BUDGET_JOBS = before;
   }
 }
+
+test("HEY-546: inside a budget run both rstest configs start half its jobs", async () => {
+  const before = process.env.ATOMAUT_BUDGET_JOBS;
+  try {
+    process.env.ATOMAUT_BUDGET_JOBS = "2";
+    for (const config of ["scripts/rstest/rstest.config.ts", "ui/rstest.config.ts"]) {
+      const { default: loaded } = await import(`${new URL(`../../../${config}`, import.meta.url).href}?budget`);
+      assert.equal(loaded.pool.maxWorkers, 1, config);
+    }
+  } finally {
+    if (before === undefined) delete process.env.ATOMAUT_BUDGET_JOBS;
+    else process.env.ATOMAUT_BUDGET_JOBS = before;
+  }
+});
