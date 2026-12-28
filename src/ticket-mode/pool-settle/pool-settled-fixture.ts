@@ -1,6 +1,7 @@
 import { beforeRemoval } from "../../lib/temporary-fixture.ts";
 import { allFlowReadsSettled } from "../board-figures/flow-reads.ts";
 import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
+import { mergedEndRefreshesSettled } from "../pool-tracker/merged-end-refresh.ts";
 import { createPool } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
@@ -10,6 +11,7 @@ const STEADY_RESTART_READS: NonNullable<PoolDependencies["restartReads"]> = { bo
 
 beforeRemoval(reviewsRecorded);
 beforeRemoval(allFlowReadsSettled);
+beforeRemoval(mergedEndRefreshesSettled);
 
 /** Every pool this module made, so a test that waits for background work waits for the reads of all of them. */
 const made: ReturnType<typeof createPool>[] = [];
