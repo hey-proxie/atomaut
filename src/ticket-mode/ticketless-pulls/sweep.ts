@@ -29,7 +29,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { GateAnswer, GateStop, PullTries, RerunTries } from "./index.types.ts";
-import type { WatchedRepositories, Sweep, PullReading, PullSnapshot, UrlPredicate } from "./sweep.types.ts";
+import type { WatchedRepositories, Sweep, PullReading, PullSnapshot, UrlPredicate, OutsidersPull } from "./sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 /** The boards whose sweep is running now: a refresh that starts while the last one's sweep is still filing leaves it to finish, rather than hand a pull request off a second time beside it. */
 const running = new WeakMap<PoolContext, number>();
@@ -118,10 +118,15 @@ async function readPull(sweep: Sweep, url: string, repository: string): Promise<
   const feedback = await feedbackOf(ctx.codeHost, url, self);
   if (state.trust !== "inside") return outsidersReading(sweep, { url, state, feedback });
   if (feedback === "unknown") return unknownReading(sweep, url);
-  const answer = await answerRead(sweep, { url, state, feedback });
-  if (answer.tries !== undefined) keepTries(sweep, url, answer.tries);
-  await answerUnstartedRemoval(ctx, { url, state, feedback });
-  return handedReading(sweep, { url, state, feedback }, answer.stop);
+  return answeredReading(sweep, { url, state, feedback });
+}
+
+/** What the pull request `read` comes to on `sweep`'s board once the board has answered its cancelled runs and the merge queue's removal of it. */
+async function answeredReading(sweep: Sweep, read: PullSnapshot): Promise<PullReading> {
+  const answer = await answerRead(sweep, read);
+  if (answer.tries !== undefined) keepTries(sweep, read.url, answer.tries);
+  await answerUnstartedRemoval(sweep.ctx, read);
+  return handedReading(sweep, read, answer.stop);
 }
 
 /** The reading on `sweep`'s board of the pull request `read`, after the board's answer to its cancelled runs (`stop`): no signal while a ticket the board filed holds it (HEY-157), none but the `stop`'s and no ticket for one a person has the board follow (`follow_pr`), whose causes `needs_attention` lists as `followed-pull` at once, unknown when the hand-off could not be read, else its signal, with the words of the failed hand-off when the board could not file or queue the ticket. */
@@ -135,8 +140,8 @@ async function handedReading(sweep: Sweep, read: Readonly<PullSnapshot>, stop: G
   return { signal: ticketlessSignal({ ...read, stop, ...(handed === "none" ? {} : { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
 }
 
-/** An outside author's pull request, which waits on its author, so no signal comes of it; the merge queue's removal of it is answered all the same (HEY-545). */
-async function outsidersReading(sweep: Sweep, { url, state, feedback }: Readonly<{ url: string; state: PullSnapshot["state"]; feedback: PullFeedback | "unknown" }>): Promise<PullReading> {
+/** An outside author's pull request (`url`, `state`, `feedback`) waits on its author, so no signal of `sweep` comes of it; the merge queue's removal of it is answered all the same (HEY-545). */
+async function outsidersReading(sweep: Sweep, { url, state, feedback }: OutsidersPull): Promise<PullReading> {
   if (feedback !== "unknown") await answerUnstartedRemoval(sweep.ctx, { url, state, feedback });
   return leftAlone(sweep, url);
 }

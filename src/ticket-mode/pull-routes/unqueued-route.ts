@@ -3,7 +3,7 @@ import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/c
 import { loadQueueReturns } from "../queue-returns/store.ts";
 import { toldOfReturn } from "../queue-returns/unstarted.ts";
 import type { QueueReturns } from "../queue-returns/queue-returns.types.ts";
-import { attempt } from "../../lib/attempt.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { withoutRollUp } from "./queue-jobs.ts";
 import { oldEnough } from "./unchecked-head.ts";
 import type { PullRouteDependencies } from "./index.types.ts";
@@ -25,26 +25,26 @@ export async function unqueuedRoute({ codeHost, repositories, now, stateDir }: P
   const read = await codeHost.readApprovedUnqueued(names);
   if (read === null) return [503, { error: "the code host could not be asked which approved pull requests are not queued" }];
   const at = now();
-  const returns = returnsIn(stateDir);
+  const returns = await returnsIn(stateDir);
   return [200, { repositories: read.map((repository) => withUnstarted(told(repository, at), returns)) } satisfies UnqueuedRead];
 }
 
-/** What the board judged of the removals, none when it cannot be read: the list then keeps the code host's own words. */
-function returnsIn(stateDirectory: string | undefined): QueueReturns {
+/** What the board judged of the removals, as `stateDirectory` holds it; none when it cannot be read: the list then keeps the code host's own words. */
+async function returnsIn(stateDirectory: string | undefined): Promise<QueueReturns> {
   if (stateDirectory === undefined) return {};
-  const read = attempt(() => loadQueueReturns(stateDirectory));
+  const read = await attemptAsync(() => loadQueueReturns(stateDirectory));
   return read.ok ? read.value : {};
 }
 
-/** `repository` with, on each pull request whose removal was for jobs GitHub could not start, what the board says of it (HEY-545). PURE. */
+/** `repository` with, on each pull request whose removal was for jobs GitHub could not start, what the board says of it by `returns` (HEY-545). PURE. */
 function withUnstarted(repository: UnqueuedRepository, returns: QueueReturns): ToldRepository {
   return { ...repository, pulls: repository.pulls?.map((pull) => saidOf(pull, returns)) ?? null };
 }
 
-/** `pull` with the words of the kept entry that is about this very removal at this very head. PURE. */
+/** `pull` with the words of the entry of `returns` that is about this very removal at this very head. PURE. */
 function saidOf(pull: UnqueuedPull, returns: QueueReturns): ToldPull {
   const kept = returns[pull.url];
-  if (kept === undefined || pull.removal === null || kept.head !== pull.head || kept.at !== Date.parse(pull.removal.at)) return pull;
+  if (kept === undefined || !isOfRemoval(kept, pull)) return pull;
   const unstarted = toldOfReturn(kept);
   return unstarted === null ? pull : { ...pull, unstarted };
 }
@@ -60,3 +60,6 @@ function withoutRollUpJob(pull: UnqueuedPull): UnqueuedPull {
   const jobs = pull.removal?.failedJobs;
   return jobs === null || jobs === undefined || pull.removal === null ? pull : { ...pull, removal: { ...pull.removal, failedJobs: withoutRollUp(jobs, (name) => name) } };
 }
+
+/** Whether the entry `kept` is about the removal a pull request lists (`removal`) at the `head` it lists. PURE. */
+const isOfRemoval = (kept: QueueReturns[string], { head, removal }: UnqueuedPull): boolean => removal !== null && kept.head === head && kept.at === Date.parse(removal.at);

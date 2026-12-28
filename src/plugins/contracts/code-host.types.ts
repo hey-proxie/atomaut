@@ -31,10 +31,7 @@ export type DefaultBranchRed = Readonly<{ branch: string; head: string; failing:
  */
 export type UpdateBranchResult = Readonly<{ kind: "updated" }> | Readonly<{ kind: "conflict" }> | Readonly<{ kind: "up-to-date" }> | Readonly<{ kind: "refused"; reason: string }>;
 
-/**
- * One job of a failed `merge_group` run (contract 1.21): its name, its first failing step (null when the host names none) and the address of its page, which names the log to read as a check's does.
- * `unstarted` (contract 5.14, OPTIONAL) says the job ended before its first own step, with the host's own words for why (null when it gives none); absent for a job that ran a step of its own, and when the host does not say.
- */
+/** One job of a failed `merge_group` run (contract 1.21): its name, its first failing step (null when the host names none) and the address of its page, which names the log to read as a check's does. `unstarted` (5.14, OPTIONAL): it ended before its first own step, with the host's words for why (null: none). */
 export type QueueFailureJob = Readonly<{ name: string; step: string | null; detailsUrl: string; unstarted?: Readonly<{ cause: string | null }> }>;
 
 /** The failing `merge_group` run behind one removal (contract 1.21): its id and address, and every job of it that failed or timed out. */

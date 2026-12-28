@@ -4,39 +4,48 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { QueueFailure, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { addFollowed } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
+import type { Answer, AskedPull, World } from "./fixture.types.ts";
 import { ARMED_EVENTS, ejection, logOf, REAL, recordedFailure, WORDS } from "./fixture.ts";
 
 const REPOSITORY = "hey-proxie/atomaut";
 const URL = `https://github.com/${REPOSITORY}/pull/3070`;
 const HEAD = "d".repeat(40);
 
-type World = { feedback: Partial<PullFeedback>; state: Partial<ReviewState>; events: readonly HoldEvent[]; failure: QueueFailure; asked: string[]; calls: string[] };
-
 const removed = (...n: number[]) => ({ queue: { queued: false, removals: n.map(ejection) } });
 
-/** A board over `world`, whose entries hold no pull request, and a sweep of it. */
+/** Sweep a pull request read as `feedback` and assert that only the reads every sweep makes were made. */
+async function assertOnlyShared(feedback: Partial<PullFeedback>): Promise<void> {
+  const { world, sweep } = await board({ feedback });
+  await sweep();
+  assert.deepEqual(world.calls, ["openPullUrlsOf", "readReviewState", "readPullFeedback"]);
+}
+
+/** A board over a world changed by `over`, whose entries hold no pull request, and a sweep of it. */
 async function board(over: Partial<World> = {}) {
   const world: World = { feedback: removed(0), state: {}, events: ARMED_EVENTS, failure: await recordedFailure(), asked: [], calls: [], ...over };
-  const stateDir = temporaryDirectory("unstarted-sweep-");
-  const counted = <T>(name: string, value: () => T) => async () => { world.calls.push(name); return value(); };
-  const codeHost = {
+  const stateDirectory = temporaryDirectory("unstarted-sweep-");
+  const codeHost = codeHostOver(world);
+  const restarted = () => ({ settings: { stateDir: stateDirectory, filing: { dailyCap: 10 } }, source: {}, deps: {}, reviewer: {}, codeHost, store: { get: () => ({ entries: [] }) }, ownLogin: { value: null }, now: () => ejection(0).at + 120_000 }) as unknown as PoolContext;
+  const sweep = () => logOf(() => syncTicketlessPulls(restarted(), async () => [REPOSITORY]));
+  return { world, stateDirectory, sweep };
+}
+
+/** A code host that answers from `world`, noting each read in its `calls` and each ask in `asked`. */
+function codeHostOver(world: World) {
+  const counted = (name: string, value: Answer) => async () => { world.calls.push(name); return value(); };
+  return {
     readOwnLogin: async () => "worker[bot]",
     openPullUrlsOf: counted("openPullUrlsOf", () => [URL]),
     readReviewState: counted("readReviewState", () => ({ head: HEAD, trust: "inside", settled: true, view: { reviews: [] }, reviews: [], ...world.state })),
     readPullFeedback: counted("readPullFeedback", () => ({ head: HEAD, approvedAtHead: true, conflicting: false, failing: [], failedAt: null, armed: false, ...world.feedback })),
     readPullRecord: counted("readPullRecord", () => ({ state: "open", head: HEAD, holdEvents: world.events })),
     readQueueFailure: counted("readQueueFailure", () => world.failure),
-    requestStackMerge: async ({ repo, number }: { repo: string; number: number }) => { world.asked.push(`${repo}#${number}`); },
+    requestStackMerge: async ({ repo, number }: AskedPull) => { world.asked.push(`${repo}#${number}`); },
   };
-  const restarted = () => ({ settings: { stateDir, filing: { dailyCap: 10 } }, source: {}, deps: {}, reviewer: {}, codeHost, store: { get: () => ({ entries: [] }) }, ownLogin: { value: null }, now: () => ejection(0).at + 120_000 }) as unknown as PoolContext;
-  const sweep = () => logOf(() => syncTicketlessPulls(restarted(), async () => [REPOSITORY]));
-  return { world, stateDir, sweep };
 }
 
 test("HEY-545: an armed pull request GitHub could not start a job for is put back once, and the log says why with the run", async () => {
@@ -63,8 +72,9 @@ test("HEY-545: one that was never armed, a real failure, a draft and a fork are 
   const draft = await board({ state: { view: { reviews: [], isDraft: true } } });
   const fork = await board({ feedback: { ...removed(0), fromFork: true } });
   const moved = await board({ state: { head: "e".repeat(40) } });
-  for (const other of [real, draft, fork, moved]) await other.sweep();
-  for (const each of [unarmed, unread, real, draft, fork, moved]) assert.deepEqual(each.world.asked, []);
+  await Promise.all([real, draft, fork, moved].map((other) => other.sweep()));
+  const asked = [unarmed, unread, real, draft, fork, moved].flatMap(({ world }) => world.asked);
+  assert.deepEqual(asked, []);
 });
 
 test("HEY-545: an outside author's pull request is put back too", async () => {
@@ -74,16 +84,13 @@ test("HEY-545: an outside author's pull request is put back too", async () => {
 });
 
 test("HEY-545: a followed pull request is left to the following", async () => {
-  const { world, stateDir, sweep } = await board();
-  addFollowed(stateDir, { url: URL, at: 1 });
+  const { world, stateDirectory, sweep } = await board();
+  addFollowed(stateDirectory, { url: URL, since: 1 });
   await sweep();
   assert.deepEqual([world.asked, world.calls.includes("readQueueFailure")], [[], false]);
 });
 
 test("HEY-545: a sweep over pull requests the queue did not remove reads no run and no record", async () => {
-  for (const feedback of [{ queue: { queued: true, removals: [] } }, { armed: true, queue: { queued: false, removals: [] } }, { state: "merged" as const }]) {
-    const { world, sweep } = await board({ feedback });
-    await sweep();
-    assert.deepEqual(world.calls, ["openPullUrlsOf", "readReviewState", "readPullFeedback"]);
-  }
+  const unremoved = [{ queue: { queued: true, removals: [] } }, { armed: true, queue: { queued: false, removals: [] } }, { state: "merged" as const }];
+  for (const feedback of unremoved) await assertOnlyShared(feedback);
 });

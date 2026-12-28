@@ -11,8 +11,9 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { judgeRemoval, keptReturn, returnToQueue, RETURN_RETRY_MS } from "./returns.ts";
-import { keepQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
-import type { QueueReturn, ReturnAsk } from "./queue-returns.types.ts";
+import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
+import type { Looked } from "./fixture.types.ts";
+import type { QueueReturn, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
 import { returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
 import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 
@@ -25,25 +26,49 @@ const approved = (over: Partial<PullFeedback> = {}): PullFeedback => ({ head: HE
 /** A board with a state directory of its own, whose arm bot refuses with `refusal` when it is set. */
 function board() {
   const state = { now: NOW, refusal: null as string | null, asked: 0 };
-  const stateDir = temporaryDirectory("queue-returns-");
+  const stateDirectory = temporaryDirectory("queue-returns-");
   const codeHost = {
     requestStackMerge: async () => {
       if (state.refusal !== null) throw new Error(state.refusal);
       state.asked += 1;
     },
   };
-  const context = { codeHost, now: () => state.now, settings: { stateDir }, ownLogin: { value: null } } as unknown as PoolContext;
-  return { context, state, stateDir };
+  const context = { codeHost, now: () => state.now, settings: { stateDir: stateDirectory }, ownLogin: { value: null } } as unknown as PoolContext;
+  return { context, state, stateDirectory };
 }
 
 type Board = ReturnType<typeof board>;
 
-const judge = (on: Board, failure: QueueFailure | null, n = 0, head = HEAD) => {
-  let reads = 0;
-  return judgeRemoval(on.context, { url: URL, head, removal: ejection(n) }, async () => { reads += 1; return failure; }).then((judged) => ({ ...judged, reads }));
-};
+/** Judge a removal of the run `failure` on the board `on` and assert that nothing could be kept of it. */
+async function assertUnkept(on: Board, failure: QueueFailure): Promise<void> {
+  const judged = await judge(on, failure);
+  assert.equal(judged.entry, undefined);
+}
 
-const answer = (on: Board, over: Partial<ReturnAsk> = {}) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: keptReturn(on.context, URL, HEAD)!, lead: "ticketless:", ...over });
+async function judge(on: Board, failure: QueueFailure | null, index = 0) {
+  return judgeAt(on, { failure, index, head: HEAD });
+}
+
+async function judgeAt(on: Board, { failure, index, head }: Looked) {
+  let reads = 0;
+  const readRun = async () => { reads += 1; return failure; };
+  const judged = await judgeRemoval(on.context, { url: URL, head, removal: ejection(index) }, readRun);
+  return { ...judged, reads };
+}
+
+async function answer(on: Board, over: Partial<ReturnAsk> = {}) {
+  const entry = await kept(on);
+  return returnToQueue({ context: on.context, url: URL, read: approved(), entry: entry!, lead: "ticketless:", ...over });
+}
+
+/** What the board `on` keeps of the pull request at its head. */
+async function kept(on: Board): Promise<QueueReturn | undefined> {
+  const read = await keptReturn(on.context, URL, HEAD);
+  return read!.entry;
+}
+
+/** Why `outcome` says the pull request is not put back. */
+const whyOf = (outcome: ReturnOutcome): string => (outcome.kind === "waiting" ? outcome.why : outcome.kind);
 
 test("HEY-545: run 52299569802 is one GitHub could not start, though gate failed too; a step of ours failing is not", async () => {
   const recorded = await recordedFailure();
@@ -61,32 +86,45 @@ test("HEY-545: run 52299569802 is one GitHub could not start, though gate failed
 
 test("HEY-545: a removal is judged once and kept, also across a restart, and an unread one is read again after 15 minutes", async () => {
   const on = board();
-  assert.equal((await judge(on, null)).entry!.unread, true);
-  assert.equal((await judge(on, await recordedFailure())).reads, 0, "not within the wait");
+  const failure = await recordedFailure();
+  const unread = await judge(on, null);
+  assert.equal(unread.entry!.unread, true);
+  const early = await judge(on, failure);
+  assert.equal(early.reads, 0, "not within the wait");
   on.state.now += RETURN_RETRY_MS;
-  const second = await judge(on, await recordedFailure());
+  const second = await judge(on, failure);
   assert.deepEqual([second.reads, second.entry!.unstarted!.jobs], [1, ["suite (3)"]]);
   on.state.now += RETURN_RETRY_MS;
-  assert.equal((await judge({ ...on, context: { ...on.context } }, REAL)).reads, 0, "a judged removal is not read again");
-  assert.equal((await judge(on, REAL, 1)).entry!.real, true, "a later removal is judged");
+  const restarted = await judge({ ...on, context: { ...on.context } }, REAL);
+  assert.equal(restarted.reads, 0, "a judged removal is not read again");
+  const later = await judge(on, REAL, 1);
+  assert.equal(later.entry!.real, true, "a later removal is judged");
 });
 
 test("HEY-545: the put-back stays with its head through later removals, and a new head starts over", async () => {
   const on = board();
-  await judge(on, await recordedFailure());
-  assert.equal((await answer(on)).kind, "asked");
-  assert.deepEqual((await judge(on, REAL, 1)).entry!.returned, { at: NOW, after: ejection(0).at });
-  assert.equal((await judge(on, await recordedFailure(), 2, "c".repeat(40))).entry!.returned, undefined);
+  const failure = await recordedFailure();
+  await judge(on, failure);
+  const asked = await answer(on);
+  assert.equal(asked.kind, "asked");
+  const later = await judge(on, REAL, 1);
+  assert.deepEqual(later.entry!.returned, { at: NOW, after: ejection(0).at });
+  const moved = await judgeAt(on, { failure, index: 2, head: "c".repeat(40) });
+  assert.equal(moved.entry!.returned, undefined);
 });
 
 test("HEY-545: it is asked once; a later removal is said once and asks nothing", async () => {
   const on = board();
   await judge(on, await recordedFailure());
   const log = await logOf(() => answer(on));
-  assert.match(log, new RegExp(`ticketless: hey-proxie/atomaut #3070 at bbbbbbbb: GitHub could not start suite \\(3\\): .*\\(${RUN_URL}\\); the arm bot was asked to queue it again`));
-  assert.equal((await answer(on)).kind, "asked");
-  await judge(on, await recordedFailure(), 1);
-  const again = await logOf(async () => { assert.equal((await answer(on)).kind, "again"); });
+  assert.ok(log.includes(`ticketless: hey-proxie/atomaut #3070 at bbbbbbbb: ${WORDS}; the arm bot was asked to queue it again`), log);
+  const repeated = await answer(on);
+  assert.equal(repeated.kind, "asked");
+  const failure = await recordedFailure();
+  await judge(on, failure, 1);
+  const outcomes: string[] = [];
+  const again = await logOf(async () => { outcomes.push(whyOf(await answer(on))); });
+  assert.deepEqual(outcomes, ["again"]);
   assert.match(again, /already put back once at this head, so it is left to you/);
   assert.equal(await logOf(() => answer(on)), "");
   assert.equal(on.state.asked, 1);
@@ -98,49 +136,68 @@ test("HEY-545: a refused ask is taken back, kept and made again after 15 minutes
   on.state.refusal = "HTTP 502";
   const log = await logOf(() => answer(on));
   assert.match(log, /not queued again: the arm bot could not be asked \(HTTP 502\)/);
-  assert.equal(keptReturn(on.context, URL, HEAD)!.returned, undefined);
+  const refused = await kept(on);
+  assert.equal(refused!.returned, undefined);
   on.state.refusal = null;
-  assert.equal((await answer(on)).kind, "waiting");
+  const early = await answer(on);
+  assert.equal(early.kind, "waiting");
   assert.equal(on.state.asked, 0);
   on.state.now += RETURN_RETRY_MS;
-  assert.equal((await answer(on)).kind, "asked");
+  const retried = await answer(on);
+  assert.equal(retried.kind, "asked");
   assert.equal(on.state.asked, 1);
 });
 
 test("HEY-545: a pull request on its way, held, barred or no longer the board's is not asked for", async () => {
   const on = board();
   await judge(on, await recordedFailure());
-  assert.equal((await answer(on, { read: approved({ queue: { queued: true, removals: [] } }) })).kind, "queued");
-  assert.equal((await answer(on, { read: approved({ armed: true }) })).kind, "queued");
-  assert.equal((await answer(on, { isStillOwed: () => false })).kind, "waiting");
+  const queued = await answer(on, { read: approved({ queue: { queued: true, removals: [] } }) });
+  const armed = await answer(on, { read: approved({ armed: true }) });
+  const notOwed = await answer(on, { isStillOwed: () => false });
+  assert.deepEqual([queued.kind, armed.kind, notOwed.kind], ["queued", "queued", "waiting"]);
   const barred = await answer(on, { barred: "it was not armed when it entered the queue" });
-  assert.equal(barred.kind === "waiting" && barred.why, "it was not armed when it entered the queue");
-  writeHolds(on.stateDir, { [URL]: { key: "HEY-1", byHand: { who: "the person", at: "2026-12-28T13:04:00Z" } } } as never);
+  assert.equal(whyOf(barred), "it was not armed when it entered the queue");
+  writeHolds(on.stateDirectory, { [URL]: { key: "HEY-1", byHand: { who: "the person", at: "2026-12-28T13:04:00Z" } } } as never);
   const held = await answer(on);
-  assert.match(held.kind === "waiting" ? held.why : "", /held by the person \(taken out of the merge queue with disarm/);
+  assert.match(whyOf(held), /held by the person \(taken out of the merge queue with disarm/);
   assert.equal(on.state.asked, 0);
 });
 
 test("HEY-545: a record that cannot be read or written puts nothing back", async () => {
   const on = board();
-  writeFileSync(queueReturnsPath(on.stateDir), "{ not json");
-  const log = await logOf(async () => { assert.equal((await judge(on, await recordedFailure())).entry, null); });
+  const failure = await recordedFailure();
+  writeFileSync(queueReturnsPath(on.stateDirectory), "{ not json");
+  const log = await logOf(() => assertUnkept(on, failure));
   assert.match(log, /cannot be read, so .* is not put back/);
-  writeFileSync(queueReturnsPath(on.stateDir), "[]");
-  assert.throws(() => loadQueueReturns(on.stateDir), /is not a record/);
-  writeFileSync(queueReturnsPath(on.stateDir), "{}");
-  mkdirSync(`${queueReturnsPath(on.stateDir)}.next`);
-  const unwritten = await logOf(async () => { assert.equal((await judge(on, await recordedFailure())).entry, null); });
+  writeFileSync(queueReturnsPath(on.stateDirectory), "[]");
+  await assert.rejects(loadQueueReturns(on.stateDirectory), /is not a record/);
+  writeFileSync(queueReturnsPath(on.stateDirectory), "{}");
+  mkdirSync(`${queueReturnsPath(on.stateDirectory)}.next`);
+  const unwritten = await logOf(() => assertUnkept(on, failure));
   assert.match(unwritten, /cannot be written, so .* is not put back/);
 });
 
-test("HEY-545: entries not looked at for 14 days are dropped at a write", () => {
+const entryAt = (at: number): QueueReturn => ({ head: HEAD, at, real: true });
+
+/** Keep in `stateDirectory` a removal made at `at`, at that time, for the pull request named `name`. */
+async function keep(stateDirectory: string, name: string, at: number): Promise<void> {
+  await changeQueueReturn(stateDirectory, name, { change: () => entryAt(at), now: at });
+}
+
+test("HEY-545: entries not looked at for 14 days are dropped at a write", async () => {
   const stateDirectory = temporaryDirectory("queue-returns-");
-  const entry = (at: number): QueueReturn => ({ head: HEAD, at, real: true });
-  keepQueueReturn(stateDirectory, "old", { entry: entry(NOW - KEEP_MS - 1), now: NOW - KEEP_MS - 1 });
-  keepQueueReturn(stateDirectory, "recent", { entry: entry(NOW - KEEP_MS), now: NOW - KEEP_MS });
-  keepQueueReturn(stateDirectory, "new", { entry: entry(NOW), now: NOW });
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(queueReturnsPath(stateDirectory), "utf8"))), ["recent", "new"]);
+  await keep(stateDirectory, "old", NOW - KEEP_MS - 1);
+  await keep(stateDirectory, "recent", NOW - KEEP_MS);
+  await keep(stateDirectory, "new", NOW);
+  const written = readFileSync(queueReturnsPath(stateDirectory), "utf8");
+  assert.deepEqual(Object.keys(JSON.parse(written)), ["recent", "new"]);
+});
+
+test("HEY-545: changes made at once are all kept", async () => {
+  const stateDirectory = temporaryDirectory("queue-returns-");
+  await Promise.all(["a", "b", "c"].map((name) => keep(stateDirectory, name, NOW)));
+  const returns = await loadQueueReturns(stateDirectory);
+  assert.deepEqual(Object.keys(returns), ["a", "b", "c"]);
 });
 
 test("HEY-545: what check_in says of a kept entry", () => {
@@ -153,36 +210,42 @@ test("HEY-545: what check_in says of a kept entry", () => {
   assert.equal(toldOfReturn({ ...kept, why: "it conflicts with its base" }), `${WORDS}; not put back: it conflicts with its base`);
 });
 
+const eventOf = (type: string): HoldEvent => ({ __typename: type });
+
 test("HEY-545: armed at entry means turned on before it entered the queue and not turned off in between", () => {
-  const event = (__typename: string): HoldEvent => ({ __typename });
   const [enabled, added, removed] = ARMED_EVENTS;
+  const disabled = eventOf("AutoMergeDisabledEvent");
   assert.equal(wasArmedAtEntry(ARMED_EVENTS), true);
-  for (const type of ["AutoSquashEnabledEvent", "AutoRebaseEnabledEvent"]) assert.equal(wasArmedAtEntry([event(type), added!]), true, type);
+  for (const type of ["AutoSquashEnabledEvent", "AutoRebaseEnabledEvent"]) assert.equal(wasArmedAtEntry([eventOf(type), added!]), true, type);
   assert.equal(wasArmedAtEntry([added!, removed!]), false, "queued by hand");
-  assert.equal(wasArmedAtEntry([enabled!, event("AutoMergeDisabledEvent"), added!]), false);
-  assert.equal(wasArmedAtEntry([event("AutoMergeDisabledEvent"), enabled!, added!]), true);
+  assert.equal(wasArmedAtEntry([enabled!, disabled, added!]), false);
+  assert.equal(wasArmedAtEntry([disabled, enabled!, added!]), true);
   assert.equal(wasArmedAtEntry([enabled!, added!, removed!, added!]), true);
-  assert.equal(wasArmedAtEntry([added!, removed!, enabled!, event("AutoMergeDisabledEvent")]), false, "armed only after it entered");
+  assert.equal(wasArmedAtEntry([added!, removed!, enabled!, disabled]), false, "armed only after it entered");
   assert.equal(wasArmedAtEntry([enabled!]), false, "it never entered the queue");
 });
 
 test("HEY-545: the standing rules that stop a put-back", () => {
-  assert.equal(returnBlockedBy(approved(), true), null);
-  assert.equal(returnBlockedBy(approved(), false), "the code host cannot ask the arm bot");
-  assert.equal(returnBlockedBy(approved({ fromFork: true }), true), "it comes from a fork");
-  assert.equal(returnBlockedBy(approved({ approvedAtHead: false }), true), "it is not approved at this head");
-  assert.equal(returnBlockedBy(approved({ failing: ["test"] }), true), "its own checks are red");
-  assert.equal(returnBlockedBy(approved({ conflicting: true }), true), "it conflicts with its base");
+  const asking = { requestStackMerge: async () => {} };
+  const blocked = (over: Partial<PullFeedback>) => returnBlockedBy(approved(over), asking);
+  assert.equal(blocked({}), null);
+  assert.equal(returnBlockedBy(approved(), {}), "the code host cannot ask the arm bot");
+  assert.equal(blocked({ fromFork: true }), "it comes from a fork");
+  assert.equal(blocked({ approvedAtHead: false }), "it is not approved at this head");
+  assert.equal(blocked({ failing: ["test"] }), "its own checks are red");
+  assert.equal(blocked({ conflicting: true }), "it conflicts with its base");
 });
 
 test("HEY-545: a put-back of a pull request still looked at outlives 14 days", async () => {
   const on = board();
-  await judge(on, await recordedFailure());
+  const failure = await recordedFailure();
+  await judge(on, failure);
   await answer(on);
   for (let day = 0; day < 20; day += 2) {
     on.state.now += 2 * 24 * 60 * 60_000;
-    keptReturn(on.context, URL, HEAD);
+    await keptReturn(on.context, URL, HEAD);
   }
-  keepQueueReturn(on.stateDir, "another", { entry: { head: HEAD, at: on.state.now, real: true }, now: on.state.now });
-  assert.equal(keptReturn(on.context, URL, HEAD)?.returned?.at, NOW);
+  await keep(on.stateDirectory, "another", on.state.now);
+  const entry = await kept(on);
+  assert.equal(entry?.returned?.at, NOW);
 });

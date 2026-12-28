@@ -1,5 +1,6 @@
 import { pullOf } from "../pulls/pull-feedback.ts";
 import { hasNoOwnStep, isCutShort, withCauses } from "./unstarted-jobs.ts";
+import type { AnnotatedRun, RunJobs } from "./unstarted-jobs.types.ts";
 import type { AsyncGh, FailedCall, Gh } from "../index.types.ts";
 import type { ArmState, AsyncHoldChange, ChangeAddress, GroupRun, HoldChange, JobStep, JobsRun } from "./merge-queue.types.ts";
 import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
@@ -90,10 +91,12 @@ function failureOfRuns(repository: string, runs: GroupRun[] | null, gh: Gh): Que
 }
 
 /** The failed jobs of every run `read`. When one run's list was cut short, no job is said to be unstarted: what it left out could be a real failure. */
-function jobsOfRuns(read: readonly Readonly<{ jobs: readonly QueueFailureJob[]; cut: boolean }>[]): QueueFailureJob[] {
+function jobsOfRuns(read: readonly RunJobs[]): QueueFailureJob[] {
   const jobs = read.flatMap((run) => run.jobs);
-  return read.some((run) => run.cut) ? jobs.map(({ unstarted, ...job }) => job) : jobs;
+  return read.some((run) => run.cut) ? jobs.map(unmarked) : jobs;
 }
+
+const unmarked = ({ name, step, detailsUrl }: QueueFailureJob): QueueFailureJob => ({ name, step, detailsUrl });
 
 /**
  * The runs of a merge group as the first answer gives them, or null when they are not a list of at least one run.
@@ -169,14 +172,18 @@ async function failureOfRunsAsync(repository: string, runs: GroupRun[] | null, g
   if (runs === null) return null;
   const failed = runs.filter((run) => FAILED.has(run.conclusion));
   const first = failed[0] ?? runs[0];
-  const read: { jobs: QueueFailureJob[]; cut: boolean }[] = [];
-  for (const run of failed) {
-    const text = await gh(jobsArguments(repository, run.id));
-    const cut = isCutShort(text);
-    const listed = failedJobsIn(repository, run, text);
-    read.push({ jobs: cut ? listed : await withCauses(listed, text, { repository, runId: run.id, gh }), cut });
-  }
+  const read: RunJobs[] = [];
+  for (const run of failed) read.push(await jobsWithCauses({ repository, runId: run.id, gh }));
   return { runId: first.id, runUrl: first.html_url, jobs: jobsOfRuns(read) };
+}
+
+/** The failed jobs of the run `asked` names, with the causes of those that never started, unless its list was cut short. */
+async function jobsWithCauses(asked: AnnotatedRun): Promise<RunJobs> {
+  const { repository, runId, gh } = asked;
+  const text = await gh(jobsArguments(repository, runId));
+  const cut = isCutShort(text);
+  const listed = failedJobsIn(repository, { id: runId }, text);
+  return { jobs: cut ? listed : await withCauses(listed, text, asked), cut };
 }
 
 /**

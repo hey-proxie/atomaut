@@ -56,7 +56,7 @@ test("HEY-305: the card's line says who, what, when and what ends it", () => {
 });
 
 test("HEY-545: the arming events the timeline now carries neither hold a pull request nor lift a hold", () => {
-  const arming = ["AutoMergeEnabledEvent", "AutoSquashEnabledEvent", "AutoRebaseEnabledEvent", "AutoMergeDisabledEvent"].map((__typename) => ({ __typename, actor: { login: "DanBeckDev" }, createdAt: "2026-12-22T23:30:00Z" }));
+  const arming = ["AutoMergeEnabledEvent", "AutoSquashEnabledEvent", "AutoRebaseEnabledEvent", "AutoMergeDisabledEvent"].map((type) => ({ __typename: type, actor: { login: "DanBeckDev" }, createdAt: "2026-12-22T23:30:00Z" }));
   assert.equal(holdOf(arming), null);
   assert.equal(holdOf([...AT_2328, ...arming])?.how, "dequeue");
 });

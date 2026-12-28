@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { readQueueFailure, readQueueFailureAsync } from "./merge-queue.ts";
+import type { Annotations, Answers } from "./unstarted-jobs.test.types.ts";
 
 const RECORDED = JSON.parse(readFileSync(new URL("./recorded-52299569802.json", import.meta.url), "utf8"));
 const PULL = "https://github.com/hey-proxie/atomaut/pull/3070";
@@ -13,10 +14,20 @@ const RUN = RECORDED.run.id;
 const SUITE = 161742794100;
 const CAUSE = "Failed to download archive 'https://codeload.github.com/actions/setup-node/tar.gz/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce' after 3 attempts.";
 
-type Annotations = Record<string, unknown>;
-type Answers = Readonly<{ runs?: unknown[]; jobs?: Record<number, unknown>; annotations?: Annotations }>;
+const step = (name: string, conclusion: string | null, status = "completed") => ({ name, conclusion, status });
+const job = (id: number, over: Record<string, unknown> = {}) => ({ id, name: `job ${id}`, conclusion: "failure", steps: [step("Set up job", "failure"), step("Test", "skipped")], ...over });
+const listed = (...jobs: unknown[]) => ({ [RUN]: { total_count: jobs.length, jobs } });
+const failureLevel = (message: string) => [{ annotation_level: "failure", message }];
+const read = async (answers: Answers) => {
+  const failure = await readQueueFailureAsync(PULL, GROUP, fakeGh(answers).gh);
+  return failure!.jobs;
+};
+const marks = async (answers: Answers) => {
+  const jobs = await read(answers);
+  return jobs.map(({ name, unstarted }) => [name, unstarted]);
+};
 
-/** A `gh` that answers the group's runs, each run's jobs and each job's annotations, and keeps what it was asked. */
+/** A `gh` that answers the group's `runs`, each run's `jobs` and each job's `annotations`, and keeps what it was asked. */
 function fakeGh({ runs = [RECORDED.run], jobs = { [RUN]: RECORDED.jobs }, annotations = RECORDED.annotations }: Answers = {}) {
   const asked: string[] = [];
   const answer = (arguments_: string[]): string => {
@@ -24,21 +35,18 @@ function fakeGh({ runs = [RECORDED.run], jobs = { [RUN]: RECORDED.jobs }, annota
     asked.push(path);
     if (path.includes("event=merge_group")) return JSON.stringify({ workflow_runs: runs });
     const annotated = /check-runs\/(\d+)\/annotations/.exec(path)?.[1];
-    if (annotated !== undefined) {
-      if (!(annotated in annotations)) throw new Error("HTTP 502");
-      return JSON.stringify(annotations[annotated]);
-    }
+    if (annotated !== undefined) return annotationsAnswer(annotations, annotated);
     return JSON.stringify(jobs[Number(/runs\/(\d+)\/jobs/.exec(path)?.[1])]);
   };
   return { asked, sync: answer, gh: async (arguments_: string[]) => answer(arguments_) };
 }
 
-const step = (name: string, conclusion: string | null, status = "completed") => ({ name, conclusion, status });
-const job = (id: number, over: Record<string, unknown> = {}) => ({ id, name: `job ${id}`, conclusion: "failure", steps: [step("Set up job", "failure"), step("Test", "skipped")], ...over });
-const listed = (...jobs: unknown[]) => ({ [RUN]: { total_count: jobs.length, jobs } });
-const failureLevel = (message: string) => [{ annotation_level: "failure", message }];
-const read = async (answers: Answers) => (await readQueueFailureAsync(PULL, GROUP, fakeGh(answers).gh))!.jobs;
-const marks = async (answers: Answers) => (await read(answers)).map(({ name, unstarted }) => [name, unstarted]);
+/** The answer for the job `id` of `annotations`, which fails for a job it does not name. */
+function annotationsAnswer(annotations: Annotations, id: string): string {
+  const found = annotations[id];
+  if (found === undefined) throw new Error("HTTP 502");
+  return JSON.stringify(found);
+}
 
 test("HEY-545: run 52299569802's suite (3) never started, with GitHub's words, and its gate ran a step of its own", async () => {
   const fake = fakeGh();
@@ -68,8 +76,8 @@ test("HEY-545: a failed Set up job, a runner lost during set-up and an unacquire
     ["job 5", { cause: null }],
     ["job 3", { cause: "The job was not acquired by Runner of type hosted even after multiple attempts" }],
   ], "a job a matrix cancelled is not a failed one");
-  const added = (await read({ jobs: listed(unacquired), annotations: { 3: failureLevel("The job was not acquired by Runner of type hosted") } }))[0]!;
-  assert.deepEqual([added.step, added.detailsUrl], [null, `https://github.com/hey-proxie/atomaut/actions/runs/${RUN}/job/3`]);
+  const [added] = await read({ jobs: listed(unacquired), annotations: { 3: failureLevel("The job was not acquired by Runner of type hosted") } });
+  assert.deepEqual([added!.step, added!.detailsUrl], [null, `https://github.com/hey-proxie/atomaut/actions/runs/${RUN}/job/3`]);
 });
 
 test("HEY-545: a job in which a step of its own ran, or whose steps are not listed, is not one", async () => {

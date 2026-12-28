@@ -17,7 +17,7 @@ import { RETRY_MS } from "./look.ts";
 import { addFollowed, FOLLOWED_FILE, JOBS_UNREAD, loadFollowed } from "./store.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CAUSE as ACTION_CAUSE, logOf, recordedFailure, RUN_URL as ATOMAUT_RUN, WORDS } from "../queue-returns/fixture.ts";
-import { keepQueueReturn } from "../queue-returns/store.ts";
+import { changeQueueReturn } from "../queue-returns/store.ts";
 
 
 const TEN_MINUTES = 10 * 60_000;
@@ -27,6 +27,14 @@ const CAUSE = "`ui` failed, first failing test: `opens the board`";
 
 const removal = (n: number, over: Partial<QueueRemoval> = {}): QueueRemoval => ({ at: 100 + n, reason: "failed_checks", actor: "github-merge-queue", groupCommit: `group${n}`, ...over });
 const approval = (head: string): FollowedRun["pull"]["reviews"][number] => ({ author: REVIEWER_LOGIN, state: "APPROVED", commit: head, at: 500, body: "Fine." });
+
+/** An approved followed pull request whose removals' runs are all the recorded one, in which GitHub could not start `suite (3)`. */
+async function unstarted(): Promise<FollowedRun> {
+  const run = await approved();
+  const failure = await recordedFailure();
+  for (const n of [1, 2]) run.host.queues.failures.set(queueFailureKey(run.url, `group${n}`), failure);
+  return run;
+}
 
 /** A followed, approved, green pull request at `h1` that is in no queue, whose merge group runs name a failing UI test. */
 async function approved(): Promise<FollowedRun> {
@@ -333,14 +341,6 @@ test("an older followed-pulls file's `failed: null` is jobs that could not be re
   assert.deepEqual([written[0].look.queue.failed, "failed" in written[1].look.queue], [null, false]);
 });
 
-/** An approved followed pull request whose removals' runs are all the recorded one, in which GitHub could not start `suite (3)`. */
-async function unstarted(): Promise<FollowedRun> {
-  const run = await approved();
-  const failure = await recordedFailure();
-  for (const n of [1, 2]) run.host.queues.failures.set(queueFailureKey(run.url, `group${n}`), failure);
-  return run;
-}
-
 test("HEY-545: a followed pull request GitHub could not start a job for is put back once, the log says why, and no job log is read", async () => {
   const run = await unstarted();
   removedBy(run, removal(1));
@@ -383,7 +383,7 @@ test("HEY-545: it is put back after an earlier removal at the head that was a re
 
 test("HEY-545: a pull request the ticketless sweep put back is not put back again once it is followed", async () => {
   const run = await unstarted();
-  keepQueueReturn(run.stateDir, run.url, { now: 1000, entry: { head: "h1", at: 101, unstarted: { jobs: ["suite (3)"], cause: ACTION_CAUSE, runUrl: ATOMAUT_RUN }, returned: { at: 900, after: 101 } } });
+  await changeQueueReturn(run.stateDir, run.url, { now: 1000, change: () => ({ head: "h1", at: 101, unstarted: { jobs: ["suite (3)"], cause: ACTION_CAUSE, runUrl: ATOMAUT_RUN }, returned: { at: 900, after: 101 } }) });
   removedBy(run, removal(1), removal(2));
   await run.sweep();
   assert.equal(asks(run), 0);

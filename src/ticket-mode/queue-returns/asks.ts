@@ -20,19 +20,27 @@ import { stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
  * @param removal the removal the run is behind
  */
 export async function readRemovalFailure(context: PoolContext, url: string, removal: QueueRemoval): Promise<QueueFailure | null> {
-  if (removal.groupCommit === null || context.codeHost.readQueueFailure === undefined) return null;
   try {
-    return (await context.codeHost.readQueueFailure(url, removal.groupCommit)) ?? null;
+    return await hostFailure(context, url, removal);
   } catch (error) {
     log(lostLine(`the merge_group run behind the removal of ${url} could not be read: ${messageOf(error)}`));
     return null;
   }
 }
 
+async function hostFailure(context: PoolContext, url: string, { groupCommit }: QueueRemoval): Promise<QueueFailure | null> {
+  if (groupCommit === null || context.codeHost.readQueueFailure === undefined) return null;
+  return (await context.codeHost.readQueueFailure(url, groupCommit)) ?? null;
+}
+
 /** Why a review's or a person's hold on the pull request at `url`, or one that cannot be read through `context`, stops an ask of the arm bot, or null. A person's is read fresh, just before the ask. */
 export async function holdRefusal(context: PoolContext, url: string): Promise<string | null> {
   const recorded = handHoldWords(context.settings.stateDir, url) ?? reviewNoteOf(context.settings.stateDir, url);
-  if (recorded !== null) return recorded;
+  return recorded ?? personRefusal(context, url);
+}
+
+/** Why a person's hold on the pull request at `url`, read fresh through `context`, stops an ask, or null. */
+async function personRefusal(context: PoolContext, url: string): Promise<string | null> {
   context.codeHost.refreshPull?.(url);
   const read = await readPersonHold(context, url);
   if (read === "unread") return "whether a person holds it could not be read";

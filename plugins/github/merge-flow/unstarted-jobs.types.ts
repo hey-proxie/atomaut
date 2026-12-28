@@ -1,3 +1,4 @@
+import type { QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { JobStep } from "./merge-queue.types.ts";
 
@@ -9,3 +10,9 @@ export type AnnotatedRun = Readonly<{ repository: string; runId: number; gh: Asy
 
 /** An annotation of a job, as GitHub's answer gives it. */
 export type JobAnnotation = Readonly<{ annotation_level?: unknown; message?: unknown }>;
+
+/** The failed jobs of one run, and whether its list was cut short. */
+export type RunJobs = Readonly<{ jobs: readonly QueueFailureJob[]; cut: boolean }>;
+
+/** A run's jobs answer. */
+export type JobsAnswer = Readonly<{ jobs: readonly ListedQueueJob[] }>;

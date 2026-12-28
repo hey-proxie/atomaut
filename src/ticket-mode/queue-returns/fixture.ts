@@ -6,6 +6,7 @@ import { readQueueFailureAsync } from "../../../plugins/github/merge-flow/merge-
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
+import type { Act, TakenLog } from "./fixture.types.ts";
 
 const RECORDED = JSON.parse(readFileSync(new URL("../../../plugins/github/merge-flow/recorded-52299569802.json", import.meta.url), "utf8"));
 
@@ -15,12 +16,15 @@ export const WORDS = `GitHub could not start suite (3): ${CAUSE} (${RUN_URL})`;
 
 /** The run of #3070 as `readQueueFailure` answers it over the recorded `gh` answers. */
 export async function recordedFailure(): Promise<QueueFailure> {
-  const gh = async ([, path]: string[]): Promise<string> => {
-    if (path!.includes("event=merge_group")) return JSON.stringify({ workflow_runs: [RECORDED.run] });
-    const annotated = /check-runs\/(\d+)\//.exec(path!)?.[1];
-    return JSON.stringify(annotated === undefined ? RECORDED.jobs : RECORDED.annotations[annotated]);
-  };
-  return (await readQueueFailureAsync("https://github.com/hey-proxie/atomaut/pull/3070", RECORDED.run.head_sha, gh))!;
+  const read = await readQueueFailureAsync("https://github.com/hey-proxie/atomaut/pull/3070", RECORDED.run.head_sha, recordedGh);
+  return read!;
+}
+
+/** A `gh` that answers the recorded run, its jobs and their annotations, by the `path` it is asked for. */
+async function recordedGh([, path]: string[]): Promise<string> {
+  if (path!.includes("event=merge_group")) return JSON.stringify({ workflow_runs: [RECORDED.run] });
+  const annotated = /check-runs\/(\d+)\//.exec(path!)?.[1];
+  return JSON.stringify(annotated === undefined ? RECORDED.jobs : RECORDED.annotations[annotated]);
 }
 
 /** A run in which a step of the workflow itself failed. */
@@ -37,14 +41,20 @@ export const ARMED_EVENTS: readonly HoldEvent[] = [
 export const ejection = (n: number): QueueRemoval => ({ at: Date.parse("2026-12-28T13:03:03Z") + n * 600_000, reason: "failed_checks", actor: "github-merge-queue", groupCommit: `group${n}` });
 
 /** Run `act` and give what the board wrote to its log meanwhile. */
-export async function logOf(act: () => Promise<unknown>): Promise<string> {
-  const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+export async function logOf(act: Act): Promise<string> {
+  const log = takenLog();
   try {
     await act();
+    return log.text();
   } finally {
-    process.stderr.write = write;
+    log.release();
   }
-  return lines.join("");
+}
+
+/** Take what is written to the board's log from here until `release` is called. */
+function takenLog(): TakenLog {
+  const lines: string[] = [];
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return { text: () => lines.join(""), release: () => { process.stderr.write = write; } };
 }

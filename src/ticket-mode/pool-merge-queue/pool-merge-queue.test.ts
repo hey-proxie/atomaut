@@ -227,8 +227,9 @@ const logsRead = (host: Parameters<typeof asked>[0]) => asked(host, "readCheckLo
 
 test("HEY-545: a run's pull request GitHub could not start a job for is put back with no round, no rerun and no log, and counts toward no limit", async () => {
   const { answered, host } = await removedWith(["unstarted"]);
-  let first!: Awaited<ReturnType<typeof answered>>;
-  const log = await logOf(async () => { first = await answered(1); });
+  const answers: Awaited<ReturnType<typeof answered>>[] = [];
+  const log = await logOf(async () => { answers.push(await answered(1)); });
+  const first = answers[0]!;
   assert.deepEqual([first.feedback, first.conflict, host.stackMerges.requests.length], [null, null, 1]);
   assert.ok(log.includes(`A11-232: a11ign/announcement-emulator #18 at c3f2b457: ${WORDS}; the arm bot was asked to queue it again`), log);
   assert.deepEqual(first.heads[URL], { head: HEAD, step: "rearmed", removals: 0, note: `removed from the merge queue: ${WORDS}; the arm bot was asked to queue it again` });
