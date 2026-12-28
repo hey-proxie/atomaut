@@ -384,3 +384,9 @@ testEach("HEY-511: a store's restart is counted in health, and has a line of its
   assert.match(text, /health: 1 ·/);
   assert.equal(text.split("\n").filter((line) => line === `Store: ${reason}`).length, lines, text);
 });
+
+test("HEY-523: the line under Cannot start says that the ticket gives way, and to what", async () => {
+  const line = "gives way to HEY-12, which is queued";
+  const text = await textOf({ ...ROUTES, "GET /api/queue": queueOf([queuedFor("HEY-30", MINUTE, { fitWait: { wait: line, brief: line, givesWay: true } })] as never) });
+  assert.match(text, /Cannot start \(1\):\n- HEY-30: gives way to HEY-12, which is queued/);
+});

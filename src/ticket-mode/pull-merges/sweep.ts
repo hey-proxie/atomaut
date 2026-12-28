@@ -10,8 +10,9 @@
  * THE FIRST TWO ASK THE CODE HOST, SO EACH IS BOUNDED: a pull request is asked at most every ten minutes and only once its run has been finished for ten, and one pass makes at most {@link MAX_READS} reads, so the first refresh after an upgrade,
  * which finds every old `merged` event without a commit, reads them over a few refreshes and never in one burst.
  */
+import * as promises from "node:fs/promises";
 import { join } from "node:path";
-import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
@@ -22,8 +23,10 @@ import { log, runPlace, update } from "../pool/pool-state.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, markMergedWith, mergedFields, hasLogEvent } from "../queue/run-log.ts";
-import { settledPulls, didWriteSettled } from "./outcome-file.ts";
-import type { Ended, Memory, Pass, Pull } from "./sweep.types.ts";
+import { settledPulls, writeSettled } from "./outcome-file.ts";
+import type { OutcomeFiles, SettledWriteResult } from "./outcome-file.types.ts";
+import { untilStop } from "../pool/board-stop.ts";
+import type { DueLists, Ended, Memory, Pass, Pull } from "./sweep.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How long a pull request the tracker reads open is left unasked after the code host was asked about it, and how long its run must have been finished before the host is asked at all, in ms. */
@@ -50,12 +53,13 @@ const NOT_SAID = { commit: null, mergedAt: null };
 /**
  * The source of the board's signals that records a merge: see the header. It writes no signal. A failure of one read is logged and the next is made.
  * @param context the pool
+ * @param files the file calls the outcome files are read and written with
  */
-export async function syncPullMerges(context: PoolContext): Promise<void> {
+export async function syncPullMerges(context: PoolContext, files: OutcomeFiles = promises): Promise<void> {
   const pass: Pass = { ctx: context, memory: memoryOf(context), budget: new Budget() };
   for (const entry of finishedRuns(context)) await adoptOpenReads(pass, entry);
   for (const entry of finishedRuns(context)) await addMergeFacts(pass, entry);
-  for (const entry of finishedRuns(context)) writeOutcomeFile(pass, entry);
+  await writeOutcomeFiles(pass, files);
 }
 
 /**
@@ -261,20 +265,64 @@ async function keepClosedTime(pass: Pass, url: string): Promise<void> {
 }
 
 /**
- * Write the pull requests of `entry` that ended into its run's `outcome.json`, once every one of them has and what the file records of each is known. Only a finished run's file is written, and never a batch's, which several tickets share. A
- * write that fails is logged and tried again at the next refresh.
+ * Write the outcome files of the finished runs, once the passes of this board that began before this one have written theirs: one file at a time, so an older list never lands after a newer one.
  * @param pass what the pass works on
- * @param entry the finished run
+ * @param files the file calls
  */
-function writeOutcomeFile(pass: Pass, entry: Entry): void {
-  const { ctx, memory } = pass;
-  const key = entry.ticket.key;
-  const settled = entry.batch === undefined ? settledPulls(entry, logOf(ctx.store.get(), key), memory.closedTimes) : null;
-  if (settled === null || memory.written.get(key) === JSON.stringify(settled)) return;
-  const written = attempt(() => didWriteSettled(join(runPlace(ctx, entry).dir, OUTCOME_FILE), settled));
-  if (written.ok) memory.written.set(key, JSON.stringify(settled));
+async function writeOutcomeFiles(pass: Pass, files: OutcomeFiles): Promise<void> {
+  const { turns } = pass.memory;
+  const turn = writeAfter(turns.last, pass, files);
+  turns.last = turn;
+  await turn;
+}
+
+async function writeAfter(before: Promise<unknown>, pass: Pass, files: OutcomeFiles): Promise<void> {
+  await Promise.allSettled([before]);
+  const runs = finishedRuns(pass.ctx);
+  for (const { ticket } of untilStop(runs)) await writeOutcomeFile(pass, ticket.key, files);
+}
+
+/**
+ * Write the pull requests of the run of `key` that ended into its `outcome.json`, once every one of them has and what the file records of each is known. A run whose lists are the ones last written or found is not read. A write that fails is
+ * logged and tried again at the next refresh.
+ * @param pass what the pass works on
+ * @param key the ticket's key
+ * @param files the file calls
+ */
+async function writeOutcomeFile(pass: Pass, key: string, files: OutcomeFiles): Promise<void> {
+  const due = listsDue(pass, key);
+  if (due === null || pass.memory.written.get(key) === due.lists) return;
+  const isStillWanted = (): boolean => listsDue(pass, key)?.lists === due.lists;
+  const path = join(runPlace(pass.ctx, due.entry).dir, OUTCOME_FILE);
+  const written = await attemptAsync(() => writeSettled(path, due.settled, { files, isStillWanted }));
+  if (written.ok) keepWritten(pass, due, written.value);
   else log(`pull merges: ${key}'s ${OUTCOME_FILE} could not be written: ${messageOf(written.error)}; it is tried again at the next refresh`);
-  if (written.ok && written.value) log(`${key}: ${OUTCOME_FILE} records ${settled.merged.length} merged and ${settled.closed.length} closed pull requests`);
+}
+
+/**
+ * The finished run of ticket `key` as the queue holds it now, and the lists its outcome file is to carry, or null when there are none to write. A batch's file, which several tickets share, is never written.
+ * @param pass what the pass works on
+ * @param key the ticket's key
+ */
+function listsDue(pass: Pass, key: string): DueLists | null {
+  const queue = pass.ctx.store.get();
+  const entry = queue.entries.find((each) => each.ticket.key === key && each.phase === "finished");
+  if (entry === undefined || entry.batch !== undefined) return null;
+  const settled = settledPulls(entry, logOf(queue, key), pass.memory.closedTimes);
+  return settled === null ? null : { entry, settled, lists: JSON.stringify(settled) };
+}
+
+/**
+ * Remember the lists of a run whose file now needs no other write, and log one that was written. A superseded write is remembered as nothing, so the next refresh decides afresh.
+ * @param pass what the pass works on
+ * @param due the run and its lists
+ * @param result what became of the write
+ */
+function keepWritten(pass: Pass, due: DueLists, result: SettledWriteResult): void {
+  if (result === "superseded") return;
+  const { key } = due.entry.ticket;
+  pass.memory.written.set(key, due.lists);
+  if (result === "written") log(`${key}: ${OUTCOME_FILE} records ${due.settled.merged.length} merged and ${due.settled.closed.length} closed pull requests`);
 }
 
 /**
@@ -292,7 +340,7 @@ const memories = new WeakMap<PoolContext, Memory>();
 function memoryOf(context: PoolContext): Memory {
   const kept = memories.get(context);
   if (kept !== undefined) return kept;
-  const made: Memory = { askedAt: new Map(), closedTimes: new Map(), written: new Map() };
+  const made: Memory = { askedAt: new Map(), closedTimes: new Map(), written: new Map(), turns: { last: Promise.resolve() } };
   memories.set(context, made);
   return made;
 }

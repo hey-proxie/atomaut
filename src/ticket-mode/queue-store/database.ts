@@ -69,7 +69,7 @@ export class QueueDatabase {
   /** The database at `path`, which is there. THROWS for one of another version, an empty one included: what it held is not known to be nothing. */
   static open(path: string): QueueDatabase {
     const { say } = checkpoints;
-    const database = new QueueDatabase(openBoardDatabase(path, say === null ? "here" : "elsewhere"));
+    const database = new QueueDatabase(openBesideThread(path));
     if (say !== null) database.#checkpointElsewhere(path, say);
     return database;
   }
@@ -118,7 +118,7 @@ export class QueueDatabase {
 
   /** SQLite's own checkpoint is off on this database, open at `path`, so a thread that ends is started again while it is open, and `say` told why: the log must not grow without bound. */
   #checkpointElsewhere(path: string, say: LineSink): void {
-    const thread = new Worker(join(import.meta.dirname, "checkpoint-thread.ts"), { workerData: { path } });
+    const thread = new Worker(join(import.meta.dirname, "checkpoint-thread.ts"), { workerData: { path, limit: checkpoints.limit } });
     thread.unref();
     thread.on("error", (error: Error) => say(`the board database's checkpoint thread failed, and is started again: ${error.message}`));
     thread.once("exit", () => {
@@ -182,6 +182,14 @@ export class QueueDatabase {
 }
 
 /**
+ * The board's database at `path` as {@link openBoardDatabase} opens it, its own checkpoint off once a thread checkpoints: the log that thread lets grow would else be checkpointed inside a commit on the board's thread (HEY-512).
+ * @param path the database's file
+ */
+export function openBesideThread(path: string): DatabaseSync {
+  return openBoardDatabase(path, checkpoints.say === null ? "here" : "elsewhere");
+}
+
+/**
  * The board's database at `path`, which is there, open to write with the board's settings. THROWS, with nothing left open, for one of another version.
  * @param path the database's file
  * @param checkpointing who checkpoints it: SQLite itself, or a thread, its own checkpoint off
@@ -192,14 +200,19 @@ export function openBoardDatabase(path: string, checkpointing: Checkpointing = "
   return ofThisVersion(database, path);
 }
 
-const checkpoints: Checkpoints = { say: null };
+/** The pages the log holds before the thread checkpoints it: 64 MB. */
+const CHECKPOINT_PAGES = 16_384;
+
+const checkpoints: Checkpoints = { say: null, limit: CHECKPOINT_PAGES };
 
 /**
  * Checkpoint each database a {@link QueueDatabase} opens from now on from a thread of its own (HEY-490): the checkpoint is what forces the drive, and in a commit it held the board's thread. A commit itself does not change.
  * @param say where a thread that failed is said
+ * @param limit the pages the log holds before it is checkpointed
  */
-export function startBackgroundCheckpoints(say: LineSink): void {
+export function startBackgroundCheckpoints(say: LineSink, limit: number = CHECKPOINT_PAGES): void {
   checkpoints.say = say;
+  checkpoints.limit = limit;
 }
 
 const RESTART_MS = 10_000;

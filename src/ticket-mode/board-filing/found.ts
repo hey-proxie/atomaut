@@ -8,8 +8,8 @@
  *
  * `repository` (HEY-318) is the repository the fault is in, as `owner/name` or a clone key of this board, which may not be the one the worker works in: the board files the finding where that repository's board is.
  *
- * `repository` is optional, and so are two more fields (HEY-265). `severity` is one of {@link SEVERITIES}, which the board files by. `step`, `{ "after": "<pull request URL>", "needs": "merged" | "installed" }`, says that the finding asks for a step that may happen by
- * itself, and the board drops it once it has. A bad one of any of them is said and read as not given: dropping the finding for it would lose a defect to a typo.
+ * `repository` is optional, and so are three more fields (HEY-265). `severity` is one of {@link SEVERITIES}, which the board files by. `step`, `{ "after": "<pull request URL>", "needs": "merged" | "installed" }`, says that the finding asks for a step that may happen by
+ * itself, and the board drops it once it has. `single` (HEY-523), `"page"` or `"reading"`, says the finding names no rule and was seen on that one only: the board keeps it for a person. A bad one of any of them is said and read as not given: dropping the finding for it would lose a defect to a typo.
  *
  * THE FILE IS A RUN'S, SO IT IS READ STRICTLY. A file that cannot be read as an array is skipped whole and said; a finding that breaks a limit is dropped and said; the rest are read. Nothing in it is run or fetched.
  */
@@ -20,7 +20,7 @@ import { escalationItem } from "../decisions/escalation.ts";
 import { TEXT_CHARS, TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { isSeverity, SEVERITIES } from "./drain-order.ts";
-import type { Step, FoundRead, RunFileRead, Unreadable, EntryRead, CodedError, MarksRead } from "./found.types.ts";
+import type { Mark, Single, Step, FoundRead, RunFileRead, Unreadable, EntryRead, CodedError, MarksRead } from "./found.types.ts";
 
 /** The file's name in a ticket's folder. */
 export const FOUND_FILE = "found-on-path.json";
@@ -158,17 +158,31 @@ function readOne(entry: unknown, key: string, number: number): EntryRead {
   return { finding: { title: (title as string).trim(), description: description as string, existing, escalation, ...marks.read }, skips: marks.unread.map((why) => `finding ${number} of ${key} ${why}: read as not marked`) };
 }
 
+/** The optional marks of an entry, in the order their unread lines are said. */
+const MARKS: readonly Mark[] = [
+  { name: "severity", read: (value) => (isSeverity(value) ? value : undefined), unread: `has a severity that is not one of ${SEVERITIES.join(", ")}` },
+  { name: "step", read: (value) => (isStep(value) ? stepOf(value) : undefined), unread: "has a step that is not { after: a pull request's address, needs: merged or installed }" },
+  { name: "repository", read: (value) => (isRepository(value) ? value : undefined), unread: "has a repository that is not an owner/name or a clone key" },
+  { name: "single", read: (value) => (isSingle(value) ? value : undefined), unread: "has a single that is not page or reading" },
+];
+
 /**
  * The optional marks of an entry that can be read, and why each other one cannot. PURE.
  * @param fields the entry's fields
  */
 function marksOf(fields: Readonly<Record<string, unknown>>): MarksRead {
-  const { severity = null, step = null, repository = null } = fields;
+  const marks = MARKS.map(({ name, read, unread }) => ({ name, given: fields[name] ?? null, read: read(fields[name]), unread }));
   return {
-    read: { ...(isSeverity(severity) ? { severity } : {}), ...(isStep(step) ? { step: { after: step.after, needs: step.needs } } : {}), ...(isRepository(repository) ? { repository } : {}) },
-    unread: [...(severity === null || isSeverity(severity) ? [] : [`has a severity that is not one of ${SEVERITIES.join(", ")}`]), ...(step === null || isStep(step) ? [] : ["has a step that is not { after: a pull request's address, needs: merged or installed }"]), ...(repository === null || isRepository(repository) ? [] : ["has a repository that is not an owner/name or a clone key"])],
+    read: Object.fromEntries(marks.filter(({ read }) => read !== undefined).map(({ name, read }) => [name, read])),
+    unread: marks.filter(({ given, read }) => given !== null && read === undefined).map(({ unread }) => unread),
   };
 }
+
+/**
+ * `step` with no field but the two the board reads. PURE.
+ * @param step a step that may carry more
+ */
+const stepOf = (step: Step): Step => ({ after: step.after, needs: step.needs });
 
 /**
  * Whether `value` is a {@link Step}. PURE.
@@ -179,6 +193,12 @@ function isStep(value: unknown): value is Step {
   const { after, needs } = value as Record<string, unknown>;
   return typeof after === "string" && repositorySlugOf(after) !== null && (needs === "merged" || needs === "installed");
 }
+
+/**
+ * Whether `value` says what a finding was seen on only once. PURE.
+ * @param value the field
+ */
+const isSingle = (value: unknown): value is Single => value === "page" || value === "reading";
 
 /**
  * Whether `value` can name a repository. PURE.
