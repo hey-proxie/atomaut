@@ -2,7 +2,7 @@
  * A standing lead's context is kept when its previous order was at most 30 minutes ago (KEEP_WITHIN_MS) and its window is at most the fill threshold (KEEP_FILL_TOKENS, 50% of 200k); it is compacted when the order was recent and the window is over the threshold; otherwise, and whenever either fact cannot be read, it is cleared.
  */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync,writeFileSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -11,7 +11,7 @@ import { clearThenPrompt, promptOrQueue, promptWithContext, queueOrLose } from "
 import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
-import { CONTEXT_ACTION, KEEP_FILL_TOKENS,KEEP_WITHIN_MS, keepsContext } from "../../ticket-mode/seat-prompt/context-window.ts";
+import { CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, keepsContext } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { orderClockIn } from "../../ticket-mode/seat-prompt/order-clock.ts";
 import type { OutputCall, RestoreOutput, Scenario } from "./wake-keep-context-for-standing-seats.types.ts";
 

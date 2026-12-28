@@ -8,14 +8,14 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
-import { BREAKER_FAILURES, createOutsideClient, failureKindOf, isTransient,ServiceUnavailable } from "../outside-calls/outside-client.ts";
+import { BREAKER_FAILURES, createOutsideClient, failureKindOf, isTransient, ServiceUnavailable } from "../outside-calls/outside-client.ts";
 import { ensureSession } from "../pool-start/pool-start.ts";
 import { programStandIns } from "./fixtures/program-stand-ins.test.support.ts";
 import { herdrName } from "./pool.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrThroughClient } from "./pool-herdr.ts";
-import type { ArgumentsRun, ExecAsync, StderrCarrier,StderrError } from "./pool-herdr.types.ts";
+import type { ArgumentsRun, ExecAsync, StderrCarrier, StderrError } from "./pool-herdr.types.ts";
 
 const LIST = ["--session", "tickets", "workspace", "list"];
 const START = ["--session", "tickets", "agent", "start", "t-nbf-1", "--pane", "w1:p1"];

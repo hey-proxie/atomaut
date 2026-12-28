@@ -7,7 +7,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { utcClock } from "../pool-resume/resume-prompt.ts";
 import type { Wait } from "../wait-on/index.types.ts";
-import { WAIT_ITEM_SEPARATOR,waitLabel } from "../wait-on/wait-types.ts";
+import { WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
 import type { Counted, CountedWait, DeclaredNote, DeclaredWait, ReviewWait } from "./review-waits.types.ts";
 
 /** How long a worker has to start after its wait is over, before the run is judged idle on the review. */

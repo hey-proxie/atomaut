@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { isStaleBlockNote,STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
+import { isStaleBlockNote, STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";

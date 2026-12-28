@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { hasFullHistoryDeclaration, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { REAL_FILE,startFixtureProject } from "./acceptance-commands-fixture.ts";
+import { REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 import type { CommandsSection } from "./index.types.ts";
 
 const fixtureProject = startFixtureProject();

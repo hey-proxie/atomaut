@@ -24,7 +24,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import type { Act, GhAnswer, GhCall, SaidAloud } from "../../row-claim.types.ts";
-import { CLAIM_LABEL,claimRow } from "../../row-claim-program.ts";
+import { CLAIM_LABEL, claimRow } from "../../row-claim-program.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { FailedChild, RowFakeOptions, StderrRestore } from "./row-claim-reads-together.types.ts";
 

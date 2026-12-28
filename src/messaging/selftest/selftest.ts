@@ -6,12 +6,12 @@ import { parseArgs } from "node:util";
 
 import { gitIn, liveToolVersion } from "../../lib/versions/tool-version.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { ACKNOWLEDGEMENT, createConverse, FALLBACK_RECIPIENT, realQueue,RECIPIENT } from "../converse.ts";
+import { ACKNOWLEDGEMENT, createConverse, FALLBACK_RECIPIENT, realQueue, RECIPIENT } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, describeError } from "../ledger/ledger.ts";
 import type { ReplyMessage } from "../replies/reply.types.ts";
-import type { AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, Judgement, JudgeWaitingOptions, QueueLocation, RecordedMessage, SelftestOptions, SelftestReading, SettlePendingInput, SettleSentInput, SkipRunInput, Stage, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary,WaitedJudgement } from "./selftest.types.ts";
-import { readState, RETRY_AFTER_MS, selftestPaths,TAKEN_WITHIN_MS } from "./selftest-state.ts";
+import type { AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, Judgement, JudgeWaitingOptions, QueueLocation, RecordedMessage, SelftestOptions, SelftestReading, SettlePendingInput, SettleSentInput, SkipRunInput, Stage, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary, WaitedJudgement } from "./selftest.types.ts";
+import { readState, RETRY_AFTER_MS, selftestPaths, TAKEN_WITHIN_MS } from "./selftest-state.ts";
 
 export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
 const POLL_MS = 5000;

@@ -25,7 +25,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import type { PaneKey } from "./pane-input-limits.ts";
 import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
-import type { ChoiceMatch, Clean, PaneInput, PaneRun, PaneTyped, PaneTyping, Picked, Refusal, Release,Target, Typing } from "./pool-pane-input.types.ts";
+import type { ChoiceMatch, Clean, PaneInput, PaneRun, PaneTyped, PaneTyping, Picked, Refusal, Release, Target, Typing } from "./pool-pane-input.types.ts";
 import { noPaneWhy } from "./pool-pane-read.ts";
 import { readSafetyPrompt } from "./safety-prompt.ts";
 

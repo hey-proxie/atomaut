@@ -5,7 +5,7 @@ import type { LedgerEntry, PullRequest } from "../readings/wakes-per-row.ts";
 import type { countingGh } from "./github-reads/github-events.ts";
 import type { IngestState } from "./ingest/ingest-state.types.ts";
 import type { GithubReadCounts } from "./reports/trace-row-report.types.ts";
-import type { openStore,TraceEvent } from "./store.ts";
+import type { openStore, TraceEvent } from "./store.ts";
 import type { TraceIndex } from "./store/trace-index.types.ts";
 
 /** A command of the trace, run for its effect. */

@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { readStore } from "../store.ts";
-import { home,MINUTE, NOW, other, turn, writeStore } from "./freshness-fixture.ts";
+import { home, MINUTE, NOW, other, turn, writeStore } from "./freshness-fixture.ts";
 import { newestTurnAt } from "./freshness-program.ts";
 import type { NoteRecord, ParseSeen, RestoreParse, RunWatched } from "./freshness-store-reads.types.ts";
 

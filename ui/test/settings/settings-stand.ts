@@ -158,20 +158,13 @@ function getAnswer(state: SettingsStand, method: string, route: string | undefin
 function postRouteAnswer(state: SettingsStand, body: Record<string, unknown>, route: string | undefined): SettingsReply | null {
   const { answers } = state;
   switch (route) {
-    case "/api/settings/preview": { return previewReply(state, answers, body);
-    }
-    case "/api/settings/save": { return saveReply(state, answers, body);
-    }
-    case "/api/settings/restore": { return restoreReply(answers, body);
-    }
-    case "/api/choice": { return choiceReply(state, answers, body);
-    }
-    case "/api/max": { return maxReply(state, answers, body);
-    }
-    case "/api/paused": { return pausedReply(state, answers, body);
-    }
-    default: { return null;
-    }
+    case "/api/settings/preview": { return previewReply(state, answers, body); }
+    case "/api/settings/save": { return saveReply(state, answers, body); }
+    case "/api/settings/restore": { return restoreReply(answers, body); }
+    case "/api/choice": { return choiceReply(state, answers, body); }
+    case "/api/max": { return maxReply(state, answers, body); }
+    case "/api/paused": { return pausedReply(state, answers, body); }
+    default: { return null; }
   }
 }
 

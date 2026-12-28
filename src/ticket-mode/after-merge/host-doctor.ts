@@ -14,7 +14,7 @@ import type { DoctorLine } from "./observe.ts";
  * @param given.fix the command that fixes the check, when it has one
  * @param given.at when a row that looks back over time was read, when it has one
  */
-export const doctorLineOf = ({ name, ok, detail, warning, fix, at }: Check): DoctorLine => ({ name, ok, detail, ...((warning === true) && { warning }), fix, ...(at !== undefined && { at }) });
+export const doctorLineOf = ({ name, ok, detail, warning, fix, at }: Check): DoctorLine => ({ name, ok, detail, ...(warning === true && { warning }), fix, ...(at !== undefined && { at }) });
 
 /**
  * The program the child runs: `diagnose` with its real deps, as `atomaut doctor` runs it, each check made a line by {@link doctorLineOf}, printed as one line of JSON. The checks spawn synchronously, which on the board's own thread would hold its loop for seconds at a time, so they run in a child.

@@ -5,7 +5,7 @@ import { overlapWait } from "../board-view/overlap-hold.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
-import { enqueue, type Entry, find, type Queue,replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import { enqueue, type Entry, find, type Queue, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
 import { roundSettled, settleRoundPulls } from "./queue-round-pulls.ts";
 import { resumeQueue } from "./queue-transitions.ts";

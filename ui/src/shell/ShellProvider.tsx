@@ -4,7 +4,7 @@ import { chosenProject, projectCounts } from "../../../src/ticket-mode/board-vie
 import { chosenConnection } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { ANYONE, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Answer } from "../api/answer.types.ts";
-import { type Client,createClient } from "../api/client.ts";
+import { type Client, createClient } from "../api/client.ts";
 import { isQueueEmpty } from "../api/emptiness.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
 import type { Fetch } from "../api/request.types.ts";

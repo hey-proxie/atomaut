@@ -6,7 +6,7 @@
  * A request counts as one ticket against the day's cap when it is queued, whatever number of tickets its run later files: that is the only count known before the run. The ledger holds the tickets filed (`perDay`); the requests are
  * counted from their own append-only log (`agent-requests.ts`), so a request a person dismisses before the filing pass still counts.
  */
-import type { HoldInput,HoldReason } from "./agent-hold.types.ts";
+import type { HoldInput, HoldReason } from "./agent-hold.types.ts";
 import { filedToday } from "./ledger.ts";
 
 /**

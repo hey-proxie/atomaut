@@ -8,7 +8,7 @@
  * @module
  */
 import { attempt } from "../../lib/attempt.ts";
-import { restartFreedTerminal, type ServiceDependencies, ServiceRefusal, type Unit,unitFor } from "../service.ts";
+import { restartFreedTerminal, type ServiceDependencies, ServiceRefusal, type Unit, unitFor } from "../service.ts";
 import type { WarnLine } from "../service/index.types.ts";
 
 /**

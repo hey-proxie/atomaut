@@ -4,7 +4,7 @@
  */
 import { isAbsolute, join } from "node:path";
 
-import type { OnboardStep,OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep, OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
 import { keyOf } from "./checks.ts";
 import { CONNECTORS, MCP_NAME, MCP_URL } from "./connectors.ts";
 import type { KeySource } from "./index.types.ts";

@@ -10,7 +10,7 @@ import { afterEach, test } from "node:test";
 import { createGhReaders } from "../../../src/messaging/placeholders.ts";
 import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/replies/reply-cli-program.ts";
 import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch-program.ts";
-import { readsRowsSince,sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
+import { readsRowsSince, sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";

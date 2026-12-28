@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { codexArguments, modelRefusal, OPENCODE_EFFORTS, opencodeArguments } from "./agents/agent-kinds.ts";
 import { PROFILES } from "./failures/cause-declaration.ts";
-import { flagValue,refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import type { AgentLaunch, AgentProfile, HeadlessCaps, ProfileEntry, ProfileOverride, ProfileRefusal, ResolvedProfile } from "./worker-profile.types.ts";
 export { PROFILES } from "./failures/cause-declaration.ts";
 export type { TierProfile } from "./worker-profile.types.ts";

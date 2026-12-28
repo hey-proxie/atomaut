@@ -1,4 +1,4 @@
-import type { lookupCheckRuns,lookupRequiredContexts } from "./lookups.ts";
+import type { lookupCheckRuns, lookupRequiredContexts } from "./lookups.ts";
 
 export type ArmedPrReaders = { run?: (arguments_: string[]) => string; requiredContexts: typeof lookupRequiredContexts; checkRuns: typeof lookupCheckRuns; };
 

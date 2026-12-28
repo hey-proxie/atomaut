@@ -12,7 +12,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { runWatch,WATCHED } from "../watch-program.ts";
+import { runWatch, WATCHED } from "../watch-program.ts";
 import type { CliPlace, LedgerOptions, PlaceholderReading, RunOptions, RunStatus, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list-program.ts";
 

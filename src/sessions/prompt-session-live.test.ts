@@ -13,7 +13,7 @@ import { after, test } from "node:test";
 
 import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { LiveOrderOptions } from "./prompt-session-live.types.ts";
-import { directRecordPath, EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, promptOrQueue, promptWithContext, resolveSender,STANCE } from "./prompt-session-program.ts";
+import { directRecordPath, EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, promptOrQueue, promptWithContext, resolveSender, STANCE } from "./prompt-session-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

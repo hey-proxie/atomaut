@@ -41,7 +41,7 @@ import { liveUnitsDownSeams } from "../units-down/live.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import type { BoardDependencies, PoolDependenciesRest } from "./board-types.types.ts";
 import { createBoard } from "./create-board.ts";
-import type { ActivationSeams, Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs, PressureParts,ReviewersSeen } from "./instance.types.ts";
+import type { ActivationSeams, Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs, PressureParts, ReviewersSeen } from "./instance.types.ts";
 import { pressureGuardOf } from "./pressure-guard.ts";
 
 type Plugins = Awaited<ReturnType<typeof activateForBoard>>;

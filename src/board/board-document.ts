@@ -3,26 +3,26 @@
  * Nothing runs on import: see the note in `board-report.ts`.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync,mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { requireBodyWithinCap } from "../board-document/body-word-cap.ts";
 import { document } from "../board-document/edition-document.ts";
-import { publishDiscussion, publishToDraftRelease,stampedForPublishing } from "../board-document/edition-publishing.ts";
+import { publishDiscussion, publishToDraftRelease, stampedForPublishing } from "../board-document/edition-publishing.ts";
 import { requireLateEditionPermitted } from "../board-document/late-edition-gate.ts";
-import { previewSummary,requirePublishedSummary } from "../board-document/summary-requirements.ts";
+import { previewSummary, requirePublishedSummary } from "../board-document/summary-requirements.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { achievementsWhoseWorldMoved,collect, HOURS_MS, issues, ROOT } from "./board-data.ts";
+import { achievementsWhoseWorldMoved, collect, HOURS_MS, issues, ROOT } from "./board-data.ts";
 import { editionDay, editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
 import type { ChromeDependencies, MessageCarrier, NameLookup, PathCheck, PdfEditionOptions } from "./board-document.types.ts";
 import { toHtml } from "./board-markdown.ts";
 
 export { BODY_WORD_CAP, bodyCapRefusal, bodyOnly } from "../board-document/body-word-cap.ts";
-export { DECISIONS, numberWord,RISKS, STAGES } from "../board-document/edition-body-sections.ts";
+export { DECISIONS, numberWord, RISKS, STAGES } from "../board-document/edition-body-sections.ts";
 export { document } from "../board-document/edition-document.ts";
-export { LATE_EDITION_CUTOFF, LATE_EDITION_EARLIEST, lateEditionRefusal, londonNowHHMM,minutesOfDay } from "../board-document/late-edition-gate.ts";
+export { LATE_EDITION_CUTOFF, LATE_EDITION_EARLIEST, lateEditionRefusal, londonNowHHMM, minutesOfDay } from "../board-document/late-edition-gate.ts";
 export { requireSummaryIsFresh, summaryFor } from "../board-document/summary-requirements.ts";
 
 const PAGE_CSS = `

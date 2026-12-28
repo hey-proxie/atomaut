@@ -3,7 +3,7 @@ import type { MergedPull } from "../../plugins/contracts/code-host-merged-pulls.
 import { parsePull, repositorySlugOf } from "../board-view/pull-url.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { RecordedWait, WaitDays } from "../wait-days/record.types.ts";
-import type { Coverage,Sample, Sources, Stretch, UnnamedStretch } from "./figures.types.ts";
+import type { Coverage, Sample, Sources, Stretch, UnnamedStretch } from "./figures.types.ts";
 import type { RetroEvent } from "./record.types.ts";
 
 /** The figures of section 1, in the order the answer lists them, each with the source its records come from. */

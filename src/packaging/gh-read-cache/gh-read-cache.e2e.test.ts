@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { HIT, type Host,host } from "./gh-read-cache.test.support.ts";
+import { HIT, type Host, host } from "./gh-read-cache.test.support.ts";
 
 const MAX_TTL = 30;
 

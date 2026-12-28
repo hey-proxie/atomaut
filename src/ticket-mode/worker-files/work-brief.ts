@@ -20,7 +20,7 @@ import { lessonsText } from "../retro/lessons-brief.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText } from "./brief-sections.ts";
-import type { PlanState,WorkBriefInputs } from "./work-brief.types.ts";
+import type { PlanState, WorkBriefInputs } from "./work-brief.types.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
 import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
 import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";

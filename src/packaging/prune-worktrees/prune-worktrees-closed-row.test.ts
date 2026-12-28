@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 
-import { type MemoryRepository,memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
+import { type MemoryRepository, memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 
 const temporaryRoot = tmpdir();
 const BASE = realpathSync(mkdtempSync(join(temporaryRoot, "prune-closed-row-")));

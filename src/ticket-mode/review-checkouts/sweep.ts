@@ -17,7 +17,7 @@ import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
-import type { RefusalFailure, Refused, SignalAt,Tracked } from "./sweep.types.ts";
+import type { RefusalFailure, Refused, SignalAt, Tracked } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a checkout may be refused before it is an item: 15 minutes. */

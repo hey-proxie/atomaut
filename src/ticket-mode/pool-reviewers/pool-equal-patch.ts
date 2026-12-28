@@ -8,7 +8,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { isReviewerAuthor, isReviewPostedAt,reviewerLogin } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, isReviewPostedAt, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
 import type { EqualPatchRead, PatchHead } from "./pool-equal-patch.types.ts";

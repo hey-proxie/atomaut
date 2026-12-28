@@ -11,7 +11,7 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { hintOf } from "./hint.ts";
 import type { ChangeHintSource } from "./hint.types.ts";
 import { readTail } from "./queue-tail.ts";
-import type { Memory,Report, WebhookSourceDependencies } from "./webhook-source.types.ts";
+import type { Memory, Report, WebhookSourceDependencies } from "./webhook-source.types.ts";
 import type { Looker } from "./webhook-source.types.ts";
 
 /** How often the queue is looked at, in ms. */

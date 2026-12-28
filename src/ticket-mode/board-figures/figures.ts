@@ -14,7 +14,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isLive, isWriterLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { isAllowanceHolding,keptSlots, nextStarts } from "../queue-store/queue.ts";
+import { isAllowanceHolding, keptSlots, nextStarts } from "../queue-store/queue.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
 import { budgetSamples } from "./budget-figures.ts";

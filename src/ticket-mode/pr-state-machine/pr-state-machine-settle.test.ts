@@ -8,7 +8,7 @@ import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { reviewAtHead } from "../pool-settle/pool-settle.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import type { Random } from "./index.types.ts";
-import { type SettleStep,settleStep } from "./pr-state-machine.ts";
+import { type SettleStep, settleStep } from "./pr-state-machine.ts";
 import type { PlayInputs, StartOptions, World, WorldMaker } from "./pr-state-machine-settle.types.ts";
 
 const SEQUENCES = 400;

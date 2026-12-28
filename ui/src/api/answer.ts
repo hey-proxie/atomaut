@@ -1,5 +1,5 @@
 import { isUnreachable } from "../../../src/ticket-mode/board-view/reconnect.ts";
-import type { Answer, ErrorHolder,JsonBody, KeptValue, LastKnown, LastKnownHolder } from "./answer.types.ts";
+import type { Answer, ErrorHolder, JsonBody, KeptValue, LastKnown, LastKnownHolder } from "./answer.types.ts";
 import type { ViewConnection } from "./types.ts";
 
 export { CANNOT_REACH, isUnreachable } from "../../../src/ticket-mode/board-view/reconnect.ts";

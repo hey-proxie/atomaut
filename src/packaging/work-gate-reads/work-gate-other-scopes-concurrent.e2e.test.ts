@@ -23,7 +23,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
 import { BATCH_MAX_CALLS, runBatch } from "../../work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
-import { giveOtherWorkflowsNoRuns,SHADOW_BEFORE, STATE } from "./work-gate-other-scopes-concurrent.test.support.ts";
+import { giveOtherWorkflowsNoRuns, SHADOW_BEFORE, STATE } from "./work-gate-other-scopes-concurrent.test.support.ts";
 import type { Call, FailedAnswer } from "./work-gate-other-scopes-concurrent.types.ts";
 
 beforeEach(() => {

@@ -13,19 +13,19 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { bodyAnswersBlock, canRereview, canRereviewDecision,countRereview, logRereview, rereviewAtCap } from "../queue/queue-rereview.ts";
+import { bodyAnswersBlock, canRereview, canRereviewDecision, countRereview, logRereview, rereviewAtCap } from "../queue/queue-rereview.ts";
 import { hasRoundsLeft } from "../queue/queue-transitions.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { answerableReview, canBeAnswered,decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, canBeAnswered, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { bodyDigest } from "./body-digest.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
-import type { Allowance, AnswerAgainst, AnsweredStart, AnswerWords, EditAgainst, LookMaker,RepliesAfterQuery, RepliesAndAnswers, ReplyQuery, RereviewQuery, RereviewRecord, ReviewAnswerState, ReviewerAtHead, ReviewsToAnswer, RoundAnswer } from "./rereview-starts.types.ts";
-import { bodyOf, briefOf, changedLines, decisionsChangeSince, isStillBlockedAt,rememberReviewers, rereviewBrief, rereviewKey, startWith } from "./reviewer-start-attempts.ts";
-import type { AnsweredBy, Answers,ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
+import type { Allowance, AnswerAgainst, AnsweredStart, AnswerWords, EditAgainst, LookMaker, RepliesAfterQuery, RepliesAndAnswers, ReplyQuery, RereviewQuery, RereviewRecord, ReviewAnswerState, ReviewerAtHead, ReviewsToAnswer, RoundAnswer } from "./rereview-starts.types.ts";
+import { bodyOf, briefOf, changedLines, decisionsChangeSince, isStillBlockedAt, rememberReviewers, rereviewBrief, rereviewKey, startWith } from "./reviewer-start-attempts.ts";
+import type { AnsweredBy, Answers, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
 
 /** The most of a session ask a re-review quotes, so a long one does not push its answer past {@link MAX_RESULT_CHARS}. */
 const MAX_ASK_QUOTED = 1000;

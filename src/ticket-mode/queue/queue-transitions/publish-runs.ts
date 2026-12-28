@@ -3,7 +3,7 @@
  * failure leaves the runs as they were.
  */
 import { DEFAULT_PUBLISH_WHEN, type PublishWhen } from "../../board-view/publish-when.ts";
-import { isPublishable,isPublishing } from "../../board-view/pull-status-and-notes.ts";
+import { isPublishable, isPublishing } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import { type Entry, find, type PublishRun, type Queue } from "../queue-entries-and-outcomes.ts";
 import { logEvent } from "../run-log.ts";

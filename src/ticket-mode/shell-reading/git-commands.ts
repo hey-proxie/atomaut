@@ -11,7 +11,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
-import type { Budget,Call, Follower, Place, Push, ReadyCall, Scope } from "./git-commands.types.ts";
+import type { Budget, Call, Follower, Place, Push, ReadyCall, Scope } from "./git-commands.types.ts";
 import { ScopedMap } from "./scoped-map.ts";
 import { move, settle, UNREADABLE_MOVE } from "./shell-directory.ts";
 import { fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";

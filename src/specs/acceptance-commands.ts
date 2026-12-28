@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { type BodyReportInput,ciInputOf, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { type BodyReportInput, ciInputOf, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -279,6 +279,6 @@ export function main() {
   process.exit(result.ok ? 0 : 1);
 }
 
-export { acceptanceSourceOfThisPullRequest, closesReferences, extractClosesDeclaration, pullRequestAuthorFromEnvironment as prAuthorFromEnv,pullRequestAuthorFromEnvironment } from "../acceptance-commands/acceptance-report-and-closure.ts";
+export { acceptanceSourceOfThisPullRequest, closesReferences, extractClosesDeclaration, pullRequestAuthorFromEnvironment as prAuthorFromEnv, pullRequestAuthorFromEnvironment } from "../acceptance-commands/acceptance-report-and-closure.ts";
 export { hasFullHistoryDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 export type { OrgSidePullRequest, OrgSideVerdict, ShadowAcceptance } from "./acceptance-commands.types.ts";

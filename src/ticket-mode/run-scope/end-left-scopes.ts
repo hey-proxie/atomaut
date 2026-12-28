@@ -32,7 +32,7 @@ import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";
 import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
-import { isPaneGone,shellOf } from "./cap-pane.ts";
+import { isPaneGone, shellOf } from "./cap-pane.ts";
 import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
 import { forgetFailedScopes } from "./forget-failed-scopes.ts";
 import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope } from "./scope.ts";

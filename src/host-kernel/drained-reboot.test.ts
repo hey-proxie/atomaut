@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import { readUnitsDeclaration } from "../host/host-config.ts";
-import { DRAIN_BOUND_MS, DRAIN_POLL_MS, drainedReboot, REBOOT_ARGV, type RebootHost,rebootReport, rebootUnits, runPrivileged } from "../host-kernel-program.ts";
+import { DRAIN_BOUND_MS, DRAIN_POLL_MS, drainedReboot, REBOOT_ARGV, type RebootHost, rebootReport, rebootUnits, runPrivileged } from "../host-kernel-program.ts";
 import { shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import { host, hostKernelSource, HOUR, idleReads, liveQueue, NOW, ORG, REBOOT_SERVICE, sudoCalls, TICKETS, unitStateCalls } from "./fake-host.test.support.ts";

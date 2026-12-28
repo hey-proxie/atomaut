@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import type { LimitsSaid } from "../../src/ticket-mode/review-limits/limit-words.types.ts";
 import { codexLimitHelpers } from "../../src/ticket-mode/review-limits/review-limits.ts";
-import { limitsCheck,secondEngineChecks, trustChecks } from "./checks.ts";
+import { limitsCheck, secondEngineChecks, trustChecks } from "./checks.ts";
 import type { CodexConfigOf, LimitLineOptions } from "./checks.types.ts";
 
 /**

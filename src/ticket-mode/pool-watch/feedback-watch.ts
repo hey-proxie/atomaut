@@ -2,7 +2,7 @@
 // @ts-check
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import { doesMergeBase, doesResumeOnConflict,isWatched } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase, doesResumeOnConflict, isWatched } from "../board-view/pull-status-and-notes.ts";
 import { blockRoundLine } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "../change-hints/watch-scope.ts";
@@ -33,9 +33,9 @@ import { withoutUnacquired } from "../unacquired-jobs/pull.ts";
 import { clearOverStaleBlocks, flagRecorded, noteEnded } from "./feedback-flags.ts";
 import type { EndedPull } from "./feedback-flags.types.ts";
 import { keepPassRecord, recordRead, recordWithoutRound, unheld } from "./feedback-records.ts";
-import { answerReadPulls, blocksToAskNow, didQueueFeedbackRound,didResumeUnwatched, doesRouteStandoff, doesStartAnotherRound } from "./feedback-rounds.ts";
+import { answerReadPulls, blocksToAskNow, didQueueFeedbackRound, didResumeUnwatched, doesRouteStandoff, doesStartAnotherRound } from "./feedback-rounds.ts";
 import type { ReadRunPass } from "./feedback-rounds.types.ts";
-import type { BlocksToAsk, CheckedRun, FeedbackRead, FeedbackReads, MergeBasePullInput, MergeSettling,ReadsOfRun, ReviewedRun } from "./feedback-watch.types.ts";
+import type { BlocksToAsk, CheckedRun, FeedbackRead, FeedbackReads, MergeBasePullInput, MergeSettling, ReadsOfRun, ReviewedRun } from "./feedback-watch.types.ts";
 import type { UrlRead } from "./index.types.ts";
 import { tick } from "./pass-loop.ts";
 import { finishedNow } from "./run-state.ts";

@@ -8,7 +8,7 @@ import { drawRows } from "../../install/doctor/doctor-draws.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseDraws } from "./page-draws.ts";
 import type { PageDraw } from "./page-draws.types.ts";
-import { KEPT_LINES, KEPT_MS, pageDrawsFile, pageDrawsPath,TRIM_ABOVE_LINES } from "./page-draws-file.ts";
+import { KEPT_LINES, KEPT_MS, pageDrawsFile, pageDrawsPath, TRIM_ABOVE_LINES } from "./page-draws-file.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 11, 16, 14, 0);

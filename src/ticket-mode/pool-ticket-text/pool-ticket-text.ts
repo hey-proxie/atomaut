@@ -33,7 +33,7 @@ import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
 import { passReadersOf } from "../pool-tracker/merged-description.ts";
 import type { PassReader, PassReaders } from "../pool-tracker/merged-description.types.ts";
-import { doesResumeStoppedSession,releaseWait } from "../queue/queue-blocker-wait.ts";
+import { doesResumeStoppedSession, releaseWait } from "../queue/queue-blocker-wait.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOlder, ticketTextRead } from "../queue/queue-held-text.ts";
@@ -50,10 +50,10 @@ import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { saveFindings } from "./findings-file.ts";
 import { planFiles, titleOfDownload } from "./plan-file-reading.ts";
-import { doesFollowDecisions, doesHoldSessionDecisions,followDecisionsOf, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
+import { doesFollowDecisions, doesHoldSessionDecisions, followDecisionsOf, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, Staleness, StaleReason, UndeclaredPull } from "./pool-ticket-text.types.ts";
-export { isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn,planStepSection, planTexts, planUnreadableWords } from "./plan-file-reading.ts";
+export { isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, planStepSection, planTexts, planUnreadableWords } from "./plan-file-reading.ts";
 
 /**
  * What a queued run's planner is given of its blockers' merged pull requests, as the brief names it. PURE.

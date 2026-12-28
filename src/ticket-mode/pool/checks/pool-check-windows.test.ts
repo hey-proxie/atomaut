@@ -12,7 +12,7 @@ import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { Release } from "../index.types.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import type { AsyncBody,WorldOptions } from "./pool-check-windows.types.ts";
+import type { AsyncBody, WorldOptions } from "./pool-check-windows.types.ts";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";

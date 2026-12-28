@@ -8,7 +8,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { acquireLock, ListenerLockHeld } from "../../messaging/listener-lock.ts";
 import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
-import type { Lock, LockHeld, ProcessMachine,UnitCleaner, UnitSeams } from "./machine.types.ts";
+import type { Lock, LockHeld, ProcessMachine, UnitCleaner, UnitSeams } from "./machine.types.ts";
 import { TICKET_UNIT } from "./record.ts";
 
 /** The longest a call of systemd's is waited for: a stop takes up to its unit's `TimeoutStopSec`, 20 seconds. */

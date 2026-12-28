@@ -10,7 +10,7 @@ import { accountRefusal } from "../brief-text/closed-work-account.ts";
 import { plannedNarrowings } from "../narrowed-lines/narrowed-lines.ts";
 import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
-import { isConflictDefect,ticketDecisionsDefect } from "../plan-claims/plan-ticket-decisions.ts";
+import { isConflictDefect, ticketDecisionsDefect } from "../plan-claims/plan-ticket-decisions.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";

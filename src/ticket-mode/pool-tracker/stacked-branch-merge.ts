@@ -21,7 +21,7 @@ import { MAX_FEEDBACK_ROUNDS, recordStackBase } from "../queue/queue-transitions
 import { afterMerge, conflictFeedback, isMergeable, isMergeDue, mergeBaseIn, protectStack, remoteHead, shouldMergeMovedBlocker, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
 import type { MergeResult } from "../stacked-pulls/stack-rebase.types.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
-import type { KeepStackBaseInput, MergeIntoStackInput, MergeMovedInput, MergeOutcomeInput,RoundFeedback } from "./stacked-branch-merge.types.ts";
+import type { KeepStackBaseInput, MergeIntoStackInput, MergeMovedInput, MergeOutcomeInput, RoundFeedback } from "./stacked-branch-merge.types.ts";
 
 type MoveArguments = Parameters<typeof mergeMoved>[0];
 

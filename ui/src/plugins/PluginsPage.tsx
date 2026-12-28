@@ -1,4 +1,4 @@
-import { type ReactNode,useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { PluginsAnswer, SettingsView, ViewConnection } from "../api/types.ts";

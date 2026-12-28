@@ -3,7 +3,7 @@
  * package then fails until a person edits the workflow (#3051). Every workflow is read, so a new one is covered with no edit here.
  */
 import assert from "node:assert/strict";
-import { readdirSync,readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 

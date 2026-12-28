@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { GENERIC_LEAK_PATTERNS } from "../../lib/guards/generic-leak-patterns.ts";
 import { stripAnsi } from "../../lib/text/strip-ansi.ts";
 import { OTHER_ADDRESSES, paneFixture, PRIVATE_ADDRESS, SSH_KEY_FILE } from "../fixtures/pane/pane-fixtures.ts";
-import { doesServeNoProject,instanceLeakPatterns, panePrompt, redactLeaks, redactPane } from "./pane-redact.ts";
+import { doesServeNoProject, instanceLeakPatterns, panePrompt, redactLeaks, redactPane } from "./pane-redact.ts";
 
 const LAN = "private LAN IPv4 address";
 const KEY_FILE = "a named SSH private key file";

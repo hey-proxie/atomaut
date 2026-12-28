@@ -14,7 +14,7 @@ import { until, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { interventionsView } from "../queue/interventions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import type { Change,Run, Setup } from "./review-answer.test.types.ts";
+import type { Change, Run, Setup } from "./review-answer.test.types.ts";
 import { askBeforeNote } from "./review-answer.ts";
 
 const DECISION = "Code-host contract 5.8 becomes 5.9, for the two optional callbacks.";

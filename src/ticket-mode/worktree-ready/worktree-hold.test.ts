@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { type Entry,isLive, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, isLive, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { outsideText } from "../queue-store/outside-file.ts";
 import { queueOf as queueOfKeys, withFields } from "../queue-store/queue-fixture.ts";
 import { ticketWorktreeHold } from "./worktree-hold.ts";

@@ -12,7 +12,7 @@ import { log } from "../pool/pool-state.ts";
 import type { Budget } from "./bounded-removal.ts";
 import { isRemovedWithin } from "./bounded-removal.ts";
 import type { Guard } from "./bounded-removal.types.ts";
-import type { IdleCheck, KeptName, LegacyJudge, LegacySweepOptions, LegacySweepState, LegacyTemporary, NameReadOptions, NamesRead, NamesReadOptions, OpenEntriesMemo, OpenEntriesRead, OpenEntryNote, Pass, Taken,TakeOneOptions } from "./legacy-temporary.types.ts";
+import type { IdleCheck, KeptName, LegacyJudge, LegacySweepOptions, LegacySweepState, LegacyTemporary, NameReadOptions, NamesRead, NamesReadOptions, OpenEntriesMemo, OpenEntriesRead, OpenEntryNote, Pass, Taken, TakeOneOptions } from "./legacy-temporary.types.ts";
 
 /** A throwaway board names a legacy root of its own here, so that its sweep never takes an entry of the host's `/tmp`. The host never sets it. */
 export const LEGACY_TMP_ROOT_ENV = "ATOMAUT_LEGACY_TMP_ROOT";

@@ -8,9 +8,9 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Connection } from "./connections.types.ts";
 import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
-import { isPassedOn,proxy } from "./remote-proxy.ts";
+import { isPassedOn, proxy } from "./remote-proxy.ts";
 import type { ErrorAnswer, Forward, LastKnownAnswer } from "./remote-proxy.types.ts";
-import { CANNOT_REACH_INSTANCE, fixed, flaky, overSsh,PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
+import { CANNOT_REACH_INSTANCE, fixed, flaky, overSsh, PERSONAL, TERMINAL } from "./remote-proxy-fixture.ts";
 import type { KeptConfigAnswer } from "./remote-proxy-last-known.types.ts";
 
 /** A forward that answers as a refused key. */

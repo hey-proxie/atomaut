@@ -2,7 +2,7 @@
 /**
  * No step prompts: onboard installs and logs in to neither Codex nor its account.
  */
-import type { OnboardStep,StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep, StepResult } from "../../src/plugins/manifest.types.ts";
 import { codexPathIn, codexStatus, notLocated, whichCodex } from "./checks.ts";
 import { ensureTrusted, hostRepositories } from "./codex-trust.ts";
 import type { Ensured } from "./codex-trust.types.ts";
@@ -14,14 +14,10 @@ import type { Ensured } from "./codex-trust.types.ts";
  */
 function trustLine(root: string, answer: Ensured): string {
   switch (answer.kind) {
-    case "added": { return `Codex trusts ${root}: trusted now`;
-    }
-    case "present": { return answer.level === "trusted" ? `Codex trusts ${root}: done` : `Codex trusts ${root}: left as set (${answer.level})`;
-    }
-    case "not-host": { return `Codex was not told to trust ${root}: ${answer.reason}`;
-    }
-    case "refused": { return `Codex could not be told to trust ${root}: ${answer.reason}`;
-    }
+    case "added": { return `Codex trusts ${root}: trusted now`; }
+    case "present": { return answer.level === "trusted" ? `Codex trusts ${root}: done` : `Codex trusts ${root}: left as set (${answer.level})`; }
+    case "not-host": { return `Codex was not told to trust ${root}: ${answer.reason}`; }
+    case "refused": { return `Codex could not be told to trust ${root}: ${answer.reason}`; }
   }
 }
 

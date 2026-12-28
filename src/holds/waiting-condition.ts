@@ -2,7 +2,7 @@
  * A waiting condition must name what it waits on in a form a machine can evaluate, so that it clears itself; a sentence in prose never does.
  */
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
-import { isCalendarUtc,nextNotBefore, readingsDeclared } from "../readings/reading-schedule.ts";
+import { isCalendarUtc, nextNotBefore, readingsDeclared } from "../readings/reading-schedule.ts";
 import type { AnswerRow, AnswerWait, LabelOrName, NotBeforeRow, ProseBlocker, ProseIssue, WaitingOn, WaitingRowWithComments } from "./waiting-condition.types.ts";
 export { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 export { fleetHoldUntil, fleetHoldWorkers } from "../waiting-condition/fleet-hold-reading.ts";

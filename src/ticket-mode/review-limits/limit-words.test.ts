@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readCodexHistory } from "./codex-limits.ts";
 import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
-import { paceOf, spentWindows, WINDOW_KEYS, WINDOW_NAMES,windowCounts } from "./limit-rules.ts";
+import { paceOf, spentWindows, WINDOW_KEYS, WINDOW_NAMES, windowCounts } from "./limit-rules.ts";
 import { claudeSaid, limitsSaid } from "./limit-words.ts";
 import type { ReviewLimits, SentCase, SessionFile, StatedCase } from "./limit-words.types.ts";
 import { keptForAMinute, readReviewLimits } from "./review-limits.ts";

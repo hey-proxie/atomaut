@@ -52,7 +52,7 @@ const wrapperText = (host: Host) => githubWrapper().file(wrapperInputsOf(host)).
 
 const baseHost = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
 const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((role) => [role, {
-  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...((role === "workers") && { installationId: "777" }),
+  mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...(role === "workers" && { installationId: "777" }),
 }])) });
 
 /**

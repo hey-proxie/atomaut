@@ -8,9 +8,9 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { DEFERRAL_LOG_FILE } from "../../queue/deferral-log.ts";
 import { readStore } from "../store.ts";
-import { blockRecord,GH_BIN, GH_CALLS, HOST_FILE, PROJECT, wakeRecord } from "./freshness-cli.test.support.ts";
+import { blockRecord, GH_BIN, GH_CALLS, HOST_FILE, PROJECT, wakeRecord } from "./freshness-cli.test.support.ts";
 import type { UnreadableSource } from "./freshness-cli.types.ts";
-import { message, MINUTE, setMtime,turn, writeStore } from "./freshness-fixture.ts";
+import { message, MINUTE, setMtime, turn, writeStore } from "./freshness-fixture.ts";
 
 afterEach(() => forgetActivation());
 

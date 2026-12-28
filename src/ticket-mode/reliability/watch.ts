@@ -2,7 +2,7 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { doesBreach } from "./figures.ts";
 import type { FigureSpec } from "./figures.types.ts";
-import type { Facts,Reading, Watch } from "./watch.types.ts";
+import type { Facts, Reading, Watch } from "./watch.types.ts";
 
 /**
  * A new watch for a ticket the board has not watched. PURE.

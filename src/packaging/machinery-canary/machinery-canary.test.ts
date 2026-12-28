@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { withMachineryFlag } from "../../org-health.ts";
-import { emptyCanaryState,machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
+import { emptyCanaryState, machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
 
 const FLAG = "claim-offer-order";
 test("#5100 THE FLAG IS OFF UNTIL SOMEBODY TURNS IT ON: an absent record reads off, and turning it on records no `onAt` until the gate's tick finds it", () => {

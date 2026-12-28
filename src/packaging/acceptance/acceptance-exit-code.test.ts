@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { acceptanceReport, classifyCommand,extractRefutationSection } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceReport, classifyCommand, extractRefutationSection } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { RESOURCES } from "../../project/project-vocabulary.ts";
 import { ASKS_HISTORY } from "../acceptance-commands/acceptance-commands-fixture.ts";

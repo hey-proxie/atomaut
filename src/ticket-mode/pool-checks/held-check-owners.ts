@@ -14,7 +14,7 @@ import { log } from "../pool/pool-state.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { ownerOfRed } from "../ticket-source/ticket-references.ts";
 import { readCheck } from "./check-log-reading.ts";
-import type { HeldCheckInput,HeldOwners, HeldOwnersPr, HeldRead, HeldReadsInput, NamedCheck, NotOursAnswerInput, NotOursHeadPr, OwnersFixInput } from "./held-check-owners.types.ts";
+import type { HeldCheckInput, HeldOwners, HeldOwnersPr, HeldRead, HeldReadsInput, NamedCheck, NotOursAnswerInput, NotOursHeadPr, OwnersFixInput } from "./held-check-owners.types.ts";
 import { heldNote } from "./held-pull-update.ts";
 
 /**

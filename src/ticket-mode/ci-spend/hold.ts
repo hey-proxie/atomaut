@@ -1,4 +1,4 @@
-import { type Entry, find, type Queue,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
 import type { StopOrder } from "./hold.types.ts";
 import { HOLD_PASSES } from "./store.ts";
@@ -47,6 +47,6 @@ export function ageHolds(queue: Queue): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     if (entry.phase !== "queued" || entry.ciHold === undefined || !isCiHeld(entry)) return entry;
     const passes = entry.ciHold.passes + 1;
-    return { ...entry, ciHold: { ...entry.ciHold, passes, ...((passes >= HOLD_PASSES) && { released: true as const }) } };
+    return { ...entry, ciHold: { ...entry.ciHold, passes, ...(passes >= HOLD_PASSES && { released: true as const }) } };
   }) };
 }

@@ -2,7 +2,7 @@
  * The checks are the project's own job scripts, not a second implementation, so a run's verdict is the job's by construction.
  * `parent-recheck-summary` has no copy here: its outside equivalent is `summarizeTestLog` in `trunk-red.ts` and `work-gate/causes/pr-ejected.ts`, and the test run it summarises is the product's and stays.
  */
-import { execFileSync,spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";

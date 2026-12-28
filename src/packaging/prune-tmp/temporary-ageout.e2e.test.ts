@@ -1,7 +1,7 @@
 /**
  * HEY-478: the shipped rule run by `systemd-tmpfiles` over a temporary home.
  */
-import { fresh,HOUR_MS } from "./janitor-fixture.ts";
+import { fresh, HOUR_MS } from "./janitor-fixture.ts";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { Age } from "./temporary-ageout.e2e.test.types.ts";
-import { directives,shipped } from "./timer-and-rules.test.support.ts";
+import { directives, shipped } from "./timer-and-rules.test.support.ts";
 
 const haveTmpfiles = spawnSync("systemd-tmpfiles", ["--version"], { encoding: "utf8" }).status === 0;
 

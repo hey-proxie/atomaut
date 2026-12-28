@@ -25,7 +25,7 @@ import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { AttachedRecord, Moving, PlanFilesRequest, PlanWrite, QueueChange, Stamping, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
-import { appendOutcomes,reportedUnread } from "./round-records.ts";
+import { appendOutcomes, reportedUnread } from "./round-records.ts";
 
 /**
  * The run's copy of ticket `key` moved on to `stamped`, the text its plan was stamped with, when that is the board's own rewrite and not the text the run was briefed with (`briefed`). What the run was briefed

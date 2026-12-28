@@ -14,7 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { announceReadings } from "./announce.ts";
 import { putReading } from "./put-command.ts";
 import { GOOD, PASS_RATE, QUEUE_FAILURES, readingOf } from "./reading.test.support.ts";
-import { type Reading,READING_ARTIFACT, READING_FILE } from "./reading.ts";
+import { type Reading, READING_ARTIFACT, READING_FILE } from "./reading.ts";
 import { ACT, readingsStatePath } from "./state.ts";
 import { MAX_AHEAD_MS, projectCheckout, queuedFiles, READ_EVERY_MS, syncReadings } from "./sweep.ts";
 import type { HeldArtifact, ReadingReads, Release, StoredRecord } from "./sweep.types.ts";

@@ -8,7 +8,7 @@ import { DEFERRAL_LOG_FILE } from "../../queue/deferral-log.ts";
 import type { EndedDeferral } from "../../queue/deferral-log.types.ts";
 import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, openTraceIndex, readStore } from "../store.ts";
 import { ingestDeferrals, ingestTranscripts, render } from "../trace.ts";
-import { at,LEDGER, ORCHESTRATOR, ROW_REPO, WORKER } from "../trace-fixture.ts";
+import { at, LEDGER, ORCHESTRATOR, ROW_REPO, WORKER } from "../trace-fixture.ts";
 import type { GhCallOptions, OutcomesOfReport } from "./trace-ledgers.types.ts";
 
 /**

@@ -1,4 +1,4 @@
-import type { Callout as CalloutView,MergeRow, RunBoard } from "./run-detail-model.types.ts";
+import type { Callout as CalloutView, MergeRow, RunBoard } from "./run-detail-model.types.ts";
 /** The props of the Current state callout: the board, the callout's words, and the merge row, or null. */
 export type CalloutProps = Readonly<{ board: RunBoard; callout: CalloutView; merge: MergeRow | null }>;
 

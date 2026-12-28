@@ -9,7 +9,7 @@ import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import { SEARCH_RULE } from "../search-rule.ts";
 import { TESTS_KEPT_RULE } from "../tests-kept-rule.ts";
 import type { Seams } from "./port-context.types.ts";
-import { at, atomicReviewerPort, BLOCK_STATUS, claiming, DONE_WHEN, FIRST_CLAIM, ghFor, herdr, PR_URL, refusalOf, REPLY,review, startingPort } from "./port-fixture.ts";
+import { at, atomicReviewerPort, BLOCK_STATUS, claiming, DONE_WHEN, FIRST_CLAIM, ghFor, herdr, PR_URL, refusalOf, REPLY, review, startingPort } from "./port-fixture.ts";
 import type { DiffPortOptions, PackageNote } from "./start-prompt.types.ts";
 
 /** Where the words that say how to post begin (HEY-443): they end every order, and `posting-order-sent.test.ts` holds them. */

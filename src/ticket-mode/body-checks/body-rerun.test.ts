@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import { BODY_RERUN_START_MS, bodyRedOf, soleRunOf } from "./body-rerun.ts";
-import type { Asked,BodyRed } from "./body-rerun.types.ts";
+import type { Asked, BodyRed } from "./body-rerun.types.ts";
 import { BODY_CHECKS_PATH, parseBodyChecks } from "./list.ts";
 
 const list = parseBodyChecks(readFileSync(new URL(`../../../${BODY_CHECKS_PATH}`, import.meta.url), "utf8"))!;

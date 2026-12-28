@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import { planDecisionWords } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
-import { checkOutcome,OUTCOME_EXAMPLES } from "../ticket-source/outcome.ts";
+import { checkOutcome, OUTCOME_EXAMPLES } from "../ticket-source/outcome.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../worker-files/worker-files.ts";
-import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, escalationItem, escalationList, escalationReason, OFF_LIST_PREFIX, offListRefusal, questionEscalation, questionText,SESSION_WAIT_SENTENCE } from "./escalation.ts";
+import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, escalationItem, escalationList, escalationReason, OFF_LIST_PREFIX, offListRefusal, questionEscalation, questionText, SESSION_WAIT_SENTENCE } from "./escalation.ts";
 import type { OutcomeProblem } from "./escalation.types.ts";
 
 const ticket = { key: "A11-257", title: "Fully autonomous runs", description: "Do it.", url: "https://linear.app/x/issue/A11-257", branch: "a11-257", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 1 } as Ticket;

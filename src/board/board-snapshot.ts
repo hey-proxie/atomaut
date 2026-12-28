@@ -2,7 +2,7 @@
 /**
  * Importing this file from a test costs a token the acceptance job cannot meet, so the pure parts live in `board-snapshot-scope.ts`, which must not import constants from here: they would carry this file's token into its closure. The CLI at the bottom takes no flags, because it only ever takes a snapshot and never mutates.
  */
-import { existsSync,mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 
 import { parsePage } from "../board-snapshot/item-page-parsing.ts";
 import type { PageReading } from "../board-snapshot/item-page-parsing.types.ts";
@@ -14,7 +14,7 @@ import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import type { GhRun } from "./board-data.types.ts";
 import type { AbsentRowsClassification, AbsentRowsRead, BoardItem, BoardItemsDependencies, HeldSnapshotReuse, MissingStatusCauses, NumberedEntry, PathCheck, ProcessSnapshot, ProcessSnapshotState, ReadyIssueOptions, ReadyRowsMissingStatus, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, UnaccountedReadyRowsOptions, WriteSnapshotDependencies } from "./board-snapshot.types.ts";
 import { forgetScopedSnapshots,
-  graphqlErrorFromFailedRun, persistSnapshot, PROJECT_NUMBER, PROJECT_OWNER,   readTouchedItems,readUnlessProjectUnreadable,
+  graphqlErrorFromFailedRun, persistSnapshot, PROJECT_NUMBER, PROJECT_OWNER,   readTouchedItems, readUnlessProjectUnreadable,
   scopedStatusOf, SNAPSHOT_DIR, snapshotRoute, snapshotStamp,
 touchedIssues, withScopedSnapshot }
   from "./board-snapshot-scope.ts";

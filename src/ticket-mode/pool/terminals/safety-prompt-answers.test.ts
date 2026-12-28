@@ -22,7 +22,7 @@ import { promptNote } from "../../board-view/run-reason.ts";
 import { declineMessage } from "../../pane-screen/safety-prompt.ts";
 import { ASK_USER, DANGEROUS_RM, MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT, SUBAGENT_RM } from "../../pane-screen/safety-prompt-fixture.ts";
 import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
-import { enqueue, type Queue,retry } from "../../queue/queue-entries-and-outcomes.ts";
+import { enqueue, type Queue, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { finish, pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
@@ -31,7 +31,7 @@ import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { stopDuringStart } from "../fixtures/herdr-stand-in-fixture.test.support.ts";
 import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { agentIs, BATCH, BATCH_PLANNER, blockedOn, keysSent, promptsSent, setup, source,spendNoOutcomeFallback, startedRun, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
+import { agentIs, BATCH, BATCH_PLANNER, blockedOn, keysSent, promptsSent, setup, source, spendNoOutcomeFallback, startedRun, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 
 /** NBF-1 worked, then blocked on the dangerous-rm prompt, which one pass declined: herdr refused the message as the agent read blocked, so it is untold (A11-174). */

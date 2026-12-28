@@ -1,7 +1,7 @@
 /**
  * The start-up check of the installed `gh` wrapper (A11-84): the child program that checks it, and the runner that starts that child, so the instance never stops silent.
  */
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";

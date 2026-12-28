@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PROMPT_SCREENS,promptOnScreen } from "../../wake/org-health-tick-readings.ts";
+import { PROMPT_SCREENS, promptOnScreen } from "../../wake/org-health-tick-readings.ts";
 /** The wording the row quotes for Codex's picker. NOT a capture (see `PROMPT_SCREENS`): the panes were closed unread. */
 const CODEX_PICKER = "Choose working directory to resume this session\n\n  > 1. Use session directory (/home/agent/reviews/reviewer-agent-org-36)\n    2. Use current directory (/home/agent)\n\n  Press enter to continue";
 const CLAUDE_TRUST = "Do you trust the files in this folder?\n\n  /home/agent/reviews/reviewer-36\n\n  > 1. Yes, proceed\n    2. No, exit";

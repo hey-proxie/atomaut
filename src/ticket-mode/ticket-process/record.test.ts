@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { START,stateWith } from "./process.test.support.ts";
+import { START, stateWith } from "./process.test.support.ts";
 import { readState, writeKill, writeState } from "./record.ts";
 
 test("HEY-473: the detail is kept on a stopped state of the same start, with its status as the stop made it", () => {

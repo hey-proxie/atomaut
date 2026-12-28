@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { defaultLogDependencies, JOURNAL_LINES, journalArguments,LogReadFailure, readBoardLog } from "./board-log.ts";
+import { defaultLogDependencies, JOURNAL_LINES, journalArguments, LogReadFailure, readBoardLog } from "./board-log.ts";
 import type { LogDependencies } from "./board-log.types.ts";
 import type { KindCase, RecordedOptions } from "./board-log.types.ts";
 import { kindsOf } from "./board-log-kinds.ts";

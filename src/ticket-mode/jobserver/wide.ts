@@ -49,7 +49,7 @@ export function wideElastic(peaks: Peaks, ask: Ask, wanted: WideWanted): Elastic
   const perJobBytes = memoryBytes / workers;
   const allowed = allowedBytes === memoryBytes ? allowedPerJob(peaks, ask, workers) : allowedBytes / workers;
   const least = ask.minJobs === undefined ? {} : { least: ask.minJobs };
-  return { startedJobs: jobs, perJobBytes, ...((allowed > perJobBytes) && { allowedPerJobBytes: allowed }), most: workers, ...least, workers };
+  return { startedJobs: jobs, perJobBytes, ...(allowed > perJobBytes && { allowedPerJobBytes: allowed }), most: workers, ...least, workers };
 }
 
 /** What `ask` is given of the `sized` it asks for, cut to fewer `jobs` cores by the `peaks`: a wide ask keeps the memory of all its workers. PURE. */

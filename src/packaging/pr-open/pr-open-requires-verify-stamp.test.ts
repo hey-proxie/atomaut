@@ -2,7 +2,7 @@
  * No repository and no process: the project is `memoryProject`, held to a real one by `verify-stamp-project.e2e.test.ts`.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

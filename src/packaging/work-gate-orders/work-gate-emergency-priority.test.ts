@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { EMERGENCY_PRIORITY_OFF,parseEmergencyPriorityOption, readEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
+import { EMERGENCY_PRIORITY_OFF, parseEmergencyPriorityOption, readEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
 import type { StderrRestorer, TemporaryDirectoryBody } from "./work-gate-emergency-priority.types.ts";
 
 afterEach(() => forgetActivation());

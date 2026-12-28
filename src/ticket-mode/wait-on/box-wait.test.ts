@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { BOX_KEPT_MS,boxDetail, boxLine, boxReading, keptByOthers, withKept } from "./box-wait.ts";
+import { BOX_KEPT_MS, boxDetail, boxLine, boxReading, keptByOthers, withKept } from "./box-wait.ts";
 import type { BoxReading } from "./box-wait.types.ts";
 
 const row = (box: string, over: object = {}) => ({ box, out: null, trial: null, ...over });

@@ -4,7 +4,7 @@
 import type { PullDeclared } from "./pull-declared.types.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
 import type { TicketFixture } from "./view-entries-fixture.types.ts";
-import { type PullHead,type ViewEntry } from "./view-types-and-filters.ts";
+import { type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 import type { ViewTicket } from "./view-types-and-filters.types.ts";
 
 /** A pull request head the watch read as ready to merge: approved at it, no required check red or running (A11-179). */

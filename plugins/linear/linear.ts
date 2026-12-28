@@ -22,7 +22,7 @@ import type { LinearCalls } from "./tracker-writes.types.ts";
 import { downloadTicket } from "./uploads.ts";
 export { pullState } from "./blockers.ts";
 export { latestClaimant } from "./comments.ts";
-export { labelledQuery, pickQuery, scopedQuery, SEARCH_RESULTS,searchQuery } from "./ticket-lists.ts";
+export { labelledQuery, pickQuery, scopedQuery, SEARCH_RESULTS, searchQuery } from "./ticket-lists.ts";
 export type { PickQuery } from "./ticket-lists.types.ts";
 export { completionOf } from "./ticket-states.ts";
 export type { HistoryMove } from "./ticket-states.types.ts";

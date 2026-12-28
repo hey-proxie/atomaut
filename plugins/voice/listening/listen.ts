@@ -18,7 +18,7 @@ import { Lane } from "../queue/lane.ts";
 import type { Earcon } from "../send.ts";
 import { Sounds } from "../speech/sounds.ts";
 import type { AcceptContext, HeardAsleepOptions, HearOptions, Lanes, ListenerPorts, PausedFor, Said, SofarUtterance, WakeOptions } from "./listen.types.ts";
-import { isSameReading,TurnAsk } from "./turn-ask.ts";
+import { isSameReading, TurnAsk } from "./turn-ask.ts";
 import type { Segment } from "./utterance.types.ts";
 import { Vad } from "./vad.ts";
 import type { HeardUtterance } from "./vad.types.ts";

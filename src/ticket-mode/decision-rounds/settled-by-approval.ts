@@ -15,7 +15,7 @@ import { currentText } from "../pool-reviewers/pool-held-text.ts";
 import { feedbackSince } from "../pool-settle/pool-outcome.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { endSettledRound, isWaitingOnlyForDecision,lastEndOf, queuedRounds } from "../queue/queue-round-pulls.ts";
+import { endSettledRound, isWaitingOnlyForDecision, lastEndOf, queuedRounds } from "../queue/queue-round-pulls.ts";
 import type { Settlement } from "../queue/queue-round-pulls.types.ts";
 import type { ApprovedPull } from "../queue/run-log.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";

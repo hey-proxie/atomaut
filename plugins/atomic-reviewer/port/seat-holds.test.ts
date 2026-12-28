@@ -6,7 +6,7 @@ import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort as portOver } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import { atomicReviewerPort,claiming, ghFor, herdr, PR_URL, refusalOf } from "./port-fixture.ts";
+import { atomicReviewerPort, claiming, ghFor, herdr, PR_URL, refusalOf } from "./port-fixture.ts";
 import type { StepCheck } from "./seat-holds.types.ts";
 
 /** Lets the event loop run until `done` holds, so a test waits for a start to reach the step it is held at without a timer. */

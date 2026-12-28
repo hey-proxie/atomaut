@@ -22,7 +22,7 @@ import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { Look, StartRefusal } from "./reviewer-memory-file.types.ts";
 import { APP } from "./reviewer-port.test.support.ts";
 import type { ReviewerPort, ReviewerRef } from "./reviewer-port.ts";
-import { answerableReview, decisionVerdict, earlierBlock, earlierReviewWord, gateReviewJudge, isReviewerAuthor, isReviewPostedAt,loadReviewerGate, noReviewerMemory, readReviewerMemory, replyAuthorsOf, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerLogin, reviewVerdict, reviewWordAt, standingBlock, takeReviewerApp, takeWorkersLogin, writeReviewerMemory } from "./reviewer-port.ts";
+import { answerableReview, decisionVerdict, earlierBlock, earlierReviewWord, gateReviewJudge, isReviewerAuthor, isReviewPostedAt, loadReviewerGate, noReviewerMemory, readReviewerMemory, replyAuthorsOf, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerLogin, reviewVerdict, reviewWordAt, standingBlock, takeReviewerApp, takeWorkersLogin, writeReviewerMemory } from "./reviewer-port.ts";
 import type { CheckResult, CheckRunStub, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;

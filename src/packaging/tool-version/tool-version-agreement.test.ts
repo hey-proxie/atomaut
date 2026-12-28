@@ -7,10 +7,10 @@
  * `org-health.ts` resolves the project it serves at import, so the host file is set before the tool is imported (the `../../org-health` imports below), and `host-units.ts` runs in a child because it calls `git log --all`, which would add a history requirement to importing it.
  */
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync,rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { TestBody } from "../../lib/stand-ins/environment-fixture.types.ts";

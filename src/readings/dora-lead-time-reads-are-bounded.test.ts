@@ -18,7 +18,7 @@
  * When that range cannot be read the search bisects the releases and asks each probed one of its own range, so the fallback is run with the newest release's refused.
  */
 import assert from "node:assert/strict";
-import { afterEach,test } from "node:test";
+import { afterEach, test } from "node:test";
 
 import { readRepository } from "./dora.ts";
 import type { LimitsFake } from "./dora-lead-time-reads-are-bounded.types.ts";

@@ -11,8 +11,8 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { attributed, DIRECT_RECORD_FILE } from "../../sessions/prompt-session-program.ts";
 import { HANDOFF_QUEUE_FILE } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { TraceEvent } from "../../trace/store.ts";
-import { countedHours,ghCommandsOf, hourOf, openTraceIndex, OUTCOME_QUIET_MS, outcomeSplit, readStore, repositoryWriteOf, sendsOfLogs, wakeOutcomes } from "../../trace/store.ts";
-import { PROMPT_LOG_FILES, renderOutcomeSplit, servedWakeEvents, SETTLE_AFTER_MS,settleWakeOutcomes } from "../../trace/trace.ts";
+import { countedHours, ghCommandsOf, hourOf, openTraceIndex, OUTCOME_QUIET_MS, outcomeSplit, readStore, repositoryWriteOf, sendsOfLogs, wakeOutcomes } from "../../trace/store.ts";
+import { PROMPT_LOG_FILES, renderOutcomeSplit, servedWakeEvents, SETTLE_AFTER_MS, settleWakeOutcomes } from "../../trace/trace.ts";
 import type { WakeGhCallOptions, WakeOutcomeOptions } from "./trace-wake-outcome.types.ts";
 
 const T0 = Date.parse("2026-10-10T12:00:00Z");

@@ -6,7 +6,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { attempt } from "../../lib/attempt.ts";
 import { liveUnitSeams } from "../ticket-process/machine.ts";
-import type { ProcessSeams,ProcInfo } from "./end-left-processes.types.ts";
+import type { ProcessSeams, ProcInfo } from "./end-left-processes.types.ts";
 import type { AskManager, ListingBasis, ProcStat, ReadText, ReadValue } from "./live.types.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
 

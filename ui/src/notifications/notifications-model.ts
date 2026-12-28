@@ -1,7 +1,7 @@
 /** PURE: the functions here only compute from their arguments. */
 import { headlineOf, queueChoiceLabel } from "../new-ticket/new-ticket-model.ts";
 import type { Run } from "../new-ticket/use-writer-runs.types.ts";
-import type { EmptyCopy, FilterOption, Notification, NotificationFilter, Queueing,QueueReading } from "./notifications-model.types.ts";
+import type { EmptyCopy, FilterOption, Notification, NotificationFilter, Queueing, QueueReading } from "./notifications-model.types.ts";
 
 export const FILTERS: readonly FilterOption[] = [
   { id: "all", label: "All" },

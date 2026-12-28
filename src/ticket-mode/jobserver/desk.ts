@@ -24,7 +24,7 @@ import { budgetFor, gigabytes, neverFits, shortOfMemory, tokensFor, waitReason }
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
 import type { CalledBack, GivingBack } from "./called-back.types.ts";
 import type { Bounds, DeskSeams, LeaseFigure, LeaseTest } from "./desk.types.ts";
-import type { Pending, Reply, Reservation,Waiter } from "./desk.types.ts";
+import type { Pending, Reply, Reservation, Waiter } from "./desk.types.ts";
 import { isLapsed } from "./desk-lapsed.ts";
 import { heldLease, leaseOf, madeAgain } from "./desk-leases.ts";
 import type { Maker } from "./desk-leases.types.ts";
@@ -43,7 +43,7 @@ import type { SmallLease } from "./index.types.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import type { QueueWords } from "./index.types.ts";
 import type { WaitingAsk } from "./index.types.ts";
-import type { Ask, Held, HoldAnswer, HoldAsk, ShareAnswer, ShareAsk, StoppedAnswer,StoppedAsk } from "./index.types.ts";
+import type { Ask, Held, HoldAnswer, HoldAsk, ShareAnswer, ShareAsk, StoppedAnswer, StoppedAsk } from "./index.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
 import { answeredAsSettled, bookResumed, parkedShare, Parking, resumingWaiter } from "./parking.ts";
@@ -91,7 +91,7 @@ export class Desk {
     const ask = asOneProcess(request);
     const unit = this.#seams.unitOf(ask.pid);
     const since = this.#seams.now();
-    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...((ask.single === true) && { single: true as const }) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
+    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...(ask.single === true && { single: true as const }) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
     this.#answer(waiter);
     return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
   }
@@ -426,7 +426,7 @@ export class Desk {
     const words = this.#queueWords(waiter);
     return {
       ...namedAsk(waiter, this.#seams.now()), ...(!(least === null || least === waiter.ask.jobs) && { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
-      ...(free !== null && { freeJobs: free }), ...((waiter === kept) && { reserved: true as const }),
+      ...(free !== null && { freeJobs: free }), ...(waiter === kept && { reserved: true as const }),
       ...(!(words === null || words.stuck === null) && { cannotStart: words.sentence }),
       ...unusedWhenShort(short, this.#ledger),
     };

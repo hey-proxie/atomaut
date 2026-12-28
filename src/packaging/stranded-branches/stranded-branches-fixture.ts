@@ -2,7 +2,7 @@
  * The fake code host, the recording of git and the fixture repository the stranded-branches tests share. Every case runs on the fake's world; a fixture repository is a real checkout whose `origin` is a bare repository beside it, and only the end-to-end file builds one.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync,rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 

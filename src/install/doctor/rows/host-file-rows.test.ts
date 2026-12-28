@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync,writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -7,7 +7,7 @@ import { temporaryDirectoryForFile } from "../../../lib/temporary-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { repairAll } from "../doctor-repair.ts";
-import { byName, CODEX_HOME,dependencies, recordingSeams, TERMINAL } from "../fake-machine-fixture.ts";
+import { byName, CODEX_HOME, dependencies, recordingSeams, TERMINAL } from "../fake-machine-fixture.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

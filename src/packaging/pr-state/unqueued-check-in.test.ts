@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { healthOf, NOW,queueOf } from "../../mcp/board/board-cases.test.support.ts";
+import { healthOf, NOW, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import type { Routes } from "../../mcp/board/fake-board.test.support.types.ts";
 import { checkInTools } from "../../mcp/check-in/check-in-tool.ts";

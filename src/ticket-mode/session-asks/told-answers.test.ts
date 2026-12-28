@@ -10,7 +10,7 @@ import type { AnswerRecord } from "./session-answers.types.ts";
 import { setToldAt, untoldAnswers } from "./told-answers.ts";
 
 const STARTED = 1000;
-const record = (over: Partial<AnswerRecord> = {}): AnswerRecord => ({ key: "A11-1", ask: "ask", at: 2000, result: "ok", answeredAt: 2500, ...((over.toldAt === undefined) && { isUntold: true as const }), ...over });
+const record = (over: Partial<AnswerRecord> = {}): AnswerRecord => ({ key: "A11-1", ask: "ask", at: 2000, result: "ok", answeredAt: 2500, ...(over.toldAt === undefined && { isUntold: true as const }), ...over });
 const later = (answers: readonly AnswerRecord[], at = 3000) => resultOf({ answers }, ["A11-1"], { ask: "ask", at, since: STARTED });
 
 test("HEY-405: an untold answer answers a later declaration of the same ask, and a told one does not", () => {

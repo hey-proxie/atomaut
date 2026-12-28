@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { directoryReservations, slashlessDirectoryEntries,trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { directoryReservations, slashlessDirectoryEntries, trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import type { FolderRead } from "./project-tree.e2e.test.types.ts";
 import { standInProjectTree } from "./project-tree.test.support.ts";
 import type { ProjectTree } from "./project-tree.test.support.types.ts";

@@ -3,7 +3,7 @@
  * tests of the tool read them. The shared fixtures live in packaging/prune-tmp/janitor-fixture.ts; the aged family, the timer and the rules are split
  * out beside it.
  */
-import { BASE, classifyEntry, familyOf, fixture, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, fixturePaths, formatAppliedReport,formatDryRunReport, fresh, HOUR_MS, MAX_REMOVALS_PER_RUN, NOW, procHolding, run } from "../prune-tmp/janitor-fixture.ts";
+import { BASE, classifyEntry, familyOf, fixture, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, fixturePaths, formatAppliedReport, formatDryRunReport, fresh, HOUR_MS, MAX_REMOVALS_PER_RUN, NOW, procHolding, run } from "../prune-tmp/janitor-fixture.ts";
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";

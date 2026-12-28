@@ -7,7 +7,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { holdStarts, releaseStarts } from "../queue-store/queue.ts";
-import type { HoldSpentInput,RunPause } from "./run-hold.types.ts";
+import type { HoldSpentInput, RunPause } from "./run-hold.types.ts";
 import { isStillRunning } from "./run-state.ts";
 import type { RunWatch } from "./run-state.types.ts";
 

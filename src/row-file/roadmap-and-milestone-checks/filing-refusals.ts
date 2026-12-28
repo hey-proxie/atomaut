@@ -10,10 +10,10 @@ import { FLEET_QUESTION, LANE_ANY_LABEL, LANE_PREFIX, LANES_FILE_PATH, OUT_OF_RE
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { blastRadiusGate, ghBlastReads } from "../../trunk/blast-radius.ts";
 import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";
-import { adopterRowKind,isAdopterFacingDeclared } from "../../work-gate/org-health/milestone-clock-rows.ts";
+import { adopterRowKind, isAdopterFacingDeclared } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
-import { isSameLabel, isSameTracker,labelRefusal, laneLabelsFor, milestoneFromArgv, milestoneRefusal } from "../title-kind-and-label-refusals.ts";
+import { isSameLabel, isSameTracker, labelRefusal, laneLabelsFor, milestoneFromArgv, milestoneRefusal } from "../title-kind-and-label-refusals.ts";
 import type { LaneLabelsResult, PrimaryMilestoneReads, PrimaryMilestoneTitlesOptions, RoutingDisagreement, UndeclaredReleaseReads, UntrimmedPattern } from "./filing-refusals.types.ts";
 import type { TrackerDeclaration } from "./index.types.ts";
 

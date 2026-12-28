@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { stateEntryPath } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { EtagBody,GhFixture, GoOptions, HoldsOverrides, IssuesAndServed, ListReply, LogEntry, NextNumber, ReadingCounts, Reducer, SinceCount, TestBody, TestIssue, TestPage } from "./publish.types.ts";
+import type { EtagBody, GhFixture, GoOptions, HoldsOverrides, IssuesAndServed, ListReply, LogEntry, NextNumber, ReadingCounts, Reducer, SinceCount, TestBody, TestIssue, TestPage } from "./publish.types.ts";
 import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArguments, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, STAMP_FILE, VALIDATORS_FILE, whyRun } from "./publish-program.ts";
 
 const MINUTE = 60 * 1000;
@@ -210,7 +210,7 @@ function shapedList(next: NextNumber, since: number) {
   const slots = Array.from({ length }, (_, index) => index).toSorted(() => next() - 0.5);
   const issues: TestIssue[] = slots.map((slot, index) => {
     const closed = since - 2 * 24 * 60 * MINUTE + slot * 11 * MINUTE;
-    return { number: index + 1, closed_at: new Date(closed).toISOString(), updated_at: new Date(closed + Math.floor(next() * 3) * 7 * 60 * MINUTE + Math.floor(next() * 5) * MINUTE).toISOString(), ...((next() < 0.3) && { pull_request: {} }) };
+    return { number: index + 1, closed_at: new Date(closed).toISOString(), updated_at: new Date(closed + Math.floor(next() * 3) * 7 * 60 * MINUTE + Math.floor(next() * 5) * MINUTE).toISOString(), ...(next() < 0.3 && { pull_request: {} }) };
   });
   issues.push({ number: 0, closed_at: "2026-09-12T04:42:49Z", updated_at: new Date(since + 90 * 24 * 60 * MINUTE).toISOString() });
   return { issues, served: issues.toSorted((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)) };

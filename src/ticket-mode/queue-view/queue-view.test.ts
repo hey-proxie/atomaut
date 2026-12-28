@@ -12,7 +12,7 @@ import { reasonOf } from "../board-view/run-reason.ts";
 import { learnsLine, ticketChangeLine } from "../board-view/ticket-change.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { unlistedPulls } from "./board-view.ts";
-import { LIST_FIELDS, listEntry, type QueueView,queueView, shownEntry } from "./queue-view.ts";
+import { LIST_FIELDS, listEntry, type QueueView, queueView, shownEntry } from "./queue-view.ts";
 import type { HoldsPathsEntry, PackedOptions, QueueEntryView, ReadResult } from "./queue-view.types.ts";
 import { hostShapedQueue, serveBoard } from "./queue-view-fixture.ts";
 

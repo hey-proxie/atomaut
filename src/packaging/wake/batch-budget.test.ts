@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation } from "../../plugins/active.ts";
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 import { BATCH_WRAPPER_BYTES, fitBatch, HANDOFF_BATCH_BYTES, handoffBatches, handoffOrder, targetLabelBytes } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
-import { backlogOf,HANDOFF, ROSTER } from "./stand-ins-fixture.ts";
+import { backlogOf, HANDOFF, ROSTER } from "./stand-ins-fixture.ts";
 
 /** The most bytes Linux takes in one argument (`MAX_ARG_STRLEN`, 32 pages), which a prompt handed to `herdr` must fit in. */
 const PROMPT_ARG_MAX = 131_072;

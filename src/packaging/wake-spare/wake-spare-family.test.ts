@@ -3,7 +3,7 @@
  * It is its own file because `wake.test.ts` spawns `route`, which reaches `gh`, and the token-less acceptance job refused it.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -11,7 +11,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { labelArmedPr,unknownSessionLabels } from "../../pulls/arm-pr-program.ts";
+import { labelArmedPr, unknownSessionLabels } from "../../pulls/arm-pr-program.ts";
 import { labelAfterCreate } from "../../pulls/pr-open.ts";
 import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
 import { CLAIM_LABEL, claimRow, STARTED_LABEL } from "../../row-claim-program.ts";

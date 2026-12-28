@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { EXIT_NOTHING_SENT,main, runFromCli } from "../../pulls/pr-open.ts";
+import { EXIT_NOTHING_SENT, main, runFromCli } from "../../pulls/pr-open.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS, type TicketSource } from "../ticket-source/source.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
 import type { NamedReport } from "./pr-open-ticket.types.ts";
-import { ACCEPTANCE, ACCEPTANCE_FILE, BODY, BRANCH, CHANGED, FOLDER, gitFor, KEY, open,ticket, TREE } from "./pr-open-ticket-fixture.ts";
+import { ACCEPTANCE, ACCEPTANCE_FILE, BODY, BRANCH, CHANGED, FOLDER, gitFor, KEY, open, ticket, TREE } from "./pr-open-ticket-fixture.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

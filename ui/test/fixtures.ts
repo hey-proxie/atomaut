@@ -3,7 +3,7 @@
  */
 import type { Fetch } from "../src/api/request.types.ts";
 import type { CiWeeksView, ConfigView, ConnectionsView, QueueView, SuggestionView, TicketView, ViewConnection } from "../src/api/types.ts";
-import type { Failure, FillerOptions, InstanceAnswers, LogEvent, QueueWithRunLog, RecordingFetch, Request, RouteAnswer, SentRequest, Stand, StandAnswerer, TicketFields,TicketsBoardOptions } from "./fixtures.types.ts";
+import type { Failure, FillerOptions, InstanceAnswers, LogEvent, QueueWithRunLog, RecordingFetch, Request, RouteAnswer, SentRequest, Stand, StandAnswerer, TicketFields, TicketsBoardOptions } from "./fixtures.types.ts";
 
 export const HERE: ViewConnection = { name: "here", kind: "local" };
 export const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
@@ -167,18 +167,13 @@ function answersOf(stand: Stand, name: string | undefined): InstanceAnswers {
  */
 function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
-    case "/api/config": {
-      return answers.configFail === undefined ? json(answers.config ?? config()) : failed(answers.configFail);
-    }
+    case "/api/config": { return answers.configFail === undefined ? json(answers.config ?? config()) : failed(answers.configFail); }
     case "/api/tickets": {
       if (answers.ticketsFail !== undefined) return failed(answers.ticketsFail);
       return pageAnswer(answers, queryOf(path)) ?? json(answers.tickets ?? []);
     }
-    case "/api/queue": {
-      return answers.queueFails === undefined ? json(listOf(answers.queue ?? queueOf())) : failed(answers.queueFails);
-    }
-    default: { return null;
-    }
+    case "/api/queue": { return answers.queueFails === undefined ? json(listOf(answers.queue ?? queueOf())) : failed(answers.queueFails); }
+    default: { return null; }
   }
 }
 
@@ -191,16 +186,10 @@ function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, pat
 function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): RouteAnswer | null {
   switch (route) {
     case "/api/parents": {
-      return json(answers.parents ?? []);
-    }
-    case "/api/ci-weeks": {
-      return json(CI_WEEKS);
-    }
-    case "/api/people": {
-      return answers.people === undefined ? null : json(answers.people);
-    }
-    default: { return null;
-    }
+      return json(answers.parents ?? []); }
+    case "/api/ci-weeks": { return json(CI_WEEKS); }
+    case "/api/people": { return answers.people === undefined ? null : json(answers.people); }
+    default: { return null; }
   }
 }
 
@@ -214,16 +203,10 @@ function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): R
 function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
     case "/api/projects": {
-      return answers.projects === undefined ? null : json(answers.projects);
-    }
-    case "/api/search": {
-      return answers.search === undefined ? null : searchAnswer(answers.search(parameterOf(path, "q")));
-    }
-    case "/api/pick": {
-      return answers.pick === undefined ? null : json(answers.pick);
-    }
-    default: { return null;
-    }
+      return answers.projects === undefined ? null : json(answers.projects); }
+    case "/api/search": { return answers.search === undefined ? null : searchAnswer(answers.search(parameterOf(path, "q"))); }
+    case "/api/pick": { return answers.pick === undefined ? null : json(answers.pick); }
+    default: { return null; }
   }
 }
 
@@ -237,16 +220,10 @@ function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, pa
 function lateReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
     case "/api/writer": {
-      return answers.writer === undefined ? null : json(answers.writer);
-    }
-    case "/api/filings": {
-      return answers.filings === undefined ? null : (isFailure(answers.filings) ? failed(answers.filings) : json(answers.filings));
-    }
-    case "/api/suggestion": {
-      return answers.suggestion === undefined ? null : suggestionAnswer(answers.suggestion(parameterOf(path, "keys").split(",")));
-    }
-    default: { return null;
-    }
+      return answers.writer === undefined ? null : json(answers.writer); }
+    case "/api/filings": { return answers.filings === undefined ? null : (isFailure(answers.filings) ? failed(answers.filings) : json(answers.filings)); }
+    case "/api/suggestion": { return answers.suggestion === undefined ? null : suggestionAnswer(answers.suggestion(parameterOf(path, "keys").split(","))); }
+    default: { return null; }
   }
 }
 
@@ -394,7 +371,7 @@ export function ticketsBoardStand({ paused = false, assigned = true }: TicketsBo
 function boardRowTickets(owner: TicketFields["assignee"]) {
   return BOARD_ROWS.map(([key, title, goal]) => ticket({
     key, title, goals: goal === null ? [] : [goal], assignee: owner, url: `https://linear.app/a11ign/issue/${key}`,
-    ...((key === "A11-24") && { children: TEN_SUB_ISSUES }),
-    ...((key === "A11-53") && { needsDecision: { kind: "open", reason: "Two readings of the ticket" } }),
+    ...(key === "A11-24" && { children: TEN_SUB_ISSUES }),
+    ...(key === "A11-53" && { needsDecision: { kind: "open", reason: "Two readings of the ticket" } }),
   } as never));
 }

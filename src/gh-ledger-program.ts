@@ -3,9 +3,9 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
-import { parseRollup, perHour, perHourCallers,renderPerHour, rollupPathOf } from "./gh-ledger/hourly-callers.ts";
+import { parseRollup, perHour, perHourCallers, renderPerHour, rollupPathOf } from "./gh-ledger/hourly-callers.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
-import { readGroups,renderByRead } from "./gh-ledger/read-groups.ts";
+import { readGroups, renderByRead } from "./gh-ledger/read-groups.ts";
 import { renderReport } from "./gh-ledger/top-callers.ts";
 import { renderByQuery, topQueries } from "./gh-ledger/top-queries.ts";
 

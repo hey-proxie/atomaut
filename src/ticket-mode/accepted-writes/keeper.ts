@@ -8,7 +8,7 @@ import { isTransient } from "../outside-calls/outside-client.ts";
 import { Entry } from "./entry.ts";
 import type { Tried } from "./entry.types.ts";
 import type { Answer, Body, Write } from "./index.types.ts";
-import type { Keeper, KeeperDependencies, KeyedChoice,OptionalErrorBody, QueueEntryBody, QueueViewBody } from "./keeper.types.ts";
+import type { Keeper, KeeperDependencies, KeyedChoice, OptionalErrorBody, QueueEntryBody, QueueViewBody } from "./keeper.types.ts";
 import { loadWrites, saveWrites } from "./record.ts";
 import type { SavedWrite } from "./record.types.ts";
 import { type Watch, watched } from "./scope.ts";

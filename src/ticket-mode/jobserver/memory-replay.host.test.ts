@@ -19,7 +19,7 @@ import type { TraceShareDependencies } from "../../trace/reports/memory-share.ty
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { BYTES_PER_GB,gigabytes } from "./budget.ts";
+import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { connectJobserver } from "./client.ts";
 import type { Ending, ReadingOn, Seen, Stand, Stopper, Test } from "./memory-replay.host.types.ts";
 import { Jobserver } from "./service.ts";

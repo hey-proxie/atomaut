@@ -1,7 +1,7 @@
 /** #744, #775: the summary's command as it is run, and what git itself does with `origin/main` in the two ways a re-check can pin a tree. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync,rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";

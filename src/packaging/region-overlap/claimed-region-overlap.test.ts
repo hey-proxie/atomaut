@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach, beforeEach,test } from "node:test";
+import { after, afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

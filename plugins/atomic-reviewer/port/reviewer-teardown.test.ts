@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { atomicReviewerPort,claiming, ghFor, herdr, PR_URL } from "./port-fixture.ts";
+import { atomicReviewerPort, claiming, ghFor, herdr, PR_URL } from "./port-fixture.ts";
 import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
 
 /**

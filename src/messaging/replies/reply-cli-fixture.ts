@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { fakeRow, fakeRowPull, type FakeRowsWorld,messagingHost, noGh } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
+import { fakeRow, fakeRowPull, type FakeRowsWorld, messagingHost, noGh } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";

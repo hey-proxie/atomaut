@@ -15,7 +15,7 @@ import { keptPullRound, restoreAfterRound } from "../pool-base-merge/pool-base-m
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { type Entry, type Queue,retry } from "./queue-entries-and-outcomes.ts";
+import { type Entry, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns } from "./queue-stacked-step.ts";

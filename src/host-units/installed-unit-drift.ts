@@ -18,7 +18,7 @@ import { missingUnitNodes, missingUnitPrograms } from "./missing-program-finding
 import { rowReviewSkillDrift } from "./row-review-skill.ts";
 import { INSTALLED_DIR, isUnit, REPO_ROOT, shippedUnitNames, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { unitsWithoutHostEnvironment } from "./unit-host-variable.ts";
-import { projectUnitsDirectoryOf,unclassifiedInLiveTree } from "./unit-writes.ts";
+import { projectUnitsDirectoryOf, unclassifiedInLiveTree } from "./unit-writes.ts";
 
 /**
  * Every shipped unit's drift, in one call -- what both the CLI and the gate ask for. An empty list on a

@@ -8,7 +8,7 @@ import { type LoadResult } from "../../plugins/loader.ts";
 import { type OnboardStep } from "../../plugins/manifest.ts";
 import { buildCatalog, defaultCatalog, type PackageFiles, pluginNamed } from "../../plugins/registry.ts";
 import { onboard } from "../onboard.ts";
-import { hostOf, KEY, onboardWorld, options, PEM, pluginWorld, profileOf,seedExposure, seedProfile } from "./onboard-world-fixture.ts";
+import { hostOf, KEY, onboardWorld, options, PEM, pluginWorld, profileOf, seedExposure, seedProfile } from "./onboard-world-fixture.ts";
 
 const STEPPED_ROOT = "/checkout";
 const STEPPED_MANIFESTS: Readonly<Record<string, string>> = {

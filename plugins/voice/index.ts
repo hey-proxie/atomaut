@@ -13,7 +13,7 @@ import { delimiter, join } from "node:path";
 import type { ListenOptions, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
 import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { voiceChecks } from "./checks.ts";
 import type { CheckPorts, ProgramFinder } from "./checks.types.ts";
 import { captureOfPrint, modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./enrolment/voiceprint.ts";
@@ -32,7 +32,7 @@ import { realProcesses, realSleep } from "./seams.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
 import { voiceSettings } from "./settings.ts";
 import type { VoiceSettings } from "./settings.types.ts";
-import { didServersAnswer,speechServers } from "./speech/servers-ready.ts";
+import { didServersAnswer, speechServers } from "./speech/servers-ready.ts";
 import type { Server } from "./speech/servers-ready.types.ts";
 import { createTranscriber } from "./speech/stt.ts";
 
@@ -45,9 +45,9 @@ export function create(settings: PluginSettings, dependencies: PluginDependencie
     settings: voice, fetch: dependencies.fetch, processes: realProcesses, findProgram: programOnPath(dependencies), stateDir: dependencies.stateDir,
     temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: dependencies.log, program: { binary: helper?.app ?? process.execPath, pid: process.pid },
     ...(helper !== undefined && { helper }),
-    ...((voice.ack === "front") && { front: frontOf(dependencies) }),
+    ...(voice.ack === "front" && { front: frontOf(dependencies) }),
     ...voiceMatchFor(dependencies, voice),
-    ...((voice.turnModel === "on") && { finishedTurn: lazyFinishedTurn({ path: turnModelPath(dependencies.stateDir), fetch: dependencies.fetch, log: dependencies.log }) }),
+    ...(voice.turnModel === "on" && { finishedTurn: lazyFinishedTurn({ path: turnModelPath(dependencies.stateDir), fetch: dependencies.fetch, log: dependencies.log }) }),
   });
 }
 

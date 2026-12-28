@@ -1,7 +1,7 @@
 /** The conformance checks of the optional rows group (contract 1.10): what its operations answer, which reads and writes must throw when refused, and the rules for arming. */
 
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
-import { doesThrow,refused, withRows, withRunRows } from "../rows-support.ts";
+import { doesThrow, refused, withRows, withRunRows } from "../rows-support.ts";
 import type { Subject } from "../rows-support.types.ts";
 import { TAIL_OPERATIONS } from "../rows-tail.ts";
 import { expect, hasFunctions, isString } from "../suite.ts";

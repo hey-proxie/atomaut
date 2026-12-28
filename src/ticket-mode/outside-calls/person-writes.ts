@@ -8,7 +8,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { PersonWrites, Scope } from "./person-writes.types.ts";
-import type { Release, Route,WriteState } from "./person-writes.types.ts";
+import type { Release, Route, WriteState } from "./person-writes.types.ts";
 
 /** How long a background call waits for the writes under way before it is made anyway, in ms. */
 export const HOLD_LIMIT_MS = 10_000;

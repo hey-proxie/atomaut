@@ -14,7 +14,7 @@ import { Worker } from "node:worker_threads";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Checkpointing,Checkpoints, EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow } from "./database.types.ts";
+import type { Checkpointing, Checkpoints, EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow } from "./database.types.ts";
 import type { SavedQueue } from "./queue.types.ts";
 import type { LineSink } from "./store.types.ts";
 import { writtenForm } from "./written-form.ts";

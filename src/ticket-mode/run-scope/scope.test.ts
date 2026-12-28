@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
 import type { IsLoaded } from "./scope.types.ts";
-import { fakeHost, HERDR_CGROUP,inHerdr } from "./scope-fixture.ts";
+import { fakeHost, HERDR_CGROUP, inHerdr } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
 const SCOPE = "agent-org-run-HEY_141-100.scope";

@@ -9,7 +9,7 @@ import { pullsOf, type StackBaseRecord } from "../../board-view/view-types-and-f
 import type { Blocker, PullState } from "../../ticket-source/source.ts";
 import { withProjectRepository } from "../project-repository-read.ts";
 import { noteListedStops } from "../queue-blocker-wait.ts";
-import { type Entry, type Queue,replace, SETTLED } from "../queue-entries-and-outcomes.ts";
+import { type Entry, type Queue, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
 import { onStepBranches } from "../queue-step-branches.ts";
 import { hasLogEvent, logEvent } from "../run-log.ts";
 import { isPathsUnread } from "../start-reads.ts";

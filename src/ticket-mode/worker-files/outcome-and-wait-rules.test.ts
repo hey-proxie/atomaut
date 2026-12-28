@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { declare } from "../queue/queue-declarations.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
-import { clones, review,ticket } from "./brief-fixture.ts";
+import { clones, review, ticket } from "./brief-fixture.ts";
 import type { BriefOptions, ClosingSentences } from "./outcome-and-wait-rules.types.ts";
 import { briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
 

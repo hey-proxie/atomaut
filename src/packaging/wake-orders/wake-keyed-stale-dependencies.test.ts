@@ -15,7 +15,7 @@
 import { DECLARED, installDeclared, linkKeyedDependencies, stale } from "./wake-keyed-stale-dependencies.test.support.ts";
 
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readdirSync,readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 

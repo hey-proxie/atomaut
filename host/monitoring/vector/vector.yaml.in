@@ -108,7 +108,7 @@ transforms:
       if name == "kernel" && contains(line, "apparmor=\"DENIED\"") && contains(line, "profile=\"who\"") { level = "info" }
       # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
       if match(line, r'^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))') { level = "info" }
-      if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
+      if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^ {2}(/|\.\.\.and \d)') { level = "info" }
       # A level the line states itself is believed over its words (HEY-364, HEY-372): at its end, in docker's own field, or after Vector's timestamp. A known line has a level of its own, and quoted text is only quoted, whatever it says or states. A failure of a unit and a priority of error stay errors.
       stated = ""
       if match(line, r' level=info$') { stated = "info" }
@@ -151,7 +151,7 @@ transforms:
       # Ansible's recap of a host with nothing unreachable and nothing failed (HEY-426).
       if stated == "" && match(line, r'^\S+ +: ok=\d+ +changed=\d+ +unreachable=0 +failed=0( |$)') { stated = "info" }
       # A diff the updater printed, what the board typed into a terminal, and Ansible's record of a command it starts, whole text and all.
-      if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update:   /\S+: [+-]( |$)') { stated = "info" }
+      if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update: {3}/\S+: [+-]( |$)') { stated = "info" }
       if match(name, r'-instance\.service$') && match(line, r'^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) ') { stated = "info" }
       if match(line, r'^ansible-.*Invoked with') { stated = "info" }
       # systemd's lines that a unit is starting, has started or finished, is stopping, or has stopped quote the unit's description, which may say "failed".

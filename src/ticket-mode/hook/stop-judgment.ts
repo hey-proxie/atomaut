@@ -16,7 +16,7 @@ import { paperworkStop } from "./paperwork-stop.ts";
 import { claimsRetry, findingsRetry } from "./plan-retry-stops.ts";
 import { ALLOW } from "./refusal.ts";
 import type { HookResult } from "./refusal.types.ts";
-import type { AllowedStop, LiveWork, ModeMark, PathReader, RoundStopCall,WorkingCall } from "./stop-judgment.types.ts";
+import type { AllowedStop, LiveWork, ModeMark, PathReader, RoundStopCall, WorkingCall } from "./stop-judgment.types.ts";
 import type { Judgment, OutcomeRead, StopAsk, StopIo, StopSubject } from "./stop-types.types.ts";
 
 /** The writer modes a `mode` mark may name, and so the modes a new-ticket run may be in. */

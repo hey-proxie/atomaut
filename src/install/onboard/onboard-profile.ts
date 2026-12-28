@@ -186,7 +186,7 @@ function repositoryOf(value: unknown, index: number): ProfileRepository {
   if (isRemoteRefused) {
     throw new ProfileRefusal(`${field}.remote is the repository as owner/repo, such as "<owner>/<repo>"`);
   }
-  return { name: value.name, path: value.path, ...((typeof value.remote === "string") && { remote: value.remote }) };
+  return { name: value.name, path: value.path, ...(typeof value.remote === "string" && { remote: value.remote }) };
 }
 
 function block(value: unknown, field: string, providers: readonly string[]): ProfileBlock {

@@ -1,4 +1,4 @@
-import { type ReactNode,useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import type { QueueEntryView, QueueView, RunDetailEntry } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";

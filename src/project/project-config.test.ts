@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { HOST_DECLARATION_PATH } from "../host/host-config.ts";
-import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, parseProjectDeclaration,ProjectDeclarationRefusal, ROUTES } from "./project-config.ts";
+import { ABSENT_ROUTING, FALLBACK_ROUTES, HOST_DECLARATION, parseProjectDeclaration, ProjectDeclarationRefusal, ROUTES } from "./project-config.ts";
 import type { NamedField, ThrownRefusal } from "./project-config.types.ts";
 
 const BASE = {

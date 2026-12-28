@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HIT, type Host,host } from "./gh-read-cache.test.support.ts";
+import { HIT, type Host, host } from "./gh-read-cache.test.support.ts";
 import type { WriteCase } from "./gh-read-cache-repositories.types.ts";
 
 const readOf = (h: Host, repository: string) => h.call({}, "issue", "view", "7", "-R", repository);

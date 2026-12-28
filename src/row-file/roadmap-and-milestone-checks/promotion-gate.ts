@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
-import { FAILURE_LEDGER_FILE, recordFailure,SPEC_LINT_REFUSED_KIND } from "../../failures/failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailure, SPEC_LINT_REFUSED_KIND } from "../../failures/failure-ledger.ts";
 import { stateEntryPath } from "../../host/host-config.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";

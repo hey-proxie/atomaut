@@ -11,7 +11,7 @@ import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Filed, Refusal,Sighting } from "./hand-off-ledger.types.ts";
+import type { Filed, Refusal, Sighting } from "./hand-off-ledger.types.ts";
 import type { HandOff, HandOffLedger } from "./index.types.ts";
 
 /** The ledger's file in the board's state directory. */

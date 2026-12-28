@@ -1,4 +1,4 @@
-import type { RestCommentsRead,RestRowRead } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
+import type { RestCommentsRead, RestRowRead } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { LabelName, OptionalLabelName, RepositoryRowArguments } from "../index.types.ts";
 import type { ParsedJson, RawComment, RawRestRow, RowLabelsEdit, RowLabelsWrite, Unreadable } from "./claim-ops.types.ts";
 

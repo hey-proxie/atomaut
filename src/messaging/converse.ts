@@ -43,7 +43,7 @@
 import { readAgents } from "../agents/herdr-agents.ts";
 import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat/seat-session.ts";
 import { spokenPersona } from "./answers/spoken.ts";
-import type { AttemptResult, CapturedRun, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, Delivery, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, QueuePort,Route, SeatSession, SentRoute, SubmitVerdict, TellResult, Timing, TypeOrQueueFields, WriteCallback } from "./converse.types.ts";
+import type { AttemptResult, CapturedRun, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, Delivery, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, QueuePort, Route, SeatSession, SentRoute, SubmitVerdict, TellResult, Timing, TypeOrQueueFields, WriteCallback } from "./converse.types.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger/ledger.ts";
 

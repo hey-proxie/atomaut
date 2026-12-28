@@ -1,4 +1,4 @@
-import type { Psi,PsiLine } from "./psi.types.ts";// @ts-check
+import type { Psi, PsiLine } from "./psi.types.ts";// @ts-check
 /** The kernel's pressure stall figures (HEY-143), as `/proc/pressure/{memory,cpu,io}` write them. PURE. */
 
 

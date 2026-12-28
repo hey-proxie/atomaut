@@ -19,7 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { Descent, Dropped, Filing,FilingLedger } from "./ledger.types.ts";
+import type { Descent, Dropped, Filing, FilingLedger } from "./ledger.types.ts";
 
 /** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const FILING_LEDGER_FILE = "board-filing.json";

@@ -19,7 +19,7 @@ import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { type FakeRow,fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
+import { type FakeRow, fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { boardRow } from "../../row-file.ts";
 import { boardArgvRefusal, boardFromArgv, createIssue, ensureLabelsOn, moveTrackerStatus } from "../../row-file/roadmap-and-milestone-checks.ts";

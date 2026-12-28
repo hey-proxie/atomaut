@@ -15,7 +15,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { keepQueueHeads, recordQueueHeads } from "../queue/queue-merge-queue.ts";
 import { moveOutcomeHeads, recordOutcomeHeads, recordPullHeads } from "../queue/queue-pull-heads.ts";
 import { keepCheckHeads, recordCheckHeads, recordPullFiles } from "../queue/queue-transitions.ts";
-import type { FollowUpdateInput, HasUrl,KeepPassInput, RecordWithoutRoundInput } from "./feedback-records.types.ts";
+import type { FollowUpdateInput, HasUrl, KeepPassInput, RecordWithoutRoundInput } from "./feedback-records.types.ts";
 import type { UrlRead } from "./index.types.ts";
 import { mergeFlowOf } from "./merge-flow.ts";
 import { finishedNow } from "./run-state.ts";

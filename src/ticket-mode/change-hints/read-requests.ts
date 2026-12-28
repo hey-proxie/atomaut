@@ -8,8 +8,8 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { canonicalPull, repositorySlugOf } from "../board-view/pull-url.ts";
 import type { ChangeHint } from "./hint.types.ts";
-import type { Asking,HeldPull, ReadRequestDependencies } from "./read-requests.types.ts";
-import type { FailureRead,HintsReport, NamedBy, TakenHint } from "./read-requests.types.ts";
+import type { Asking, HeldPull, ReadRequestDependencies } from "./read-requests.types.ts";
+import type { FailureRead, HintsReport, NamedBy, TakenHint } from "./read-requests.types.ts";
 
 /** How long after a hinted read of a repository the next one waits, in ms. */
 export const READ_WINDOW_MS = 20_000;

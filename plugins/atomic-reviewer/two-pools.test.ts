@@ -18,7 +18,7 @@ import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
 import type { TicketSource } from "../../src/ticket-mode/ticket-source/source.ts";
-import { claimDescriptionOf,REVIEW_LEASE_MINUTES } from "../../src/ticket-port/review-claim.ts";
+import { claimDescriptionOf, REVIEW_LEASE_MINUTES } from "../../src/ticket-port/review-claim.ts";
 import type { LogAct } from "./index.types.ts";
 import { atomicReviewerPort as portOver } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";

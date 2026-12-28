@@ -16,7 +16,7 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
-import type { Closing,FailingOn, HeldQueue, StaysOpenCase } from "./sweep.types.ts";
+import type { Closing, FailingOn, HeldQueue, StaysOpenCase } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const PULL = "https://github.com/a11ign/agent-org/pull/1";

@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 import type { DenyRule } from "../settings/index.types.ts";
-import { CONNECTORS_FILE, defaultBinDirectory, DENY_FILE, PROTECTED_FILE, protectedPaths,PUBLISH_FILE, REVIEW_FILE } from "../worker-files/worker-files.ts";
+import { CONNECTORS_FILE, defaultBinDirectory, DENY_FILE, PROTECTED_FILE, protectedPaths, PUBLISH_FILE, REVIEW_FILE } from "../worker-files/worker-files.ts";
 import type { ConnectorsRead, FileText, NamedPaths, ProtectedPaths, PublishMark, PullMark, RefusalsRead } from "./ticket-folder-settings.types.ts";
 
 /**

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 
 const DIRECTORY = mkdtempSync(join(tmpdir(), "project-config-constants-"));
 after(() => rmSync(DIRECTORY, { recursive: true, force: true }));

@@ -15,7 +15,7 @@ import { sendSamples } from "../ticket-mode/failure-alerts/remote-write.ts";
 import { MONITORING_DIR } from "./journal.ts";
 import type { DashboardFile, FailingRow } from "./replay.host.types.ts";
 import { drill, finished, ticketDay } from "./replay-fixture.ts";
-import { EVALUATION_MS, firesExactly, firing, firingAlerts, load, skip, startStore, until,WAIT_MS } from "./store-fixture.ts";
+import { EVALUATION_MS, firesExactly, firing, firingAlerts, load, skip, startStore, until, WAIT_MS } from "./store-fixture.ts";
 import type { Store } from "./store-fixture.types.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 

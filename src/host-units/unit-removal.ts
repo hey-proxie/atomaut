@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { renderedName } from "../host/host-config.ts";
 import { forgetFailures } from "./forget-failures.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
-import { INSTALLED_DIR, isUnit, removalRank,RETIRED_ENTRIES, SHIPPED_DIR, shippedUnitNames, startedByEnable, templateRefusals, TOOL_ENTRIES, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { INSTALLED_DIR, isUnit, removalRank, RETIRED_ENTRIES, SHIPPED_DIR, shippedUnitNames, startedByEnable, templateRefusals, TOOL_ENTRIES, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import type { TemplateRefusal } from "./shipped-unit-texts-and-declarations.types.ts";
-import type { Removal,RemovalDependencies, Unwanted } from "./unit-removal.types.ts";
+import type { Removal, RemovalDependencies, Unwanted } from "./unit-removal.types.ts";
 
 
 

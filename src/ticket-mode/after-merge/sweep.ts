@@ -31,13 +31,13 @@ import { hostDoctorLines } from "./host-doctor.ts";
 import { heldBySweep, isInstalled, mergesIn, otherRepositoryOf, ownRepositoryOf } from "./installed.ts";
 import type { InstalledReads, Merge } from "./installed.types.ts";
 import type { ObserveFacts, Sighting } from "./observe.ts";
-import { closeObserved, filedKeys, isSweepWatched, isWindowed,observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchWindows, withFiledBaselines } from "./observe.ts";
+import { closeObserved, filedKeys, isSweepWatched, isWindowed, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchWindows, withFiledBaselines } from "./observe.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 import { emptyReleaseMemory, releaseReading } from "./release-reading.ts";
 import type { Released } from "./release-reading.types.ts";
 import { stackSettlesSaid } from "./stack-settles-read.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks, loadLoopReadings, saveChecks } from "./store.ts";
-import type { CiWatch, DoctorRead, Installed, ReadRun, ReleaseWaits, RememberCiRunRequest, SweepMemory,SweepReadings } from "./sweep.types.ts";
+import type { CiWatch, DoctorRead, Installed, ReadRun, ReleaseWaits, RememberCiRunRequest, SweepMemory, SweepReadings } from "./sweep.types.ts";
 import { awaitedReleases, dueByEvent, mergeAmong } from "./wait-event.ts";
 import type { EventFacts } from "./wait-event.types.ts";
 

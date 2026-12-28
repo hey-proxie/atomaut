@@ -5,7 +5,7 @@ import type { MergedRunEvent } from "../after-merge/installed.types.ts";
 import { hasOwnReason, isDeclarationUnread } from "../board-view/declaration-wait.ts";
 import type { UnreadRecord } from "./queue-declaration-unread.types.ts";
 import { mergedPullUrls } from "./queue-declarations.ts";
-import { type Entry, find, type Queue,replace } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";
 
 /** How long after its merge a declaration may stay unread before a person is told. */

@@ -3,7 +3,7 @@
  */
 import { type ServiceName, ServiceRefusal } from "../service.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
-import type { ServiceOutcome, ServicesSetUp,ServiceStart, ServiceStarter } from "./service-starts.types.ts";
+import type { ServiceOutcome, ServicesSetUp, ServiceStart, ServiceStarter } from "./service-starts.types.ts";
 
 /** The services onboard REQUIRES: one of these refusing to start fails onboard, and any other is said and passed over. */
 const REQUIRED: ReadonlySet<ServiceName> = new Set(["instance", "ui"]);

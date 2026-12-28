@@ -11,10 +11,10 @@
 import { decideAndWarn, refusalBeforeArming, shouldSkipIfHeld } from "../auto-arm/sweep-decision.ts";
 import { armedMeanwhileLine, hasReadSaidTrue, mergedMeanwhileLine, sleepSync } from "../auto-arm/sweep-read-retries.ts";
 import { attempt } from "../lib/attempt.ts";
-import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
 import { outsideArmOn } from "./arm-pr-program.ts";
-import type { ArmAndReportInput, ArmFailureDependencies, ArmFailureInput, ArmFailureVerdict, CandidateNode,ClearRefusal, ReadFactsInput, ReportArmFailureInput, ReportConfirmationInput, SkipForkHeadInput, SweepCandidateInput, SweepCandidatesInput, SweepReadDependencies } from "./auto-arm-sweep.types.ts";
+import type { ArmAndReportInput, ArmFailureDependencies, ArmFailureInput, ArmFailureVerdict, CandidateNode, ClearRefusal, ReadFactsInput, ReportArmFailureInput, ReportConfirmationInput, SkipForkHeadInput, SweepCandidateInput, SweepCandidatesInput, SweepReadDependencies } from "./auto-arm-sweep.types.ts";
 import { armedFromApi } from "./pr-armed-state.ts";
 export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
 export { armedFromApi } from "./pr-armed-state.ts";

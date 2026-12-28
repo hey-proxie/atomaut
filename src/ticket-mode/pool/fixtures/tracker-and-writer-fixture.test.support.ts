@@ -12,9 +12,9 @@ import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import { idleTeardown, idleVerdict, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
-import { agentIs, approvedPr,at, endedOn, setup, source, sweptPr, ticket } from "./run-setup-fixture.test.support.ts";
+import { agentIs, approvedPr, at, endedOn, setup, source, sweptPr, ticket } from "./run-setup-fixture.test.support.ts";
 import type { QueueStore } from "./run-setup-fixture.types.ts";
-import type { AttachedPlan, CreateFiling, DoneControl, DraftOptions, EndWithGiven, FilesThenEnds, PostedVerdict, RereviewControl, RestoreControl, ReviewerLife, ReviewerStart, ReviewerWithGiven, ReviewTime, StateMove,TicketTextUpdate, TrackerCall, UnpostedAnswers, WatchedRun, WriterRequest, WritingGiven } from "./tracker-and-writer-fixture.test.support.types.ts";
+import type { AttachedPlan, CreateFiling, DoneControl, DraftOptions, EndWithGiven, FilesThenEnds, PostedVerdict, RereviewControl, RestoreControl, ReviewerLife, ReviewerStart, ReviewerWithGiven, ReviewTime, StateMove, TicketTextUpdate, TrackerCall, UnpostedAnswers, WatchedRun, WriterRequest, WritingGiven } from "./tracker-and-writer-fixture.test.support.types.ts";
 
 /**
  * The run of NBF-1 ended on `outcome`, with its ticket held In Progress as the board holds a worked ticket.

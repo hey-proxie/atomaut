@@ -16,7 +16,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { settleDecision } from "../pool/standoff/pool-deciding.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import { capPlannerRound } from "../queue/queue-cap.ts";
-import { type Entry, type Outcome,retry } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, type Outcome, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { standoffRound } from "../queue/queue-standoff.ts";

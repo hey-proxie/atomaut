@@ -12,7 +12,7 @@ import type { Connections } from "../remote-access/connections.ts";
 import type { Connection, Target } from "../remote-access/connections.types.ts";
 import { httpForward, proxy } from "../remote-access/remote-proxy.ts";
 import { DRAW_BUDGET_MS, drawTime, PAGE_READS, roundsOf } from "./page-reads.ts";
-import type { Closable,Cost, OpenGate } from "./page-timing.types.ts";
+import type { Closable, Cost, OpenGate } from "./page-timing.types.ts";
 import { countingWire } from "./wire-fixture.ts";
 
 /** Far above any healthy read, so it ends only a read that would never answer. It is no time budget. */

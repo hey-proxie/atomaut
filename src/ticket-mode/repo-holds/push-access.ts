@@ -15,7 +15,7 @@ import { log, update } from "../pool/pool-state.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import { holdRepository, holdWords, isExemptFromHolds, releaseRepository,reposOfEntry, transferHold } from "./holds.ts";
+import { holdRepository, holdWords, isExemptFromHolds, releaseRepository, reposOfEntry, transferHold } from "./holds.ts";
 import type { Heard, NameReading, Reading } from "./push-access.types.ts";
 
 /** How long a yes or a no is kept before the code host is asked again. */

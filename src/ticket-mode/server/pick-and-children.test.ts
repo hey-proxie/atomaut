@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { board, epicBoard,keyed, overHttp, ticket } from "./board-fixture.ts";
+import { board, epicBoard, keyed, overHttp, ticket } from "./board-fixture.ts";
 import type { PickConfig, PickEmpty } from "./pick-and-children.types.ts";
 
 test("A11-69: the board says which tickets the Pick view lists, and why it is empty, naming the key's person only when it lists theirs", async () => {

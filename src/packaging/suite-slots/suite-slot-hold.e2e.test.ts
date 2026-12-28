@@ -4,7 +4,7 @@
  * lets it go. The command line (`low`, `report`) is in `suite-slot-hold-cli.e2e.test.ts`. A run costs about four programs and a file may start 50, so the cases share the two runs of one full host (`fullHost`).
  */
 import assert from "node:assert/strict";
-import { type ChildProcess,spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";

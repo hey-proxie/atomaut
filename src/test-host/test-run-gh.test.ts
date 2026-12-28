@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
-import { recordingGh, SYSTEM_PATH,withGuard } from "./test-run-gh.test.support.ts";
+import { recordingGh, SYSTEM_PATH, withGuard } from "./test-run-gh.test.support.ts";
 import { GH_CREDENTIAL_ENV, hasRunGh, preloadRunGh, readLedger, summaryLines, TEST_GH_GUARD_ENV } from "./test-run-gh.ts";
 
 test("the four token variables are absent from an environment that had them, and the guard names its directory", () => {

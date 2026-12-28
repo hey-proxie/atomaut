@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { herdrName } from "../pool/pool.ts";
 import { captureHost } from "../ui-server/capture.ts";
-import { type FixtureInstance,fixtureInstance } from "./fixture-instance.ts";
+import { type FixtureInstance, fixtureInstance } from "./fixture-instance.ts";
 import type { AsyncFixtureBody, FixtureBody } from "./fixture-instance.types.ts";
 
 /** Runs `body` on `fixture`, then disposes it, however `body` ends. */

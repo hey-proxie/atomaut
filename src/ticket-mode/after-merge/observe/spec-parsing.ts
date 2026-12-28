@@ -73,16 +73,11 @@ export function parseObserve(text: string, fields: ObserveFields = {}): ObserveS
  */
 function firstFamilySpec(kind: string | undefined, commandArguments: readonly string[], unknown: string): ObserveSpec | string {
   switch (kind) {
-    case "sweep-ticket": { return sweepTicketSpec(commandArguments, unknown);
-    }
-    case "review": { return reviewSpec(commandArguments, unknown);
-    }
-    case "queue-merge": { return queueMergeSpec(commandArguments, unknown);
-    }
-    case "wake": { return wakeSpec(commandArguments, unknown);
-    }
-    default: { return unknown;
-    }
+    case "sweep-ticket": { return sweepTicketSpec(commandArguments, unknown); }
+    case "review": { return reviewSpec(commandArguments, unknown); }
+    case "queue-merge": { return queueMergeSpec(commandArguments, unknown); }
+    case "wake": { return wakeSpec(commandArguments, unknown); }
+    default: { return unknown; }
   }
 }
 
@@ -145,20 +140,13 @@ function wakeSpec(commandArguments: readonly string[], unknown: string): Observe
 function windowedSpec(kind: string, commandArguments: readonly string[], fields: ObserveFields): WindowedSpec | string {
   const unknown = unknownSpecOf(kind, commandArguments);
   switch (kind) {
-    case "run-log": { return runLogSpec(commandArguments, fields);
-    }
-    case "merge-queue": { return mergeQueueSpec(commandArguments, fields, unknown);
-    }
-    case "ci-history": { return ciHistorySpec(commandArguments, fields, unknown);
-    }
-    case "doctor": { return doctorSpec(commandArguments, fields, unknown);
-    }
-    case "stack-merge": { return stackMergeSpec(commandArguments, fields, unknown);
-    }
-    case "ci-total": case "loop-hour": { return argumentlessSpec(kind, commandArguments, fields);
- }
-    default: { return releaseAssetsSpec(commandArguments, fields, unknown);
-    }
+    case "run-log": { return runLogSpec(commandArguments, fields); }
+    case "merge-queue": { return mergeQueueSpec(commandArguments, fields, unknown); }
+    case "ci-history": { return ciHistorySpec(commandArguments, fields, unknown); }
+    case "doctor": { return doctorSpec(commandArguments, fields, unknown); }
+    case "stack-merge": { return stackMergeSpec(commandArguments, fields, unknown); }
+    case "ci-total": case "loop-hour": { return argumentlessSpec(kind, commandArguments, fields); }
+    default: { return releaseAssetsSpec(commandArguments, fields, unknown); }
   }
 }
 

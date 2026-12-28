@@ -1,11 +1,11 @@
 /**
  * The claim command's `dispatch`, `claim`, `decline` and `conflict` steps: each reads its flags, refuses what cannot run, and prints the outcome with its exit code.
  */
-import { claimFlags, claimLineFor,trackerKeyOf } from "./claim-cli-arguments.ts";
+import { claimFlags, claimLineFor, trackerKeyOf } from "./claim-cli-arguments.ts";
 import type { AcceptedClaim, ClaimAsk, ClaimedClaimOutcome, ClaimFlags, ClaimInTrackerArguments, ClaimLineOutcome, ClaimWrite, CloneOption, DeclineAttempt, DeclineReport, DeclineRequest, DispatchOrClaimCommand, ModeAndSession, TrackerRefusalArguments, UsageError } from "./claim-cli-commands.types.ts";
 import { usage } from "./claim-cli-usage.ts";
-import { declineOutcome, releaseFlags,runConflict } from "./claim-conflict-output.ts";
-import { recordHeldRow,refuseClaim, trackerClaimRefusal } from "./claim-instance-state.ts";
+import { declineOutcome, releaseFlags, runConflict } from "./claim-conflict-output.ts";
+import { recordHeldRow, refuseClaim, trackerClaimRefusal } from "./claim-instance-state.ts";
 import { NO_BOARD_DECLARED } from "./claim-project-status.ts";
 import { reportFailure } from "./claim-refusal-and-check-logs.ts";
 import { declineRow } from "./claim-release-and-decline.ts";

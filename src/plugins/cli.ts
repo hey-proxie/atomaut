@@ -16,12 +16,12 @@ import type { Change, ChangeShown, EditFile } from "../ticket-mode/settings-view
 import { realPluginDependencies } from "./active.ts";
 import type { ChangeInput, Consent, Invocation, MachineNamed, Outgoing, PlanWrite, PluginCliDependencies, Release, ReleaseStep, SaveOrRestoreInput, WriteOptions, Written } from "./cli.types.ts";
 import type { ImportModule } from "./loader.types.ts";
-import { configLines, planConfig, planDisable, planEnable, planInstall, planUninstall,PluginCommandRefusal } from "./manage.ts";
+import { configLines, planConfig, planDisable, planEnable, planInstall, planUninstall, PluginCommandRefusal } from "./manage.ts";
 import type { Plan, PlanContext, PlanMaker } from "./manage.types.ts";
-import type { Catalog,CatalogPlugin, PluginDependencies, PluginModule, PluginSettings, StepResult } from "./manifest.types.ts";
+import type { Catalog, CatalogPlugin, PluginDependencies, PluginModule, PluginSettings, StepResult } from "./manifest.types.ts";
 import { messagingStateOf } from "./messaging-state.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
-import { doesReadConcernContract,unreadMajorRefusal } from "./version.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 import { formatList, viewConcerns } from "./view.ts";
 
 const OK = 0;

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { RESOLUTION,resolutionLine, worktreeResolution } from "../lib/worktree-resolution.ts";
+import { RESOLUTION, resolutionLine, worktreeResolution } from "../lib/worktree-resolution.ts";
 import type { ReadText } from "./worktree-owner-file.types.ts";
 import type { PackageName, Resolution, ScopeReads } from "./worktree-scopes.types.ts";
 

@@ -5,7 +5,7 @@
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { type FakeRow,fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { type FakeRow, fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { claimRecordComment, type Tracker } from "../row-claim-program.ts";

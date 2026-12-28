@@ -3,7 +3,7 @@
  * given them, for all hosts, as it is installed.
  * @module
  */
-import type { Annotated,Annotation } from "./project-dashboards.types.ts";
+import type { Annotated, Annotation } from "./project-dashboards.types.ts";
 
 const STORE = { type: "prometheus", uid: "victoriametrics" } as const;
 

@@ -93,7 +93,7 @@ function masked(read: PullFeedback, hidden: ReadonlyMap<string, ReadonlySet<stri
   const failures = shown(read.failures);
   const failing = stillFailing(read, failures, isHidden);
   return {
-    ...read, failures, failing, ...((failing.length === 0) && { failedAt: null }),
+    ...read, failures, failing, ...(failing.length === 0 && { failedAt: null }),
     ...(read.cancelled !== undefined && { cancelled: shown(read.cancelled) }),
     ...(read.cancelledRequired !== undefined && { cancelledRequired: shown(read.cancelledRequired) }),
     ...pendingOf(read, isHidden),

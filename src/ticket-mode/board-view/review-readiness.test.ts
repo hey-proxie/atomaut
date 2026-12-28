@@ -5,10 +5,10 @@ import { reviewLinesOf, unlistedPulls } from "../queue-view/board-view.ts";
 import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-readiness.ts";
 import { claimWarning, pullReviewText } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
-import { isPublishable,isWatched, runActions, runStatus } from "./pull-status-and-notes.ts";
+import { isPublishable, isWatched, runActions, runStatus } from "./pull-status-and-notes.ts";
 import { checkNote, reasonOf } from "./run-reason.ts";
-import { GREEN_HEAD, read,run, TICKETS } from "./view-entries-fixture.ts";
-import { isSelectable, type PullHead,type ViewEntry } from "./view-types-and-filters.ts";
+import { GREEN_HEAD, read, run, TICKETS } from "./view-entries-fixture.ts";
+import { isSelectable, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 
 const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
 

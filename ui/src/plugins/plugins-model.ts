@@ -1,7 +1,7 @@
 /**
  * The page draws what the server returns: a plugin's state, checks, fix and control reasons come from the server's `pluginHealth`, and a Claude plugin's install and mismatches from its `pluginProblems`. This file only chooses between them.
  */
-import { CONCERNS, controlsOf, isOfAnotherPlugin,isProviderLine } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
+import { CONCERNS, controlsOf, isOfAnotherPlugin, isProviderLine } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
 import { since } from "../runs/runs-model.ts";

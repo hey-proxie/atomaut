@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation } from "../plugins/active.ts";
 import { WAKEABLE } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import { readAgents } from "./herdr-agents.ts";
-import type { Pane,PaneFaults, PaneReadRefusals } from "./herdr-agents-paneless.types.ts";
+import type { Pane, PaneFaults, PaneReadRefusals } from "./herdr-agents-paneless.types.ts";
 
 afterEach(() => forgetActivation());
 

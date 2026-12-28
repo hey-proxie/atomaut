@@ -7,9 +7,9 @@ import { existsSync } from "node:fs";
 import { after, test } from "node:test";
 
 import { acceptanceReport, classifyCommand, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { endsInOperator,endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { REAL_FILE,startFixtureProject } from "./acceptance-commands-fixture.ts";
+import { REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 import type { CommandsSection } from "./index.types.ts";
 import type { ReasonedVerdict } from "./section-parsing.types.ts";
 

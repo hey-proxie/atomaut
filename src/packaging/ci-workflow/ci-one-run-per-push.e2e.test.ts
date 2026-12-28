@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
-import { BODY_CHECKS, bodyEdit,job } from "./ci-one-run-per-push.test.support.ts";
+import { BODY_CHECKS, bodyEdit, job } from "./ci-one-run-per-push.test.support.ts";
 import type { FakeGhOptions, RunState, World } from "./ci-one-run-per-push.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");

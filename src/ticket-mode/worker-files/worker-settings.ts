@@ -55,7 +55,7 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
     autoMemoryEnabled: false,
     model,
     permissions: { defaultMode: "bypassPermissions", additionalDirectories: [ticketDir, ...readDirs] },
-    ...((plugins.length > 0) && { enabledPlugins: Object.fromEntries(plugins.map((plugin) => [plugin, true])) }),
+    ...(plugins.length > 0 && { enabledPlugins: Object.fromEntries(plugins.map((plugin) => [plugin, true])) }),
     statusLine: statusLineSetting(ticketDir),
     hooks: workerHooks({ hook, ticketDir, writer: writer ?? null, renamed }),
   };

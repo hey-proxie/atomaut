@@ -8,11 +8,11 @@ import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAs
 import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
 import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";
 import type { AsyncOperation, FailedSay, FailingReport, FileList, JobCounts, JobNames, RepositoryNames, SettledOnly, SettledRefusal, StatusOnly, SyncOperation } from "./event-operations-async.types.ts";
-import type { Run, SameOverForms,Say, Script } from "./event-operations-async.types.ts";
+import type { Run, SameOverForms, Say, Script } from "./event-operations-async.types.ts";
 import { GhFailure } from "./gh.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow.ts";
-import { isPullRequestHeld, isPullRequestHeldAsync, isPullRequestReleased, isPullRequestReleasedAsync,readQueueFailure, readQueueFailureAsync } from "./merge-flow/merge-queue.ts";
+import { isPullRequestHeld, isPullRequestHeldAsync, isPullRequestReleased, isPullRequestReleasedAsync, readQueueFailure, readQueueFailureAsync } from "./merge-flow/merge-queue.ts";
 import { updateBranch, updateBranchAsync } from "./merge-flow/update-branch.ts";
 import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./pulls/close-pull.ts";
 import { pullsNaming, pullsNamingAsync } from "./pulls/ticket-pulls.ts";

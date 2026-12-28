@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { keyedTree, pnpmClone } from "./keyed-tree-pnpm-store.test.support.ts";

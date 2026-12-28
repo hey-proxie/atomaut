@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
 import { oncePerInput } from "../../src/lib/git/once-per-input.test.support.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
-import { HOUR,textFor } from "./app-token.test.support.ts";
+import { HOUR, textFor } from "./app-token.test.support.ts";
 import type { GhHostRoot } from "./app-token.types.ts";
 import { REFRESH_MARGIN_SECONDS } from "./app-token-program.ts";
 
@@ -23,7 +23,7 @@ const wrapperFor = (identity: Record<string, unknown>) => {
 };
 
 const THREE_APPS = Object.fromEntries(["scheduler", "workers", "managers"].map((role) => [role, {
-  mode: "github-apps", appId: `id-${role}`, keyPath: `/nonexistent-4900/${role}.pem`, ...((role === "workers") && { installationId: "777" }),
+  mode: "github-apps", appId: `id-${role}`, keyPath: `/nonexistent-4900/${role}.pem`, ...(role === "workers" && { installationId: "777" }),
 }]));
 
 const WRAPPER = wrapperFor(THREE_APPS);

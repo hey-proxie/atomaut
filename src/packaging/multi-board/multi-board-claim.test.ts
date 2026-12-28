@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { closesDeclarationReport, closesReferences, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

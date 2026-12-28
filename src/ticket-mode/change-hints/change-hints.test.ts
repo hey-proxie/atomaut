@@ -11,7 +11,7 @@ import { recordPullStates } from "../queue/queue-transitions.ts";
 import type { LaterWindow } from "./change-hints.types.ts";
 import { hintedBoard, line, settled, T0 } from "./fixture.ts";
 import { hintOf } from "./hint.ts";
-import { READ_WINDOW_MS,readRequests } from "./read-requests.ts";
+import { READ_WINDOW_MS, readRequests } from "./read-requests.ts";
 import type { HeldPull } from "./read-requests.types.ts";
 import { changeHintSourceOf } from "./start.ts";
 import type { Stop } from "./start.types.ts";

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { localImports } from "../lib/local-import-closure.ts";
-import { chooseReleaseTag,LATEST } from "../lib/versions/release-tag.ts";
+import { chooseReleaseTag, LATEST } from "../lib/versions/release-tag.ts";
 import type { BehindTextPr, CheckoutPr, CommitsBehindOptions, GitRunner, ImportsReader, InstalledLayout, InstalledStaleInputs, MovedFilesOptions, MovedRuleInputs, ReleasePr, RepositoryFilesOptions, RepositoryRootOptions, RuleClosureOptions, StaleRuleOptions, UnreleasedNoteInputs, UnreleasedOptions, WithoutReleaseInputs } from "./stale-rule-guard.types.ts";
 
 /**

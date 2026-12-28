@@ -5,10 +5,10 @@ import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/ac
 import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependencies.ts";
 import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
-import { githubReaders,readRepository } from "../../../../src/readings/dora.ts";
+import { githubReaders, readRepository } from "../../../../src/readings/dora.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { recording } from "../recording-run.test.support.ts";
-import { EMPTY_MERGED_PAGE,NOW } from "./dora-rows.test.support.ts";
+import { EMPTY_MERGED_PAGE, NOW } from "./dora-rows.test.support.ts";
 import { commitAndParentsTextOf, compareRangeOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
 import type { CallRecord, ReadWithArguments, UncheckedValue } from "./dora-rows.types.ts";
 

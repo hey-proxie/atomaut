@@ -11,7 +11,7 @@ import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { GitFailure, MergeArrangement, MergeOutcome } from "./gh-call-inventory.types.ts";
-import { buildInventory, INVENTORY_PATH,judgedRoot, render } from "./gh-call-inventory-program.ts";
+import { buildInventory, INVENTORY_PATH, judgedRoot, render } from "./gh-call-inventory-program.ts";
 
 const COMMAND = "gh";
 

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH,TRIPS_ARM, tripsArmOf } from "../../worker-profile.ts";
+import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tripsArmOf } from "../../worker-profile.ts";
 
 const AT = 1_791_000_000_000;
 const FIRST_SENTENCE = "Every tool call is a round trip";

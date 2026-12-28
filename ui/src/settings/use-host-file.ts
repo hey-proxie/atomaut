@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { EditFile } from "../api/types.ts";
-import { idOf, inForceOfSaved, isConflict, isSameAsFile,nameOf, restoredWords, stagedIn, stagingOf } from "./settings-model.ts";
+import { idOf, inForceOfSaved, isConflict, isSameAsFile, nameOf, restoredWords, stagedIn, stagingOf } from "./settings-model.ts";
 import type { Drafts } from "./settings-model.types.ts";
 import type { FailedAnswer, FileDependencies, HostFile, HostFileInputs, LandedDraftsInputs, Outcome, Review, SaveRecord } from "./use-host-file.types.ts";
 

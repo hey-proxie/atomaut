@@ -18,18 +18,12 @@ import { UnreachableFrame } from "./UnreachableFrame.tsx";
 export function Lifecycle<T>({ view, skeleton, empty, connection, onDismiss, children }: LifecycleProps<T>) {
   const lastGood = () => (view.data === null ? null : children(view.data));
   switch (view.state) {
-    case "loading": { return <>{skeleton}</>;
-    }
-    case "empty": { return <>{empty}</>;
-    }
-    case "ready": { return <>{lastGood()}</>;
-    }
-    case "error": { return errorPage({ view, onDismiss, lastGood });
-    }
-    case "reconnecting": { return reconnectingPage({ view, skeleton, lastGood });
-    }
-    case "unreachable": { return unreachablePage({ view, connection, lastGood });
-    }
+    case "loading": { return <>{skeleton}</>; }
+    case "empty": { return <>{empty}</>; }
+    case "ready": { return <>{lastGood()}</>; }
+    case "error": { return errorPage({ view, onDismiss, lastGood }); }
+    case "reconnecting": { return reconnectingPage({ view, skeleton, lastGood }); }
+    case "unreachable": { return unreachablePage({ view, connection, lastGood }); }
   }
 }
 

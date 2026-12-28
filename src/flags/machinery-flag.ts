@@ -12,7 +12,7 @@ import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../messaging/core.ts";
 import { withMachineryFlag } from "../org-health.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
-import { type CanaryState,emptyCanaryState, machineryFlagOn, parseCanaryState, STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.ts";
+import { type CanaryState, emptyCanaryState, machineryFlagOn, parseCanaryState, STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.ts";
 import { AUTO_UNPARK_FLAG } from "../queue/unpark-satisfied.ts";
 import { CHAIN_WAIT_FLAG } from "../work-gate/causes/org-health-chain-wait.ts";
 import { REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG } from "../work-gate/causes/pr-ejected.ts";

@@ -12,7 +12,7 @@ import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { closeComment, closeNote, hasOwnFile, isClosedMemberNote, isEmptyMember, isEmptyMemberNote, isLikelyEmpty, isRestackedNote, restackFeedback, restackNote } from "../stacked-pulls/stack-restack.ts";
 import type { CloseOutcome, RestackBelow, RestackDone, RestackOutcome } from "../stacked-pulls/stack-restack.types.ts";
 import { isBaseOfAnother } from "./pool-found-stack.ts";
-import type { CloseInput, CloseNoteInput, ConfirmRestackInput, EmptyCloseNoteInput, FollowHeadInput, MemberRestack, OwnChangesNoteInput, RestackOutcomeInput,RestackRememberInput } from "./pool-restack-close.types.ts";
+import type { CloseInput, CloseNoteInput, ConfirmRestackInput, EmptyCloseNoteInput, FollowHeadInput, MemberRestack, OwnChangesNoteInput, RestackOutcomeInput, RestackRememberInput } from "./pool-restack-close.types.ts";
 
 
 /** The feedback is read for its files and its head, which no account's own words change, so it names no account as the board's own. */
@@ -250,7 +250,7 @@ export async function applyRestackOutcome(context: PoolContext, need: RestackOut
   const { key, url, read, below, round, at, result } = need;
   const outcome: RestackOutcome = result.kind === "conflict" ? { kind: "conflict", round } : result;
   const note = restackNote({ url, defaultBranch: read.defaultBranch, below, outcome });
-  if (result.kind !== "refused") context.restacked.set(url, { merged: below.url, head: read.head, ...((result.kind === "up-to-date") && { upToDate: true as const }) });
+  if (result.kind !== "refused") context.restacked.set(url, { merged: below.url, head: read.head, ...(result.kind === "up-to-date" && { upToDate: true as const }) });
   if (result.kind === "updated") await followHead(context, key, { url, from: read.head });
   log(`${key}: ${note}`);
   const feedback = round === "round" && result.kind === "conflict" ? restackFeedback({ url, defaultBranch: read.defaultBranch, below, key }) : null;

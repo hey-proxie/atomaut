@@ -113,7 +113,7 @@ export const TERMINAL = "https://worker.example/{workspace}/{pane}";
 export function detailStand(state: State, { runs, terminal, post, queueFails }: DetailStandOptions = {}): Stand {
   return {
     connections: [PERSONAL],
-    ...((state === "loading") && { holdInstance: true }),
+    ...(state === "loading" && { holdInstance: true }),
     instances: { personal: { config: queueingConfig({ terminal: terminal ?? null } as never), queue: queueOf(runs ?? RUNS_OF[state].runs, runs === undefined ? runLogOf(state) : undefined), ...(post !== undefined && { post }), ...(queueFails !== undefined && { queueFails }) } },
   };
 }

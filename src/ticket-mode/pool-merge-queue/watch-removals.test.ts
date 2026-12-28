@@ -5,7 +5,7 @@ import { type QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { queueNote } from "../board-view/run-reason.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { afterRound, finishedRun,HEAD, needsHuman, PR, PUSHED, readyPr, removal, RUN_URL, seedQueue, URL, watching } from "./merge-queue-fixture.ts";
+import { afterRound, finishedRun, HEAD, needsHuman, PR, PUSHED, readyPr, removal, RUN_URL, seedQueue, URL, watching } from "./merge-queue-fixture.ts";
 
 test("A11-264: a run Ready to merge whose pull request the queue removed gets a round that names the merge_group run's errors, and the head is recorded as answered", async () => {
   const run = finishedRun({ outcome: readyPr, over: {}, seed: seedQueue([removal(0)]) });

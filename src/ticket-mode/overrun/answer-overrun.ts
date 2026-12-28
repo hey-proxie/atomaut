@@ -13,7 +13,7 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";
-import type { OverrunAnswer,WatchedPull } from "./answer-overrun.types.ts";
+import type { OverrunAnswer, WatchedPull } from "./answer-overrun.types.ts";
 import type { AskRefusal } from "./answer-overrun.types.ts";
 import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, isUnsettled, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun } from "./overrun-step.ts";
 import type { OverrunHead, StopStep } from "./overrun-step.types.ts";
@@ -94,20 +94,13 @@ async function stopping(watched: WatchedPull, held: OverrunHead): Promise<Overru
 async function act(watched: WatchedPull, held: OverrunHead, step: StopStep): Promise<OverrunAnswer> {
   const { overrun } = held.rerun;
   switch (step) {
-    case "cancel": { return cancel(watched, held);
-    }
-    case "stuck": { return noted(watched, held, withOverrun(held, {}, unstoppableNote(held.head, overrun, `it still runs ${STOP_WAIT_MS / 60_000} min after the code host took the cancel`)));
-    }
-    case "passed": { return isPassOfRerun(held, watched.read) ? { known: resumedFrom(held, watched.read) } : { lines: [], answer: endedByItself(held) };
-    }
-    case "failed": { return { known: overrun.final === true ? resumedFrom(held, watched.read) : overrun.hold };
-    }
-    case "rerun": { return rerunOnce(watched, held);
-    }
-    case "round": { return { lines: overrunRound(watched.url, overrun, await logsOf(watched.ctx, held)), answer: roundOn(held) };
-    }
-    default: { return { lines: [], answer: held };
-    }
+    case "cancel": { return cancel(watched, held); }
+    case "stuck": { return noted(watched, held, withOverrun(held, {}, unstoppableNote(held.head, overrun, `it still runs ${STOP_WAIT_MS / 60_000} min after the code host took the cancel`))); }
+    case "passed": { return isPassOfRerun(held, watched.read) ? { known: resumedFrom(held, watched.read) } : { lines: [], answer: endedByItself(held) }; }
+    case "failed": { return { known: overrun.final === true ? resumedFrom(held, watched.read) : overrun.hold }; }
+    case "rerun": { return rerunOnce(watched, held); }
+    case "round": { return { lines: overrunRound(watched.url, overrun, await logsOf(watched.ctx, held)), answer: roundOn(held) }; }
+    default: { return { lines: [], answer: held }; }
   }
 }
 

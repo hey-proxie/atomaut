@@ -15,7 +15,7 @@ import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, 
 import { sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "../standoff/pool-standoff-fixture.ts";
-import type { BriefWithDecisions, PoolSweeps,PullReviews, SessionAnswer, SessionFixture } from "./pool-decision-verdict.types.ts";
+import type { BriefWithDecisions, PoolSweeps, PullReviews, SessionAnswer, SessionFixture } from "./pool-decision-verdict.types.ts";
 
 const PLAN = "# Plan\n\n## Decisions made without a person\n\n- Technical: no new fleet capture is needed; the round-1 fleet records already hold the speech.\n";
 

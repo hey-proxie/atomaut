@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clones,PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
+import { clones, PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
 
 /** The field a host file's `tickets` block refuses when `key` holds `value`, or null when it is accepted. */

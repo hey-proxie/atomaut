@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach,test } from "node:test";
+import { after, afterEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -14,7 +14,7 @@ import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { REPO as REPO_OF_TRACKER } from "../../project/project-identity.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import { CLOSED_ROWS_LIMIT, closedRowOf, firstHaikuStart, measuresOf, median, MIN_RATE_ROWS,
-readClosedRows, reportLines,   type RowMeasures,stopRule, summarise, windowStartOf } from "../../trace/reports/haiku-tier-report-program.ts";
+readClosedRows, reportLines,   type RowMeasures, stopRule, summarise, windowStartOf } from "../../trace/reports/haiku-tier-report-program.ts";
 import { repriceEvents, type TraceEvent } from "../../trace/store.ts";
 import { HAIKU_MODEL_ID, HAIKU_PROMPT_CEILING_TOKENS, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import type { Fixture, FixtureGroup, FixtureTweak } from "./haiku-tier.types.ts";

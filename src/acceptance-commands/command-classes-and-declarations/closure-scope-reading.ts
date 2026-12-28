@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 import { blankComments } from "../../lib/blank-comments.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { importedNamesFor,localImports } from "../../lib/local-import-closure.ts";
+import { importedNamesFor, localImports } from "../../lib/local-import-closure.ts";
 import { toolImports } from "../../lib/source-reading/installed-tool-imports.ts";
 import { tryResolveTypescript } from "../../lib/source-reading/resolve-typescript.ts";
 import type { TypescriptResolution } from "../../lib/source-reading/resolve-typescript.types.ts";

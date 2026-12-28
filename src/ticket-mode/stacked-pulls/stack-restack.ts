@@ -55,15 +55,9 @@ export function restackNote({ url, defaultBranch, below, outcome }: RestackNoteI
   const lead = `#${numberOf(url)}`;
   switch (outcome.kind) {
     case "updated":
-    case "up-to-date": {
-      return `${lead}${RESTACKED}${defaultBranch} ${mergedAfter(below)}`;
-    }
-    case "conflict": {
-      return withConflictRound(`${lead}${CONFLICTS}${defaultBranch} ${mergedAfter(below)}`, outcome.round);
-    }
-    case "refused": {
-      return `${lead}${COULD_NOT}${defaultBranch} ${mergedAfter(below)}: ${outcome.reason}; atomaut tries again`;
-    }
+    case "up-to-date": { return `${lead}${RESTACKED}${defaultBranch} ${mergedAfter(below)}`; }
+    case "conflict": { return withConflictRound(`${lead}${CONFLICTS}${defaultBranch} ${mergedAfter(below)}`, outcome.round); }
+    case "refused": { return `${lead}${COULD_NOT}${defaultBranch} ${mergedAfter(below)}: ${outcome.reason}; atomaut tries again`; }
   }
 }
 
@@ -175,15 +169,9 @@ export function closeNote({ url, below, outcome }: CloseNoteInput): string {
   const lead = `#${numberOf(url)}`;
   const merged = `#${numberOf(below.url)}`;
   switch (outcome.kind) {
-    case "closed": {
-      return `${lead} closed: everything it held merged with ${merged}`;
-    }
-    case "refused": {
-      return `${lead} has no changes of its own after ${merged} merged, and closing it failed: ${outcome.reason}; atomaut tries again`;
-    }
-    case "unsupported": {
-      return `${lead} has no changes of its own after ${merged} merged: close it, because this code host cannot`;
-    }
+    case "closed": { return `${lead} closed: everything it held merged with ${merged}`; }
+    case "refused": { return `${lead} has no changes of its own after ${merged} merged, and closing it failed: ${outcome.reason}; atomaut tries again`; }
+    case "unsupported": { return `${lead} has no changes of its own after ${merged} merged: close it, because this code host cannot`; }
   }
 }
 

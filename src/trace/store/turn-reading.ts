@@ -132,7 +132,7 @@ export function touchesOf(blocks: Rec[], rowRepository: string): TouchedSubjects
   const writes = blocks.flatMap(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : [])).flatMap((block: any) => ghWritesOf(block, rowRepository));
   const rows = new Set(writes.filter(({ noun }) => noun === "issue").map(({ number }) => number));
   const prs = new Set(writes.filter(({ noun }) => noun === "pr").map(({ number }) => number));
-  return { ...((rows.size > 0) && { touchedRows: [...rows].toSorted((a, b) => a - b) }), ...((prs.size > 0) && { touchedPrs: [...prs].toSorted((a, b) => a - b) }) };
+  return { ...(rows.size > 0 && { touchedRows: [...rows].toSorted((a, b) => a - b) }), ...(prs.size > 0 && { touchedPrs: [...prs].toSorted((a, b) => a - b) }) };
 }
 
 function ghWritesOf(block: any, rowRepository: string): GhWrite[] {

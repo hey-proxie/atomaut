@@ -8,7 +8,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import type { Ran } from "../../lib/stand-ins/in-process-command.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { hostMachine, KEYCHAIN_LINE, PRIVATE_FILE_LINE,snapshot, transcripts } from "./onboard-transcript.test.support.ts";
+import { hostMachine, KEYCHAIN_LINE, PRIVATE_FILE_LINE, snapshot, transcripts } from "./onboard-transcript.test.support.ts";
 import { cli, FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "./onboard-transcript.ts";
 import type { EnsuredBun, FlowInTemporary, LeftInTemporary, TemporaryFlow } from "./onboard-transcript.types.ts";
 

@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { parseLine } from "../../gh-ledger/parse-ledger.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { BOT,parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
+import { BOT, parse, renderedFor, REVIEWER_APP, REVIEWER_ROLE } from "./reviewer-app-role.test.support.ts";
 import { LEDGER_NOW } from "./reviewer-app-role.test.support.ts";
 
 /**

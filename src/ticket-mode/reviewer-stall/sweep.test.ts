@@ -11,7 +11,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { readReviewerMemory, realOriginRun,reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { readReviewerMemory, realOriginRun, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { stallsPath } from "./record.ts";
 import type { BoardOptions } from "./sweep.types.ts";
 

@@ -5,10 +5,10 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { acceptanceReport,classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { handRunDeclaration, handRunEvidence,jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { handRunDeclaration, handRunEvidence, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { extractAcceptanceSection, handRunAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { NO_CAPABILITIES,REAL_FILE, SKIP_FIXTURE, startFixtureProject, WITH_TOKEN } from "./acceptance-commands-fixture.ts";
+import { NO_CAPABILITIES, REAL_FILE, SKIP_FIXTURE, startFixtureProject, WITH_TOKEN } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);

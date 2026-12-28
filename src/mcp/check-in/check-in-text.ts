@@ -17,7 +17,7 @@ import { unreadWords } from "../read-tools.ts";
 import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
 import { autoAnswersPart } from "./check-in-auto-answers.ts";
 import type { Part } from "./check-in-reads.types.ts";
-import type { CheckIn,RunningRow } from "./check-in-record.types.ts";
+import type { CheckIn, RunningRow } from "./check-in-record.types.ts";
 import type { PressureWithState, Said } from "./check-in-text.types.ts";
 import { storeLines } from "./store-line.ts";
 

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { diffText } from "../brief-text/brief-ticket-text.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { BLOCKERS,clones, FINDING, OPEN_PULL, READ, READ_LINE, ticket, UNREAD_PULL } from "./brief-fixture.ts";
+import { BLOCKERS, clones, FINDING, OPEN_PULL, READ, READ_LINE, ticket, UNREAD_PULL } from "./brief-fixture.ts";
 import { batchPlanBriefText, planBriefText } from "./worker-files.ts";
 
 test("a batch's brief lists every ticket with its files and parent, fills {keys} and {dir}, and states the folder-per-ticket and order.json contract", () => {

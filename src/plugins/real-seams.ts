@@ -1,5 +1,5 @@
 // @ts-check
-import { execFile, type ExecFileOptionsWithStringEncoding,spawnSync } from "node:child_process";
+import { execFile, type ExecFileOptionsWithStringEncoding, spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";

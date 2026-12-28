@@ -121,7 +121,7 @@ export function completed({ key, title, startedAgo, tookMinutes = 10, repos = ["
   return {
     ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", model: "sonnet", effort: "high", planned: true, repos, queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + tookMinutes * MINUTE,
     trackerState: "completed", outcome: { kind: "ready-pr", prs: pulls }, pullStates: Object.fromEntries(pulls.map(({ url }) => [url, "merged"])),
-    ...((afterMerge > 0) && { afterMerge: Array.from({ length: afterMerge }, (_, index) => ({ line: `After-merge check ${index + 1}`, owner: null })) }),
+    ...(afterMerge > 0 && { afterMerge: Array.from({ length: afterMerge }, (_, index) => ({ line: `After-merge check ${index + 1}`, owner: null })) }),
     ...(tokens !== undefined && { tokens }), ...more,
   };
 }

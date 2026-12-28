@@ -9,7 +9,7 @@ import { completionPath } from "../../lib/state-files/tick-completion.ts";
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
-import { createLedger, describeError,STATUS } from "../ledger/ledger.ts";
+import { createLedger, describeError, STATUS } from "../ledger/ledger.ts";
 import { checkMessage } from "../ledger/record-program.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "../ledger/state.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
@@ -17,7 +17,7 @@ import type { Readers } from "../placeholders.types.ts";
 import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli-program.ts";
 import { stateFingerprint } from "./event.ts";
 import type { ReadDependencies } from "./walk.types.ts";
-import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchableKind,WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
+import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchableKind, WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.

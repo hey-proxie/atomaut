@@ -22,7 +22,7 @@ import { join } from "node:path";
 
 import type { AttemptAsyncWork, Attempted } from "../../../src/lib/attempt.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
 import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.types.ts";
 import type { OwnerInstallation, RepositoryInstallations } from "../app-token.types.ts";
 import { asyncGhRunner, GhFailure } from "../gh.ts";

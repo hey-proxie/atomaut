@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { AFTER_R1, body, R1, recorder,row, SCRIPT } from "./scheduled-reading.test.support.ts";
+import { AFTER_R1, body, R1, recorder, row, SCRIPT } from "./scheduled-reading.test.support.ts";
 import { takeDueReading } from "./scheduled-reading.ts";
 import type { RootCheck, ValuedResult } from "./scheduled-reading.types.ts";
 

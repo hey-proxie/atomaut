@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 import { REPO } from "../../board/board-data.ts";
-import { editionTitle,editionUrlIfPublished, OUTSIDE_BOARD_FLAG, outsideBoardOn, scheduledRunFindsWorkDone } from "../../board/board-discussion.ts";
+import { editionTitle, editionUrlIfPublished, OUTSIDE_BOARD_FLAG, outsideBoardOn, scheduledRunFindsWorkDone } from "../../board/board-discussion.ts";
 import { editionPosted } from "../../board/board-report.ts";
 import { postAbsence } from "../../board/board-summary-check.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

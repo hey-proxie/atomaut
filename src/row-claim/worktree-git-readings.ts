@@ -3,10 +3,10 @@
  */
 import { existsSync } from "node:fs";
 
-import { OWNER_FILE,worktreeOwner } from "../worktree/worktree-owner-program.ts";
-import { claimedBranchesOf,claimRecordFrom, claimRecordSession, fetchClaimComments } from "./claim-record-reading.ts";
+import { OWNER_FILE, worktreeOwner } from "../worktree/worktree-owner-program.ts";
+import { claimedBranchesOf, claimRecordFrom, claimRecordSession, fetchClaimComments } from "./claim-record-reading.ts";
 import { defaultRun, WORKTREE_CAP } from "./claim-runners-and-vocabulary.ts";
-import { branchesForRow,LS_REMOTE_ARGS } from "./row-branch-rule.ts";
+import { branchesForRow, LS_REMOTE_ARGS } from "./row-branch-rule.ts";
 import type { RowBranchHead } from "./row-branch-rule.types.ts";
 import type { AdoptionReads, AdoptionTarget, BranchTaking, Cleanliness, ExistingTree, ExitStatusCarrier, GitReader, HolderListing, Holding, LocalBranchReading, MergeReading, OwnTreeFacts, RefExistsOptions, TakenLocalBranch, TreeOnBranch, TreeToJudge, UnpushedReads, WorktreeRunOptions, WorktreeStatus, WorktreeTarget, WorktreeTargetReads, WrongStamp } from "./worktree-git-readings.types.ts";
 

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { decideForPR, EXIT, main as strandedMain,prForDecision, staleClosureComment, sweepPullRequests } from "../../worktree/stranded-branches.ts";
+import { decideForPR, EXIT, main as strandedMain, prForDecision, staleClosureComment, sweepPullRequests } from "../../worktree/stranded-branches.ts";
 import { resetHost, seedStale, SWEEP_NOW, world } from "./stranded-branches-fixture.ts";
 import type { ClassifiableRow, CloseAttempt, FixturePullRow, SourcedRow } from "./stranded-branches-sweep.types.ts";
 

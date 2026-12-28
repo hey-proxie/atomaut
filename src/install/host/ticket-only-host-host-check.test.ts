@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { ticketOnlyHostLine } from "../../host-units/ticket-only-host-line.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { assertSaysAndTouchesNothing, freshDirectory, hostFile, isEmpty,TICKET_ONLY, WHY } from "./ticket-only-host-host-check.test.support.ts";
+import { assertSaysAndTouchesNothing, freshDirectory, hostFile, isEmpty, TICKET_ONLY, WHY } from "./ticket-only-host-host-check.test.support.ts";
 import type { Run } from "./ticket-only-host-host-check.test.support.types.ts";
 import type { HostCheckReport } from "./ticket-only-host-host-check.types.ts";
 

@@ -8,7 +8,7 @@ import type { HealthFigures } from "../../../ticket-mode/instance-health/health-
 import { type Flake, flakesPath, recordFlakes } from "../../../ticket-mode/pull-reading/flakes.ts";
 import { diagnose } from "../diagnose.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { assertRow, byName, dependencies, HOST,NOW } from "../fake-machine-fixture.ts";
+import { assertRow, byName, dependencies, HOST, NOW } from "../fake-machine-fixture.ts";
 import { defaultDoctorDependencies } from "../machine-dependencies.ts";
 import { report } from "../report.ts";
 

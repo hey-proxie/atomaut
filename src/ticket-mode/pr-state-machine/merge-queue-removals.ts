@@ -97,7 +97,7 @@ const isNamedOnly = (record: QueueHead): boolean => record.step === "named" && r
  */
 export const carriedFrom = (prior: QueueHead | undefined): Pick<QueueHead, "rearms" | "retried"> => {
   const rearms = prior?.rearms ?? 0;
-  return { ...(rearms !== 0 && { rearms }), ...((prior?.retried === true) && { retried: true }) };
+  return { ...(rearms !== 0 && { rearms }), ...(prior?.retried === true && { retried: true }) };
 };
 
 /**

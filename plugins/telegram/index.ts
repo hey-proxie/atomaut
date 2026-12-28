@@ -5,7 +5,7 @@
 import type { MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
 import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { telegramChecks } from "./checks.ts";
 import { runPairing } from "./pair.ts";
 import { createTelegramPollingProvider } from "./poll.ts";

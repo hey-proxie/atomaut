@@ -5,7 +5,7 @@ import type { Answer } from "./answer.types.ts";
 import { type ViewConnection } from "./types.ts";
 import { usePoll } from "./use-poll.ts";
 import type { AnswerSink } from "./use-poll-connections.types.ts";
-import { advance, held, LOCAL, ok, polling, scripted,setVisibility } from "./use-poll-fixture.ts";
+import { advance, held, LOCAL, ok, polling, scripted, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();

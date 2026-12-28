@@ -5,11 +5,11 @@
  * Only the latest gate entry is checked, the one reported() picks as current: older entries are archival and predate this rule.
  */
 import assert from "node:assert/strict";
-import { readdirSync,readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { citedMeasurementRecords,CLAIM_FILES, claimBlockIn, figuresIn, readProjectFile, recordedGateOutput, REPO, SKIP_FIXTURE } from "./claim-fixture.ts";
+import { citedMeasurementRecords, CLAIM_FILES, claimBlockIn, figuresIn, readProjectFile, recordedGateOutput, REPO, SKIP_FIXTURE } from "./claim-fixture.ts";
 import type { UnsourcedFiguresOptions } from "./public-claim.types.ts";
 
 /**

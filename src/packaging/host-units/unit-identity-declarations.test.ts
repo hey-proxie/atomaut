@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { driftReport } from "../../host-units.ts";
-import { type Finding, ghSpawnReachedFrom, identityDrift, orphanedUnits, unitDrift, unitsSpendingGh,unitState } from "../../host-units/host-drift-findings-and-notes.ts";
-import { entriesFromCommand, execCommands, opaqueCommands, programCandidates,SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { type Finding, ghSpawnReachedFrom, identityDrift, orphanedUnits, unitDrift, unitsSpendingGh, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { entriesFromCommand, execCommands, opaqueCommands, programCandidates, SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { directories, hasLine,NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, staleWithIdentity, WITHOUT_MESSAGING } from "./host-units-fixture.ts";
+import { directories, hasLine, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, staleWithIdentity, WITHOUT_MESSAGING } from "./host-units-fixture.ts";
 
 test("#1974: every shipped unit that spawns `gh` declares which account -- over the units on disk", () => {
   const spending = unitsSpendingGh({ declaredKeys: WITHOUT_MESSAGING });

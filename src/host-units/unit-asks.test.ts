@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { parseHostConfig } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { SHIPPED_DIR, shippedUnits,TOOL_ENTRIES } from "./shipped-unit-texts-and-declarations.ts";
+import { SHIPPED_DIR, shippedUnits, TOOL_ENTRIES } from "./shipped-unit-texts-and-declarations.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import type { DeclaredHostConfig } from "./unit-asks.types.ts";
 

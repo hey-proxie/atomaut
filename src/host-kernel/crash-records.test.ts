@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { crashRecordsFindings, HANG_CONF_PATH, hangConfigFindings as hangConfigFindings, type HostReads,kdumpFindings, kernelFindings, newestPstoreRecords, PSTORE_ROOT, stillOlderFinding } from "../host-kernel-program.ts";
+import { crashRecordsFindings, HANG_CONF_PATH, hangConfigFindings as hangConfigFindings, type HostReads, kdumpFindings, kernelFindings, newestPstoreRecords, PSTORE_ROOT, stillOlderFinding } from "../host-kernel-program.ts";
 import { BOOT, cleanHost, HOUR, KDUMP, NOW, RECORD, refusal, scratchDirectory } from "./fake-host.test.support.ts";
 
 const scratch = scratchDirectory();

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after,test } from "node:test";
+import { after, test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { listedUnder } from "./row-file-fixture.ts";

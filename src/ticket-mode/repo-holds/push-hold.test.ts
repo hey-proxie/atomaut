@@ -23,9 +23,9 @@ import { loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
-import { ticketDirectory,ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import { recordPushCheck,releaseSettledHolds } from "./push-hold.ts";
+import { recordPushCheck, releaseSettledHolds } from "./push-hold.ts";
 import type { PoolSetup, PushReply, RepositoryHoldsAnswer, RunCard, StderrCapture, WhileLogged } from "./push-hold.types.ts";
 
 const CLONE = "nbl-ui-netbox";

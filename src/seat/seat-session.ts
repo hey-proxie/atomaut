@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
-import type { HostFileReader, HostFileWithStateDirectory,HostFileWithTickets, SeatSessionSeams } from "./seat-session.types.ts";
+import type { HostFileReader, HostFileWithStateDirectory, HostFileWithTickets, SeatSessionSeams } from "./seat-session.types.ts";
 
 /** The herdr session a project host's seats run in: `herdr-agents.ts`'s `ORG_SESSION`, pinned equal by a test. */
 export const ORG_SESSION = "org";

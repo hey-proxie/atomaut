@@ -1,6 +1,6 @@
 // @ts-check
-import { todayIso,waitingOn } from "../holds/waiting-condition.ts";
-import { gh,lookup } from "../merge-guard/lookups.ts";
+import { todayIso, waitingOn } from "../holds/waiting-condition.ts";
+import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import type { BlockedByEdgeLookup, BlockedByEdgeRow, BlockedByEdgeWording } from "./blocked-by-edge-rule.types.ts";

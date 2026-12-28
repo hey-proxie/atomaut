@@ -3,7 +3,7 @@
  * tests of the tool read them. The shared fixtures live in packaging/prune-tmp/janitor-fixture.ts; the aged family, the timer and the rules are split
  * out beside it.
  */
-import { CLI, fixture,fresh, HOST } from "../prune-tmp/janitor-fixture.ts";
+import { CLI, fixture, fresh, HOST } from "../prune-tmp/janitor-fixture.ts";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

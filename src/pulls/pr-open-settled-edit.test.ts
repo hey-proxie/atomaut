@@ -1,13 +1,13 @@
 /** HEY-543: `pr:open edit` of a merged or closed pull request, whose diff may be empty, sends its text without the checks of its files. */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { defaultPullState } from "../pr-open/git-and-row-reads.ts";
 import { REPO } from "../project/project-identity.ts";
-import { ACCEPTANCE, BODY, BRANCH, gitFor,KEY, ticket } from "../ticket-mode/pull-opening/pr-open-ticket-fixture.ts";
-import { EXIT_NOTHING_SENT,main, runFromCli } from "./pr-open.ts";
+import { ACCEPTANCE, BODY, BRANCH, gitFor, KEY, ticket } from "../ticket-mode/pull-opening/pr-open-ticket-fixture.ts";
+import { EXIT_NOTHING_SENT, main, runFromCli } from "./pr-open.ts";
 import type { MainOptions, MainSeams, PullStateReader } from "./pr-open.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

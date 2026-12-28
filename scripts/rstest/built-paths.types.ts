@@ -1,4 +1,4 @@
-import type { FileUnits, SourceText,Unit } from "./index.types.ts";
+import type { FileUnits, SourceText, Unit } from "./index.types.ts";
 
 /** A unit that runs a file, and whether it may read the file's text too: one that names a command of the entry only runs it. */
 export interface Builder {

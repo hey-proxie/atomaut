@@ -9,9 +9,9 @@ import { checkNote } from "../board-view/run-reason.ts";
 import type { CheckHead, ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
-import { flakesPath,readFlakes } from "../pull-reading/flakes.ts";
+import { flakesPath, readFlakes } from "../pull-reading/flakes.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
-import { type Entry,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { OverrunSetup } from "./overrun-pool.types.ts";
 
 

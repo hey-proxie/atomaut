@@ -1,6 +1,6 @@
 /** HEY-439: a made-up repository for `break-check`, whose faults never end, and what its tests check of a run */
 import assert from "node:assert/strict";
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

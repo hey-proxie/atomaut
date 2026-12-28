@@ -7,7 +7,7 @@ import type { DisabledProbe, ScheduleNames, ServiceDependencies, ServiceState, U
 import { IO_NOT_DELEGATED } from "./service-memory.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import type { AsyncRun, OldUnitNames, StateProbe } from "./service-state.types.ts";
-import { SERVICE_NAMES, type ServiceName,UPDATER } from "./service-types.ts";
+import { SERVICE_NAMES, type ServiceName, UPDATER } from "./service-types.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 import type { UnitEnvironment } from "./unit-environment.types.ts";
 import { launchdTarget, systemdUserDirectory, unitFor } from "./unit-files.ts";

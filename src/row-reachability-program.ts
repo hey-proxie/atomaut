@@ -9,7 +9,7 @@ import { REPO } from "./project/project-identity.ts";
 import { BLOCKED_LABEL } from "./project/project-vocabulary.ts";
 import type { ExaminedInput, ExecFailure, GitDependencies, GitRunner, HeldRegion, HeldRegionCheck, HeldRegionsCheck, RefState, RefStateReader, StartabilityFacts, StateOnly, SubjectMissing, SubjectReaders, SubjectsCheck, Verdict } from "./row-reachability.types.ts";
 import { contendedVerdict, examinedNothing, EXIT, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./row-reachability/verdict-lines.ts";
-import { declaredRegionFiles, declaresNoCommit,regionPathsFromBody } from "./specs/region-paths.ts";
+import { declaredRegionFiles, declaresNoCommit, regionPathsFromBody } from "./specs/region-paths.ts";
 
 const git: GitRunner = (arguments_) => execFileSync("git", arguments_,
   { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });

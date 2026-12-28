@@ -23,7 +23,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runPlace, update } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { hasLogEvent,logEvent, logOf, markMergedWith, mergedFields } from "../queue/run-log.ts";
+import { hasLogEvent, logEvent, logOf, markMergedWith, mergedFields } from "../queue/run-log.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import { settledPulls, writeSettled } from "./outcome-file.ts";

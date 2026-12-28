@@ -12,7 +12,7 @@ import { Worker } from "node:worker_threads";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { emptyState, loadState, saveState, STATE_VERSION,stateFileFor } from "../../trace/ingest/ingest-state.ts";
+import { emptyState, loadState, saveState, STATE_VERSION, stateFileFor } from "../../trace/ingest/ingest-state.ts";
 import type { RewriteStage } from "../../trace/store.ts";
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../../trace/store.ts";
 import { mainOrReportStop } from "../../trace/trace.ts";

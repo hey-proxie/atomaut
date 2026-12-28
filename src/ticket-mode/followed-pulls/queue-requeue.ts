@@ -64,7 +64,7 @@ async function returned(watch: Watch, record: QueueWatch, entry: QueueReturn): P
 function saidOf(outcome: ReturnOutcome, after: number): Pick<QueueWatch, "unstarted" | "asked" | "stopped"> {
   if (outcome.kind === "again") return { unstarted: "again" };
   if (outcome.kind === "asked") return { unstarted: "once", asked: { at: outcome.at, after } };
-  return { unstarted: "once", ...((outcome.kind === "waiting") && { stopped: outcome.why }) };
+  return { unstarted: "once", ...(outcome.kind === "waiting" && { stopped: outcome.why }) };
 }
 
 /** `record` with what the item says of it after the `look`, if anything. */

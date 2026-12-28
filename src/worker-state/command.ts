@@ -7,7 +7,7 @@ import { applyBlocked } from "./blocked-application.ts";
 import type { BlockedDeclarationOutcome, CloseReadingArguments, ExitCode, LabelBlockedArguments, ResolvedBlock, ResolvedDoneReading } from "./command.types.ts";
 import { declaredOutput, failureLine, refusedOutcome } from "./command-output.ts";
 import { WORKER_STATE_DIR, writeDeclaration } from "./declaration-store.ts";
-import { parseDeclaration, splitArguments,USAGE } from "./declare-parse.ts";
+import { parseDeclaration, splitArguments, USAGE } from "./declare-parse.ts";
 import type { Declaration, Gh, Refusal } from "./index.types.ts";
 import { closingComment, ghRowLook, resolveBlockedRow, resolveDone } from "./row-resolution.ts";
 

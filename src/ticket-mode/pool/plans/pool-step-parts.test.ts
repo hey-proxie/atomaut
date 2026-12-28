@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { reasonOf } from "../../board-view/run-reason.ts";
-import { logged, run, seedMerged, type World,world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { logged, run, seedMerged, type World, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { queueOnChoice } from "../../queue/queue-rechoose.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 

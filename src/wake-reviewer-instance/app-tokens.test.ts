@@ -2,7 +2,7 @@
  * #1348: the reviewer's GitHub App token, minted into its checkout before the pane opens and refreshed on every tick.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync,readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 

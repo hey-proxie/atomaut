@@ -36,7 +36,7 @@ async function withEmptyHostEnvironment(work: EmptyHostWork): Promise<void> {
 }
 
 const newTicketRun = (fixture: HostFileFixture, mode: "quick" | "verify" = "quick"): void => {
-  fixture.store.set(queueWriter(fixture.store.get(), { id: "w1", request: "file it", mode, placement: "auto", form: {}, ...((mode === "verify") && { checks: ["NBF-9#1"] }) }, 0));
+  fixture.store.set(queueWriter(fixture.store.get(), { id: "w1", request: "file it", mode, placement: "auto", form: {}, ...(mode === "verify" && { checks: ["NBF-9#1"] }) }, 0));
 };
 const publishRun = (fixture: HostFileFixture): void => {
   fixture.store.set({ ...fixture.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } });

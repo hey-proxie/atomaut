@@ -11,7 +11,7 @@
  * nothing to ride DOES arrive when a real order comes.
  */
 import assert from "node:assert/strict";
-import { existsSync,readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -19,7 +19,7 @@ import { after, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { directRecordPath, EXIT, promptOrQueue,STANCE } from "../../sessions/prompt-session-program.ts";
+import { directRecordPath, EXIT, promptOrQueue, STANCE } from "../../sessions/prompt-session-program.ts";
 import { foldFyis, holdsAsFyi } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
 import { FYI_STALE_MS, isLeadSeat, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { StderrCapture } from "../index.types.ts";

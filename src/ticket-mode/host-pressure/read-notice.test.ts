@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { DiskBytes } from "./host-disk.types.ts";
 import { ReadNotice } from "./read-notice.ts";
-import type { LookOptions,TellEntry } from "./read-notice.types.ts";
+import type { LookOptions, TellEntry } from "./read-notice.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";

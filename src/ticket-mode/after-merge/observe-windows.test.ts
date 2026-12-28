@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { describeObserve, type DoctorLine, isWindowed, type ObserveFacts, type ObserveSpec, parseObserve, parseWindow, type Release, type Sighting,watchedCiHistories, watchedReviewUrls, watchedSources, watchStep, watchWindows, WINDOW_MAX_MS, windowEnd } from "./observe.ts";
+import { describeObserve, type DoctorLine, isWindowed, type ObserveFacts, type ObserveSpec, parseObserve, parseWindow, type Release, type Sighting, watchedCiHistories, watchedReviewUrls, watchedSources, watchStep, watchWindows, WINDOW_MAX_MS, windowEnd } from "./observe.ts";
 import type { JobsRemoval } from "./observe-windows.types.ts";
 
 const MINUTE = 60_000;

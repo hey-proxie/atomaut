@@ -1,6 +1,6 @@
 // @ts-check
 /** The shape of a board check's watch and of the specs a plan gives it, the windows those specs close on, and the facts the readers hand in, with the constants they share. Nothing here reads a file or the clock. */
-import { WEEK_MS,weekStart } from "../../ci-spend/ledger.ts";
+import { WEEK_MS, weekStart } from "../../ci-spend/ledger.ts";
 import type { ComparedWeeks, ObserveSpec, Watch, WindowedSpec } from "./watch-model.types.ts";
 
 export const MINUTE_MS = 60_000;

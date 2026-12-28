@@ -1,6 +1,6 @@
 import { SWEEP_MS } from "../calls/call-counter.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { hasHeadMergeBotAsync,MERGE_BOT_FILE, MERGE_BOT_GATE } from "../merge-flow/merge-flow.ts";
+import { hasHeadMergeBotAsync, MERGE_BOT_FILE, MERGE_BOT_GATE } from "../merge-flow/merge-flow.ts";
 import type { Clock, FilesReadOptions, FlowGateAsk, HeadBotReading, OpenPage, OpenPageReader, PageInfoLike, ParsedRepository, PullNode, PullRead, PullReadOptions, PullSnapshotDependencies, PullSnapshots, ReadStarter, RepositoryReadOptions, RepositoryReads, RepositorySnapshot, RollupSummary, SettleOptions, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 

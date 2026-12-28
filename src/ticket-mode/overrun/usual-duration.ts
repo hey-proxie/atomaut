@@ -5,7 +5,7 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { usualOf } from "./overrun-step.ts";
-import type { AskedCheck, IsTooShort,Kept } from "./usual-duration.types.ts";
+import type { AskedCheck, IsTooShort, Kept } from "./usual-duration.types.ts";
 
 /** How long an answer is kept. */
 export const KEPT_MS = 24 * 60 * 60_000;

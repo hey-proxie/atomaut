@@ -5,7 +5,7 @@ import { INSIDE } from "../../src/review/review-trust.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { REVIEW_CAUSE } from "./port.ts";
 import type { SpawnedRecord } from "./port.types.ts";
-import { at, atomicReviewerPort, BLOCK_STATUS, claiming, FIRST_CLAIM, ghFor, herdr, PR_URL, refusalOf, REPLY,startingPort } from "./port/port-fixture.ts";
+import { at, atomicReviewerPort, BLOCK_STATUS, claiming, FIRST_CLAIM, ghFor, herdr, PR_URL, refusalOf, REPLY, startingPort } from "./port/port-fixture.ts";
 import type { Status } from "./port/port-fixture.types.ts";
 
 test("the atomic reviewer refuses a pull request whose author is outside the org, and starts nothing", async () => {

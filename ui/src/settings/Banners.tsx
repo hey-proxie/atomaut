@@ -46,16 +46,11 @@ export function Notes({ notes }: NotesProps) {
 export function OutcomeBanner({ outcome, actions }: OutcomeBannerProps) {
   if (outcome === null) return null;
   switch (outcome.kind) {
-    case "saved": { return savedOutcomeBanner(outcome, actions);
-    }
-    case "restored": { return <SavedBanner>{outcome.text}</SavedBanner>;
-    }
-    case "refused": { return refusedOutcomeBanner(outcome);
-    }
-    case "conflict": { return conflictOutcomeBanner(actions);
-    }
-    case "failed": { return failedOutcomeBanner(outcome);
-    }
+    case "saved": { return savedOutcomeBanner(outcome, actions); }
+    case "restored": { return <SavedBanner>{outcome.text}</SavedBanner>; }
+    case "refused": { return refusedOutcomeBanner(outcome); }
+    case "conflict": { return conflictOutcomeBanner(actions); }
+    case "failed": { return failedOutcomeBanner(outcome); }
   }
 }
 

@@ -64,11 +64,11 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
-import { chooseReleaseTag, isReleaseTag,LATEST } from "./lib/versions/release-tag.ts";
+import { chooseReleaseTag, isReleaseTag, LATEST } from "./lib/versions/release-tag.ts";
 import { gitIn } from "./lib/versions/tool-version.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import type { GitRunner } from "./update-primary.types.ts";
-import type { CheckoutSeams, FailedInstall, InstalledPrograms,LostPrograms, PendingFinding, PendingFindingsOptions, PendingFindingsWithRun, ProgramHolder, ProgramReaders, ProgramsLostQuery, RecordingInstaller, ReleaseAndTool, RestartDependencies, RestartUnitOptions, UpdateToolOptions } from "./update-tool.types.ts";
+import type { CheckoutSeams, FailedInstall, InstalledPrograms, LostPrograms, PendingFinding, PendingFindingsOptions, PendingFindingsWithRun, ProgramHolder, ProgramReaders, ProgramsLostQuery, RecordingInstaller, ReleaseAndTool, RestartDependencies, RestartUnitOptions, UpdateToolOptions } from "./update-tool.types.ts";
 import { dependenciesPendingFinding, dependencyDrift, installDependencies } from "./update-tool/dependency-install.ts";
 import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
 import { migrateHostFileOfCheckout } from "./update-tool/host-file-migration.ts";

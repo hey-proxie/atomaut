@@ -1,6 +1,6 @@
 // @ts-check
 import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes.ts";
-import { find, type Queue,replace } from "./queue-entries-and-outcomes.ts";
+import { find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import type { NoteAt } from "./queue-pull-heads.types.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 

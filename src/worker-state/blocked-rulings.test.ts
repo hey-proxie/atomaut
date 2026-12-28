@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
-import { applyBlocked, type Declaration, parseDeclaration, readDeclarations, resolveBlockedRow, type RowComment,rulingOn, WORKER_STATE_DIR } from "../agents/worker-state.ts";
+import { applyBlocked, type Declaration, parseDeclaration, readDeclarations, resolveBlockedRow, type RowComment, rulingOn, WORKER_STATE_DIR } from "../agents/worker-state.ts";
 import { MANAGER_SEATS } from "../decisions/decided-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";

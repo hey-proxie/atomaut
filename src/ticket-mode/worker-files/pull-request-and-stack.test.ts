@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import type { Blocker } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { briefWith, clones, PR_REVIEW, READ,reviewed, ticket } from "./brief-fixture.ts";
+import { briefWith, clones, PR_REVIEW, READ, reviewed, ticket } from "./brief-fixture.ts";
 import { briefText, reviewBriefText } from "./worker-files.ts";
 
 test("a run stacked on its blockers is told to branch from one, to open no pull request until it merged, and say which, and they leave the waited-on list", () => {

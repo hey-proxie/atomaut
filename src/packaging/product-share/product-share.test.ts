@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { productRegionsOf,rowKind } from "../../work-gate/causes/rows-offer.ts";
+import { productRegionsOf, rowKind } from "../../work-gate/causes/rows-offer.ts";
 
 const DECLARATION = {
   code: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "lab", repo: "a11ign/lab" }],

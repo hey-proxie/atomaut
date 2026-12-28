@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { completionOf, linearSource } from "../linear.ts";
-import { commented, completedWith, done, finishable, GITHUB_BOT,linear, move, moved, notDone, withoutId, working } from "./linear-fixture.ts";
+import { commented, completedWith, done, finishable, GITHUB_BOT, linear, move, moved, notDone, withoutId, working } from "./linear-fixture.ts";
 
 test("moveToWorkingState() moves a ticket not yet started, a planned one included, to the working state, and says what it moved from", async () => {
   for (const [type, name] of [["unstarted", "Planned"], ["backlog", "Backlog"], ["triage", "Triage"]]) await assertMovedToWorking(type, name);

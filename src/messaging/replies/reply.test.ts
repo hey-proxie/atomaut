@@ -5,10 +5,10 @@ import { afterEach, describe, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
-import { describeAge, MASK, parsePlaceholders,QUOTE_LIMIT } from "../placeholders.ts";
+import { describeAge, MASK, parsePlaceholders, QUOTE_LIMIT } from "../placeholders.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply, prepareReply } from "./reply.ts";
-import { fixtureReaders, harness, HOUR, MINUTE, NOW, PLACEHOLDERS_ONLY, replyOver, REPO, scratch,STAMP } from "./reply-fixture.ts";
+import { fixtureReaders, harness, HOUR, MINUTE, NOW, PLACEHOLDERS_ONLY, replyOver, REPO, scratch, STAMP } from "./reply-fixture.ts";
 
 afterEach(() => forgetActivation());
 

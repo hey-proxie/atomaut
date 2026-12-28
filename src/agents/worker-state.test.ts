@@ -7,7 +7,7 @@ import { after, afterEach, test } from "node:test";
 
 import { COMMANDS } from "../commands.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { MIN, parse, runMain, scratch,T0 } from "../worker-state/worker-state.test.support.ts";
+import { MIN, parse, runMain, scratch, T0 } from "../worker-state/worker-state.test.support.ts";
 import type { Declaration } from "./worker-state.ts";
 import { DECLARED_STATES, DEFAULT_ANSWERER, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, WORKER_STATE_DIR, writeDeclaration } from "./worker-state.ts";
 import type { ParsedDeclaration, RefusedParse, RefusedWhy } from "./worker-state.types.ts";

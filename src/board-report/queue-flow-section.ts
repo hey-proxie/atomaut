@@ -3,7 +3,7 @@
  */
 import { MEDIAN, MINUTE_MS } from "../board/board-data.ts";
 import { READY_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { AGING_DAYS, FLOW_DAYS, londonDay,YOUNG_DAYS } from "./queue-flow-readings.ts";
+import { AGING_DAYS, FLOW_DAYS, londonDay, YOUNG_DAYS } from "./queue-flow-readings.ts";
 import type { DayCount } from "./queue-flow-readings.types.ts";
 import type { CapNoteInput, Latency } from "./queue-flow-section.types.ts";
 

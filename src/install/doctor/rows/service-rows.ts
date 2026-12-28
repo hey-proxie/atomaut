@@ -6,7 +6,7 @@
 import type { ServiceName } from "../../service.ts";
 import { startRepair } from "../atomaut-repairs.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { failed,ok, warned, withRepair } from "./check-row.ts";
+import { failed, ok, warned, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { AnsweringRowInput, RegisteredCheckOptions, RegistrationRowInput, ServiceRowsOptions } from "./service-rows.types.ts";
 

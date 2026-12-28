@@ -1,7 +1,7 @@
 /** Types of code-host-rows: the operations a code host's row mode serves, as the contract names them. */
 
 import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.types.ts";
-import type { ApprovalFacts, ApprovalReview, At,CiJob, ClaimedRow, ClosedIncidentRead, CommentRead, DisarmSeat, GithubAdapterOptions, GithubTicketAdapter, KeyedComment, LabelledRead, OpenIncidentRead, OpenPullHeads, OpenPullRead, Page, QueueEntry, ReadGh, RedRun, RestReview, RowsRun, RowsTracker, SinceRead, TestsFirstFacts } from "./code-host-rows/record-shapes.types.ts";
+import type { ApprovalFacts, ApprovalReview, At, CiJob, ClaimedRow, ClosedIncidentRead, CommentRead, DisarmSeat, GithubAdapterOptions, GithubTicketAdapter, KeyedComment, LabelledRead, OpenIncidentRead, OpenPullHeads, OpenPullRead, Page, QueueEntry, ReadGh, RedRun, RestReview, RowsRun, RowsTracker, SinceRead, TestsFirstFacts } from "./code-host-rows/record-shapes.types.ts";
 import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.types.ts";
 import type { RowsRowFacts } from "./code-host-rows/row-and-pull-facts.types.ts";
 import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.types.ts";

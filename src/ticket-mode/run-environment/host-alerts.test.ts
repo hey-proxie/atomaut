@@ -10,8 +10,8 @@ import type { HostReads } from "../../host/hang-settings.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, liveHostAlertReads, prefixOf, temporaryWritersIn,TMP_ENTRY_LIMIT, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs } from "./host-alerts.ts";
-import type { HostAlertReads, HostAnswer, HostFixture, PoolWithAlerts,WatchedOptions } from "./host-alerts.types.ts";
+import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, liveHostAlertReads, prefixOf, temporaryWritersIn, TMP_ENTRY_LIMIT, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs } from "./host-alerts.ts";
+import type { HostAlertReads, HostAnswer, HostFixture, PoolWithAlerts, WatchedOptions } from "./host-alerts.types.ts";
 import { TMP_READINGS_FILE } from "./temporary-entry-readings.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);

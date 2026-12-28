@@ -13,7 +13,7 @@ import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
 import type { AttachedDescription, BatchSessionMade, BranchUpdatesAsked, FollowedState, PullLink, TalkLeftoverFields, WhileWorking, WithCi } from "./plan-and-ci-fixture.test.support.types.ts";
 import { approvedRun } from "./pull-and-reviewer-fixture.test.support.ts";
-import { at, BATCH, BATCH_PLANNER, blocks, endedOn, PLANNER, put,settled, setup, source, ticket } from "./run-setup-fixture.test.support.ts";
+import { at, BATCH, BATCH_PLANNER, blocks, endedOn, PLANNER, put, settled, setup, source, ticket } from "./run-setup-fixture.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";
 import { endWith } from "./tracker-and-writer-fixture.test.support.ts";
 

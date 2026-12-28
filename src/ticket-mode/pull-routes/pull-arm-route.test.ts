@@ -19,7 +19,7 @@ import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 import type { PullRouteDependencies } from "./index.types.ts";
 import type { ErrorBody } from "./index.types.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
-import type { ApprovalField, ArmBoardOptions, ArmCall, DisarmedBoardOptions, HeadingAnswer, StackedField,StillHeldField } from "./pull-arm-route.types.ts";
+import type { ApprovalField, ArmBoardOptions, ArmCall, DisarmedBoardOptions, HeadingAnswer, StackedField, StillHeldField } from "./pull-arm-route.types.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();
 const REPOSITORY = "a11ign/lab";

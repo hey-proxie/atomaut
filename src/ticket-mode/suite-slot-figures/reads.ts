@@ -4,7 +4,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { holderOf, lockedInodes, lockFileOf, startTimeIn, WAITING_PREFIX,waitingOf } from "../../suite-slots/suite-slot-record.ts";
+import { holderOf, lockedInodes, lockFileOf, startTimeIn, WAITING_PREFIX, waitingOf } from "../../suite-slots/suite-slot-record.ts";
 import type { SlotReading, SlotsReading } from "./figures.types.ts";
 import type { SlotRead, WaiterRead } from "./reads.types.ts";
 

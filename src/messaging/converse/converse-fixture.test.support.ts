@@ -10,7 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test as skippableTest } from "node:test";
 
-import { createConverse, FALLBACK_RECIPIENT,RECIPIENT } from "../converse.ts";
+import { createConverse, FALLBACK_RECIPIENT, RECIPIENT } from "../converse.ts";
 import type { QueuePort } from "../converse.types.ts";
 import { createInbound } from "../inbound.ts";
 import type { Handled } from "../inbound.types.ts";

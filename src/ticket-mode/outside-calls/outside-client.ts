@@ -5,7 +5,7 @@ import { watchCall } from "../accepted-writes/scope.ts";
 import { callOutcomes } from "./call-outcomes.ts";
 import type { CallLedger } from "./call-outcomes.types.ts";
 import { githubOutages, readRefusalWords, writeRefusalWords } from "./outage-lines.ts";
-import type { Admission, AdmissionCheck, AttemptedTo, AttemptFunction, AttemptState, AttemptTold, Breaker, BreakerOf, BreakerSettings, CallEnvironment, CallOptions, CallRequest, Clock, ErrorCause, ErrorFields, ExitFields, FailureKind, FirstFailure, OnceRequest, Outage, OutageOf,OutsideClient, OutsideClientDependencies, OutsideService, ProgramExit, RetryDecision, Round, Settled, Tried } from "./outside-client.types.ts";
+import type { Admission, AdmissionCheck, AttemptedTo, AttemptFunction, AttemptState, AttemptTold, Breaker, BreakerOf, BreakerSettings, CallEnvironment, CallOptions, CallRequest, Clock, ErrorCause, ErrorFields, ExitFields, FailureKind, FirstFailure, OnceRequest, Outage, OutageOf, OutsideClient, OutsideClientDependencies, OutsideService, ProgramExit, RetryDecision, Round, Settled, Tried } from "./outside-client.types.ts";
 import { boardWrites } from "./person-writes.ts";
 import { trackerCall } from "./tracker-wait.ts";
 

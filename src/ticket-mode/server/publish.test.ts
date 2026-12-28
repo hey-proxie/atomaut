@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { markPublishRunning, markPublishStarting } from "../queue/queue-transitions.ts";
-import { board,queueFinished } from "./board-fixture.ts";
+import { board, queueFinished } from "./board-fixture.ts";
 import type { PublishBlock, PublishConfig, PublishQueueView, PublishRunView, PublishWhenView } from "./publish.types.ts";
 
 async function assertPublishGate(publish: PublishBlock | undefined, outcome: "queued" | "refused") {

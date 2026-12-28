@@ -1,13 +1,13 @@
 /**
  * A page check reads the build, not the source, so it refuses before anything starts when `dist/` is missing, and says which command makes it.
  */
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
-import { type Browser,chromium } from "playwright-core";
+import { type Browser, chromium } from "playwright-core";
 
 import type { Site, TextReader } from "./site.types.ts";
 

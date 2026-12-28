@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
-import { type ServiceDependencies, type ServiceName,unitFor } from "../service.ts";
+import { type ServiceDependencies, type ServiceName, unitFor } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import type { MachineEnvironments } from "./tool-migrate-environment.types.ts";
 import { currentLink } from "./tool-versions.ts";

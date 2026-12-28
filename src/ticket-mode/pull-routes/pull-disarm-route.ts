@@ -23,7 +23,7 @@ import type { GivenDecision } from "../decisions/decision-route.types.ts";
 import type { HandHold, Hold } from "../merge-holds/decide.types.ts";
 import { amendHolds, readHolds, without } from "../merge-holds/store.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Answer, Body, ErrorBody, HeadingField, PullRef,PullRouteDependencies } from "./index.types.ts";
+import type { Answer, Body, ErrorBody, HeadingField, PullRef, PullRouteDependencies } from "./index.types.ts";
 import { equalPatchApprovalOf, isApprovedAtHead } from "./pull-arm-route.ts";
 import type { AlreadyDisarmed, Disarmed, Disarming, HeldRead, PullDisarmDependencies, PullDisarmRequest, RecordedWhy, RecordedWhyInput } from "./pull-disarm-route.types.ts";
 import { resolved } from "./pull-route.ts";

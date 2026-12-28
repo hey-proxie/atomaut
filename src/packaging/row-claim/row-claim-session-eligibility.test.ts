@@ -11,14 +11,14 @@
  * `merge-guard.ts`'s `racesAnArmedMerge` states for the same choice made the same way.
  */
 import assert from "node:assert/strict";
-import { afterEach,test } from "node:test";
+import { afterEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { CLAIM_LABEL,claimRow, sessionEligibilityReason } from "../../row-claim-program.ts";
+import { CLAIM_LABEL, claimRow, sessionEligibilityReason } from "../../row-claim-program.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { RefusedClaim } from "../index.types.ts";
 import type { AdoptedBranch, AdoptedClaim, ClaimWorldOptions, Scene, ScenePull, ToolingOptions, World } from "./row-claim-session-eligibility.types.ts";

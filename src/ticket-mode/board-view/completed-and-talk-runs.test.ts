@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type ChecksFile,closeCheck, decideFollowUp, emptyChecks, seedChecks } from "../after-merge/checks.ts";
+import { type ChecksFile, closeCheck, decideFollowUp, emptyChecks, seedChecks } from "../after-merge/checks.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { runActions, runStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 import { sharedRunNote, terminalTab } from "./run-terminal.ts";
-import { PLUGIN_PR,READ, run, STEP_PR } from "./view-entries-fixture.ts";
+import { PLUGIN_PR, READ, run, STEP_PR } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 
 const parked = (key: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key }, phase: "finished", batch: "b0-0", workspace: "w1", pane: "w1:p1", outcome: { kind: "needs-human" }, ...fields });

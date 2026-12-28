@@ -13,7 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-import type { FixAnswerInput, FixesRecord, FixUpdate, FixUpdateAnswerInput, HeldAnswer, HeldMainInput, MainUpdateAnswer, MainUpdateInput, MergedFixesInput, RefusedMainInput,UpdateFromMainInput, UpdateHeldInput, UpdateOnFixInput, WaitingOnMain } from "./held-pull-update.types.ts";
+import type { FixAnswerInput, FixesRecord, FixUpdate, FixUpdateAnswerInput, HeldAnswer, HeldMainInput, MainUpdateAnswer, MainUpdateInput, MergedFixesInput, RefusedMainInput, UpdateFromMainInput, UpdateHeldInput, UpdateOnFixInput, WaitingOnMain } from "./held-pull-update.types.ts";
 import type { ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 
 /**

@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { authorCommitsSinceRefusal,inBuildReason, lookupOpenPrReviewHealth, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
+import { authorCommitsSinceRefusal, inBuildReason, lookupOpenPrReviewHealth, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
 import type { CommitAuthor, Health, PullWithCommits } from "./answered-refusal.types.ts";
-import { dependenciesOf, dispute,fakeWorld, proposedRow, pullOf, refusedPr } from "./own-pr-health-fixture.ts";
+import { dependenciesOf, dispute, fakeWorld, proposedRow, pullOf, refusedPr } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
-import { type FakeForeignPull,holdRepository, withRepositoryReads } from "./code-host-health.ts";
+import { type FakeForeignPull, holdRepository, withRepositoryReads } from "./code-host-health.ts";
 import type { CommentWithBody } from "./code-host-health.types.ts";
 
 const refused = (): string => {

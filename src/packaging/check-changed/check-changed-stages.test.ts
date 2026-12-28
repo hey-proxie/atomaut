@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { checkChangesets, checkLeaks, main, type RunActs,stagesOf } from "../../../scripts/check-changed-program.ts";
+import { checkChangesets, checkLeaks, main, type RunActs, stagesOf } from "../../../scripts/check-changed-program.ts";
 import type { CheckPlan } from "../../../scripts/check-plan-program.ts";
 import { CHECK_LOG, describeRun, failedStages, recordRun, runStages, type Stage } from "../../../scripts/check-stages.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

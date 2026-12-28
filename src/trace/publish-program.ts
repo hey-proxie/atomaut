@@ -41,7 +41,7 @@ import type { CodeRepository, DrawnRow, IndexPageInput, Page, PageHoldsInput, Pa
 import { leaseTrace } from "./reports/memory-share.ts";
 import type { Held } from "./reports/memory-share.types.ts";
 import { esc } from "./reports/swimlane.ts";
-export { conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators,VALIDATORS_FILE } from "./github-reads/conditional-github-reads.ts";
+export { conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators, VALIDATORS_FILE } from "./github-reads/conditional-github-reads.ts";
 export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./github-reads/recent-closed-rows.ts";
 
 const MS_PER_MINUTE = 60 * 1000;

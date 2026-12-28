@@ -9,7 +9,7 @@ import { liveSampleSeams, takeSample } from "./host-pressure/sample.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { receivedFigures } from "./instance-health/received-figures.ts";
-import { DEFECT_RESTARTS, emptyRecord,hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
+import { DEFECT_RESTARTS, emptyRecord, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
 import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";

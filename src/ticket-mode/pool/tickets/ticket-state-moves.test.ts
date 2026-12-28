@@ -22,7 +22,7 @@ import { replace, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { BATCH, BATCH_PLANNER, closes, endedOn, plannedBatch, PLANNER, put, settled, setup, source, spendFreshPlanner, turnLine,withStderrCaptured, writeTranscript } from "../fixtures/run-setup-fixture.test.support.ts";
+import { BATCH, BATCH_PLANNER, closes, endedOn, plannedBatch, PLANNER, put, settled, setup, source, spendFreshPlanner, turnLine, withStderrCaptured, writeTranscript } from "../fixtures/run-setup-fixture.test.support.ts";
 import { stateTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { DenyRule } from "../index.types.ts";
 import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";

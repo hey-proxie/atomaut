@@ -6,7 +6,7 @@ import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
 import { RepeatedReads } from "../../repeated-reads/repeated-reads.ts";
 import { type Ticket } from "../../ticket-source/source.ts";
 import { dependencyUpdateSweep } from "../sweep.ts";
-import { board, DEPENDENCY_EPIC,REPO } from "./board-fixture.ts";
+import { board, DEPENDENCY_EPIC, REPO } from "./board-fixture.ts";
 
 test("A11-255: a state file that cannot be read asks for nothing, and a code host that cannot list the bot's pull requests, or a repository it cannot read, is said", async () => {
   const bad = board();

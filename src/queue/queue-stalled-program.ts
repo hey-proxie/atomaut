@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 
 import { newestConclusion, newestRun, normaliseConclusion, SUCCESS, workflowRunIdOf } from "../ci/newest-check-run.ts";
-import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";

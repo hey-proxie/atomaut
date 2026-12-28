@@ -1,6 +1,6 @@
 import type { Delivery } from "../decision-confidence-post.types.ts";
 import type { MessagingOn } from "../messaging/config.types.ts";
-import type { renderRouteGuardPost,Route } from "./route-guard-program.ts";
+import type { renderRouteGuardPost, Route } from "./route-guard-program.ts";
 
 /** A route that is not Sonnet/high: the lower tiers whose first-pass merge the guard compares. */
 export type LowerTier = Exclude<Route, "sonnet/high">;

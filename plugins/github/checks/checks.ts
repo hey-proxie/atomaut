@@ -1,4 +1,4 @@
-import type { PluginCheck,PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
 import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";

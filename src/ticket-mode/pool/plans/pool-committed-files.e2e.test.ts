@@ -19,7 +19,7 @@ import { emptyQueue } from "../../queue-store/queue.ts";
 import type { Ticket } from "../../ticket-source/source.ts";
 import { defaultGit } from "../../worktree-ready/worktree.ts";
 import type { PoolContext } from "../pool-context.types.ts";
-import type { TemporaryBody,WorktreeCommit } from "./pool-committed-files.types.ts";
+import type { TemporaryBody, WorktreeCommit } from "./pool-committed-files.types.ts";
 
 const REPO = "agent-org";
 /**

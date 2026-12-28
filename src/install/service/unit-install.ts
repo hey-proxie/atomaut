@@ -13,7 +13,7 @@ import type { LaunchdAgent, ServiceDependencies, Started, Unit, WarnLine } from 
 import { bootOutOldJob, bootstrap, installLaunchd, isLoaded, isOwnUpdaterJob, keepOwnJob, launchctlMust, loadLaunchd, stopLaunchd } from "./launchd-control.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { hasOldUnit, oldUnitFiles, oldUnitNames } from "./service-state.ts";
-import { type ServiceName,UPDATER } from "./service-types.ts";
+import { type ServiceName, UPDATER } from "./service-types.ts";
 import { deleteSystemdUnits, didFreePort, freeAndRestart, installSystemd, restartUnit, startJob } from "./systemd-control.ts";
 import { launchdTarget, systemdUserDirectory, unitFor } from "./unit-files.ts";
 import type { UnitInstall } from "./unit-install.types.ts";

@@ -1,5 +1,5 @@
 /** The open pull requests' file lists: one bulk read, the REST pages of a short list, and a failed page that keeps the list and says so (#1419). */
-import { fakeWorld,fileOverlapReason, lookupOpenPrFiles, oneRepository, openPull, pr, unreached } from "./row-claim-file-overlap-fixture.ts";
+import { fakeWorld, fileOverlapReason, lookupOpenPrFiles, oneRepository, openPull, pr, unreached } from "./row-claim-file-overlap-fixture.ts";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

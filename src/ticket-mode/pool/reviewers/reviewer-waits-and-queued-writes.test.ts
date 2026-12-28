@@ -25,7 +25,7 @@ import type { TicketSource } from "../../ticket-source/source.ts";
 import { WRITER_FILE } from "../../worker-files/worker-files.ts";
 import { feedbackPull, ghFor, readyRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { agentIs, source } from "../fixtures/run-setup-fixture.test.support.ts";
-import { filesThenEnds, filingTracker, leaveOutcome, recordFiled, recordOf, reviewOn, ticketOf,trackerOf, unpostedReviewer, workingRun, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { filesThenEnds, filingTracker, leaveOutcome, recordFiled, recordOf, reviewOn, ticketOf, trackerOf, unpostedReviewer, workingRun, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { QueuedWritten } from "../pool-seams.types.ts";
 import type { NotQueuedNote, StillWanted, StopRun } from "./reviewer-waits-and-queued-writes.types.ts";
 

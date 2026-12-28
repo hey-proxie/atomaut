@@ -23,7 +23,7 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { agentTargetAsync, IDLE_RESUME_MS, readRestart, sendToAgentAsync } from "./pool-resume.ts";
 import type { DuringReadAct, FakeHerdrRun } from "./pool-resume.types.ts";
-import { INTERRUPTED, liveRuns, MIN, movableReads,PANES, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
+import { INTERRUPTED, liveRuns, MIN, movableReads, PANES, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
 import type { RestartReads } from "./restart-reading.types.ts";
 import { RESUME_PROMPT, resumePrompt } from "./resume-prompt.ts";
 

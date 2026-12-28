@@ -7,7 +7,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { handBackNote, isStackMergeNote, stackMergeRequestOf, stackMergeStep } from "../stacked-pulls/stack-merge.ts";
-import type { MergeNoteInput,SweepStackMergesInput } from "./stack-merge-notes.types.ts";
+import type { MergeNoteInput, SweepStackMergesInput } from "./stack-merge-notes.types.ts";
 
 /**
  * The stack merge of a finished run's open pull requests (A11-238): each one that is approved and green is read (`factsOf`) and goes through {@link stackMergeStep}, and when that asks, the arm bot is asked to merge it (`requestArmBot`) and the ask is

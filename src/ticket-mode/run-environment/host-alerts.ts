@@ -14,7 +14,7 @@ import { log } from "../pool/pool-state.ts";
 import { projectCheckoutAlerts } from "../project-checkout/reading.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
-import type { Answer, AttemptOptions, ClearAction,CodedError, Condition, DeclaredUnits, FailedRead, HostAlert, HostAlertReads, HostAlertState, HostFilePrimary, HostRead, HostReading, TemporaryWriter } from "./host-alerts.types.ts";
+import type { Answer, AttemptOptions, ClearAction, CodedError, Condition, DeclaredUnits, FailedRead, HostAlert, HostAlertReads, HostAlertState, HostFilePrimary, HostRead, HostReading, TemporaryWriter } from "./host-alerts.types.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-temporary.ts";
 import { TemporaryHistory } from "./temporary-entry-readings.ts";
 

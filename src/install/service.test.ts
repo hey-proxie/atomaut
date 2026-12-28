@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { COMMANDS } from "../commands.ts";
-import { activeForMs, areUpdatesOff, main, registerService, type ServiceDependencies,serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem } from "./service.ts";
+import { activeForMs, areUpdatesOff, main, registerService, type ServiceDependencies, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem } from "./service.ts";
 import type { OnDiskOptions, ProbeCase } from "./service.types.ts";
-import { absent, dependencies,done, withTerminal } from "./service/service-rig-fixture.ts";
+import { absent, dependencies, done, withTerminal } from "./service/service-rig-fixture.ts";
 import { updatesOffPath } from "./update/update-safety.ts";
 
 test("start ui writes a unit that runs ticket:ui, and start instance one that runs ticket:serve", async () => {

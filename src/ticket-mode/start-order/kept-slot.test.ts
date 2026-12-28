@@ -62,7 +62,7 @@ const changed = (queue: Queue, key: string, over: Partial<Entry>): Queue => ({ .
 function plannedFirst(priority: number, max = 1): Queue {
   const tickets = [fakeTicket(OTHER, { priority: HIGH }), fakeTicket(PLANNED, { priority })];
   const queue = resumeQueue(enqueue(emptyQueue(max), tickets, { choice: { model: "sonnet", effort: "high" }, now: START, planFirst: { keys: new Set([PLANNED]), choice: { model: "opus", effort: "max" }, batch: false } }));
-  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: START, ...((entry.plan === undefined) && { paths: [] }) })) };
+  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: START, ...(entry.plan === undefined && { paths: [] }) })) };
 }
 
 test("HEY-276: an urgent run goes from its planning to step 1 in the same slot, though its reads end later and another run could start", async () => {

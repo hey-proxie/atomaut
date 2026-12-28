@@ -3,7 +3,7 @@ import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import type { ArmedPrReaders, ArmedPrStanding, ArmedPrStatus } from "./armed-race-rule.types.ts";
 import { checkReasons } from "./checks-rule.ts";
-import { lookup, lookupCheckRuns,lookupRequiredContexts } from "./lookups.ts";
+import { lookup, lookupCheckRuns, lookupRequiredContexts } from "./lookups.ts";
 
 const reads = delegates("openPullsOfBranch", "behindByOf");
 

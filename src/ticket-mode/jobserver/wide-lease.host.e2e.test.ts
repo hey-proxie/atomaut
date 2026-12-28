@@ -5,7 +5,7 @@
  * THE SCOPES, THEIR USE AND THEIR cpu.max ARE REAL, in a slice of the test's own. The host's pressure, load and memory figures are given as calm, since other work on the host decides the real ones.
  */
 import assert from "node:assert/strict";
-import { type ChildProcess,execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";

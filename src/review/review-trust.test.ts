@@ -24,7 +24,7 @@ import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import type { ReviewTrust } from "./review-trust.ts";
-import { AUTOMATION_WRITER_LOGIN, declaredIdentities, INSIDE, isDeclaredLogin, OUTSIDE, outsideReviewArguments,outsideReviewerEnvironment, reviewTrustOf, workersAppLogin } from "./review-trust.ts";
+import { AUTOMATION_WRITER_LOGIN, declaredIdentities, INSIDE, isDeclaredLogin, OUTSIDE, outsideReviewArguments, outsideReviewerEnvironment, reviewTrustOf, workersAppLogin } from "./review-trust.ts";
 import type { DeclaredIdentities, TrustedPullRequest } from "./review-trust.types.ts";
 const DECLARED: DeclaredIdentities = { exact: ["worker-1"], pattern: [DEPENDENCY_BOT_LOGIN, AUTOMATION_WRITER_LOGIN] };
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { CLOSED_PULLS_DIR } from "../../brief-text/closed-work.ts";
-import { logged, run, seedMerged, seedPullAt, type World,world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
+import { logged, run, seedMerged, seedPullAt, type World, world } from "../../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 

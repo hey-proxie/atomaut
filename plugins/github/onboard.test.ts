@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { ExecOptions,ExecResult, OnboardStepDependencies, PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult, OnboardStepDependencies, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { keep, ONBOARD_STEPS } from "./onboard.ts";
 import type { KeyPathEntry, MachineOptions, RecordedCommand } from "./onboard.types.ts";
 

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { CONFIRM_ARMED_READS, CONFIRM_ARMED_WAIT_MS,
-confirmArmed,   MERGED_MEANWHILE_READS, MERGED_MEANWHILE_WAIT_MS,mergedMeanwhile, SWEEP_WAIT_ENV, waitBetweenReads } from "../pulls/auto-arm-sweep-program.ts";
+confirmArmed,   MERGED_MEANWHILE_READS, MERGED_MEANWHILE_WAIT_MS, mergedMeanwhile, SWEEP_WAIT_ENV, waitBetweenReads } from "../pulls/auto-arm-sweep-program.ts";
 import type { OverrideBody } from "./sweep-wait-override.types.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));

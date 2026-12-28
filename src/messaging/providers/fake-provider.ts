@@ -1,5 +1,5 @@
 import { writtenFormProblems } from "../answers/spoken.ts";
-import type { ChannelDeclared, Cut, DeclaredCapabilities, EditChange, FakeBooks, FakeOptions, FakeProfile, FakeWiring, Fields, Inbox,InterruptTarget, LimitDeclared, Listener, OutgoingMessage, PinTarget, Pollable, PollRequest, Position, RefusalContext, SelfProvider, Speech } from "./fake-provider.types.ts";
+import type { ChannelDeclared, Cut, DeclaredCapabilities, EditChange, FakeBooks, FakeOptions, FakeProfile, FakeWiring, Fields, Inbox, InterruptTarget, LimitDeclared, Listener, OutgoingMessage, PinTarget, Pollable, PollRequest, Position, RefusalContext, SelfProvider, Speech } from "./fake-provider.types.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import type { InboundEvent, Intent, ListenOptions } from "./provider-contract.types.ts";
 

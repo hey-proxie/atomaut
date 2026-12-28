@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { blockRecord,GH_BIN, HOST_FILE, PROJECT, wakeRecord } from "./freshness-cli.test.support.ts";
+import { blockRecord, GH_BIN, HOST_FILE, PROJECT, wakeRecord } from "./freshness-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
 

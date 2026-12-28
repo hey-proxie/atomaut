@@ -13,7 +13,7 @@ import { openPulls, pullsOf } from "../../../src/ticket-mode/board-view/view-typ
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { cycleNote } from "../../../src/ticket-mode/board-view/wait-cycles.ts";
 import { reviewLinesOf, safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { PlannedStep, QueueEntryView, QueueView, RunAction, RunDetailEntry,RunEvent } from "../api/types.ts";
+import type { PlannedStep, QueueEntryView, QueueView, RunAction, RunDetailEntry, RunEvent } from "../api/types.ts";
 import type { NoteContext, RunEntry } from "../runs/index.types.ts";
 import { PUBLISH_MERGE_NOTE, PUBLISHED_MERGE_NOTE, PUBLISHING_MERGE_NOTE } from "../runs/publish-model.ts";
 import { actionsOf } from "../runs/run-actions.ts";
@@ -140,18 +140,12 @@ function bodyOf(entry: RunEntry, queue: QueueView, board: RunBoard): string | nu
   const { line } = reasonOf(entry);
   if (board === "queued" || board === "blocked") return waitNote(entry, queue.entries) ?? line;
   switch (board) {
-    case "running": { return workingNote(entry)?.text ?? line;
-    }
-    case "needs": { return promptNote(entry) ?? line;
-    }
-    case "ready": { return line ?? reviewText(entry, queue);
-    }
-    case "publishing": { return publishingBody(entry);
-    }
-    case "published": { return publishedBody(entry);
-    }
-    default: { return line;
-    }
+    case "running": { return workingNote(entry)?.text ?? line; }
+    case "needs": { return promptNote(entry) ?? line; }
+    case "ready": { return line ?? reviewText(entry, queue); }
+    case "publishing": { return publishingBody(entry); }
+    case "published": { return publishedBody(entry); }
+    default: { return line; }
   }
 }
 
@@ -174,14 +168,10 @@ function publishedBody(entry: RunEntry): string {
 export function mergeRowOf(entry: RunEntry, queue: QueueView, machine: MergeMachine): MergeRow | null {
   const open = readyPullOf(entry);
   switch (boardOf(entry, queue)) {
-    case "ready": { return { terminalHref: null, open, messageHref: null, note: machine.publishes ? PUBLISH_MERGE_NOTE : MERGE_NOTE };
-    }
-    case "publishing": { return { terminalHref: publishTerminalHref(entry, queue, machine), open, messageHref: null, note: PUBLISHING_MERGE_NOTE };
-    }
-    case "published": { return { terminalHref: null, open, messageHref: safeHref(entry.published?.link ?? "") || null, note: PUBLISHED_MERGE_NOTE };
-    }
-    default: { return null;
-    }
+    case "ready": { return { terminalHref: null, open, messageHref: null, note: machine.publishes ? PUBLISH_MERGE_NOTE : MERGE_NOTE }; }
+    case "publishing": { return { terminalHref: publishTerminalHref(entry, queue, machine), open, messageHref: null, note: PUBLISHING_MERGE_NOTE }; }
+    case "published": { return { terminalHref: null, open, messageHref: safeHref(entry.published?.link ?? "") || null, note: PUBLISHED_MERGE_NOTE }; }
+    default: { return null; }
   }
 }
 

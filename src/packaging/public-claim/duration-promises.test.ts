@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { citedMeasurementRecords,CLAIM_FILES, readProjectFile, REPO, SKIP_FIXTURE } from "./claim-fixture.ts";
+import { citedMeasurementRecords, CLAIM_FILES, readProjectFile, REPO, SKIP_FIXTURE } from "./claim-fixture.ts";
 import type { ClaimParagraph } from "./index.types.ts";
 
 /**

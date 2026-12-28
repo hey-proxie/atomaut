@@ -1,5 +1,5 @@
 import { parseLedger } from "../readings/wakes-per-row.ts";
-import { eventsOfTranscript,type TraceEvent } from "./store.ts";
+import { eventsOfTranscript, type TraceEvent } from "./store.ts";
 import type { BlockOptions, CollectedStream, PrintAction, Usage, UsageCounts } from "./trace-fixture.types.ts";
 
 export const ROW_REPO = "a11ign/a11ign";

@@ -7,7 +7,7 @@ import { REPO } from "../../../src/project/project-identity.ts";
 import { reviewerDoorPath } from "../../../src/reviewer/reviewer-door-path.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import { atomicReviewerPort, BLOCK_STATUS, claiming, FIRST_CLAIM, ghFor, H1, herdr, PR_URL, refusalOf, REPLY,review } from "./port-fixture.ts";
+import { atomicReviewerPort, BLOCK_STATUS, claiming, FIRST_CLAIM, ghFor, H1, herdr, PR_URL, refusalOf, REPLY, review } from "./port-fixture.ts";
 
 const CHECKOUT = "/work/review checkout";
 

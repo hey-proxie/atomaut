@@ -6,7 +6,7 @@
  * THE PROCESSES TOUCH NO REAL RUN: their scopes are in a slice of the test's own, outside the runs' slice, and the sample reads that slice alone. Each ends by itself.
  */
 import assert from "node:assert/strict";
-import { type ChildProcess,execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";

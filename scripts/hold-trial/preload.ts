@@ -8,7 +8,7 @@ import sqlite from "node:sqlite";
 import { getCallSites } from "node:util";
 import { isMainThread } from "node:worker_threads";
 
-import type { Callable, Patchable, Recorder, Report, Run,Site, TurnCost } from "./hold-trial.types.ts";
+import type { Callable, Patchable, Recorder, Report, Run, Site, TurnCost } from "./hold-trial.types.ts";
 
 const DELAY_MS = 5;
 const TICK_MS = 50;

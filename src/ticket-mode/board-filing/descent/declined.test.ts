@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { loadLedger, saveLedger, withDropped } from "../ledger.ts";
 import { filingsRoute } from "../route.ts";
 import type { FilingsView } from "../route.types.ts";
-import { chainBoard, LAST_TWO,NO_MORE_DECISION } from "./chain.test.support.ts";
+import { chainBoard, LAST_TWO, NO_MORE_DECISION } from "./chain.test.support.ts";
 import { decliningSentence } from "./declined.ts";
 
 const SENTENCE = "No further ticket is wanted for contrived inputs of blankComments that no real source file holds: the two inputs named under 'Found on the path' are accepted as they are.";

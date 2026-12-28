@@ -5,7 +5,7 @@
 import type { FlakeCandidate } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { failedTestOf } from "./failure-words.ts";
-import type { CheckEvent, ChecksRead, CheckStep, HeadedRead, NotedHead, ReadCheck, RedsAtHead, RerunningHead,RerunReason, RerunRecordOptions, RerunStep } from "./red-check-transitions.types.ts";
+import type { CheckEvent, ChecksRead, CheckStep, HeadedRead, NotedHead, ReadCheck, RedsAtHead, RerunningHead, RerunReason, RerunRecordOptions, RerunStep } from "./red-check-transitions.types.ts";
 
 /** The longest a red check that has others still running waits for its run to finish before the board reruns it anyway: GitHub reruns the failed jobs of a run only once the whole run has finished (A11-300). */
 export const RERUN_WAIT_MS = 45 * 60_000;
@@ -120,14 +120,10 @@ export function takenRerun(step: RerunStep, now: number): RerunStep {
  */
 export function checkStep(known: CheckHead | undefined, event: CheckEvent): CheckStep {
   switch (event.on) {
-    case "watch": { return onWatch(known, event.read, event.now);
-    }
-    case "logs": { return onLogs({ known, head: event.head, reds: event.reds, now: event.now });
-    }
-    case "unrelated-reply": { return onUnrelatedReply(event.head, event.checks, event.now);
-    }
-    case "refused": { return onRefused(event.head, event.rerun, event.why);
-    }
+    case "watch": { return onWatch(known, event.read, event.now); }
+    case "logs": { return onLogs({ known, head: event.head, reds: event.reds, now: event.now }); }
+    case "unrelated-reply": { return onUnrelatedReply(event.head, event.checks, event.now); }
+    case "refused": { return onRefused(event.head, event.rerun, event.why); }
   }
 }
 

@@ -9,7 +9,7 @@ import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-ou
 import type { Connection, ConnectionsRead } from "../remote-access/connections.types.ts";
 import { Unreachable } from "../remote-access/remote.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
-import { fileOnOwningBoard, movedRepositoryNamed, movedRepositoryOfRepository,movedRunOf, owningConnection } from "./owning-board.ts";
+import { fileOnOwningBoard, movedRepositoryNamed, movedRepositoryOfRepository, movedRunOf, owningConnection } from "./owning-board.ts";
 import type { OwningBoardBehaviour, OwningBoardDependencies } from "./owning-board.types.ts";
 
 const MOVED_TO = "hey-proxie/atomaut";

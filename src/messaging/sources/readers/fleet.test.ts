@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { observeIncidents } from "../incidents.ts";
-import { readFleetDrift,readFleetRoster, readFleetState } from "../readers.ts";
+import { readFleetDrift, readFleetRoster, readFleetState } from "../readers.ts";
 import type { FleetFilesOptions } from "./fleet.types.ts";
-import { freshDirectory, healthy, iso, MINUTE, mirrorOf,mirrorWithDifference, NOW, observeHost, readersFor } from "./readers-fixture.test.support.ts";
+import { freshDirectory, healthy, iso, MINUTE, mirrorOf, mirrorWithDifference, NOW, observeHost, readersFor } from "./readers-fixture.test.support.ts";
 
 const stateFile = (content: unknown, writtenAt: number = NOW) => {
   const path = join(freshDirectory(), "fleet-watch-state.json");

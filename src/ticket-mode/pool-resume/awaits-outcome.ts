@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isOutcomeWritten,parseOutcome } from "../pool-settle/pool-outcome.ts";
+import { isOutcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 

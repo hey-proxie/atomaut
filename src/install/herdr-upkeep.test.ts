@@ -7,7 +7,7 @@ import {
 type PluginFailure,
   readHerdrStatus, reinstallPlugin, writeHerdrStatus, } from "./herdr-upkeep.ts";
 import type { PluginIdentity } from "./herdr-upkeep.types.ts";
-import { afterRun, installs, NEW_ID, NEWER,OK, OLD_ID, OLD_ROOT, pluginsJson, REPO, statusText, TAGS, webUi, world } from "./herdr-upkeep/herdr-upkeep-fixture.ts";
+import { afterRun, installs, NEW_ID, NEWER, OK, OLD_ID, OLD_ROOT, pluginsJson, REPO, statusText, TAGS, webUi, world } from "./herdr-upkeep/herdr-upkeep-fixture.ts";
 import type { RunResult } from "./service.ts";
 
 const states = (text: string) => integrationStates(text).map(({ name, state, detail }) => [name, state, detail]);

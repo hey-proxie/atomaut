@@ -10,7 +10,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { classifyEntry, heldEntries, processStrings } from "../../prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import { age, DEAD_SESSION, makeRoot, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
-import { leftover,NOTHING_LIVE } from "../prune-temporary/prune-temporary.test.support.ts";
+import { leftover, NOTHING_LIVE } from "../prune-temporary/prune-temporary.test.support.ts";
 import type { ReadyCheck } from "./prune-tmp.e2e.test.types.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("removal-log-"), "worktree-removals");

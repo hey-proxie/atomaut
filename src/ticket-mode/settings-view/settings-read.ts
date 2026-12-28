@@ -207,8 +207,8 @@ function ticketsSection(host: Json): Section {
 function writerOfHost(host: Json): WriterOfHost {
   const writer = isObject(host.tickets) && isObject(host.tickets.writer) ? host.tickets.writer : {};
   return {
-    ...((typeof writer.model === "string") && { writerModel: writer.model }),
-    ...((typeof writer.effort === "string") && { writerEffort: writer.effort }),
+    ...(typeof writer.model === "string" && { writerModel: writer.model }),
+    ...(typeof writer.effort === "string" && { writerEffort: writer.effort }),
   };
 }
 

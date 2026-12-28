@@ -23,7 +23,7 @@ export const writeStore = (path: string, lines: string[]) => writeFileSync(path,
  * @param type whether the line is an assistant's or a user's
  * @param at the time the line was written, in milliseconds
  */
-export const message = (type: "assistant" | "user", at: number) => JSON.stringify({ type, timestamp: new Date(at).toISOString(), uuid: `u${at}`, message: { role: type, content: "x", ...((type === "assistant") && { usage: { input_tokens: 1, output_tokens: 1 } }) } });
+export const message = (type: "assistant" | "user", at: number) => JSON.stringify({ type, timestamp: new Date(at).toISOString(), uuid: `u${at}`, message: { role: type, content: "x", ...(type === "assistant" && { usage: { input_tokens: 1, output_tokens: 1 } }) } });
 /**
  * An attachment's timestamp is not a message's, so it does not make a session working.
  * @param at the time the attachment is stamped, in milliseconds

@@ -1,7 +1,7 @@
 /**
  * Reads which row and which lane instance this session holds, and whether its lane is persistent or spare, for the claim that asks.
  */
-import { renameSync,writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
 import { homeProjectDeclaration } from "../project/project-config.ts";

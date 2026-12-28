@@ -12,7 +12,7 @@ import { repositoryPathKey } from "../plugins/fakes/repository/code-host-reposit
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { NOW } from "./board/board-cases.test.support.ts";
-import { fakeBoard,serveFakeBoard } from "./board/fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./board/fake-board.test.support.ts";
 import type { InputSchemaRequired } from "./board/fake-board.test.support.types.ts";
 import { replyTo } from "./protocol.ts";
 import { closingAfter, hostFileOn, rpc } from "./server.test.support.ts";

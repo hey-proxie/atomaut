@@ -1,7 +1,7 @@
-import { buildFixtureRepository,committedIn, LONG_AFTER, newRepository, pruneWorktrees, repositoryAt, unknownStatusFixture, withRemoved } from "./prune-worktrees-fixture.ts";
+import { buildFixtureRepository, committedIn, LONG_AFTER, newRepository, pruneWorktrees, repositoryAt, unknownStatusFixture, withRemoved } from "./prune-worktrees-fixture.ts";
 
 import assert from "node:assert/strict";
-import { existsSync,rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 

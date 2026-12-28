@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import type { Server } from "http";
 
-import { lines,REQUEST, temporaryDirectory } from "./otel-receiver.test.support.ts";
+import { lines, REQUEST, temporaryDirectory } from "./otel-receiver.test.support.ts";
 import type { FixturePair, FixturePayload, PairChange, PostOptions, ReceiverBody } from "./otel-receiver.types.ts";
 import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArguments, UNATTRIBUTED } from "./otel-receiver-program.ts";
 
@@ -79,7 +79,7 @@ async function withReceiver(body: ReceiverBody, { storePath = join(temporaryDire
   const server = await createReceiver({ storePath, log: (line) => { logged.push(line); }, ...options });
   const url = await listeningUrl(server);
   const post = (payload: BodyInit, { path = "/v1/logs", headers = { "content-type": "application/json" }, method = "POST" }: PostOptions = {}) =>
-    fetch(`${url}${path}`, { method, headers, ...((method === "POST") && { body: typeof payload === "string" ? payload : JSON.stringify(payload) }) });
+    fetch(`${url}${path}`, { method, headers, ...(method === "POST" && { body: typeof payload === "string" ? payload : JSON.stringify(payload) }) });
   try {
     await body({ post, storePath, logged, server });
   } finally {

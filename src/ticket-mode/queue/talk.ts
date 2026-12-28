@@ -1,5 +1,5 @@
 import { isParked, runActions } from "../board-view/pull-status-and-notes.ts";
-import { type Entry, find, type Queue,replace, talkRound } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace, talkRound } from "./queue-entries-and-outcomes.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { logEvent } from "./run-log.ts";
 import type { TalkFailure } from "./run-log.types.ts";

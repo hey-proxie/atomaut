@@ -8,7 +8,7 @@ import type { QueueRead } from "../board/board-reads.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
-import type { RestartDependencies,ServiceControl } from "./restart-tool.types.ts";
+import type { RestartDependencies, ServiceControl } from "./restart-tool.types.ts";
 
 /** How long the board is waited for after the restart, and how often it is asked. */
 export const HEALTH_WAIT_MS = 90_000;

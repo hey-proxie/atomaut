@@ -11,9 +11,9 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { loadLedger, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { duringBoardStop } from "../pool/board-stop.ts";
 import { logOf } from "../queue/run-log.ts";
-import { type BoardDependencies,FEEDBACK_MS, idleBlockersOf, overrideOf, retroOf, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps } from "../server.ts";
+import { type BoardDependencies, FEEDBACK_MS, idleBlockersOf, overrideOf, retroOf, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps } from "../server.ts";
 import { claimantOf } from "../settings/settings.ts";
-import { board, inProgress, KEY, sayingOnStderr, sayingOnStderrSync,ticket } from "./board-fixture.ts";
+import { board, inProgress, KEY, sayingOnStderr, sayingOnStderrSync, ticket } from "./board-fixture.ts";
 import type { QueuedLogLine, ScheduledSweep, Settled, TurnRun } from "./feedback-sweeps.types.ts";
 
 test("A11-106: the feedback sweeps are each scheduled on the feedback cadence, and a sweep that throws does not stop the others", () => {

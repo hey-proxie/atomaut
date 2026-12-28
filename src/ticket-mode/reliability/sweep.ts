@@ -19,7 +19,7 @@ import { BACKFILLED, figureOfDescription, readFigure, RELIABILITY_LABEL } from "
 import { changeWatches, loadWatches, reliabilityWatchesPath } from "./store.ts";
 import type { WatchesFile } from "./store.types.ts";
 import type { DoStepJob, ParsedPackage, Step, SweepRead } from "./sweep.types.ts";
-import { readingsOf,reopenComment } from "./text.ts";
+import { readingsOf, reopenComment } from "./text.ts";
 import { advance, doesOweReopen, newWatch, reopened, reopenStepDone } from "./watch.ts";
 import type { Facts, Watch } from "./watch.types.ts";
 

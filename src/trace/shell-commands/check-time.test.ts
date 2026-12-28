@@ -7,7 +7,7 @@ import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.t
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TraceEvent } from "../store.ts";
 import { checkKindOf } from "./check-kind.ts";
-import { checkTime, main,renderCheckTime } from "./check-time-program.ts";
+import { checkTime, main, renderCheckTime } from "./check-time-program.ts";
 
 const AT = Date.parse("2026-10-04T10:00:00Z");
 const turnCount = { value: 0 };

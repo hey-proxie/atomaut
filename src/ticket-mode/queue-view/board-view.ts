@@ -4,7 +4,7 @@
  * The rule the page and the pool both apply is defined here once: `queue.ts` and `pool.ts` import `HANDED_BACK` and `isParked` from here rather than restating them.
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { type CheckRecord, type ChecksFile,followUpText, namedOwner, runnerPhrase } from "../after-merge/checks.ts";
+import { type CheckRecord, type ChecksFile, followUpText, namedOwner, runnerPhrase } from "../after-merge/checks.ts";
 import { personItemOf } from "../after-merge/dispatch.ts";
 import { isFollowUpDecided } from "../after-merge/follow-up.ts";
 import { describeObserve, windowEnd } from "../after-merge/observe.ts";
@@ -13,7 +13,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls, pullsOf, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
-import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WorkView,WriterFormValues, WriterRunActions, WriterRunView, WriterStartState } from "./board-view.types.ts";
+import type { AfterMergeCheck, GrillChoice, LabelledViewTicket, NeedsView, TicketCheck, UnlistedPull, ViewConnection, WorkView, WriterFormValues, WriterRunActions, WriterRunView, WriterStartState } from "./board-view.types.ts";
 
 /**
  * The model and effort a run uses, as its row names them: a ticket still to be planned names its planning run's too, and one worked from a

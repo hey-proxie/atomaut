@@ -16,7 +16,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import type { HoldStubFinalState, HoldStubState } from "./pr-hold.e2e.types.ts";
-import { DISPLACED_NOT_HELD_EXIT, PR,PR_HOLD_CLI } from "./pr-hold.test.support.ts";
+import { DISPLACED_NOT_HELD_EXIT, PR, PR_HOLD_CLI } from "./pr-hold.test.support.ts";
 
 const EXECUTABLE = 0o755;
 

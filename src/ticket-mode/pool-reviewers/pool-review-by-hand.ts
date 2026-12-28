@@ -26,12 +26,12 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { answerableReview, earlierBlock, isReviewPostedAt, isReviewPostedSince,reviewVerdict, reviewWordAt, standingBlock, startedWords, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt, isReviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startedWords, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import type { Ask, Asked, DecisionsSince,HandReview, RestartableOption, RestartOption } from "./pool-review-by-hand.types.ts";
-import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isBodyChangedSinceReview,isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
+import type { Ask, Asked, DecisionsSince, HandReview, RestartableOption, RestartOption } from "./pool-review-by-hand.types.ts";
+import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isBodyChangedSinceReview, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
 
 

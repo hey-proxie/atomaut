@@ -7,7 +7,7 @@ import { closesReferences } from "../acceptance-commands/acceptance-report-and-c
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
-import { CONSUMER_DECLARATION_KEYWORD,doesValueMatch, parseConsumerDeclarations, valueAtKey } from "../project/consumer-declaration.ts";
+import { CONSUMER_DECLARATION_KEYWORD, doesValueMatch, parseConsumerDeclarations, valueAtKey } from "../project/consumer-declaration.ts";
 import type { ConsumerDeclaration, ConsumerDeclarationError } from "../project/consumer-declaration.types.ts";
 import type { ConsumerDeclarationReport, ConsumerDeclarationVerdict, ConsumerFileReader, ConsumerJsonRead, ConsumerTextReader } from "./consumer-declaration-check.types.ts";
 

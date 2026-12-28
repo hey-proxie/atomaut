@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
-import type { Instance,PullRequest, RowRef, TrackerRef, Transcript } from "../wakes-per-row/index.types.ts";
+import type { Instance, PullRequest, RowRef, TrackerRef, Transcript } from "../wakes-per-row/index.types.ts";
 import { wakesBySession } from "../wakes-per-row/ledger-matching.ts";
 import { report, rowName } from "../wakes-per-row/reading-report.ts";
 import { readOneTranscript } from "../wakes-per-row/transcript-reading.ts";

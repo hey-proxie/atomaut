@@ -8,7 +8,7 @@ import { PUBLISHED_FILE } from "../../plugins/contracts/publisher.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "./brief-common.ts";
 import { instructionText } from "./instruction-text.ts";
-import type { PublishedLinksFile,PublishResult, PublishRun } from "./publish-protocol.types.ts";
+import type { PublishedLinksFile, PublishResult, PublishRun } from "./publish-protocol.types.ts";
 
 /**
  * A publish run's brief, as markdown: post the pull requests a person chose with this machine's instruction, and write down the messages it

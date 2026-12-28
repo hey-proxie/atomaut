@@ -9,7 +9,7 @@ import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import type { DuringHooks,FakeTicketOptions, Reads } from "./changed-tickets.types.ts";
+import type { DuringHooks, FakeTicketOptions, Reads } from "./changed-tickets.types.ts";
 
 const MINUTE = 60_000;
 /** Finished and unsettled, with a pull request open, so its state and its text are both followed. */

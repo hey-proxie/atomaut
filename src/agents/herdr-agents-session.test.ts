@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agentStartArguments, closedNote, openPane, ORG_SESSION, readAgents,readAgentSessions } from "./herdr-agents.ts";
+import { agentStartArguments, closedNote, openPane, ORG_SESSION, readAgents, readAgentSessions } from "./herdr-agents.ts";
 
 /** A herdr that answers each verb the way the live one does, recording every argv. */
 function herdr() {

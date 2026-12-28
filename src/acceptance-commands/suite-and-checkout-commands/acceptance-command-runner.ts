@@ -5,7 +5,7 @@ import { execFileSync, execSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { CommandWhere, ExecFailure, LeadingCdRequest, LeadingCdRewrite, QuotedCdTarget, RunnerActs, RunnerTree,RunOptions } from "./acceptance-command-runner.types.ts";
+import type { CommandWhere, ExecFailure, LeadingCdRequest, LeadingCdRewrite, QuotedCdTarget, RunnerActs, RunnerTree, RunOptions } from "./acceptance-command-runner.types.ts";
 
 /**
  * The `cd` that opens a command: the start of the line, or the start of the `bash -c '...'` string that is the command.

@@ -14,7 +14,7 @@ import { ReadFailure } from "./ReadFailure.tsx";
 import { RestoreBackups } from "./RestoreBackups.tsx";
 import { ReviewDialog } from "./ReviewDialog.tsx";
 import { editableRows, filesStaged, idOf, PAGE_WORDS, remoteNote, stagedIn } from "./settings-model.ts";
-import type { EditableRows, EditingOfInputs,SettingsBannersProps, SettingsBodyProps, SettingsContentOfProps, SettingsPageProps, SettingsSectionsProps } from "./SettingsPage.types.ts";
+import type { EditableRows, EditingOfInputs, SettingsBannersProps, SettingsBodyProps, SettingsContentOfProps, SettingsPageProps, SettingsSectionsProps } from "./SettingsPage.types.ts";
 import { SettingsSkeleton } from "./SettingsSkeleton.tsx";
 import { UnsavedBars } from "./UnsavedBar.tsx";
 import { useDrafts } from "./use-drafts.ts";

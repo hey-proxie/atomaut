@@ -10,7 +10,7 @@ import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, Row
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows.ts";
 import type { RefusalOptions } from "./index.types.ts";
-import type { MessagingHelpers,PluginDependencies, PublishingHelpers, ReviewerHelpers } from "./manifest.types.ts";
+import type { MessagingHelpers, PluginDependencies, PublishingHelpers, ReviewerHelpers } from "./manifest.types.ts";
 import { corePolicy } from "./policy.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
 
@@ -159,6 +159,6 @@ export function loadedCodeHost(environment: NodeJS.ProcessEnv = process.env): Co
  * @param options.recordCalls whether the fetch records its calls, when set
  */
 export function lightPluginDependencies({ env: environment, stateDir, pick, clones = {}, review, recordCalls }: LightPluginDependenciesOptions): Omit<PluginDependencies, "reviewing" | "messaging" | "publishing"> {
-  return { env: environment, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${quietRefusedRead(line)}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...((recordCalls === true) && { recordCalls }), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
+  return { env: environment, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${quietRefusedRead(line)}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...(recordCalls === true && { recordCalls }), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
     probe: realProbe, rows: coreRowsHelpers, place: realPlace };
 }

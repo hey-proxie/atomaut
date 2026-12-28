@@ -8,7 +8,7 @@ import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { filedUnqueued } from "../../operator/filed.ts";
 import { filingsRoute } from "../route.ts";
 import type { FilingsView } from "../route.types.ts";
-import { BEFORE_PAREN, chainBoard, IN_HEAD, LAST_TWO,UNBALANCED, WRONG_NAME } from "./chain.test.support.ts";
+import { BEFORE_PAREN, chainBoard, IN_HEAD, LAST_TWO, UNBALANCED, WRONG_NAME } from "./chain.test.support.ts";
 import type { BetweenStep } from "./replay.test.types.ts";
 
 const found = (key: string) => [{ key, title: key, status: "Todo", statusType: "unstarted", project: null }];

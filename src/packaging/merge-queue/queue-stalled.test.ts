@@ -15,7 +15,7 @@ import { newestConclusion } from "../../ci/newest-check-run.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, DEFAULT_STALL_THRESHOLD_MS, examinePr, headCommittedAt,mergeTreeConflict, neverScheduledLine, neverScheduledVerdict, stalledVerdict, supersededLine, supersedingGateVerdict } from "../../queue/queue-stalled-program.ts";
+import { DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, DEFAULT_STALL_THRESHOLD_MS, examinePr, headCommittedAt, mergeTreeConflict, neverScheduledLine, neverScheduledVerdict, stalledVerdict, supersededLine, supersedingGateVerdict } from "../../queue/queue-stalled-program.ts";
 import type { GateRunLink } from "./queue-stalled.types.ts";
 
 /** A head no clone holds: by the program (`file`) and its arguments (`args`), what the real `git log` says of these invented shas. */

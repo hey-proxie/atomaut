@@ -14,7 +14,7 @@ import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { ExecOptions,ExecResult, PluginRepairs } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult, PluginRepairs } from "../../../src/plugins/manifest.types.ts";
 import { parseProjectDeclaration } from "../../../src/project/project-config.ts";
 import { editProjectDeclaration } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { preflightChecks } from "./preflight-checks.ts";

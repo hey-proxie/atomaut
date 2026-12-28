@@ -17,7 +17,7 @@ import { holderWords, isElastic } from "./elastic.ts";
 import type { ElasticLease, HolderNames } from "./elastic.types.ts";
 import type { Lease, Ledger, ReadLook, Wanted } from "./index.types.ts";
 import { BREAK_CHECK_LEASE } from "./lease-parts.ts";
-import { isWide,tokensLeft } from "./ledger.ts";
+import { isWide, tokensLeft } from "./ledger.ts";
 
 /** How long an ask waits before it calls cores back. */
 export const ASK_CALLS_AFTER_MS = 60_000;

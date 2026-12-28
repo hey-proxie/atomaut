@@ -21,7 +21,7 @@ import { recordLook } from "./ended-children.ts";
 import type { LookReads } from "./ended-children.types.ts";
 import { Hold, keyOf, nameOf } from "./hold.ts";
 import type { Cause } from "./hold.types.ts";
-import type { Finding,NoticeOptions, NoticeSeams, Stretch } from "./read-notice.types.ts";
+import type { Finding, NoticeOptions, NoticeSeams, Stretch } from "./read-notice.types.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
 import { isMemoryPressed } from "./state.ts";

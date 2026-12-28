@@ -10,7 +10,7 @@ import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-
 import { firstPassOf } from "../outcomes/rollup.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { repositoryOfProject } from "./project-repository.ts";
-import type { Group, OutcomeLogCacheSlot,SharedKind, Suggestion, SuggestionInput, SuggestionView, SuggestOptions, TicketKind } from "./suggest-model.types.ts";
+import type { Group, OutcomeLogCacheSlot, SharedKind, Suggestion, SuggestionInput, SuggestionView, SuggestOptions, TicketKind } from "./suggest-model.types.ts";
 
 /** The repository named on the description's own `**Repository:** <repo>` line, which the board's ticket writers end a description with. */
 const REPOSITORY_LINE = /^\*\*Repository:\*\*\s*`?([\w.-]+)`?\s*$/m;

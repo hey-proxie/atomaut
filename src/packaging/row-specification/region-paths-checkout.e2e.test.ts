@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { type GitSandbox,withGitSandbox } from "../../lib/git/git-sandbox.ts";
+import { type GitSandbox, withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { WorkingDirectoryRead } from "./region-paths-checkout.types.ts";
 

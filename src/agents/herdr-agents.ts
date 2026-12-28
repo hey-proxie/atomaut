@@ -4,7 +4,7 @@
  */
 import { utimes } from "node:fs/promises";
 
-import { derivedName,HERDR_AGENT_RULE } from "../derived-name.ts";
+import { derivedName, HERDR_AGENT_RULE } from "../derived-name.ts";
 import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { defaultRun, defaultRunAsync } from "../herdr-agents/herdr-runner.ts";
 import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/paneless-marking.ts";
@@ -12,7 +12,7 @@ import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/processes/session-bus.ts";
 import { privateTemporaryEnvironment, runTemporaryDirectory, TMPDIR_ENV } from "../test-host/session-temporary.ts";
 import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
-import type { AgentsAndPanes, AgentStartOptions, CreateAnswer,HerdrRun, HerdrRunAsync, LabelAndStatus, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusal, PaneRefusalCaused, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, ReadAgentsOptions, SessionOption } from "./herdr-agents.types.ts";
+import type { AgentsAndPanes, AgentStartOptions, CreateAnswer, HerdrRun, HerdrRunAsync, LabelAndStatus, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusal, PaneRefusalCaused, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, ReadAgentsOptions, SessionOption } from "./herdr-agents.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 export { herdrAnswer, herdrRun, herdrRunAsync, herdrRunQuietlyAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
 export type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
@@ -131,7 +131,7 @@ function parseListing(raw: string): AgentsAndPanes | null {
  */
 function listingOfWorkspaces(workspaces: unknown): AgentsAndPanes | null {
   if (!Array.isArray(workspaces)) return null;
-  const agents = workspaces.map((w) => ({ label: String(w.label ?? ""), status: String(w.agent_status ?? "unknown"), ...((typeof w?.workspace_id === "string") && { workspace: w.workspace_id }) }));
+  const agents = workspaces.map((w) => ({ label: String(w.label ?? ""), status: String(w.agent_status ?? "unknown"), ...(typeof w?.workspace_id === "string" && { workspace: w.workspace_id }) }));
   const panes = new Map(workspaces.flatMap((w): [string, string][] => (typeof w?.workspace_id === "string" ? [[String(w.label ?? ""), rootPaneOf(w.workspace_id)]] : [])));
   return { agents, panes };
 }

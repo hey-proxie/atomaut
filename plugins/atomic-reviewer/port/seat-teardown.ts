@@ -6,10 +6,10 @@ import { join } from "node:path";
 import type { CloseAnswer, RetireAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { forgetReady } from "./checkout-ready.ts";
 import { herdrOf, listedOf } from "./herdr-reads.ts";
-import { boardOf, checkoutPathOf,existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf } from "./port-context.ts";
+import { boardOf, checkoutPathOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { PortRefusal } from "./review-start.types.ts";
-import type { CheckoutChanges,CheckoutRemovalOptions, ClosedAnswer, DiscardReportOptions, RetireOptions, UncommittedRead, WorkspacesFirstOptions } from "./seat-teardown.types.ts";
+import type { CheckoutChanges, CheckoutRemovalOptions, ClosedAnswer, DiscardReportOptions, RetireOptions, UncommittedRead, WorkspacesFirstOptions } from "./seat-teardown.types.ts";
 import { rootOf } from "./seats.ts";
 import { isVerdictFileFor } from "./verdict-files.ts";
 

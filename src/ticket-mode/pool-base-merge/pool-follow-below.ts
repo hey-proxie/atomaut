@@ -16,7 +16,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { numberOf } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound } from "../stacked-pulls/stack-restack.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-import type { Ask,Asked, Below, Followed, FollowInput, FollowSweep, MemberInput, WithBelow } from "./pool-follow-below.types.ts";
+import type { Ask, Asked, Below, Followed, FollowInput, FollowSweep, MemberInput, WithBelow } from "./pool-follow-below.types.ts";
 import { followHead } from "./pool-restack-close.ts";
 
 

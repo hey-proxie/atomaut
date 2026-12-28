@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { gateState,REPO } from "./gate-snapshot-read.test.support.ts";
+import { gateState, REPO } from "./gate-snapshot-read.test.support.ts";
 import { main } from "./gate-snapshot-read-program.ts";
 
 const READER = fileURLToPath(new URL("gate-snapshot-read.ts", import.meta.url));

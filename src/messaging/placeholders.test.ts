@@ -10,7 +10,7 @@ import { COMPLETION_FILE, writeCompletion } from "../lib/state-files/tick-comple
 import { forgetActivation } from "../plugins/active.ts";
 import { fakeRow, fakeRowPull, messagingHost, noGh } from "../plugins/fakes/messages/messaging-world.test.support.ts";
 import { createLedger } from "./ledger/ledger.ts";
-import { createGhReaders, parsePlaceholders,PLACEHOLDER_NAMES } from "./placeholders.ts";
+import { createGhReaders, parsePlaceholders, PLACEHOLDER_NAMES } from "./placeholders.ts";
 import type { Readers, RunStatus, WorldRefusal } from "./placeholders.types.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createReply } from "./replies/reply.ts";

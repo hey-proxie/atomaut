@@ -6,12 +6,12 @@ import type { Line } from "../decisions/ticket-decisions.types.ts";
 import { isBoardMoved } from "../pool-ticket-text/after-merge-move.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { Runner } from "./checks.ts";
-import { doesNameLine, EVIDENCE_CHARS, isPlannedRunnerNeeded,lineKey } from "./checks.ts";
+import { doesNameLine, EVIDENCE_CHARS, isPlannedRunnerNeeded, lineKey } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { ObserveSpec } from "./observe.ts";
 import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS } from "./observe.ts";
 import type { BulletRead, CheckFields, CheckInput, Cursor, FieldValue, ObserveRefusalNeed, PlannedCheckFields, PlannedCheckInput, PlannedChecksReading, Written } from "./plan-section.types.ts";
-import { WORK_TITLE_CHARS,workTitleOf } from "./work.ts";
+import { WORK_TITLE_CHARS, workTitleOf } from "./work.ts";
 import { workWordIn } from "./work-words.ts";
 
 /** The plan section the planner names each After-merge check's runner in. */
@@ -447,5 +447,5 @@ function agentWindow(runner: string, fields: CheckFields, value: FieldValue): nu
  * @returns the planned check
  */
 function plannedCheck(check: PlannedCheckFields): PlannedCheck {
-  return { line: check.line, runner: check.runner as Runner, ...(check.escalation !== undefined && { escalation: check.escalation }), ...((typeof check.observe === "object") && { observe: check.observe }), evidence: check.evidence, ...(check.delay !== undefined && { window: check.delay }), ...(check.ticket !== undefined && { ticket: check.ticket }), ...(check.reads !== undefined && { reads: check.reads }) };
+  return { line: check.line, runner: check.runner as Runner, ...(check.escalation !== undefined && { escalation: check.escalation }), ...(typeof check.observe === "object" && { observe: check.observe }), evidence: check.evidence, ...(check.delay !== undefined && { window: check.delay }), ...(check.ticket !== undefined && { ticket: check.ticket }), ...(check.reads !== undefined && { reads: check.reads }) };
 }

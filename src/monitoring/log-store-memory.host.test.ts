@@ -91,7 +91,7 @@ function dashboardQueries(directory: string): Query[] {
   return panels
     .filter((panel) => panel.datasource?.uid === "victorialogs")
     .flatMap((panel) => panel.targets ?? [])
-    .map(({ queryType = "instant", expr }) => ({ path: paths[queryType] ?? "query", query: expr.replaceAll("host:in($host)", "*"), from: DAY_MS, ...((queryType === "statsRange") && { step: "5m" }) }));
+    .map(({ queryType = "instant", expr }) => ({ path: paths[queryType] ?? "query", query: expr.replaceAll("host:in($host)", "*"), from: DAY_MS, ...(queryType === "statsRange" && { step: "5m" }) }));
 }
 
 /** What the store at `logs` refuses when `queries` and ten `atomaut errors` over a day are asked at once, as the test of `context` sees it. */

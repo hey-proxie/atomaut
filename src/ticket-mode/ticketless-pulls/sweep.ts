@@ -29,7 +29,7 @@ import { repositoryLead, ticketlessLead, ticketlessSignal } from "./detect.ts";
 import { HandOffs } from "./hand-off-sweep.ts";
 import type { GateAnswer, GateStop, PullTries, RerunTries } from "./index.types.ts";
 import { loadRerunTries, saveRerunTries } from "./rerun-tries.ts";
-import type { OutsidersPull,PullReading, PullSnapshot, Sweep, UrlPredicate, WatchedRepositories } from "./sweep.types.ts";
+import type { OutsidersPull, PullReading, PullSnapshot, Sweep, UrlPredicate, WatchedRepositories } from "./sweep.types.ts";
 import { answerUnstartedRemoval } from "./unstarted-removal.ts";
 /** The boards whose sweep is running now: a refresh that starts while the last one's sweep is still filing leaves it to finish, rather than hand a pull request off a second time beside it. */
 const running = new WeakMap<PoolContext, number>();

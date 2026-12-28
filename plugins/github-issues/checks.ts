@@ -1,7 +1,7 @@
 // @ts-check
 /** The token is read to prove it is there, and never printed. */
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { IssuesSettings } from "./index.types.ts";
 import { describeSource, issuesSettings, readToken } from "./settings.ts";
 

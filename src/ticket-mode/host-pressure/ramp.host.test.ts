@@ -28,7 +28,7 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { liveScopeSeams } from "../run-scope/live.ts";
 import { scopeShell } from "../run-scope/scope.ts";
 import type { Ramped } from "./ramp.host.types.ts";
-import type { Allocation, Cleanup,Condition, ScopeOptions, StartedScope } from "./ramp.host.types.ts";
+import type { Allocation, Cleanup, Condition, ScopeOptions, StartedScope } from "./ramp.host.types.ts";
 import { Relief } from "./relief.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";

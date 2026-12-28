@@ -13,7 +13,7 @@ import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { createKnownPool } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import { heldRepositoryOf, holdRepository,holdWords } from "./holds.ts";
+import { heldRepositoryOf, holdRepository, holdWords } from "./holds.ts";
 import { movedRepositoryNamed } from "./owning-board.ts";
 import { isAwaitingPushAnswer, isRefusalFresh, PUSH_CHECK_EVERY_MS, PUSH_CHECK_RETRY_MS, repositoriesDueForPushCheck } from "./push-access.ts";
 import type { PushQuestionAnswer } from "./push-access.types.ts";

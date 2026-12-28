@@ -9,7 +9,7 @@ import { isWake } from "../../readings/wakes-per-row.ts";
 import { baseName, ENV_ASSIGNMENT, segmentsOf, SETUP_COMMANDS, unquote } from "../shell-commands/shell-segments.ts";
 import type { Rec } from "../store.ts";
 import { readRecords, tokensOf } from "../store.ts";
-import type { ContentBlock, Growth, GrowthRead, GrowthReading, Message, PositionedRecord, Query, Request, RequestKey, StepInput, StepResult, Tally, ThreadSpan, ThreadState, ThreadStates, WindowRead,Writer, WriterInput } from "./growth.types.ts";
+import type { ContentBlock, Growth, GrowthRead, GrowthReading, Message, PositionedRecord, Query, Request, RequestKey, StepInput, StepResult, Tally, ThreadSpan, ThreadState, ThreadStates, WindowRead, Writer, WriterInput } from "./growth.types.ts";
 
 /**
  * Growth is read from the transcripts, not the store: a turn stored before `toolCall` names no tool. A request writes the result of the tool before it to the cache, and only the next request reads it, so growth belongs to the request one earlier.

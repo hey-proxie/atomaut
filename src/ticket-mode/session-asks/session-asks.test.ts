@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { BOARD_LINES_2026_10_25 } from "../after-merge/board-lines-fixture.ts";
-import { type CheckRecord, type ChecksFile,emptyChecks, seedChecks } from "../after-merge/checks.ts";
+import { type CheckRecord, type ChecksFile, emptyChecks, seedChecks } from "../after-merge/checks.ts";
 import type { ListedRun } from "../after-merge/checks.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
 import { syncAfterMergeChecks } from "../after-merge/sweep.ts";

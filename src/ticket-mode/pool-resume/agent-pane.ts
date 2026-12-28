@@ -1,7 +1,7 @@
 /**
  * The run's agent reached by its pane: the herdr target it is asked at, a read of its screen, and the prompt the board sends it.
  */
-import { herdrReason, type ListedAgent,readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
+import { herdrReason, type ListedAgent, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

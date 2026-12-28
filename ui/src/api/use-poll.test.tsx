@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 
 import { usePoll } from "./use-poll.ts";
-import { advance, fail, held, LOCAL, ok, scripted,seen, setVisibility } from "./use-poll-fixture.ts";
+import { advance, fail, held, LOCAL, ok, scripted, seen, setVisibility } from "./use-poll-fixture.ts";
 
 beforeEach(() => {
   rstest.useFakeTimers();

@@ -1,5 +1,5 @@
 /** A held pull request waiting on the asking row is no competitor for its files (#2493): each negative control stays beside the positive one. */
-import { fakeRow, fakeWorld, fileOverlapReason, lookupBlockersOf, lookupOpenPrFiles, oneRepository, openPull, pr, prClosing,REGION_FILE, unreached } from "./row-claim-file-overlap-fixture.ts";
+import { fakeRow, fakeWorld, fileOverlapReason, lookupBlockersOf, lookupOpenPrFiles, oneRepository, openPull, pr, prClosing, REGION_FILE, unreached } from "./row-claim-file-overlap-fixture.ts";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

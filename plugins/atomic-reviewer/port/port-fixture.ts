@@ -10,7 +10,7 @@ import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { atomicReviewerPort as portOver, verdictFileIn as verdictFileOver, verdictReader } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
-import type { CheckConclusion, HeldPull,PortOptions, Reviewed, ReviewInput, StartingPortOptions, Status, TokenMint, VerdictTree } from "./port-fixture.types.ts";
+import type { CheckConclusion, HeldPull, PortOptions, Reviewed, ReviewInput, StartingPortOptions, Status, TokenMint, VerdictTree } from "./port-fixture.types.ts";
 
 export const PR_URL = `https://github.com/${REPO}/pull/7`;
 export const at = (ms: number) => new Date(ms).toISOString();

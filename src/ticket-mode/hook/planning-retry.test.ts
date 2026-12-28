@@ -12,7 +12,7 @@ import { stopVerdict, toolVerdict } from "../hook.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
 import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
-import type { GivenRow, MissingMark,RetriedMark } from "./planning-retry.types.ts";
+import type { GivenRow, MissingMark, RetriedMark } from "./planning-retry.types.ts";
 import { bash } from "./tool-call-fixture.ts";
 
 const PULL_A = "https://github.com/a11ign/agent-org/pull/1841";

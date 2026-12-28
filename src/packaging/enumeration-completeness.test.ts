@@ -38,7 +38,7 @@
  * Nothing here calls the real gh or git: the fetchers read the fake code host or an injected run.
  */
 import assert from "node:assert/strict";
-import { existsSync,readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 

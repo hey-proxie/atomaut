@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
 import { privateBase } from "../../test-host/private-temporary.ts";
-import type { MemoryFolderPlace, MemoryPlaceGiven,MemoryPlaceSeams } from "./place.types.ts";
+import type { MemoryFolderPlace, MemoryPlaceGiven, MemoryPlaceSeams } from "./place.types.ts";
 
 const SHARED_MEMORY = "/dev/shm";
 

@@ -1,5 +1,5 @@
 /** One run of some test files (HEY-441): the suite's runner under the slow-core config, on one core beside a busy process for the slow run, and what it wrote of each file. */
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

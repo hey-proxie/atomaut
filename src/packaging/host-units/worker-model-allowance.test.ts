@@ -8,10 +8,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { hostUnitDrift, permissionModeDrift, sessionModelDrift } from "../../host-units.ts";
-import { liveClaudeSessions,sessionModelNotes } from "../../host-units/gh-wrapper-and-notes.ts";
+import { liveClaudeSessions, sessionModelNotes } from "../../host-units/gh-wrapper-and-notes.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
-import { answered, inTemporaryDirectory,keys, NO_SYSTEMD, rosterSeats, sessionsDirectory, settings, tierRows } from "./host-units-fixture.ts";
+import { answered, inTemporaryDirectory, keys, NO_SYSTEMD, rosterSeats, sessionsDirectory, settings, tierRows } from "./host-units-fixture.ts";
 
 testEach("agent-org#795: a worker on a model NEITHER the org nor the router names is still the finding, and it says the router's Haiku is allowed", [
   { name: "names what it found", check: (detail: string) => assert.match(detail, /`claude-sonnet-5`/, "it names what it found") },

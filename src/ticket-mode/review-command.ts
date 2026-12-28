@@ -15,7 +15,7 @@ import type { Providers } from "./providers/providers.types.ts";
 import type { HeldGiven, OnDemandGiven, PostedReviewGiven, ReviewAnswer, ReviewCommandArguments, ReviewerChoice, StartGiven } from "./review-command.types.ts";
 import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
 import type { ReviewerMemory } from "./reviewer-port/reviewer-memory-file.types.ts";
-import { gateReviewJudge, isReviewPostedAt,readReviewerMemory, reviewerMemoryPath, reviewWordAt, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import { gateReviewJudge, isReviewPostedAt, readReviewerMemory, reviewerMemoryPath, reviewWordAt, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import type { ActivationSeams } from "./server/instance.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
 import { claimantOf, readTicketSettings } from "./settings/settings.ts";

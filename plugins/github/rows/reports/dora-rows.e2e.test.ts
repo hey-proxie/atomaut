@@ -12,7 +12,7 @@ import { fakePluginDependencies } from "../../../../src/plugins/fakes/dependenci
 import { realExec } from "../../../../src/plugins/real-seams.ts";
 import { readRepository } from "../../../../src/readings/dora.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
-import { EMPTY_MERGED_PAGE,NOW } from "./dora-rows.test.support.ts";
+import { EMPTY_MERGED_PAGE, NOW } from "./dora-rows.test.support.ts";
 import type { UncheckedValue } from "./dora-rows.types.ts";
 
 const FIRST = "a11ign/first";

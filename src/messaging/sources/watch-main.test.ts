@@ -9,7 +9,7 @@ import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { main } from "../watch-program.ts";
-import { goodReads, readOnlyFixture,REPO } from "./requests-fixture.ts";
+import { goodReads, readOnlyFixture, REPO } from "./requests-fixture.ts";
 import type { Checkout, Sink } from "./watch-main.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-main-"));

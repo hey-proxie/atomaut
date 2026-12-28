@@ -7,7 +7,7 @@ import { clockOf } from "../board-view/update-banner.ts";
 import { herdrName } from "../pool/pool.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
 import type { StopRun } from "./pool-resume-environment.types.ts";
-import { createdWith, INTERRUPTED, liveRuns,MIN, PANES, restartIdle, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
+import { createdWith, INTERRUPTED, liveRuns, MIN, PANES, restartIdle, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */

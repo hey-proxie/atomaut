@@ -2,7 +2,7 @@
  * a11ign/a11ign#3849: removal is budgeted and resumable: a pause after every removal, a tree taken from its leaves over several runs, a run
  * killed mid-tree finished by the next, and the CLI's dry run and `--apply`.
  */
-import { DOOMED_PREFIX, doomedPaths, fixture, fresh, MAX_REMOVALS_PER_RUN, names, noPause, PAUSE_BETWEEN_REMOVALS_MS, procHolding, RemovalBudget, removeFromLeaves,run } from "./janitor-fixture.ts";
+import { DOOMED_PREFIX, doomedPaths, fixture, fresh, MAX_REMOVALS_PER_RUN, names, noPause, PAUSE_BETWEEN_REMOVALS_MS, procHolding, RemovalBudget, removeFromLeaves, run } from "./janitor-fixture.ts";
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";

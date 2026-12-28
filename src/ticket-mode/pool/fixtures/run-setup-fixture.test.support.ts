@@ -15,7 +15,7 @@ import { finish, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings.ts";
 import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
-import { batchDirectory,herdrName, ticketDirectory } from "../pool.ts";
+import { batchDirectory, herdrName, ticketDirectory } from "../pool.ts";
 import { herdr } from "./herdr-stand-in-fixture.test.support.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
 import type { AsyncAct, BlockerGiven, CallLog, Captured, CompletingOptions, CompletingTrackerGiven, ExtrasGiven, InitialQueueGiven, PostedComment, QueueStore, SetupGiven, TrustRecord } from "./run-setup-fixture.types.ts";

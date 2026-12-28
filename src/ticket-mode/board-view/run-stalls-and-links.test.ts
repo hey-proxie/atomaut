@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import * as boardView from "../queue-view/board-view.ts";
 import { apiBase, chosenConnection, connectionLabel, safeHref, terminalOpenHref } from "../queue-view/board-view.ts";
-import { hasEdit, isParked, isWatched, runActions, runsShown, runStatus, statusCounts, type ViewPublish,workingNote } from "./pull-status-and-notes.ts";
+import { hasEdit, isParked, isWatched, runActions, runsShown, runStatus, statusCounts, type ViewPublish, workingNote } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 import { clockOf } from "./update-banner.ts";
 import { run, shipped } from "./view-entries-fixture.ts";

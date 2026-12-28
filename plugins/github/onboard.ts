@@ -1,9 +1,9 @@
 import { isAbsolute, join } from "node:path";
 
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { OnboardStep,PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
 import { accountRunner } from "./gh.ts";
-import type { EnsuredAccount, KeyCopy,ReviewerApp } from "./onboard.types.ts";
+import type { EnsuredAccount, KeyCopy, ReviewerApp } from "./onboard.types.ts";
 import { ensureStackExtension, installCommand, isStackRequired, STACK_EXTENSION, workerAccount } from "./stack/stack-extension.ts";
 import type { Account, StackExtension } from "./stack/stack-extension.types.ts";
 

@@ -1,5 +1,5 @@
 import type { WatchedCall } from "../accepted-writes/scope.types.ts";
-import type { CallLedger,CallService } from "./call-outcomes.types.ts";
+import type { CallLedger, CallService } from "./call-outcomes.types.ts";
 import type { BreakerState, OutageLines } from "./outage-lines.types.ts";
 import { type ServiceUnavailable } from "./outside-client.ts";
 import type { PersonWrites } from "./person-writes.types.ts";

@@ -6,7 +6,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
-import { afterMergeChecksPath,saveChecks } from "../after-merge/store.ts";
+import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

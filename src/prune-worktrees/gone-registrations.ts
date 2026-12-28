@@ -4,7 +4,7 @@
 import { statSync } from "node:fs";
 
 import { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
-import type { ErrorWithCode, PinReading,Refusal, Take } from "./gone-registrations.types.ts";
+import type { ErrorWithCode, PinReading, Refusal, Take } from "./gone-registrations.types.ts";
 import type { PruneReport, Registration, ReportedWorktree, WorktreeGit } from "./index.types.ts";
 import { pinDetachedHead, pinStagedIndex } from "./salvage-pins.ts";
 

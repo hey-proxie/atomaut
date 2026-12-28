@@ -4,7 +4,7 @@
  */
 import type { Exposure } from "../../src/plugins/contracts/exposure.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { localChecks } from "./checks.ts";
 import { createExposure } from "./exposure.ts";
 

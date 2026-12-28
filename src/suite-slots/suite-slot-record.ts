@@ -10,7 +10,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { runUnitIn, ticketOfUnit } from "./run-of-process.ts";
-import type { AcquiredRun, Holder, LiveProcess, Overrun, SlotFile, UnslottedRun, Waiting,WaitRecord } from "./suite-slot-record.types.ts";
+import type { AcquiredRun, Holder, LiveProcess, Overrun, SlotFile, UnslottedRun, Waiting, WaitRecord } from "./suite-slot-record.types.ts";
 
 /** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
 export const SLOT_COUNT = 2;

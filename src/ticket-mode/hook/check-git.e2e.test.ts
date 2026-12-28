@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gitOutput, writeStamp } from "../../lib/test-runs/check-stamp.ts";
 import { main } from "../hook.ts";
 import { cliCheckGit } from "./check-gate.ts";
-import type { World, WorldCase,WorldMaker } from "./check-git.e2e.types.ts";
+import type { World, WorldCase, WorldMaker } from "./check-git.e2e.types.ts";
 import { memoryCheckGit } from "./check-git-memory.test.support.ts";
 
 /** A folder whose name starts with `prefix`, by its real path, which is what git answers with. */

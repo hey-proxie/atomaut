@@ -1,7 +1,7 @@
 // @ts-check
 /** The voiceprint's arithmetic, its file, and the match the listener asks. The model itself is not run here: the embedder is a stand-in. */
 import assert from "node:assert/strict";
-import { mkdirSync,mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";

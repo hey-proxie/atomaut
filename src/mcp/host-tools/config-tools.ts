@@ -5,7 +5,7 @@ import type { KeyRow, KeySet, KeysRead } from "../../ticket-mode/settings-view/s
 import { actionTool } from "../action-tools.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { DETAIL_SCHEMA, isDetailWanted,KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument } from "../tool-arguments.ts";
+import { DETAIL_SCHEMA, isDetailWanted, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { ConfigDependencies } from "./config-tools.types.ts";
 

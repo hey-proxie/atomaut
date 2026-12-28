@@ -7,7 +7,7 @@ import { dirname, join, posix, relative, resolve, sep } from "node:path";
 
 import { blankComments, isJsxFile } from "../../src/lib/blank-comments.ts";
 import type { Hop, ImporterNote, ImporterWalk, NamingSeed, ReachingOptions, Walk } from "./import-graph.types.ts";
-import type { ImporterMap,Reach, SourceText } from "./index.types.ts";
+import type { ImporterMap, Reach, SourceText } from "./index.types.ts";
 
 const SPECIFIER = /(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g;
 /** What stands between `type` and `from`: `{ A }`, `* as A` or `A`, and nothing else, so that `import type` in JSX text, or a type alias with no semicolon, takes no statement below it (HEY-128). */

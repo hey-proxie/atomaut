@@ -1,4 +1,4 @@
-import type { CaptureHostOptions, HostPorts,Size } from "./capture.types.ts";
+import type { CaptureHostOptions, HostPorts, Size } from "./capture.types.ts";
 // @ts-check
 /**
  * Nothing is started or written here: `capture-command.ts` does that, and calls these to decide what it does.

@@ -9,7 +9,7 @@ import { DEFAULT_TERMINAL_PORT, loopbackPort, terminalAddress } from "../../term
 import { startRepair } from "../atomaut-repairs.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { guardedRepair } from "../doctor-repair.ts";
-import { failed,ok, withRepair } from "./check-row.ts";
+import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { namedBlock } from "./host-file-rows.ts";
 import { registeredCheck } from "./service-rows.ts";

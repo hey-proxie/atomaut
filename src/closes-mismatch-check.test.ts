@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import type { ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
-import { AT, BRANCH, claim, comment, FIXTURE, FIXTURE_DECLARATION,OTHER, OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "./closes-mismatch-check.test.support.ts";
+import { AT, BRANCH, claim, comment, FIXTURE, FIXTURE_DECLARATION, OTHER, OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "./closes-mismatch-check.test.support.ts";
 import type { CliVerdictOptions, ClosesFacts, HeadFixtureOptions, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
 import {
   claimedBranchReport, claimedBranchStep, claimedBranchVerdict, closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead,

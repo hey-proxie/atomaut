@@ -9,12 +9,12 @@ import { startRun, sweepAll } from "./prune-tmp/sweep-run.ts";
 export { agedPaths, doomedPaths, fixturePaths, sweepablePaths } from "./prune-tmp/candidate-paths.ts";
 export { newestMtimeMs } from "./prune-tmp/entry-age-and-owner.ts";
 export { agedFamilyOf, DOOMED_PREFIX, familyOf, FIXTURE_PREFIXES, REVIEW_PREFIXES, SCRATCHPAD_ROOT } from "./prune-tmp/family-names.ts";
-export type { Authorities, Family, PathStatus, PruneReport,Verdict } from "./prune-tmp/index.types.ts";
+export type { Authorities, Family, PathStatus, PruneReport, Verdict } from "./prune-tmp/index.types.ts";
 export { openPullRequests } from "./prune-tmp/open-pull-requests.ts";
 export { heldEntries, processStrings, selfSessions } from "./prune-tmp/process-holds.ts";
 export { formatAppliedReport, formatDryRunReport } from "./prune-tmp/report-text.ts";
 export { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS, PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./prune-tmp/run-options.ts";
-export { isRemovedFromLeaves as removeFromLeaves,removePath } from "./prune-tmp/tree-removal.ts";
+export { isRemovedFromLeaves as removeFromLeaves, removePath } from "./prune-tmp/tree-removal.ts";
 export { classifyEntry } from "./prune-tmp/verdicts.ts";
 
 /**

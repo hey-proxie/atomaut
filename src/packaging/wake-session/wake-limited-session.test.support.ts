@@ -1,5 +1,5 @@
 /** Test support: what `wake-limited-session.test.ts` and its end-to-end file both use. */
-import { mkdirSync,mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 

@@ -7,7 +7,7 @@ import { outOfQueuePulls, outOfQueueWords } from "../ticket-mode/board-view/out-
 import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.types.ts";
 import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps.ts";
 import type { PlanStep } from "../ticket-mode/board-view/plan-steps.types.ts";
-import { conflictingPulls,conflictNote } from "../ticket-mode/board-view/pull-conflict.ts";
+import { conflictingPulls, conflictNote } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";

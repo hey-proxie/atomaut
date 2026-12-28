@@ -5,7 +5,7 @@
  */
 import { execFileSync } from "node:child_process";
 
-import { flagValue,refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { DeletionEvidence, GuardGit, MergeParents } from "./trunk-revert-guard.types.ts";
 

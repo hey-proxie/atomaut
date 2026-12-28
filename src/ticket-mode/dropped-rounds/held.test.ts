@@ -12,7 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { syncPullMerges } from "../pull-merges/sweep.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
-import { dismiss, enqueue, type Entry, find, type Queue,replace } from "../queue/queue-entries-and-outcomes.ts";
+import { dismiss, enqueue, type Entry, find, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { rechoose } from "../queue/queue-rechoose.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";

@@ -17,7 +17,7 @@ import { hintedReadsOf } from "../change-hints/pool-reads.ts";
 import { claudeLoginSettled } from "../claude-account/claude-login-hold.ts";
 import { followingOf } from "../followed-pulls/following.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
-import { heldForFit, isWaitingOnFleetJob,phaseOfRun, tellRun } from "../host-pressure/pool-fit.ts";
+import { heldForFit, isWaitingOnFleetJob, phaseOfRun, tellRun } from "../host-pressure/pool-fit.ts";
 import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import { readAskHeads } from "../merge-holds/sweep.ts";
@@ -62,8 +62,8 @@ export { AnswerNotDelivered } from "./pool-answer.ts";
 export type { Answered } from "./pool-answer.types.ts";
 export type { QueueStore } from "./pool-context.types.ts";
 export { herdrName, herdrServerCommand } from "./pool-herdr.ts";
-export type { Herdr,HerdrAsync } from "./pool-herdr.types.ts";
-export { batchDirectory, batchFolder, publishDirectory,publishFolder, worktreesIn } from "./pool-paths.ts";
+export type { Herdr, HerdrAsync } from "./pool-herdr.types.ts";
+export { batchDirectory, batchFolder, publishDirectory, publishFolder, worktreesIn } from "./pool-paths.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
 
 

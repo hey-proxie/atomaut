@@ -1,5 +1,5 @@
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
-import { PAGE_NAMES,pageReportOf } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+import { PAGE_NAMES, pageReportOf } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { TITLES } from "../shell/routes.ts";
 import type { Page } from "../shell/routes.types.ts";
 import { NO_UPDATE } from "./update-model.ts";

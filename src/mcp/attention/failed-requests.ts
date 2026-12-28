@@ -7,7 +7,7 @@
 import { isFailedForGood } from "../../ticket-mode/outside-calls/failed-retry.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
-import type { FailedRun,ListedRun } from "./failed-requests.types.ts";
+import type { FailedRun, ListedRun } from "./failed-requests.types.ts";
 
 /** The most characters of a request's text an item quotes, when it is the only request of its cause. */
 export const QUOTED_REQUEST_CHARS = 500;

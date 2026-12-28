@@ -1,9 +1,9 @@
 // @ts-check
 import { isWatched } from "../board-view/pull-status-and-notes.ts";
 import { capPlannerRound } from "./queue-cap.ts";
-import { type Entry, find, type Queue,replace } from "./queue-entries-and-outcomes.ts";
+import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import type { PostedBlock, RereviewDue, RereviewStart } from "./queue-rereview.types.ts";
-import { hasRoundsLeft,MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
+import { hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 
 /**

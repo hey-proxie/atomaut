@@ -9,10 +9,10 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loopMinutesPath } from "../instance-health/loop-minutes.ts";
 import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { type CheckRecord, type ChecksFile,EVIDENCE_CHARS } from "./checks.ts";
+import { type CheckRecord, type ChecksFile, EVIDENCE_CHARS } from "./checks.ts";
 import type { LoopReadings } from "./loop-hour.types.ts";
 import { hourOf, MINUTE, NOW, readAt } from "./loop-hour-fixture.ts";
-import { describeObserve, type ObserveFacts, type ObserveSpec,parseObserve, watchWindows } from "./observe.ts";
+import { describeObserve, type ObserveFacts, type ObserveSpec, parseObserve, watchWindows } from "./observe.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
 

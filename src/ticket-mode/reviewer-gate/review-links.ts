@@ -4,8 +4,8 @@
  * @module
  */
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync,symlinkSync } from "node:fs";
-import { dirname,join, relative } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 
 import { firstLine } from "../../agents/herdr-agents.ts";
 import type { LinkFs, LinkResult, TreeAndClone } from "./index.types.ts";

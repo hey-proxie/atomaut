@@ -1,18 +1,18 @@
 /**
  * Makes the worktree a claim works in, or adopts one it names, and takes back what it made when the claim fails after its labels landed.
  */
-import { existsSync, mkdtempSync, rmSync,writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { cloneOfKey,readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { cloneOfKey, readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { ledgerPathFrom } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
 import { recordRemoval } from "../worktree/worktree-removal.ts";
 import { landedWritesOf } from "./claim-refusal-and-check-logs.ts";
 import { predecessorGonePath } from "./claim-release-and-decline.ts";
-import { CALLER, defaultExec,defaultRun } from "./claim-runners-and-vocabulary.ts";
+import { CALLER, defaultExec, defaultRun } from "./claim-runners-and-vocabulary.ts";
 import type { AdoptFlags, ClaimClone, ClaimTreeFlags, CloneOfOption, CreatedTree, CreatedTreeRemoval, CreatedWorktree, FailedCommand, ImplicitAdoptionFacts, LabelRelease, TakenBack, TreeFlagPaths, TreeProbeTools } from "./claim-worktree-creation.types.ts";
 import type { PredecessorGoneOptions } from "./claim-worktree-removal.types.ts";
 import { worktreeCleanliness } from "./worktree-git-readings.ts";

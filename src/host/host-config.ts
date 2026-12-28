@@ -10,7 +10,7 @@ import { isAbsolute, join } from "node:path";
 import { readGh } from "../host-config/code-host-reading.ts";
 import { HostConfigRefusal, isObject, optionalPath, parseDeclarationJson, readDeclaration, requiredObject, requiredPath, requiredString } from "../host-config/declaration-fields.ts";
 import { readEvents } from "../host-config/events-declaration.ts";
-import { type GithubRole,readGithub, USER_ACCOUNTS } from "../host-config/github-identity.ts";
+import { type GithubRole, readGithub, USER_ACCOUNTS } from "../host-config/github-identity.ts";
 import type { RoleIdentity } from "../host-config/github-identity.types.ts";
 import { readClones, readProjects } from "../host-config/projects-and-clones-reading.ts";
 import type { HostProject } from "../host-config/projects-and-clones-reading.types.ts";
@@ -34,7 +34,7 @@ export { HOST_MODES } from "../host-config/tool-and-mode-reading.ts";
 export type { HostMode } from "../host-config/tool-and-mode-reading.types.ts";
 export { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "../host-config/triage-declaration.ts";
 export type { TriageDeclaration } from "../host-config/triage-declaration.types.ts";
-export { parseBeforeTick, parseUnitsDeclaration,readBeforeTick, readUnitsDeclaration } from "../host-config/unit-declaration-reading.ts";
+export { parseBeforeTick, parseUnitsDeclaration, readBeforeTick, readUnitsDeclaration } from "../host-config/unit-declaration-reading.ts";
 export type { UnitsDeclaration } from "../host-config/unit-declaration-reading.types.ts";
 
 export const HOST_CONFIG_ENV = "ATOMAUT_HOST";

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync,rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { handoffOrder } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
-import { dropHandoffs, HANDOFF_QUEUE_FILE,handoffId, handoffQueuePath, ledgerPathFrom, queueHandoff, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { dropHandoffs, HANDOFF_QUEUE_FILE, handoffId, handoffQueuePath, ledgerPathFrom, queueHandoff, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { WrittenFile } from "./handoff-queue.types.ts";
 import { HANDOFF } from "./stand-ins-fixture.ts";
 

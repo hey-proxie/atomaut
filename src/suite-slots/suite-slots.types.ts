@@ -2,7 +2,7 @@ import type { ChildProcess } from "node:child_process";
 
 import type { Start } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
-import type { Clock,TextWriter } from "./index.types.ts";
+import type { Clock, TextWriter } from "./index.types.ts";
 import type { SlotLease } from "./parked-lease.types.ts";
 import type { EndOnSignal } from "./suite-slot-end.ts";
 import type { Interrupts } from "./suite-slot-interrupts.ts";

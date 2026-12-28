@@ -6,14 +6,14 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { type BoardSignal,loadSignals, setSignals } from "../board-signals/store.ts";
+import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { logAgentRequest } from "./agent-requests.ts";
-import { findingHash,FOUND_FILE } from "./found.ts";
+import { findingHash, FOUND_FILE } from "./found.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 import type { Calls, Options, Passes, RunPass } from "./sweep.types.ts";
 

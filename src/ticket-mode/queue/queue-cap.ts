@@ -7,7 +7,7 @@ import { isAwaitingDeclaration } from "../board-view/declaration-wait.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { workStatus } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { CapDecisionAt, CapPlannerFeedback, OpenTicketWait,TicketWaitEndAt, WaitingInput } from "./queue-cap.types.ts";
+import type { CapDecisionAt, CapPlannerFeedback, OpenTicketWait, TicketWaitEndAt, WaitingInput } from "./queue-cap.types.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { find, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";

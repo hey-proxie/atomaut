@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { paneFixture,PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
+import { paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { ASK_USER } from "../pane-screen/safety-prompt-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

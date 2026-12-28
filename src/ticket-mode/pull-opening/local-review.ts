@@ -215,6 +215,6 @@ function recordReply(dependencies: LocalReviewDependencies, { tree, dir, record,
   const replyFile = join(dir, `${head}.md`);
   writeFileSync(replyFile, reply);
   const verdict = dependencies.verdictOf(reply);
-  writeLocalReview(join(dependencies.ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict, review: replyFile, ...((verdict === null) && { problem: "the reply has no verdict line" }) });
+  writeLocalReview(join(dependencies.ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict, review: replyFile, ...(verdict === null && { problem: "the reply has no verdict line" }) });
   return { code: codeOf(verdict), out: `${reply.trimEnd()}\n\nticket:review-local: ${verdict ?? "no verdict"} at ${short(head)} (${base}...HEAD); the review is kept at ${replyFile}.\n` };
 }

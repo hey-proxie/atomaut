@@ -21,7 +21,7 @@ import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
 import { projectRootOrRefuse } from "./state-files/settings-root.ts";
 import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, Observation, ObservationHandlers, ObservedFunction, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
-import { DECLARER_BUILTINS, isUnboundedRead, namedSample, remedyFor,WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
+import { DECLARER_BUILTINS, isUnboundedRead, namedSample, remedyFor, WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";
 
 export { DECLARER_BUILTINS, ESM_UNSYNCED, NOT_WRAPPED, WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
@@ -406,9 +406,7 @@ function recordSpawn(file: unknown, rest: unknown[]) {
   else if (basename(String(file)) === "git") recordGit(arguments_, options);
   else STATE.observedReads.add(unbounded(`a child process, \`${name}\`, whose reads are not visible here`));
 }
-if (installedState === undefined) {
-  install();
-}
+if (installedState === undefined) install();
 
 /**
  * The paths read while `run` runs, and only those -- how `declared-walk-scope.test.ts` proves each route is seen. Tested against `readsSoFar()` instead, a path something else had already read would pass vacuously.

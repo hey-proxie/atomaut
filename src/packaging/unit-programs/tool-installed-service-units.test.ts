@@ -5,13 +5,13 @@
 import { TOOL_ROOT } from "../host-units-project.ts";
 
 import assert from "node:assert/strict";
-import { copyFileSync,existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
 import { readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
-import { hostVariableAsRun,unclassifiedEntries } from "../../host-units.ts";
+import { hostVariableAsRun, unclassifiedEntries } from "../../host-units.ts";
 import { SHIPPED_DIR, shippedUnits, TOOL_ENTRIES, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";

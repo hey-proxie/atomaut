@@ -14,7 +14,7 @@ import { describe, test } from "node:test";
 
 import { createInbound } from "../../src/messaging/inbound.ts";
 import { createLedger, readLedgerLines } from "../../src/messaging/ledger/ledger.ts";
-import { acquireLock, EXIT,ListenerLockHeld, main, processStart } from "../../src/messaging/listen-program.ts";
+import { acquireLock, EXIT, ListenerLockHeld, main, processStart } from "../../src/messaging/listen-program.ts";
 import { createOffsetStore } from "../../src/messaging/offsets.ts";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";

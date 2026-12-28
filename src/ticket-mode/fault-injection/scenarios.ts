@@ -1,6 +1,6 @@
 // @ts-check
 import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
-import { type FixtureInstance,fixtureInstance } from "./fixture-instance.ts";
+import { type FixtureInstance, fixtureInstance } from "./fixture-instance.ts";
 import type { AsyncWork, Crew, CrewWorkers, JournaledValue, Scenario, WorkerState } from "./scenarios.types.ts";
 import { verdicts } from "./stuck-runs.ts";
 import type { RunVerdict, ScenarioResult } from "./stuck-runs.types.ts";

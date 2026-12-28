@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { answerOwedBy, answersOwedBy,notBeforeDate, proseBlockers, todayIso, waitingOn } from "../../holds/waiting-condition.ts";
+import { answerOwedBy, answersOwedBy, notBeforeDate, proseBlockers, todayIso, waitingOn } from "../../holds/waiting-condition.ts";
 
 test("an OPEN blocker is a wait; a CLOSED one is a wait that has cleared", () => {
   const blocked = { blockedBy: { nodes: [{ number: 1772, state: "OPEN" }] } };

@@ -16,7 +16,7 @@ import type { Context, Seat } from "./port-context.types.ts";
 import { claimOf, releaseClaim } from "./review-claims.ts";
 import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, SentPrompt, SpawnPlan, StandingAt, StartedDecision, StartedDecisionOptions, StartFor, StartPlan, StartStateCheck, ViewHead } from "./review-start.types.ts";
 import { forgetIdle } from "./reviewer-status.ts";
-import { pullOf, reviewerEnvironmentOf,rootOf, seatOf } from "./seats.ts";
+import { pullOf, reviewerEnvironmentOf, rootOf, seatOf } from "./seats.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
 export const REVIEW_CAUSE = "draft-awaiting-verdict";

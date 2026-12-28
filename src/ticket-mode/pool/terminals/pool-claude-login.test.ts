@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { boardSignalsPath, loadSignals, setSignals } from "../../board-signals/store.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
-import { LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS,loginAct, loginSentence } from "../../claude-account/claude-login.ts";
+import { LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, loginAct, loginSentence } from "../../claude-account/claude-login.ts";
 import type { ClaudeLoginReads } from "../../claude-account/claude-login.types.ts";
 import { IDLE_RESUME_MS } from "../../pool-resume/pool-resume.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";

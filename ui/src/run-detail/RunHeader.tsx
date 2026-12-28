@@ -4,7 +4,7 @@ import { runsHref } from "../shell/routes.ts";
 import { RunIcon } from "./icons.tsx";
 import { drawnBoardOf, STATUS_WORD_TONE, statusWordOf, TERMINAL_TITLE, timesOf } from "./run-detail-model.ts";
 import type { HeaderAction } from "./run-detail-model.types.ts";
-import type { ActionButtonOptions, BreadcrumbProps, HeaderControls, HeadTitleInputs, PublishButtonProps,RunHeaderProps } from "./RunHeader.types.ts";
+import type { ActionButtonOptions, BreadcrumbProps, HeaderControls, HeadTitleInputs, PublishButtonProps, RunHeaderProps } from "./RunHeader.types.ts";
 import type { FollowClick } from "./use-stale-terminal.types.ts";
 /**
  * "Runs / A11-183": the way back to the list, and the run's key.

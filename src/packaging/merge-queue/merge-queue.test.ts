@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { EXIT,orphanedCommitsFrom, refusalFor, runMergeQueue, wantedPrNumber } from "../../pulls/merge-queue.ts";
+import { EXIT, orphanedCommitsFrom, refusalFor, runMergeQueue, wantedPrNumber } from "../../pulls/merge-queue.ts";
 import type { PullTitleAndBranch, QueueWorldSeed } from "./merge-queue.types.ts";
 
 const pr = (over: object) => ({

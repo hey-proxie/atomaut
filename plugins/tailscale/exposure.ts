@@ -6,7 +6,7 @@ import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResu
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { Cli, Names, PortReader, ReadsInput, SelfName, ServeConfigRead, StateOf } from "./exposure.types.ts";
-import { cachedTailnetName, isMissing,noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, tailnetHosts, tailnetOrigins, tailnetTerminal, TAILSCALE_MISSING, TAILSCALE_MS, tailscaleResultOf } from "./tailnet.ts";
+import { cachedTailnetName, isMissing, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, tailnetHosts, tailnetOrigins, tailnetTerminal, TAILSCALE_MISSING, TAILSCALE_MS, tailscaleResultOf } from "./tailnet.ts";
 import type { TailscaleResult } from "./tailnet.types.ts";
 
 const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, each optional, each a port from 1 to 65535";

@@ -17,7 +17,7 @@ import type { Entry, WrittenOutcome } from "../queue/queue-entries-and-outcomes.
 import { proposedEdit } from "../queue/queue-entries-and-outcomes.ts";
 import { markResumed, unpark } from "../queue/queue-transitions.ts";
 import { OUTCOME_FILE, STOP_COUNT_FILE } from "../worker-files/worker-files.ts";
-import type { OutcomeRead, ReadRun, RunFilter,UnparkedRunInput, WatchOneParkedPr } from "./parked-runs.types.ts";
+import type { OutcomeRead, ReadRun, RunFilter, UnparkedRunInput, WatchOneParkedPr } from "./parked-runs.types.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
 

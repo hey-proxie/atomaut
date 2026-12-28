@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync,writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { type ServiceName,unitFor } from "../service.ts";
+import { type ServiceName, unitFor } from "../service.ts";
 import { didUpdate } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";
 import { currentVersionName, withUpdateLock } from "./tool-install.ts";

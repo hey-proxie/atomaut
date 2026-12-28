@@ -13,8 +13,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import { approvalCoverageSignal, isOnlyApprovalRed,MAX_RERUN_REFUSALS, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage } from "./pool-approval-coverage.ts";
-import type { AsyncStep, Board, LogHost, RerunHost, Restore, TestBoard,World } from "./pool-approval-coverage.types.ts";
+import { approvalCoverageSignal, isOnlyApprovalRed, MAX_RERUN_REFUSALS, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage } from "./pool-approval-coverage.ts";
+import type { AsyncStep, Board, LogHost, RerunHost, Restore, TestBoard, World } from "./pool-approval-coverage.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const FIRST = "a1a1a1a1a1a1";

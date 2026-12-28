@@ -6,7 +6,7 @@ import { isTicketKey } from "../ticket-mode/ticket-source/ticket-references.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, workflowRunsOf } from "../ticket-port/ci-reads.ts";
 import { newestVerdictRun, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import type { TrunkSource } from "../trunk/trunk-red.types.ts";
-import type { CrossRepositoryRedInput, CrossRepositoryRedVerdict, DeclaredCodeRepository, DeclaredLegSourceRead, DeclaredTickets,FailedLegInput, FailedLegRead, FilesOfLegInput, HeadLegRead, InheritedAddedRead, InheritedArguments, InheritedFilesRead, Leg, LegFilesRead, LegOwnFilesInput, LegOwnRead, NewestTrunkRead, NewestTrunkReadInput, PrBodyVerdictInput, Run, TrunkRunAndLeg, VerdictFromTrunkInput } from "./cross-repository-red.types.ts";
+import type { CrossRepositoryRedInput, CrossRepositoryRedVerdict, DeclaredCodeRepository, DeclaredLegSourceRead, DeclaredTickets, FailedLegInput, FailedLegRead, FilesOfLegInput, HeadLegRead, InheritedAddedRead, InheritedArguments, InheritedFilesRead, Leg, LegFilesRead, LegOwnFilesInput, LegOwnRead, NewestTrunkRead, NewestTrunkReadInput, PrBodyVerdictInput, Run, TrunkRunAndLeg, VerdictFromTrunkInput } from "./cross-repository-red.types.ts";
 
 /**
  * THE LEG'S NAME RULE, the same one `trunk-red.ts` keeps as a private constant (`CROSS_REPO_LEG`): `cross-repo`, `checks (cross-repo)` or

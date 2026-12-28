@@ -15,7 +15,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { boardAndVerify } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { labelSetForPromotion, promoteArgvRefusal, promoteFromArgv, promoteRefusalReason, promoteRow, promotionLabelsSettled, unverifiedPromotionFields } from "../../row-file/roadmap-and-milestone-checks.ts";
 import type { BoardOutcome, BoardStepGiven, FailedBoardOutcome, FakeRowOptions, LabelWrite } from "./board-and-promotion.types.ts";
-import { capturingWrites,COMPLETE_BODY } from "./row-file-fixture.ts";
+import { capturingWrites, COMPLETE_BODY } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 

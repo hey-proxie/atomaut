@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { promptNote } from "../board-view/run-reason.ts";
-import { type PaneFixture,paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import { type PaneFixture, paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";

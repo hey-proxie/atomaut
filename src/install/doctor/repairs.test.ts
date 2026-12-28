@@ -9,7 +9,7 @@ import type { StatusFile } from "../update/update-safety.types.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { repairAll } from "./doctor-repair.ts";
-import { BROWSERS_READY, byName, dependencies, HOST, HOST_WITH_PROJECT, hostWith, hostWithProviders, INTEGRATIONS, integrationsSaying, newestSeen, OLD_ALIAS,recordingSeams, TERMINAL, web } from "./fake-machine-fixture.ts";
+import { BROWSERS_READY, byName, dependencies, HOST, HOST_WITH_PROJECT, hostWith, hostWithProviders, INTEGRATIONS, integrationsSaying, newestSeen, OLD_ALIAS, recordingSeams, TERMINAL, web } from "./fake-machine-fixture.ts";
 import { currentNameOf } from "./machine-dependencies.ts";
 import type { CloneAnswerRun, HostEdit, RepairedOnOptions, RepairedOnRun } from "./repairs.types.ts";
 

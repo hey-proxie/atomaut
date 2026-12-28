@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { board,ticket } from "./board-fixture.ts";
+import { board, ticket } from "./board-fixture.ts";
 
 const HOLDS = { people: [{ id: "dan", name: "Dan Beck", count: 1 }, { id: "ana", name: "Ana Ruiz", count: 2 }], unassigned: 3, total: 6 };
 /**

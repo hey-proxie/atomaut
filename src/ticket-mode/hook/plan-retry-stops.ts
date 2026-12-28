@@ -14,7 +14,7 @@ import type { ClaimsMiss, HeldClaim } from "../plan-claims/path-claims.types.ts"
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, ORDER_FILE, OUTCOME_FILE, QUESTION_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import type { PlanClaim,PlanMiss, PlanRef, RetryCall, RetryPaths } from "./plan-retry-stops.types.ts";
+import type { PlanClaim, PlanMiss, PlanRef, RetryCall, RetryPaths } from "./plan-retry-stops.types.ts";
 import { firstLine, refuse } from "./refusal.ts";
 import type { HookResult } from "./refusal.types.ts";
 import type { OutcomeRead, StopIo } from "./stop-types.types.ts";

@@ -5,7 +5,7 @@ import type { ErrorAnswer } from "./board-server/secret-route.types.ts";
 import { pairedBy } from "./ui-server.ts";
 import type { PairCodeAnswer } from "./ui-server.types.ts";
 import type { Closable } from "./ui-server.types.ts";
-import { builtUi, pairedCookie, pairWith, type Served,ui, WORK } from "./ui-server/ui-server-fixture.ts";
+import { builtUi, pairedCookie, pairWith, type Served, ui, WORK } from "./ui-server/ui-server-fixture.ts";
 
 /**
  * A served board that is closed when the scope that holds it ends, however that scope ends.

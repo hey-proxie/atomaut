@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { ACCOUNT_LIMIT_FLAG } from "../../accounts/account-limit.ts";
-import { FLAG_REGISTRY,main } from "../../flags/machinery-flag.ts";
+import { FLAG_REGISTRY, main } from "../../flags/machinery-flag.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../gh/gh-author-fallback.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
@@ -21,7 +21,7 @@ import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../../messaging/core.ts";
 import { withMachineryFlag } from "../../org-health.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
-import { type CanaryState,emptyCanaryState, machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
+import { type CanaryState, emptyCanaryState, machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
 import { OPEN_PR_HOLD_FLAG } from "../../prune-worktrees-program.ts";
 import { AUTO_UNPARK_FLAG } from "../../queue/unpark-satisfied.ts";
 import { CHAIN_WAIT_FLAG } from "../../work-gate/causes/org-health-chain-wait.ts";

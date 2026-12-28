@@ -3,7 +3,7 @@
  * run NBF-1 holding pull request 1, briefed with `BEFORE`, whose ticket the tracker says is `AFTER` once a test changes it.
  */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync,readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 

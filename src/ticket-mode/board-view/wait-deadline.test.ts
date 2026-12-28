@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BACKGROUND_WAIT_MS as wokenAfter,deadlineOf as woken } from "../wait-on/wait-note.ts";
+import { BACKGROUND_WAIT_MS as wokenAfter, deadlineOf as woken } from "../wait-on/wait-note.ts";
 import { BACKGROUND_WAIT_MS, deadlineOf } from "./wait-deadline.ts";
 
 const AT = Date.UTC(2026, 9, 25, 10, 0);

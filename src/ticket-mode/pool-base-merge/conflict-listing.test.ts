@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { logged, nextStepQueue, REPOSITORY, until,URL } from "../fixtures/pool-base-merge-fixture.ts";
+import { logged, nextStepQueue, REPOSITORY, until, URL } from "../fixtures/pool-base-merge-fixture.ts";
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
 import type { Repository } from "../pool/fixtures/git-stand-in.test.support.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

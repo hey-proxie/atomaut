@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { parseHostConfig } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { execCommands,SHIPPED_DIR } from "./shipped-unit-texts-and-declarations.ts";
+import { execCommands, SHIPPED_DIR } from "./shipped-unit-texts-and-declarations.ts";
 import type { BareHostOptions } from "./unit-node.types.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };

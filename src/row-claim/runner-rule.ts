@@ -1,6 +1,6 @@
 // @ts-check
 import { LANE_PREFIX } from "../project/project-vocabulary.ts";
-import { isLiveSession,LIVE_SESSIONS } from "../pulls/arm-pr-program.ts";
+import { isLiveSession, LIVE_SESSIONS } from "../pulls/arm-pr-program.ts";
 import { ROUTED_TO } from "../work-gate/vocabulary.ts";
 import { standsIn } from "./lane-stand-in.ts";
 import type { LaneDependencies, OneRowInstance, PrefixedLaneDependencies } from "./runner-rule.types.ts";

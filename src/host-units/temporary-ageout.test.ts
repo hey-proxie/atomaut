@@ -12,7 +12,7 @@ import { parseHostConfig } from "../host/host-config.ts";
 import { hostUnitsInstall, hostUnitsUpkeep } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { unitDrift, unitState } from "./host-drift-findings-and-notes.ts";
-import { SHIPPED_DIR,shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
+import { SHIPPED_DIR, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
 import { installTmpfiles, USER_TMPFILES_DIR } from "./unit-writes.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };

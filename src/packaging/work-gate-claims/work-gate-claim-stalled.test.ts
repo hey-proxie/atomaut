@@ -15,7 +15,7 @@ import { claimRecordOf } from "../../claims/claim-record.ts";
 import { decidedBy } from "../../decisions/decided-by.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { claimRecordComment } from "../../row-claim-program.ts";
-import { ago, BRANCH, claim, iso, said,WORKTREE } from "../../work-gate/claim-stalled/claim-stalled-fixture.ts";
+import { ago, BRANCH, claim, iso, said, WORKTREE } from "../../work-gate/claim-stalled/claim-stalled-fixture.ts";
 
 afterEach(() => forgetActivation());
 

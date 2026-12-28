@@ -1,5 +1,5 @@
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { detailStand, queueOf, RUNS_OF, type State,STATES } from "../../test/run-detail/run-detail-stand.ts";
+import { detailStand, queueOf, RUNS_OF, type State, STATES } from "../../test/run-detail/run-detail-stand.ts";
 import type { TicketKeyHolder } from "./index.types.ts";
 import { callout, headerButtons, pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
 import type { BoardWords, TicketTitleHolder } from "./run-detail-states.types.ts";

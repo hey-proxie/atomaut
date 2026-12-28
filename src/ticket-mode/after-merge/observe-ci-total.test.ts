@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { DayCi } from "../ci-spend/ledger.types.ts";
-import { type CheckRecord, type ChecksFile,closeCheck } from "./checks.ts";
-import { describeObserve, type ObserveFacts, type ObserveSpec,parseObserve, watchedSources, watchWindows, windowEnd } from "./observe.ts";
+import { type CheckRecord, type ChecksFile, closeCheck } from "./checks.ts";
+import { describeObserve, type ObserveFacts, type ObserveSpec, parseObserve, watchedSources, watchWindows, windowEnd } from "./observe.ts";
 import { afterMergeChecksRefusal, plannedChecks } from "./plan-section.ts";
 
 const HOUR = 3_600_000;

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { OnboardStepDependencies, PluginSettings,StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.types.ts";
 import { CONNECTORS } from "./connectors.ts";
 import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
 import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";

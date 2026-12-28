@@ -16,13 +16,13 @@ import { canRereviewDecision } from "../queue/queue-rereview.ts";
 import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts";
 import type { Blocked, Look, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
-import { answerableReview, earlierBlock, isReviewPostedAt,splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { fileWrittenSince, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
-import { bodyChangeSince,editedSince, forgetAttempts, isAnswered, keptAskSince, personAnsweredSince, repliesToQuote, sayOnce, sessionAnswersSince, startBriefedRereview, startRereview } from "./rereview-starts.ts";
+import { bodyChangeSince, editedSince, forgetAttempts, isAnswered, keptAskSince, personAnsweredSince, repliesToQuote, sayOnce, sessionAnswersSince, startBriefedRereview, startRereview } from "./rereview-starts.ts";
 import { briefOf, decisionsChangeSince, rememberReviewers, startAgain, startOnLookingAgain } from "./reviewer-start-attempts.ts";
-import type { AnsweredBy, Answers,ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
-import type { AfterPromptGivenUpRequest, FreshStart, NoFileGivenUpRequest, PostedCheck, PostedFileRequest,RepostedGivenUpRequest, RepostRecorder, RestoreRetryRequest, RetryAtPart, VerdictCycle, VerdictRetryRequest } from "./unposted-verdicts.types.ts";
+import type { AnsweredBy, Answers, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
+import type { AfterPromptGivenUpRequest, FreshStart, NoFileGivenUpRequest, PostedCheck, PostedFileRequest, RepostedGivenUpRequest, RepostRecorder, RestoreRetryRequest, RetryAtPart, VerdictCycle, VerdictRetryRequest } from "./unposted-verdicts.types.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the

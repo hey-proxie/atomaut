@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import { type RunResult, type ServiceDependencies, type ServiceName,unitFor } from "../service.ts";
+import { type RunResult, type ServiceDependencies, type ServiceName, unitFor } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import type { OldMacOptions } from "./tool-migrate-launchd.types.ts";
 
@@ -32,18 +32,14 @@ function oldMac(loaded: readonly ServiceName[], options: OldMacOptions = {}) {
   const launchctl = (arguments_: string[]): RunResult => {
     const id = arguments_[1]?.split("/", 3)[2] ?? "";
     switch (arguments_[0]) {
-      case "print": { return inDomain.has(id) ? done(exited.some((name) => label(name) === id) ? "state = not running\n" : "state = running\n") : absent;
-      }
-      case "bootout": { return inDomain.delete(id) ? done() : absent;
-      }
+      case "print": { return inDomain.has(id) ? done(exited.some((name) => label(name) === id) ? "state = not running\n" : "state = running\n") : absent; }
+      case "bootout": { return inDomain.delete(id) ? done() : absent; }
       case "bootstrap": {
         if (refuses.some((name) => arguments_[2]?.endsWith(`${label(name)}.plist`))) return { status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error\n" };
         const loadedLabel = [...files].find(([path]) => path === arguments_[2])?.[0] ?? "";
         inDomain.add(/(io\.github\.atomaut\.[a-z-]+)\.plist$/.exec(loadedLabel)?.[1] ?? "");
-        return done();
-      }
-      default: { return done();
-      }
+        return done(); }
+      default: { return done(); }
     }
   };
   const services: ServiceDependencies = {

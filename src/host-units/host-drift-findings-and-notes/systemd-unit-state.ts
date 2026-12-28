@@ -225,5 +225,5 @@ export function systemdUserAvailable(systemctl: SystemctlRunner = defaultSystemc
 
 export const defaultSystemctl = (arguments_: string[]) => {
   assertServiceManagerAllowed("systemctl", ["--user", ...arguments_]);
-  return execFileSync("systemctl", ["--user", ...arguments_], { encoding: "utf8", ...((arguments_[0] === "reset-failed") && { stdio: "pipe" as const }) });
+  return execFileSync("systemctl", ["--user", ...arguments_], { encoding: "utf8", ...(arguments_[0] === "reset-failed" && { stdio: "pipe" as const }) });
 };

@@ -7,7 +7,7 @@ import { loadEnabled } from "../../plugins/loader.ts";
 import type { AskedGhCall } from "./code-host-section.types.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { byName, dependencies, execOf, GH_LISTING, ghFake, HOST,HOST_WITH_PROJECT, TERMINAL } from "./fake-machine-fixture.ts";
+import { byName, dependencies, execOf, GH_LISTING, ghFake, HOST, HOST_WITH_PROJECT, TERMINAL } from "./fake-machine-fixture.ts";
 
 test("A11-144: a code host that names stack false is not asked for the gh stack extension", async () => {
   const withoutStack = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { codeHost: { provider: "github", stack: false } } } });

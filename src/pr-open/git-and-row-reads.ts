@@ -12,7 +12,7 @@ import { REPO } from "../project/project-identity.ts";
 import { readVerifyStamp } from "../specs/verify-stamp.ts";
 import type { PrHead } from "./git-and-row-reads.types.ts";
 import type { CommandRead } from "./index.types.ts";
-import { flagAfter,messageOf } from "./invocation-arguments.ts";
+import { flagAfter, messageOf } from "./invocation-arguments.ts";
 
 /** What `execFileSync` let a program print before it cut it off (1 MiB), which every read here has been held to. */
 const EXEC_FILE_BUFFER = 1024 * 1024;

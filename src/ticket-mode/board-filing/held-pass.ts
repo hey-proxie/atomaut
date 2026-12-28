@@ -5,7 +5,7 @@
 import { setSignals } from "../board-signals/store.ts";
 import { loadHeld, saveHeld } from "./held.ts";
 import type { HeldEntry } from "./held.types.ts";
-import type { FoundFiling,Held, Marked } from "./held-pass.types.ts";
+import type { FoundFiling, Held, Marked } from "./held-pass.types.ts";
 import { FOUND_PREFIX } from "./ledger.ts";
 import { isMarked, loadMarks, mergedInto, releasedIds } from "./marks.ts";
 

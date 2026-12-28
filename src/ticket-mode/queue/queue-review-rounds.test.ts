@@ -9,7 +9,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue } from "../queue-store/queue.ts";
 import { decisionsRound } from "./queue-decisions.ts";
-import { enqueue, type Outcome, type Queue,retry } from "./queue-entries-and-outcomes.ts";
+import { enqueue, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, GREEN_HEAD, keys, pr, readyToMerge, ticket } from "./queue-fixture.ts";
 import { keepQueueHeads } from "./queue-merge-queue.ts";
 import { approve, checkRound, conflictRound, feedbackRound, finish, holdForSession, keepCheckHeads, markPublishRunning, markPublishStarting, markResumed, markRunning, markStarting, MAX_FEEDBACK_ROUNDS, park, pauseQueue, publishDone, publishFailed, queuePublish, recordCheckHeads, recordTrackerStates, respond, resumeQueue } from "./queue-transitions.ts";

@@ -7,7 +7,7 @@
  *
  * Run it as `node src/project/layout-check.ts` (exit 0 clean, 1 a layout failure, 2 unreadable), as `ci.yml`'s `typecheck` job does.
  */
-import { checkLayoutTree, type LayoutResult, type LayoutTree,readLayoutTree, workspacePatternsOf } from "@hey-proxie/toolchain/layout-check";
+import { checkLayoutTree, type LayoutResult, type LayoutTree, readLayoutTree, workspacePatternsOf } from "@hey-proxie/toolchain/layout-check";
 
 import type { LineSink } from "./layout-check.types.ts";
 

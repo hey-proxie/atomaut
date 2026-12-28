@@ -7,7 +7,7 @@ import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { MemoryCommit,MemoryState, MemoryTree, WorktreeGit } from "./index.types.ts";
+import type { MemoryCommit, MemoryState, MemoryTree, WorktreeGit } from "./index.types.ts";
 import type { AddTreeOptions, FileWrite, TreeAddRequest, UntypedCall } from "./worktree-git-memory.types.ts";
 import { memoryActs } from "./worktree-git-memory-acts.ts";
 import { memoryReads } from "./worktree-git-memory-reads.ts";

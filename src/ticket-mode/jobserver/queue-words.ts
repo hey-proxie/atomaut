@@ -8,7 +8,7 @@ import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { reserveOf, tokensFor } from "./budget.ts";
 import type { Asker, Look, ReadLook } from "./index.types.ts";
 import type { QueueWords } from "./index.types.ts";
-import type { Figures,QueuedAsk } from "./queue-words.types.ts";
+import type { Figures, QueuedAsk } from "./queue-words.types.ts";
 import { leastOf, PASSED_OVER_MS } from "./reservation.ts";
 import { minutesWords } from "./waiting.ts";
 

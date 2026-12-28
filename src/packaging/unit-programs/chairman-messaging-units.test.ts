@@ -5,19 +5,19 @@
 import "../host-units-project.ts";
 
 import assert from "node:assert/strict";
-import { existsSync,mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { after, test } from "node:test";
 
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../../host-units.ts";
-import { declaredCompileCache,orphanedUnits, unitDrift, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
-import { declaredProjectKeys,OPTIONAL_UNITS, SHIPPED_DIR, shippedUnits, shippedUnitText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { declaredCompileCache, orphanedUnits, unitDrift, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { declaredProjectKeys, OPTIONAL_UNITS, SHIPPED_DIR, shippedUnits, shippedUnitText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { systemctlStub,WITHOUT_MESSAGING } from "../host-units/host-units-fixture.ts";
+import { systemctlStub, WITHOUT_MESSAGING } from "../host-units/host-units-fixture.ts";
 
 after(standInForFile(hostProbes));
 

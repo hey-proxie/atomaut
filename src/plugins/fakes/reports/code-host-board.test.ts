@@ -15,7 +15,7 @@ test("the issues page by cursor: a hundred at a time, oldest first, with the tot
   const host = createFakeCodeHost();
   host.rowsWorld.repo = "x/y";
   const milestone = { number: 1, title: "v0.1.0", description: null, dueOn: null };
-  for (let number = 1; number <= 250; number++) host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number, { labels: ["ready"], ...((number === 1) && { milestone }) }));
+  for (let number = 1; number <= 250; number++) host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number, { labels: ["ready"], ...(number === 1 && { milestone }) }));
   const first = host.rows!.issuePageOf({ repo: "x/y", after: null, run: refused }).data.repository.issues;
   assert.equal(first.totalCount, 250);
   assert.equal(first.nodes.length, 100);

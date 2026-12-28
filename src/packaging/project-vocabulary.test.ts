@@ -33,7 +33,7 @@ import { test } from "node:test";
 import { resourcePatternsFrom } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { type Declaration,judgePin } from "../lib/test-runs/pin-ratchet.ts";
+import { type Declaration, judgePin } from "../lib/test-runs/pin-ratchet.ts";
 import { NEEDS_CHAIRMAN } from "../messaging/sources/requests.ts";
 import {
   IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY,

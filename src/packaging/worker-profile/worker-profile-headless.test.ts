@@ -2,10 +2,10 @@
  * Keep this file `.ts`, not `.mjs`: `mjs-ratchet.test.ts` judges every `.mjs` file against its baseline, and a new test is `.ts`.
  */
 import assert from "node:assert/strict";
-import { readdirSync,readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { agentArguments, AUTOCOMPACT_WINDOW_TOKENS,PER_ROW_DISALLOWED_TOOLS, profileFor, PROFILES, WORKER_SETTINGS_PATH }
+import { agentArguments, AUTOCOMPACT_WINDOW_TOKENS, PER_ROW_DISALLOWED_TOOLS, profileFor, PROFILES, WORKER_SETTINGS_PATH }
   from "../../worker-profile.ts";
 import type { AgentProfile } from "../../worker-profile.types.ts";
 import type { SourceFileText } from "./worker-profile-headless.types.ts";

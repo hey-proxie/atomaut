@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { KEY,T0 } from "./deferral-log.test.support.ts";
+import { KEY, T0 } from "./deferral-log.test.support.ts";
 import { parseDeferralLog } from "./deferral-log.ts";
 
 test("a line that does not parse THROWS, naming the file, as readDeferralHistory does", () => {

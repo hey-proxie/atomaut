@@ -24,9 +24,9 @@ import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-report
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
-import type { BreakingUpdateInput, CwdOptions, Holds, PageReportsAnswer, QueueAnswer, Release, ReleaseCut, RestartHook,Running } from "./board-update-check.types.ts";
+import type { BreakingUpdateInput, CwdOptions, Holds, PageReportsAnswer, QueueAnswer, Release, ReleaseCut, RestartHook, Running } from "./board-update-check.types.ts";
 import type { Layout } from "./board-update-check-run.ts";
-import { freePort, layoutOf, liveRuns, portsOf, servicesEnvironment,startServices, stopServices } from "./board-update-check-run.ts";
+import { freePort, layoutOf, liveRuns, portsOf, servicesEnvironment, startServices, stopServices } from "./board-update-check-run.ts";
 import type { ServicePorts } from "./board-update-check-run.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");

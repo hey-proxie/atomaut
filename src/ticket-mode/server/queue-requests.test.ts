@@ -12,7 +12,7 @@ import { refusal } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { board, KEY, planningBoard,ticket } from "./board-fixture.ts";
+import { board, KEY, planningBoard, ticket } from "./board-fixture.ts";
 
 test("A11-219: /api/queue sends a run's worker, and its own read sends its planned steps, current step and event log, which the server's own queueing began", async () => {
   const served = board();

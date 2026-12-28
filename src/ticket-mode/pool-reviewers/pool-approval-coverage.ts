@@ -21,14 +21,14 @@
  *
  * This module imports no module of the reviewer's gate (`reviewer-port.ts` loads those on demand): a board with no reviewer loads it all the same.
  */
-import { LOG_TIMESTAMP,withoutColour } from "../../ci/ci-log-lines.ts";
-import { newestPerName, normaliseConclusion, workflowRunIdOf,ZERO_DATE } from "../../ci/newest-check-run.ts";
+import { LOG_TIMESTAMP, withoutColour } from "../../ci/ci-log-lines.ts";
+import { newestPerName, normaliseConclusion, workflowRunIdOf, ZERO_DATE } from "../../ci/newest-check-run.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import type { CheckLogOptions } from "../../plugins/contracts/code-host.types.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { brokenChecks,HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
+import { brokenChecks, HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -39,11 +39,11 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import { isReviewerAuthor, isReviewPostedAt,reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
 import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
-import { areOtherChecksPassing,BOARD_HOLD_REASON, heldRefusalOf, HOLDS_NOTHING, newestRefusalOf, REFUSAL_JOB, rerunCandidatesOf } from "./held-review-checks.ts";
+import { areOtherChecksPassing, BOARD_HOLD_REASON, heldRefusalOf, HOLDS_NOTHING, newestRefusalOf, REFUSAL_JOB, rerunCandidatesOf } from "./held-review-checks.ts";
 import type { RerunCandidate } from "./held-review-checks.types.ts";
 import type { Looked, Memory, PullWithState, Reading, RefusalCheck, RefusalDetails, Rerun, RerunRecord } from "./pool-approval-coverage.types.ts";
 

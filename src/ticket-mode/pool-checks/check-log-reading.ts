@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
-import type { CheckFromLogInput, CheckLogRead,LogReader } from "./check-log-reading.types.ts";
+import type { CheckFromLogInput, CheckLogRead, LogReader } from "./check-log-reading.types.ts";
 
 /** The most error lines a round's brief quotes from the logs of all the checks that failed at a head, and the most characters of each: a brief names the failure, it is not the log. */
 export const QUOTED_LINES = 40;

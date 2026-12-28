@@ -14,11 +14,11 @@ import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
-import { ATTEMPT_MS, createOutsideClient,RETRY_WAITS_MS } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
+import { ATTEMPT_MS, createOutsideClient, RETRY_WAITS_MS } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
 import { logged, operationOf } from "../call-line.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import type { BoardSeams, CallCountFile, QueryBody, SilentServerCheck } from "./board-client.types.ts";
-import { attached, linear,node } from "./linear-fixture.ts";
+import { attached, linear, node } from "./linear-fixture.ts";
 
 /** What a call's line says of the event loop. */
 const HELD = String.raw`loop held \d+ ms at longest, \d+ ms in all`;

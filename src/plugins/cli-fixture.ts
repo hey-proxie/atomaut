@@ -7,7 +7,7 @@ import { after } from "node:test";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { runPlugin } from "./cli.ts";
 import type { Outgoing } from "./cli.types.ts";
-import type { Left, OutgoingFactory, OutgoingOf, Place,Run } from "./cli-fixture.types.ts";
+import type { Left, OutgoingFactory, OutgoingOf, Place, Run } from "./cli-fixture.types.ts";
 import { buildCatalog } from "./registry.ts";
 
 export const RUN = "post {prs} into {dir}";

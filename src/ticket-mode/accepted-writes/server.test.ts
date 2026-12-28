@@ -11,7 +11,7 @@ import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { deferred } from "./deferred.ts";
-import type { ErrorBody,NotYetBody } from "./keeper.types.ts";
+import type { ErrorBody, NotYetBody } from "./keeper.types.ts";
 import type { Accepted, AnswerOf, FailureMaker, FaultState, FiledTicket, PostedComment, QueueAnswerBody, RemoteMethod, SearchOptions } from "./server.types.ts";
 import { until } from "./until.test.support.ts";
 

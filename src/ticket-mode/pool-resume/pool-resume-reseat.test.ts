@@ -5,9 +5,9 @@ import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { herdrThroughClient } from "../pool/pool-herdr.ts";
 import type { ExecAsync } from "../pool/pool-herdr.types.ts";
-import { type Entry,replace } from "../queue/queue-entries-and-outcomes.ts";
-import { createdWith, liveRuns,restartIdle, T0 } from "./pool-resume-fixture.ts";
-import type { CreateAnswer, ExecFailure,FakeHerdr } from "./pool-resume-reseat.types.ts";
+import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
+import { createdWith, liveRuns, restartIdle, T0 } from "./pool-resume-fixture.ts";
+import type { CreateAnswer, ExecFailure, FakeHerdr } from "./pool-resume-reseat.types.ts";
 
 /** The board's wait before its first retry of a run that crashed on a transient failure (`crash-retry.ts`). */
 const FIRST_RETRY_MS = 30_000;

@@ -11,7 +11,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { createBoard, type QueueEntryView, type QueueView } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { emptyChecks,seedChecks } from "./checks.ts";
+import { emptyChecks, seedChecks } from "./checks.ts";
 import type { ErrorBody, FollowUpAnswer, PostponedView } from "./route.test.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 

@@ -23,10 +23,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
-import { heldRefsSummary,startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
+import { heldRefsSummary, startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { declaresNoCommit } from "../../specs/region-paths.ts";
 import type { UnaskedLookup } from "./row-reachability.types.ts";
-export { defaultRemoteBranchListing, refFloorSkipped,refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
+export { defaultRemoteBranchListing, refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
 
 const examined = { paths: 3, symbols: 2, region: 3 };
 const clear = { row: 189, subjectsMissing: [], heldRegions: [], examined };

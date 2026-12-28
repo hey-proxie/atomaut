@@ -1,7 +1,7 @@
 /**
  * The ceiling on a slot run (HEY-147): the watch that ends a command which has held its slot too long, the message it is ended with, and the arguments that watch reads.
  */
-import { type ChildProcess,spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 
 import type { CeilingEnd, CeilingOptions, KillStep, Start, Watched } from "./hold-ceiling.types.ts";

@@ -12,7 +12,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { branchFacts,
-groupByOwner, ownerOfBranch,   reconcile, renderInventory,rowNumberFromBranch, sessionFromLabels, sessionFromTimeline } from "../worktree/branch-inventory.ts";
+groupByOwner, ownerOfBranch,   reconcile, renderInventory, rowNumberFromBranch, sessionFromLabels, sessionFromTimeline } from "../worktree/branch-inventory.ts";
 import { branchesWithTips, inventory } from "../worktree/branch-inventory-report.ts";
 import type { SeededRow } from "./branch-inventory.types.ts";
 

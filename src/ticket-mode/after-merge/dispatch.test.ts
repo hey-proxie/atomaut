@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { handOverdueToAgent, isWaitingOnPerson,markOverdue, markShownToPerson, OVERDUE_MS, personItemOf } from "./dispatch.ts";
+import { handOverdueToAgent, isWaitingOnPerson, markOverdue, markShownToPerson, OVERDUE_MS, personItemOf } from "./dispatch.ts";
 import { parkCheck } from "./park.ts";
 
 const DAY = 24 * 60 * 60 * 1000;

@@ -8,7 +8,7 @@ import { flagValue } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { BACKLOG_LABEL, LANE_PREFIX, LANES_FILE_PATH,OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../project/project-vocabulary.ts";
+import { BACKLOG_LABEL, LANE_PREFIX, LANES_FILE_PATH, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../project/project-vocabulary.ts";
 import { filedByLine } from "../row-claim-program.ts";
 import { boardItemOf } from "../ticket-port/project-membership.ts";
 import { ALLOW_SAME_TITLE_FLAG, defaultRun, KIND_FLAG, KIND_LABELS, openRowTitled, READY_FLAG, titleFromArgv } from "./issue-body-and-region-checks.ts";

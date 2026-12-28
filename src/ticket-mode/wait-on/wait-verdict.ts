@@ -3,7 +3,7 @@ import { ciLine } from "./ci-run-judge.ts";
 import type { Reading } from "./index.types.ts";
 import { askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
 import type { Verdict } from "./wait-verdict.types.ts";
-import type { HeldRead, JobRead,PullRead, ResultRead, StateRead } from "./wait-verdict.types.ts";
+import type { HeldRead, JobRead, PullRead, ResultRead, StateRead } from "./wait-verdict.types.ts";
 
 /**
  * Where the wait stands, given the latest reading of every item. An empty list is pending: a wait with no items was never declared. A stuck run is not among the `ended`: it goes on, so declared again it is an ordinary wait and its end is still news. An item the board could not read counts as pending, so a flaky read never wakes a worker with a false alarm. PURE.

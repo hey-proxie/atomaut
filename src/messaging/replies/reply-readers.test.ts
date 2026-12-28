@@ -9,7 +9,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { createGhReaders } from "../placeholders.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply } from "./reply.ts";
-import { NOW, PLACEHOLDERS_ONLY, REPO, scratch,STAMP } from "./reply-fixture.ts";
+import { NOW, PLACEHOLDERS_ONLY, REPO, scratch, STAMP } from "./reply-fixture.ts";
 
 afterEach(() => forgetActivation());
 

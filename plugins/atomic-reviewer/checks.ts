@@ -1,6 +1,6 @@
 // @ts-check
-import type { ExecResult,PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck,PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { ExecResult, PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { hostRepositories, untrustedHostRepositories } from "./codex-trust.ts";
 import type { UntrustedRepository } from "./codex-trust.types.ts";
 import { namesClaude } from "./engine/engine-choice.ts";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync,writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createTailscale,freshState, type TailscaleState } from "../../../plugins/tailscale/stub-program.ts";
+import { createTailscale, freshState, type TailscaleState } from "../../../plugins/tailscale/stub-program.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -12,7 +12,7 @@ import { TAILSCALE_OPT_IN_ENV } from "../../plugins/real-seams.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { byName, dependencies, execOf, HOST,TERMINAL } from "./fake-machine-fixture.ts";
+import { byName, dependencies, execOf, HOST, TERMINAL } from "./fake-machine-fixture.ts";
 import type { EnvironmentWork, OnTailnet } from "./tailnet-rows.types.ts";
 
 const checksFrom = async (dependencies: Parameters<typeof diagnose>[0]) => byName(await diagnose(dependencies));

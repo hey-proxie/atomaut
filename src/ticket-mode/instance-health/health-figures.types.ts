@@ -1,5 +1,5 @@
 import type { LoopHoldFigures } from "../loop-holds/loop-holds.types.ts";
-import type { CallFigure,CallFigures } from "../outside-calls/call-outcomes.types.ts";
+import type { CallFigure, CallFigures } from "../outside-calls/call-outcomes.types.ts";
 import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
 import type { LoopReading, LoopSpan } from "./loop-delay.types.ts";
 

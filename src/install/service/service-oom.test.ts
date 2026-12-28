@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { ioWeightWarning, keepRunsSlice, type ServiceName,startService, unitFor } from "../service.ts";
+import { ioWeightWarning, keepRunsSlice, type ServiceName, startService, unitFor } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { didUpdate,runsSliceWiring } from "../update.ts";
+import { didUpdate, runsSliceWiring } from "../update.ts";
 import { stubServices, updateFixture } from "../update/update-fixture.ts";
 import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 

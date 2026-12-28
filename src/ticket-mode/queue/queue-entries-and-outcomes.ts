@@ -7,17 +7,17 @@ import { withDecisionsRound } from "./queue-decisions-place.ts";
 import type { ChildOrder, EnqueueOptions, EntryChange, PlanFirst, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
 import type { Entry, Phase, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes/queue-record.types.ts";
-import type { ProposedEdit,PullRequest } from "./queue-entries-and-outcomes/run-outcome.types.ts";
+import type { ProposedEdit, PullRequest } from "./queue-entries-and-outcomes/run-outcome.types.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { planReadOf } from "./queue-ticket-text.ts";
 import { logEvent, logOf } from "./run-log.ts";
-import type { EventBody,PlanKept, RequeueWhy } from "./run-log.types.ts";
+import type { EventBody, PlanKept, RequeueWhy } from "./run-log.types.ts";
 export { declaredRemains } from "../ticket-source/declared-remains.ts";
-export type { Continues,Entry, Phase, ResumeNote, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
+export type { Continues, Entry, Phase, ResumeNote, RunChoice } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 export type { PublishRun, Queue, RepositoryHold } from "./queue-entries-and-outcomes/queue-record.types.ts";
-export type { Outcome, ProposedEdit, PullRequest, WorkingNote,WorkingOutcome, WrittenOutcome } from "./queue-entries-and-outcomes/run-outcome.types.ts";
+export type { Outcome, ProposedEdit, PullRequest, WorkingNote, WorkingOutcome, WrittenOutcome } from "./queue-entries-and-outcomes/run-outcome.types.ts";
 export { isWriterLive, MAX_WRITER_RUNS, writerStatus } from "./queue-entries-and-outcomes/writer-run.ts";
-export type { WriterForm, WriterMode, WriterPhase, WriterRun, WriterStatus,WriterTicket } from "./queue-entries-and-outcomes/writer-run.types.ts";
+export type { WriterForm, WriterMode, WriterPhase, WriterRun, WriterStatus, WriterTicket } from "./queue-entries-and-outcomes/writer-run.types.ts";
 
 /** Moved to `declared-remains.ts` (HEY-154), so the outcome file and ticket references read it without loading the queue; re-exported here, so the queue's importers are unchanged. */
 
@@ -190,7 +190,7 @@ const takenOff = (entry: Entry): EventBody => (entry.talkFrom === undefined ? { 
 /** What the removed run `entry` keeps of its ticket's plan in the log (HEY-248): its merged steps with `steps`, the open ones left out (their pull requests are not merged), and the plan's size `planSteps`. PURE. */
 function planKept(entry: Entry): PlanKept {
   const merged = (entry.steps ?? []).filter(({ open }) => open !== true);
-  return { ...((merged.length > 0) && { steps: merged }), ...(entry.planSteps !== undefined && merged.length > 0 && { planSteps: entry.planSteps }) };
+  return { ...(merged.length > 0 && { steps: merged }), ...(entry.planSteps !== undefined && merged.length > 0 && { planSteps: entry.planSteps }) };
 }
 
 /** What queueing the ticket `key` again on `queue` takes from its log (HEY-248): the merged steps and plan size of the run a person removed, when that removal is the last time the ticket was queued or taken off. Remove then Queue is how a person gets a held run going, and the new run holds nothing else to know its steps by. PURE. */

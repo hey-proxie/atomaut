@@ -11,7 +11,7 @@ import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOpti
 import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
 import { MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, scoreSheet, thresholdFor } from "./triage-jev-program.ts";
 import { main } from "./triage-jev-program.ts";
-import { LABELS,loadLabels, scoreTriage } from "./triage-sample-program.ts";
+import { LABELS, loadLabels, scoreTriage } from "./triage-sample-program.ts";
 import { main as scoreMain } from "./triage-sample-program.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";

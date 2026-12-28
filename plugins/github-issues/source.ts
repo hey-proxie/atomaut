@@ -2,14 +2,14 @@
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, SearchOptions,Ticket, TicketComments, TicketText } from "../../src/plugins/contracts/tracker.ts";
+import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, SearchOptions, Ticket, TicketComments, TicketText } from "../../src/plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
-import { callGitHub, fetchAllPages,PAGE_SIZE } from "./client.ts";
+import { callGitHub, fetchAllPages, PAGE_SIZE } from "./client.ts";
 import type { IssueJson, Repository } from "./index.types.ts";
 import { attachmentBody, attachmentIn, CLAIM_PREFIX, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
 import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
-import type { BlockerLink, Call, CloseEvent, IssueReader, IssueSearchPage, IssuesSourceOptions, LoginReader, LookupInputs, Milestone, NumberFor, PlanTicket, Scope, TicketReadInputs,UserAnswer } from "./source.types.ts";
+import type { BlockerLink, Call, CloseEvent, IssueReader, IssueSearchPage, IssuesSourceOptions, LoginReader, LookupInputs, Milestone, NumberFor, PlanTicket, Scope, TicketReadInputs, UserAnswer } from "./source.types.ts";
 
 /**
  * The words GitHub reads in a pull request's body. GitHub closes an issue on merge for any of `closingWords` followed by `#<number>` or the issue's address: close, fix and resolve, each with

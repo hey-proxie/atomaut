@@ -13,7 +13,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { isMergeable } from "../stacked-pulls/stack-rebase.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound, RestackBelow } from "../stacked-pulls/stack-restack.types.ts";
-import type { BelowOfInput, MergedNote, MutableSweep, NoteTest, OpenedMember, RestackEachInput, RestackMemberInput,RestackSweep, SweepFollowsInput, SweepRestacksInput } from "./restack-notes.types.ts";
+import type { BelowOfInput, MergedNote, MutableSweep, NoteTest, OpenedMember, RestackEachInput, RestackMemberInput, RestackSweep, SweepFollowsInput, SweepRestacksInput } from "./restack-notes.types.ts";
 import { factsOf } from "./stack-merge-notes.ts";
 
 

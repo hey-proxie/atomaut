@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 
 import { MESSAGING_AUDIENCE_MISUSE_KIND } from "../failures/failure-ledger.ts";
 import { testEach } from "../lib/test-each.ts";
-import { harness, HOUR, incident,MINUTE, START } from "./core-fixture.ts";
+import { harness, HOUR, incident, MINUTE, START } from "./core-fixture.ts";
 import { HALF } from "./ledger/audit.ts";
 
 /**

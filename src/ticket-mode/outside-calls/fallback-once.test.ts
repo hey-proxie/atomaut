@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { enqueue, find, type Queue,replace, retry, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, type Queue, replace, retry, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStarting } from "../queue/queue-readopt.ts";
 import { finish, markRunning, markStarting, planDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";

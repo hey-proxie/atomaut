@@ -16,7 +16,7 @@ import type { Source } from "../watch.types.ts";
 import { assertReadOnlyGh, createGhReader, READ_METHODS, runWatch } from "../watch-program.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
 import type { ArgvBuilders, NextNumber, NumberedRow, ObservedRow, PullSpec, SentMessage, WatchRigOptions } from "./requests.types.ts";
-import { ACT, brief, CHECKED, goodReads, LINES, ONLY_YOU, OPTION_LINES, readOnlyFixture, RECOMMEND, REPO, row,TRADE_OFF, WHAT } from "./requests-fixture.ts";
+import { ACT, brief, CHECKED, goodReads, LINES, ONLY_YOU, OPTION_LINES, readOnlyFixture, RECOMMEND, REPO, row, TRADE_OFF, WHAT } from "./requests-fixture.ts";
 
 const START = Date.parse("2026-10-02T09:00:00Z");
 const MINUTE = 60_000;

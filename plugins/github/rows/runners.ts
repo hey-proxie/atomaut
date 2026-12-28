@@ -37,7 +37,7 @@ function execOptionsOf(dependencies: Seams, request: RunnerRequest): ExecOptions
     ...(request.maxBuffer !== undefined && { maxBuffer: request.maxBuffer }),
     ...(request.cwd !== undefined && { cwd: request.cwd }),
     ...(request.env !== undefined && { env: request.env }),
-    ...((request.inherit === true) && { inherit: true }),
+    ...(request.inherit === true && { inherit: true }),
     ...(withoutEnvironment.length > 0 && { withoutEnv: withoutEnvironment }),
   };
 }

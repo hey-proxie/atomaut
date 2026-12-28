@@ -10,7 +10,7 @@ import { isAwaitingNextPass, loopPullsOf, passOfRun } from "../board-view/plan-s
 import type { RunPass } from "../board-view/plan-steps.types.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { replace, SETTLED } from "./queue-entries-and-outcomes.ts";
-import type { HandedBackAt,PassDue } from "./queue-next-pass.types.ts";
+import type { HandedBackAt, PassDue } from "./queue-next-pass.types.ts";
 import { mergedStepOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";

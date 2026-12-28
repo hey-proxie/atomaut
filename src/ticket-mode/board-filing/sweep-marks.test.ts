@@ -15,7 +15,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
-import { findingHash,FOUND_FILE } from "./found.ts";
+import { findingHash, FOUND_FILE } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
 import { loadLedger, utcDay } from "./ledger.ts";

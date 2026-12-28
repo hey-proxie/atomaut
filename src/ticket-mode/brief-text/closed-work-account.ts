@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { CLOSED_PULLS_DIR, isClosedWorkRecord } from "./closed-work.ts";
-import type { Audience, Bullet,Item, KeptClosedWork } from "./closed-work-account.types.ts";
+import type { Audience, Bullet, Item, KeptClosedWork } from "./closed-work-account.types.ts";
 import type { CommitSummary } from "./closed-work-account.types.ts";
 
 /** The heading of the section a plan and a pull request body carry. */

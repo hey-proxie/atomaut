@@ -4,7 +4,7 @@
 import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
 import { log } from "../pool/pool-state.ts";
-import type { BoardSweeps, EverySchedule, FeedbackPool, FeedbackSweep, LedgerSweepsGiven, Settled,StalledReviewersGiven, SweepRun, TurnRun } from "./feedback-sweeps.types.ts";
+import type { BoardSweeps, EverySchedule, FeedbackPool, FeedbackSweep, LedgerSweepsGiven, Settled, StalledReviewersGiven, SweepRun, TurnRun } from "./feedback-sweeps.types.ts";
 
 /** How often the tracker is asked whether finished runs' tickets are done. A merge is not urgent news, and every read is a Linear request. */
 export const TRACKER_MS = 120_000;

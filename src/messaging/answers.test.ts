@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { ACTION_LABELS, buttonData, requestActions, STEPS } from "./answers.ts";
-import { ANSWER_LABEL, harness, harnessFailingOn, lastCommentOf,press, REMINDER_REF, reply, stepsDone } from "./answers/answers-fixture.test.support.ts";
+import { ANSWER_LABEL, harness, harnessFailingOn, lastCommentOf, press, REMINDER_REF, reply, stepsDone } from "./answers/answers-fixture.test.support.ts";
 import { parseButtonData } from "./inbound.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions } from "./sources/requests.ts";
 

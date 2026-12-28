@@ -1,4 +1,4 @@
-import { type KeyboardEvent,useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";

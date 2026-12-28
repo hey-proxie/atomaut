@@ -8,7 +8,7 @@ import { API_BODY_BYTES, readJson, sendJson } from "../board-routes/local-http.t
 import { proxy } from "../remote-access/remote-proxy.ts";
 import type { EndedRun } from "./index.types.ts";
 import { endedPage } from "./pages.ts";
-import type { BodyRead,CallTarget, CodeReply, ConnectionLink, Exchange, Relay, TerminalReply, WorkerLink } from "./relay.types.ts";
+import type { BodyRead, CallTarget, CodeReply, ConnectionLink, Exchange, Relay, TerminalReply, WorkerLink } from "./relay.types.ts";
 import { sameTerminal, terminalRunAt } from "./terminal-link.ts";
 /**
  * A paired browser's follow of a worker link: a redirect to the link with the connection's terminal pairing code in it (A11-93). A failed mint

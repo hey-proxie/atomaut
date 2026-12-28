@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { codexSessionsDirectoryOf, readCodexLimits } from "./codex-limits.ts";
 import type { ReadLimits } from "./codex-limits.types.ts";
 
-const fixture = (name: string): URL => new URL(`./fixtures/${name}.jsonl`, import.meta.url);
+const fixture = (name: string): URL => new URL(`fixtures/${name}.jsonl`, import.meta.url);
 
 /** A sessions folder holding each of `files`, a `[day, name]` fixture, as one session file. */
 function sessions(...files: readonly (readonly [day: string, name: string])[]): string {

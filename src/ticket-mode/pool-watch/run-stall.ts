@@ -16,11 +16,11 @@ import { keptByOthers } from "../wait-on/box-wait.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
-import { isReadingFleetClient,subjectOf } from "../wait-on/wait-types.ts";
+import { isReadingFleetClient, subjectOf } from "../wait-on/wait-types.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import { judgedWait, judgedWithKept, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { HERDR_READ_MS } from "./herdr-listing.ts";
-import type { BackgroundInput, JudgedForRun,StallNotes, UnreadableSaid, WokenMark } from "./run-stall.types.ts";
+import type { BackgroundInput, JudgedForRun, StallNotes, UnreadableSaid, WokenMark } from "./run-stall.types.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import { promptBackgroundGone, wakeWorker } from "./run-wake.ts";
 

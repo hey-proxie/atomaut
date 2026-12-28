@@ -18,7 +18,7 @@ import type { Marked } from "./held-pass.types.ts";
 import { comparedAt, comparedOnly, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
 import type { MovedPass } from "./moved.types.ts";
-import type { Hold, Holding, LedgerChange,Say } from "./pass-state.types.ts";
+import type { Hold, Holding, LedgerChange, Say } from "./pass-state.types.ts";
 
 /** How long a pass leaves an item alone after a search found it covered, or the tracker refused it: a lasting duplicate is not searched for at every refresh. */
 export const QUIET_MS = 30 * 60 * 1000;

@@ -6,7 +6,7 @@ import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool-herdr.ts";
-import type { DecidedRound,Standing, StandoffRunOptions } from "./pool-contested-fixture.types.ts";
+import type { DecidedRound, Standing, StandoffRunOptions } from "./pool-contested-fixture.types.ts";
 import { clock, HEAD, MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
 
 

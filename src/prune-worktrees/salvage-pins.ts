@@ -4,8 +4,8 @@
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
 
-import type { ErrorWithStderr,PinContext, PinnedRef, Recovery, WorktreeGit } from "./index.types.ts";
-import type { HeadPinOutcome, PinRequest,SalvageContext, SalvageNames, SalvageRequest, SalvageResult, SameTreeQuery, StagedPinOutcome } from "./salvage-pins.types.ts";
+import type { ErrorWithStderr, PinContext, PinnedRef, Recovery, WorktreeGit } from "./index.types.ts";
+import type { HeadPinOutcome, PinRequest, SalvageContext, SalvageNames, SalvageRequest, SalvageResult, SameTreeQuery, StagedPinOutcome } from "./salvage-pins.types.ts";
 
 /**
  * #4620: WHERE A DIRTY TREE'S WORK IS PINNED BEFORE THE TREE IS REMOVED, and the one place this tool writes a ref. `refs/salvage/*` is

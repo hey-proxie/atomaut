@@ -20,7 +20,7 @@ import {
   worktreeFlagsReason,
   worktreeTargetReason,
 } from "../../row-claim-program.ts";
-import { BRANCH, NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard,WT } from "./claim-stalled-fixture.ts";
+import { BRANCH, NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard, WT } from "./claim-stalled-fixture.ts";
 import type { AdoptOver, ClaimDependencies, ReasonOf, ReasonOver, RuleOver } from "./release-decline.types.ts";
 
 

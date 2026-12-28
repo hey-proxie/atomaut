@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
 
-import { isGroupStopped,isRunning, stopChild } from "./stop-child.ts";
+import { isGroupStopped, isRunning, stopChild } from "./stop-child.ts";
 import type { LeaderWithProgram, TestChildOptions } from "./stop-child.types.ts";
 
 /**

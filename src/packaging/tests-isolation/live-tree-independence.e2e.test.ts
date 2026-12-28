@@ -19,7 +19,7 @@ import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { recordIn } from "../../test-host/tree-listing.ts";
-import { differences, parseTap,scratchDirectories } from "./live-tree-independence.test.support.ts";
+import { differences, parseTap, scratchDirectories } from "./live-tree-independence.test.support.ts";
 import type { ChildOutput } from "./live-tree-independence.types.ts";
 
 answerListingsFrom(recordIn(process.env[RUN_ROOT_ENV]));

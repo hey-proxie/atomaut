@@ -10,7 +10,7 @@ import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "../ov
 import { NO_RERUN_ADVICE } from "../overrun/overrun-words.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { hasSaidUnrelated,isCallingUnrelated } from "../pr-state-machine/failure-words.ts";
+import { hasSaidUnrelated, isCallingUnrelated } from "../pr-state-machine/failure-words.ts";
 import type { CheckStep, ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 import { checkNames, checkStep, shortHead, takenRerun } from "../pr-state-machine/pr-state-machine.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";

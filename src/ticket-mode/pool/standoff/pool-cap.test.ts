@@ -217,7 +217,7 @@ async function waitingOn(ticket: string) {
 async function cappedRun(over: CappedRunOptions = {}) {
   const seeded = trackerWith("Make the pages draw their last data at once.");
   seeded.seed(fakeTicket(WAITED));
-  const tracker = { ...seeded, ...((over.attaches === false) && { attachPlan: undefined }), ...((over.reads === false) && { pullStates: undefined, stateTypes: undefined }) };
+  const tracker = { ...seeded, ...(over.attaches === false && { attachPlan: undefined }), ...(over.reads === false && { pullStates: undefined, stateTypes: undefined }) };
   const run = await standoffRun({ tickets: over.planner === false ? {} : PLANNER, tracker, rounds: MAX_FEEDBACK_ROUNDS });
   run.pull.feedback = { feedbackAt: clock.ms + MINUTE, authors: ["a-human"] };
   const directory = ticketDirectory(run.fixture.settings, "NBF-1");

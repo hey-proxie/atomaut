@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type OldHost,oldNamedHost } from "./update-cut-short-fixture.ts";
+import { type OldHost, oldNamedHost } from "./update-cut-short-fixture.ts";
 import { assertFinished, leftOn, migrateHere, ON_SYSTEMD, RENAMED } from "./update-cut-short-in-process.test.support.ts";
 import type { Finishing } from "./update-from-own-unit.e2e.test.types.ts";
 

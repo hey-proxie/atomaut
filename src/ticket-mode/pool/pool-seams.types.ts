@@ -37,7 +37,7 @@ import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import type { Herdr,HerdrAsync, HerdrService } from "./pool-herdr.types.ts";
+import type { Herdr, HerdrAsync, HerdrService } from "./pool-herdr.types.ts";
 import type { PreflightExec } from "./preflight.types.ts";
 
 /** What {@link PoolDependencies.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */

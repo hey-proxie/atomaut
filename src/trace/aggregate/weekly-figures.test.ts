@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { aggregate, compareWeeks, DEFINITIONS, nearestRank, NOT_DERIVABLE, NOT_HELD, renderAggregate, weekStart } from "../aggregate.ts";
-import { assertNear, at, EVENTS, HELD_FROM, NOW, present,pull, PULLS, reading, report, ROW_REPO, turn, wake, WEEK_A, WEEK_B, weekOf } from "./aggregate-fixture.ts";
+import { assertNear, at, EVENTS, HELD_FROM, NOW, present, pull, PULLS, reading, report, ROW_REPO, turn, wake, WEEK_A, WEEK_B, weekOf } from "./aggregate-fixture.ts";
 import type { AnyRowEntry, IdEntry, NumberedRow, OverheadSessionFigures, SessionNamed, StringIdEntry, TokenEntry, WakeDifferenceEntry, WakeRowEntry } from "./weekly-figures.types.ts";
 
 const eventsFor = (order: any[]) => order.map((row: number) => turn({ when: "2026-09-22T10:00:00Z", session: `worker-${row}`, row, cost: row === 511 ? 9 : 1, tokens: [1, 1, 1, 0] }));

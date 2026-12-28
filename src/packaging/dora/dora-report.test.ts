@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
-import { dora, DORA_METRICS, LOOKBACK_DAYS, measureRepository, metricState, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED,renderDora } from "../../readings/dora.ts";
+import { dora, DORA_METRICS, LOOKBACK_DAYS, measureRepository, metricState, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED, renderDora } from "../../readings/dora.ts";
 import type { Any } from "../index.types.ts";
 import type { CommitRange, MergedSince, PullRequestFixture, ReleaseFixture, World } from "./dora-report.types.ts";
 

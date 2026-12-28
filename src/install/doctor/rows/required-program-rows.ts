@@ -4,7 +4,7 @@
  */
 
 import { BUILD_LABELS, isBuildStarting, PLAYWRIGHT_CLI } from "../../programs/chromium.ts";
-import { COREPACK_FIXES,TOOL_PNPM_VERSION } from "../../programs/pnpm.ts";
+import { COREPACK_FIXES, TOOL_PNPM_VERSION } from "../../programs/pnpm.ts";
 import type { PnpmRunner } from "../../programs/pnpm.types.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";

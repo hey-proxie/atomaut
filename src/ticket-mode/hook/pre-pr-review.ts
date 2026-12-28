@@ -6,10 +6,10 @@ import { join } from "node:path";
 
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { COMMIT_SUBCOMMANDS, gitSubcommands } from "../shell-reading/git-commands.ts";
-import { canRun,readCommand } from "../shell-reading/unread-commands.ts";
+import { canRun, readCommand } from "../shell-reading/unread-commands.ts";
 import type { Held } from "../shell-reading/unread-commands.types.ts";
 import { PR_REVIEW_FILE, PR_REVIEW_LOG_FILE } from "../worker-files/worker-files.ts";
-import type { PrReviewCall,PrReviewGateCall, PrReviewSetting, ReadText, ReviewedVerdictCall, ReviewLogRead } from "./pre-pr-review.types.ts";
+import type { PrReviewCall, PrReviewGateCall, PrReviewSetting, ReadText, ReviewedVerdictCall, ReviewLogRead } from "./pre-pr-review.types.ts";
 import { ALLOW, firstLine, refuse } from "./refusal.ts";
 import type { HookResult, Refusal } from "./refusal.types.ts";
 import { FILE_TOOLS } from "./tool-verdicts.ts";

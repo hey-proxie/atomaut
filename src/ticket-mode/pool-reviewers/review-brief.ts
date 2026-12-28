@@ -78,12 +78,8 @@ async function hostStateOf(context: PoolContext, url: string): Promise<PullState
   switch (state) {
     case "open":
     case "merged":
-    case "closed": {
-      return state;
-    }
-    default: {
-      return null;
-    }
+    case "closed": { return state; }
+    default: { return null; }
   }
 
 }

@@ -12,7 +12,7 @@ import { parse as parseYaml } from "yaml";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { Outcome, RelayWorkflow, RunInDirectoryArguments, Table } from "./auto-arm-stack-merge.e2e.test.types.ts";
-import { jobs,WORKFLOW } from "./auto-arm-stack-merge.test.support.ts";
+import { jobs, WORKFLOW } from "./auto-arm-stack-merge.test.support.ts";
 import type { Step } from "./auto-arm-stack-merge.test.support.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh reads its answer table and applies --jq with it");

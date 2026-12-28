@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { RunResult, ServiceDependencies,ServiceName, ServiceState } from "../service.ts";
-import { buildVersion, completeUiBuild, currentVersionName, didSeedMirror,fetchMirror, mainVersionName, mirrorGit, pruneVersions, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
+import type { RunResult, ServiceDependencies, ServiceName, ServiceState } from "../service.ts";
+import { buildVersion, completeUiBuild, currentVersionName, didSeedMirror, fetchMirror, mainVersionName, mirrorGit, pruneVersions, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
 import type { Exec } from "../tool-copy/tool-install.types.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { toolVersionAt, versionNameOf } from "../tool-copy/tool-versions.ts";

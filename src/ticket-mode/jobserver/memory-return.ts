@@ -10,7 +10,7 @@ import type { HostSample } from "../host-pressure/sample.types.ts";
 import { MARGIN } from "./booking.ts";
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
 import type { Ask, Lease, Ledger, UnusedBooking, WaitingAsk } from "./index.types.ts";
-import { isWide,scopeBytes } from "./ledger.ts";
+import { isWide, scopeBytes } from "./ledger.ts";
 import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen } from "./memory-return.types.ts";
 
 /** What marks the lease of an ask that named no `memoryBytes`, so what its command does not use goes back: none for a `detached` one, whose process is gone. PURE. */

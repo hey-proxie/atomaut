@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitSeams } from "./wait-read.types.ts";
-import { judgedWait, POLL_EVERY_MS, pollWhenDue,UNREADABLE_SAID_AFTER } from "./wait-watch.ts";
+import { judgedWait, POLL_EVERY_MS, pollWhenDue, UNREADABLE_SAID_AFTER } from "./wait-watch.ts";
 import type { WaitPolls } from "./wait-watch.types.ts";
 import type { BrokenWhen } from "./wait-watch.types.ts";
 

@@ -13,9 +13,9 @@ import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { heldRuns } from "../pool-start/pool-figures.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { releaseRepository } from "./holds.ts";
-import type { StderrCapture,WhileLogged } from "./push-hold.types.ts";
-import { repositoryHoldRoute,stillMovedWords } from "./release-route.ts";
-import { CLONE, NEW,OLD } from "./transfer-check.test.support.ts";
+import type { StderrCapture, WhileLogged } from "./push-hold.types.ts";
+import { repositoryHoldRoute, stillMovedWords } from "./release-route.ts";
+import { CLONE, NEW, OLD } from "./transfer-check.test.support.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import type { NamedHost, RunWithStore } from "./transfer-check.types.ts";
 

@@ -9,7 +9,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Answer } from "./bootstrap-copies-match-toolchain.e2e.types.ts";
 import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./compare-copies.test.support.ts";
 import type { TextEdit } from "./compare-copies.test.support.types.ts";
-import { call, fixtures,TOOLCHAIN, VERSION } from "./copy-check-fixture.ts";
+import { call, fixtures, TOOLCHAIN, VERSION } from "./copy-check-fixture.ts";
 import type { Module } from "./copy-check-fixture.types.ts";
 
 const remembered = new WeakMap<Module, Module>();

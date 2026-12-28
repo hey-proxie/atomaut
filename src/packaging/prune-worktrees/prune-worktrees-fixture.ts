@@ -3,7 +3,7 @@
  * A test names a primary by its `root`, and `pruneWorktrees` here asks the stand-in made at that root.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync,writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -12,8 +12,8 @@ import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { type MemoryRepository,memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
-import { ACTIVITY_WINDOW_MS,pruneWorktrees as pruneWorktreesWithClaims } from "../../prune-worktrees-program.ts";
+import { type MemoryRepository, memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
+import { ACTIVITY_WINDOW_MS, pruneWorktrees as pruneWorktreesWithClaims } from "../../prune-worktrees-program.ts";
 import { stampWorktree } from "../../worktree/worktree-owner-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import type { CommittedFile, RowRead, SeededRow, TestBody, UnknownStatusFixture, UnrefusedClaim } from "./prune-worktrees-fixture.types.ts";

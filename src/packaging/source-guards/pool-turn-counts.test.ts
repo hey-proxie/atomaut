@@ -6,7 +6,7 @@
  * WHAT THIS CANNOT SEE: a count of turns made of `setTimeout` or of awaited promises. This file READS source as text and spawns nothing.
  */
 import assert from "node:assert/strict";
-import { readdirSync,readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";

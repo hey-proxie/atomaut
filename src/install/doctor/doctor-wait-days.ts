@@ -9,7 +9,7 @@ import { messageOf } from "../../lib/attempt.ts";
 import { LONG_WAIT_MS, waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
 import { parsePull } from "../../ticket-mode/board-view/pull-url.ts";
 import { loadWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
-import { dayOf, isBreach, type RecordedWait, type WaitDay,waitLength } from "../../ticket-mode/wait-days/record.ts";
+import { dayOf, isBreach, type RecordedWait, type WaitDay, waitLength } from "../../ticket-mode/wait-days/record.ts";
 import { hostSettings } from "../instance-queue.ts";
 import type { FileTextReader } from "./doctor-spans.types.ts";
 import type { CoveredDay, WaitDaysRead } from "./doctor-wait-days.types.ts";

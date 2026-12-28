@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliveredRowsDeclaredBy, inBuildReason, isInBuild, lookupDeliveringPr, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
 import type { CrossReference, FleetOptions } from "./declared-delivery.types.ts";
-import { dependenciesOf, fakeWorld, heldRow,inBuild, pullOf } from "./own-pr-health-fixture.ts";
+import { dependenciesOf, fakeWorld, heldRow, inBuild, pullOf } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 

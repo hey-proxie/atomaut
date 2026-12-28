@@ -21,7 +21,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { inBuildReason, isInBuild, lookupClosingPrHealth, lookupOtherHeldIssues, lookupRowShape } from "../../row-claim/own-pr-health-rule.ts";
-import { dependenciesOf, fakeWorld, heldRow,inBuild } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
+import { dependenciesOf, fakeWorld, heldRow, inBuild } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 

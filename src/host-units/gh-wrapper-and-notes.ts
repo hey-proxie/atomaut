@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync,mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,7 +21,7 @@ import { changedLines, keepPrevious, textIfThere, withoutSecret } from "./keep-p
 import { writeOwnedFile } from "./owned-file-write.ts";
 import { persistentSeatNotes } from "./persistent-seat-notes.ts";
 import { sessionModelNotes } from "./session-model-reading.ts";
-import { type HostConfig,textOf } from "./shipped-unit-texts-and-declarations.ts";
+import { type HostConfig, textOf } from "./shipped-unit-texts-and-declarations.ts";
 import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
 
 export { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "./identity-proof-readings.ts";

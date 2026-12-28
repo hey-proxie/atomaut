@@ -10,9 +10,9 @@ import { groupBy } from "../../lib/values/group-by.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { floorOf } from "./floor.ts";
-import type { Lease,Ledger } from "./index.types.ts";
+import type { Lease, Ledger } from "./index.types.ts";
 import { isOfLease } from "./lease-parts.ts";
-import type { LeaseHolder,Lent } from "./ledger.types.ts";
+import type { LeaseHolder, Lent } from "./ledger.types.ts";
 
 /**
  * A lease. `unit` is the caller's run, null for a person's shell. `scope` is the scope its command runs in, when it has one of its own. `baselineBytes` is what the holder used when the lease was given, so only what

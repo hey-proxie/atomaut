@@ -4,7 +4,7 @@
 import { statSync } from "node:fs";
 
 import { classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { type JobCapabilities,jobCapabilities, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { type JobCapabilities, jobCapabilities, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 import { waitingLanguageWarning } from "../../row-claim/waiting-language-rule.ts";

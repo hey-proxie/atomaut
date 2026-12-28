@@ -5,7 +5,7 @@ import { extractAcceptanceSection } from "../acceptance-commands/suite-and-check
 import { ACCEPTANCE_DIR, acceptanceFileForBranch, freeAcceptanceFile, isAcceptanceFile } from "../specs/acceptance-file.ts";
 import type { AcceptanceFileSeams, AcceptanceRefusalInput, AcceptanceTarget } from "./acceptance-file-step.types.ts";
 import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
-import { defaultGit, diffBaseOf,localDiffReading } from "./git-and-row-reads.ts";
+import { defaultGit, diffBaseOf, localDiffReading } from "./git-and-row-reads.ts";
 import type { CommandRead } from "./index.types.ts";
 import { flagAfter } from "./invocation-arguments.ts";
 

@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { RESTING_STATUS } from "../../board/board-status-health.ts";
-import { PROJECT_UNREADABLE,refusalCause, settleClosedStatus, unsettledVerdict } from "../../settle-closed-status.ts";
+import { PROJECT_UNREADABLE, refusalCause, settleClosedStatus, unsettledVerdict } from "../../settle-closed-status.ts";
 import type { MoveAnswer } from "./settle-closed-status.types.ts";
 
 /** CAPTURED, not composed: the reason `moveProjectStatus` gave for #1299 in trunk run 34769927592 (`02ae7420`). */

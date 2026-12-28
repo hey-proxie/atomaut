@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { emptyState,stateFileFor } from "../../trace/ingest/ingest-state.ts";
+import { emptyState, stateFileFor } from "../../trace/ingest/ingest-state.ts";
 import { DIRTY, scratch, write } from "./trace-store-compact.test.support.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));

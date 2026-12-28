@@ -3,7 +3,7 @@
  */
 import { childOrder } from "../queue/queue-entries-and-outcomes.ts";
 import { hasRun } from "../read-routes.ts";
-import { isInWork,takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
+import { isInWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { Board } from "./board-types.types.ts";
 import type { AddFoundGiven, Found, Refusal, TakenBoard, TakenCheck, TicketCopyRead, TicketHolder } from "./queue-taken.types.ts";

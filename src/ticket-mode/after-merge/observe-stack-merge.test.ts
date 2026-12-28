@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { describeObserve, type ObserveFacts, type ObserveSpec,parseObserve, watchedStackMerges, watchStep, watchWindows, windowEnd } from "./observe.ts";
+import { describeObserve, type ObserveFacts, type ObserveSpec, parseObserve, watchedStackMerges, watchStep, watchWindows, windowEnd } from "./observe.ts";
 
 const DAY = 24 * 60 * 60_000;
 const REPOSITORY = "a11ign/agent-org";

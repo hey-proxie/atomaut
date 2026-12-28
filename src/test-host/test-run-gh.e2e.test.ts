@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { recordingGh,withGuard } from "./test-run-gh.test.support.ts";
+import { recordingGh, withGuard } from "./test-run-gh.test.support.ts";
 import { summaryOf } from "./test-run-gh.ts";
 
 function sh(command: string, environment: NodeJS.ProcessEnv) {

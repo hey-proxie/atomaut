@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { isLiveSession,LIVE_SESSIONS, RETIRED_SESSIONS } from "../../pulls/arm-pr-program.ts";
+import { isLiveSession, LIVE_SESSIONS, RETIRED_SESSIONS } from "../../pulls/arm-pr-program.ts";
 import type { GitHubLabel } from "./arm-pr-labels-live.types.ts";
 
 /**

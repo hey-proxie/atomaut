@@ -8,7 +8,7 @@ import type { Line } from "../decisions/ticket-decisions.types.ts";
 import type { Keywords } from "../ticket-source/source.ts";
 import { closingMentionsIn } from "../ticket-source/ticket-references.ts";
 import type { AfterMergeRun, BodyOrRefusal, GivenHow, LineRange, MissingLine, NumberedRun, PartItem, TakenHows, TicketLineTest, UnnamedRead, UnquotedLine } from "./body-part.types.ts";
-import { doesNameLine,lineKey, namedOwner, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
+import { doesNameLine, lineKey, namedOwner, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 
 const NAMING: AfterMergeNaming = "names how that line will be run and by whom";

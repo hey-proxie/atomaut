@@ -3,10 +3,10 @@
  * for Vector. Run with ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd: CI runs it where a change reaches it, and each night. It takes about 5 minutes, and it searches 127.0.0.0/24 only.
  */
 import assert from "node:assert/strict";
-import { type ChildProcess,execFileSync, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { type AddressInfo,connect, createServer as createListener } from "node:net";
+import { type AddressInfo, connect, createServer as createListener } from "node:net";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";

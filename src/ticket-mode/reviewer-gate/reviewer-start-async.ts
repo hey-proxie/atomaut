@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { closedNoteAsync,firstLine, herdrRunAsync, openPaneAsync, programFailure } from "../../agents/herdr-agents.ts";
+import { closedNoteAsync, firstLine, herdrRunAsync, openPaneAsync, programFailure } from "../../agents/herdr-agents.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
@@ -21,19 +21,19 @@ import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
 import { claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
 import type { LinkResult } from "./index.types.ts";
 import { giveRootPackages, ownStoreArguments } from "./own-packages.ts";
-import { reviewRefsOf, reviewRepositoryRootOf,reviewTreeLocation } from "./review-checkout.ts";
+import { reviewRefsOf, reviewRepositoryRootOf, reviewTreeLocation } from "./review-checkout.ts";
 import type { ReviewRefusal } from "./review-checkout.types.ts";
 import type { ReviewDiff } from "./review-diff.types.ts";
 import { fetchReviewHead } from "./review-head-fetch.ts";
-import { clearedBeforeInstall, installArguments,installFailed, installFinished, uiStepFailed, uiSteps } from "./review-install.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished, uiStepFailed, uiSteps } from "./review-install.ts";
 import type { TreeInstallAsync, TreeInstallFacts } from "./review-install.types.ts";
-import { keyedPlan,linkCloneEntries, linkReviewDependencies, REAL_LINK_FS, reviewDependencyStep, unlinkModules, withOwnSources } from "./review-links.ts";
+import { keyedPlan, linkCloneEntries, linkReviewDependencies, REAL_LINK_FS, reviewDependencyStep, unlinkModules, withOwnSources } from "./review-links.ts";
 import { APP_TOKEN_MINT_TIMEOUT_MS, APP_TOKEN_SCRIPT, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, reviewerTokenDirectory } from "./reviewer-environment.ts";
 import type { ReviewerApp } from "./reviewer-environment.types.ts";
 import { paneEnvironment, reviewerToStart, startInvocation, startRefusal } from "./reviewer-invocation.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
-import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, InvocationRun,KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemovalFailure, RemoveCheckoutRequest, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun } from "./reviewer-start-async.types.ts";
-import { baseNameRefusal, changedPathsOf, checkoutMismatch, checkoutRefusal, checkoutRefusedBecause, GIT_TIMEOUT_MS, isTokenStale,linkedCheckout, mintedRefusal, mintEnvironment, mintRefusal, OUTSIDE_CHECKOUT_NOTE, removalLine, REVIEW_GIT, reviewDiffRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "./reviewer-start-steps.ts";
+import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, InvocationRun, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemovalFailure, RemoveCheckoutRequest, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun } from "./reviewer-start-async.types.ts";
+import { baseNameRefusal, changedPathsOf, checkoutMismatch, checkoutRefusal, checkoutRefusedBecause, GIT_TIMEOUT_MS, isTokenStale, linkedCheckout, mintedRefusal, mintEnvironment, mintRefusal, OUTSIDE_CHECKOUT_NOTE, removalLine, REVIEW_GIT, reviewDiffRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "./reviewer-start-steps.ts";
 import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";
 
 

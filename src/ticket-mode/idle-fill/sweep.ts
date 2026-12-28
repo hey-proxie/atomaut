@@ -10,7 +10,7 @@ import { firstLine } from "../dependency-updates/context.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { isLeftToAPerson } from "../queue/run-log.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
-import { isInWork,takenState } from "../ticket-picking/pick-taken.ts";
+import { isInWork, takenState } from "../ticket-picking/pick-taken.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { chooseFill, IDLE_AFTER_MS, idleSlots, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 import { queuedToday, withQueued } from "./ledger.ts";

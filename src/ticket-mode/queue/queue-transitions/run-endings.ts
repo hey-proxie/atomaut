@@ -2,7 +2,7 @@
  * The ends of a run: it finishes with its outcome and its workspace gone, or it is parked with its workspace and pane kept for a person to answer its agent.
  */
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { type Entry, find, type Outcome, type Queue,replace } from "../queue-entries-and-outcomes.ts";
+import { type Entry, find, type Outcome, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import { hasLogEvent, logEvent, shortReason } from "../run-log.ts";
 import type { EndedGiven, FinishGiven, LastTerminalPart, LoggedEndGiven, RunTerminal } from "./run-endings.types.ts";
 
@@ -133,6 +133,6 @@ function loggedEnd(given: LoggedEndGiven): Queue {
  */
 export function park(queue: Queue, key: string, given: FinishGiven): Queue {
   const { outcome, now, record = {} } = given;
-  const parked = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...((entry.talk === true) && { talk: true, ...(entry.talkFrom && { talkFrom: entry.talkFrom }) }) }));
+  const parked = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...(entry.talk === true && { talk: true, ...(entry.talkFrom && { talkFrom: entry.talkFrom }) }) }));
   return loggedEnd({ before: queue, finished: parked, key, outcome, now });
 }

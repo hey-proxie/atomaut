@@ -30,8 +30,8 @@ import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { stopDuringStart } from "../fixtures/herdr-stand-in-fixture.test.support.ts";
 import { batchTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
-import { agentIs, BATCH, BATCH_PLANNER, endedOn, ORDERED,plannedBatch, PLANNER, put, settled, setup, source, spendFreshPlanner, ticket, TRUST } from "../fixtures/run-setup-fixture.test.support.ts";
-import { draftOfNbf1, endWith,leaveOutcome, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
+import { agentIs, BATCH, BATCH_PLANNER, endedOn, ORDERED, plannedBatch, PLANNER, put, settled, setup, source, spendFreshPlanner, ticket, TRUST } from "../fixtures/run-setup-fixture.test.support.ts";
+import { draftOfNbf1, endWith, leaveOutcome, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
 import type { BeforeIdle, Clock } from "./batch-runs-and-outcome-watch.types.ts";
 

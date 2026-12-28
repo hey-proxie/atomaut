@@ -5,18 +5,18 @@
  */
 import { readFlow } from "../board-report/queue-flow-readings.ts";
 import { flow } from "../board-report/queue-flow-section.ts";
-import { conflictMetricsSection,fleetHoursSection, lastGate } from "../board-report/recorded-figure-sections.ts";
+import { conflictMetricsSection, fleetHoursSection, lastGate } from "../board-report/recorded-figure-sections.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { conflictMetrics, countable, daysUntil, gh, git, HOURS_MS, issues, mergeState, MILESTONE, milestone, misAuthored, READ_SET_PATHS, readSetIsNotMain, readyRows,REPO, reported } from "./board-data.ts";
+import { conflictMetrics, countable, daysUntil, gh, git, HOURS_MS, issues, mergeState, MILESTONE, milestone, misAuthored, READ_SET_PATHS, readSetIsNotMain, readyRows, REPO, reported } from "./board-data.ts";
 import type { GhRun } from "./board-data.types.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
-import type { EditionPostedOptions, OtherTrackersOptions, ToolVersionReader, TrackerReading,TrackerReadRequest } from "./board-report.types.ts";
+import type { EditionPostedOptions, OtherTrackersOptions, ToolVersionReader, TrackerReading, TrackerReadRequest } from "./board-report.types.ts";
 export { filedAndClosedPerDay, FLOW_DAYS, FLOW_LIST_LIMIT, flowReadings, mergeFlowRows, openRowAges, readyToClaimWaits } from "../board-report/queue-flow-readings.ts";
 export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
-export { conflictMetricsSection,fleetHoursSection, lastGate } from "../board-report/recorded-figure-sections.ts";
+export { conflictMetricsSection, fleetHoursSection, lastGate } from "../board-report/recorded-figure-sections.ts";
 
 const flag = (argv: string[], name: string): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
 

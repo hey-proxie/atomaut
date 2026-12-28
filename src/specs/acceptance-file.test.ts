@@ -5,14 +5,14 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach,test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { isOwned } from "../ownership/owned-path-signoff.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { checkBody, EXIT_NOTHING_SENT,main, standingAgainstRegion } from "../pulls/pr-open.ts";
+import { checkBody, EXIT_NOTHING_SENT, main, standingAgainstRegion } from "../pulls/pr-open.ts";
 import { fileOverlapReason } from "../row-claim/file-overlap-rule.ts";
 import { acceptanceFileForBranch, BODY_EXEMPT_AUTHORS, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
 import type { CiReportOptions, GitSeam, MainWithOptions } from "./acceptance-file.types.ts";
