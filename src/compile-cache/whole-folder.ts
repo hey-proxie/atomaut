@@ -7,11 +7,16 @@ import { renameSync, rmdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { SizeSample } from "./figures.ts";
-import { eachEntry, noteDirectory, didRemoveEntry } from "./pass.ts";
+import { didEmptyInInodeOrder, removedOf, UnlistableFolder } from "./inode-order.ts";
+import { LOOKS_PER_PAUSE, SET_ASIDE_PACE } from "./pace.ts";
+import { eachEntry, doesGoOn, noteDirectory, didRemoveEntry } from "./pass.ts";
 import type { Act } from "./index.types.ts";
 import type { Entry, Pass } from "./pass.types.ts";
 import type { Fate } from "./tally.types.ts";
-import type { RenameOutcome, Whole } from "./whole-folder.types.ts";
+import type { RenameOutcome, Walk, Whole } from "./whole-folder.types.ts";
+
+/** A set-aside folder's progress is said after each this many removals. */
+export const PROGRESS_EVERY = 100_000;
 
 /** Takes, or counts, in the `pass` the folder at `path`, made at `created`. */
 export function takeWhole(pass: Pass, path: string, created: number): void {
@@ -21,9 +26,75 @@ export function takeWhole(pass: Pass, path: string, created: number): void {
   const isTaken = renamed !== null;
   const target = renamed ?? path;
   const whole: Whole = { pass, path: target, label, isPiled, taken: isTaken, sample: new SizeSample(), fates: new Map() };
-  eachEntry(pass, target, (entry) => takeEntry(whole, entry));
+  const isWalked = isTaken ? didEmpty(whole) : didRead(whole);
   count(whole);
-  if (isTaken && canGo(pass, { isPiled }) && pass.tally.complete()) removeEmptied(pass, target);
+  if (isTaken && isWalked && canSweepAway(whole)) removeEmptied(pass, target);
+}
+
+/** Whether the folder `whole`, walked to its end, may itself be removed. */
+const canSweepAway = (whole: Whole): boolean => canGo(whole.pass, whole) && whole.pass.tally.complete();
+
+/** Counts the entries of a folder `whole` that the run does not take, in the order the stream gives. */
+function didRead(whole: Whole): boolean {
+  eachEntry(whole.pass, whole.path, (entry) => takeEntry(whole, entry));
+  return true;
+}
+
+/** Empties the set-aside folder `whole` in inode order, at its own pace, saying how far it is. False when its turn ended early. */
+function didEmpty(whole: Whole): boolean {
+  const total = countEntries(whole);
+  const paced: Whole = { ...whole, pass: { ...whole.pass, pacing: SET_ASIDE_PACE } };
+  const isWalked = didWalk(whole, () => didEmptyInInodeOrder(paced, (entry) => takeSaying(paced, entry, total)));
+  sayProgress(whole, total);
+  return isWalked;
+}
+
+/** Takes one `entry` of the set-aside folder `whole`, of `total` entries, and says how far it is at every {@link PROGRESS_EVERY}th removal. */
+function takeSaying(whole: Whole, entry: Entry, total: number | null): void {
+  const before = removedOf(whole);
+  takeEntry(whole, entry);
+  const removed = removedOf(whole);
+  if (removed > before && removed % PROGRESS_EVERY === 0) sayProgress(whole, total);
+}
+
+/** Runs `inInodeOrder` over `whole`; where the folder cannot be listed so, takes its entries as the stream gives them, at the pace of an aged folder. */
+function didWalk(whole: Whole, inInodeOrder: Walk): boolean {
+  try {
+    return inInodeOrder();
+  } catch (error) {
+    if (!(error instanceof UnlistableFolder)) throw error;
+    return didReadUnlisted(whole, error.message);
+  }
+}
+
+/** Takes the entries of `whole` as the stream gives them, and says `why` it is not in inode order. */
+function didReadUnlisted(whole: Whole, why: string): boolean {
+  whole.pass.tally.note(`${basename(whole.path)} is emptied in the order its directory gives, not in inode order: ${why}`);
+  return didRead(whole);
+}
+
+/** How many entries the folder `whole` holds, read with no pause but while the disk is pressed; null when the run's time ended the count. */
+function countEntries(whole: Whole): number | null {
+  const { pass, path } = whole;
+  let count = 0;
+  pass.options.pace.waitWhilePressed(SET_ASIDE_PACE);
+  eachEntry(pass, path, () => {
+    count += 1;
+    if (count % LOOKS_PER_PAUSE === 0) pass.options.pace.waitWhilePressed(SET_ASIDE_PACE);
+  });
+  return doesGoOn(pass) ? count : null;
+}
+
+/** Says how far the emptying of `whole`, which held `total` entries, has got. A line that cannot be written stops nothing. */
+function sayProgress(whole: Whole, total: number | null): void {
+  const { pass, path } = whole;
+  const removed = removedOf(whole);
+  const left = total === null ? "unknown" : String(Math.max(0, total - removed));
+  try {
+    pass.options.say(`compile-cache-progress folder=${basename(path)} removed=${removed} left_estimate=${left}`);
+  } catch (error) {
+    pass.tally.note(`progress could not be written: ${(error as Error).message}`);
+  }
 }
 
 /** Whether a folder made at `created` is of the pile the `pass` waits for the permission to take. */
@@ -59,7 +130,7 @@ function takeEntry(whole: Whole, entry: Entry): void {
   const child = join(whole.path, entry.name);
   if (entry.isDirectory()) return noteDirectory(whole.pass, child);
   whole.sample.see(child);
-  whole.pass.options.pace.looked();
+  if (whole.pass.pacing === undefined) whole.pass.options.pace.looked();
   const fate = fateOf(whole, child);
   whole.fates.set(fate, (whole.fates.get(fate) ?? 0) + 1);
 }

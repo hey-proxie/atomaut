@@ -45,7 +45,7 @@ export function refreshDashboards({ place = defaultPlace(), seams = {} }: Refres
 }
 
 /** Whether `place` is a store: it has the collector's unit, which an uninstall removes while it leaves the folder behind, and the stack's compose file. */
-function isStore(place: Place): boolean {
+export function isStore(place: Place): boolean {
   return existsSync(join(place.unitDir, "monitoring-vector.service")) && existsSync(join(place.dir, "compose.yaml"));
 }
 

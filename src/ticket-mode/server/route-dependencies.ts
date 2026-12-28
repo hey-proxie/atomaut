@@ -20,13 +20,17 @@ import type { MoveRouteDependencies } from "../repo-holds/move-route.types.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { View } from "../settings-view/settings-view.types.ts";
-import type { Board, BoardDependencies } from "./board-types.types.ts";
+import type { ReadWindows } from "../claude-limits/reading.types.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Board } from "./board-types.types.ts";
 import { heldRuns } from "../queue/queue-pins.ts";
 import { hostTreeOf } from "../settings/unknown-settings.ts";
 import { runKnowledge } from "../settings-view/run-knowledge.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { versionSettingsOf } from "../../install/tool-copy/version-settings.ts";
 import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
+import { readClaudeLimits } from "../claude-limits/reading.ts";
+import { messageOf } from "../pool/pool-state.ts";
 import { boardRecorderOf } from "../decisions/board-records.ts";
 
 /**
@@ -39,7 +43,7 @@ export function mcpDependenciesOf(board: Board): McpRouteDependencies {
   const { deps } = board;
   const { readPane, review, following, transcriptAt } = board.pool;
   return { source: board.source, now: board.now, queue: () => board.store.get(), stateDir: board.settings.stateDir, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? undefined, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...(transcriptAt === undefined ? {} : { transcriptAt }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? undefined, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...(transcriptAt === undefined ? {} : { transcriptAt }), ...hostReaderOf(board), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repository) => movedRepositoryNamed(board.store.get(), repository), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDependenciesOf(board), movedTo, filing),
     recorded: boardRecorderOf(board.store),
@@ -59,10 +63,28 @@ function releaseUnlinked(board: Board, blocker: string, waiter: string): void {
   wake();
 }
 
-/** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143), and its reviewer's Codex limits when the reviewer its `settings` name is the atomic one (HEY-397). */
-function hostReaderOf({ pressure, settings }: BoardDependencies): Pick<McpRouteDependencies, "host"> {
-  const limits = reviewLimitsReaderOf(settings.providers.blocks.reviewer);
-  return pressure === undefined && limits === undefined ? {} : { host: () => readHost(defaultHostDependencies(pressure, limits)) };
+/**
+ * The host's health as this board reads it, with its pressure when the board has a jobserver (HEY-143), its reviewer's Codex limits when the reviewer is the atomic one (HEY-397), and Claude's allowance as its live runs last said it (HEY-497).
+ * @param board what is read
+ * @param board.deps names the jobserver's `pressure` and, in its settings, the reviewer
+ * @param board.store holds the runs
+ * @param board.settings names the state folder
+ */
+function hostReaderOf({ deps, store, settings }: Board): Pick<McpRouteDependencies, "host"> {
+  const { pressure } = deps;
+  const reviewLimits = reviewLimitsReaderOf(deps.settings.providers.blocks.reviewer);
+  const claudeLimits = () => claudeLimitsOrNone(store.get(), settings);
+  return { host: () => readHost(defaultHostDependencies({ claudeLimits, ...(pressure === undefined ? {} : { pressure }), ...(reviewLimits === undefined ? {} : { reviewLimits }) })) };
+}
+
+/** Claude's allowance from the live runs of `queue` under the state folder of `settings`, or none, said on the error stream, when a file cannot be read: one file must not cost the whole host read. */
+async function claudeLimitsOrNone(queue: Queue, settings: TicketSettings): Promise<ReadWindows | null> {
+  try {
+    return await readClaudeLimits(queue, settings);
+  } catch (error) {
+    process.stderr.write(`ticket:serve: Claude's limits could not be read: ${messageOf(error).split("\n", 1)[0]}\n`);
+    return null;
+  }
 }
 
 /**

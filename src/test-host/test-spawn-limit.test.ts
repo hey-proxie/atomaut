@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { SPAWN_COUNTS_FILE, SPAWN_WAIT_MARGIN_PERCENT, lightLimit, LIGHT_SPAWN_ROOM, spawnProblems, TEST_SPAWN_LIMIT, withMargin } from "./test-spawn-limit.ts";
+import { commandOf, SPAWN_COUNTS_FILE, SPAWN_WAIT_MARGIN_PERCENT, lightLimit, LIGHT_SPAWN_ROOM, spawnProblems, TEST_SPAWN_LIMIT, withMargin } from "./test-spawn-limit.ts";
 import type { FileSpawns, SpawnList } from "./test-spawn-limit.types.ts";
 
 const UNIT = "src/a.test.ts";
@@ -76,4 +76,10 @@ test("NEGATIVE CONTROL: a `light` entry of a file that starts nothing is reporte
 test("the counts a run writes are not tracked: every check that counts rewrites them, and a commit of everything took them along (HEY-389)", () => {
   const ignored = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8").split("\n");
   assert.ok(ignored.includes(`${dirname(SPAWN_COUNTS_FILE)}/`), ignored.join("\n"));
+});
+
+test("a counted program is named by its file, and a git call by its subcommand too, whatever options come first", () => {
+  assert.equal(commandOf('["/usr/bin/git",["-C","/repo","-c","core.quotepath=off","--no-pager","rev-parse","HEAD"]]'), "git rev-parse");
+  assert.equal(commandOf('["git",["--version"]]'), "git");
+  assert.equal(commandOf('["/opt/node/bin/node",["work.ts"]]'), "node");
 });

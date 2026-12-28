@@ -8,19 +8,19 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
+import { ASKS_HISTORY, startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
 import type { RefusedFixture } from "./executed-nothing.types.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
 
 /**
- * A SYNTHETIC file this job refuses, for the tests below: a real file could stop needing a token, and the tests would then pass with nothing refused.
+ * A SYNTHETIC file this job refuses, for the tests below: a real file could stop asking for history, and the tests would then pass with nothing refused.
  */
 function refusedFixture(): RefusedFixture {
   const directory = mkdtempSync(join(tmpdir(), "acceptance-refused-"));
-  const path = join(directory, "needs-token.test.ts");
-  writeFileSync(path, "// requires: token\n");
+  const path = join(directory, "asks-history.test.ts");
+  writeFileSync(path, ASKS_HISTORY);
   return { path, cleanup: () => rmSync(directory, { recursive: true, force: true }) };
 }
 

@@ -154,3 +154,10 @@ test("HEY-487: the pressure read gives what forces the saves, and leaves it out 
   assert.deepEqual((pressureRead({ ...given, forcedSaves }) as PressureFigures).forcedSaves, forcedSaves);
   assert.equal("forcedSaves" in pressureRead(given), false);
 });
+
+test("HEY-497: Claude's allowance is served when a run has said it, and left out when none has", async () => {
+  const claudeLimits = { week: { usedPercent: 1, resetsAt: 2, at: 3 } };
+  const served = await readHost({ ...DEPS, claudeLimits: async () => claudeLimits });
+  assert.deepEqual(served.claudeLimits, claudeLimits);
+  assert.equal("claudeLimits" in await readHost({ ...DEPS, claudeLimits: async () => null }), false);
+});

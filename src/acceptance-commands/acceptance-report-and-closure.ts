@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defectClassReport } from "../failures/defect-class-line.ts";
 import { resolveAcceptanceSource, sectionsTextOf, sourceLine } from "../specs/acceptance-file.ts";
-import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, doesNeedToken, testFileRequirements } from "./command-classes-and-declarations.ts";
+import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, doesNeedToken } from "./command-classes-and-declarations.ts";
 import type { Classification, ClosesListDeclaration, ClosesReference, Section } from "./command-classes-and-declarations.ts";
 import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, testFilesRunBy, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
 import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";
@@ -120,8 +120,8 @@ function historyWarningOf(body: string | null, section: Section, refutation: Sec
     ...(refutation.kind === "commands" ? refutation.commands : []),
   ];
   if (doesAnyCommandUseHistory(allCommands)) return [];
-  return ["WARNING: `History: full` is declared, but no named test file declares "
-    + "`// requires: history` -- this checkout is being deepened for nothing this PR uses."];
+  return ["WARNING: `History: full` is declared, but no named test file "
+    + "asks about its history -- this checkout is being deepened for nothing this PR uses."];
 }
 
 function refutationReport(refutation: ReturnType<typeof extractRefutationSection>, run: CommandRunner,
@@ -288,15 +288,13 @@ export function extractRefutationSection(body: string | null): Section {
 }
 
 /**
- * Whether any real test file named across `commands` declares `// requires: history`. It is checked apart from `unmetCommandRequirements`, which asks whether a declared requirement is satisfied, not whether the declaration exists at all.
- * A file naming `requires: history` counts as using it whether or not the job has it, and so does a file whose closure reaches `history` with no header, since a header that omits a real dependency must not read as unused.
+ * Whether any real test file named across `commands` asks about the checkout's history, whether or not the job has it.
  * @param commands the command lines the section runs
  */
 function doesAnyCommandUseHistory(commands: string[]): boolean {
   return commands.some((command) => {
     return namedTestFiles(command).some((fileArgument) => {
       if (/[*?[{]/.test(fileArgument) || !isFile(fileArgument)) return false;
-      if (testFileRequirements(readFileSync(fileArgument, "utf8")).includes("history")) return true;
       return deriveClosureRequirements(fileArgument).some((hit) => hit.requirement === "history");
     });
   });
@@ -322,11 +320,10 @@ export const CI_BODY_REPORTS: BodyReport[] = [
  * The same, for a caller that holds only the body: the public entry for the workflow's own reads of the sections (`hasFullHistoryDeclaration`), which must come from the same text the commands do. Reads the checkout at `cwd`.
  * @param body the pull request's body text
  * @param cwd the checkout the diff and the files are read from
- * @param given the pull request's author, when known, and any other field laid over the input built from the checkout
+ * @param author the pull request's author, when known: Dependabot's own pull requests need no acceptance file
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- package.json publishes this function as `./acceptance-commands`, and another project's call with these arguments in this order must keep working
-export function acceptanceSourceOfThisPullRequest(body: string, cwd: string = process.cwd(), given: Partial<BodyReportInput> = {}): AcceptanceSource {
-  return acceptanceSourceOf(thisPullRequestInput(body, cwd, given));
+export function acceptanceSourceOfThisPullRequest(body: string, cwd: string = process.cwd(), author?: string): AcceptanceSource {
+  return acceptanceSourceOf(thisPullRequestInput(body, cwd, { author }));
 }
 
 /**

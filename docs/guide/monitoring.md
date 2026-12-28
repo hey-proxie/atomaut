@@ -6,7 +6,7 @@ A ready-made, self-hosted stack that reads each host's journal and shows the fai
 | --- | --- | --- | --- |
 | Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives, temperature and the boot time | 128 MB |
 | VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 512 MB |
-| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
+| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 512 MB |
 | Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
 
 The images are used unmodified, pinned by digest. Grafana also downloads the VictoriaLogs data source 0.36.1 (Apache-2.0) from grafana.com when it first starts; its usage reporting and update checks are off.
@@ -83,7 +83,7 @@ Wait about a minute after an install before you look for numbers: the first figu
 
 The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`.
 
-`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. The replaced file is kept as `<name>.yaml.bak`. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. On the store host it also brings the dashboards up to date (see [A project's dashboards](#a-projects-dashboards)). Everything else stays as installed until you run the installer again: the alert rules, the containers, the tunnel and Vector itself.
+`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. The replaced file is kept as `<name>.yaml.bak`. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. On the store host it also brings the dashboards up to date (see [A project's dashboards](#a-projects-dashboards)). On the store host it also applies the release's `compose.yaml` where it is not the installed one and the store has containers, stopped ones too: Compose checks the new file and fetches missing images while the old containers run, then recreates only the containers whose settings changed. The volumes stay, an unchanged file starts nothing, and the replaced file is kept as `compose.yaml.bak`. A store that does not stay up on the new file gets the old one back, and the update says `COULD NOT INSTALL the store's settings`; that file is not tried again until a release ships another or you run the installer. Everything else stays as installed until you run the installer again: the alert rules, the tunnel and Vector itself.
 
 Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
 
@@ -155,7 +155,7 @@ The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state
 
 ## How work flows
 
-The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.
+The dashboard **How work flows** shows how long each stage of a change takes, the pull requests, and the Claude and Codex allowance. It opens on the last 7 days, with a Host and a Repository picker, and one row for each repository. It links to the other two dashboards, and they link to it.
 
 Each host's board sends the figures once a minute, with those of "What holds us back". They are `retro`'s own, over the last 7 days, so each point covers a week and not a moment:
 
@@ -164,13 +164,14 @@ Each host's board sends the figures once a minute, with those of "What holds us 
 | `atomaut_stage_seconds` | `repository`, `stage`, `share` (`median`, `nine_in_ten`) | the time a stage takes: `queued`, `planning`, `building`, `waiting_on_files`, `opened_to_first_review`, `last_approval_to_merged` |
 | `atomaut_stage_runs` | `repository`, `stage` | how many runs or pull requests are behind it |
 | `atomaut_pulls_7d` | `repository`, `result` (`merged`, `sent_back`, `failed_checks`) | pull requests; `failed_checks` are those that left the merge queue for failed checks |
-| `atomaut_allowance_used_percent` | `provider` (`codex`), `window` (`five_hour`, `week`) | how much of the limit is used, on a board whose reviewer is the atomic one |
+| `atomaut_allowance_used_percent` | `provider` (`codex`, `claude`), `window` (`five_hour`, `week`) | how much of the limit is used. Codex's is sent by a board whose reviewer is the atomic one |
 | `atomaut_allowance_resets_at_seconds` | `provider`, `window` | when it resets, epoch seconds |
 | `atomaut_deployed_at_seconds` | `version` | when the release the board runs was deployed: the time of the tool's `current` link. A board run from a checkout sends none |
 
 - **The board's own stages and `sent_back`** are worked out from its own files once an hour.
 - **GitHub's stages, `merged` and `failed_checks`** are taken from what was last worked out for `check_in`'s news. The board asks GitHub nothing for Grafana, so they stop 2 hours after the last check-in, and a restarted board has none until the next one.
-- **A figure too old to trust is not sent**, so its line stops: a `retro` answer older than 2 hours, and a Codex reading older than 3 hours unless that limit is spent, or one whose reset has passed.
+- **A figure too old to trust is not sent**, so its line stops: a `retro` answer older than 2 hours, and a reading of an allowance older than 3 hours unless that limit is spent, or one whose reset has passed.
+- **Claude's allowance is what the status line of the board's live runs says.** Claude Code gives it to a status-line command after a run's first answer, to a claude.ai subscriber, and each window can be absent. The board's runs keep it in `claude-limits.json` in their ticket folders, removed when a run starts there, and their status line replaces any the person's own settings name; the board reads no login and asks Anthropic nothing. The newest reset of each window wins, and among its readings the highest use. With no run live there is no figure.
 - A repository the board names has 0 pull requests when everything was read and none is its own, and no figure when a source could not be read.
 
 Every dashboard marks **deploys** (blue) and **restarts** of a host (orange), so that a change in a line can be matched to what was deployed. Each mark can be switched off at the top of the dashboard. A restart is the host starting (`host_boot_time`, from Vector), not the board's service restarting.
@@ -277,7 +278,7 @@ On the store, while the stack runs:
 node ~/.atomaut/tool/current/src/monitoring/load.ts --minutes=30
 ```
 
-It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit.
+It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit. The metrics store's limit has the figure it was set against written above it in [`compose.yaml`](../../host/monitoring/compose.yaml): on 2026-12-27 it used at most 194 MiB with 973 series and every dashboard's queries asked once a minute.
 
 ## Remove it
 

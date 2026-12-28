@@ -1,5 +1,6 @@
 import type ts from "typescript";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
+import type { CopyPart, Shares, TakePart } from "./held-cores.types.ts";
 
 /** One run of changed lines: the new file's lines `from` to `to`, both counted, and the text the old file had in their place. */
 export type Hunk = Readonly<{ from: number; to: number; removed: string }>;
@@ -72,6 +73,8 @@ export type RunEnd = Readonly<{
   exit?: number;
   /** The exit code decided, and the output is of no runner break-check knows. */
   isUnknownRunner?: boolean;
+  /** The time limit the run was held to, where it had one. */
+  timeLimitMs?: number;
 }>;
 
 /** One run of the tests: of `files`, in the copy of job `job`, with `fault` or without one. */
@@ -186,8 +189,8 @@ export type RunnerSetup = Readonly<{
   copies: readonly string[];
   selection: Selection;
   memoryBytes: number;
-  /** The CPU quota of each run's scope, as percent of one core. */
-  quotaPercent?: number;
+  /** Takes each run's part of the cores held: its quota, and what its environment is told beside the usual. */
+  takePart: TakePart;
   /** What `systemd-run` is given beside a scope's name and properties. */
   scopeOptions?: readonly string[];
   /** For each job, what its test commands are started through, which keeps them from acting on this host. */
@@ -198,8 +201,6 @@ export type RunnerSetup = Readonly<{
   signal: AbortSignal;
   /** The folder of a copy that the command runs in, from the copy's root; "" for the root. */
   folder: string;
-  /** What each run's environment is given beside the usual. */
-  extra: NodeJS.ProcessEnv;
 }>;
 
 export type ScopeName = (count: number) => string;
@@ -271,6 +272,8 @@ export type BreakCheckDependencies = Readonly<{
   canSandbox: SandboxProbe;
   /** How long a suite slot is waited for before the host counts as busy; left out, 3 minutes. */
   slotWaitMs?: number;
+  /** How an elastic lease is asked for its cores. */
+  shares?: Shares;
 }>;
 
 /** A checkout, and the commit its change is measured from. */
@@ -362,8 +365,11 @@ export type Asked = Readonly<{ found: Found; before: readonly Tried[] }>;
 /** Where a copy's links are made from and to. */
 export type Places = Readonly<{ root: string; realRoot: string; into: string }>;
 
-/** A runner's setup, with which runner its run without a fault showed. */
-export type Seeing = RunnerSetup & Readonly<{ seen: Set<"unittest"> }>;
+/** A runner's setup, with which runner its run without a fault showed, and the part of the cores of the run under way. */
+export type Seeing = RunnerSetup & Readonly<{ seen: Set<"unittest">; part: CopyPart }>;
+
+/** Where one run goes: its scope, and the quota each unbroken run had, by its test files. */
+export type Placed = Readonly<{ scope: string | null; unbrokenQuotas: Map<string, number> }>;
 
 /** The last of what a command printed, once it ended. */
 export type KeptOutput = () => Promise<string>;

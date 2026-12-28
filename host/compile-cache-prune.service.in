@@ -24,7 +24,7 @@ IOSchedulingClass=idle
 
 ExecStart=%h/.local/bin/node packages/agent-org/src/compile-cache/command.ts --timer
 
-# The program stops itself after 40 minutes; this is the backstop for one that does not.
-TimeoutStartSec=45min
+# The program stops itself after 5 h 50 min, and waits while the disk is pressed (HEY-509); this is the backstop for one that does not stop.
+TimeoutStartSec=6h
 
 # NO `[Install]`: the timer is the only thing that starts this.

@@ -25,18 +25,18 @@ export const isApiCall = (url: string | undefined): boolean => url?.startsWith("
  */
 export function instanceProxy(readRemoteInfo: ReadRemoteInfo): InstanceProxy {
   let known: Promise<Instance> | null = null;
-  // eslint-disable-next-line unicorn/prefer-await -- the read is kept as one shared promise that every call uses, so it is chained rather than awaited here
-  const instance = (): Promise<Instance> => (known ??= readRemoteInfo().then(parseRemoteInfo));
+  const instance = (): Promise<Instance> => (known ??= readInstance(readRemoteInfo));
   const forget = (used: Promise<Instance>) => { if (known === used) known = null; };
   return {
     handle: (request, response, next) => (isApiCall(request.url) ? void passOn({ req: request, res: response, instance, forget }) : next()),
     warm: () => {
       const used = instance();
-      // eslint-disable-next-line unicorn/prefer-await -- warming must not wait for the read; a failed read is only forgotten here
-      used.catch(() => forget(used));
+      void used.catch(() => forget(used));
     },
   };
 }
+
+const readInstance = async (readRemoteInfo: ReadRemoteInfo): Promise<Instance> => parseRemoteInfo(await readRemoteInfo());
 
 async function passOn({ req, res, instance, forget }: PassOnRequest): Promise<void> {
   const used = instance();

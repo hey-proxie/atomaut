@@ -2,7 +2,7 @@
  * When a limit of the ChatGPT plan counts as spent, and when the last hours' pace runs one out (HEY-397). PURE.
  */
 import type { CodexLimits, LimitReading, LimitWindow } from "./codex-limits.types.ts";
-import type { PaceGiven, Pace, SpentWindow, WindowKey } from "./limit-rules.types.ts";
+import type { PaceGiven, Pace, SpentWindow, TimedWindow, WindowKey } from "./limit-rules.types.ts";
 
 /** A window used above this has under 3% left, and counts as spent. */
 const SPENT_ABOVE_PERCENT = 97;
@@ -14,7 +14,7 @@ export const PACE_OVER_MS = 12 * 60 * 60_000;
 const PACE_APART_MS = 60 * 60_000;
 
 /** Readings whose resets are this near are of one window: the recorded reset wobbles by a second or two. */
-const SAME_WINDOW_MS = 60_000;
+export const SAME_WINDOW_MS = 60_000;
 
 const FULL_PERCENT = 100;
 
@@ -31,8 +31,17 @@ export const WINDOW_KEYS: readonly WindowKey[] = ["fiveHour", "week"];
  * @param now the time asked about
  */
 export function spentWindows(limits: CodexLimits, now: number): readonly SpentWindow[] {
-  if (limits.kind !== "read") return [];
-  return WINDOW_KEYS.map((key) => ({ name: WINDOW_NAMES[key], window: limits[key] })).filter(({ window }) => isSpent(window, now));
+  return limits.kind === "read" ? spentOf(limits, now) : [];
+}
+
+/**
+ * The windows of `windows` that are spent at `now`; either window can be missing.
+ * @param windows the windows read
+ * @param now the time asked about
+ */
+export function spentOf(windows: Readonly<Partial<Record<WindowKey, LimitWindow>>>, now: number): readonly SpentWindow[] {
+  const read = WINDOW_KEYS.filter((key) => windows[key] !== undefined).map((key) => ({ name: WINDOW_NAMES[key], window: windows[key]! }));
+  return read.filter(({ window }) => isSpent(window, now));
 }
 
 const isSpent = ({ usedPercent, resetsAt }: LimitWindow, now: number): boolean => usedPercent > SPENT_ABOVE_PERCENT && resetsAt > now;
@@ -47,8 +56,12 @@ export const isOldReading = (at: number, now: number): boolean => now - at > OLD
  * @param now the time asked about
  */
 export function windowCounts(reading: LimitReading, key: WindowKey, now: number): boolean {
-  const window = reading[key];
-  return window.resetsAt > now && (!isOldReading(reading.at, now) || isSpent(window, now));
+  return isCurrentWindow({ ...reading[key], at: reading.at }, now);
+}
+
+/** Whether `window`, read at its `at`, says what is used at `now`, by the rule of {@link windowCounts}. */
+export function isCurrentWindow(window: TimedWindow, now: number): boolean {
+  return window.resetsAt > now && (!isOldReading(window.at, now) || isSpent(window, now));
 }
 
 /**

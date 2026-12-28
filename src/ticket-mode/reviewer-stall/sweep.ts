@@ -105,11 +105,9 @@ function isReviewed({ ctx, key }: Head, state: ReviewState): boolean {
   return look !== undefined && isReviewPostedSince(state.reviews, state.head, look.at);
 }
 
-/** Interrupts, through `reviewer`, the stalled reviewer for `ref`, whose head is `key` in `ctx` and whose record is `record`, and tells it to continue. A refused continue counts as one of its tries. */
+/** Interrupts, through `reviewer`, the stalled reviewer for `ref`, whose head is `key` in `ctx` and whose record is `record`, and tells it to continue. A refused continue counts as one of its tries. The try is kept before it is sent, so a board stopped in between does not send it twice. */
 async function continueReviewer({ ctx, reviewer, ref, key }: Head, record: StallRecord): Promise<void> {
   const counted: StallRecord = { ...record, continuedAt: [...(record.continuedAt ?? []), ctx.now()] };
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- the order is the point, and no name says why
-  // Kept before it is sent, so a board stopped in between does not send it twice.
   await writeStall(ctx.settings.stateDir, key, { ...counted, rebase: true });
   say(ref, `its reviewer is stalled (${showing(record)}), so it is interrupted and told to continue (${counted.continuedAt!.length} of ${MAX_CONTINUES})`);
   const answer = await reviewer.nudge!(ref);

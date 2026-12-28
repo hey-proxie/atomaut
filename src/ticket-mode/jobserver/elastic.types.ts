@@ -10,8 +10,8 @@ export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: numbe
 /** The jobs a lease may have under way now, and why. */
 export type ShareNow = Readonly<{ jobs: number; reason: string }>;
 
-/** The host as `look` reads it, whether its calm has settled, and the time `now`. */
-export type SmallSeen = Readonly<{ look: Look; settled: boolean; now: number }>;
+/** The host as `look` reads it, whether its calm has settled, the time `now`, the jobs `owed` to asks that wait and whether cores are `kept` for one. */
+export type SmallSeen = Readonly<{ look: Look; settled: boolean; now: number; owed: number; kept: boolean }>;
 
 /** What a test of `smallLeases` changes from its default: the lease on the ledger, the fields of the seen, and the fields of the look. */
 export type SeenOptions = Readonly<{ lease?: Partial<Lease>; over?: Partial<SmallSeen>; look?: Partial<Look> }>;

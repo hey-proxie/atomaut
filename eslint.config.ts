@@ -113,12 +113,13 @@ const STORED_FILE_NAME: Linter.Config = {
 };
 
 /**
- * Two comments that programs used to read. `command:`: what a command does is said in `COMMAND_TABLE` (`src/commands.ts`), where a type requires it and `atomaut --help` prints it.
+ * Comments that programs used to read. `command:`: what a command does is said in `COMMAND_TABLE` (`src/commands.ts`), where a type requires it and `atomaut --help` prints it.
  * `no-token:`: a test is judged by running it, with a `gh` that refuses real calls, and not by what it says about itself.
+ * `requires:` and `writes:`: what a test needs is read from its code. `slow-core:`: the files whose programs end on time are listed in `scripts/slow-core/ends-on-time.ts`.
  */
 const NO_COMMENT_AS_DATA: Linter.Config = {
   files: ["**/*.ts", "**/*.tsx"],
-  rules: { "no-warning-comments": ["error", { terms: ["command:", "no-token:"], location: "start", decoration: ["*"] }] },
+  rules: { "no-warning-comments": ["error", { terms: ["command:", "no-token:", "requires:", "slow-core:", "writes:"], location: "start", decoration: ["*"] }] },
 };
 
 export default [

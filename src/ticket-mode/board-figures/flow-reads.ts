@@ -3,6 +3,7 @@
  * What the figures of "How work flows" are read from (HEY-497). Each part is read in the background when it is due and kept, so the minute's send waits for none of them and a new figure appears one minute later.
  * A part that fails costs only itself, and is logged once until it works again. Nothing here asks the code host or the tracker.
  */
+import { readClaudeLimits } from "../claude-limits/reading.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { keptAnswer } from "../retro-figures/kept-answers.ts";
@@ -23,8 +24,8 @@ const KEPT = new WeakMap<PoolContext, FlowKept>();
 /** What is kept for the board of `context` now; each part that is due is then read again, which this does not wait for. The deploy is that of the code at `toolRoot`, the running code's when none is given. */
 export function flowReadsOf(context: PoolContext, toolRoot?: string): FlowReads {
   const kept = keptFor(context);
-  const { own, repositories, limits, deploy } = kept;
-  const reads = { own, repositories, limits, deploy: deploy?.found ?? null, github: keptAnswer(context.settings.stateDir), now: context.now() };
+  const { own, repositories, limits, claude, deploy } = kept;
+  const reads = { own, repositories, limits, claude, deploy: deploy?.found ?? null, github: keptAnswer(context.settings.stateDir), now: context.now() };
   refreshDue(context, kept, toolRoot);
   return reads;
 }
@@ -35,7 +36,7 @@ export async function flowReadsSettled(context: PoolContext): Promise<void> {
 }
 
 function keptFor(context: PoolContext): FlowKept {
-  const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, deploy: null, begun: new Map(), failing: new Set(), underWay: new Set() };
+  const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, claude: null, deploy: null, begun: new Map(), failing: new Set(), underWay: new Set() };
   KEPT.set(context, kept);
   return kept;
 }
@@ -43,6 +44,7 @@ function keptFor(context: PoolContext): FlowKept {
 function refreshDue(context: PoolContext, kept: FlowKept, toolRoot: string | undefined): void {
   if (isDue(context, kept, { part: "the stage times", every: STAGES_EVERY_MS })) inBackground(kept, "the stage times", () => readStages(context, kept));
   if (isDue(context, kept, { part: "Codex's limits", every: LIMITS_EVERY_MS })) inBackground(kept, "Codex's limits", () => readLimits(context, kept));
+  inBackground(kept, "Claude's limits", () => readClaude(context, kept));
   if (kept.deploy === null) inBackground(kept, "the deploy time", () => readDeploy(kept, toolRoot));
 }
 
@@ -92,6 +94,16 @@ async function namedRepositories({ settings, deps }: PoolContext): Promise<reado
 async function readLimits({ settings }: PoolContext, kept: FlowKept): Promise<void> {
   const limits = await reviewLimitsReaderOf(settings.providers.blocks.reviewer)?.() ?? null;
   Object.assign(kept, { limits });
+}
+
+/** Puts into `kept` Claude's allowance as the live runs that the `store` holds, under the state folder of the `settings`, last said it. Read for every send: the files are small, and `check_in` reads them each time it is asked. */
+async function readClaude({ store, settings }: PoolContext, kept: FlowKept): Promise<void> {
+  try {
+    Object.assign(kept, { claude: await readClaudeLimits(store.get(), settings) });
+  } catch (error) {
+    Object.assign(kept, { claude: null });
+    throw error;
+  }
 }
 
 /** Puts into `kept` what the deploy of the release at `toolRoot` is. */

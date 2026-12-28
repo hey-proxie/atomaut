@@ -2,8 +2,8 @@
  * rstest setup and `node --import` preload: every program this node process starts leaves one line, `[program, arguments]`, in the file of the test it runs for (`test-spawn-limit.ts` reads them).
  *
  * NOTHING HERE MAY CHANGE WHAT A TEST SEES: the original runs and its result or throw comes back untouched, and a line that cannot be written is dropped. `exec`, `execFile` and `fork` start their
- * child through `ChildProcess.prototype.spawn`, so they are counted there and keep their own identity and `util.promisify` form. `spawn-census.ts` is not used to record: it is the tick's, it times
- * each call and reads `/proc`, and its once-only mark would turn the installs its own tests make into nothing. It loads into every node process a test starts, so it imports built-ins alone.
+ * child through `ChildProcess.prototype.spawn`, so they are counted there and keep their own identity and `util.promisify` form.
+ * It loads into every node process a test starts, so it imports built-ins alone.
  */
 import childProcess from "node:child_process";
 import { appendFileSync } from "node:fs";

@@ -26,7 +26,7 @@ const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes
 function boardSends(): string[] {
   const host = { sample: hostSample(), state: null, ledger: [lease({})], peaks: {}, runs: 1 };
   const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
-  const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });
+  const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });
   return [...boardFigures("h", reads), ...flow].map((sample) => sample.labels.__name__!);
 }
 

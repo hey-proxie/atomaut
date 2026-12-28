@@ -7,10 +7,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classifyCommand, testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { unmetCommandRequirements } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { classifyCommand, testFileArgumentsResolve, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { deriveClosureRequirements, unmetClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, SKIP_FIXTURE, BOARD_STYLE_FIXTURE, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
+import { ASKS_HISTORY, startFixtureProject, SKIP_FIXTURE, BOARD_STYLE_FIXTURE, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
@@ -49,7 +48,7 @@ function assertDirectoryIsNoEntry(directory: string): void {
   assert.deepEqual(deriveClosureRequirements(directory), []);
   assert.deepEqual(deriveClosureRequirements(join(directory, "missing.test.ts")), []);
   assert.deepEqual(unmetClosureRequirements(directory, NO_CAPABILITIES), []);
-  assert.deepEqual(unmetCommandRequirements(`npx rstest run --include ${directory}/x.test.ts`, NO_CAPABILITIES), []);
+  assert.deepEqual(unmetCommandClosureRequirements(`npx rstest run --include ${directory}/x.test.ts`, NO_CAPABILITIES), []);
 }
 
 test("#3026: a directory is no entry to walk -- deriveClosureRequirements and the requirement readers return "
@@ -63,22 +62,21 @@ test("#3026: a directory is no entry to walk -- deriveClosureRequirements and th
 });
 
 function assertFileAfterCdIsCharged(directory: string): void {
-  writeFileSync(join(directory, "needs-history.test.mjs"), "// requires: history\nexport {};\n");
+  writeFileSync(join(directory, "needs-history.test.mjs"), ASKS_HISTORY);
   const absolute = join(directory, "needs-history.test.mjs");
   for (const command of [
     afterCd(directory, "npx tsx --test needs-history.test.mjs"),
     afterCd(`"${directory}"`, "npx rstest run --include needs-history.test.mjs"),
     `npx tsx --test ${absolute}`,
   ]) {
-    assert.deepEqual(unmetCommandRequirements(command, NO_CAPABILITIES),
-      [{ requirement: "history", files: [absolute] }], command);
+    assert.deepEqual(unmetCommandClosureRequirements(command, NO_CAPABILITIES).map(({ requirement }) => requirement), ["history"], command);
   }
   const [hit] = deriveClosureRequirements(BOARD_STYLE_FIXTURE);
   assert.equal(hit.requirement, "token", "a real file entry's closure charge is still found");
 }
 
 test("#3026 positive control: the file after a `cd` is the file the command runs -- resolved against the `cd` "
-  + "target and still charged its declared and derived requirements, so `returns nothing` is not `finds nothing`", () => {
+  + "target and still charged what its code needs, so `returns nothing` is not `finds nothing`", () => {
   const directory = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
   try {
     assertFileAfterCdIsCharged(directory);
@@ -89,10 +87,9 @@ test("#3026 positive control: the file after a `cd` is the file the command runs
 
 function assertCdTargetIsNotTestFile(directory: string): void {
   const decoy = join(directory, "decoy.test.mjs");
-  writeFileSync(decoy, "// requires: history\nexport {};\n");
-  assert.deepEqual(unmetCommandRequirements(afterCd(decoy, "npx tsx --test missing.test.mjs"), NO_CAPABILITIES), []);
-  assert.deepEqual(unmetCommandRequirements(`npx tsx --test ${decoy}`, NO_CAPABILITIES),
-    [{ requirement: "history", files: [decoy] }], "positive control: the same file as an argument IS charged");
+  writeFileSync(decoy, ASKS_HISTORY);
+  assert.deepEqual(unmetCommandClosureRequirements(afterCd(decoy, "npx tsx --test missing.test.mjs"), NO_CAPABILITIES), []);
+  assert.deepEqual(unmetCommandClosureRequirements(`npx tsx --test ${decoy}`, NO_CAPABILITIES).map(({ requirement }) => requirement), ["history"], "positive control: the same file as an argument IS charged");
 }
 
 test("#3026: the `cd` target is an argument to `cd`, never a test file -- even when it names a file that would "

@@ -1,4 +1,5 @@
 // @ts-check
+import { holdWhileRunning } from "../../lib/running-work.ts";
 import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -110,7 +111,7 @@ export function cloneOnDemand(context: PoolContext, repository: HostRepository):
   const under = cloneKeyOf(repository, context.settings.clones, context.codeHost);
   if (under !== null) return Promise.resolve(under);
   if (!canCloneOrganisation(context)) return Promise.reject(new Error(NOT_PICKED_WORDS));
-  return context.cloning.get(repository.fullName) ?? startClone(context, repository);
+  return context.cloning.get(repository.fullName) ?? holdWhileRunning(context.cloning, repository.fullName, clone(context, repository));
 }
 
 /**
@@ -118,15 +119,11 @@ export function cloneOnDemand(context: PoolContext, repository: HostRepository):
  * @param context the pool's context, which holds the clone as running until it ends
  * @param repository the repository to clone
  */
-function startClone(context: PoolContext, repository: HostRepository): Promise<string> {
-  const { cloning, codeHost, git, settings } = context;
-  const made = ensureCloned(repository, { clones: settings.clones, recordClone: (key, path) => { (settings.clones as Record<string, string>)[key] = path; }, hostFile: context.hostFile ?? hostFilePath(), codeHost, git })
-    // eslint-disable-next-line unicorn/prefer-await -- the clone is recorded as running at once, and an async rewrite would settle a turn later than the sweep expects
-    .then((key) => { log(`cloned ${repository.fullName} to ${settings.clones[key]}, and recorded it in the host file's clones as ${key}`); return key; })
-    // eslint-disable-next-line unicorn/prefer-await -- the same chain: the clone leaves the running map when it ends, in the same turn as its result
-    .finally(() => { cloning.delete(repository.fullName); });
-  cloning.set(repository.fullName, made);
-  return made;
+async function clone(context: PoolContext, repository: HostRepository): Promise<string> {
+  const { codeHost, git, settings } = context;
+  const key = await ensureCloned(repository, { clones: settings.clones, recordClone: (key, path) => { (settings.clones as Record<string, string>)[key] = path; }, hostFile: context.hostFile ?? hostFilePath(), codeHost, git });
+  log(`cloned ${repository.fullName} to ${settings.clones[key]}, and recorded it in the host file's clones as ${key}`);
+  return key;
 }
 
 /**

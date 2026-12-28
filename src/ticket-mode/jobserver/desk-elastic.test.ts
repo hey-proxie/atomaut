@@ -212,3 +212,49 @@ test("HEY-291: a lease retaken on a host that cannot be read keeps what it start
   world.sample = { at: 0, unavailable: "no PSI", cores: 16, freeBytes: GB };
   assert.equal(share(desk, { pid: 1, name: "replay", at: 5, startedJobs: 8, perJobBytes: GB, running: 0 }), 8);
 });
+
+/** An elastic lease of 1 job beside a fixed one of 11 that has ended, ten minutes on a calm host: the desk, and the lease. */
+function smallAndOld() {
+  const made = madeUpDesk();
+  const other = granted(asked(made.desk, { pid: 2, jobs: 11 }));
+  const elastic = granted(asked(made.desk, { pid: 1, name: "break-check", jobs: 4, elastic: true }));
+  made.desk.release(other.id);
+  made.desk.sweep();
+  made.world.now += 600_000;
+  return { ...made, elastic };
+}
+
+const listed = (desk: Desk): Array<[string, number]> => desk.small().map(({ name, couldHold }) => [name, couldHold]);
+
+test("HEY-508: an elastic lease is said to could hold more until its holder next asks", () => {
+  const { desk, elastic } = smallAndOld();
+  assert.deepEqual(listed(desk), [["break-check", 4]]);
+  assert.equal(share(desk, askOf(elastic, 0)), 4);
+  assert.deepEqual(listed(desk), []);
+});
+
+test("HEY-508: cores kept for an ask that waits are not said to be there for an elastic lease", () => {
+  const { desk, world } = smallAndOld();
+  assert.equal(asked(desk, { pid: 3, jobs: 12, wait: true }).answers.at(-1)!.ok, false);
+  assert.deepEqual(listed(desk), [["break-check", 4]]);
+  world.now += 600_000;
+  assert.deepEqual(listed(desk), []);
+});
+
+test("HEY-508: cores owed to an ask that waits are not said to be there for an elastic lease", () => {
+  const { desk } = smallAndOld();
+  share(desk, { pid: 2, name: "replay", at: 5, startedJobs: 1, perJobBytes: GB, running: 8 });
+  assert.deepEqual(listed(desk), [["break-check", 4]]);
+  assert.equal(asked(desk, { pid: 3, jobs: 10, wait: true }).answers.at(-1)!.ok, false);
+  assert.deepEqual(listed(desk), []);
+});
+
+test("HEY-508: a fixed lease in the same place is still listed", () => {
+  const { desk, world } = madeUpDesk();
+  const other = granted(asked(desk, { pid: 2, jobs: 11 }));
+  granted(asked(desk, { pid: 1, name: "replay", jobs: 4, minJobs: 1 }));
+  desk.release(other.id);
+  desk.sweep();
+  world.now += 600_000;
+  assert.deepEqual(listed(desk), [["replay", 4]]);
+});

@@ -6,6 +6,7 @@
 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { statusLineSetting } from "../claude-limits/status-line.ts";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { trackerRenamedTools } from "../../plugins/registry.ts";
 import { newNamesOf } from "../../plugins/renamed-tools.ts";
@@ -37,7 +38,7 @@ export const protectedPaths = (binDirectory: string): string[] => PROTECTED_PROG
  * The ticket folder's `.claude/settings.local.json`. `readDirs` are the person's repositories, which the worker reads but never changes.
  * `plugins` are enabled here because a worker starts in the ticket's folder, where no project settings of the person's apply. A new-ticket run
  * (`writer`, the tracker's create tool, under its old name and any `renamed` one) also records each ticket it creates, as the creation returns (`ticket:hook post-tool-use`), so the board can check its outcome. Any other run records, the same way, the pull request a Bash command of its own opens.
- * A SessionStart hook closes the standard input of each Bash command, a subagent's too (HEY-430).
+ * A SessionStart hook closes the standard input of each Bash command, a subagent's too (HEY-430). The status line prints nothing and keeps what Claude Code says of the allowance in the ticket's folder (HEY-497).
  * The rules live in this file, not only in flags: a session herdr restores after its own restart runs as a bare `claude --resume`, which keeps none of the flags, so the permission mode, the model and the hooks are read from this file again; the flags repeat them for the first start.
  * @param given the settings' inputs, as one object
  * @param given.model the model the worker runs on
@@ -54,6 +55,7 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
     model,
     permissions: { defaultMode: "bypassPermissions", additionalDirectories: [ticketDir, ...readDirs] },
     ...(plugins.length > 0 ? { enabledPlugins: Object.fromEntries(plugins.map((plugin) => [plugin, true])) } : {}),
+    statusLine: statusLineSetting(ticketDir),
     hooks: workerHooks({ hook, ticketDir, writer: writer ?? null, renamed }),
   };
 }

@@ -101,9 +101,14 @@ const isStillIdleSince = (context: PoolContext, entry: Entry, since: number): bo
  */
 export function resumeAfterRestart(context: PoolContext, status: ReadonlyMap<string, string>): ReadonlySet<string> | Promise<ReadonlySet<string>> {
   const read = readRestartOwed(context);
-  // eslint-disable-next-line unicorn/prefer-await -- an async function would settle a turn later, and the pass must answer in the same turn (A11-282)
-  if (read instanceof Promise) return read.then((later) => (isNothingToDo(later) ? new Set<string>() : afterRestart(context, status, later)));
+  if (read instanceof Promise) return resumeOnceRead(context, status, read);
   return isNothingToDo(read) ? new Set<string>() : afterRestart(context, status, read);
+}
+
+/** {@link resumeAfterRestart} of `context` on `status`, where the restart is still being `read`. */
+async function resumeOnceRead(context: PoolContext, status: ReadonlyMap<string, string>, read: Promise<RestartRead>): Promise<ReadonlySet<string>> {
+  const later = await read;
+  return isNothingToDo(later) ? new Set<string>() : afterRestart(context, status, later);
 }
 
 /** Whether a pass comes after no `restart` and no run is `owed` one. PURE. */

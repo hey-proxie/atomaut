@@ -39,11 +39,21 @@ export function reviewerTokenMintOf(context: Context): TreeMint {
  * Runs `git` work against a clone after the work begun against it before. A synchronous start was one uninterrupted block, so two pull requests of one repository never ran `git fetch` and `git worktree add` or `remove` against its clone at the same
  * time; the steps of two starts now interleave, and git's own locks on the clone would refuse one of them (A11-379). `context` is the port's, `seat` names the clone, and `work` is the git work.
  */
-export function onClone<T>(context: Context, seat: Seat, work: QueuedWork<T>): Promise<T> {
+export async function onClone<T>(context: Context, seat: Seat, work: QueuedWork<T>): Promise<T> {
+  const turn = Promise.withResolvers<void>();
+  const earlier = lineUp(context, seat, turn.promise);
+  try {
+    await earlier;
+    return await work();
+  } finally {
+    turn.resolve();
+  }
+}
+
+/** Puts `turn` last in the line for the clone of `seat`, which `context` keeps, and gives back the turn before it. A turn only ever ends, so work that failed holds up nobody behind it. */
+function lineUp(context: Context, seat: Seat, turn: Promise<void>): Promise<unknown> | undefined {
   const clone = seat.clone ?? "";
-  // eslint-disable-next-line unicorn/prefer-await -- the chain is stored on the clone before it is returned, so the next call of onClone queues behind it
-  const run = (context.checkouts.get(clone) ?? Promise.resolve()).then(work, work);
-  // eslint-disable-next-line unicorn/prefer-await -- the stored chain must never reject, so a failed step is caught here rather than awaited
-  context.checkouts.set(clone, run.catch(() => undefined));
-  return run;
+  const earlier = context.checkouts.get(clone);
+  context.checkouts.set(clone, turn);
+  return earlier;
 }

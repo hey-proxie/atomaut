@@ -19,21 +19,20 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 export const MARKER_ENV = "ATOMAUT_BREAK_CHECK_GRANTED";
 
 /** The cores `environment` says are held: the jobs of its share, and one with none. PURE. */
-const heldJobs = (environment: NodeJS.ProcessEnv): number => Number(environment[JOBS_ENV] ?? 1);
+export const heldJobs = (environment: NodeJS.ProcessEnv): number => Number(environment[JOBS_ENV] ?? 1);
 
 /** What Python 3.13 and later answers `os.cpu_count()` with. */
 const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";
 
-/**
- * The share of each of `copies` runs that are under way at once, of the cores `environment` says break-check holds (one with no share): the CPU quota of a copy's scope, as percent of one core, so that the quotas add up to no
- * more than what is held, and what a copy is told. A `PYTHON_CPU_COUNT` the caller set, not the one `budget run` did, is left as it is. PURE.
- */
-export function copyShare(environment: NodeJS.ProcessEnv, copies: number): CopyShare {
-  const held = heldJobs(environment);
-  const jobs = String(Math.max(1, Math.floor(held / copies)));
+/** The share of each of `copies` runs that are under way at once, of the cores `environment` says break-check holds (one with no share), so that the quotas add up to no more than what is held. PURE. */
+export const copyShare = (environment: NodeJS.ProcessEnv, copies: number): CopyShare => shareOfQuota(environment, Math.floor((100 * heldJobs(environment)) / copies));
+
+/** The share of a copy held to `quotaPercent` of one core: the CPU quota of its scope, and what it is told. A `PYTHON_CPU_COUNT` the caller set, not the one `budget run` did in `environment`, is left as it is. PURE. */
+export function shareOfQuota(environment: NodeJS.ProcessEnv, quotaPercent: number): CopyShare {
+  const jobs = String(Math.max(1, Math.floor(quotaPercent / 100)));
   const python = environment[PYTHON_CPUS_ENV];
   const isOurs = python === undefined || python === environment[JOBS_ENV];
-  return { quotaPercent: Math.floor((100 * held) / copies), told: { [JOBS_ENV]: jobs, ...(isOurs ? { [PYTHON_CPUS_ENV]: jobs } : {}) } };
+  return { quotaPercent, told: { [JOBS_ENV]: jobs, ...(isOurs ? { [PYTHON_CPUS_ENV]: jobs } : {}) } };
 }
 
 const neededBytes = (memoryBytes: number): number => Math.min(memoryBytes, NEEDED_BYTES);
@@ -64,7 +63,7 @@ export async function underBudget(argv: readonly string[], { memoryBytes, most }
 
 /** The `budget run` that starts `command` again with room for what `most` runs limited to `memoryBytes` need. PURE. */
 export const budgetArguments = (memoryBytes: number, command: readonly string[], most: number = MOST_JOBS): string[] =>
-  ["budget", "run", "--name=break-check", `--jobs=${most}`, "--min-jobs=1", `--memory=${neededBytes(memoryBytes) * most}`, "--", ...command];
+  ["budget", "run", "--name=break-check", "--elastic", `--jobs=${most}`, `--memory=${neededBytes(memoryBytes) * most}`, "--", ...command];
 
 const binPath = (): string => fileURLToPath(new URL("../bin.ts", import.meta.url));
 

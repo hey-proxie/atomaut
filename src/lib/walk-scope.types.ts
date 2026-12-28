@@ -10,8 +10,8 @@ export type Observation = readonly [owner: Record<string, any>, name: string, re
 /** The recorders of the read, list and glob functions of one owner. */
 export type ObservationHandlers = { read: CallRecorder; list: CallRecorder; glob: CallRecorder };
 
-/** The observer's state, shared by every copy of this module: the reads seen so far, whether it is installed, and the functions it wrapped. */
-export type WalkScopeState = { observedReads: Set<string>; installed: boolean; originals?: Record<string, any>; };
+/** The observer's state, shared by every copy of this module: the reads seen so far, and the functions it wrapped. */
+export type WalkScopeState = { observedReads: Set<string>; originals: Record<string, any>; };
 
 /** The arguments of a call that threw, and the recorder that is told of it. */
 export type ThrowReport = { args: unknown[]; after: AnswerRecorder };

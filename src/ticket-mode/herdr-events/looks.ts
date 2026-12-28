@@ -5,6 +5,7 @@
  * A LOOK RUNS IN TWO PLACES ONLY. Between passes it holds the pass's `busy`, as a pass does, and a pass asked for meanwhile runs when it ends. While a pass waits for runs to open it runs beside the starts, and the pass does not end
  * before it does. At any other point of a pass it waits for the next of these two moments, because the rest of a pass stops, moves and restarts runs.
  */
+import { endingWith, startAfter } from "../../lib/running-work.ts";
 import { homedir } from "node:os";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { herdrSocket } from "../../install/terminal.ts";
@@ -73,14 +74,13 @@ export class Looks {
   /** Waits for `starts`, runs a pass is opening, while looks run beside them, from when `after` has settled if it is given. A pool that hears no events gets `starts` itself back, so its pass takes not one turn more. */
   beside<T>(starts: Promise<T>, after?: Promise<unknown>): Promise<T> {
     if (this.events === undefined) return starts;
-    if (after !== undefined) {
-      // eslint-disable-next-line unicorn/prefer-await -- beside returns the starts promise itself: an await here adds turns before a pass's starts begin
-      return Promise.allSettled([after]).then(() => this.beside(starts));
-    }
+    return after === undefined ? this.besideNow(starts) : startAfter(after, () => this.besideNow(starts));
+  }
+
+  private besideNow<T>(starts: Promise<T>): Promise<T> {
     this.starting += 1;
     this.resume();
-    // eslint-disable-next-line unicorn/prefer-await -- beside returns the starts promise itself: an await here adds turns before a pass's starts begin
-    return starts.finally(() => this.startsEnded());
+    return endingWith(starts, () => this.startsEnded());
   }
 
   private async startsEnded(): Promise<void> {
@@ -107,8 +107,7 @@ export class Looks {
     if (seams === undefined) return;
     if (seams.pass.busy && this.starting === 0) return void (this.waiting = true);
     this.lastAt = performance.now();
-    // eslint-disable-next-line unicorn/prefer-await -- running must be the look's own promise, which startsEnded awaits
-    this.running = this.run(seams).finally(() => this.ran());
+    this.running = endingWith(this.run(seams), () => this.ran());
   }
 
   private ran(): void {

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { assertSlotsFreed } from "../suite-slots/slots-freed.test.support.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
-import { lockedSlots, RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
+import { RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots-program.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
@@ -42,7 +43,7 @@ test("HEY-505: a check takes its slot in the run's own folder, never the host's,
   assertLines(await checkedHere(60_000), "1 faults, 1 tried, 1 caught");
   assert.ok(recordedPids(folder).includes(String(process.pid)), "CONTROL: a slot was taken");
   assert.equal(recordedPids(HOST_FOLDER).includes(String(process.pid)), false, "the host's folder was touched");
-  assert.equal(lockedSlots(folder, SLOTS), 0);
+  await assertSlotsFreed(folder, SLOTS);
   assert.equal(process.env[SLOT_ENV], undefined);
 });
 
@@ -52,12 +53,12 @@ test("HEY-505: a check that found the host busy stops waiting, and takes no slot
   assertLines(await checkedHere(200), "the host was busy");
   for (const release of held) await release();
   await new Promise((done) => setTimeout(done, 2500));
-  assert.equal(lockedSlots(folder, SLOTS), 0);
+  await assertSlotsFreed(folder, SLOTS);
   assert.equal(existsSync(join(folder, `waiting-${process.pid}`)), false);
 });
 
 test("HEY-505: a slot got as its wait ends is given back", { skip }, async () => {
   const folder = outsideSlots();
   await assert.rejects(holdSuiteSlot({ label: "late", env: { ...process.env }, signal: AbortSignal.abort() }), { name: "AbortError" });
-  assert.equal(lockedSlots(folder, SLOTS), 0);
+  await assertSlotsFreed(folder, SLOTS);
 });
