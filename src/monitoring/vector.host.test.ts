@@ -11,7 +11,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { secretPatterns } from "./journal.ts";
 import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
-import type { ConsoleLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
+import type { ConsoleLine, GaugeLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
 
 const binary = process.env.ATOMAUT_VECTOR_BIN;
@@ -148,3 +148,35 @@ test("a host with no temperature sensor sends processor figures, no temperature 
 function runWithNoSensor(config: string) {
   return spawnSync("bwrap", ["--dev-bind", "/", "/", "--tmpfs", "/sys/class", "timeout", "--signal=INT", "5", binary ?? "", "--config", config], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
 }
+
+/** The name and value of each gauge sent for a cgroup whose limit is `max`, and whether it names a host. */
+const sentFor = (max: string) => memoryFiguresOf({ type: "stdin" }, cgroupLine(max), 2).map(({ namespace, name, gauge, tags }) => [`${namespace}_${name}`, gauge.value, typeof tags.host]);
+
+/** What the rendered transforms send for the figures `source` gives from `input`, held open for `seconds`. */
+function memoryFiguresOf(source: object, input: string, seconds: number): GaugeLine[] {
+  const directory = temporaryDirectory("vector-memory-");
+  const { transforms } = numbersConfig(directory);
+  const config = join(directory, "vector.yaml");
+  writeFileSync(config, stringify({ data_dir: directory, sources: { collector_memory: source },
+    transforms: { collector_memory_figures: transforms.collector_memory_figures, collector_memory_metrics: transforms.collector_memory_metrics },
+    sinks: { out: { type: "console", inputs: ["collector_memory_metrics"], encoding: { codec: "json" } } } }));
+  const run = spawnSync("sh", ["-c", `(cat; sleep ${seconds}) | timeout --signal=INT ${seconds + 2} "$1" --quiet --config "$2"`, "sh", binary ?? "", config], { input, encoding: "utf8", timeout: 60_000 });
+  assert.doesNotMatch(run.stderr, /ERROR|WARN/);
+  return run.stdout.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as GaugeLine);
+}
+
+const cgroupLine = (max: string) => `memory.current:1000 memory.max:${max} memory.swap.current:7 memory.stat:inactive_file 300 memory.stat:active_file 20\n`;
+
+test("the collector's use is its memory less its file cache, beside its limit and its swap, and a limit of max sends none", { skip }, () => {
+  const use = ["host_collector_memory_bytes", 680, "string"];
+  const swap = ["host_collector_memory_swap_bytes", 7, "string"];
+  assert.deepEqual(sentFor("2000"), [use, ["host_collector_memory_limit_bytes", 2000, "string"], swap]);
+  assert.deepEqual(sentFor("max"), [use, swap]);
+});
+
+test("a real Vector reads the figures of its own cgroup", { skip }, () => {
+  const { sources } = numbersConfig(temporaryDirectory("vector-cgroup-"));
+  const read = memoryFiguresOf({ ...(sources.collector_memory as object), scheduled: { exec_interval_secs: 1 } }, "", 3);
+  const use = read.find(({ name }) => name === "collector_memory_bytes");
+  assert.ok((use?.gauge.value ?? 0) > 0, JSON.stringify(read));
+});

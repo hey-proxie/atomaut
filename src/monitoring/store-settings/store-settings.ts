@@ -162,21 +162,33 @@ function startAndCheck(store: TargetStore): void {
   refuseRestarted(before, after);
 }
 
-/** Throws the names of `services` that have no running container among `containers`. */
-function refuseDown(services: readonly string[], containers: readonly ContainerState[]): void {
+/**
+ * Throws the names of `services` that have no running container among `containers`.
+ * @param services the services that must run
+ * @param containers the containers as they are now
+ */
+export function refuseDown(services: readonly string[], containers: readonly ContainerState[]): void {
   const running = new Set(containers.filter(({ status }) => status === "running").map((container) => container.service));
   const down = services.filter((service) => !running.has(service));
   if (down.length > 0) throw new Error(`not running: ${down.join(", ")}`);
 }
 
-/** Throws the services of the containers of `after` that restarted more often than in `before`. */
-function refuseRestarted(before: readonly ContainerState[], after: readonly ContainerState[]): void {
+/**
+ * Throws the services of the containers of `after` that restarted more often than in `before`.
+ * @param before the containers as they were
+ * @param after the containers after the wait
+ */
+export function refuseRestarted(before: readonly ContainerState[], after: readonly ContainerState[]): void {
   const restarted = after.filter(({ id, restarts }) => restarts > (before.find((container) => container.id === id)?.restarts ?? 0));
   if (restarted.length > 0) throw new Error(`restarting: ${restarted.map(({ service }) => service).join(", ")}`);
 }
 
-/** The containers of the project `compose` names, the stopped ones too, as `seams` finds them. */
-function containersOf(compose: readonly string[], seams: StoreSettingsSeams): ContainerState[] {
+/**
+ * The containers of the project `compose` names, the stopped ones too.
+ * @param compose what every `docker compose` call on the store starts with
+ * @param seams what runs `docker`
+ */
+export function containersOf(compose: readonly string[], seams: Pick<StoreSettingsSeams, "docker">): ContainerState[] {
   const ids = linesOf(seams.docker([...compose, "ps", "--all", "--quiet"]));
   if (ids.length === 0) return [];
   const format = "{{.Id}} {{index .Config.Labels \"com.docker.compose.service\"}} {{.State.Status}} {{.RestartCount}}";

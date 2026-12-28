@@ -3,6 +3,7 @@ import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.
 import type { Place } from "../monitoring/install.types.ts";
 import type { RefreshSeams } from "../monitoring/refresh.types.ts";
 import type { StoreSettingsSeams } from "../monitoring/store-settings/store-settings.types.ts";
+import type { AlertRulesSeams } from "../monitoring/alert-rules/refresh-alert-rules.types.ts";
 import type { DashboardSeams } from "../monitoring/project-dashboards/project-dashboards.types.ts";
 /** The units one pass wrote: `fresh` held no copy before, `changed` replaced a different one. */
 export type UnitWrites = { fresh: string[]; changed: string[]; before: Map<string, string | null> };
@@ -13,7 +14,7 @@ export type UnitsInstallDependencies = ShippedDependencies & {
   write?: typeof writeFileSync; mkdir?: typeof mkdirSync; rm?: typeof rmSync;
   git?: (commandArguments: string[]) => string; out?: (line: string) => void;
   /** Where the collector is installed and what runs its commands, for the steps that refresh its rules, the store's settings and its dashboards (a test's). */
-  monitoring?: Readonly<{ place: Place; seams: RefreshSeams; dashboards?: Partial<DashboardSeams>; store?: Partial<StoreSettingsSeams> }>;
+  monitoring?: Readonly<{ place: Place; seams: RefreshSeams; dashboards?: Partial<DashboardSeams>; store?: Partial<StoreSettingsSeams>; alerts?: Partial<AlertRulesSeams> }>;
 };
 
 /** What a reading of the installed units is given: where they are, and the seams that read them. */

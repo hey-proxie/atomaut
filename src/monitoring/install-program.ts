@@ -2,7 +2,7 @@
  * `node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<key>] [--tunnel-key=<key>] [--dry-run] [--uninstall]`
  *
  * Installs the monitoring files of `host/monitoring/` on this host: Vector as a user service on both roles, and on the store the Compose stack and, with `--tunnel-to`, the SSH tunnel that
- * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules and its unit (`refresh.ts`), the store's `compose.yaml` (`store-settings/`) and the dashboards (`project-dashboards/`) up to date, and only those.
+ * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules and its unit (`refresh.ts`), the store's `compose.yaml` (`store-settings/`) the alert rules (`alert-rules/`) and the dashboards (`project-dashboards/`) up to date, and only those.
  * @module
  */
 import { execFileSync } from "node:child_process";
@@ -203,12 +203,21 @@ function startStore(place: Place, seams: Seams): void {
 export function writeStoreFiles(directory: string, uid: number): void {
   cpSync(join(MONITORING_DIR, "compose.yaml"), join(directory, "compose.yaml"));
   const missedRules = join(directory, "grafana/provisioning/alerting/should-have-run.yaml");
-  const removed = existsSync(missedRules) ? removedRules(readFileSync(missedRules, "utf8")) : [];
+  const rules = missedRulesText(missedRules);
   removeStoreGrafana(join(directory, "grafana"));
   cpSync(join(MONITORING_DIR, "grafana"), join(directory, "grafana"), { recursive: true });
-  writeFileSync(missedRules, missedRunRules(expectedRuns(), removed));
+  writeFileSync(missedRules, rules);
   writeFileSync(join(directory, ".env"), `MONITORING_UID=${uid}\n`);
   writeAdminPassword(join(directory, "admin_password"));
+}
+
+/**
+ * This release's `should-have-run.yaml`, which also deletes each rule the one at `installed` held or deleted and this release no longer makes.
+ * @param installed the file of the store, which need not be there
+ */
+export function missedRulesText(installed: string): string {
+  const removed = existsSync(installed) ? removedRules(readFileSync(installed, "utf8")) : [];
+  return missedRunRules(expectedRuns(), removed);
 }
 
 /** Removes what the install puts in `folder`, all but the projects' dashboards: they stay while the code host cannot be read. */
