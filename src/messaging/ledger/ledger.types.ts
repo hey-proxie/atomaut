@@ -21,3 +21,6 @@ export type KeyRecord = {
   /** The sends that failed since the last delivered one, when the first of them (or of its deferrals) was, and whether the message was given up. */
   failedTries: number; firstUnsentAt: number | null; lastError: string | null; givenUp: boolean;
 };
+
+/** The shape of a secret in a text, and what is written in its place, given the match and its groups. */
+export type TokenShape = readonly [shape: RegExp, replacement: (whole: string, ...groups: string[]) => string];

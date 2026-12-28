@@ -459,8 +459,8 @@ export class Desk {
   /** Give each waiter whose request now fits its lease, in the order they asked. One that does not fit is passed over, until cores are kept for it. Also called after requests are withdrawn, since cores may have been kept for one of them. */
   serve(): void {
     this.#lapseForMemory();
-    // eslint-disable-next-line unicorn/no-useless-spread -- serving one ask may add to the waiters, so the loop walks a copy of them as they were
-    for (const waiter of [...this.#waiters]) this.#serveOne(waiter);
+    const waitingNow = [...this.#waiters];
+    for (const waiter of waitingNow) this.#serveOne(waiter);
   }
 
   /** Give `waiter` its lease when it now fits and no cores it would take are kept for another. */

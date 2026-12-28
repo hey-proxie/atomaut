@@ -4,6 +4,7 @@ import { longAskRefusal } from "../wait-on/long-ask.ts";
 import { declaredRemains } from "./declared-remains.ts";
 import type { ProposedEdit, PullRequest, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Checked, CheckedOutcome, EditField, EscalationField, FinishedFields, OutcomeOfReason, ParsedFile, PartialField, ProposedText } from "./outcome.types.ts";
+import { numberIn } from "../../lib/values/number-in.ts";
 
 /** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. `worker-files.ts` re-exports it, so its importers are unchanged. */
 export const OUTCOME_FILE = "outcome.json";
@@ -81,8 +82,7 @@ export const outcomeExamples = (kinds: readonly OutcomeKind[]): string => kinds.
  * @param mtime when the outcome file was written, in ms
  * @param mark the time the run was marked stale, or undefined
  */
-// eslint-disable-next-line unicorn/prefer-number-coercion -- parseFloat reads the number a mark starts with, and Number would call a mark with text after its number not a number, so every file would then be stale
-export const isStale = (mtime: number, mark: string | undefined): boolean => mark !== undefined && !(mtime > Number.parseFloat(mark));
+export const isStale = (mtime: number, mark: string | undefined): boolean => mark !== undefined && !(mtime > numberIn(mark));
 
 /**
  * Whether a value is text with something in it: the shape every named string field must have.

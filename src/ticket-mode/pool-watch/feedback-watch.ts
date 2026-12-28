@@ -38,6 +38,7 @@ import type { UrlRead } from "./index.types.ts";
 import { withoutHeldJobs } from "../merge-holds/ask.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 
 /**
  * Read the open pull requests of each finished run, and queue a review round for each run whose pull requests got new feedback since its last
@@ -328,13 +329,11 @@ async function mergeBaseOf({ context, scope }: Pick<ReadRunPass, "context" | "sc
  * @param settling the run's ticket key, the pull request whose conflict was listed, the repository a pass is limited to (or null), and the merge's settling
  */
 async function answerOnceSettled(context: PoolContext, settling: MergeSettling): Promise<void> {
-  try {
+  const answered = await attemptAsync(async () => {
     await settling.settled;
     await watchFeedback(context, settling.scope ?? undefined);
-    // eslint-disable-next-line clean-code/ai-no-ceremonial-catch -- a failed answer is said here and must not stop the watch, which does not wait for it
-  } catch (error: unknown) {
-    log(`${settling.key}: ${settling.url} could not be answered once its conflict was listed: ${messageOf(error).split("\n", 1)[0]}`);
-  }
+  });
+  if (!answered.ok) log(`${settling.key}: ${settling.url} could not be answered once its conflict was listed: ${messageOf(answered.error).split("\n", 1)[0]}`);
 }
 
 async function didMergeBasePull(context: PoolContext, { scope, entry, pull }: MergeBasePullInput): Promise<boolean> {

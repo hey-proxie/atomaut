@@ -59,17 +59,17 @@ export const reviewerRestartsOf = (context: PoolContext): Promise<void> => PASSE
  * @param seams what the pass reaches outside the pool's memory
  */
 export function restartReviewersAfter(context: PoolContext, read: RestartRead, seams: RestartSeams = liveSeams(context)): Promise<void> {
-  const pass = (async () => {
-    try {
-      await reviewerRestartsOf(context);
-      if (await didRestartLose(context, read, seams)) read.settle?.();
-    // eslint-disable-next-line clean-code/ai-no-ceremonial-catch -- the pass is documented never to reject, so this catch is where its failure is said and the caller carries on
-    } catch (error: unknown) {
-      seams.log(`the reviewers were not looked at after the ${read.restart} restart: ${messageOf(error)}`);
-    }
-  })();
+  const pass = passSayingFailure(context, read, seams);
   PASSES.set(context, pass);
   return pass;
+}
+
+async function passSayingFailure(context: PoolContext, read: RestartRead, seams: RestartSeams): Promise<void> {
+  const passed = await attemptAsync(async () => {
+    await reviewerRestartsOf(context);
+    if (await didRestartLose(context, read, seams)) read.settle?.();
+  });
+  if (!passed.ok) seams.log(`the reviewers were not looked at after the ${read.restart} restart: ${messageOf(passed.error)}`);
 }
 
 /**

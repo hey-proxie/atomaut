@@ -10,8 +10,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => value !==
 
 const boxOf = (value: unknown): string | null => {
   if (typeof value === "string") return value.trim() === "" ? null : value.trim();
-  // eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- Number.isSafeInteger would also refuse the integers past 2^53 that this read keeps as they are
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? String(value) : null;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : null;
 };
 
 const sinceOf = (value: unknown): number | null => {
