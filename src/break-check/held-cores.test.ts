@@ -1,7 +1,11 @@
 /** HEY-508: the cores held are asked for again before a copy starts, and parted among the copies that run */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heldCoresOf } from "./held-cores.ts";
+import { main } from "../ticket-mode/jobserver/budget-command.ts";
+import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
+import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
+import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
+import { askerOver, heldCoresOf } from "./held-cores.ts";
 import type { CopyPart, MadeUpLease, TakePart } from "./held-cores.types.ts";
 
 /** A lease held at first at `started` cores, of which it can use `most`, shared among `copies`: what the board was asked, what was said, and the answer and clock the test moves. */
@@ -20,12 +24,6 @@ function lease({ started, most = 4, copies = 1 }: MadeUpLease) {
 }
 
 const quotas = (...parts: CopyPart[]): number[] => parts.map((part) => part.quotaPercent);
-
-/** A copy that starts by `take` and ends at once. */
-async function takeAndGiveBack(take: TakePart): Promise<void> {
-  const part = await take();
-  part.release();
-}
 
 /** Let every promise that can settle do so. */
 const settled = (): Promise<void> => new Promise((done) => setImmediate(done));
@@ -139,4 +137,34 @@ test("HEY-508: a fixed lease is never asked, and each copy has an equal part of 
   const take = heldCoresOf({ environment: { ATOMAUT_BUDGET_JOBS: "2" }, copies: 4, say: () => assert.fail("nothing is said"), ask: async () => assert.fail("nothing is asked") });
   const parts = [await take(), await take()];
   assert.deepEqual(quotas(...parts), [50, 50]);
+});
+
+/** Take a copy's cores as break-check does, inside a caller's elastic lease that names no `--jobs`, held to one core by another lease, which is released once the check has ended: what the caller's next ask is given. */
+async function callersShareAfterACheck(): Promise<number> {
+  const made = await command({ scopes: false });
+  const [other] = asked(made.desk, { pid: 2, jobs: 11 }).answers;
+  assert.ok(other);
+  assert.ok(other.ok);
+  let given = 0;
+  const caller: CommandDependencies["run"] = async (_argv, environment) => {
+    const ask = askerOver({ ...made.deps, env: environment });
+    await takeAndGiveBack(heldCoresOf({ environment, copies: 1, say: () => {}, ask }));
+    made.desk.release(other.lease.id);
+    made.desk.sweep();
+    made.world.now += 60_000;
+    given = await ask(0, undefined);
+    return 0;
+  };
+  assert.equal(await main(["run", "--elastic", "--name=caller", "--", "check"], { ...made.deps, run: caller }), 0);
+  return given;
+}
+
+/** A copy that starts by `take` and ends at once. */
+async function takeAndGiveBack(take: TakePart): Promise<void> {
+  const part = await take();
+  part.release();
+}
+
+test("HEY-508: after a check inside a caller's elastic lease that names no --jobs ends, that lease can grow as far as it could before", async () => {
+  assert.equal(await callersShareAfterACheck(), 12);
 });
