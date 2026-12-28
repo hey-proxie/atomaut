@@ -20,11 +20,17 @@ await holdSuiteSlot({ label: `rstest (${root})` });
 /** The most one test or hook may take, far above what any healthy one does. A test that awaits what nothing settles would hold its run and its slot until somebody killed it; with this limit the run ends red and names the test. */
 const TEST_LIMIT_MS = 300_000;
 
+const toolchain = defineToolchainConfig({
+  root,
+  include: ["src/**/*.test.ts", "src/**/*.test.mjs", "plugins/**/*.test.ts"],
+});
+/** The toolchain states its pool as options, never as the pool's name alone, which its return type would also allow. */
+const pool = toolchain.pool as Exclude<typeof toolchain.pool, string | undefined>;
+
 export default {
-  ...defineToolchainConfig({
-    root,
-    include: ["src/**/*.test.ts", "src/**/*.test.mjs", "plugins/**/*.test.ts"],
-  }),
+  ...toolchain,
+  /** V8's collection of WebAssembly code can free one import wrapper twice when several threads use WebAssembly, and the worker dies of SIGTRAP (HEY-531, https://github.com/nodejs/node/issues/66366). A thread that loads a `.ts` file does, since Node strips the types with WebAssembly. Drop the flag once the pinned Node has the V8 fix 9b8ca54d5a. */
+  pool: { ...pool, execArgv: [...pool.execArgv!, "--no-wasm-code-gc"] },
   testTimeout: TEST_LIMIT_MS,
   hookTimeout: TEST_LIMIT_MS,
   /** Every run has a private TMPDIR: the first globalSetup entry makes it, each test file's worker points TMPDIR at its own directory inside it, and the teardown removes the run. NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74, `src/test-host/test-host.ts`): the second globalSetup lays a fixture host and names it in `ATOMAUT_HOST`, whatever the caller had. THE THIRD PUTS A REFUSING `gh` SHIM FIRST ON `PATH` (HEY-178, `src/test-host/test-run-gh.ts`; each worker's `test-host-setup.ts` loads `test-run-gh-setup.ts`). THE FOURTH, WHERE `ATOMAUT_SPAWN_LIMIT=1`, HOLDS EACH TEST FILE TO A NUMBER OF PROGRAMS STARTED, NONE FOR A UNIT TEST THAT IS NOT LISTED (`src/test-host/test-spawn-limit.ts`; its count is made by the first setup file). THE FIFTH READS GIT'S LISTS OF THE TREE ONCE, so no unit test starts `git` for them (`src/test-host/tree-listing.ts`; the last setup file hands them out). */

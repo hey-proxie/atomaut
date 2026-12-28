@@ -1,8 +1,9 @@
 /** HEY-497: what "How work flows" is read from is read beside the minute's send, when it is due, and a part that fails costs only itself */
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { LIMITS_FILE } from "../claude-limits/status-line.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
@@ -212,4 +213,32 @@ test("a file of Claude's that cannot be read any more sends no old figure", asyn
   const lines = await logged(() => read(pool));
   assert.equal(lines.filter((line) => line.includes("Claude's limits could not be read")).length, 1);
   assert.equal(flowReadsOf(pool.context).claude, null);
+});
+
+/** Longer than a fixture takes to remove its folder once a test's body has ended. */
+const AFTER_THE_BODY_MS = 200;
+
+/** The folder of the test below, once the read it left under way has written there (HEY-531). */
+const late = Promise.withResolvers<string>();
+
+test("a read a test leaves under way writes to the test's folder after its body has ended", async () => {
+  await loadReviewerGate();
+  const made = poolFixture({ now: () => NOW, clones: { shop: temporaryDirectory("clone-") } });
+  let isAsked = false;
+  const originRun = async () => {
+    isAsked = true;
+    await delay(AFTER_THE_BODY_MS);
+    mkdirSync(made.settings.stateDir, { recursive: true });
+    late.resolve(made.root);
+    return { status: 0, stdout: "https://github.com/a11ign/shop.git" };
+  };
+  flowReadsOf(newPoolContext(made.store, made.deps({ originRun })));
+  assert.equal(isAsked, true);
+});
+
+test("the fixture removes a test's folder only once the reads the test began have ended", async () => {
+  const root = await late.promise;
+  const isLeft = existsSync(root);
+  rmSync(root, { recursive: true, force: true });
+  assert.equal(isLeft, false, `the read wrote ${root} again after it was removed`);
 });

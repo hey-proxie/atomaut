@@ -21,6 +21,9 @@ const LIMITS_EVERY_MS = 5 * 60_000;
 
 const KEPT = new WeakMap<PoolContext, FlowKept>();
 
+/** The reads under way of every board: nothing waits for one but {@link allFlowReadsSettled} and {@link flowReadsSettled}. */
+const everyUnderWay = new Set<Promise<void>>();
+
 /** What is kept for the board of `context` now; each part that is due is then read again, which this does not wait for. The deploy is that of the code at `toolRoot`, the running code's when none is given. */
 export function flowReadsOf(context: PoolContext, toolRoot?: string): FlowReads {
   const kept = keptFor(context);
@@ -34,6 +37,9 @@ export function flowReadsOf(context: PoolContext, toolRoot?: string): FlowReads 
 export async function flowReadsSettled(context: PoolContext): Promise<void> {
   await Promise.all(keptFor(context).underWay);
 }
+
+/** Resolves once the reads under way now, of every board, have ended (HEY-531): for a test, which must not remove a board's state folder, or let the next test start, while one of them still runs. */
+export const allFlowReadsSettled = (): Promise<unknown> => Promise.all(everyUnderWay);
 
 function keptFor(context: PoolContext): FlowKept {
   const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, claude: null, deploy: null, begun: new Map(), failing: new Set(), underWay: new Set() };
@@ -59,7 +65,11 @@ function isDue(context: PoolContext, { begun }: FlowKept, { part, every }: Due):
 function inBackground(kept: FlowKept, part: FlowPart, read: PartRead): void {
   const done = attemptPart(kept, part, read);
   kept.underWay.add(done);
-  void done.finally(() => kept.underWay.delete(done));
+  everyUnderWay.add(done);
+  void done.finally(() => {
+    kept.underWay.delete(done);
+    everyUnderWay.delete(done);
+  });
 }
 
 async function attemptPart({ failing }: FlowKept, part: FlowPart, read: PartRead): Promise<void> {
