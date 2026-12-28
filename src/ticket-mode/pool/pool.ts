@@ -45,6 +45,7 @@ import { newPoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { contextWorkNames, contextWorkSettled, underWay } from "./work-under-way.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { endingWith } from "../../lib/running-work.ts";
 import type { Answer } from "./pool-answer.types.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
 import type { PoolDependencies } from "./pool-seams.types.ts";
@@ -263,7 +264,8 @@ async function restackThenWatch(context: PoolContext): Promise<void> {
   const restacked = await attemptAsync(() => retargetStacked(context));
   if (!restacked.ok) log(`the stacked pull requests could not be restacked before the feedback watch: ${(Error.isError(restacked.error) ? restacked.error.message : String(restacked.error)).split("\n", 1)[0]}`);
   await watchFeedback(context);
-  context.keptSweep.track(underWay(context, "the watch of the kept pull requests", tickIfKeptQueued(context)));
+  const watching = underWay(context, "the watch of the kept pull requests", tickIfKeptQueued(context));
+  context.keptSweep.track(endingWith(watching, () => {}));
 }
 
 /**

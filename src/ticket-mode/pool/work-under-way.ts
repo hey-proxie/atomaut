@@ -5,14 +5,14 @@
  *
  * @module
  */
-import { endingWith } from "../../lib/running-work.ts";
+import { onceEnded } from "../../lib/running-work.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { WorkRecord } from "./work-under-way.types.ts";
 
 const UNDER_WAY = new WeakMap<object, Set<WorkRecord>>();
 
 /**
- * Holds `work` for `owner` until it ends. What it gives back settles as `work` does, so the caller's `catch` sees a failure, and a failure nobody handles is still reported as unhandled.
+ * Holds `work` for `owner` until it ends, and gives back that very promise, so what awaits it goes on in the same turn as before. Its end is heard here, so a failure of it no longer counts as unhandled: the caller awaits or catches what it is given.
  * @param owner the pool the work is of
  * @param name what the work is, as a wait that gives up on it says
  * @param work the work under way
@@ -22,7 +22,8 @@ export function underWay<T>(owner: object, name: string, work: Promise<T>): Prom
   UNDER_WAY.set(owner, held);
   const record = { name, work };
   held.add(record);
-  return endingWith(work, () => { held.delete(record); });
+  onceEnded(work, () => { held.delete(record); });
+  return work;
 }
 
 /**
