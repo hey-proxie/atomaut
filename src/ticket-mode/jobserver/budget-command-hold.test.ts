@@ -162,3 +162,15 @@ async function markAfterEstimate(named: readonly string[]): Promise<true | undef
   assert.equal(await main(["run", "--name=suite", ...named, "--", "make"], { ...deps, run, pause: shortPause }), 0);
   return marked;
 }
+
+test("HEY-526: a board that was down is told the least of an elastic run, by its holder's hold", async () => {
+  const { deps, path } = await command({ served: false });
+  const next = madeUpDesk();
+  const run: CommandDependencies["run"] = async () => {
+    await serveOn(path, next);
+    await until(() => next.desk.leases().length === 1);
+    assert.equal(next.desk.leases()[0]!.elastic?.least, 2);
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=check", "--elastic", "--jobs=8", "--min-jobs=2", "--", "make"], { ...deps, run, pause: shortPause }), 0);
+});

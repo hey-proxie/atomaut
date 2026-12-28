@@ -43,12 +43,18 @@ const breakCheck: Recognised = (program, words) => {
   return program === "node" && at !== -1 && words[at + 1] === BREAK_CHECK;
 };
 
-const YIELDING: readonly Recognised[] = [packageScript, testRunner, pythonTests, nodeTest, breakCheck];
+/** Whether the command of `argv` is a break check. PURE. */
+export const isBreakCheck = (argv: readonly string[]): boolean => isRead(argv, [breakCheck]);
 
-/** Whether the command of `argv`, read through what stands in front of it, is a check that yields. PURE. */
-export function isYielding(argv: readonly string[]): boolean {
+/** Whether one of `recognised` picks the command of `argv`, read through what stands in front of it. PURE. */
+function isRead(argv: readonly string[], recognised: readonly Recognised[]): boolean {
   const [path, ...words] = pastWrappers(argv) ?? [];
   if (path === undefined) return false;
   const program = basename(path);
-  return YIELDING.some((recognised) => recognised(program, words));
+  return recognised.some((each) => each(program, words));
 }
+
+const YIELDING: readonly Recognised[] = [packageScript, testRunner, pythonTests, nodeTest, breakCheck];
+
+/** Whether the command of `argv`, read through what stands in front of it, is a check that yields. PURE. */
+export const isYielding = (argv: readonly string[]): boolean => isRead(argv, YIELDING);

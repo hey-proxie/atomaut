@@ -356,3 +356,18 @@ test("HEY-467: a stop told over the socket is handed on for the run's log", asyn
   await client.stopped({ pid: 1, scope: "s.scope", peakBytes: 5, capBytes: 5 });
   assert.deepEqual(stopped, [`${UNIT_A} sw`]);
 });
+
+test("HEY-526: a round that waits for CPU in the queue reaches the desk, which calls a core back for it", async () => {
+  const round = { phase: "queued", ticket: { key: "A11-1046", description: "", labels: [] }, review: [{ url: "https://github.com/me/atomaut/pull/1" }], fitWait: { wait: "waits for CPU", brief: "needs 1 core", on: "load" } };
+  const queue = { entries: [ENTRY, round] } as unknown as Queue;
+  const stateDirectory = socketStateDirectory();
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: () => ({ queue, clones: ["atomaut"], plans: false }), log: () => {}, seams: seams({ some: 0, scopes: {}, clock: 0 }), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 0 });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  const answer = await client.acquire({ pid: 1, name: "break-check", jobs: 8, minJobs: 1, elastic: true }, () => {});
+  assert.ok(answer.ok);
+  const { givingBack } = await client.budget(1);
+  assert.deepEqual(givingBack?.map(({ caller, cores }) => [caller, cores]), [["A11-1046", 1]]);
+});

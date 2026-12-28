@@ -1,3 +1,4 @@
+import type { GivingBack } from "./called-back.types.ts";
 import type { CheckoutReads } from "./command-key.types.ts";
 import type { ParkedWords } from "./parking.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
@@ -56,7 +57,7 @@ export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
 
 /** A budget, with the leases that hold too little (HEY-291), those their CPU quota holds back (HEY-501) and the asks that wait (HEY-306) when there are any. */
-export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held; parked?: readonly ParkedWords[] }>;
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held; parked?: readonly ParkedWords[]; givingBack?: readonly GivingBack[] }>;
 
 /** What the leases hold together, and the live runs with the cores they hold (HEY-446). An older board does not say. */
 export type Held = Readonly<{ jobs: number; memoryBytes: number; runs: number; runCores: number }>;
@@ -82,7 +83,7 @@ export type JobserverClient = Readonly<{
 export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean }>;
 
 /** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
-export type ShareAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; running: number; jobs?: number }>;
+export type ShareAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; least?: number; running: number; jobs?: number }>;
 
 /** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), for one that started on a local estimate, why (`estimated`), and whether its command named no memory, so what it does not use goes back (`givesBack`, HEY-525). */
 export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string; givesBack?: boolean }>;
@@ -116,8 +117,8 @@ export type Lease = Readonly<{ id: string; unit: string | null; name: string; co
 /** A lease that has booked far more than it ever used, as an ask that waits for memory is told of it (HEY-525). */
 export type UnusedBooking = Readonly<{ name: string; bookedBytes: number; peakBytes: number }>;
 
-/** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. */
-export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number }>;
+/** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. `least` is the `--min-jobs` it named, which it gives back down to for those who wait (HEY-526). */
+export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number; least?: number }>;
 
 export type Ledger = readonly Lease[];
 

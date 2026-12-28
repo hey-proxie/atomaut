@@ -1,3 +1,4 @@
+import type { CalledBack } from "./called-back.types.ts";
 import type { Lent } from "./ledger.types.ts";
 import type { Lease, Look, ReadLook } from "./index.types.ts";
 
@@ -5,13 +6,13 @@ import type { Lease, Look, ReadLook } from "./index.types.ts";
 export type ElasticLease = Lease & Required<Pick<Lease, "elastic">>;
 
 /** The `lease`, which is on the ledger of `look`; the jobs `owed` to asks that wait; whether the host has been calm long enough to grow (`settled`); and whether cores are `kept` for an ask that waits (HEY-306). */
-export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean; kept?: boolean }>;
+export type ShareState = Readonly<{ lease: ElasticLease; look: Look; owed: number; settled: boolean; kept?: boolean; called?: CalledBack }>;
 
 /** The jobs a lease may have under way now, and why. */
 export type ShareNow = Readonly<{ jobs: number; reason: string }>;
 
 /** The host as `look` reads it, whether its calm has settled, the time `now`, the jobs `owed` to asks that wait and whether cores are `kept` for one. */
-export type SmallSeen = Readonly<{ look: Look; settled: boolean; now: number; owed: number; kept: boolean }>;
+export type SmallSeen = Readonly<{ look: Look; settled: boolean; now: number; owed: number; kept: boolean; called?: CalledBack }>;
 
 /** What a test of `smallLeases` changes from its default: the lease on the ledger, the fields of the seen, and the fields of the look. */
 export type SeenOptions = Readonly<{ lease?: Partial<Lease>; over?: Partial<SmallSeen>; look?: Partial<Look> }>;

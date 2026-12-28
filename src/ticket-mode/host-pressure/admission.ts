@@ -178,7 +178,7 @@ function freeFor(ledger: Ledger, sample: HostSample, { runs, claims }: UnderWay)
 }
 
 /** What a start of the `role` needs: the peak that `peaks` learnt for its `keys`, else the default of its role on the host of `sample`. PURE. */
-function needOf({ role, keys }: Candidate, peaks: Peaks, sample: HostSample): Need {
+export function needOf({ role, keys }: Candidate, peaks: Peaks, sample: HostSample): Need {
   const learnt = expectedPeak(peaks, keys);
   if (learnt === null) return { memoryBytes: defaultBytes(role, sample), tokens: DEFAULT_CORES, coresMeasured: false, source: assumedWords(role) };
   return { memoryBytes: learnt.memoryBytes, tokens: Math.max(DEFAULT_CORES, Math.ceil(learnt.cores)), coresMeasured: learnt.cores > 0, source: learntWords(role, learnt) };

@@ -1,0 +1,42 @@
+/** HEY-526: which `budget run` around a break check gives cores back, and what `atomaut budget` says of one that does */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { SHARE_ENV } from "./budget-arguments.ts";
+import { main } from "./budget-command.ts";
+import { command, GB } from "./budget-command.test.support.ts";
+import { asked, UNIT_A } from "./desk.test.support.ts";
+
+/** Run `words` under the name `check` with `flags`, and give what the command was started with and what was said. */
+async function runCheck(flags: readonly string[], words: readonly string[]) {
+  const made = await command();
+  assert.equal(await main(["run", "--name=check", ...flags, "--", ...words], made.deps), 0);
+  return { ...made, started: made.ran[0]! };
+}
+
+const BREAK_CHECK = ["timeout", "600", "atomaut", "break-check"];
+
+test("HEY-526: a budget run around a break check that names --min-jobs is elastic, says so, keeps its low CPU weight and has no fixed quota", async () => {
+  const { started, err } = await runCheck(["--jobs=10", "--min-jobs=2"], BREAK_CHECK);
+  const told = JSON.parse(started.env[SHARE_ENV]!);
+  assert.deepEqual([told.least, told.most], [2, 10]);
+  assert.match(err[0]!, /\(elastic: ask again with atomaut budget share --running=<n>\)$/);
+  assert.ok(started.argv.includes("CPUWeight=25"), started.argv.join(" "));
+  assert.ok(started.argv.every((word) => !word.startsWith("CPUQuota=")), started.argv.join(" "));
+});
+
+test("HEY-526: a break check with no --min-jobs, and another command with one, stay fixed", async () => {
+  const fixed = await runCheck(["--jobs=10"], BREAK_CHECK);
+  const other = await runCheck(["--jobs=10", "--min-jobs=2"], ["make"]);
+  assert.deepEqual([fixed.started.env[SHARE_ENV], other.started.env[SHARE_ENV]], [undefined, undefined]);
+});
+
+test("HEY-526: budget says which lease gives cores back, in words and in --json", async () => {
+  const { deps, desk, world, out } = await command();
+  asked(desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 1, elastic: true });
+  desk.hold({ pid: 2, name: "other", jobs: 6, memoryBytes: GB, at: 0 });
+  world.starts = [{ key: "A11-1046", jobs: 1 }];
+  await main([], deps);
+  await main(["--json"], deps);
+  assert.equal(out[0]!.split("\n").at(-1), `break-check (HEY-1) gives back 3 cores after its running copies: A11-1046 waits`);
+  assert.deepEqual(JSON.parse(out[1]!).givingBack, [{ name: "break-check", unit: UNIT_A, cores: 3, caller: "A11-1046", more: 0 }]);
+});

@@ -10,6 +10,7 @@ A lease of the jobserver was fixed when it was granted, so a long command that s
 
 ## Consequences
 
+- A lease that names a `--min-jobs` also gives back below the jobs it started with, down to that least, to a round that waits for CPU and to an ask that has waited a minute (HEY-526). The command still learns it at its own ask, so nothing is killed.
 - For a short while more jobs can be under way than there are cores: a run starts on lent cores before the command's next ask. Memory is never lent.
 - A command whose items are long gives cores back slowly.
 - Scripts in other repositories rely on `atomaut budget share` printing one whole number of at least 1, so that output must stay as it is.

@@ -163,5 +163,5 @@ export function elasticOf(peaks: Peaks, ask: Ask, { jobs, memoryBytes, allowedBy
   const isTotal = ask.jobs === undefined && ask.memoryBytes !== undefined;
   const allowed = isTotal ? allowedBytes / jobs : allowedPerJob(peaks, ask, jobs);
   const perJobBytes = bookedPerJob(peaks, ask, { allowed, declared: ask.jobs ?? jobs });
-  return { startedJobs: jobs, perJobBytes, ...(perJobBytes < allowed ? { allowedPerJobBytes: allowed } : {}), ...(ask.jobs === undefined ? {} : { most: ask.jobs }) };
+  return { startedJobs: jobs, perJobBytes, ...(perJobBytes < allowed ? { allowedPerJobBytes: allowed } : {}), ...(ask.jobs === undefined ? {} : { most: ask.jobs }), ...(ask.minJobs === undefined ? {} : { least: ask.minJobs }) };
 }
