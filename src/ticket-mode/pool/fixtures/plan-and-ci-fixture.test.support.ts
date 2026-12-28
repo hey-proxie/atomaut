@@ -89,19 +89,23 @@ export const STEP_2_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pul
  * @param tracker the tracker the run reads its tickets from
  */
 export async function finishedOn(outcome: Record<string, unknown>, tracker: TicketSource) {
-  const codeHost = mergedWith(outcome);
-  return { ...(await endedOn(outcome, { max: 1, keys: ["NBF-1"], tickets: {}, options: { source: tracker, codeHost } })), codeHost };
+  const codeHost = mergedWith(outcome, createFakeCodeHost(), "open");
+  const ended = await endedOn(outcome, { max: 1, keys: ["NBF-1"], tickets: {}, options: { source: tracker, codeHost } });
+  return { ...ended, codeHost: mergedWith(outcome, codeHost) };
 }
 
 /**
  * The merged pull requests of `outcome` (its `prs`), each held by `host` with the body its worker writes for that outcome: `Refs` and the same `Partial:` words when the outcome says `partial`, `Closes` when it does
  * not. The board reads what a merged body declares before it acts on the merge (A11-181), and the fake code host answers null for a pull request it was never given.
+ * @param outcome the outcome whose pull requests the host holds
+ * @param host the fake code host to seed
+ * @param state what the host says of each, "merged" unless the run is still to end on an open one
  */
-export function mergedWith(outcome: Record<string, unknown>, host = createFakeCodeHost()) {
+export function mergedWith(outcome: Record<string, unknown>, host = createFakeCodeHost(), state: "open" | "merged" = "merged") {
   const body = typeof outcome.partial === "string" ? `Refs NBF-1\n\nPartial: ${outcome.partial}` : "Closes NBF-1";
   for (const { url } of outcome.prs as PullLink[]) {
     const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
-    host.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
+    host.seedPull(repository, Number(number), { state, findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
   }
   return host;
 }

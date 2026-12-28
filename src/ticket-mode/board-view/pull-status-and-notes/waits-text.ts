@@ -31,6 +31,7 @@ export function releasedNote(entry: ViewEntry): string | null {
  */
 function releasedLine(entry: ViewEntry, blocker: ViewBlocker): string | null {
   const broken = isStoppedFor(entry, blocker) ? undefined : brokenAt(entry, blocker);
+  if (broken?.by === "step") return `Not waiting on ${blocker.key}: ${broken.reason}`;
   if (broken?.by === "decision") return `Not waiting on ${blocker.key}: a person's decision ended the wait`;
   if (broken !== undefined) return `Not waiting on ${blocker.key}: the planner broke a wait cycle here (${broken.reason})`;
   if (!doesNeverFinish(blocker.state)) return null;

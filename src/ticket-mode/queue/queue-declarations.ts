@@ -192,19 +192,22 @@ export function declaredByBlockerPull(body: string, key: string, { pullCount, ke
 /**
  * Record what `key`'s merged pull requests declared, and let it decide the run's `partial`: `closes` drops it, `partial` replaces it with the body's words, `none` leaves the outcome's as it is.
  * Where that overrules the outcome, the outcome's words and the declaration are kept beside it (see {@link followed}). A run that is not finished is left as it is. PURE.
+ * Where the outcome's own words decided the declaration (HEY-530), nothing overruled them.
  * A worker can get the outcome's words wrong, as when the outcome listed what was done while the pull request said `Closes` and delivered the whole ticket.
  * @param queue the queue holding the run
  * @param key the key of the run's ticket
  * @param options what the merged pull requests declared, and the closing keyword the card names a `closes` declaration with
  * @param options.declared what the merged pull requests declared
  * @param options.closing the closing keyword the card names a `closes` declaration with
+ * @param options.isFromOutcome whether the outcome's words changed what the bodies declare
  */
-export function recordDeclared(queue: Queue, key: string, { declared, closing }: RecordedDeclaration): Queue {
+export function recordDeclared(queue: Queue, key: string, { declared, closing, isFromOutcome = false }: RecordedDeclaration): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished") return entry;
     const rest = withoutKeys(entry, "partialOverruled", "declarationUnread");
     const pull = declared.kind === "partial" ? `Partial: ${declared.remains}` : `${closing} ${key}`;
-    return { ...followed(rest, declared, pull), declared };
+    const next = { ...followed(rest, declared, pull), declared };
+    return isFromOutcome ? withoutKeys(next, "partialOverruled") : next;
   });
 }
 

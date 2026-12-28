@@ -138,6 +138,7 @@ export function createPullSnapshots({ gh, now = Date.now, ttlMs = SNAPSHOT_TTL_M
     snapshot: (repository) => snapshotOfEntry(state, repository),
     pull: (repository, number) => pullFromSnapshot(state, repository, number),
     invalidate: (repository) => invalidateSnapshot(state, repository),
+    forget: (repository, number) => forgetPull(state, repository, number),
     headHoldsMergeBot: headBotReader(gh, now),
     moreFiles: state.reads.files,
   };
@@ -157,7 +158,7 @@ function snapshotStateOf({ gh, now, ttlMs }: SnapshotStateOptions): SnapshotStat
   return {
     reads: readsOf(gh, now), now, ttlMs,
     entries: new Map(), loading: new Map(), oneLoading: new Map(),
-    dropped: new Map(), failedUntil: new Map(), notOpen: new Map(),
+    dropped: new Map(), failedUntil: new Map(), notOpen: new Map(), forgotten: new Map(),
   };
 }
 
@@ -201,8 +202,10 @@ async function readUnlisted(state: SnapshotState, { repository, number, entry }:
   const key = `${repository}#${number}`;
   const remembered = state.notOpen.get(key);
   if (remembered !== undefined && state.now() < remembered.until) return remembered.read;
+  const forgottenBefore = state.forgotten.get(key);
   const read = await oneOf(state, repository, number);
-  if (read === null) return null;
+  const isOvertaken = state.forgotten.get(key) !== forgottenBefore;
+  if (read === null || isOvertaken) return read;
   if (read.node.state === "OPEN") entry.opened.set(number, read.node);
   else remember(state.notOpen, key, { read, until: state.now() + TERMINAL_TTL_MS });
   return read;
@@ -217,6 +220,14 @@ function invalidateSnapshot(state: SnapshotState, repository: string): void {
   state.failedUntil.delete(repository);
   state.loading.delete(repository);
   state.dropped.set(repository, (state.dropped.get(repository) ?? 0) + 1);
+}
+
+/** Forgets what `state` holds of pull request `number` of `repository` once it is no longer open, which {@link invalidateSnapshot} keeps: a body edited after the merge is read anew, and the repository's other merged pull requests stay remembered. */
+function forgetPull(state: SnapshotState, repository: string, number: number): void {
+  const key = `${repository}#${number}`;
+  state.notOpen.delete(key);
+  state.oneLoading.delete(key);
+  remember(state.forgotten, key, (state.forgotten.get(key) ?? 0) + 1);
 }
 
 /**

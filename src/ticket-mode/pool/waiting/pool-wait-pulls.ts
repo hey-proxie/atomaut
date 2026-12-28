@@ -18,6 +18,8 @@ import { recordFed, recordOpened, recordReviewWait } from "../../queue/queue-wai
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { isAskingForChanges, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
+import { MERGED_SIG } from "../../wait-on/merged-pull.ts";
+import { didTellMerged } from "./pool-wait-merged.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
 import type { DeclaredMove, FedJudgement, FeedbackReadGiven, JudgedRun, KeptReviewWait, PullAccount, PullRead, PullReads, ReplyAnswer, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
@@ -170,6 +172,11 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
   const entry = context.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   if (entry === undefined || !isStillWaiting(context, entry)) return;
   startOwedReviews(context, entry, troubles.reads);
+  if (!(await didTellMerged(context, entry, troubles.reads))) await actOnTroubles(context, entry, troubles);
+}
+
+/** Tell the worker of `entry` its `troubles`, act on a review that has stood too long, and else say what paperwork holds it, all on `context`. */
+async function actOnTroubles(context: PoolContext, entry: Entry, troubles: Troubles): Promise<void> {
   const { fed, prompted } = await tellWorkerAndRecord(context, entry, troubles);
   const isActed = await endOnStandingBlock({ context, entry, troubles, fed });
   if (prompted || isActed) return;
@@ -380,7 +387,7 @@ function standingReason(url: string, record: FedTrouble): string {
 }
 
 /**
- * What the board recorded for each trouble after this pass: the time it first saw the same trouble kept, the delivery of its prompt kept or made now, and a refusal said. A pull request that could not be read keeps the record it had, so a
+ * What the board recorded for each trouble after this pass, and every record of a merge the worker was told of, which has no trouble: the time it first saw the same trouble kept, the delivery of its prompt kept or made now, and a refusal said. A pull request that could not be read keeps the record it had, so a
  * read that failed neither tells the worker again nor starts the hour over.
  * @param troubles the read of the run's pull requests
  * @param troubles.found the trouble found for each pull request
@@ -394,7 +401,7 @@ function fedAfter(
   { found, unread }: Pick<Troubles, "found" | "unread">,
   { before, now, delivery }: FedJudgement,
 ): Record<string, FedTrouble> {
-  const kept = Object.entries(before).filter(([url]) => unread.has(url));
+  const kept = Object.entries(before).filter(([url, record]) => unread.has(url) || record.sig === MERGED_SIG);
   return Object.fromEntries([...kept, ...[...found].map(([url, trouble]) => {
     const earlier = before[url]?.sig === trouble.sig ? before[url] : undefined;
     const told = wasTold(earlier, trouble) ? earlier?.told : (delivery.told ? now : undefined);

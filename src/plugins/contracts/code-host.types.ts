@@ -472,7 +472,7 @@ export interface CodeHost extends CodeHostPort, CodeHostReleases {
   readCallCounts?(): GithubCallCounts;
   /**
    * Drops what the host holds of the repository of the pull request at `url`, so the next read of any of its pull requests is a fresh one (contract 2.1). A host reads a repository's pull requests once per sweep and shares the reading, so a read can be as old
-   * as the sweep; a caller that writes what it read down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it.
+   * as the sweep, and may remember one that merged for longer, which this forgets for the one named; a caller that writes what it read down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it.
    */
   refreshPull?(url: string): void;
   /**

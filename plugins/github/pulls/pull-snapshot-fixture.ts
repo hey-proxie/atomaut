@@ -32,6 +32,7 @@ function readersOf({ reads, snapshot, flow, options }: ReaderParts): PullSnapsho
     snapshot: async (repository) => snapshot(repository),
     pull: pullReader(reads, snapshot, flow),
     invalidate: (repository) => { reads.invalidated.push(repository); },
+    forget: () => {},
     headHoldsMergeBot: headBotReader(reads, options),
     moreFiles: filesReader(reads, options),
   };
