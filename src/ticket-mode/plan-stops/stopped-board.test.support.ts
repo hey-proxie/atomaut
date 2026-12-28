@@ -5,9 +5,12 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { actionTools } from "../../mcp/action-tools.ts";
 import { BoardRefusal } from "../../mcp/board/board-client.ts";
 import type { BoardClient } from "../../mcp/board/board-client.types.ts";
+import { paneInputTools } from "../../mcp/panes/pane-input-tool.ts";
+import { paneTools } from "../../mcp/panes/pane-tool.ts";
 import { readTools } from "../../mcp/read-tools.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
@@ -33,7 +36,7 @@ export function stoppedBoard({ over, worktree, repositories = [] }: StoppedBoard
   const tool = toolsOver(parts);
   const entry = () => made.store.get().entries.find((each) => each.ticket.key === KEY);
   const closes = () => herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close"));
-  return { tool, entry, closes, retry: () => lazy.pool!.retry(KEY), store: made.store };
+  return { tool, entry, closes, herdrCalls: herdr.calls, retry: () => lazy.pool!.retry(KEY), store: made.store };
 }
 
 function boardParts(): BoardParts {
@@ -48,8 +51,10 @@ function boardParts(): BoardParts {
 
 /** What the board asks of its pool: the run actions go to the real pool `lazy` holds, and nothing ticks, so a queued run stays queued. */
 function boardPool(lazy: LazyPool) {
-  return { tick: async () => {}, stop: noop, stopWriterRun: noop, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop,
-    retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, reviewNewHeads: noop, remove: async () => {},
+  return { tick: async () => {}, stopWriterRun: noop, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop,
+    retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, reviewNewHeads: noop,
+    remove: (key: string) => lazy.pool!.remove(key), stop: (key: string) => lazy.pool!.stop(key), readPane: (key: string, lines: number) => lazy.pool!.readPane(key, lines),
+    typeIntoPane: (key: string, input: PaneInput) => lazy.pool!.typeIntoPane(key, input),
     retry: (key: string) => lazy.pool!.retry(key), respond: (key: string) => lazy.pool!.respond(key), close: (key: string) => lazy.pool!.close(key), dismiss: (key: string) => lazy.pool!.dismiss(key) };
 }
 
@@ -77,11 +82,13 @@ function queueHolding({ source }: BoardParts, over: StoppedBoardOptions["over"])
 /** A call of an MCP tool, by name, over the own API of the board `made`. */
 function toolsOver({ made }: BoardParts) {
   const call = async (method: string, path: string, body: Record<string, unknown> = {}) => {
-    const [status, value] = await made.api(method, path, { body });
+    const { pathname, searchParams } = new URL(path, "http://board");
+    const [status, value] = await made.api(method, pathname, { body, query: searchParams });
     if (status >= 400) throw new BoardRefusal(status, String((value as ErrorBody).error));
     return value;
   };
   const board: BoardClient = { read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };
-  const tools = [...actionTools({ board }), ...readTools({ board, now: () => 7 })];
+  const reads = { board, now: () => 7 };
+  const tools = [...actionTools({ board }), ...readTools(reads), ...paneTools(reads), ...paneInputTools({ board })];
   return (name: string, arguments_: Record<string, unknown>) => tools.find((each) => each.name === name)!.call(arguments_);
 }

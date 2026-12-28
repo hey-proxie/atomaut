@@ -35,7 +35,7 @@ test("A11-552: a queued run whose last event is 4 h old is listed, with its last
   assert.deepEqual(signalOf(queue, "A11-1"), {
     kind: "stalled", key: "A11-1", target: "A11-1", since: NOW - 4 * HOUR,
     reason: "A11-1 has had no new event for 4 h 0 min (stall timeout 3 h): last queued at 08:00Z",
-    act: "board_status(detail: true) names what holds it; retry(key: \"A11-1\") once it is free, or remove it",
+    act: "board_status(detail: true) names what holds it, and the board starts it once it is free; or remove(key: \"A11-1\", confirm: true) takes it off the queue",
   });
 });
 
@@ -64,11 +64,24 @@ test("A11-552: a running run with no idleSince is busy, and is not listed whatev
   const busy = queueOf([run("A11-5", "running", { startedAt: NOW - 6 * HOUR })], log);
   assert.equal(signalOf(busy, "A11-5"), null);
   assert.equal(runLastEvent(busy.entries[0], readsOf(busy))?.what, "pane active");
-  const idle = queueOf([run("A11-5", "running", { startedAt: NOW - 6 * HOUR, idleSince: NOW - 4 * HOUR })], log);
+  const idle = queueOf([run("A11-5", "running", { startedAt: NOW - 6 * HOUR, idleSince: NOW - 4 * HOUR, workspace: "w1" })], log);
   assert.deepEqual(signalOf(idle, "A11-5"), {
     kind: "stalled", key: "A11-5", target: "A11-5", since: NOW - 4 * HOUR, reason: "A11-5 has had no new event for 4 h 0 min (stall timeout 3 h): last pane active at 08:00Z",
-    act: "pane(key: \"A11-5\") shows where it sits; respond(key: \"A11-5\") to nudge it, or stop it",
+    act: "pane(key: \"A11-5\") shows where it sits; pane_input(key: \"A11-5\", text: \"continue\", confirm: true) sends it on, or stop(key: \"A11-5\", confirm: true) ends it",
   });
+});
+
+test("HEY-519: the act of a queued run with an open pull request names no remove, and of a starting run or a running run with no terminal only stop", () => {
+  const url = "https://github.com/a11ign/agent-org/pull/12";
+  const actOf = (phase: Parameters<typeof run>[1], fields: Parameters<typeof run>[2]) => {
+    const queue = queueOf([run("A11-1", phase, { queuedAt: NOW - 4 * HOUR, ...fields })]);
+    return (signalOf(queue, "A11-1", { pulls: new Map([[url, { at: NOW - 4 * HOUR, what: "pull request updated" }]]) }) as BoardSignal).act;
+  };
+  const open = { outcome: { kind: "ready-pr" as const, prs: [{ repo: "a11ign/agent-org", url }] } };
+  assert.equal(actOf("queued", open), "board_status(detail: true) names what holds it, and the board starts it once it is free; it stays on the queue while its pull request is open");
+  const stopOnly = "no terminal is open on it: stop(key: \"A11-1\", confirm: true) ends it";
+  assert.equal(actOf("starting", { workspace: "w1" }), stopOnly);
+  assert.equal(actOf("running", { idleSince: NOW - 4 * HOUR }), stopOnly);
 });
 
 test("A11-552: a run with a declared wait whose until is 1 h ahead is not listed however old its last event; once until has passed it is", () => {

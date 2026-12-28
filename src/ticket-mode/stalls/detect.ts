@@ -191,14 +191,31 @@ function isHeldOnPurpose(queue: Queue): boolean {
 }
 
 /**
- * What acts on a stalled run: a queued one is read on the board and retried or removed, a running one is looked at in its pane and nudged or stopped, and a finished one between passes, which has no pane and no open pull request, is talked to or dismissed. PURE.
+ * What acts on a stalled run, naming only calls the board takes in its state (HEY-519): a queued one is read on the board and left to start, or removed while no pull request of it is open; a running one with a
+ * terminal is looked at, sent on or stopped; one that is starting or has no terminal is stopped; and a finished one between passes, which has no pane and no open pull request, is talked to or dismissed. PURE.
+ * No words for a queued or a live run hold `retry(` or `respond(`: the operator offers whatever verb it reads there (`verbOf`, `operator/items.ts`).
  * @param entry the run
  */
 function runAct(entry: Entry): string {
+  if (entry.phase === "queued") return queuedAct(entry);
   const key = entry.ticket.key;
-  if (entry.phase === "queued") return `board_status(detail: true) names what holds it; retry(key: "${key}") once it is free, or remove it`;
   if (entry.phase === "finished") return `no worker is on its next pass: talk(key: "${key}") opens a session on it, or dismiss it and queue the ticket again`;
-  return `pane(key: "${key}") shows where it sits; respond(key: "${key}") to nudge it, or stop it`;
+  return liveAct(entry);
+}
+
+/** What acts on `entry`, a stalled queued run: the board starts it by itself, and `remove` is refused while a pull request of it is open. PURE. */
+function queuedAct(entry: Entry): string {
+  const waits = "board_status(detail: true) names what holds it, and the board starts it once it is free";
+  if (openPulls(entry).length > 0) return `${waits}; it stays on the queue while its pull request is open`;
+  return `${waits}; or remove(key: "${entry.ticket.key}", confirm: true) takes it off the queue`;
+}
+
+/** What acts on `entry`, a stalled live run: `pane_input` is refused for a run that is starting or holds no workspace. PURE. */
+function liveAct(entry: Entry): string {
+  const key = entry.ticket.key;
+  const stop = `stop(key: "${key}", confirm: true) ends it`;
+  if (entry.phase !== "running" || entry.workspace === undefined) return `no terminal is open on it: ${stop}`;
+  return `pane(key: "${key}") shows where it sits; pane_input(key: "${key}", text: "continue", confirm: true) sends it on, or ${stop}`;
 }
 
 /**
