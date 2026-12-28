@@ -11,6 +11,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { keptAnswer } from "./kept-answers.ts";
 import { retroRoute } from "./route.ts";
 import type { RetroAnswer } from "./figures.types.ts";
+import { until } from "../pool-settle/pool-settled-fixture.ts";
 
 const NOW = Date.parse("2026-12-27T12:00:00Z");
 const APP = "a11ign/app";
@@ -43,7 +44,7 @@ test("the publisher asks the code host nothing, and after a check-in's work-out 
   assert.deepEqual(valuesOf(await read(), "atomaut_stage_seconds"), []);
 
   await ask(stateDir, "/api/retro/news");
-  for (let turns = 0; keptAnswer(stateDir) === null && turns < 1000; turns += 1) await new Promise((done) => setImmediate(done));
+  await until(() => keptAnswer(stateDir) !== null, "the kept answer");
   const retro = await ask(stateDir, "/api/retro") as RetroAnswer;
   const figures = retro.time.find(({ repository }) => repository === APP)!.figures;
   const sent = await read();

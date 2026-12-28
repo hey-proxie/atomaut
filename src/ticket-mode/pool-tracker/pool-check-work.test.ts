@@ -17,12 +17,13 @@ import { CREATED_FILE } from "../run-filing/writer.ts";
 import { MAX_WRITER_RUNS } from "../queue/queue-entries-and-outcomes.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const START = 10 * HOUR;
 const TITLE = "Record the start page twice";
 
-const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
   id, key: id.split("#", 1)[0], url: null, line: "Two recordings show no blank frame.", owner: null, runner: "agent", evidence: "the two recordings", listedAt: 1_000, state: "open", ...over,

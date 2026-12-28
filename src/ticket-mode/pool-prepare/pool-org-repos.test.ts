@@ -1,4 +1,4 @@
-import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,14 +28,10 @@ import assert from "node:assert/strict";
 const ON = { cloneOrganisation: true };
 const KEY = "NBF-1";
 const OTHER = "NBF-2";
-const settled = async () => { for (let i = 0; i < 40; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 /** A start is real file and process work, so on a loaded runner it outlasts any fixed count of event-loop turns: wait for the run to leave `starting`, for as long as it takes up to this. */
 const START_BUDGET_MS = 5000;
 const POLL_MS = 5;
-
-/** A pool over the machine, with NBF-1 queued and started, and `write(outcome)` to have its worker end on `outcome`. */
-/** How many times the test waits for the reads and passes a move woke: each wait is several turns of the event loop. */
-const SETTLE_TURNS = 20;
 
 async function assertWrongRepositoryNeedsYou(where: string): Promise<void> {
   const run = await working();
@@ -50,6 +46,7 @@ async function assertWrongRepositoryNeedsYou(where: string): Promise<void> {
 /**
  * Each outcome file is dated after the one before, so the board reads the latest. A move lists the organisation and clones, which is real file work: the waits give it turns of the event loop, and then wait for a clone or a start in time, bounded, since turns are not time.
  */
+/** A pool over the machine, with NBF-1 queued and started, and `write(outcome)` to have its worker end on `outcome`. */
 async function working() {
   const workstation = machine();
   const made = poolFixture({ keys: [KEY], max: 1, clones: workstation.clones });
@@ -66,7 +63,7 @@ async function working() {
     utimesSync(file, new Date(written), new Date(written));
     made.status.set(herdrName(KEY), "idle");
     await pool.tick();
-    for (let turn = 0; turn < SETTLE_TURNS; turn += 1) await settled();
+    await settled();
     await moveFinished();
     await settled();
   };

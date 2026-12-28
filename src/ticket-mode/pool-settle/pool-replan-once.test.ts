@@ -1,5 +1,5 @@
 /** A11-492: a planning run whose plan could not be attached gets one fresh planning run, briefed with why, before it parks; a plan that states a conflict with a person's decision names `contradicts`. */
-import { createSettledPool } from "./pool-settled-fixture.ts";
+import { createSettledPool, poolWorkSettled } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ const START = Date.now() + 3_600_000;
 const GOOD = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
 /** A plan the board refuses for a reason its planner can fix (A11-484): it moves a line the ticket does not hold. */
 const UNHELD_MOVE = "# Plan\n\n## Moved to After merge\n\n- `A line the ticket never had.` — release — a verifier run\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 const answered = (message: string) => Object.assign(new Error(message), { status: 400 });
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });

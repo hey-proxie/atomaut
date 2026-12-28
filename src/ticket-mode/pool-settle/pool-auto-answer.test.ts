@@ -10,6 +10,7 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { AskedPrompt, FixtureBeforeSettle, SourcedEvent } from "./pool-auto-answer.types.ts";
+import { poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const QUESTION = "Which repository does this change belong in: atomaut or a11y-witness?";
 /** The question as the worker writes it: it names no item of the escalation list, so the board marks it off the list. */
@@ -53,7 +54,7 @@ async function asking(reply: string | Error, { tickets = ON as Readonly<Record<s
 
 /** Let the answer the pool started in the background settle. */
 async function settled(): Promise<void> {
-  for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+  await poolWorkSettled();
 }
 
 /** An answerer that answers `reply` and records each prompt and model it was asked with. */

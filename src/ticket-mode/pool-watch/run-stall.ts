@@ -22,6 +22,7 @@ import type { StallNotes, BackgroundInput, WokenMark, UnreadableSaid, JudgedForR
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 
 /**
@@ -33,16 +34,30 @@ import { ciSinceOf } from "../ci-spend/view.ts";
  * @param seen the pane's status as it was read
  */
 export async function watchStall(context: PoolContext, entry: Entry, seen: string): Promise<void> {
-  const { now, stallMs, waitPolls } = context;
+  const { now, stallMs } = context;
   const { name } = runPlace(context, entry);
   const before = workingNoteOf(context, entry);
   const background = await backgroundForStall(context, { entry, seen, before });
-  if (before !== undefined && isStoppedWorking(seen)) pollWhenDue(waitPolls, name, { note: before, clock: now, seams: waitSeamsOf(context, entry, before), say: (wait, why) => log(unreadableLine({ who: entry.batch ?? entry.ticket.key, wait, why, until: deadlineOf(before) })) });
+  if (before !== undefined && isStoppedWorking(seen)) readDeclaredWait(context, entry, before);
   const at = now();
   const members = runMembers(context, entry);
   const judged = before === undefined ? null : judgedForRun(context, { name, note: before, members, at });
   updateEach(context, members, (queue, member) => watchWorking(queue, member, { status: seen, now: at, stallMs, background, judged }));
   await sayStallNotes(context, { entry, before, note: workingNoteOf(context, entry), judged });
+}
+
+/**
+ * Starts the read of the wait `note` declares when one is due, off the tick, and holds it as work the pool has under way.
+ * @param context the pool
+ * @param entry the run that declared the wait
+ * @param note its working note
+ */
+function readDeclaredWait(context: PoolContext, entry: Entry, note: WorkingNote): void {
+  const { waitPolls, now } = context;
+  const { name } = runPlace(context, entry);
+  const who = entry.batch ?? entry.ticket.key;
+  const read = pollWhenDue(waitPolls, name, { note, clock: now, seams: waitSeamsOf(context, entry, note), say: (wait, why) => log(unreadableLine({ who, wait, why, until: deadlineOf(note) })) });
+  if (read !== undefined) void underWay(context, `${who}: the read of its declared wait`, read);
 }
 
 /**

@@ -16,6 +16,7 @@ import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { FakeHead, GitCall, HandBackOptions, PushScript } from "./pool-push-check.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const OLDER_THAN_THE_FIXTURE_CLOCK = 0;
@@ -24,7 +25,7 @@ const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers 
 const REMOTE = "remote: Permission to a11ign/announcement-emulator.git denied to the-workers[bot].\nfatal: unable to access 'https://github.com/a11ign/announcement-emulator.git/': The requested URL returned error: 403";
 const accessOutcome = (reason: string): Outcome => ({ kind: "needs-human", escalation: "access", reason });
 const failedGit = (message: string, stderr: string): Error => Object.assign(new Error(message), { stderr });
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /**
  * NBF-1's run with a checkout of `REPO`, whose worker ends `needs-human` on `options.outcome`, over a git that pushes as `options.push` says.

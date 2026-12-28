@@ -13,6 +13,7 @@ import { claimantOf } from "../settings/settings.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { StartMove, UndoAutomaticCompletion, WriteAttempt } from "./tracker-start-writes.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 const START_WRITE_WAITS_MS = ATTACH_WAITS_MS.slice(0, 2);
 
@@ -139,7 +140,7 @@ export function claimTicket(context: PoolContext, key: string): void {
   const { settings, source } = context;
   const claim = source.claim?.bind(source);
   if (claim === undefined) return;
-  void claimSayingFailure(key, () => bestEffort(context, () => claim(key, claimantOf(settings))));
+  void underWay(context, `${key}: its claim in the tracker`, claimSayingFailure(key, () => bestEffort(context, () => claim(key, claimantOf(settings)))));
 }
 
 async function claimSayingFailure(key: string, claim: WriteAttempt<unknown>): Promise<void> {

@@ -5,11 +5,21 @@
  *
  * @module
  */
-import { onceEnded } from "../../lib/running-work.ts";
+import { endingWith, onceEnded } from "../../lib/running-work.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { WorkRecord } from "./work-under-way.types.ts";
 
 const UNDER_WAY = new WeakMap<object, Set<WorkRecord>>();
+
+/**
+ * {@link underWay}, for a starter that neither awaits nor catches the work: what it gives back ends with what the register holds, so a failure of the work is still reported as unhandled.
+ * @param owner the pool the work is of
+ * @param name what the work is
+ * @param work the work under way
+ */
+export function underWayStillReported<T>(owner: object, name: string, work: Promise<T>): Promise<T | void> {
+  return endingWith(underWay(owner, name, work), () => {});
+}
 
 /**
  * Holds `work` for `owner` until it ends, and gives back that very promise, so what awaits it goes on in the same turn as before. Its end is heard here, so a failure of it no longer counts as unhandled: the caller awaits or catches what it is given.
@@ -31,20 +41,22 @@ export function underWay<T>(owner: object, name: string, work: Promise<T>): Prom
  * @param context the pool
  */
 export async function contextWorkSettled(context: PoolContext): Promise<void> {
-  const { startReads, workspaceCloses, pendingMoves } = context;
-  while (contextWorkNames(context).length > 0) await Promise.allSettled([workSettled(context), ...startReads.pending, ...workspaceCloses, ...pendingMoves.values()]);
+  const { startReads, workspaceCloses, pendingMoves, claudeLogin, hostAlerts } = context;
+  while (contextWorkNames(context).length > 0) await Promise.allSettled([workSettled(context), ...startReads.pending, ...workspaceCloses, ...pendingMoves.values(), claudeLogin.pending, hostAlerts.pending]);
 }
 
 /**
- * {@link workNames}, and the work the pool's context already keeps: the reads for a start, the workspace closes and the moves of tickets. PURE.
+ * {@link workNames}, and the work the pool's context already keeps: the reads for a start, the workspace closes, the moves of tickets and the reads of the Claude login and the host alerts. PURE.
  * @param context the pool
  */
 export function contextWorkNames(context: PoolContext): string[] {
-  const { startReads, workspaceCloses, pendingMoves } = context;
+  const { startReads, workspaceCloses, pendingMoves, claudeLogin, hostAlerts } = context;
   const reads = startReads.pending.values().map(() => ["a read for a start or a queued run's pass", ...startReads.reading].join(" ")).toArray();
   const closes = workspaceCloses.values().map(() => "a workspace close").toArray();
   const moves = pendingMoves.keys().map((key) => `the move of ${key} to its working state`).toArray();
-  return [...workNames(context), ...reads, ...closes, ...moves];
+  const login = claudeLogin.pending === null ? [] : ["the read of the Claude login"];
+  const alerts = hostAlerts.pending === null ? [] : ["the read of the host's alerts"];
+  return [...workNames(context), ...reads, ...closes, ...moves, ...login, ...alerts];
 }
 
 /**

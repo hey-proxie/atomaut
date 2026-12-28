@@ -9,6 +9,7 @@ import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { slotsHeld } from "../../queue/queue-transitions.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 26, 18, 0, 0);
@@ -16,7 +17,7 @@ const REPO = "a11ign/agent-org";
 const CI = `${REPO}#9`;
 /** The pane NBF-1's agent is in, which every prompt reaches it by. */
 const PANE = "w1:p1";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 const ciRun = (status: CiRun["status"], conclusion: string | null): CiRun => ({ status, conclusion, url: `https://github.com/${REPO}/actions/runs/9`, name: "ci", jobs: { done: 0, total: 1 } });
 
 /** A board of `max` 1 with `keys` queued, whose NBF-1 has declared `waiting` and gone idle at `T0`. */

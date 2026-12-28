@@ -10,6 +10,7 @@ import type { FiringWait } from "../unrouted-waits/detect.types.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Seen } from "./pool-merge-queue-unarmed.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const REPO = "a11ign/agent-org";
 const NUMBER = 2146;
@@ -24,7 +25,7 @@ const MINUTE = 60_000;
 const START = Date.parse("2026-12-15T04:00:00Z");
 
 /** Let the tick a watch may wake, which it does not wait for, finish before the test removes the run's state folder. */
-const settled = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /** What the arm bot was asked by minute 16 of a run that reads `seen`. */
 async function askedAfter16Minutes(seen: Seen) {

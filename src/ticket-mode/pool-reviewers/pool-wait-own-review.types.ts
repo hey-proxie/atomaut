@@ -11,7 +11,10 @@ export type Ask = { at: number; underWay: boolean };
 export type AsyncAct = () => Promise<void>;
 
 /** Options for the pull feedback a test serves. */
-export type PullFeedbackOptions = { settled?: boolean; feedback?: Partial<PullFeedback>; until?: "merged" | "reviewed"; opened?: boolean; reviewerOn?: boolean; reviewer?: ReturnType<typeof createFakeReviewer> };
+export type PullFeedbackOptions = { settled?: boolean; feedback?: Partial<PullFeedback>; until?: "merged" | "reviewed"; opened?: boolean; reviewerOn?: boolean; reviewer?: ReturnType<typeof createFakeReviewer>; holdsAsk?: boolean };
+
+/** What a reviewer that would not start answers. */
+export type Refusal = Readonly<{ refusal: string }>;
 
 /** Puts back what a test swapped out. */
 export type Restore = () => void;

@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { createPool, herdrName } from "../pool/pool.ts";
+import { herdrName } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -17,14 +17,14 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
 import type { Gate } from "./kept-slot.types.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
+import { poolWorkSettled, createKnownPool, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);
 const [URGENT, HIGH] = [1, 2];
 const [PLANNED, OTHER] = ["HEY-1", "HEY-2"];
 const PLAN = "# The plan\n\n## Paths\n\n- `atomaut:src/fit.ts`\n";
-const settle = async (): Promise<void> => { for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** A pool on one slot whose planner for HEY-1, of `priority`, has just left its plan. The tracker answers no read of blockers until `answer` is called, with an error to have it fail. */
+/** A pool on one slot whose planner for HEY-1, of `priority`, has just left its plan. The tracker answers no read of blockers until `answer` is called, with an error to have it fail, so a pass waits for everything but that read. */
 async function planning(priority = URGENT) {
   const root = temporaryDirectory("ticket-kept-slot-");
   const settings = parseTicketSettings({ clones: { atomaut: "/repos/atomaut" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
@@ -35,7 +35,7 @@ async function planning(priority = URGENT) {
   const held = { queue: changed(plannedFirst(priority), OTHER, { phase: "finished" }) };
   const status = new Map<string, string>();
   const clock = { now: START };
-  const pool = createPool({ get: () => held.queue, set: (next) => { held.queue = next; } }, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr(status).run, hostFile: "/work/.agent-org/host.json", now: () => clock.now,
+  const pool = createKnownPool({ get: () => held.queue, set: (next) => { held.queue = next; } }, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr(status).run, hostFile: "/work/.agent-org/host.json", now: () => clock.now,
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   await pool.tick();
   held.queue = changed(held.queue, OTHER, { phase: "queued" });
@@ -45,12 +45,11 @@ async function planning(priority = URGENT) {
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(PLANNED), "idle");
   const phaseOf = (key: string): string | undefined => held.queue.entries.find((entry) => entry.ticket.key === key)?.phase;
-  const pass = async (): Promise<void> => { clock.now += 1000; await pool.tick(); await settle(); };
+  const pass = async (): Promise<void> => { clock.now += 1000; await pool.tick(); await untilOnly(pool, `blockers:${PLANNED}`); };
   const answer = async (error?: Error): Promise<void> => {
     gate.error = error;
     gate.open();
-    await pool.startReadsSettled();
-    await settle();
+    await poolWorkSettled();
   };
   return { held, pass, answer, phaseOf };
 }

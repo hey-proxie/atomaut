@@ -12,6 +12,7 @@ import type { Git } from "../worktree-ready/index.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { MergeRecord } from "./pool-settle-lost-push.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const REPO = "nbl-ui-netbox";
@@ -24,7 +25,7 @@ const QUEUED = [
   " ! [remote rejected]     HEAD -> admin/hey-184-fix (protected branch hook declined)",
 ].join("\n");
 const CLAIM = { kind: "needs-human", escalation: "access", reason: `My push was refused:\n${QUEUED}` };
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 const steps = (run: Awaited<ReturnType<typeof handedBack>>) => run.log().flatMap((event) => (event.kind === "push-check" ? [[event.step, event.detail]] : []));
 

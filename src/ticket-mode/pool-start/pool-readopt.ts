@@ -22,6 +22,7 @@ import { runUnitName } from "../run-scope/scope.ts";
 import { endLeftProcesses } from "../run-scope/end-left-processes.ts";
 import { endLeftScopes } from "../run-scope/end-left-scopes.ts";
 import { keepTicketProcesses } from "../ticket-process/pass.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
 const RESTARTED = "the pool restarted while it was running";
@@ -162,7 +163,7 @@ function seatOf(agent: ListedAgent): PaneSeat | null {
  */
 function takeBack(context: PoolContext, entry: Entry): void {
   if (entry.talk === true) return;
-  void takeTicket(context, entry).catch((error) => log(`${entry.ticket.key}: its ticket could not be taken for the run adopted after a restart (${messageOf(error)})`));
+  void underWay(context, `${entry.ticket.key}: the take of its ticket after a restart`, takeTicket(context, entry)).catch((error) => log(`${entry.ticket.key}: its ticket could not be taken for the run adopted after a restart (${messageOf(error)})`));
 }
 
 /**

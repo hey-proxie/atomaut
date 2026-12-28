@@ -13,6 +13,7 @@ import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { doesNameLine, seedChecks } from "./checks.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING, AFTER_MERGE_CHECKS_RULE, afterMergeChecksRefusal, plannedChecks, plannedChecksLeniently } from "./plan-section.ts";
 import { batchPlanBriefText, planBriefText } from "../worker-files/worker-files.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const OWNERLESS = "The next major arrives as a ticket.";
 const OWNED = "Chairman session: the next stacked step merges with no person.";
@@ -154,7 +155,7 @@ test("A11-302: the planner's rule names the section, its fields, the four runner
 
 const fake = createFakeTracker();
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /**
  * A planner for A11-277 whose ticket is {@link TICKET} ends on the plan `text`: what the board did with it.

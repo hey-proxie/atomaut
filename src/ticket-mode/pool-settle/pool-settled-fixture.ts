@@ -4,7 +4,7 @@ import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
 import { createPool } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { Release, WhileHeld } from "./pool-settled-fixture.types.ts";
+import type { Named, Reached, Release, WhileHeld } from "./pool-settled-fixture.types.ts";
 
 /** What the pool reads a restart from when a test names none: the one boot and the one herdr start of `poolFixture`. */
 const STEADY_RESTART_READS: NonNullable<PoolDependencies["restartReads"]> = { bootId: () => "boot-1", herdrStart: () => "1" };
@@ -52,6 +52,16 @@ function forgetBusyPools(limitMs: number): Error {
 beforeRemoval(() => poolWorkSettled());
 
 /**
+ * Waits until nothing is under way in `pool` but the work a test holds, named by how each name ends, one piece for each: a second piece named alike is a woken pass still running.
+ * @param pool the pool whose work is held
+ * @param held the ends of the names of the held work
+ */
+export async function untilOnly(pool: Named, ...held: string[]): Promise<void> {
+  const isOnlyHeld = (names: readonly string[]): boolean => names.length <= held.length && names.every((name) => held.some((end) => name.endsWith(end)));
+  await until(() => isOnlyHeld(pool.workNames()), `nothing under way but ${held.join(" and ")}`);
+}
+
+/**
  * Runs `check`, and then `release` whether it passed or threw: work a test holds open must be let end, or the wait for it before the test's folder is removed fails at its limit.
  * @param release lets the held work end
  * @param check what the test does while it is held
@@ -66,15 +76,25 @@ export async function releasingAfter<T>(release: Release, check: WhileHeld<T>): 
 
 /**
  * A pool as `createPool` makes it, whose `tick` settles only after the reads it began have ended and the pass they woke has run.
- * In production a read that ends wakes the pool, so a test of what a pass starts waits for those reads before it asserts; a test of the pass that does not wait uses `createPool` itself.
+ * In production a read that ends wakes the pool, so a test of what a pass starts waits for those reads before it asserts; a test of the pass that does not wait uses {@link createKnownPool}.
  * The pass reads herdr's start from the service manager, a real `systemctl` a test must not run and would wait for, so the restart reads default to steady values unless the test gives its own.
  * @param store the queue store the pool keeps its entries in
  * @param dependencies the pool's dependencies, as `createPool` takes them
  */
 export function createSettledPool(store: QueueStore, dependencies: PoolDependencies) {
-  const pool = createPool(store, { restartReads: STEADY_RESTART_READS, ...dependencies });
-  made.push(pool);
+  const pool = createKnownPool(store, { restartReads: STEADY_RESTART_READS, ...dependencies });
   return { ...pool, tick: async (): Promise<void> => { await pool.tick(); await pool.startReadsSettled(); } };
+}
+
+/**
+ * A pool as `createPool` makes it, whose work {@link poolWorkSettled} waits for: for a test of the pass that does not wait for its reads.
+ * @param store the queue store the pool keeps its entries in
+ * @param dependencies the pool's dependencies, as `createPool` takes them
+ */
+export function createKnownPool(store: QueueStore, dependencies: PoolDependencies) {
+  const pool = createPool(store, dependencies);
+  made.push(pool);
+  return pool;
 }
 
 /** Settles once the reads every pool made here began have ended, and the passes they woke have run. */
@@ -82,9 +102,17 @@ export async function readsSettled(): Promise<void> {
   for (const pool of made) await pool.startReadsSettled();
 }
 
-const WOKEN_PASS_TURNS = 50;
-
-/** `watchFeedback` does not wait for the pass a queued round wakes, so this lets that pass finish before a test removes its state folder. */
-export async function wokenPassFinished(): Promise<void> {
-  for (let turn = 0; turn < WOKEN_PASS_TURNS; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+/**
+ * Yields to the loop until `reached` answers true, for a test that must see work it holds part-way, where {@link poolWorkSettled} would wait for that work itself.
+ * After `limitMs` it rejects, naming `what`.
+ * @param reached whether the state the test waits for is there
+ * @param what the state, as the failure names it
+ * @param limitMs the longest it waits, in ms
+ */
+export async function until(reached: Reached, what: string, limitMs = WORK_LIMIT_MS): Promise<void> {
+  const deadline = performance.now() + limitMs;
+  while (!reached()) {
+    if (performance.now() > deadline) throw new Error(`${what} was not reached after ${limitMs} ms`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }

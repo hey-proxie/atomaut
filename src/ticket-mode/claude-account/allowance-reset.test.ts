@@ -12,6 +12,7 @@ import { liveRuns, MENU, MIN, RESET, SAID, T0 } from "./allowance-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Runs } from "./allowance-reset.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 /** When the board treats the 14:00 allowance as back: a margin after the reset the message names. */
 const DUE = RESET + ALLOWANCE_GRACE_MS;
@@ -168,7 +169,7 @@ test("A11-434: a board restart neither prompts a held run before its reset nor p
     runs.set(at);
     boot = id;
     await restarted.tick();
-    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    await poolWorkSettled();
   };
   await restartAt(T0 + 30 * MIN, "boot-2");
   assert.deepEqual(runs.prompts(), [], "before this the restart's resume prompt went to a run whose allowance was still spent");

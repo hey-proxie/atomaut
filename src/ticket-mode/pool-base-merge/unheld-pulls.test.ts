@@ -3,13 +3,11 @@
  *
  * The pool over the fake code host, and real git in repositories this file builds in its own temporary directories; nothing reaches a network remote.
  */
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
 import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 
-afterEach(wokenPassFinished);
 
 test("HEY-31: a behind pull request no ticket holds is brought up to date", async () => {
   const { sweep, host } = await loneWorld();

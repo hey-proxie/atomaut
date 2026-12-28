@@ -4,6 +4,7 @@ import type { WriterForm } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RepostAnswer, ReviewerRef, ReviewerSettled } from "../../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
+import type { Reached } from "../../pool-settle/pool-settled-fixture.types.ts";
 
 /** A call the fake tracker recorded: the operation, and the arguments it was given. */
 export type TrackerCall = { op: string; args: unknown[] };
@@ -59,7 +60,7 @@ export type WriterRequest = {
 export type WritingGiven = { tickets?: Record<string, unknown>; tracker?: TicketSource; now?: () => number; queueWritten?: PoolDependencies["queueWritten"] };
 
 /** How a run's agent ends: the record it files, the outcome it writes, and the state it goes to. */
-export type FilesThenEnds = { record: string; outcome: Record<string, unknown>; end: string };
+export type FilesThenEnds = { record: string; outcome: Record<string, unknown>; end: string; heldAt?: Reached };
 
 /** A ticket the board files, by its key and url. */
 export type FiledTicket = { key: string; url: string };

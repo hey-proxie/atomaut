@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setImmediate as turn } from "node:timers/promises";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
@@ -11,6 +10,8 @@ import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import type { Release, StderrAct } from "../index.types.ts";
 import type { WaitingOutcome } from "./pool-wait-many-jobs.types.ts";
+import { until } from "../../pool-settle/pool-settled-fixture.ts";
+import type { Named } from "../../pool-settle/pool-settled-fixture.types.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const MIN = 60_000;
@@ -36,23 +37,27 @@ async function restoringStderr(act: StderrAct, write: typeof process.stderr.writ
   }
 }
 
+/** Yields until `service` holds a read of a declared wait open, or `pool` has no such read under way any more. */
+const nextRead = (service: ReturnType<typeof jobService>, pool: Named): Promise<void> =>
+  until(() => service.open.length > 0 || pool.workNames().every((name) => !name.endsWith("the read of its declared wait")), "the next read of a declared wait");
+
 async function looks(service: ReturnType<typeof jobService>, run: Awaited<ReturnType<typeof waitingRuns>>, count: number): Promise<void> {
   for (let look = 0; look < count; look += 1) await oneLook(service, run);
 }
 
 async function oneLook(service: ReturnType<typeof jobService>, run: Awaited<ReturnType<typeof waitingRuns>>): Promise<void> {
-  await answerAll(service);
+  await answerAll(service, run.pool);
   await run.pass();
 }
 
-async function answerAll(service: ReturnType<typeof jobService>): Promise<void> {
-  await turn();
-  while (service.open.length > 0) await answerNext(service);
+async function answerAll(service: ReturnType<typeof jobService>, pool: ReturnType<typeof poolFixture>["pool"]): Promise<void> {
+  await nextRead(service, pool);
+  while (service.open.length > 0) await answerNext(service, pool);
 }
 
-async function answerNext(service: ReturnType<typeof jobService>): Promise<void> {
+async function answerNext(service: ReturnType<typeof jobService>, pool: ReturnType<typeof poolFixture>["pool"]): Promise<void> {
   service.open.shift()!();
-  await turn();
+  await nextRead(service, pool);
 }
 
 /**
@@ -70,9 +75,9 @@ async function waitingRuns(service: ReturnType<typeof jobService>, waits: Readon
   await pool.tick();
   for (const key of keys) writeWaiting(made, key, { jobs: waits[key], at: clock });
   await pool.tick();
-  const pass = async () => { clock += MIN; service.nextLook(); await pool.tick(); await turn(); };
+  const pass = async () => { clock += MIN; service.nextLook(); await pool.tick(); await nextRead(service, pool); };
   const prompts = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt") && String(commandArguments.at(-1)).startsWith("What you waited on has finished")).length;
-  return { ...made, pass, prompts };
+  return { ...made, pool, pass, prompts };
 }
 
 function writeWaiting(made: ReturnType<typeof poolFixture>, key: string, { jobs: waited, at }: WaitingOutcome): void {
@@ -105,24 +110,24 @@ function jobService({ dropsFirst = false } = {}) {
 test("HEY-401: a run waiting on 32 jobs has 3 reads started at once, and is woken once when all are done", async () => {
   const service = jobService();
   const run = await waitingRuns(service, { "NBF-1": jobs(0, 32) });
-  await turn();
+  await until(() => service.asked.length >= 3, "the first three reads");
   assert.equal(service.asked.length, 3);
-  await answerAll(service);
+  await answerAll(service, run.pool);
   assert.deepEqual(service.asked, jobs(0, 32));
   service.world.state = "done";
   await run.pass();
-  await answerAll(service);
+  await answerAll(service, run.pool);
   await run.pass();
   await run.pass();
-  await answerAll(service);
+  await answerAll(service, run.pool);
   assert.equal(service.world.most, 3);
   assert.equal(run.prompts(), 1);
 });
 
 test("HEY-401: two runs share the 3 slots, and a job both wait on is read once while its read is queued", async () => {
   const service = jobService();
-  await waitingRuns(service, { "NBF-1": jobs(0, 32), "NBF-2": jobs(16, 32) });
-  await answerAll(service);
+  const run = await waitingRuns(service, { "NBF-1": jobs(0, 32), "NBF-2": jobs(16, 32) });
+  await answerAll(service, run.pool);
   assert.equal(service.world.most, 3);
   assert.deepEqual([...service.asked].toSorted(compareCodeUnits), jobs(0, 48).toSorted(compareCodeUnits));
 });
@@ -134,6 +139,7 @@ test("HEY-401: a job whose first try loses its connection on every look is never
     const run = await waitingRuns(service, { "NBF-1": jobs(0, 4) });
     await looks(service, run, 5);
     note = workingNote(run.entry("NBF-1"))?.text ?? "";
+    await answerAll(service, run.pool);
   });
   assert.doesNotMatch(logged, /cannot read its wait/);
   assert.doesNotMatch(note, /could not read/);

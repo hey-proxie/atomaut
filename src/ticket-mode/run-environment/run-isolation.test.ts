@@ -14,6 +14,7 @@ import { LEGACY_MIN_AGE_MS, newLegacySweepState } from "./legacy-temporary.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { SweepContextOptions } from "./run-isolation.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled, until } from "../pool-settle/pool-settled-fixture.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
@@ -65,7 +66,7 @@ async function liveRuns(keys: readonly string[], base: string | undefined) {
   await made.pool.tick();
   for (const key of keys) made.status.set(herdrName(key), "working");
   await made.pool.tick();
-  const advance = async (ms: number) => { clock += ms; await made.pool.tick(); await new Promise<void>((resolve) => { setImmediate(resolve); }); };
+  const advance = async (ms: number) => { clock += ms; await made.pool.tick(); await poolWorkSettled(); };
   return { ...made, held, advance, now: () => clock };
 }
 
@@ -185,7 +186,7 @@ async function sweepAndEmpty(context: PoolContext): Promise<void> {
 
 /** Turns of the event loop until `base` holds no folder set aside: a pool's own loop is not there to await. */
 async function emptied(base: string): Promise<void> {
-  for (let turn = 0; turn < 10_000 && readdirSync(base).some((name) => name.startsWith(REMOVING_PREFIX)); turn++) await new Promise<void>((resolve) => { setImmediate(resolve); });
+  await until(() => readdirSync(base).every((name) => !name.startsWith(REMOVING_PREFIX)), "the folders set aside being gone");
 }
 
 test("A11-279: the sweep leaves a directory modified inside the grace, a name that is not run-t-, a symlink's target, and everything when the pool has no base", async () => {
@@ -351,7 +352,7 @@ test("HEY-487: a run is started with its memory folder, a held run's is made aga
   clock += SWEEP_GRACE_MS + 1;
   for (let pass = 0; pass < 3; pass += 1) {
     await made.pool.tick();
-    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    await poolWorkSettled();
   }
   await emptied(base);
   assert.deepEqual(readdirSync(memory.base), ["run-t-NBF-1"]);
@@ -383,7 +384,7 @@ test("HEY-490: a run that starts again while its ended folder is removed keeps t
   for (let at = 0; at < 200; at++) writeFileSync(join(directory, `f${at}`), "");
   utimesSync(directory, new Date(0), new Date(0));
   const sweeping = sweepAndEmpty(sweepContext(base, [ended("A11-1")], { now: Date.now() }));
-  while (existsSync(directory)) await new Promise((resolve) => setImmediate(resolve));
+  await until(() => !existsSync(directory), "the directory being set aside");
   mkdirSync(directory);
   writeFileSync(join(directory, "live"), "");
   await sweeping;
