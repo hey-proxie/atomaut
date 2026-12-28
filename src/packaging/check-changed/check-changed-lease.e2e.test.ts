@@ -108,7 +108,7 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   assert.ok(lease.jobs > 1, `the lease holds ${lease.jobs}`);
   assert.equal(stub.jobs, String(lease.jobs));
   assert.match(stub.run!, /^\d+:check:changed$/);
-  const workers = budgetWorkers(memoryLimit(), { jobs: stub.jobs, held: stub.jobs });
+  const workers = budgetWorkers(memoryLimit(), { jobs: stub.jobs, held: null });
   assert.ok(stub.argv.includes(`--pool.maxWorkers=${workers}`), stub.argv.join(" "));
   assert.equal(stub.group, checked.run.pid, "the run under the lease is in the caller's process group");
   if (locksAreListed(checked.slots)) assert.equal(lockedSlots(checked.slots, [0, 1]), 1);
