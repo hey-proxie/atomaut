@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * module: how long a check has taken at its longest, as the board keeps it (HEY-278, HEY-548) -- asked of the code host only for a check that is late, and kept in memory for a day, since one answer takes the host up to some thirty calls
+ * module: how long a check has taken at its longest, as the board keeps it (HEY-278, HEY-548) -- asked of the code host only for a check that is late, and kept in memory for a day, since one answer can take the host a call for each of a hundred runs
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

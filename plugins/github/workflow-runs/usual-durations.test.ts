@@ -72,11 +72,25 @@ test("HEY-548: a run longer than the longest job found is read though five durat
   assert.equal(jobReads(calls).length, 6, "six runs could hold a longer job than 3 minutes; the seventh could not");
 });
 
-test("HEY-548: at most 25 runs are read", async () => {
+test("HEY-548: the longest job is found in the 26th run, behind 25 runs that were longer as a whole and held short jobs", async () => {
+  const runs = Array.from({ length: 26 }, (_, at) => run(at + 1, at === 25 ? 8 : 9));
+  const jobMinutes = Array.from(runs, (_, at) => (at === 25 ? 7 : 1));
+  const durations = await readUsualDurations(JOB, over(worldOf(runs, jobMinutes)));
+  assert.equal(Math.max(...durations!), 7 * 60_000);
+});
+
+test("HEY-548: while no job is as long as the next run was, every listed run is read", async () => {
   const calls: string[] = [];
-  const runs = Array.from({ length: 40 }, (_, at) => run(at + 1, 9));
+  const runs = Array.from({ length: 100 }, (_, at) => run(at + 1, 9));
   await readUsualDurations(JOB, over(worldOf(runs, [1]), calls));
-  assert.equal(jobReads(calls).length, 25);
+  assert.equal(jobReads(calls).length, 100);
+});
+
+test("HEY-548: a run attempted twice is timed from its first attempt, so a job kept from that attempt is not missed", async () => {
+  const rerun = { ...run(9, 10), run_attempt: 2, run_started_at: "2026-12-22T15:09:00Z" };
+  const runs = [...[1, 2, 3, 4, 5].map((id) => run(id, 8)), rerun];
+  const durations = await readUsualDurations(JOB, over(worldOf(runs, [3, 3, 3, 3, 3, 9])));
+  assert.equal(Math.max(...durations!), 9 * 60_000);
 });
 
 test("HEY-548: a listed run that does not say how long it took is an answer of another shape", async () => {

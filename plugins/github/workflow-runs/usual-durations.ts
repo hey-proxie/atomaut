@@ -1,7 +1,7 @@
 /**
  * module: how long a job has taken at its longest (HEY-278, HEY-548; code host contract 4.17) -- the durations of the job of the same name in the longest of the newest successful runs of its workflow, which the board compares a running check with
  *
- * THE LONGEST RUNS FIRST. A workflow that runs only what a change reaches has mostly short runs, so the newest few often hold no full one. The successful runs are listed once and their jobs are read longest run first, until no run left can hold a longer job: a job cannot outlast its run.
+ * THE LONGEST RUNS FIRST. A workflow that runs only what a change reaches has mostly short runs, so the newest few often hold no full one. The successful runs are listed once and their jobs are read longest run first, until no run left can hold a longer job: a job cannot outlast its run. A run's time is counted from its creation, so a run attempted again is not timed shorter than a job kept from an earlier attempt.
  * The caller asks only about a check that is late already, and keeps the answer.
  */
 import { jobOfDetails } from "../checks/check-runs.ts";
@@ -11,9 +11,6 @@ import type { ActionsRead, Job, JobAddress, ListedRun, TimedRun } from "./usual-
 /** How many of the workflow's newest successful runs are listed, which is the most GitHub answers in one page. */
 export const RUNS_LISTED = 100;
 
-/** The most runs whose jobs are read. */
-export const RUNS_READ = 25;
-
 /** The durations that are read before a short run ends the reading: the fewest the board judges a check by. */
 const DURATIONS_WANTED = 5;
 
@@ -22,7 +19,7 @@ const JOBS_PER_PAGE = 100;
 
 /**
  * The durations, in milliseconds and in no promised order, of the job named as the one at `detailsUrl` is, in the longest of the newest {@link RUNS_LISTED} successful runs of the same workflow, read through `gh`, or null for "could not ask": an
- * address that names no job, a refused read and an answer of another shape. The longest of them is the longest of all those runs, unless {@link RUNS_READ} runs ended the reading first. A run in which the job was skipped, or that has no job of the name, gives none.
+ * address that names no job, a refused read and an answer of another shape. The longest of them is the longest of all those runs. A run in which the job was skipped, or that has no job of the name, gives none.
  */
 export async function readUsualDurations(detailsUrl: string, gh: AsyncGh): Promise<readonly number[] | null> {
   const job = jobOfDetails(detailsUrl);
@@ -39,7 +36,7 @@ async function durationsLike(job: JobAddress, read: ActionsRead): Promise<readon
   const { workflow_id: workflow } = await read(`runs/${job.runId}`);
   if (typeof name !== "string" || !Number.isSafeInteger(workflow)) throw new TypeError("the job names no workflow");
   const { workflow_runs: runs } = await read(`workflows/${workflow}/runs?status=success&per_page=${RUNS_LISTED}`);
-  return durationsOf(longestFirst(runs).slice(0, RUNS_READ), name, read);
+  return durationsOf(longestFirst(runs), name, read);
 }
 
 /** The durations of the jobs called `name` in `runs`, which are read in turn through `read` until no run left can hold a longer one. THROWS what a read throws. */
