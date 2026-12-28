@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { attemptAsync } from "../lib/attempt.ts";
 import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { BYTES_PER_GB } from "../ticket-mode/jobserver/budget.ts";
+import { BREAK_CHECK_LEASE } from "../ticket-mode/jobserver/lease-parts.ts";
 import type { CopyShare, Granted, ShareWait, Waited, Wanted } from "./index.types.ts";
 
 const MOST_JOBS = 4;
@@ -63,7 +64,7 @@ export async function underBudget(argv: readonly string[], { memoryBytes, most }
 
 /** The `budget run` that starts `command` again with room for what `most` runs limited to `memoryBytes` need. PURE. */
 export const budgetArguments = (memoryBytes: number, command: readonly string[], most: number = MOST_JOBS): string[] =>
-  ["budget", "run", "--name=break-check", "--elastic", `--jobs=${most}`, `--memory=${neededBytes(memoryBytes) * most}`, "--", ...command];
+  ["budget", "run", `--name=${BREAK_CHECK_LEASE}`, "--elastic", `--jobs=${most}`, `--memory=${neededBytes(memoryBytes) * most}`, "--", ...command];
 
 const binPath = (): string => fileURLToPath(new URL("../bin.ts", import.meta.url));
 
