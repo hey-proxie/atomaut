@@ -32,9 +32,11 @@ const isGiver = (lease: Lease): lease is ElasticLease => isElastic(lease) && lea
 const callerOf = (waiter: Waiter, owed: Wanted): Caller => {
   const { ask, asker: { unit }, service } = waiter;
   const { jobs, memoryBytes } = owed;
-  const holder = ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service === null ? {} : { service }) });
-  return { label: `${ask.name} (${holder})`, jobs, memoryBytes };
+  return { label: `${ask.name} (${holderOf(unit, service ?? undefined)})`, jobs, memoryBytes };
 };
+
+/** How a person reads who holds `unit`, or `service`: its ticket's key, else {@link holderWords}. PURE. */
+const holderOf = (unit: string | null, service?: string): string => ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service ? { service } : {}) });
 
 /** What is called back from the leases of `look` by those of `from` who call: every one of its `rounds`, then each of its `waiters` that has waited long enough by `now`, sized by its `--min-jobs` with the `peaks`, else by `owedTo`. PURE. */
 export function calledBy(look: ReadLook, from: Callers): CalledBack {
@@ -56,7 +58,7 @@ export function calledBack(look: ReadLook, callers: readonly Caller[]): CalledBa
   const givers = look.ledger.filter(isGiver);
   if (givers.length === 0) return NONE_CALLED;
   const free = tokensLeft(look.ledger, look.sample, look.runCores) - reserveOf(look.sample).tokens;
-  const context: CallContext = { look, free, spare: memoryRoom(look) };
+  const context: CallContext = { givers, free, spare: memoryRoom(look) };
   let claimed: Claimed = { waiting: [], jobs: 0, memoryBytes: 0, floors: new Map() };
   for (const caller of callers) claimed = claimedWith(claimed, caller, context);
   if (claimed.waiting.length === 0) return NONE_CALLED;
@@ -65,8 +67,7 @@ export function calledBack(look: ReadLook, callers: readonly Caller[]): CalledBa
 
 /** What `claimed` becomes with `caller` on the host of `context`, or `claimed` again when the givers cannot satisfy it too. PURE. */
 function claimedWith(claimed: Claimed, caller: Caller, context: CallContext): Claimed {
-  const { look, free, spare } = context;
-  const givers = look.ledger.filter(isGiver);
+  const { givers, free, spare } = context;
   const floors = floorsOf(givers, claimed.waiting.length + 1, free);
   const memoryBytes = claimed.memoryBytes + caller.memoryBytes;
   const short = Math.max(0, memoryBytes - spare);
@@ -110,8 +111,7 @@ export function givingBackOf(ledger: Ledger, called: CalledBack, next: NextShare
 /** The line `atomaut budget` says of the lease `given`, which gives back. PURE. */
 export function givingBackWords(given: GivingBack): string {
   const { name, cores, caller, more, unit, service } = given;
-  const holder = ticketKeyOf({ unit: unit ?? "" }) ?? holderWords({ unit, ...(service === undefined ? {} : { service }) });
   const items = name === BREAK_CHECK_LEASE ? "copies" : "items";
   const waits = more === 0 ? `${caller} waits` : `${caller} and ${more} more wait`;
-  return `${name} (${holder}) gives back ${cores} core${cores === 1 ? "" : "s"} after its running ${items}: ${waits}`;
+  return `${name} (${holderOf(unit, service)}) gives back ${cores} core${cores === 1 ? "" : "s"} after its running ${items}: ${waits}`;
 }

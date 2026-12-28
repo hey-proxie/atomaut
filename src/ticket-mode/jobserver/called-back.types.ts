@@ -1,7 +1,7 @@
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Waiter } from "./desk.types.ts";
 import type { ElasticLease } from "./elastic.types.ts";
-import type { Lease, ReadLook, Wanted } from "./index.types.ts";
+import type { Lease, Wanted } from "./index.types.ts";
 import type { WaitingStart } from "./waiting-starts.types.ts";
 
 /** One that waits for cores a break check could give back: its name for a person (`label`), the cores it needs, and the memory. */
@@ -13,8 +13,8 @@ export type CalledBack = Readonly<{ most: ReadonlyMap<string, number>; waiting: 
 /** The callers counted so far: their names, the cores and memory they take together, and the fewest jobs each giver keeps beside them, by its id. */
 export type Claimed = Readonly<{ waiting: readonly string[]; jobs: number; memoryBytes: number; floors: ReadonlyMap<string, number> }>;
 
-/** What callers are counted on: the host, the cores free after the reserve (below 0 when the reserve is used up) and the memory free. */
-export type CallContext = Readonly<{ look: ReadLook; free: number; spare: number }>;
+/** What callers are counted on: the leases that give, the cores free after the reserve (below 0 when the reserve is used up) and the memory free. */
+export type CallContext = Readonly<{ givers: readonly ElasticLease[]; free: number; spare: number }>;
 
 /** A lease that holds more than it would be given because of a caller: its `name` and holder, the `cores` it gives back, the first `caller` and how many `more` wait. */
 export type GivingBack = Readonly<{ name: string; unit: string | null; service?: string; cores: number; caller: string; more: number }>;

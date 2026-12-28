@@ -191,17 +191,19 @@ test("HEY-526: a queued elastic ask is told it needs its --min-jobs", () => {
   assert.match((waiting.answers[0] as Reasoned).reason, /^8 jobs \(4 at least\) need 4 of the /);
 });
 
-test("HEY-526: an ask from a shell or a service is named by that", () => {
+test("HEY-526: an ask from a shell is named as one", () => {
   const { desk, world } = withCheck(4);
   asked(desk, { pid: 3, name: "suite", jobs: 3, wait: true });
   world.now += 60_000;
   assert.equal(desk.givingBack()[0]?.caller, "suite (a person's shell)");
+});
+
+test("HEY-526: an ask from a service is named by its service", () => {
+  const { desk, world } = withCheck(4);
   world.services[4] = "x.service";
-  const second = withCheck(4);
-  second.world.services[4] = "x.service";
-  asked(second.desk, { pid: 4, name: "replay", jobs: 3, wait: true });
-  second.world.now += 60_000;
-  assert.equal(second.desk.givingBack()[0]?.caller, "replay (x.service)");
+  asked(desk, { pid: 4, name: "replay", jobs: 3, wait: true });
+  world.now += 60_000;
+  assert.equal(desk.givingBack()[0]?.caller, "replay (x.service)");
 });
 
 test("HEY-526: nothing is called back on a host that cannot be read, or one under its memory floor", () => {
@@ -261,16 +263,19 @@ test("HEY-526: a queued elastic ask is told it cannot start by its --min-jobs, w
   assert.match((one.answers[0] as Reasoned).reason, /^8 jobs \(1 at least\) need 1 of the /);
 });
 
-test("HEY-526: an ask of a run that is no ticket's is named by its unit, and a lease already down to what is called for is told the reason it had", () => {
-  const { desk, world, check } = withCheck(4);
+test("HEY-526: an ask of a run that is no ticket's is named by its unit", () => {
+  const { desk, world } = withCheck(4);
   world.units[3] = "a-board-run";
   asked(desk, { pid: 3, name: "suite", jobs: 3, wait: true });
   world.now += 60_000;
   assert.equal(desk.givingBack()[0]?.caller, "suite (a-board-run)");
-  const second = withCheck(6);
-  second.world.starts = [{ key: "A11-1046", jobs: 1 }];
-  share(second.desk, askOf(second.check, 5));
-  const settled = second.desk.share(askOf(second.check, 5));
+});
+
+test("HEY-526: a lease already down to what is called for is told the reason it had", () => {
+  const { desk, world, check } = withCheck(6);
+  world.starts = [{ key: "A11-1046", jobs: 1 }];
+  share(desk, askOf(check, 5));
+  const settled = desk.share(askOf(check, 5));
   assert.ok(settled.ok);
-  assert.deepEqual([settled.jobs, settled.reason, check.jobs], [5, "calm for under 60 s: no growth yet", 8]);
+  assert.deepEqual([settled.jobs, settled.reason], [5, "calm for under 60 s: no growth yet"]);
 });

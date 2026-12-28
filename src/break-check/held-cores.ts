@@ -52,7 +52,7 @@ class HeldCores {
   /** The last ask was slow, so nothing is asked before its time. */
   #isSlow = false;
   /** A copy ended while the copies had more than the cores held, which the board is told at once (HEY-526). */
-  #isOver = false;
+  #isEndUntold = false;
   /** Takes go one at a time, so two copies never take the same free core. */
   #turn: Promise<unknown> = Promise.resolve();
   #freed: Freed | undefined;
@@ -91,10 +91,10 @@ class HeldCores {
   #partOf(quotaPercent: number): CopyPart {
     this.#under += quotaPercent;
     const release = (): void => {
-      const isOver = this.#under > CORE * this.#held;
+      const wasOver = this.#under > CORE * this.#held;
       this.#under -= quotaPercent;
       this.#freed?.();
-      if (isOver) this.#isOver = true;
+      if (wasOver) this.#isEndUntold = true;
       if (this.#under > 0) this.#turn = this.#askAfter(this.#turn);
     };
     return { ...shareOfQuota(this.#setup.environment, quotaPercent), release };
@@ -109,7 +109,7 @@ class HeldCores {
     const { now = Date.now, everyMs = ASK_EVERY_MS, say } = this.#setup;
     const since = now();
     if (!this.#isDue(since)) return;
-    this.#isOver = false;
+    this.#isEndUntold = false;
     const told = this.#under;
     const jobs = Math.min(await this.#ask(Math.ceil(this.#under / CORE), this.#named), this.#most);
     this.#setNextAsk(since, everyMs);
@@ -128,13 +128,13 @@ class HeldCores {
   /** A copy that ended while the board was asked, when it was told of copies with `told` percent of a core and they had more than the cores it answered, is told at once too. */
   async #askAgainWhenStale(told: number): Promise<void> {
     if (this.#under >= told || told <= CORE * this.#held) return;
-    this.#isOver = true;
+    this.#isEndUntold = true;
     await this.#askWhenDue();
   }
 
   /** Whether the board is asked at `since`: its time has come, or a copy ended over the cores held and the last answer was not slow. */
   #isDue(since: number): boolean {
-    const isToldAtOnce = this.#isOver && !this.#isSlow;
+    const isToldAtOnce = this.#isEndUntold && !this.#isSlow;
     return isToldAtOnce || since >= this.#nextAskAt;
   }
 }
