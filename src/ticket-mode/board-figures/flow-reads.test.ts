@@ -234,9 +234,10 @@ test("settling the reads of every board also waits for one begun while it waits"
   first.end();
   await flowReadsSettled(first.context);
   await delay(0);
-  assert.equal(isSettled, false);
+  const isSettledEarly = isSettled;
   second.end();
   await settled;
+  assert.equal(isSettledEarly, false);
 });
 
 /** Longer than a fixture takes to remove its folder once a test's body has ended. */
