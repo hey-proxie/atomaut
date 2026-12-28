@@ -60,3 +60,14 @@ test("HEY-530: a refresh under way as long as the timer's interval is not joined
   releases[1]();
   await next;
 });
+
+test("HEY-530: a hung refresh that ends after another took its place runs none of what that one owes", async () => {
+  const { releases, clock, timed, owed } = held();
+  const hung = timed();
+  clock.ms = JOINED_MS;
+  void timed();
+  void owed();
+  releases[0]();
+  await hung;
+  assert.equal(releases.length, 2);
+});

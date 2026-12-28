@@ -48,7 +48,7 @@ class Serial {
       do {
         this.isOwed = false;
         await this.refresh();
-      } while (this.isOwed);
+      } while (this.isOwed && this.running?.since === since);
     } finally {
       if (this.running?.since === since) this.running = undefined;
     }
