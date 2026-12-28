@@ -33,15 +33,15 @@ export function wideSized(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
   return withLeastWorkers(sizedByMemory(waiter, look, peaks), { ask: waiter.ask, room });
 }
 
-/** `wanted`, the size of a wide ask, with up to {@link WIDE_LEAST_WORKERS} workers, or the `jobs` it named when fewer, as far as the `room` holds those added. An ask that `named` its memory, which is the whole command's, books nothing for them. PURE. */
+/** `wanted`, the size of a wide ask, with up to {@link WIDE_LEAST_WORKERS} workers, or the `jobs` it named when fewer, as far as the `room` holds those `added`. An ask that `named` its memory, which is the whole command's, is left as it is. PURE. */
 function withLeastWorkers(wanted: WideWanted, { ask: { jobs = Infinity, memoryBytes: named }, room }: Sizable): Wanted {
-  const each = named === undefined ? ADDED_WORKER_BYTES : 0;
-  const held = each === 0 ? Infinity : Math.floor((room - wanted.memoryBytes) / each);
+  if (named !== undefined) return wanted;
+  const held = Math.floor((room - wanted.memoryBytes) / ADDED_WORKER_BYTES);
   const added = Math.min(Math.min(jobs, WIDE_LEAST_WORKERS) - wanted.workers, held);
   if (added <= 0) return wanted;
-  const extra = added * each;
-  const { allowedBytes } = wanted;
-  return { ...wanted, workers: wanted.workers + added, memoryBytes: wanted.memoryBytes + extra, ...(allowedBytes !== undefined && { allowedBytes: allowedBytes + extra }) };
+  const extra = added * ADDED_WORKER_BYTES;
+  const { allowedBytes = wanted.memoryBytes } = wanted;
+  return { ...wanted, added, workers: wanted.workers + added, memoryBytes: wanted.memoryBytes + extra, allowedBytes: allowedBytes + extra };
 }
 
 /** What the wide ask of `waiter` is sized at on `look` by the `peaks` and the free memory alone. PURE. */
@@ -66,11 +66,12 @@ const withWorkers = (wanted: Wanted): WideWanted => ({ ...wanted, workers: wante
 
 /** What the lease of `ask`, given what is `wanted`, keeps: what it started with, what each of its workers takes, and the `--min-jobs` it named, by the `peaks`. PURE. */
 export function wideElastic(peaks: Peaks, ask: Ask, wanted: WideWanted): Elastic {
-  const { jobs, workers, memoryBytes, allowedBytes = memoryBytes } = wanted;
+  const { jobs, workers, added, memoryBytes, allowedBytes = memoryBytes } = wanted;
   const perJobBytes = memoryBytes / workers;
-  const allowed = allowedBytes === memoryBytes ? allowedPerJob(peaks, ask, workers) : allowedBytes / workers;
+  const isWorkedOut = added === undefined && allowedBytes === memoryBytes;
+  const allowed = isWorkedOut ? allowedPerJob(peaks, ask, workers) : allowedBytes / workers;
   const least = ask.minJobs === undefined ? {} : { least: ask.minJobs };
-  return { startedJobs: jobs, perJobBytes, ...(allowed > perJobBytes && { allowedPerJobBytes: allowed }), most: workers, ...least, workers };
+  return { startedJobs: jobs, perJobBytes, ...(allowed > perJobBytes && { allowedPerJobBytes: allowed }), most: workers, ...least, workers, ...(added !== undefined && { added }) };
 }
 
 /** What `ask` is given of the `sized` it asks for, cut to fewer `jobs` cores by the `peaks`: a wide ask keeps the memory of all its workers. PURE. */

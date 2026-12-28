@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { commandKey, withPeak } from "../host-pressure/peaks.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { nextAllowed } from "./booking.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";
 import { asked, madeUpDesk, UNIT_B } from "./desk.test.support.ts";
+import { noteStop } from "./desk-stop.ts";
 import { couldHoldOf, resizedTo, shareNow } from "./elastic.ts";
 import type { ElasticLease } from "./elastic.types.ts";
 import type { Ask, Lease, ReadLook } from "./index.types.ts";
@@ -205,3 +206,17 @@ test("HEY-552: a run leased 1 core at its start, on a host that then has 11 free
   desk.sweep();
   assert.ok(desk.leases().find((lease) => lease.pid === 1)!.jobs >= 4, JSON.stringify(desk.leases()));
 });
+
+test("HEY-552: a run stopped for memory is learnt over the jobs its memory was sized for, not the workers added to them", () => {
+  const added: Lease = leaseOf("wide", { jobs: 1, mostJobs: 4, elastic: { startedJobs: 1, perJobBytes: GB, most: 4, workers: 4, added: 3 } });
+  const learnt: number[] = [];
+  const seams = { now: () => 1000, peaks: () => ({}), look: () => lookOf([added]), learn: (_keys: unknown, peak: Peak) => { learnt.push(peak.jobs!); }, stopped: () => {} };
+  noteStop(seams as never, added, 4 * GB);
+  assert.deepEqual(learnt, [1]);
+});
+
+test("HEY-552: no worker is added to a wide run that names its memory", () => {
+  const wanted = sized({ jobs: 8, minJobs: 1, memoryBytes: GB });
+  assert.deepEqual([wanted.added, wanted.memoryBytes], [undefined, GB]);
+});
+

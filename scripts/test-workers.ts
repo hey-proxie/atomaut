@@ -16,7 +16,7 @@ const HEAVY_WORKER_BYTES = 0.9 * GIB;
 
 /**
  * The rstest arguments that hold the workers to what fits under `limit`: none when nothing limits this command, or when the toolchain's own count fits. Under `atomaut budget run`, they are half the jobs of its share, which is
- * the toolchain's rule for a machine's cores, and fewer where memory holds fewer: rstest starts after lint and typecheck, when the quota of a run that started wide already shows its cores and not its workers (HEY-528).
+ * the toolchain's rule for a machine's cores, and fewer where memory holds fewer, but never under a wide run's fewest ({@link budgetWorkers}): rstest starts after lint and typecheck, when the quota of a run that started wide already shows its cores and not its workers (HEY-528).
  * @param limit the bytes the command may use, or null for no limit
  * @param cores the cores of the machine, half of which the toolchain starts off CI
  * @param run what `atomaut budget run` told its command, read from the environment when not said

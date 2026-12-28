@@ -34,12 +34,12 @@ export function madeAgain(maker: Maker, ask: ShareAsk): Lease {
   return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...allowed, ...(most !== undefined && { most }), ...(least !== undefined && { least }) } };
 }
 
-/** The lease, made from the `seams` and the `ledger` of a maker, that gives the `ask` of its `asker` what is `wanted`: a wide one when it names `workers`. */
-export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, { workers, ...wanted }: Wanted): Lease {
+/** The lease, made from the `seams` and the `ledger` of a maker, that gives the `ask` of its `asker` what is `wanted`: a wide one when it names `workers`, some of them `added` to what its memory was sized for. */
+export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, { workers, added, ...wanted }: Wanted): Lease {
   const service = asker.unit === null ? seams.serviceOf(ask.pid) : null;
   const lease = { id: seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: seams.now(), baselineBytes: usedNow(ledger, seams.look().sample, { unit: asker.unit, service }), ...(service !== null && { service }) };
   const named = { ...lease, ...(ask.command !== undefined && { command: ask.command }), ...(ask.jobs !== undefined && { asked: ask.jobs }), ...(ask.single === true && { single: true as const }) };
-  const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers }) };
+  const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers, added }) };
   const scoped = ask.scope === undefined ? widened : { ...widened, scope: ask.scope };
   return ask.detached === true ? { ...scoped, detached: true } : scoped;
 }
