@@ -59,8 +59,8 @@ const ALWAYS: Readonly<Record<string, Run<Subject>>> = {
     else {expect("refusal" in answer, "start() must refuse while refusal() says the reviewer cannot start here");}
     if ("label" in answer) await expectStarted({ reviewer, probe });
   },
-  "verdictFileOf is a path or null": ({ reviewer, probe }) => {
-    const file = reviewer.verdictFileOf(probe.ref);
+  "verdictFileOf is a path or null": async ({ reviewer, probe }) => {
+    const file = await reviewer.verdictFileOf(probe.ref);
     expect(file === null || isString(file), "verdictFileOf() must be the verdict file's path, or null when the reviewer wrote none");
   },
   "repostVerdict and reprompt answer, and never throw for a refusal": async ({ reviewer, probe }) => {

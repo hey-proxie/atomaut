@@ -20,3 +20,6 @@ export type UncommittedRead = { paths: string[] } | PortRefusal;
 
 /** What a retire reports about the uncommitted changes it discards: the seat, the pull request, its head, its checkout and the changed paths. */
 export type DiscardReportOptions = { label: string; pr: string; head: string; path: string; paths: readonly string[] };
+
+/** A checkout being retired: its path, its uncommitted paths and its pull request's number. */
+export type CheckoutChanges = Readonly<{ path: string; changed: readonly string[]; number: number }>;

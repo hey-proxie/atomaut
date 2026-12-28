@@ -1,6 +1,8 @@
 import type { DoorRunAsync, ReviewerGate, ReviewerHelpers } from "../../../src/plugins/manifest.types.ts";
 import type { Ensured } from "../codex-trust.types.ts";
 import type { EngineFile } from "../engine/engine-state.types.ts";
+import type { OpenFile, VerdictReader } from "./verdict-reader.types.ts";
+import type { ReadyStore } from "./checkout-ready.types.ts";
 import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.types.ts";
 
 /** The host's checkouts by repository name (`host.json`'s `clones`), which carry no owner: a name is one of this org's repositories. */
@@ -12,8 +14,8 @@ export type Clones = Readonly<Record<string, string>>;
  */
 export type Seat = { label: string; number: number; key: string; repository?: string; clone?: string };
 
-/** What the port reads of the board and the gate, as one record: `board` is the board's collaborators, and `gate` the gate's modules, each asked when it is used. `trustAnswers` counts the trust dialogs answered for each seat's head (`unblock`). `holding` is what each seat is busy with, by label, until the call that holds it settles (a start, a close or a retire). `checkouts` is the last git call made against each clone (by its path, "" for the primary's), which the next waits for. `idleSince` is when each seat's reviewer was first read between turns for its head (`label@head`, epoch ms), with no other read since (A11-519). */
-export type Context = Readonly<{ helpers: ReviewerHelpers; seams: Seams; settings: ReviewerSettings; trustAnswers: Map<string, number>; holding: Map<string, SeatWork>; checkouts: Map<string, Promise<unknown>>; idleSince: Map<string, number> }>;
+/** What the port reads of the board and the gate, as one record: `board` is the board's collaborators, and `gate` the gate's modules, each asked when it is used. `trustAnswers` counts the trust dialogs answered for each seat's head (`unblock`). `holding` is what each seat is busy with, by label, until the call that holds it settles (a start, a close or a retire). `checkouts` is the last git call made against each clone (by its path, "" for the primary's), which the next waits for. `idleSince` is when each seat's reviewer was first read between turns for its head (`label@head`, epoch ms), with no other read since (A11-519). `verdicts` reads the verdict files and remembers them (HEY-535). */
+export type Context = Readonly<{ helpers: ReviewerHelpers; seams: Seams; settings: ReviewerSettings; trustAnswers: Map<string, number>; holding: Map<string, SeatWork>; checkouts: Map<string, Promise<unknown>>; idleSince: Map<string, number>; verdicts: VerdictReader }>;
 
 /** What holds a seat: a call of the port that has not settled. */
 export type SeatWork = "starting" | "closing" | "retiring" | "continuing";
@@ -37,6 +39,10 @@ export type Seams = Readonly<{
   /** Runs the verdict door with the reviewer's environment: rejects on a non-zero exit, with the door's stderr. */
   door?: DoorRunAsync;
   now?: () => number;
+  /** Where the record of when each seat's checkout was made ready is kept (HEY-535). Absent, the verdict search has no time bound. */
+  ready?: ReadyStore;
+  /** Opens a verdict file to be read (HEY-535). */
+  openFile?: OpenFile;
   /** Waits between the looks a continue takes at an interrupted turn, and between the reads for a claim just written (HEY-337). */
   sleep?: (ms: number) => Promise<void>;
   /**

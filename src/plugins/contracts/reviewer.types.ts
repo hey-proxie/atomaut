@@ -43,7 +43,7 @@ export type ReviewClosing = Readonly<{ key: string; word: "refs" | "closes"; ope
 /**
  * The port: start a reviewer for a ready pull request at its head, or refuse naming why; say whether one is live for that head; close it once its
  * verdict is posted; retire a pull request's reviewer once it has merged or closed; and list the pull requests whose reviewer workspaces the session holds.
- * The calls that spawn a program answer a promise, so the board's loop goes on while a reviewer starts; `verdictFileOf` reads files and spawns nothing. A start, a close or a retire in flight holds its seat: a second call for that seat is refused until the first settles (a close answers `busy`).
+ * The calls that spawn a program answer a promise, so the board's loop goes on while a reviewer starts; `verdictFileOf` reads files and spawns nothing, and may answer a promise (contract 2.8). A start, a close or a retire in flight holds its seat: a second call for that seat is refused until the first settles (a close answers `busy`).
  */
 export type ReviewerPort = Readonly<{
   /**
@@ -68,9 +68,9 @@ export type ReviewerPort = Readonly<{
    * The verdict file the reviewer wrote for `ref` in its checkout, or null when it wrote none. It also finds the `refused-<file>` the verdict door keeps beside the reviewer's own, for a re-review the door refused for an equal patch.
    * @param ref the pull request and head whose verdict file is read
    */
-  verdictFileOf(ref: ReviewerRef): string | null;
+  verdictFileOf(ref: ReviewerRef): string | null | Promise<string | null>;
   /**
-   * OPTIONAL. Why the reviewer for `ref` could give no verdict, as it wrote it in its checkout, or null when it wrote nothing for that head. Synchronous, as `verdictFileOf` is. The board asks once the
+   * OPTIONAL. Why the reviewer for `ref` could give no verdict, as it wrote it in its checkout, or null when it wrote nothing for that head. It reads one named file and is synchronous. The board asks once the
    * reviewer has ended with no verdict file, and then starts no other for the head by itself. A reviewer without the method is prompted and replaced as before.
    * @param ref the pull request and head whose block is read
    */

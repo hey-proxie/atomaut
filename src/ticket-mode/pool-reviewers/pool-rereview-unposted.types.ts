@@ -15,12 +15,12 @@ export type UnpostedRereview = Readonly<{
   answered: ReviewBrief["rereview"];
   posted: (reviews: readonly Review[]) => boolean;
   /** The verdict file the re-reviewer wrote: an older one is the first review's, which is posted already. */
-  fileOf: () => string | null;
+  fileOf: () => Promise<string | null>;
   /**
    * Whether its verdict is not the board's to post: the door refused it, which makes the head the stand-off's, or it asks what the head's standing `needs a decision` already asks, which the door does not post twice. It reads the reviewer's
    * checkout, so it is asked only once the reviewer has ended.
    */
-  handedOver: () => boolean;
+  handedOver: () => Promise<boolean>;
 }>;
 
 /** Where a re-review is looked for: the pool, its reviewer, and the pull request with its state. */

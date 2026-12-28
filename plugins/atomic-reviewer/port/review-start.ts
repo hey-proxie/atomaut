@@ -8,6 +8,7 @@ import { postingOrder } from "../posting-order.ts";
 import { boardOf, checkoutPathOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
 import { claimOf, releaseClaim } from "./review-claims.ts";
+import { markReady } from "./checkout-ready.ts";
 import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
 import { forgetIdle } from "./reviewer-status.ts";
 import { pullOf, rootOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
@@ -54,6 +55,8 @@ async function startInCheckout(context: Context, plan: StartPlan): ReturnType<Re
   const { ref: { pr, head }, start: { brief, seat, claimWaits }, state } = plan;
   const tree = await onClone(context, seat, () => checkoutSeam(context)({ pr: seat.number, session: seat.label, trust: gateOf(context).trust.INSIDE, ...expectedHeadOf(state.view, head), ...rootOf(seat) }));
   if ("refusal" in tree) return tree;
+  // Before the reviewer exists, so whatever it writes is newer than the record (HEY-535).
+  if (context.seams.ready !== undefined) await markReady(context.seams.ready, { label: seat.label, head: tree.head });
   const diff = await reviewDiffOf(context, seat, { view: state.view, head: tree.head });
   if ("refusal" in diff) return { refusal: `no reviewer for ${pr}: ${diff.refusal}` };
   const untrusted = plan.engine === "codex" ? await trustCodexFor(context, { pr, tree: tree.path }) : null;

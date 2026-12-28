@@ -22,6 +22,8 @@ import { continueHeld, unblockReviewer } from "./port/reviewer-unstick.ts";
 import { repromptReviewer, startReviewer } from "./port/review-start.ts";
 import { repostReviewerVerdict } from "./port/verdict-posting.ts";
 import { verdictFileIn } from "./port/verdict-files.ts";
+import { verdictReader } from "./port/verdict-reader.ts";
+import { readyAt } from "./port/checkout-ready.ts";
 import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewerPort, ReviewerRef } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
 export { REVIEW_CAUSE } from "./port/review-start.ts";
@@ -29,6 +31,7 @@ export { CONTINUE_WORDS } from "./port/reviewer-unstick.ts";
 export { REVIEWER_ENDED_CONFIRM_MS } from "./port/reviewer-status.ts";
 export { clonedSeatOf } from "./port/seats.ts";
 export { verdictFileIn } from "./port/verdict-files.ts";
+export { verdictReader } from "./port/verdict-reader.ts";
 
 
 /**
@@ -39,7 +42,7 @@ export { verdictFileIn } from "./port/verdict-files.ts";
  * `settings` is what the host file sets for it. `helpers` is what the port reads of the board and the gate, and `seams` what it runs through (`{}` for the gate's own).
  */
 export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams, settings: ReviewerSettings = {}): ReviewerPort {
-  const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map() };
+  const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map(), verdicts: verdictReader(seams.openFile) };
   return { ...reviewerReadsOf(context), ...reviewerCallsOf(context) };
 }
 
@@ -72,9 +75,14 @@ function seatLabelOfPull(context: Context, pr: string): string | null {
   return "refusal" in seat ? null : seat.label;
 }
 
-function verdictFileOfReviewer(context: Context, { pr, head }: ReviewerRef) {
+/** Looks at one checkout run one after another: a look never shares the answer of one that began before the file was written (HEY-535). */
+function verdictFileOfReviewer(context: Context, { pr, head }: ReviewerRef): Promise<string | null> | null {
   const seat = seatOf(context, pr);
-  return "refusal" in seat ? null : verdictFileIn(checkoutPathOf(context, seat.label), { number: seat.number, head, verdict: boardOf(context).verdict });
+  if ("refusal" in seat) return null;
+  const tree = checkoutPathOf(context, seat.label);
+  const wanted = { number: seat.number, head, verdict: boardOf(context).verdict };
+  const { ready } = context.seams;
+  return context.verdicts.inTurn(tree, async () => verdictFileIn(tree, wanted, { reader: context.verdicts, since: ready === undefined ? null : await readyAt(ready, seat.label) }));
 }
 
 function blockedFileOfReviewer(context: Context, { pr, head }: ReviewerRef) {
