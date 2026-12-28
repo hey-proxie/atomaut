@@ -259,10 +259,10 @@ function finishedFields(value: Record<string, unknown>): FinishedFields | string
   const { finished, left, who, onlyAfterMerge = false } = value;
   const missing = (key: string, shape: string): string => `checked needs ${key}: ${shape}, ${wroteInstead(value, key, CHECKED_KEYS)}`;
   if (typeof finished !== "boolean") return missing("finished", "true or false");
+  if (typeof onlyAfterMerge !== "boolean") return missing("onlyAfterMerge", "true or false");
   if (finished) return { finished };
   if (!isNonEmpty(left)) return missing("left", "a string saying what is left to do");
   if (!isNonEmpty(who)) return missing("who", "a string saying who acts on it");
-  if (typeof onlyAfterMerge !== "boolean") return missing("onlyAfterMerge", "true or false");
   return { finished, left: left.trim(), who: who.trim(), ...(onlyAfterMerge ? { onlyAfterMerge } : {}) };
 }
 

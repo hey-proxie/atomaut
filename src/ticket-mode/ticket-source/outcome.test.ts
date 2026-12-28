@@ -255,6 +255,7 @@ test("HEY-273: a checked that does not say, or leaves out left or who, is a near
     [{ finished: false, left: " ", who: "w" }, "checked needs left: a string saying what is left to do, you wrote an empty string"],
     [{ finished: false, left: "l" }, "checked needs who: a string saying who acts on it, you wrote no who"],
     [{ finished: false, left: "l", onlyAfterMerge: true }, "checked needs who: a string saying who acts on it, you wrote no who"],
+    [{ finished: true, onlyAfterMerge: "true" }, "checked needs onlyAfterMerge: true or false, you wrote a string"],
     [{ finished: false, left: "l", who: "w", onlyAfterMerge: "true" }, "checked needs onlyAfterMerge: true or false, you wrote a string"],
   ] as const) assertPlainChecked(written, problem);
 });
