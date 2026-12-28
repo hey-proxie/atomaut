@@ -5,11 +5,21 @@
  *
  * @module
  */
-import { onceEnded } from "../../lib/running-work.ts";
+import { endingWith, onceEnded } from "../../lib/running-work.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { WorkRecord } from "./work-under-way.types.ts";
 
 const UNDER_WAY = new WeakMap<object, Set<WorkRecord>>();
+
+/**
+ * {@link underWay}, for work its starter neither awaits nor catches: ending with what the register holds keeps a failure of it reported as unhandled.
+ * @param owner the pool the work is of
+ * @param name what the work is
+ * @param work the work under way
+ */
+export function startUnawaited(owner: object, name: string, work: Promise<unknown>): void {
+  void endingWith(underWay(owner, name, work), () => {});
+}
 
 /**
  * Holds `work` for `owner` until it ends, and gives back that very promise, so what awaits it goes on in the same turn as before. Its end is heard here, so a failure of it no longer counts as unhandled: the caller awaits or catches what it is given.

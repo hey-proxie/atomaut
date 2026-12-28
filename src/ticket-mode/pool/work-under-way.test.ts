@@ -1,11 +1,12 @@
 /** HEY-537: the register of the work a pool starts and does not wait for. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contextWorkNames, contextWorkSettled, underWay, workNames, workSettled } from "./work-under-way.ts";
+import { setTimeout as delay } from "node:timers/promises";
+import { contextWorkNames, contextWorkSettled, startUnawaited, underWay, workNames, workSettled } from "./work-under-way.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { releasingAfter } from "../pool-settle/pool-settled-fixture.ts";
+import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { claimTicket } from "../pool-start/tracker-start-writes.ts";
 import { readoptCrashed } from "../pool-start/pool-readopt.ts";
 import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
@@ -20,6 +21,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolDependencies } from "./pool-seams.types.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { StartCase } from "./work-under-way.types.ts";
+import type { WatchAction } from "../wait-on/wait-watch.types.ts";
 
 function held() {
   const { promise: work, resolve: end } = Promise.withResolvers<void>();
@@ -27,6 +29,19 @@ function held() {
 }
 
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("HEY-537: a second piece of work named like the held one is waited for", async () => {
+  const names = ["a read blockers:NBF-1", "another read blockers:NBF-1"];
+  let isSettled = false;
+  const waiting = (async () => {
+    await untilOnly({ workNames: () => names }, "blockers:NBF-1");
+    isSettled = true;
+  })();
+  await turn();
+  assert.equal(isSettled, false);
+  names.pop();
+  await waiting;
+});
 
 test("HEY-537: a wait ends only once the work begun while it waits has ended too, and the names follow what is held", async () => {
   const owner = {};
@@ -72,6 +87,34 @@ function quietContext(over: Partial<PoolDependencies> = {}) {
   const made = poolFixture({ keys: ["NBF-1"] });
   return { made, context: newPoolContext(made.store, made.deps(over)) };
 }
+
+/** The first rejection the process hears as unhandled once `start` has run. */
+async function unhandledFrom(start: WatchAction): Promise<unknown> {
+  const heard = Promise.withResolvers<unknown>();
+  const restore = hearingAlone(heard.resolve);
+  try {
+    start();
+    return await Promise.race([heard.promise, delay(1000, "nothing was reported")]);
+  } finally {
+    restore();
+  }
+}
+
+/** Makes `listener` the only one of unhandled rejections until the returned function puts the test runner's own back. */
+function hearingAlone(listener: NodeJS.UnhandledRejectionListener): WatchAction {
+  const others = process.rawListeners("unhandledRejection") as NodeJS.UnhandledRejectionListener[];
+  process.removeAllListeners("unhandledRejection");
+  process.once("unhandledRejection", listener);
+  return () => {
+    process.removeAllListeners("unhandledRejection");
+    for (const other of others) process.on("unhandledRejection", other);
+  };
+}
+
+test("HEY-537: a failure of work its starter does not await is still reported as unhandled", async () => {
+  const lost = new Error("lost");
+  assert.equal(await unhandledFrom(() => startUnawaited({}, "lost", Promise.reject(lost))), lost);
+});
 
 /** Each case starts one piece of work by the function that defines it, and names what the register calls it. */
 const STARTED: readonly StartCase[] = [

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
+import { setTimeout as delay } from "node:timers/promises";
 import { waitNote } from "../../board-view/pull-status-and-notes.ts";
 import { fakeHerdr, poolFixture } from "../pool-fixture.ts";
 import { herdrName, type QueueStore } from "../pool.ts";
@@ -21,6 +22,8 @@ const HOUR_MS = 3_600_000;
 const START = Date.now() + HOUR_MS;
 /** The queue's slots, as the acceptance criterion names them. */
 const SLOTS = 4;
+/** How long a start or a fetch that must not happen is given to happen, once those that must are seen. */
+const SECOND_CHANCE_MS = 50;
 /** The length of a git commit id in hex. */
 const SHA_LENGTH = 40;
 /**
@@ -70,6 +73,7 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
     gate.closed = true;
     void pool.tick();
     await until(() => started().length >= starts, `${starts} held starts`);
+    await delay(SECOND_CHANCE_MS);
   };
   const release = async (): Promise<void> => {
     gate.closed = false;
@@ -105,6 +109,13 @@ test("A11-442: two unblocked tickets whose plans claim the same file: the overla
   await batch.release();
 });
 
+/** Lets go the fetch of `round` once it is seen in `held`, after a second fetch that could run beside it has had its chance to begin. */
+async function releaseFetch(held: Release[], round: number): Promise<void> {
+  await until(() => held.length > 0, `the fetch of round ${round}`);
+  await delay(SECOND_CHANCE_MS);
+  for (const resume of held.splice(0)) resume();
+}
+
 test("A11-442: two stacked review rounds in one clone, queued in one pass, still fetch and merge their base one after the other, as before", async () => {
   const fixture = poolFixture({ keys: ["A11-510", "A11-511"], clones: { "agent-org": "/repos/agent-org" } });
   const base = { key: "A11-509", repo: "agent-org", branch: "admin/a11-509", sha: sha("1") };
@@ -122,10 +133,7 @@ test("A11-442: two stacked review rounds in one clone, queued in one pass, still
   };
   const pool = fixture.restart({ git, now: () => START });
   const ticking = pool.tick();
-  for (const round of [1, 2]) {
-    await until(() => fetching.held.length > 0, `the fetch of round ${round}`);
-    for (const resume of fetching.held.splice(0)) resume();
-  }
+  for (const round of [1, 2]) await releaseFetch(fetching.held, round);
   await ticking;
   assert.equal(fetching.most, 1, "one round's fetch at a time");
   assert.deepEqual(["A11-510", "A11-511"].map((key) => fixture.entry(key).phase), ["finished", "finished"], "both rounds were tried, each ending on its failed fetch");

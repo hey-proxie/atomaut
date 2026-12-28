@@ -52,12 +52,13 @@ function forgetBusyPools(limitMs: number): Error {
 beforeRemoval(() => poolWorkSettled());
 
 /**
- * Waits until nothing is under way in `pool` but the work a test holds, named by how each name ends.
+ * Waits until nothing is under way in `pool` but the work a test holds, named by how each name ends, one piece for each: a second piece named alike is a woken pass still running.
  * @param pool the pool whose work is held
  * @param held the ends of the names of the held work
  */
 export async function untilOnly(pool: Named, ...held: string[]): Promise<void> {
-  await until(() => pool.workNames().every((name) => held.some((end) => name.endsWith(end))), `nothing under way but ${held.join(" and ")}`);
+  const isOnlyHeld = (names: readonly string[]): boolean => names.length <= held.length && names.every((name) => held.some((end) => name.endsWith(end)));
+  await until(() => isOnlyHeld(pool.workNames()), `nothing under way but ${held.join(" and ")}`);
 }
 
 /**
