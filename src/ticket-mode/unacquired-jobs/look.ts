@@ -12,8 +12,8 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { rerunFailed } from "../pull-routes/rerun-failed.ts";
 import { jobsWithMachine, triesAfter, triesAsked } from "./job-tries.ts";
 import { judge, MAX_TRIES, waitAfter } from "./judge.ts";
-import { TARGET, unacquiredSignals } from "./signals.ts";
 import type { EndedRunHidden, Held, LookContext, Looked, Looking, RefusedRerun, Rerunning, RunAsk } from "./look.types.ts";
+import { TARGET, unacquiredSignals } from "./signals.ts";
 import { keepUnacquired, loadUnacquired, recordKey } from "./store.ts";
 import type { UnacquiredRecord, UnacquiredRecords } from "./store.types.ts";
 

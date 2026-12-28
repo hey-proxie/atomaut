@@ -4,7 +4,7 @@
 import type { CiJob } from "../../plugins/contracts/code-host.ts";
 import type { JobCounts, UnacquiredRecord } from "./store.types.ts";
 
-/** Whether `job` got its machine. The host says `notAcquired` only of a job that ended cancelled or failed, and a job's time limit runs only once it has started, so `timed_out` needs no fact. */
+/** Whether a job got its machine, by its `status` and `conclusion`. The host says `notAcquired` only of a job that ended cancelled or failed, and a job's time limit runs only once it has started, so `timed_out` needs no fact. */
 const hasMachine = ({ status, conclusion, notAcquired }: CiJob): boolean =>
   status === "in_progress" || conclusion === "success" || conclusion === "timed_out" || (conclusion === "failure" && notAcquired === false);
 

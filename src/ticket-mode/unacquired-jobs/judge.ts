@@ -68,7 +68,7 @@ const lastEndOf = (jobs: readonly CiJob[]): number => Math.max(0, ...jobs.map(({
 /** Whether a failed `job` is a failure of its own: neither unacquired nor one created once the last unacquired job had ended at `lastEnd`. */
 const isReal = (job: CiJob, lastEnd: number): boolean => job.notAcquired !== true && !(timeOf(job.createdAt) >= lastEnd);
 
-/** A run that has not completed, with its `failed` and `unacquired` jobs and its `record`: nothing is asked of it. After a rerun it is that rerun, under way. A real failure in it is told. */
+/** A run that has not completed, with its `failed` and `unacquired` jobs, its `record` and the `tries` made for its most tried job: nothing is asked of it. After a rerun it is that rerun, under way. A real failure in it is told. */
 function judgeGoing({ failed, unacquired, record, tries }: Facts): Judgement {
   if (record === undefined && unacquired.length === 0) return NONE;
   const lastEnd = lastEndOf(unacquired);
@@ -81,7 +81,7 @@ function goingView({ unacquired, record, tries }: Pick<Facts, "unacquired" | "re
   return unacquired.length === 0 ? null : { state: "waiting", try: 1, at: lastEndOf(unacquired) + waitAfter(0) };
 }
 
-/** What a completed `run` is at `now`, with its `failed` and `unacquired` jobs and its `record`: a real failure among them means the run is not this module's. */
+/** What a completed `run` is at `now`, with its `failed` and `unacquired` jobs, its `record` and its `tries`: a real failure among them means the run is not this module's. */
 function judgeEnded({ run, failed, unacquired, record, tries }: Facts, now: number): Judgement {
   if (unacquired.length === 0) return NONE;
   const lastEnd = lastEndOf(unacquired);

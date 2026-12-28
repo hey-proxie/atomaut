@@ -12,6 +12,7 @@ import { loadUnacquired } from "../unacquired-jobs/store.ts";
 import { scheduledFixRequests } from "./fix-request.ts";
 import { loadScheduledRuns, scheduledRunsPath } from "./state.ts";
 import { syncScheduledRuns } from "./sweep.ts";
+import type { Seeded, Unsettled, Unsettling } from "./unacquired.types.ts";
 
 const REPOSITORY = "hey-proxie/atomaut";
 const WORKFLOW = ".github/workflows/mac.yml";
@@ -23,15 +24,6 @@ const address = (runId: number): string => `https://github.com/${REPOSITORY}/act
 const jobOf = (runId: number, over: Partial<CiJob> = {}): CiJob => macJob(REPOSITORY, { detailsUrl: `${address(runId)}/job/1`, ...over });
 const reasons = (board: ReturnType<typeof boardOver>): string[] => loadSignals(board.dir).map(({ reason }) => reason);
 
-/** Run `runId` of `board` at nine attempts, an hour apart: eight reruns, then out of tries. */
-async function exhaust(board: ReturnType<typeof boardOver>, runId = 11): Promise<void> {
-  const tryAt = async (attempt: number): Promise<void> => {
-    board.seed(runId, attempt);
-    await board.pass(61);
-  };
-  for (const attempt of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await tryAt(attempt);
-}
-
 /** A board whose scheduled workflow's newest run is one whose Mac job no runner took. */
 function boardOver() {
   const host = createFakeCodeHost();
@@ -40,7 +32,7 @@ function boardOver() {
   const directory = temporaryDirectory("unacquired-scheduled-");
   const clock = { ms: ENDED };
   const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;
-  const seed = (runId: number, attempt = 1, jobs: readonly CiJob[] = [jobOf(runId)], over: Partial<CiRun> = {}): void => {
+  const seed = (runId: number, { attempt = 1, jobs = [jobOf(runId)], over = {} }: Seeded = {}): void => {
     host.ciRuns.runs.set(`${REPOSITORY}#${runId}`, ciRun(jobs, { attempt, ...over }));
   };
   const list = (runs: readonly WorkflowRunBrief[]): void => { host.workflowRuns.runs.set(REPOSITORY, runs); };
@@ -69,7 +61,7 @@ test("HEY-394: the newest scheduled run is run again on the passes between listi
 test("HEY-394: an older scheduled run is not run again once a newer one is listed", async () => {
   const board = boardOver();
   await board.pass(0);
-  board.seed(12, 1, [ranTests(REPOSITORY)]);
+  board.seed(12, { jobs: [ranTests(REPOSITORY)] });
   board.list([listed(12, ENDED), listed(11, ENDED - 30 * MINUTE)]);
   await board.pass(10);
   await board.pass(60);
@@ -90,25 +82,34 @@ test("HEY-556: a scheduled run out of tries is watched, not asked of a person, a
   assert.deepEqual([act, since], ["nothing to do: the board waits for the next scheduled run", ENDED]);
 });
 
-/** A board whose run 11 is a miss, then lists run 12 before it with `conclusion`, read as the jobs `jobs`. */
+/** A board whose run 11 is a miss, then lists run 12 before it with `conclusion`, read as the jobs `jobs` with `over` laid on the run. */
 async function afterMiss(conclusion: string | null, jobs: readonly CiJob[] | null, over: Partial<CiRun> = {}) {
   const board = boardOver();
   await exhaust(board);
-  if (jobs !== null) board.seed(12, 1, jobs, over);
+  if (jobs !== null) board.seed(12, { jobs, over });
   board.list([listed(12, ENDED, conclusion), listed(11, ENDED - 30 * MINUTE)]);
   await board.pass(10);
   return board;
 }
 
-const ran = (runId: number, over: Partial<CiJob> = {}): CiJob => jobOf(runId, { conclusion: "failure", notAcquired: false, ...over });
+/** Run `runId` of `board` at nine attempts, an hour apart: eight reruns, then out of tries. */
+async function exhaust(board: ReturnType<typeof boardOver>, runId = 11): Promise<void> {
+  const tryAt = async (attempt: number): Promise<void> => {
+    board.seed(runId, { attempt });
+    await board.pass(61);
+  };
+  for (const attempt of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await tryAt(attempt);
+}
+
+const ran = (over: Partial<CiJob> = {}): CiJob => jobOf(12, { conclusion: "failure", notAcquired: false, ...over });
 
 test("HEY-556: the next run that passes settles the miss", async () => {
-  const board = await afterMiss("success", [ran(12, { conclusion: "success" })], { conclusion: "success" });
+  const board = await afterMiss("success", [ran({ conclusion: "success" })], { conclusion: "success" });
   assert.deepEqual([board.signals(), board.requests(), loadUnacquired(board.dir)], [[], 0, {}]);
 });
 
 test("HEY-556: the next run that fails with the missed job having run settles the miss and is a red workflow", async () => {
-  const board = await afterMiss("failure", [ran(12)]);
+  const board = await afterMiss("failure", [ran()]);
   assert.deepEqual([board.signals(), board.requests()], [["scheduled-run-failed"], 1]);
   assert.match(reasons(board)[0], /runs\/12\)$/);
 });
@@ -118,11 +119,36 @@ test("HEY-556: the next run that times out, the missed job too, settles the miss
   assert.deepEqual([board.signals(), loadUnacquired(board.dir)], [["scheduled-run-failed"], {}]);
 });
 
+test("HEY-556: a miss that is rerun and times out is a miss no more, and its workflow is red", async () => {
+  const board = boardOver();
+  await exhaust(board);
+  board.seed(11, { attempt: 10, jobs: [jobOf(11, { conclusion: "timed_out", notAcquired: undefined })], over: { conclusion: "timed_out" } });
+  board.list([listed(11, ENDED - 30 * MINUTE, "timed_out")]);
+  await board.pass(10);
+  assert.deepEqual([board.signals(), loadUnacquired(board.dir)], [[], {}]);
+  await board.pass(10);
+  assert.deepEqual([board.signals(), loadUnacquired(board.dir)], [["scheduled-run-failed"], {}]);
+});
+
+test("HEY-556: a third-oldest miss, no longer kept, starts no red spell when the newest run is cancelled", async () => {
+  const board = await afterMiss("failure", [jobOf(12)]);
+  await exhaust(board, 12);
+  const three = [listed(13, ENDED + 1), listed(12, ENDED), listed(11, ENDED - 30 * MINUTE)];
+  board.list(three);
+  await exhaust(board, 13);
+  await board.pass(10);
+  assert.equal(loadUnacquired(board.dir)[`${REPOSITORY}#11`], undefined, "the third-oldest is forgotten");
+  board.seed(14, { jobs: [jobOf(14, { conclusion: "cancelled", notAcquired: false })], over: { conclusion: "cancelled" } });
+  board.list([listed(14, ENDED + 2, "cancelled"), ...three]);
+  await board.pass(10);
+  assert.deepEqual([board.signals(), board.requests()], [["needs-you"], 0]);
+});
+
 test("HEY-556: the next run that misses at first and gets its machine on a rerun settles the miss", async () => {
   const board = await afterMiss("failure", [jobOf(12)]);
   assert.deepEqual(board.signals(), ["scheduled-run-no-machine"]);
   await board.pass(10);
-  board.seed(12, 2, [ran(12, { conclusion: "success" })], { conclusion: "success" });
+  board.seed(12, { attempt: 2, jobs: [ran({ conclusion: "success" })], over: { conclusion: "success" } });
   board.list([listed(12, ENDED, "success"), listed(11, ENDED - 30 * MINUTE)]);
   await board.pass(10);
   assert.deepEqual([board.signals(), loadUnacquired(board.dir)], [[], {}]);
@@ -146,9 +172,9 @@ test("HEY-556: two scheduled runs in a row with no machine need a person, in one
   assert.deepEqual(Object.keys(loadUnacquired(board.dir)), [`${REPOSITORY}#12`, `${REPOSITORY}#13`]);
 });
 
-const UNSETTLING: readonly Readonly<{ name: string; conclusion: string | null; jobs: readonly CiJob[] | null; red: boolean }>[] = [
-  { name: "cancelled", conclusion: "cancelled", jobs: [ran(12, { conclusion: "cancelled" })], red: false },
-  { name: "skipped", conclusion: "skipped", jobs: [ran(12, { conclusion: "skipped" })], red: false },
+const UNSETTLING: readonly Unsettling[] = [
+  { name: "cancelled", conclusion: "cancelled", jobs: [ran({ conclusion: "cancelled" })], red: false },
+  { name: "skipped", conclusion: "skipped", jobs: [ran({ conclusion: "skipped" })], red: false },
   { name: "still going", conclusion: null, jobs: null, red: false },
   { name: "unreadable", conclusion: "failure", jobs: null, red: true },
   { name: "unacquired beside a real failure", conclusion: "failure", jobs: [jobOf(12), ranTests(REPOSITORY)], red: true },
@@ -165,28 +191,32 @@ for (const { name, conclusion, jobs, red } of UNSETTLING) {
 }
 
 test("HEY-556: a cancelled run between a miss and a run that passes leaves the item until the pass", async () => {
-  const board = await afterMiss("cancelled", [ran(12, { conclusion: "cancelled" })]);
+  const board = await afterMiss("cancelled", [ran({ conclusion: "cancelled" })]);
   assert.deepEqual(board.signals(), ["scheduled-run-no-machine"]);
   board.list([listed(13, ENDED + 1, "success"), listed(12, ENDED, "cancelled"), listed(11, ENDED - 30 * MINUTE)]);
   await board.pass(10);
   assert.deepEqual(board.signals(), []);
 });
 
-test("HEY-556: a run between a miss and the newest that got its machine settles the miss, so the two are not in a row", async () => {
-  const listing = [listed(13, ENDED + 1), listed(12, ENDED), listed(11, ENDED - 30 * MINUTE)];
-  for (const between of ["success", "failure"]) {
-    const board = boardOver();
-    await exhaust(board);
-    board.seed(12, 1, [ran(12)]);
-    board.seed(13);
-    board.list([listing[0], listed(12, ENDED, between), listing[2]]);
-    await board.pass(10);
-    await exhaust(board, 13);
-    assert.ok(!board.signals().includes("needs-you"), between);
-    assert.deepEqual(Object.keys(loadUnacquired(board.dir)), [`${REPOSITORY}#13`], between);
-    assert.equal(board.host.checksAndClaims.reruns.length, 16, `the run between is never rerun (${between})`);
-  }
-});
+/** A board whose miss, run 11, is followed by run 12, listed with `conclusion`, before run 13 has used its tries. */
+async function missThenBetween(conclusion: string) {
+  const board = boardOver();
+  await exhaust(board);
+  board.seed(12, { jobs: [ran()] });
+  board.seed(13);
+  board.list([listed(13, ENDED + 1), listed(12, ENDED, conclusion), listed(11, ENDED - 30 * MINUTE)]);
+  await board.pass(10);
+  await exhaust(board, 13);
+  return board;
+}
+
+for (const between of ["success", "failure"]) {
+  test(`HEY-556: a run between a miss and the newest that got its machine, ending in ${between}, settles the miss, so the two are not in a row`, async () => {
+    const board = await missThenBetween(between);
+    assert.deepEqual([board.signals(), Object.keys(loadUnacquired(board.dir))], [["scheduled-run-no-machine"], [`${REPOSITORY}#13`]]);
+    assert.equal(board.host.checksAndClaims.reruns.length, 16, "the run between is never rerun");
+  });
+}
 
 test("HEY-556: of two misses, the older one that is listed as passed is forgotten by itself, and the newer is watched", async () => {
   const board = await afterMiss("failure", [jobOf(12)]);
@@ -237,4 +267,29 @@ test("HEY-394: what waits for a workflow that is no longer scheduled is forgotte
   board.declare("on: push\n");
   await board.pass(61);
   assert.deepEqual([board.signals(), loadUnacquired(board.dir)], [[], {}]);
+});
+
+const RERUNS: readonly Unsettled[] = [
+  { name: "queued", over: { status: "queued", conclusion: null }, job: { status: "queued", conclusion: null, notAcquired: undefined } },
+  { name: "running", over: { status: "in_progress", conclusion: null }, job: { status: "in_progress", conclusion: null, notAcquired: undefined } },
+  { name: "passed", over: { conclusion: "success" }, job: { conclusion: "success", notAcquired: undefined } },
+];
+
+for (const { name, over, job } of RERUNS) {
+  test(`HEY-556: the item of one miss is gone at the next refresh once the run's newest attempt is ${name}`, async () => {
+    const board = boardOver();
+    await exhaust(board);
+    board.seed(11, { attempt: 10, jobs: [jobOf(11, job)], over });
+    await board.pass(1);
+    assert.deepEqual(board.signals(), []);
+  });
+}
+
+test("HEY-556: the needs-you item of two misses is gone at the next refresh once the newer run passes on a rerun", async () => {
+  const board = await afterMiss("failure", [jobOf(12)]);
+  await exhaust(board, 12);
+  assert.deepEqual(board.signals(), ["needs-you"]);
+  board.seed(12, { attempt: 10, jobs: [ran({ conclusion: "success" })], over: { conclusion: "success" } });
+  await board.pass(1);
+  assert.deepEqual(board.signals(), ["scheduled-run-no-machine"]);
 });

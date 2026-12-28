@@ -8,19 +8,20 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forget, lookAtRun, machinesGiven, recordsOf, writeUnacquiredSignals } from "../unacquired-jobs/look.ts";
-import { isMiss, missesByWorkflow } from "../unacquired-jobs/misses.ts";
+import { missesByWorkflow } from "../unacquired-jobs/misses.ts";
 import { recordKey } from "../unacquired-jobs/store.ts";
 import type { UnacquiredRecord } from "../unacquired-jobs/store.types.ts";
-import type { HeldCheck, KeptPullRun, RunWaits, WorkflowMisses } from "./unacquired.types.ts";
+import type { HeldCheck, RunWaits, WorkflowMisses } from "./unacquired.types.ts";
 
 const ENDED_RED: ReadonlySet<string> = new Set(["failure", "cancelled"]);
 /** The conclusions of a run that can have got its machine: a cancelled or skipped one says nothing. */
-const CAN_SETTLE: ReadonlySet<string> = new Set(["success", "failure", "timed_out"]);
+const SETTLING: ReadonlySet<string> = new Set(["success", "failure", "timed_out"]);
 /** How many misses of a workflow are kept: an item names no more. */
 const MISSES_KEPT = 2;
 
 /**
- * Look again at each scheduled run of `context` that waits, and forget what is kept of a pull request no run holds and nobody follows: merged, closed, dismissed or let go.
+ * Look again at each scheduled run of `context` that waits, and at each run out of tries, so that its item goes once its newest attempt is queued, running or passed (HEY-556). Forget what is kept of a pull request no run holds and nobody
+ * follows: merged, closed, dismissed or let go.
  * @param context the board
  */
 export async function lookAtWaiting(context: PoolContext): Promise<void> {
@@ -31,21 +32,17 @@ export async function lookAtWaiting(context: PoolContext): Promise<void> {
 }
 
 /**
- * {@link lookAtWaiting} of one record of `context`: the run `runId` of `repository`, of the pull request `pull` or of a schedule. A scheduled run out of tries is read again only while its listing has it as the newest, as `view` says it is.
+ * {@link lookAtWaiting} of one record of `context`: the run `runId` of `repository`, of the pull request `pull` or of a schedule. A pull request's run that still waits is looked at by its feedback's own reads.
  * @param context the board
  * @param record the kept record to look at again
  * @param record.repository the repository the record is for
  * @param record.pull the pull request the record is for, when it is one
  * @param record.runId the run the record is for
- * @param record.view the view the record is read with
+ * @param record.view how the run stood at the last look
  */
 async function lookAgain(context: PoolContext, { pull, repository, runId, view }: UnacquiredRecord): Promise<void> {
-  if (pull !== null) return forgetUnwatched(context, { pull, repository, runId });
-  if (view?.state !== "spent") await lookAtRun(context, { repository, runId, pull });
-}
-
-function forgetUnwatched(context: PoolContext, { pull, repository, runId }: KeptPullRun): void {
-  if (!isStillWatched(context, pull)) forget(context, recordKey(repository, runId));
+  if (pull !== null && !isStillWatched(context, pull)) return forget(context, recordKey(repository, runId));
+  if (pull === null || view?.state === "spent") await lookAtRun(context, { repository, runId, pull });
 }
 
 const isStillWatched = (context: PoolContext, url: string): boolean =>
@@ -65,8 +62,8 @@ export function forgetUnserved(context: PoolContext, served: readonly string[]):
 const scheduledRecords = (context: PoolContext): UnacquiredRecord[] => Object.values(recordsOf(context) ?? {}).filter(({ pull }) => pull === null);
 
 /**
- * The runs among the listed scheduled `runs` of `repository` that are not a red workflow's: each miss, and for each workflow whose newest run the board of `context` holds for a machine, that run and those before it that did not pass.
- * Only that newest run is ever rerun. Beside it, what is kept of any run but the newest misses is forgotten, as is each miss that a newer run settles.
+ * The runs among the listed scheduled `runs` of `repository` that are not a red workflow's: each miss and those before it that did not pass, and for each workflow whose newest run the board of `context` holds for a machine, that run and those before it that did not pass.
+ * A miss that a newer red run settles is left out of this listing too, or it would be read as the start of that red spell. Only that newest run is ever rerun. Beside it, what is kept of any run but the newest misses is forgotten, as is each miss that a newer run settles.
  * @param context the board
  * @param repository the repository the runs are of
  * @param runs the listed scheduled runs of the repository
@@ -76,10 +73,16 @@ export async function waitingRuns(context: PoolContext, repository: string, runs
   forgetOthers(context, repository, newest);
   const held = new Map<string, number>();
   for (const run of newest.values()) await addHeld(context, { repository, run, held });
-  // Taken before any is settled: a miss settled by a newer red run must not be read as the start of that red spell.
-  const missed = new Set(scheduledRecords(context).filter(isMiss).map(({ runId }) => runId));
+  const missedBeforeSettling = newestMissOfEach(context, repository);
   await settleMisses(context, repository, runs);
-  return ({ runId, workflow, conclusion, createdAt }) => missed.has(runId) || (conclusion !== "success" && createdAt <= (held.get(workflow) ?? -Infinity));
+  return ({ runId, workflow, conclusion, createdAt }) =>
+    conclusion !== "success" && (runId <= (missedBeforeSettling.get(workflow) ?? -Infinity) || createdAt <= (held.get(workflow) ?? -Infinity));
+}
+
+/** The run id of the newest miss of each workflow of `repository` on `context`. */
+function newestMissOfEach(context: PoolContext, repository: string): ReadonlyMap<string, number> {
+  const ofRepository = scheduledRecords(context).filter((record) => record.repository === repository);
+  return new Map(missesByWorkflow(ofRepository).map((misses) => [misses[0].workflow, misses.at(-1)!.runId]));
 }
 
 /**
@@ -97,32 +100,50 @@ async function settleMisses(context: PoolContext, repository: string, runs: read
  * Forget the `misses` of one workflow, oldest first, that are settled: each whose own run is now listed as passed, and each older than the newest listed run that got its machine.
  * @param context the board
  * @param workflowMisses the misses, their repository and its listed runs
+ * @param workflowMisses.repository the repository of the workflow
+ * @param workflowMisses.misses the workflow's misses, oldest first
+ * @param workflowMisses.runs the listed scheduled runs of the repository
  */
-async function settleWorkflow(context: PoolContext, workflowMisses: WorkflowMisses): Promise<void> {
-  const { repository, misses, runs } = workflowMisses;
+async function settleWorkflow(context: PoolContext, { repository, misses, runs }: WorkflowMisses): Promise<void> {
   const passed = new Set(runs.filter(({ conclusion }) => conclusion === "success").map(({ runId }) => runId));
-  const settledBelow = await newestWithMachine(context, workflowMisses);
+  const settledBelow = await newestWithMachine(context, { repository, misses, runs });
   const settled = misses.filter(({ runId }) => passed.has(runId) || runId < settledBelow);
   for (const { runId } of settled) forget(context, recordKey(repository, runId));
 }
 
 /**
- * The id of the newest listed run after the oldest of the `misses` that got its machine, or 0 for none. A run that passed did; a failed or timed-out one did when a missed job ran in it, and it holds none that did not.
+ * The id of the newest listed run after the oldest of the `misses` that got its machine, or 0 for none.
  * @param context the board
  * @param workflowMisses the misses, their repository and its listed runs
  */
-async function newestWithMachine(context: PoolContext, { repository, misses, runs }: WorkflowMisses): Promise<number> {
-  const [{ workflow, runId: oldest }] = misses;
-  const missedRuns = new Set(misses.map(({ runId }) => runId));
-  const names = new Set(misses.flatMap(({ jobs }) => jobs));
-  const newer = runs.filter((run) => run.workflow === workflow && run.runId > oldest && run.conclusion !== null && CAN_SETTLE.has(run.conclusion));
-  for (const { runId, conclusion } of newer.toSorted((a, b) => b.runId - a.runId)) {
-    if (conclusion === "success") return runId;
-    if (missedRuns.has(runId)) continue;
-    const given = await machinesGiven(context, { repository, runId });
-    if (given?.some((name) => names.has(name))) return runId;
+async function newestWithMachine(context: PoolContext, workflowMisses: WorkflowMisses): Promise<number> {
+  for (const run of newerRuns(workflowMisses)) {
+    if (await hasGotMachine(context, workflowMisses, run)) return run.runId;
   }
   return 0;
+}
+
+/** The listed `runs` of the workflow of `misses` that are newer than its oldest miss and can have got a machine, newest first. */
+function newerRuns({ misses, runs }: WorkflowMisses): WorkflowRunBrief[] {
+  const [{ workflow, runId: oldest }] = misses;
+  const newer = runs.filter((run) => run.workflow === workflow && run.runId > oldest && run.conclusion !== null && SETTLING.has(run.conclusion));
+  return newer.toSorted((a, b) => b.runId - a.runId);
+}
+
+/**
+ * Whether `run` got its machine. One that passed did; a failed or timed-out one did when a missed job ran in it, and it holds none that did not. A miss's own run is not asked about.
+ * @param context the board
+ * @param workflowMisses the misses and their repository
+ * @param workflowMisses.repository the repository of the workflow
+ * @param workflowMisses.misses the workflow's misses
+ * @param run the listed run
+ */
+async function hasGotMachine(context: PoolContext, { repository, misses }: WorkflowMisses, run: WorkflowRunBrief): Promise<boolean> {
+  if (run.conclusion === "success") return true;
+  if (misses.some(({ runId }) => runId === run.runId)) return false;
+  const given = await machinesGiven(context, { repository, runId: run.runId });
+  const missedJobs = new Set(misses.flatMap(({ jobs }) => jobs));
+  return given?.some((name) => missedJobs.has(name)) === true;
 }
 
 /**

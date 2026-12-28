@@ -4,6 +4,7 @@
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { missesByWorkflow } from "./misses.ts";
+import type { IsFollowed } from "./signals.types.ts";
 import { recordKey } from "./store.ts";
 import type { UnacquiredRecord } from "./store.types.ts";
 import { waitSentence } from "./words.ts";
@@ -15,12 +16,12 @@ export const TARGET = "unacquired:";
 export const WAIT_ACT = "nothing to do: the board waits for the next scheduled run";
 
 /** The items of `records`; `isFollowed` says whether a pull request is followed, and then its own item says it. */
-export function unacquiredSignals(records: readonly UnacquiredRecord[], isFollowed: (pull: string) => boolean): BoardSignal[] {
+export function unacquiredSignals(records: readonly UnacquiredRecord[], isFollowed: IsFollowed): BoardSignal[] {
   const ofPulls = records.flatMap((record) => (record.pull === null || isFollowed(record.pull) ? [] : pullSignals(record.pull, record)));
   return [...ofPulls, ...missesByWorkflow(records).map(missSignal)];
 }
 
-/** The item of the run of `pull`, as a list of one, or none while it is not out of tries. */
+/** The item of the run of `pull`, by its `record`, as a list of one, or none while it is not out of tries. */
 function pullSignals(pull: string, record: UnacquiredRecord): BoardSignal[] {
   const { view, repository, runId } = record;
   if (view?.state !== "spent") return [];
@@ -30,17 +31,24 @@ function pullSignals(pull: string, record: UnacquiredRecord): BoardSignal[] {
 
 const addressOf = ({ repository, runId }: UnacquiredRecord): string => `https://github.com/${repository}/actions/runs/${runId}`;
 
-/** The one item of a workflow's `misses`, oldest first: it names the two newest. */
-function missSignal(misses: readonly UnacquiredRecord[]): BoardSignal {
-  const newest = misses.at(-1)!;
-  const { repository, workflow, view } = newest;
-  const shared = { key: null, since: view!.at, target: `${TARGET}${repository}:${workflow}` };
-  if (misses.length === 1) {
-    const reason = `${repository} ${workflow}: ${waitSentence(newest)}; its next scheduled run that gets its machine settles this (${addressOf(newest)})`;
-    return { ...shared, kind: "scheduled-run-no-machine", reason, act: WAIT_ACT };
-  }
-  const both = misses.slice(-2).map((miss) => `${addressOf(miss)}: ${waitSentence(miss)}`).join("; ");
-  const reason = `${repository} ${workflow}: two scheduled runs in a row got no machine from GitHub: ${both}`;
+/** The one item of a workflow's `misses`, oldest first. */
+const missSignal = (misses: readonly UnacquiredRecord[]): BoardSignal => (misses.length === 1 ? watchedSignal(misses[0]) : inRowSignal(misses.slice(-2)));
+
+/** The fields every item of the misses of a workflow has, by the `repository`, `workflow` and `view` of its newest miss. */
+const itemOf = ({ repository, workflow, view }: UnacquiredRecord): Pick<BoardSignal, "key" | "since" | "target"> =>
+  ({ key: null, since: view!.at, target: `${TARGET}${repository}:${workflow}` });
+
+/** The item of one `miss`: nobody has to act. */
+function watchedSignal(miss: UnacquiredRecord): BoardSignal {
+  const reason = `${miss.repository} ${miss.workflow}: ${waitSentence(miss)}; its next scheduled run that gets its machine settles this (${addressOf(miss)})`;
+  return { ...itemOf(miss), kind: "scheduled-run-no-machine", reason, act: WAIT_ACT };
+}
+
+/** The item of two misses in a row, `both`, oldest first: it is a person's. */
+function inRowSignal(both: readonly UnacquiredRecord[]): BoardSignal {
+  const newest = both.at(-1)!;
+  const said = both.map((miss) => `${addressOf(miss)}: ${waitSentence(miss)}`).join("; ");
+  const reason = `${newest.repository} ${newest.workflow}: two scheduled runs in a row got no machine from GitHub: ${said}`;
   const act = `"Re-run failed jobs" on ${addressOf(newest)}, or give the job another runner; a scheduled run that gets its machine clears this`;
-  return { ...shared, kind: "needs-you", reason, act };
+  return { ...itemOf(newest), kind: "needs-you", reason, act };
 }

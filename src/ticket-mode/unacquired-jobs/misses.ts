@@ -6,5 +6,5 @@ export const isMiss = ({ pull, view }: UnacquiredRecord): boolean => pull === nu
 /** The misses among `records`, one list for each repository's workflow, oldest run first: GitHub's run ids grow, and a rerun keeps its own. */
 export function missesByWorkflow(records: readonly UnacquiredRecord[]): UnacquiredRecord[][] {
   const oldestFirst = records.filter(isMiss).toSorted((a, b) => a.runId - b.runId);
-  return [...Map.groupBy(oldestFirst, ({ repository, workflow }) => `${repository}:${workflow}`).values()];
+  return Map.groupBy(oldestFirst, ({ repository, workflow }) => `${repository}:${workflow}`).values().toArray();
 }
