@@ -7,7 +7,8 @@
  * WHAT IT KEEPS is the most its scopes held together and a margin. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, as far as memory is free.
  */
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
-import { isOfLease } from "./lease-parts.ts";
+import { MARGIN } from "./booking.ts";
+import { scopeBytes } from "./ledger.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import type { Ask, Ledger, Lease, UnusedBooking, WaitingAsk } from "./index.types.ts";
 import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen } from "./memory-return.types.ts";
@@ -18,7 +19,6 @@ export const givingBack = ({ memoryBytes, detached }: Ask): Pick<Lease, "givesBa
 /** How long a booking stands before a part of it goes back, the first time and each time after. */
 export const RETURN_EVERY_MS = 60_000;
 
-const MARGIN = 1.2;
 /** The least margin over the peak, and what is left above that figure that goes back all at once. */
 const STEP_BYTES = BYTES_PER_GB / 2;
 /** The least unused memory a lease is named for to an ask that waits, and how many are named. */
@@ -42,14 +42,8 @@ const withMoved = (ledger: readonly Lease[], moved: Lease): Lease[] => ledger.ma
 
 /** `lease` with the most its scopes have held together, by `sample`. PURE. */
 function withPeakSeen(lease: Lease, sample: HostSample): Lease {
-  const used = lease.scope === undefined ? null : usedBytes(lease.scope, sample);
+  const used = lease.scope === undefined ? null : scopeBytes(lease.scope, sample);
   return used === null || used <= (lease.peakBytes ?? -1) ? lease : { ...lease, peakBytes: used };
-}
-
-/** What `scope`, with its parts, uses now among the `scopes` sampled; null when none of it is seen. PURE. */
-function usedBytes(scope: string, { scopes }: HostSample): number | null {
-  const own = scopes.filter((each) => isOfLease(each.scope, scope));
-  return own.length === 0 ? null : own.reduce((sum, each) => sum + each.bytes, 0);
 }
 
 /** `lease` with its minute counted from `now` while it is parked, so it starts anew once it resumes. PURE. */
@@ -60,20 +54,27 @@ const isReturning = (lease: Lease): lease is Returning => lease.givesBack === tr
 
 /** `lease` with its booking raised on the `look`, or, when its time has come by `now`, lowered towards what it uses. PURE. */
 function followed(lease: Returning, { look, now }: ReadSeen): Lease {
-  const most = lease.elastic === undefined ? 1 : (lease.mostJobs ?? lease.jobs);
-  const share = lease.elastic === undefined ? 1 : lease.jobs / most;
-  const allowed = lease.elastic === undefined ? (lease.allowedBytes ?? lease.memoryBytes) : (lease.elastic.allowedPerJobBytes ?? lease.elastic.perJobBytes) * most;
+  const booking = bookingOf(lease);
+  const { share, allowed } = booking;
   const booked = lease.memoryBytes / share;
   const kept = Math.min(allowed, Math.max(lease.peakBytes * MARGIN, lease.peakBytes + STEP_BYTES));
-  if (booked < kept) return bookedAs(lease, raisedTo(lease, kept * share, look) / share, { most, allowed });
+  if (booked < kept) return bookedAs(lease, raisedTo(lease, kept * share, look) / share, booking);
   if (booked === kept || now - (lease.stepAt ?? lease.at) < RETURN_EVERY_MS) return lease;
   const excess = booked - kept;
-  return { ...bookedAs(lease, excess <= STEP_BYTES ? kept : booked - excess / 2, { most, allowed }), stepAt: now };
+  return { ...bookedAs(lease, excess <= STEP_BYTES ? kept : booked - excess / 2, booking), stepAt: now };
+}
+
+/** The jobs the booking of `lease` is worked out over: an elastic one's is for the most it has held, of which it holds a share now. PURE. */
+function bookingOf(lease: Lease): Booking {
+  const { elastic, jobs, memoryBytes, allowedBytes = memoryBytes, mostJobs = jobs } = lease;
+  if (elastic === undefined) return { most: 1, share: 1, allowed: allowedBytes };
+  const { perJobBytes, allowedPerJobBytes = perJobBytes } = elastic;
+  return { most: mostJobs, share: jobs / mostJobs, allowed: allowedPerJobBytes * mostJobs };
 }
 
 /** The bytes `lease` may be booked at on the way up to `wanted`: what it already uses is out of the free memory, and past that only what is free on `look`. PURE. */
 function raisedTo(lease: Returning, wanted: number, look: ReadSeen["look"]): number {
-  const used = usedBytes(lease.scope, look.sample) ?? 0;
+  const used = scopeBytes(lease.scope, look.sample) ?? 0;
   return Math.min(wanted, Math.max(lease.memoryBytes, used) + memoryRoom(look));
 }
 

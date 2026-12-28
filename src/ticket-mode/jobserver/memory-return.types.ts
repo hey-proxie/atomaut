@@ -9,8 +9,8 @@ export type ReadSeen = Readonly<{ look: ReadLook; now: number }>;
 /** A lease whose booking follows what its command uses: one that gives back and whose scope has been seen. */
 export type Returning = Lease & Readonly<{ scope: string; peakBytes: number }>;
 
-/** The jobs a lease's booking is worked out over, the `most` it has held, and the bytes it is `allowed` for them. */
-export type Booking = Readonly<{ most: number; allowed: number }>;
+/** What a lease's booking is worked out over: the `most` jobs it has held, the `share` of them it holds now, and the bytes it is `allowed` for the most. */
+export type Booking = Readonly<{ most: number; share: number; allowed: number }>;
 
 /** A lease whose scope has been seen. */
 export type Peaked = Lease & Readonly<{ peakBytes: number }>;

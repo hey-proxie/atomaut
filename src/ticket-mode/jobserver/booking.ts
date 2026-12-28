@@ -21,7 +21,8 @@ import type { Ask, Lease, NextAllowed, Wanted, Elastic } from "./index.types.ts"
 /** The least peaks, each saying how many jobs made it, for a booking to be lowered. */
 export const BOOKED_FROM = 3;
 
-const MARGIN = 1.2;
+/** What a measured peak is booked with over it. */
+export const MARGIN = 1.2;
 
 /** What a heavy command with no history is taken to need for each of its jobs. */
 const BYTES_PER_JOB = BYTES_PER_GB;

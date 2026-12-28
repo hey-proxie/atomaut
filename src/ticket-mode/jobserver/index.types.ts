@@ -110,6 +110,7 @@ export type Message = Record<string, unknown>;
 /** A lease that holds far less than the host could give, with how long it has been held. */
 export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
 
+/** A lease on the ledger. `givesBack` marks one whose booking follows what its command uses (HEY-525), `peakBytes` is the most its scopes have held, and `stepAt` is when the minute before a part of its booking goes back began. */
 export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; stepAt?: number; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
 
 /** A lease that has booked far more than it ever used, as an ask that waits for memory is told of it (HEY-525). */
