@@ -191,10 +191,10 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.ok(ran.includes("systemctl --user is-active monitoring-tunnel.service"));
   assert.ok(ran.some((line) => line.startsWith("docker compose --project-name atomaut-monitoring") && line.endsWith("up --detach --force-recreate")));
   assert.ok(ran.includes("systemctl --user restart monitoring-tunnel.service"));
-  for (const file of ["store.owed", "compose.refused"]) writeFileSync(join(place.dir, file), "left by an update");
+  for (const file of ["store.owed", "compose.refused", "alerts.owed"]) writeFileSync(join(place.dir, file), "left by an update");
   await install(options, place, seams);
   assert.equal(readFileSync(passwordFile, "utf8"), password);
-  assert.deepEqual(["store.owed", "compose.refused"].map((file) => existsSync(join(place.dir, file))), [false, false], "the installer started the store on the release's file (HEY-511)");
+  assert.deepEqual(["store.owed", "compose.refused", "alerts.owed"].map((file) => existsSync(join(place.dir, file))), [false, false, false], "the installer started the store on the release's files (HEY-511, HEY-542)");
 });
 
 test("the store's install says the setting that lists its alerts on the board, and a token that cannot be made ends nothing", async () => {

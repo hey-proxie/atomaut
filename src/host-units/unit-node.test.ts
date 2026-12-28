@@ -170,3 +170,18 @@ test("an update's upkeep step applies the release's compose file to a store (HEY
   hostInstallUnattended({ steps, err: () => {} });
   assert.ok(ran.some((words) => words.endsWith(`--file ${join(place.dir, "compose.yaml")} up --detach`)), ran.join("\n"));
 });
+
+test("an update's upkeep step delivers the release's alert rules to a store (HEY-542)", () => {
+  const place = defaultPlace(temporaryDirectory("unit-node-alerts-"));
+  mkdirSync(join(place.dir, "grafana/provisioning/alerting"), { recursive: true });
+  mkdirSync(place.unitDir, { recursive: true });
+  writeFileSync(join(place.unitDir, "monitoring-vector.service"), "unit");
+  writeFileSync(join(place.dir, "compose.yaml"), "compose");
+  const ran: string[] = [];
+  const alerts = { docker: (commandArguments: readonly string[]) => { ran.push(commandArguments.join(" ")); return commandArguments.includes("ps") ? "a\n" : "a grafana running 0"; }, say: () => {}, settle: () => {} };
+  const seams = { run: () => {}, say: () => {}, settle: () => {} };
+  const steps = upkeepSteps({ monitoring: { place, seams, alerts } }).filter(({ name }) => name === "the alert rules");
+  assert.deepEqual(hostInstallUnattended({ steps }), []);
+  assert.ok(existsSync(join(place.dir, "grafana/provisioning/alerting/collector-memory.yaml")));
+  assert.ok(ran.some((words) => words.endsWith("restart grafana")), ran.join("\n"));
+});
