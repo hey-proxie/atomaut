@@ -18,7 +18,7 @@ import { inDrainOrder } from "./drain-order.ts";
 import { loadLedger } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
 import { listedDetectors, settledWords } from "./listed-detectors.ts";
-import { groupHeld, groupOf, loadHeld } from "./held.ts";
+import { groupHeld, groupOf, isSeenOnce, loadHeld } from "./held.ts";
 import type { HeldEntry, HeldGroup } from "./held.types.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
@@ -221,7 +221,7 @@ function waitingAsOneClass(stateDirectory: string, entries: readonly HeldEntry[]
   const { filed } = loadLedger(stateDirectory);
   const holding = new Set(loadSignals(stateDirectory).flatMap(({ kind, target }) => (kind === "filing-held" ? [target] : [])));
   const isDecided = (id: string): boolean => Object.hasOwn(marks.dismissed, id) || Object.hasOwn(marks.merged, id) || Object.hasOwn(filed, id);
-  const isForPerson = ({ id, why }: HeldEntry): boolean => why === "moved" || (why === "escalation" && !released.has(id));
+  const isForPerson = ({ id, why }: HeldEntry): boolean => why === "moved" || ((why === "escalation" || isSeenOnce(why)) && !released.has(id));
   return entries.filter((entry) => holding.has(entry.id) && !isDecided(entry.id) && !isForPerson(entry)).map((entry) => ({ ...entry, why: "cap", escalation: null }));
 }
 

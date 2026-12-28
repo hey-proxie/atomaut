@@ -101,3 +101,8 @@ async function until(isDone: UntilDone, step: UntilStep): Promise<void> {
     await step();
   }
 }
+
+test("HEY-523: the error of a lease list on a host with no fleet client keeps ENOENT as its cause", async () => {
+  const missing = join(temporaryDirectory("fleet-none-"), "fleet");
+  await assert.rejects(fleetLeasesVia({ command: [missing] })(), (error: Error) => (error.cause as NodeJS.ErrnoException).code === "ENOENT");
+});

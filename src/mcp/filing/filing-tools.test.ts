@@ -159,3 +159,9 @@ test("HEY-265: filings names a filing's severity, and says that a request waits 
   assert.match(text, /\[defect; held by the daily cap\]/);
   assert.match(text, /- writer-request:HEY-9:ee \[waiting for the ticket writer\]/);
 });
+
+test("HEY-523: the tools say that a finding seen once is a person's to decide, to list and to release", () => {
+  const described = new Map(filingTools({ board: {} as never }).map(({ name, description }) => [name, description]));
+  assert.match(described.get("filings") ?? "", /seen on one page or in one reading only \(a person decides\)/);
+  assert.match(described.get("filing_release") ?? "", /or one seen on one page or in one reading only, is the person's yes to it: call this only on their decision/);
+});
