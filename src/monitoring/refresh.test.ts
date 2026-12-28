@@ -9,7 +9,7 @@ import type { Place } from "./install.types.ts";
 import type { CommandRecord, InstalledOptions, OldUnitCollector, Refreshed, RefusalRule, UnitSeen } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
-import { refreshReleaseScript, refreshRules } from "./refresh.ts";
+import { handSetLimitPath, liveSeams, refreshReleaseScript, refreshRules } from "./refresh.ts";
 import { collectorUnit, receiveConfig, vectorConfig } from "./render.ts";
 import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 
@@ -270,4 +270,10 @@ test("a unit still owed to systemd stays owed when a later release changes only 
   refreshRules({ place, seams });
   assert.deepEqual(ran.map(({ words }) => words), [`${VALIDATE} DIR/receive.refresh.yaml`, ACTIVE, RELOAD, TRY_RESTART, "settle", ACTIVE]);
   assert.equal(existsSync(handSetLimit), false);
+});
+
+test("the live refresh looks for a limit set by hand in the user's runtime folder (HEY-542)", () => {
+  const file = "systemd/user.control/monitoring-vector.service.d/50-MemoryMax.conf";
+  assert.equal(handSetLimitPath("/run/user/7"), `/run/user/7/${file}`);
+  assert.equal(liveSeams.handSetLimit, join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.()}`, file));
 });

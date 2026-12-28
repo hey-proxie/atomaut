@@ -25,11 +25,11 @@ const HAND_SET_LIMIT = `systemd/user.control/${UNIT}.d/50-MemoryMax.conf`;
 /** What the note of an owed restart holds when the unit was replaced too, so that systemd must read it again first. */
 const UNIT_REPLACED = "unit";
 
-const liveSeams: RefreshSeams = {
+export const liveSeams: RefreshSeams = {
   run: runQuietly,
   say: (line) => console.log(line),
   settle: () => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SETTLE_MS),
-  handSetLimit: join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.()}`, HAND_SET_LIMIT),
+  handSetLimit: handSetLimitPath(),
 };
 
 /**
@@ -46,6 +46,14 @@ export function refreshRules({ place = defaultPlace(), seams = liveSeams }: Refr
   restartOrPutBack(replaced, owed, seams);
   rmSync(owed, { force: true });
   seams.say(`the monitoring rules in ${place.dir} were replaced with this release's, and ${UNIT} was restarted if it was running`);
+}
+
+/**
+ * The file a limit set by hand on the collector is in, under the user's runtime folder.
+ * @param runtimeDirectory that folder, which a shell outside a session may not name
+ */
+export function handSetLimitPath(runtimeDirectory: string | undefined = process.env.XDG_RUNTIME_DIR): string {
+  return join(runtimeDirectory ?? `/run/user/${process.getuid?.()}`, HAND_SET_LIMIT);
 }
 
 /** Replaces the tunnel's release script in the collector's folder `dir`, when it is there and is not this release's, and tells `say`. A session that runs the old one keeps it, and nothing restarts. */

@@ -184,6 +184,7 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.match(readFileSync(join(place.dir, "receive.yaml"), "utf8"), /address: "127\.0\.0\.1:9429"[\s\S]*address: "127\.0\.0\.1:8429"/);
   const unit = readFileSync(join(place.unitDir, "monitoring-vector.service"), "utf8");
   assert.equal(unit, collectorUnit({ directory: place.dir, isReceiving: true }));
+  assert.equal(tunnel, serviceText("monitoring-tunnel.service", { DIR: place.dir, TARGET: "agents" }));
   assert.match(ran[0] ?? "", /^ssh-keygen -q -t ed25519 -N {2}-C atomaut-monitoring-tunnel -f .*monitoring-tunnel_ed25519$/);
   assert.match(ran[1] ?? "", /^sh .*tunnel\.sh check$/, "the way in is proven before Vector or the stack is touched");
   assert.ok(ran.some((line) => line.startsWith(`${place.dir}/vector.new validate`)));
