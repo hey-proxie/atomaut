@@ -1,4 +1,4 @@
-While a command of a ticket a person queued waits for cores, a command of a ticket the board queued itself is not served before it: it is served last, says behind which command it waits, and its elastic lease does not grow. No lease already given is taken back. A run that already holds a lease is not held back when it asks again.
+While a command of a ticket a person queued waits for cores, a command of a ticket the board queued itself is not served before it: it is served last, says behind which command it waits, and its elastic lease does not grow. No lease already given is taken back. It is not held back when its run already holds a lease, or behind a command that cannot start while the live runs use what they use now, or that has been short of memory for 10 minutes: each could wait on the filled run itself.
 
 Acceptance:
 ```bash
