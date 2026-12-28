@@ -8,7 +8,8 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 
-import { PRIORITIES, type Priority } from "../../plugins/contracts/tracker.ts";
+import type { Priority } from "../../plugins/contracts/tracker-records.ts";
+import { PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
 import type { NextTickets, WrittenTicket } from "./tickets.types.ts";
 import { MAX_CREATED } from "./writer-limits.ts";
 

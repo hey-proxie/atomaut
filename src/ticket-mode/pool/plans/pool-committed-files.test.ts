@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { holderClaimOf } from "../../board-view/overlap-hold.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../../pool-start/pool-overlap.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordCommittedFiles } from "../../queue/queue-overlap-stack.ts";
 import { markRunning, markStarting, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import type { Ticket } from "../../ticket-source/source.ts";
 import { gitStandIn } from "../fixtures/git-stand-in.test.support.ts";
 import type { Repository } from "../fixtures/git-stand-in.test.support.types.ts";
 import type { PoolContext } from "../pool-context.types.ts";

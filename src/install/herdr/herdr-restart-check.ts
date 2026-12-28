@@ -26,6 +26,7 @@ import { join, resolve } from "node:path";
 
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
 import { newPoolContext } from "../../ticket-mode/pool/pool-context.ts";
@@ -39,8 +40,7 @@ import type { Entry, Queue } from "../../ticket-mode/queue/queue-entries-and-out
 import { enqueue, replace } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { livePaneEnvironment, runEnvironmentOf } from "../../ticket-mode/run-environment/run-environment.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
-import type { Ticket } from "../../ticket-mode/ticket-source/source.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings-parse.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
 import { whichOn } from "../onboard.ts";
 import { directoryOf, replaceFile } from "../shell-command/directory-command.ts";

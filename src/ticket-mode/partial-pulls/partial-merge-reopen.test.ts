@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { Finished, RefusalMessage } from "./partial-merge-reopen.types.ts";
 
 const STEP_1_PR = "https://github.com/a11ign/agent-org/pull/1827";

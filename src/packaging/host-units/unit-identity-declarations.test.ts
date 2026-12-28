@@ -8,8 +8,12 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { driftReport } from "../../host-units.ts";
-import { type Finding, ghSpawnReachedFrom, identityDrift, orphanedUnits, unitDrift, unitsSpendingGh, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { driftReport } from "../../host-units/host-check-report.ts";
+import { ghSpawnReachedFrom, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
+import type { Finding } from "../../host-units/host-drift-findings-and-notes/index.types.ts";
+import { orphanedUnits } from "../../host-units/host-drift-findings-and-notes/orphaned-units-findings.ts";
+import { unitDrift, unitState } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
+import { identityDrift } from "../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts";
 import { entriesFromCommand, execCommands, opaqueCommands, programCandidates, SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";

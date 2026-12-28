@@ -5,7 +5,7 @@ import { isStandoffOf } from "../../board-view/stale-block.ts";
 import { lostLine } from "../../outside-calls/outage-lines.ts";
 import { isReviewerLookingAgain } from "../../pool-reviewers/pool-reviewers.ts";
 import { readEach } from "../../pool-settle/pool-reads.ts";
-import { reviewAtHead } from "../../pr-state-machine/pr-state-machine.ts";
+import { reviewAtHead } from "../../pr-state-machine/settle-and-review.ts";
 import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { Finding } from "../../queue/queue-finding-rounds.types.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { isHeldForRounds, isOnOpenPull, isOpenPullRound, roundKeptFor } from "./open-pull-rounds.ts";
-import { waitNote } from "./pull-status-and-notes.ts";
+import { waitNote } from "./pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const PULL = { repo: "atomaut", url: "https://github.com/hey-proxie/atomaut/pull/1" };

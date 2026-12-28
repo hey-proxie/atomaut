@@ -1,4 +1,5 @@
 // @ts-check
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { AUTOMATIC_RANK } from "../auto-answers/entry.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
@@ -7,7 +8,6 @@ import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { MAX_CAP_PLANS } from "../queue/queue-cap.ts";
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { AmendedPlanFolders, CapFacts, CapPlanBriefInput, WhatToDoInput } from "./cap-brief.types.ts";

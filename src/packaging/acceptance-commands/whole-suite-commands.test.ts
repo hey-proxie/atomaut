@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 
 import { acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { SUITE_SCRIPTS } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { runsTheWholeSuite, suiteScriptsFor, suiteTestFiles } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { runsTheWholeSuite, suiteScriptsFor, suiteTestFiles } from "../../acceptance-commands/suite-and-checkout-commands/suite-test-file-population.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { ASKS_HISTORY, BOARD_STYLE_FIXTURE, FIXTURE_SCRIPTS, HISTORY_FIXTURE, REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 

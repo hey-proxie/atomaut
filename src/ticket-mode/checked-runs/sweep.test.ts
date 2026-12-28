@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { closeCheck, seedChecks } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, changeChecks } from "../after-merge/store.ts";
@@ -12,7 +13,6 @@ import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";

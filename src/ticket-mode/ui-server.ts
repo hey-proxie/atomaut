@@ -53,7 +53,7 @@ import type { ConnectionsRead } from "./remote-access/connections.types.ts";
 import { createLastKnown, lastKnownDirectory } from "./remote-access/last-known.ts";
 import { createPairing, PAIR_MINUTES } from "./remote-access/pairing.ts";
 import { refuseOnListenFailure } from "./server/start-exit.ts";
-import { readTicketSettings } from "./settings/settings.ts";
+import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { BoardLog, BoardStart, FailedRequest, PairBody, UiDependencies } from "./ui-server.types.ts";
 import { healBuildOf, noBuildOf, PAGE_CSP, redirect, sendBuild } from "./ui-server/build-serving.ts";
 import { proxyConnection, workerLink } from "./ui-server/relay.ts";

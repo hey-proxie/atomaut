@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { serveFakeBoard } from "../../mcp/board/fake-board.test.support.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
@@ -16,8 +17,7 @@ import { planDone } from "../queue/queue-transitions.ts";
 import type { Connection } from "../remote-access/connections.types.ts";
 import type { ErrorAnswer, ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { moveRoute } from "./move-route.ts";
 import type { FiledAnswer, MoveBoardOptions, MoveRouteDependencies, Ran, WhileConnected } from "./move-route.types.ts";
 

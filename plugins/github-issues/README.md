@@ -1,6 +1,6 @@
 # GitHub Issues, the second tracker
 
-`plugins/github-issues` is a tracker plugin: the open issues of one GitHub repository are the board's tickets. It implements the tracker contract (`src/plugins/contracts/tracker.ts`, version 1.9) and passes its suite (`conformance.test.ts`), as `plugins/linear` does. It reads and writes through GitHub's REST API with a token, and never through `gh`: the code host plugin, `plugins/github`, stays the only place `gh` runs.
+`plugins/github-issues` is a tracker plugin: the open issues of one GitHub repository are the board's tickets. It implements the tracker contract (`src/plugins/contracts/tracker.types.ts`, version 1.9) and passes its suite (`conformance.test.ts`), as `plugins/linear` does. It reads and writes through GitHub's REST API with a token, and never through `gh`: the code host plugin, `plugins/github`, stays the only place `gh` runs.
 
 ## Setting it up
 

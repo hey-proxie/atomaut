@@ -1,4 +1,4 @@
-import type { HoldEvent, QueueEjection } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { HoldEvent, QueueEjection } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { presentFields } from "../../present-fields.ts";
 import type { ArmedNode, ArmedNodeArguments, ArmedQueryRequest, PullTimeline } from "./armed-state.types.ts";
 

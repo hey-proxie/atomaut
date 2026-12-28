@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { PaneReadFailure, readPaneTail } from "./pool-pane-read.ts";
 import type { HerdrAnswer } from "./pool-pane-read.types.ts";
 

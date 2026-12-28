@@ -1,5 +1,5 @@
 // @ts-check
-import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ApiBudget, ChangeRef, Decision, EventFilter, ItemEvent, ItemRef, ItemRelations, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../../src/ticket-port/port.types.ts";
 import type { BudgetReporter, FlagEventsArguments, LabelEdits, PageCursor, Repository, StateEdit, StateTables, Subscriber, Vocab } from "./adapter.types.ts";
 
@@ -401,4 +401,4 @@ function stateTables({ backlog, ready, claim }: RowsHelpers["labels"]): StateTab
   return { stateLabel, stateOfLabel: new Map<string, TicketState>(Object.entries(stateLabel).map(([state, label]) => [label as string, state as TicketState])) };
 }
 
-export type {GithubAdapterOptions, GithubTicketAdapter} from "../../../src/plugins/contracts/code-host-rows.ts";
+export type { GithubAdapterOptions, GithubTicketAdapter } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";

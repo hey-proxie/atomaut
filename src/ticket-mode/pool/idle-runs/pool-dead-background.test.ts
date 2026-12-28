@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { ONE_SHELL_PANE, shellStarted } from "../../background-work/background-transcript-fixture.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { liveRuns } from "../../claude-account/allowance-fixture.ts";
 import { IDLE_RESUME_MS } from "../../pool-resume/pool-resume.ts";
 import { RESUME_PROMPT } from "../../pool-resume/resume-prompt.ts";

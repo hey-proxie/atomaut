@@ -9,9 +9,12 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
-import { driftReport, hostUnitDrift, missingUnitPrograms, workingDirectoryOf } from "../../host-units.ts";
 import { commandModules } from "../../host-units/command-modules.ts";
+import { driftReport } from "../../host-units/host-check-report.ts";
+import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
+import { missingUnitPrograms } from "../../host-units/missing-program-findings.ts";
 import { entriesFromCommand, programCandidates, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { workingDirectoryOf } from "../../host-units/unit-host-variable.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { hostWithOneUnit, NO_SYSTEMD, shippedText } from "../host-units/host-units-fixture.ts";

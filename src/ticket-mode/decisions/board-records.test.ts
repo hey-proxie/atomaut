@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { retryWriter } from "../outside-calls/failed-retry.ts";
 import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { shownEntry } from "../queue-view/queue-view.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { reviewBriefText } from "../worker-files/review-brief.ts";
 import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords, withBoardRecord, withoutBoardRecords } from "./board-records.ts";

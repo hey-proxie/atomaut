@@ -2,7 +2,7 @@
  * The reads of windows of the fake's rows and pull requests: the nodes a connection read returns, each in the shape its caller reads it.
  */
 import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
-import type { SinceRead } from "../../contracts/code-host-rows.ts";
+import type { SinceRead } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { LabelNode } from "../checks/code-host-rules.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";

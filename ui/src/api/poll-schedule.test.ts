@@ -1,4 +1,4 @@
-import { MAX_BACKOFF_MS, MIN_BACKOFF_MS, nextDelay, POLL_MS } from "./poll-schedule.ts";
+import { MAX_BACKOFF_MS, MIN_BACKOFF_MS, nextDelay, POLL_MS } from "../../../src/ticket-mode/board-view/reconnect.ts";
 
 describe("nextDelay", () => {
   it("waits 5s after a success", () => {

@@ -2,7 +2,7 @@
  * a11ign/a11ign#3514 (slice 7 of #3494): `trace --map` -- THE ACROSS-ROWS PROCESS MAP. A directly-follows graph of the merged rows' phases, as ONE self-contained HTML page:
  * the picture of #3513's numbers.
  *
- * A PURE FUNCTION over what the store holds, like `aggregate.ts`: it opens no file and calls no `gh`. `processMap` builds the model from the store's events and the merged pull
+ * A PURE FUNCTION over what the store holds, like `aggregate/`: it opens no file and calls no `gh`. `processMap` builds the model from the store's events and the merged pull
  * requests; `renderMap` writes the page; `buildMap` is both. The page has no script, no stylesheet link and no URL: the SVG is inline, and the table under it says everything the
  * picture does, so a reader who cannot see the colours loses nothing.
  *
@@ -13,7 +13,7 @@
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { mergedRows, rowsClosedBy } from "../../readings/wakes-per-row.ts";
-import { nearestRank, weekStart } from "../aggregate.ts";
+import { nearestRank, weekStart } from "../aggregate/tallies.ts";
 import type { TraceEvent } from "../store.ts";
 import { costOf } from "../store.ts";
 import type { ClosedMaps, CloseRowsInput, CommitTimes, Edge, EdgeOpening, EntryTimesInput, EventIndex, Keys, Loop, LoopFigures, LoopInput, MapFilter, MapInput, MapModel, MapPageInput, MergedEntry, ModelParts, MoneyOptions, NeighbourEdge, NodeBox, Phase, Point, Positions, RenderOptions, RowPath, RowPathInput, RowRef, Spend, Step, Tally, TimeOf, ValueLabel } from "./map.types.ts";
@@ -50,7 +50,7 @@ export const LOOPS = [
 ];
 
 /**
- * The key of pull request `number` in `repo`, or in the row's own repository when `repo` is null (`keys` names it). This repeats `aggregate.ts`'s placement, which is not exported; the test pins the two to the same dollars per row.
+ * The key of pull request `number` in `repo`, or in the row's own repository when `repo` is null (`keys` names it). This repeats `aggregate/`'s placement, which is not exported; the test pins the two to the same dollars per row.
  * @param keys the row repository and the pull requests' keys
  * @param repository the pull request's repository, or null for the row's own
  * @param number the pull request's number

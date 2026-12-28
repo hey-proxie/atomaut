@@ -5,9 +5,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -16,8 +18,6 @@ import type { ReadDeclaration } from "../queue/queue-declarations.types.ts";
 import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import type { AsyncAction, Finished, Restore } from "./pull-declaration.types.ts";
 

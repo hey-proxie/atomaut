@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { aggregate, renderAggregate } from "../../trace/aggregate.ts";
+import { renderAggregate } from "../../trace/aggregate/render.ts";
+import { aggregate } from "../../trace/aggregate/report.ts";
 import { eventsOfOtlpLogs } from "../../trace/otel-receiver-program.ts";
 import type { SummaryRequest, TraceEvent } from "../../trace/store.ts";
 import { appendToStore, costOf, eventsOfTranscript, measureCompactions, NO_USAGE_RECORD, openStore, readStore, repriceEvents, SUMMARY_MATCH_MS, withCompactionUsage } from "../../trace/store.ts";

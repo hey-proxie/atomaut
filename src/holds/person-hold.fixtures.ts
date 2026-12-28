@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { HoldCase } from "./person-hold.fixtures.types.ts";
 
 export const HEAD = "1fc514e7b9b5cf0b86d4977abd39695990d0655e";

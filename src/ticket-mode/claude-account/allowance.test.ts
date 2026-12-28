@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { IDLE_RESUME_MS } from "../pool-resume/pool-resume.ts";

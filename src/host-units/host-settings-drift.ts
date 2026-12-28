@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { CLAUDE_EFFORTS, DECLARED_CLAUDE_MODELS } from "../worker-profile.ts";
-import { type Finding } from "./host-drift-findings-and-notes.ts";
+import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
 import type { DeclaredModel, DefaultModeReading, EffortDriftSeams, EffortShortfall, SettingsFileSeams } from "./host-settings-drift.types.ts";
 
 /**

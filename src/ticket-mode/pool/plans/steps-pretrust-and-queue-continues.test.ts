@@ -17,13 +17,13 @@ import { test } from "node:test";
 
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { promptNote } from "../../board-view/run-reason.ts";
 import { ADD_DIR, ADD_DIR_TRUST } from "../../pane-screen/safety-prompt-fixture.ts";
 import { type Outcome, replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { queueOnChoice } from "../../queue/queue-rechoose.ts";
 import { loadReviewerGate, type ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { writerFolder } from "../../ticket-source/ticket-paths.ts";
 import { loadUpkeep, saveUpkeep } from "../../tracker-upkeep/state.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";

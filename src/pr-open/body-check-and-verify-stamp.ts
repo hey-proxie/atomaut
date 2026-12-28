@@ -2,7 +2,7 @@
  * Runs the body's CI reports, the leak check and the verify stamp a ready pull request needs, before anything is sent.
  */
 import { acceptanceSourceOf, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
+import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands/acceptance-command-runner.ts";
 import { leakRefusalReason } from "../lib/leak-patterns.ts";
 import { sectionsTextOf } from "../specs/acceptance-file.ts";
 import { VERIFY_STATE, verifyRefusalLine } from "../specs/verify-stamp.ts";

@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runStatus, workingNote } from "../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../board-view/pull-status-and-notes/run-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { declinedPrompt, toldDeclined } from "./queue-declined.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS, enqueue, type Queue } from "./queue-entries-and-outcomes.ts";

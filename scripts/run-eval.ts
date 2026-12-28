@@ -8,7 +8,8 @@ import { promisify } from "node:util";
 
 import { sandboxGitEnvironment } from "../src/lib/git-environment.ts";
 import { activatePlugins, realPluginDependencies as realPluginDependencies } from "../src/plugins/active.ts";
-import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
+import { DEFAULT_KEYWORDS } from "../src/plugins/contracts/tracker-records.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 import { rows } from "../src/plugins/rows.ts";
@@ -21,11 +22,11 @@ import type { KeySetting } from "../src/run-eval/key.types.ts";
 import { reviewerProgram } from "../src/run-eval/local-review.ts";
 import type { Revision } from "../src/run-eval/store.types.ts";
 import { hostLessons } from "../src/run-eval/worker.ts";
+import { hostFilePath } from "../src/ticket-mode/jobserver/ticket-state-directory.ts";
 import { outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readChoice } from "../src/ticket-mode/read-routes.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/host-file-reading.ts";
 import type { TicketSettings } from "../src/ticket-mode/settings/index.types.ts";
-import { hostFilePath, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import { DEFAULT_KEYWORDS } from "../src/ticket-mode/ticket-source/source.ts";
 
 const HOUR = 3_600_000;
 const BIG_BUFFER = 256 * 1024 * 1024;

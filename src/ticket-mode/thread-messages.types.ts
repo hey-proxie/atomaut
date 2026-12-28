@@ -1,4 +1,5 @@
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
+import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
 import type { BoardLoadView } from "./board-load/board-load.types.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
 import type { EventSourceRow } from "./change-hints/event-source.types.ts";
@@ -8,7 +9,6 @@ import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import type { Pool } from "./pool/pool.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { UpdateView } from "./read-routes.types.ts";
-import type { Ticket } from "./ticket-source/source.ts";
 
 /**
  * Everything a read takes from the board thread, as of `at` (ms since the epoch): the queue, the pool's readings, the terminal address (worked out on the board thread, so the

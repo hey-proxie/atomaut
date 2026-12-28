@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a write of the whole label set of a row: the repository, the issue's number, the labels it is to carry, and the executor that asks. */
 export type RowLabelsWrite = { repo: string; number: number; labels: readonly string[]; run: RowsRun };

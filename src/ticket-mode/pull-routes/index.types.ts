@@ -1,6 +1,6 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { DecisionRecorder } from "../decisions/decision-route.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { ClosingPull } from "./pull-close-decision.types.ts";
 import type { ReviewByHand } from "./pull-review-route.types.ts";
 

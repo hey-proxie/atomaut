@@ -1,5 +1,5 @@
 /** This file spawns nothing: the GitHub plugin is the one place a `gh` call shape may live, which `gh-call-ratchet.test.ts` enforces. */
-import type { QueueEntry } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { QueueEntry } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { DequeueArguments, MergeGroupRunCountArguments, QueueEntriesArguments } from "./queue-entry-reads.types.ts";
 
 const ENTRIES_QUERY = "query($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){mergeQueue(branch:$b){entries(first:100){nodes{state enqueuedAt position headCommit{oid} pullRequest{number id}}}}}}";

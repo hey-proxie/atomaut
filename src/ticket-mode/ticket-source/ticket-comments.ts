@@ -1,6 +1,7 @@
 // @ts-check
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { TicketComment } from "../../plugins/contracts/tracker-records.types.ts";
 import { quoted } from "../brief-text/brief-common.ts";
-import type { TicketComment, TicketSource } from "./source.ts";
 import type { BoundedComments, CommentsAudience, CommentsRead, CommentsTextOptions, ShownTextInput, UnreadTextInput } from "./ticket-comments.types.ts";
 
 /** The most comments a brief carries; a thread with more keeps its newest. */

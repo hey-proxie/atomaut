@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
 import { parseDeferralLog } from "../../queue/deferral-log.ts";
-import { eventsOfCodexSession } from "../pricing/codex-turns.ts";
+import { eventsOfCodexSession } from "../../ticket-mode/outcomes/codex-turns.ts";
 import { eventsOfDeferrals, eventsOfTranscript, type TraceEvent, withCompactionUsage } from "../store.ts";
 import { compactionEvidence } from "../store/index-queries.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";

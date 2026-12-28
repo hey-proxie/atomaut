@@ -1,4 +1,4 @@
-import type { BranchPull, ClosingIssue, GuardCheckRun, GuardPullRead, OutcomeRead, QueuePull, RecentClosesPull } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { BranchPull, ClosingIssue, GuardCheckRun, GuardPullRead, OutcomeRead, QueuePull, RecentClosesPull } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { OptionalLabelName, RepositoryArguments, RepositoryRowArguments, RunCarrying } from "../index.types.ts";
 import type { RepositoryBranchArguments } from "../misc-rows.types.ts";
 import type { PullNumberArguments } from "./gate-pull-reads.types.ts";

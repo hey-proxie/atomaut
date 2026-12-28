@@ -4,8 +4,8 @@
  * no board-reliability watch that may still reopen it, and every After-merge check of it passed or superseded, or none at all. It also has to have been closed long enough: some days, or, on a pressed tracker with no
  * open ticket related to it, an hour (HEY-293). PURE.
  */
+import type { ClosedTicket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
-import type { ClosedTicket } from "../ticket-source/source.ts";
 import type { ArchiveFacts, ArchiveWaits, TrackerUpkeep } from "./index.types.ts";
 
 /** How many days after it closed a ticket is archived: the longest window an After-merge check is given (`7d`), and what the chairman's archive of 2026-12-05 kept. */

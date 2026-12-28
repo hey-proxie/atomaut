@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { reviewBriefText } from "../worker-files/worker-files.ts";
 
 const PR = "https://github.com/a11ign/control/pull/132";

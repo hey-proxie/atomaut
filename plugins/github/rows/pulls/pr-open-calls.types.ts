@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of the arm that follows a create: the arguments the author gave `gh pr create`, and the tree's own branch. */
 export type ArmAfterCreateArguments = { rest: readonly string[]; branch: string | null };

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
@@ -13,7 +14,6 @@ import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { reliabilityWatchesPath, saveWatches } from "../reliability/store.ts";
 import { newWatch } from "../reliability/watch.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { loadUpkeep, saveUpkeep } from "./state.ts";
 import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteQueued, noteRefused, syncTrackerUpkeep } from "./sweep.ts";
 import type { BoardFixture, DoneHook } from "./sweep.types.ts";

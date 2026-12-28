@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { PullState, TicketSource } from "../../ticket-source/source.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../../plugins/contracts/tracker-records.types.ts";
 import { defaultGit } from "../../worktree-ready/worktree.ts";
 import { ghFor, originAndClone } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { gitIn } from "../fixtures/real-git.test.support.ts";

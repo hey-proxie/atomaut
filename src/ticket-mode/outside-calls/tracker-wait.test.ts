@@ -5,9 +5,10 @@ import { test } from "node:test";
 
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { People } from "../../plugins/contracts/tracker-records.types.ts";
 import { createLoopRecorder, loopMinutesPath } from "../instance-health/loop-minutes.ts";
 import { trackerReads } from "../read-routes/tracker-reads.ts";
-import type { People, TicketSource } from "../ticket-source/source.ts";
 import { createCallLedger } from "./call-outcomes.ts";
 import { createOutsideClient } from "./outside-client.ts";
 import type { CallAnswer, DrivenTimer, LinearWork, PeopleAnswer } from "./tracker-wait.test.types.ts";

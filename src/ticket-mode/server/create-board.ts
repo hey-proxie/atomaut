@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { effectiveTerminal } from "../../install/terminal.ts";
 import { runningToolVersion, toolDirectory } from "../../install/tool-copy/tool-versions.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createKeeper } from "../accepted-writes/keeper.ts";
 import type { Keeper } from "../accepted-writes/keeper.types.ts";
 import { unwatched } from "../accepted-writes/scope.ts";
@@ -19,6 +20,7 @@ import { keepingAutoAnswers } from "../auto-answers/record.ts";
 import { findingKeys } from "../board-filing/descent/chains.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
+import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
 import { pluginsApi } from "../plugin-settings/plugins-api.ts";
 import { createPool } from "../pool/pool.ts";
@@ -36,8 +38,8 @@ import { answerKeyed, doesPlan, readChoice, trackerReads } from "../read-routes.
 import type { Api } from "../read-routes.types.ts";
 import { instanceReadiness } from "../readiness/readiness.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { claimantOf, hasPlansInBatches, hostFilePath } from "../settings/settings.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import { claimantOf } from "../settings/instance-identity.ts";
+import { hasPlansInBatches } from "../settings/planning-readers.ts";
 import { nextVersion, toolFolderReads } from "../ui-server/update-next.ts";
 import { sayCloningStopped } from "../worktree-ready/clone-organisation.ts";
 import type { Board, BoardDependencies } from "./board-types.types.ts";

@@ -1,4 +1,4 @@
-import type { ClaimedRow, LabelledRead as Ask, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ClaimedRow, LabelledRead as Ask, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { LabelName, RefusedRunOutput } from "../index.types.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import type { CollectedRows, RowNumberRead } from "./index.types.ts";

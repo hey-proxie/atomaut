@@ -1,7 +1,7 @@
 /**
  * The requests the board makes to Linear: a query, a create made once, a ticket read by its key, the batched reads, and the move of a ticket's state.
  */
-import type { TicketMissing } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketMissing } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { answered, post } from "./call-send.ts";
 import type { BatchRead, CreateAttempt, GraphQLAnswer, IssueMove, IssuesNodes, IssueStateChange, IssueUpdateAnswer, Nodes } from "./graphql-requests.types.ts";
 import type { Client, Operation } from "./index.types.ts";

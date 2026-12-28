@@ -1,6 +1,8 @@
 // @ts-check
 import type { Server } from "node:http";
 
+import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
+import type { Ticket, TrackerProject } from "../plugins/contracts/tracker-records.types.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
 import type { UpdateNote } from "./board-view/update-banner.types.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
@@ -9,9 +11,8 @@ import type { Pool } from "./pool/pool.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { TrackerReads } from "./read-routes/tracker-reads.types.ts";
 import type { Readiness } from "./readiness/readiness.ts";
-import type { TicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import type { pickEmptyText } from "./ticket-picking/pick-scope.ts";
-import type { Ticket, TicketSource, TrackerProject } from "./ticket-source/source.ts";
 
 /** The version this instance runs, the breaking update that drains, if one does (A11-169), and the version an update is moving to while it moves (A11-217). */
 export type UpdateView = Readonly<{ version: string | null; note: UpdateNote | null; next: string | null }>;

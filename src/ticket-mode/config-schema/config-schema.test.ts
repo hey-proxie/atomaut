@@ -11,7 +11,7 @@ import { defaultSchema } from "../../plugins/schema.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { haikuBriefEnabled } from "../../sessions/haiku-brief.ts";
 import { parseEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { GROUPS } from "./config-schema.ts";
 import type { ReaderRun, ReviewerFallbackBlock, ReviewerFallbackEngineBlock, SchemaEntry } from "./config-schema.types.ts";
 import { EVERY_KEY_HOST as HOST } from "./every-key-host-fixture.ts";

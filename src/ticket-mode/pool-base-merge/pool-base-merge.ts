@@ -2,7 +2,8 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { baseMergeWords } from "../board-view/base-merge-words.ts";
-import { doesResumeOnConflict, isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
+import { doesResumeOnConflict } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { CONCLUDED, openPulls } from "../board-view/view-types-and-filters.ts";

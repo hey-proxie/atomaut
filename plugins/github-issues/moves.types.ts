@@ -1,4 +1,4 @@
-import type { StateMove } from "../../src/plugins/contracts/tracker.ts";
+import type { StateMove } from "../../src/plugins/contracts/tracker-records.types.ts";
 
 /** A request to move an issue into the state named, out of one of the states listed. */
 export type MoveRequest = { name: string; from: ReadonlySet<string> };

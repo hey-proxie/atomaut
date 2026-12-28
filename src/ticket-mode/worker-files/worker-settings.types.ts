@@ -1,4 +1,4 @@
-import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 
 /** The hook command a settings file names: this tool's `ticket:hook`, by absolute path, so it runs without the tool on `PATH`. */

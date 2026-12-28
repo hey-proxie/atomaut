@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { parsePage } from "../board-snapshot/item-page-parsing.ts";
 import type { PageReading } from "../board-snapshot/item-page-parsing.types.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { missingUnitPrograms } from "../../host-units.ts";
+import { missingUnitPrograms } from "../../host-units/missing-program-findings.ts";
 import { programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import type { PathCheck } from "./host-check-home-specifier.types.ts";
 

@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { trackerWriteRoute } from "./tracker-write-route.ts";
 
 const MOVE = { state: "In Progress", reason: "the review needs an answer", confirm: true };

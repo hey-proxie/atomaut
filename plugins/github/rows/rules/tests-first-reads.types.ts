@@ -1,4 +1,4 @@
-import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of `testsFirstReadsOf`. */
 export type TestsFirstReadsOfArguments = {

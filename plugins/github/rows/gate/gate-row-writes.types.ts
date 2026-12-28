@@ -1,4 +1,4 @@
-import type { AimedRun, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { AimedRun, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a comment posted on a row, in the repository the call is aimed at. */
 export type CommentOnRowArguments = { number: number | string; body: string; aim?: string; run: AimedRun };

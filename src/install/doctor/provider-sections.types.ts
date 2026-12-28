@@ -1,7 +1,7 @@
 import type { PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
-import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { Check } from "./rows/check-row.types.ts";
 

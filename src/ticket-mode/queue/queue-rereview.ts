@@ -1,5 +1,5 @@
 // @ts-check
-import { isWatched } from "../board-view/pull-status-and-notes.ts";
+import { isWatched } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import { capPlannerRound } from "./queue-cap.ts";
 import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import type { PostedBlock, RereviewDue, RereviewStart } from "./queue-rereview.types.ts";

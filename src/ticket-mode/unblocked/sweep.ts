@@ -13,6 +13,7 @@
  * The pass also lists the blockers of queued tickets that nobody is working on (`dead-blockers/sweep.ts`, HEY-263), under the same source. The two halves fail apart: the one that fails keeps its last list.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { findingKeys, parkedKeys } from "../board-filing/descent/chains.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
@@ -26,9 +27,8 @@ import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { leftToAPersonBy, markQueuedBy } from "../queue/run-log.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import { claimantOf } from "../settings/settings.ts";
+import { claimantOf } from "../settings/instance-identity.ts";
 import { isInWork, takenState } from "../ticket-picking/pick-taken.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { idleTooLong, observe, queued, READ_EVERY_MS } from "./detect.ts";
 import type { IdleTicket, Listed, Reading } from "./detect.types.ts";
 import { load, save } from "./store.ts";

@@ -13,7 +13,7 @@ import type { DeclaredAccount, GhIdentityDependencies, HostConfigOf, HostRead } 
  *
  * `host` defaults to the real declaration because reading it is a local file read, never a network call or a `gh` spawn; tests that need a fixed answer pass `host` and `env`. An empty `GH_CONFIG_DIR` counts as unset, as the wrapper reads it, because JavaScript's falsy check agrees.
  *
- * The throw from `homeHostConfig()` is caught here, not left to crash the refusal path: `work-gate.ts` calls this when its own reads have already failed, and a second throw would turn the report into an uncaught exception. A systemd unit has no `HERDR_WORKSPACE_ID`, so it needs its own declaration, which `identityDrift` in `host-units.ts` covers. With neither variable set, the account is not read from the human's `~/.config/gh`, because that would name the very account the wrapper keeps an agent from acting as, and a person's own shell is refused too, since admin acts happen on the chairman's own machine.
+ * The throw from `homeHostConfig()` is caught here, not left to crash the refusal path: `work-gate.ts` calls this when its own reads have already failed, and a second throw would turn the report into an uncaught exception. A systemd unit has no `HERDR_WORKSPACE_ID`, so it needs its own declaration, which `identityDrift` in `host-units/` covers. With neither variable set, the account is not read from the human's `~/.config/gh`, because that would name the very account the wrapper keeps an agent from acting as, and a person's own shell is refused too, since admin acts happen on the chairman's own machine.
  *
  * @param deps the environment, the host declaration and the file reader, all optional
  * @param deps.env the variables the wrapper reads, process.env by default

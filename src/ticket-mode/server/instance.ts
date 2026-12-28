@@ -36,7 +36,7 @@ import { isHostFileReadable } from "../run-environment/host-file-check.ts";
 import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { liveProcessSeams, liveScopeSeams } from "../run-scope/live.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { claimantOf } from "../settings/settings.ts";
+import { claimantOf } from "../settings/instance-identity.ts";
 import { liveUnitsDownSeams } from "../units-down/live.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import type { BoardDependencies, PoolDependenciesRest } from "./board-types.types.ts";

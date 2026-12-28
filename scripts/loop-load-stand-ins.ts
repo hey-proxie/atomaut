@@ -14,10 +14,10 @@ import { defaultCatalog } from "../src/plugins/registry.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 import { BASE_ENV, privateBase } from "../src/test-host/private-temporary.ts";
 import { RUNS_CGROUP_ENV } from "../src/ticket-mode/host-memory/reading.ts";
+import { HOST_FILE_ENV } from "../src/ticket-mode/jobserver/ticket-state-directory.ts";
 import { accountMemoryBase, liveMemoryPlaceSeams, memoryBaseOf } from "../src/ticket-mode/memory-folder/place.ts";
 import { providersOfText } from "../src/ticket-mode/providers/providers.ts";
 import { LEGACY_TMP_ROOT_ENV } from "../src/ticket-mode/run-environment/legacy-temporary.ts";
-import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import type { BoardHold, EnvironmentInput, GhHold, HostFilesInput, MemoryBaseRemoval, StandInsInput, ThrowawayRun, ThrowawaySeams } from "./loop-load-stand-ins.types.ts";
 

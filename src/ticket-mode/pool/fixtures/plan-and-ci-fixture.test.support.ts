@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Blocker, Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { OUTCOME_SENT_BACK_FILE } from "../../pool-settle/pool-outcome-send-back.ts";
 import { pauseQueue } from "../../queue/queue-transitions.ts";
-import type { Blocker, Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "../pool.ts";
 import type { AttachedDescription, BatchSessionMade, BranchUpdatesAsked, FollowedState, PullLink, TalkLeftoverFields, WhileWorking, WithCi } from "./plan-and-ci-fixture.test.support.types.ts";

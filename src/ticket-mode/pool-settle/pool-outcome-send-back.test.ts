@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFile
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -16,7 +17,6 @@ import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.t
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { OutcomeKind } from "../ticket-source/outcome.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";

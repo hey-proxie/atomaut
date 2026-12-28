@@ -7,7 +7,7 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Adopted } from "./adopted.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import type { ObserveSpec } from "./observe.ts";
+import type { ObserveSpec } from "./observe/watch-model.types.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 

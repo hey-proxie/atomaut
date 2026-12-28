@@ -6,7 +6,7 @@
  * by whole items with an `omitted` note that says how to read the rest (A11-474). `board_status`'s detail leaves the finished runs out unless `finished: true` asks for a page of them. A board that does not answer is an answer to
  * `board_status` ("not answering: <why>"), since whether the board is up is the question it is for; every other tool is refused with the reason.
  */
-import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
 import { ATTENTION_LANES, countsOf } from "./attention/lanes.ts";

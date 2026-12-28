@@ -5,7 +5,7 @@ import { CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
 import { settingsOfBlock } from "../../plugins/loader.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, buildCatalog, defaultCatalog, pluginsOfConcern } from "../../plugins/registry.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
 

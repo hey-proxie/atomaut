@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { longWaits } from "../board-view/long-waits.ts";
 import { overlapHits, overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
-import { runActions, waitNote } from "../board-view/pull-status-and-notes.ts";
+import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { holdersOf } from "../idle-fill/detect.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { enqueue, type Entry, type Queue, retry } from "../queue/queue-entries-and-outcomes.ts";
@@ -13,7 +15,6 @@ import { recordReservations } from "../queue/queue-reserve.ts";
 import { finish, markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { listEntry } from "../queue-view/queue-view.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };

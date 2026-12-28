@@ -2,7 +2,7 @@
 /**
  * The brief of a new-ticket run whose tickets the board files (HEY-285): the request, choices, mode and repositories of the writer's brief, and in place of the tracker's filing tools the shape of the tickets it writes. PURE.
  */
-import { PRIORITIES } from "../../plugins/contracts/tracker.ts";
+import { PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";

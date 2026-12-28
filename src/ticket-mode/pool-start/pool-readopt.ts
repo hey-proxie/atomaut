@@ -2,7 +2,7 @@
 
 import { type ListedAgent, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import { publishBoardFigures } from "../board-figures/publish.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";

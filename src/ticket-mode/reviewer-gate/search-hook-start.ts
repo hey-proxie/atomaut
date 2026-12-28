@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { codexReview } from "../../run-eval/codex-reviewer.ts";
 import type { ReviewAsk } from "../../run-eval/codex-reviewer.types.ts";
-import { readTicketSettings } from "../settings/settings.ts";
+import { readTicketSettings } from "../settings/host-file-reading.ts";
 import { searchRootsOf } from "../wide-search/search-roots.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import { codexHookCommand, codexHookConfig, reviewerRoots } from "./search-hook.ts";

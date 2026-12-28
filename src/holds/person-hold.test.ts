@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { AT_2328, BOARD, BOARD_QUEUED, BOARD_READIED, DEQUEUED, DRAFTED, HEAD, HOLD_CASES, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, QUEUED, review } from "./person-hold.fixtures.ts";
 import { personHoldLine, personHoldOf, personHoldWords } from "./person-hold.ts";
 

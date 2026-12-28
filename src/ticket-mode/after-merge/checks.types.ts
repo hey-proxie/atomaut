@@ -1,6 +1,6 @@
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
 import type { CheckRecord, CheckResult, ChecksFile, Runner } from "./check-record.types.ts";
-import type { ObserveSpec } from "./observe.ts";
+import type { ObserveSpec } from "./observe/watch-model.types.ts";
 
 /** A run as the seeding reads it: its ticket, when it finished, and the After-merge lines the board listed for it. */
 /** A run as the seeding reads it: its ticket, when it finished, and the After-merge lines the board listed for it. */

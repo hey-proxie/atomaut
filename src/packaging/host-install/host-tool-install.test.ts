@@ -11,7 +11,8 @@ import { test } from "node:test";
 
 import { homeHostConfig, HostConfigRefusal, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
   from "../../host/host-config.ts";
-import { identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
+import { unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
+import { identityDrift } from "../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts";
 import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { handoffQueuePath, ledgerPathFrom } from "../../ticket-mode/seat-prompt/handoff-queue.ts";

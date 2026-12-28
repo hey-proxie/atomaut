@@ -1,7 +1,8 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { LedgerStore } from "./ledger.types.ts";
 
 /** The sweep the board calls on a cadence, each pass returning once it has acted. */

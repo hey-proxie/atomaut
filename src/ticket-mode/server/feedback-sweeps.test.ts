@@ -12,7 +12,7 @@ import { loadLedger, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { duringBoardStop } from "../pool/board-stop.ts";
 import { logOf } from "../queue/run-log.ts";
 import { type BoardDependencies, FEEDBACK_MS, idleBlockersOf, overrideOf, retroOf, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps } from "../server.ts";
-import { claimantOf } from "../settings/settings.ts";
+import { claimantOf } from "../settings/instance-identity.ts";
 import { board, inProgress, KEY, sayingOnStderr, sayingOnStderrSync, ticket } from "./board-fixture.ts";
 import type { QueuedLogLine, ScheduledSweep, Settled, TurnRun } from "./feedback-sweeps.types.ts";
 

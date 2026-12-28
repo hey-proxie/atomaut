@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { BOARD_LINES_2026_10_25 } from "../after-merge/board-lines-fixture.ts";
@@ -14,8 +15,7 @@ import { syncAfterMergeChecks } from "../after-merge/sweep.ts";
 import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
 import type { SessionAsksView } from "./session-asks.types.ts";
 

@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of one page of the closed rows on a Project: the repository, the cursor, the Project, and the executor that asks. */
 export type ClosedRowPageArguments = { owner: string; name: string; after: string | null; projectNumber: number; run: RowsRun };

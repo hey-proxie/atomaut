@@ -1,6 +1,6 @@
 /** Types of code-host-rows-classes. */
 
-import type { RowsRun } from "./code-host-rows.ts";
+import type { RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /** What a red check of a pull request's head says, read to the end: the branch the pull request is from, the workflow run the check belongs to (its name and which attempt it is) and the check job's whole log, escapes included. */
 export type RedCheckRead = Readonly<{ branch: string; workflow: string; runAttempt: number; log: string }>;

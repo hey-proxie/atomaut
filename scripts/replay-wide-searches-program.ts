@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 
-import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/host-file-reading.ts";
 import { searchRootsOf } from "../src/ticket-mode/wide-search/search-roots.ts";
 import { judgeSearch, SEARCH_TOOLS } from "../src/ticket-mode/wide-search/wide-search.ts";
 import type { SearchHost } from "../src/ticket-mode/wide-search/wide-search.types.ts";

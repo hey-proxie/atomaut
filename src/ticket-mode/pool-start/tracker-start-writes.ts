@@ -3,6 +3,7 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import { endingWith } from "../../lib/running-work.ts";
+import type { AutomaticCompletionUndo } from "../../plugins/contracts/tracker-records.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -11,8 +12,7 @@ import { underWay } from "../pool/work-under-way.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordMove } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletionComment, recordCompletedByPerson, recordReopened, recordReopenFailure } from "../queue/queue-next-step.ts";
-import { claimantOf } from "../settings/settings.ts";
-import type { AutomaticCompletionUndo } from "../ticket-source/source.ts";
+import { claimantOf } from "../settings/instance-identity.ts";
 import type { StartMove, UndoAutomaticCompletion, WriteAttempt } from "./tracker-start-writes.types.ts";
 
 const START_WRITE_WAITS_MS = ATTACH_WAITS_MS.slice(0, 2);

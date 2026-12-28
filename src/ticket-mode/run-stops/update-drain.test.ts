@@ -15,7 +15,7 @@ import { recordToolPin, requeueForUpdate } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 
 /**
  * 2026-10-21 at `hour:minute` in the viewer's zone, as the banner words a time of day.

@@ -2,7 +2,7 @@
 
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+import type { ReadCheck } from "../pr-state-machine/red-check-transitions.types.ts";
 
 /** Reads the text of a check's log into the line that says why it failed, or null. */
 export type LogReader = (text: string) => string | null;
