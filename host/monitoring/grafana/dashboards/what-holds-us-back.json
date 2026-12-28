@@ -398,6 +398,15 @@
           "legendFormat": "{{name}}"
         },
         {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (name) (atomaut_memory_services_bytes{host=~\"$host\"})",
+          "legendFormat": "{{name}} (service)"
+        },
+        {
           "refId": "B",
           "datasource": {
             "type": "prometheus",

@@ -49,7 +49,7 @@ test("HEY-143: a host that cannot be read says why, and a board that serves no p
 
 test("HEY-143: the line names each service that holds a token, and what it lately used when that is more", () => {
   const services = [{ service: "atomaut-herdr.service", bytes: 8 * GB, recentBytes: 8 * GB }, { service: "bookctx-mcp.service", bytes: GB, recentBytes: 10.7 * GB }];
-  assert.match(pressureLine({ services }), /; services: atomaut-herdr 8\.0 GB, bookctx-mcp 1\.0 GB \(lately 10\.7 GB\)$/);
+  assert.match(pressureLine({ services }), /; services: atomaut-herdr 8\.0 GB, bookctx-mcp 1\.0 GB \(held to 10\.7 GB\)$/);
 });
 
 test("HEY-156: board_status names what holds the tokens, who holds each lease, and what is kept for short work", () => {
