@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
@@ -51,7 +52,7 @@ function restoredHerdr(status: string) {
   const herdr: RestoredHerdr = { open: [{ label: LABEL, workspace_id: "w7", agent_status: status }], closed: [], started: [] };
   const run = async (arguments_: string[]): Promise<string> => {
     if (arguments_.includes("workspace") && arguments_.includes("close")) {
-      herdr.closed.push(arguments_.at(-1)!);
+      herdr.closed.push(present(arguments_.at(-1), "the last argument of the herdr call"));
       herdr.open = herdr.open.filter((each) => each.workspace_id !== arguments_.at(-1));
     }
     if (arguments_.includes("workspace") && arguments_.includes("list")) return JSON.stringify({ result: { workspaces: herdr.open } });
