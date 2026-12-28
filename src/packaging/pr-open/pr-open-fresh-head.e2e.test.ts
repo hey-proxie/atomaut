@@ -38,17 +38,19 @@ function installCachingGh(): FreshHeadHost {
   writeFileSync(stub, String.raw`#!/bin/sh
 case " $* " in *" -i "*) printf 'HTTP/2.0 200 OK\r\nEtag: "%s"\r\n\r\n' "$(cat "${head}")";; esac
 case "$*" in
+  */branches/*) echo stderr-of-branch-read >&2; cat "${head}";;
   */pulls/*) printf '{"ref":"${BRANCH}","oid":"%s"}\n' "$(cat "${head}")";;
-  *) cat "${head}";;
 esac
 `, { mode: 0o755 });
   const sandbox = { A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, A11Y_GH_READ_CACHE: "" };
-  substituteCodeHost(createCodeHost(fakePluginDependencies({ exec: (_file, commandArguments, options = {}) =>
+  const logged: string[] = [];
+  substituteCodeHost(createCodeHost(fakePluginDependencies({ log: (line) => { logged.push(line); }, exec: (_file, commandArguments, options = {}) =>
     realExec(WRAPPER, commandArguments, { ...options, env: { ...sandbox, ...options.env } }) })));
   const push = (oid: string) => writeFileSync(head, `${oid}\n`);
   push(OLD);
   return {
     push,
+    logged,
     cachedPrHead: () => rows().pullHeadForOpening({ repo: REPOSITORY, number: "7", run: rows().runnerWith() }),
     cachedBranchHead: () => rows().branchHeadForOpening({ repo: REPOSITORY, branch: BRANCH, run: rows().runnerWith() }),
   };
@@ -84,4 +86,10 @@ test("the branch head of another repository is read fresh too", () => {
   host.push(PUSHED);
   assert.equal(host.cachedBranchHead(), OLD, "the cache is live");
   assert.equal(defaultBranchHead(REPOSITORY, BRANCH), PUSHED);
+});
+
+test("the branch head read keeps gh's stderr to the failure", () => {
+  const host = installCachingGh();
+  defaultBranchHead(REPOSITORY, BRANCH);
+  assert.deepEqual(host.logged, []);
 });
