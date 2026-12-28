@@ -1,11 +1,12 @@
 import type { Dir } from "node:fs";
 import type { Budget } from "./bounded-removal.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { EmptierState } from "./set-aside-emptier.types.ts";
 /** Where the sweep looks and as whom: the directory (`/tmp`), the user whose entries it takes (the process's own when absent), and the `/proc` it asks which entries are open (the machine's when absent). */
 export type LegacyTemporary = Readonly<{ root: string; uid?: number; procRoot?: string }>;
 
-/** What the pool remembers of the sweeps between passes: how far into the directory the last pass of `/tmp` got, the half-removed trees to finish first, and when a backlog of run directories was last said. */
-export type LegacySweepState = { skip: number; doomed: string[]; backlogSaidAt?: number };
+/** What the pool remembers of the sweeps between passes: how far into the directory the last pass of `/tmp` got, the half-removed trees to finish first, and the emptier of the set-aside run directories. */
+export type LegacySweepState = { skip: number; doomed: string[]; emptier?: EmptierState };
 
 /** What one pass has to hand a removal: the config, the clock and the budget, and the open entries, asked for once and only when an entry is there to take. */
 export type Pass = { config: LegacyTemporary; uid: number; dev: number; now: number; budget: Budget; isKept: KeptName; open: OpenEntriesRead; guard: (path: string) => string };

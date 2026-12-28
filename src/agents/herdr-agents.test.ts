@@ -1,6 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { recordingHerdr } from "../packaging/wake/stand-ins-fixture.ts";
@@ -223,6 +223,23 @@ for (const [name, answer] of [["a workspace that closes", () => "{}"], ["a works
     assert.deepEqual(later.calls, sync.calls);
   });
 }
+
+test("HEY-513: a session started again under its label has both its folders made young before herdr is asked for its workspace", async () => {
+  const base = temporaryDirectory("async-pane-tmp-");
+  const memory = { base: temporaryDirectory("async-pane-memory-"), preload: "/state/preload.cjs" };
+  const folders = [base, memory.base].map((under) => join(under, "run-t-reviewer-1"));
+  for (const folder of folders) {
+    mkdirSync(folder, { mode: 0o700 });
+    utimesSync(folder, new Date(0), new Date(0));
+  }
+  const before = Date.now() - 1_000;
+  const youngAtCreate: boolean[] = [];
+  await openPaneAsync(async () => {
+    youngAtCreate.push(...folders.map((folder) => statSync(folder).mtimeMs >= before));
+    return "{}";
+  }, "reviewer-1", { env: {}, tmpBase: base, memory });
+  assert.deepEqual(youngAtCreate.slice(0, 2), [true, true]);
+});
 
 test("HEY-487: openPaneAsync gives the pane its memory folder, as openPane does", async () => {
   const base = temporaryDirectory("async-pane-tmp-");

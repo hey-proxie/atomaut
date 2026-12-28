@@ -7,9 +7,9 @@
  * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
  */
 import type { Ledger, Lease } from "./index.types.ts";
-import type { Lent } from "./ledger.types.ts";
+import type { Lent, LeaseHolder } from "./ledger.types.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
-import type { HostSample } from "../host-pressure/sample.types.ts";
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { floorOf } from "./floor.ts";
 import { isOfLease } from "./lease-parts.ts";
@@ -87,4 +87,10 @@ export const holderOf = ({ unit, pid }: Pick<Lease, "unit" | "pid">): string => 
 export function holderBytes(ledger: Ledger, sample: Pick<HostSample, "scopes">, unit: string | null): number {
   const isLeased = (scope: string): boolean => ledger.some((lease) => isOfLease(scope, lease.scope));
   return sample.scopes.filter((scope) => scope.unit === unit && !isLeased(scope.scope)).reduce((sum, scope) => sum + scope.bytes, 0);
+}
+
+/** What the holder of a new lease uses now, by `sample`: its `service`'s memory, else the scopes of its run `unit` that no lease of `ledger` names; nothing on a host that cannot be read. PURE. */
+export function usedNow(ledger: Ledger, sample: Sample, { unit, service }: LeaseHolder): number {
+  if ("unavailable" in sample) return 0;
+  return service === null ? holderBytes(ledger, sample, unit) : serviceBytes(sample, service);
 }

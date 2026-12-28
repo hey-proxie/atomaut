@@ -1,4 +1,4 @@
-import type { Budget } from "./index.types.ts";
+import type { Budget, Wanted } from "./index.types.ts";
 import type { Answer, Ask, Asker, Look } from "./index.types.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
@@ -13,7 +13,10 @@ export type Pending = Readonly<{ withdraw: () => void }>;
 export type Patience = { from: number; shortMs: number; shortAt?: number };
 
 /** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. */
-export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience }>;
+export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption }>;
+
+/** What an ask that books a parked lease again asks for: the lease, and exactly what it had. */
+export type Resumption = Readonly<{ id: string; wanted: Wanted }>;
 
 /** The ask cores are kept for, and how many leases of one job may be held past it. */
 export type Reservation = Readonly<{ waiter: Waiter; room: number }>;

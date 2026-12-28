@@ -170,6 +170,8 @@ export type PoolDependencies = Readonly<{
   hostView?: () => HostView;
   /** The commands that wait for a lease (HEY-496), sent with the board's figures; the instance gives the jobserver's. */
   budgetWaits?: () => readonly WaitingAsk[];
+  /** The folder of the host's suite slots, whose figures and idle ends the board reports (HEY-506); absent, none are. */
+  suiteSlotDirectory?: string;
   /** The board's own load (HEY-274), which the `board-load` item is judged from; the instance gives its own. Absent, as in every test that names none: nothing is judged. */
   boardLoad?: () => BoardLoadView;
   /** Reads how the auto-update stands, and starts it where a rename was cut short (HEY-280, `auto-update-watch/`); the instance passes the machine's. Absent, as in every test that names none: it is not watched. */

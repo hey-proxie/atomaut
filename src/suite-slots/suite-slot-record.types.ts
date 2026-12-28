@@ -20,3 +20,6 @@ export interface UnslottedRun { pid: number; nice: number; kind: "rstest" | "tsc
 
 /** One live process, as `/proc` shows it. */
 export interface LiveProcess { pid: number; ppid: number; nice: number; argv: string[] }
+
+/** Where a slot's lock file is, as `stat` names it: its device and its inode. */
+export type SlotFile = Readonly<{ dev: number; ino: number }>;

@@ -21,7 +21,7 @@ export const heldBackLeases = (ledger: Ledger, scopes: readonly ScopeSample[]): 
 /** `lease` as held back on `scopes`, as a list of one, or none when no quota holds it back. PURE. */
 function heldBackLease(lease: Lease, scopes: readonly ScopeSample[]): HeldBack[] {
   const { name, unit, service, scope, jobs } = lease;
-  if (scope === undefined) return [];
+  if (scope === undefined || lease.parked !== undefined) return [];
   const held = scopes.filter((each) => isOfLease(each.scope, scope) && isHeld(each));
   if (held.length === 0) return [];
   const own = held.find((each) => each.scope === scope);

@@ -9,32 +9,32 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { makeMemoryFolder, makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
 import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
-import { levelLine } from "../../lib/text/level-line.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { log } from "../pool/pool-state.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { sweepLegacyTemporary } from "./legacy-temporary.ts";
-import type { DirectorySweep, HeldDirectory, UnownedRunsOptions, RunDirectoryOptions, RunEndedOptions, NoteRemovalFailureOptions, Fate } from "./run-isolation.types.ts";
+import { emptierState, isSetAside, MACHINE_SEAMS, noteRemovalFailure, REMOVING_PREFIX, startEmptier } from "./set-aside-emptier.ts";
+import type { EmptierSeams } from "./set-aside-emptier.types.ts";
+import type { DirectorySweep, HeldDirectory, UnownedRunsOptions, RunDirectoryOptions, RunEndedOptions, Fate } from "./run-isolation.types.ts";
 export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryName } from "../../test-host/session-temporary.ts";
+export { REMOVING_PREFIX } from "./set-aside-emptier.ts";
 
 
 /**
- * The most entries one pass of the sweep removes, in the run directories and `/tmp` together. Removal is never one recursive `rm`, since a large directory operation is what took the host down, so a directory with thousands of entries goes over a few passes.
+ * The most entries one pass of the sweep removes in the memory folders, and in `/tmp` in a pool with no private base. Removal is never one recursive `rm`, since a large directory operation is what took the host down, so a directory
+ * with thousands of entries goes over a few passes. The run directories on the drive are not emptied in the pass (`set-aside-emptier.ts`).
  */
 export const MAX_REMOVALS_PER_PASS = 500;
 
-/** The most of {@link MAX_REMOVALS_PER_PASS} that `/tmp` gets in a pool with a private base: it is swept first, and the run directories have what it does not use. */
+/** The most entries a pass removes in `/tmp` in a pool with a private base. */
 export const LEGACY_REMOVALS_PER_PASS = 100;
 
-/** The least time between two lines saying the run directories' sweep is behind: a pass runs every few seconds. */
-const BACKLOG_SAY_MS = 60 * 60_000;
+/** The most ended run directories on the drive one pass sets aside: the rename is synchronous, and a pressed disk can hold it. */
+export const SET_ASIDE_PER_PASS = 5;
 
 /** How long a directory must have gone unmodified before the sweep takes it: a run being started has made its directory and not yet recorded its workspace. */
 export const SWEEP_GRACE_MS = 10 * 60_000;
-
-/** The name an ended run's folder is renamed to before its removal starts, so a removal a stop cut short is finished by a later pass. */
-export const REMOVING_PREFIX = `${RUN_TMP_PREFIX}removing-`;
 
 /** The folders given to a run since the pool's sweep began: the sweep read herdr's sessions before them, so it takes none of them. */
 const givenOut = new WeakMap<PoolContext, Set<string>>();
@@ -74,66 +74,53 @@ const memoryKeysOf = (environment: Record<string, string>): string[] =>
  */
 const queuedNames = (context: PoolContext): Set<string> => new Set(context.store.get().entries.map((entry) => runTemporaryName(entry.batch ?? entry.ticket.key)));
 /**
- * Sweep the legacy entries in `/tmp` (`legacy-temporary.ts`) and remove the run directories no held run or listed session owns, within {@link MAX_REMOVALS_PER_PASS} entries in all. Does nothing for a run directory when
+ * Sweep the legacy entries in `/tmp` (`legacy-temporary.ts`), set aside the run directories no held run or listed session owns, and start emptying them beside the pass (`set-aside-emptier.ts`). Does nothing for a run directory when
  * the pool gives runs no private directory (`context.runTmpBase` unset: every test, and an instance started without one), and nothing in `/tmp` when it names none. A directory that cannot be read or removed is said, and
- * tried at the next pass. Never throws. A pool with no private base has no run directory to list herdr for, so `/tmp` has the whole budget and its pass takes no turn of the event loop.
+ * tried again later. Never throws. A pool with no private base has no run directory to list herdr for, so `/tmp` has {@link MAX_REMOVALS_PER_PASS} and its pass takes no turn of the event loop.
  * @param context the pool's context
+ * @param seams the pause, pressure read and clock of the emptier
  */
-export function sweepRunTemporary(context: PoolContext): Promise<void> | void {
+export function sweepRunTemporary(context: PoolContext, seams: EmptierSeams = MACHINE_SEAMS): Promise<void> | void {
   givenOut.set(context, new Set());
   if (context.runTmpBase === undefined) return sweepLegacyTemporary(context, new Budget(MAX_REMOVALS_PER_PASS));
-  return sweepLegacyThenRunDirectories(context, context.runTmpBase);
+  return sweepLegacyThenRunDirectories(context, context.runTmpBase, seams);
 }
 
 /**
- * Sweep `/tmp` within {@link LEGACY_REMOVALS_PER_PASS}, then the run directories under `base` within what is left of the pass. `/tmp` goes first so that a backlog of run directories cannot take its turn.
- * The memory folders are swept by the same rule with removals of their own (HEY-487), so a full pass over the drive does not delay freeing memory.
+ * Sweep `/tmp` within {@link LEGACY_REMOVALS_PER_PASS}, then set aside at most {@link SET_ASIDE_PER_PASS} ended run directories under `base`.
+ * The memory folders are swept by the same rule and emptied in the pass (HEY-487): they are not on the drive, and freeing memory does not wait.
  * @param context the pool whose run directories are swept
  * @param base the directory the run directories are under
+ * @param seams the pause, pressure read and clock of the emptier
  */
-async function sweepLegacyThenRunDirectories(context: PoolContext, base: string): Promise<void> {
-  const legacy = new Budget(LEGACY_REMOVALS_PER_PASS);
-  await sweepLegacyTemporary(context, legacy);
-  const share = MAX_REMOVALS_PER_PASS - LEGACY_REMOVALS_PER_PASS + legacy.left;
-  const budget = new Budget(share);
+async function sweepLegacyThenRunDirectories(context: PoolContext, base: string, seams: EmptierSeams): Promise<void> {
+  emptierState(context);
+  await sweepLegacyTemporary(context, new Budget(LEGACY_REMOVALS_PER_PASS));
   let asked: Promise<Set<string> | null> | undefined;
   const listSessions = () => (asked ??= liveSessionNames(context));
-  await sweepRunDirectories({ context, base, budget, listSessions, make: (name) => makeRunTemporary(base, join(base, name)) });
-  if (budget.left === 0) sayBehind(context, base, share);
+  await sweepRunDirectories({ context, base, budget: new Budget(SET_ASIDE_PER_PASS), isEmptiedInPass: false, listSessions, make: (name) => makeRunTemporary(base, join(base, name)) });
+  startEmptier(context, base, seams);
   const memory = context.memory?.base;
-  if (memory !== undefined) await sweepRunDirectories({ context, base: memory, budget: new Budget(MAX_REMOVALS_PER_PASS), listSessions, make: (name) => makeMemoryFolder(memory, name) });
+  if (memory !== undefined) await sweepRunDirectories({ context, base: memory, budget: new Budget(MAX_REMOVALS_PER_PASS), isEmptiedInPass: true, listSessions, make: (name) => makeMemoryFolder(memory, name) });
 }
 
 /**
- * Say, at most once every {@link BACKLOG_SAY_MS}, that a pass used all it had on the run directories.
- * @param context the pool's context, for its clock and the time it was last said
- * @param base the directory the run directories are under
- * @param removed how many entries the pass removed there
- */
-function sayBehind(context: PoolContext, base: string, removed: number): void {
-  const state = context.legacySweep;
-  const now = context.now();
-  if (state.backlogSaidAt !== undefined && now - state.backlogSaidAt < BACKLOG_SAY_MS) return;
-  state.backlogSaidAt = now;
-  log(levelLine(`the clean-up of ${base} removed ${removed} entries in this pass, all it may: anything left goes in the next passes`, "info"));
-}
-
-/**
- * The run directories under the base nobody holds any more, removed within `budget`. herdr is asked once a pass, and only when a directory is there that no queue entry owns. The queue is read again after the answer: it moved while herdr listed.
+ * The run directories under the base nobody holds any more, taken within `budget`. herdr is asked once a pass, and only when a directory is there that no queue entry owns. The queue is read again after the answer: it moved while herdr listed.
  * @param sweep one base's sweep
  * @param sweep.context the pool's context
  * @param sweep.base the directory the run directories are under
- * @param sweep.budget the removals this pass may still make
+ * @param sweep.budget what this pass may still take: directories set aside, or entries removed where they are emptied in the pass
+ * @param sweep.isEmptiedInPass whether this pass empties what it sets aside
  * @param sweep.listSessions the pass's one listing of herdr's sessions
  * @param sweep.make how a held run's directory is made again
  */
-async function sweepRunDirectories({ context, base, budget, listSessions, make }: DirectorySweep): Promise<void> {
+async function sweepRunDirectories({ context, base, budget, isEmptiedInPass, listSessions, make }: DirectorySweep): Promise<void> {
   const names = await listRunDirectoryNames(base);
   if (names === null) return;
   const sessions = names.some((name) => !queuedNames(context).has(name)) ? await listSessions() : null;
   const held = heldNames(context);
   for (const name of held) await keepHeld({ context, base, name, make });
-  await removeUnownedRuns({ context, base, names: names.filter((each) => !held.has(each)), sessions, budget, make });
+  await removeUnownedRuns({ context, base, names: names.filter((each) => !held.has(each)), sessions, budget, isEmptiedInPass, make });
 }
 
 async function listRunDirectoryNames(base: string): Promise<string[] | null> {
@@ -146,31 +133,25 @@ async function listRunDirectoryNames(base: string): Promise<string[] | null> {
   }
 }
 
-async function removeUnownedRuns({ context, base, names, sessions, budget, make }: UnownedRunsOptions): Promise<void> {
+async function removeUnownedRuns({ names, sessions, ...sweep }: UnownedRunsOptions): Promise<void> {
   for (const name of names) {
-    const fate = isSetAside(name) ? "ended" : fateOf(name, queuedNames(context), sessions);
-    if (!(await didSweepOne({ context, base, name, fate, budget, make }))) return;
+    const fate = isSetAside(name) ? "ended" : fateOf(name, queuedNames(sweep.context), sessions);
+    await sweepOne({ ...sweep, name, fate });
   }
 }
 
-async function didSweepOne({ context, base, name, fate, budget, make }: RunDirectoryOptions): Promise<boolean> {
-  if (fate === "listed") await keepHeld({ context, base, name, make });
-  if (fate !== "ended") return true;
-  if (budget.left === 0) return false;
-  await removeEndedOrNote({ context, base, name, budget });
-  return true;
+/** Touch a listed directory, or take an ended one while the budget of `run` lasts: `fate` says which, and `make` makes a listed one again. Every name is looked at, whatever the budget. */
+async function sweepOne({ fate, make, ...run }: RunDirectoryOptions): Promise<void> {
+  if (fate === "listed") await keepHeld({ context: run.context, base: run.base, name: run.name, make });
+  if (fate === "ended" && run.budget.left > 0) await removeEndedOrNote(run);
 }
 
-async function removeEndedOrNote({ context, base, name, budget }: RunEndedOptions): Promise<void> {
+async function removeEndedOrNote(run: RunEndedOptions): Promise<void> {
   try {
-    await removeEnded({ context, base, name, budget });
+    await removeEnded(run);
   } catch (error) {
-    noteRemovalFailure({ error, base, name });
+    noteRemovalFailure({ error, base: run.base, name: run.name });
   }
-}
-
-function noteRemovalFailure({ error, base, name }: NoteRemovalFailureOptions): void {
-  if ((error as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directory ${join(base, name)} of a run that has ended could not be removed: ${(error as Error).message.split("\n", 1)[0]}`);
 }
 
 /**
@@ -216,31 +197,31 @@ async function touchRunDirectory(directory: string, at: Date): Promise<void> {
 }
 
 /**
- * Remove `name` under `base` if it is not a real directory (a symlink is removed as itself, never followed), or take its contents within the budget. A directory modified inside the grace is left. One entry is removed per call.
+ * Remove `name` under `base` if it is not a real directory (a symlink is removed as itself, never followed), or set it aside, and empty it within the budget where the pass does that. A directory modified inside the grace is left.
+ * A directory already set aside is left to the emptier where the pass does not empty.
  * @param request the directory to remove and what removes it
  * @param request.context the pool's context, for its clock
  * @param request.base the directory the run directories are under
  * @param request.name the run directory's name under `base`
- * @param request.budget the removals this pass may still make
+ * @param request.budget what this pass may still take
+ * @param request.isEmptiedInPass whether this pass empties what it sets aside
  */
-async function removeEnded({ context, base, name, budget }: RunEndedOptions): Promise<void> {
+async function removeEnded({ context, base, name, budget, isEmptiedInPass }: RunEndedOptions): Promise<void> {
+  if (!isEmptiedInPass && isSetAside(name)) return;
   const directory = join(base, name);
   const info = await lstat(directory);
-  if (!info.isDirectory()) {
-    return unlinkRun(directory, base, budget);
-  }
+  if (!info.isDirectory()) return unlinkRun(directory, base, budget);
   if (!isSetAside(name) && context.now() - info.mtimeMs < SWEEP_GRACE_MS) return;
   const doomed = isSetAside(name) ? directory : setAside({ context, base, name });
-  if (doomed !== null) await isRemovedWithin(doomed, (path) => requirePrivate(path, base), budget);
+  if (doomed === null) return;
+  if (isEmptiedInPass) await isRemovedWithin(doomed, (path) => requirePrivate(path, base), budget);
+  else budget.spend();
 }
 
 async function unlinkRun(directory: string, base: string, budget: RunEndedOptions["budget"]): Promise<void> {
   await unlink(requirePrivate(directory, base));
   budget.spend();
 }
-
-/** Whether `name` is of a folder already set aside: nobody's, since a run of that name has a folder of its own. */
-const isSetAside = (name: string): boolean => name.startsWith(REMOVING_PREFIX);
 
 /**
  * Rename the folder `name` of an ended run out of the way, in one step, before it is removed: the board works on while it is emptied, and a run that starts again under that name gets a fresh folder. The queue is read just before
@@ -250,7 +231,7 @@ const isSetAside = (name: string): boolean => name.startsWith(REMOVING_PREFIX);
  * @param run.base the directory the run directories are under
  * @param run.name the folder's name under `base`
  */
-function setAside({ context, base, name }: Omit<RunEndedOptions, "budget">): string | null {
+function setAside({ context, base, name }: Pick<RunEndedOptions, "context" | "base" | "name">): string | null {
   if (heldNames(context).has(name) || givenOut.get(context)?.has(name) === true) return null;
   const aside = join(base, `${REMOVING_PREFIX}${context.now()}-${name}`);
   renameSync(requirePrivate(join(base, name), base), requirePrivate(aside, base));
