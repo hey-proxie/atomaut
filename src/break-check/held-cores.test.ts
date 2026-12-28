@@ -6,8 +6,7 @@ import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts
 import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
 import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
 import { askerOver, heldBy } from "./held-cores.ts";
-import type { CopyKind, CopyPart, Cover, Held, MadeUpLease, TakePart, WaitingLease } from "./held-cores.types.ts";
-import type { HeldCoresSetup } from "./held-cores.types.ts";
+import type { CopyKind, CopyPart, Cover, Held, HeldCoresSetup, MadeUpLease, TakePart, WaitingLease } from "./held-cores.types.ts";
 
 const heldCoresOf = (setup: HeldCoresSetup) => heldBy(setup).take;
 
