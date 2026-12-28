@@ -91,7 +91,8 @@ function newestMissOfEach(context: PoolContext, repository: string): ReadonlyMap
  * @param runs the listed scheduled runs of the repository
  */
 async function settleMisses(context: PoolContext, repository: string, runs: readonly WorkflowRunBrief[]): Promise<void> {
-  for (const misses of missesByWorkflow(recordsOfRepository(context, repository))) await settleWorkflow(context, { repository, misses, runs });
+  const ofWorkflows = missesByWorkflow(recordsOfRepository(context, repository));
+  for (const misses of ofWorkflows) await settleWorkflow(context, { repository, misses, runs });
 }
 
 /**
