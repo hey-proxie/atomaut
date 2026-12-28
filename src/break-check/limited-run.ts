@@ -70,14 +70,24 @@ async function runScoped(run: LimitedRun, name: string): Promise<LimitedEnd> {
 async function endOfScoped(run: LimitedRun, name: string): Promise<ScopedEnd> {
   const child = started(scopedCommand(run, name), run);
   const output = keptOutput(child);
-  const abort = (): void => {
-    killIfRunning(-child.pid!);
-    void killScope(run.control, name);
-  };
+  const abort = (): void => killScoped(run, name, child);
   run.signal.addEventListener("abort", abort, { once: true });
-  const ended = await exitOf(child);
-  run.signal.removeEventListener("abort", abort);
-  return { ended, output };
+  return { ended: await exitUnder(run.signal, child, abort), output };
+}
+
+/** How `child` ended. The `abort` that waits on `signal` is taken off it then, and also when the command could not start: there is nothing to kill. */
+async function exitUnder(signal: AbortSignal, child: ChildProcess, abort: () => void): Promise<Ended> {
+  try {
+    return await exitOf(child);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/** Kill `child`, which started the command of a run, and its scope `name`, through the run's `control`. */
+function killScoped({ control }: LimitedRun, name: string, child: ChildProcess): void {
+  killIfRunning(-child.pid!);
+  void killScope(control, name);
 }
 
 const scopedCommand = ({ command, memoryBytes, timeLimitMs, quotaPercent, scopeOptions = [] }: LimitedRun, name: string): string[] => {

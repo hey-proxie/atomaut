@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
-import { clearScope, scopeProperties, scopeStop } from "./limited-run.ts";
+import { clearScope, limitedRun, scopeProperties, scopeStop } from "./limited-run.ts";
 
 const ended = (result: string, peak: number): UnitControl => ({
   systemctl: async (commandArguments) => (commandArguments[0] === "show" ? `ActiveState=failed\nResult=${result}\nMemoryPeak=${peak}\nMemoryMax=1000\n` : ""),
@@ -37,4 +37,17 @@ test("HEY-501: a copy's scope is held to its CPU quota and yields a busy core", 
   const properties = scopeProperties({ memoryBytes: 1000, timeLimitMs: null, quotaPercent: 250 });
   assert.deepEqual(properties.slice(properties.indexOf("CPUWeight=25") - 1, properties.indexOf("KillSignal=SIGKILL") - 1), ["-p", "CPUWeight=25", "-p", "CPUQuota=250%"]);
   assert.ok(scopeProperties({ memoryBytes: 1000, timeLimitMs: null }).every((each) => !each.startsWith("CPUQuota")));
+});
+
+test("a run that could not start is left alone by a later abort: there is no process to kill", async () => {
+  const asked: string[] = [];
+  const control = { systemctl: async ([verb]: readonly string[]) => {
+    asked.push(verb);
+    return "";
+  } };
+  const board = new AbortController();
+  const run = { command: ["true"], cwd: "/no-such-folder", environment: {}, isCaptured: false, memoryBytes: 1000, timeLimitMs: null, signal: board.signal, scope: "a.scope", control };
+  await assert.rejects(limitedRun(run), { code: "ENOENT" });
+  board.abort();
+  assert.deepEqual(asked, []);
 });

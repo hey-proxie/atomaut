@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import type { App } from "../../event-tunnel.types.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { POLL_SOURCE } from "./hint.ts";
 import type { ChangeHintSource } from "./hint.types.ts";
@@ -33,9 +34,10 @@ const NOTHING_TO_STOP: Stop = () => {};
 export async function startChangeHints({ reads, ...dependencies }: SourceDependencies & WithReads): Promise<Stop> {
   const later = (run: Stop, ms: number): void => void setTimeout(run, ms).unref();
   const report = readRequests({ reads, log: dependencies.log, later });
-  const source = await changeHintSourceOf(dependencies);
+  const queue = await receiverQueueOf(dependencies);
+  const source = await sourceFrom(queue, dependencies);
   const stops = [source.start(report)];
-  if (source.name === "webhook") stops.push(await redeliveryOf(dependencies));
+  if (typeof queue === "string") stops.push(await redeliveryOf(dependencies, queue));
   if (reads.listening !== undefined) stops.push(startListening(dependencies, reads.listening, report));
   return () => {
     for (const stop of stops) stop();
@@ -45,9 +47,10 @@ export async function startChangeHints({ reads, ...dependencies }: SourceDepende
 /**
  * Starts asking for failed deliveries again on a `webhook` host, and returns what stops it. A start that fails is said, and stops no other source.
  * @param dependencies the environment that names the host file, the log, the home directory and the clock
+ * @param queuePath the queue the receiver appends to, as the source was given it
  */
-async function redeliveryOf(dependencies: SourceDependencies): Promise<Stop> {
-  const started = await attemptAsync(() => startedRedelivery(dependencies));
+async function redeliveryOf(dependencies: SourceDependencies, queuePath: string): Promise<Stop> {
+  const started = await attemptAsync(() => startedRedelivery(dependencies, queuePath));
   if (started.ok) return started.value;
   dependencies.log(`change hints: failed deliveries are not asked for again: ${messageOf(started.error)}`);
   return NOTHING_TO_STOP;
@@ -60,11 +63,12 @@ async function redeliveryOf(dependencies: SourceDependencies): Promise<Stop> {
  * @param dependencies.log the log
  * @param dependencies.home the home directory
  * @param dependencies.now the clock
+ * @param queuePath the queue the receiver appends to
  */
-async function startedRedelivery({ env: environment, log, home = homedir(), now = Date.now }: SourceDependencies): Promise<Stop> {
+async function startedRedelivery({ env: environment, log, home = homedir(), now = Date.now }: SourceDependencies, queuePath: string): Promise<Stop> {
   const app = await schedulerApp(hostFilePath(environment, home));
   const { startRedelivery } = await import("./redelivery.ts");
-  return startRedelivery({ app, queuePath: (await queuePathOf(environment, home))!, log, now, schedule: everyMs });
+  return startRedelivery({ app, queuePath, log, now, schedule: everyMs });
 }
 
 /** The App of `github.identity.scheduler` in the host file at `path`, or null when that role is not an App's. */
@@ -126,11 +130,33 @@ async function lookAt(source: ListenSource, dependencies: SourceDependencies, re
  * @param dependencies the environment that names the host file, the state directory, the log, the home directory and the clock
  */
 export async function changeHintSourceOf(dependencies: SourceDependencies): Promise<ChangeHintSource> {
-  const { env: environment, stateDir: stateDirectory, log, home = homedir(), now = Date.now, book } = dependencies;
+  return sourceFrom(await receiverQueueOf(dependencies), dependencies);
+}
+
+/**
+ * The queue of this host's receiver, null when it has none, or that the host file could not be read, which is said. A start reads it once, so that every part of it has the same answer.
+ * @param dependencies the sources' dependencies
+ * @param dependencies.env the environment that names the host file
+ * @param dependencies.log the log
+ * @param dependencies.home the home directory
+ */
+async function receiverQueueOf({ env: environment, log, home = homedir() }: SourceDependencies): Promise<string | null | Unreadable> {
   const read = await attemptAsync(() => queuePathOf(environment, home));
-  if (!read.ok) log(`change hints: the host file's events could not be read, so the board learns of GitHub changes by its timers: ${messageOf(read.error)}`);
-  if (!read.ok || read.value === null) return pollSource(book, read.ok ? "none" : "unreadable");
-  return webhookSource({ queuePath: read.value, cursorPath: join(stateDirectory, CURSOR_ENTRY), now, log, schedule: everyMs, book });
+  if (read.ok) return read.value;
+  const because = messageOf(read.error);
+  log(`change hints: the host file's events could not be read, so the board learns of GitHub changes by its timers: ${because}`);
+  return { unreadable: because };
+}
+
+/**
+ * The source of a host whose receiver appends to `queue`, or the timers when it has none.
+ * @param queue the receiver's queue, as {@link receiverQueueOf} read it
+ * @param dependencies the state directory, the log, the clock and the book
+ */
+async function sourceFrom(queue: string | null | Unreadable, dependencies: SourceDependencies): Promise<ChangeHintSource> {
+  const { stateDir: stateDirectory, log, now = Date.now, book } = dependencies;
+  if (typeof queue !== "string") return pollSource(book, queue === null ? "none" : "unreadable");
+  return webhookSource({ queuePath: queue, cursorPath: join(stateDirectory, CURSOR_ENTRY), now, log, schedule: everyMs, book });
 }
 
 /**
