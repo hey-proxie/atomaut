@@ -66,14 +66,15 @@ export async function unpostedOf(on: ReviewedHead, { posted }: PostedCheck): Pro
 
 /**
  * Whether the verdict of the head of `state`, the pull request at `url`, is refused over the block of `reviewer` at an earlier commit (HEY-250), recorded already (`refusedOver`) or still only in the door's copy of a reviewer that has ended, in the
- * pool `context`. Posting it again, or starting another reviewer, would be refused the same way. A block that is dismissed ends it. No attempt can post it, so the caller keeps none, one an older board scheduled included.
+ * pool `context`. `isTurnLost` is the word of a restart pass that the reviewer has ended although its restored pane reads as working (HEY-550). Posting it again, or starting another reviewer, would be refused the same way. A block that is dismissed ends it. No attempt can post it, so the caller keeps none, one an older board scheduled included.
  */
-export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state }: ReviewedHead): Promise<boolean> {
+export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state }: ReviewedHead, isTurnLost = false): Promise<boolean> {
   const look = context.reviewerMemory.looks.get(`${url}@${state.head}`);
   if (look === undefined || earlierBlock(state.reviews, state.head) === null) return false;
   if (look.refusedOver !== undefined) return true;
   const ref = { pr: url, head: state.head };
-  return await reviewer.settled(ref) !== "working" && await wasRefusedNotConvincedSince(reviewer, ref, look.at);
+  const isOver = isTurnLost || await reviewer.settled(ref) !== "working";
+  return isOver && await wasRefusedNotConvincedSince(reviewer, ref, look.at);
 }
 
 /**
@@ -181,14 +182,15 @@ function rereviewCycle(on: ReviewedHead): VerdictCycle | null {
 /** What a fresh re-review answers while the run's worker is working: it waits (A11-274), so the reviewer never reads a description the worker is still editing. */
 const WORKER_AT_WORK: StartAnswer = { refusal: null, tookOver: null, skipped: "working" };
 
-/** Starts the fresh re-review of the head of `on` that stands in for `owed`, unless it is to wait; `how` is what the cycle asks of the start. */
+/** Starts the fresh re-review of the head of `on` that stands in for `owed`, unless it is to wait; `how` is what the cycle asks of the start. A first attempt (`isStillEnded` given) closes no pane: it comes after 25 s of quiet, and the feedback sweep closes one once `settled` confirms it ended. */
 async function startFreshRereview(on: ReviewedHead, owed: UnpostedRereview, how: FreshStart): Promise<StartAnswer> {
   const { ctx: context, reviewer, url, state } = on;
   const held = heldBy(context, url);
   const { counts, ...look } = how;
   const started = held === undefined || canRereviewDecision(held) ? await startOnLookingAgain(on, { posted: owed.posted, ...look }, () => rereviewInPlace({ ...on, fresh: { counts } }, owed.answered))
     : WORKER_AT_WORK;
-  if (started === WORKER_AT_WORK || isLeavingPaneIdle(started)) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
+  const isForSweepToClose = how.isStillEnded !== undefined;
+  if (!isForSweepToClose && (started === WORKER_AT_WORK || isLeavingPaneIdle(started))) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
   return started;
 }
 
@@ -263,7 +265,7 @@ function scheduleRetry(context: PoolContext, { url, key, reason, wait = VERDICT_
 }
 
 /**
- * A head the pool `context` gave up on in `cycle` (A11-485): before its retry time the line says when it is; from then, while the pull request is open, the cycle starts again with a fresh reviewer, its attempts counted from none, so it has its own prompt and its own
+ * A head the pool `context` gave up on in `cycle` (A11-485): before its retry time the line says when it is; from then, while the pull request is open, the cycle starts again with a fresh reviewer, its attempts counted from none, so it has its own fresh start and its own
  * reposts. Recorded BEFORE the start, as every start is. A refused start is scheduled again, and is not counted as herdr's refusal of the head (`counts: false`): two refused retries must not hand the head to a person.
  * A pull request GitHub shows merged or closed owes no verdict, and nothing is said; its memory is forgotten when it is retired. While the reviewer still works, or the pull request cannot be read, the line and its retry time stay,
  * so a retry that stays overdue is still seen by the `unrouted-human-wait` signal. A retry the pool finds it owes nothing after all, looking again right before the start (A11-519), starts nothing: a review posted meanwhile ends

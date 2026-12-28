@@ -23,7 +23,7 @@ const BETWEEN_TURNS_STATUSES: ReadonlySet<string> = new Set(["idle", "done"]);
 
 /**
  * How long a reviewer must be read idle or done, with no other read between, before its turn is taken as over (A11-519): longer than a pause between the steps of a turn, and well inside the pool's fifteen-minute
- * retry (A11-485), so a reviewer that really ended still gets its prompt and its fresh start within a sweep or two.
+ * retry (A11-485), so a reviewer that really ended still gets its fresh start within a sweep or two.
  */
 export const REVIEWER_ENDED_CONFIRM_MS = 3 * 60_000;
 

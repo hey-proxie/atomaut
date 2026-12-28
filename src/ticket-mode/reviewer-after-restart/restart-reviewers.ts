@@ -124,7 +124,7 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   if (state === null) throw new Error("the pull request could not be read");
   const { head } = state;
   const key = `${url}@${head}`;
-  if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(pass, url, state)) return null;
+  if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(pass, url, state, isTurnEndedByRestart(pass, { pr: url, head }))) return null;
   const posted = isReviewPostedAt(state.reviews, head);
   if (posted && !await isRereviewCutShort(pass, url, state)) return null;
   const rereview = posted || isRereviewOfEarlier(pass.ctx, key, state);
@@ -132,11 +132,11 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   return lost === null ? null : { head, rereview, posted, ...lost };
 }
 
-/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250); or with word that it can give none (HEY-275), kept here when no sweep has seen it yet. */
-async function hasRunToItsEnd({ ctx, reviewer }: Pass, url: string, state: ReviewState): Promise<boolean> {
+/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250); or with word that it can give none (HEY-275), kept here when no sweep has seen it yet. `isTurnLost` says the restart ended its turn, whatever its pane reads. */
+async function hasRunToItsEnd({ ctx, reviewer }: Pass, url: string, state: ReviewState, isTurnLost: boolean): Promise<boolean> {
   const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
-  if (await keepUnseenBlock({ ctx, reviewer, url, state })) return true;
-  return look?.asked !== undefined || look?.refusedOver !== undefined || await isRefusedOverEarlier({ ctx, reviewer, url, state });
+  if (await keepUnseenBlock({ ctx, reviewer, url, state }, isTurnLost)) return true;
+  return look?.asked !== undefined || look?.refusedOver !== undefined || await isRefusedOverEarlier({ ctx, reviewer, url, state }, isTurnLost);
 }
 
 /**
@@ -197,16 +197,23 @@ function isWrittenSince(file: string | null, since: number): boolean {
  */
 async function lostPaneOf(pass: Pass, ref: ReviewerRef): Promise<LostPane | null> {
   if (await pass.reviewer.settled(ref) !== "working") return pass.ctx.reviewerReposts.get(`${ref.pr}@${ref.head}`)?.retryAt === undefined ? {} : null;
-  return pass.restart !== "instance" && didStartBeforeHerdr(pass, ref) ? { turnLost: true } : null;
+  return isTurnEndedByRestart(pass, ref) ? { turnLost: true } : null;
+}
+
+/** Whether the restart of `pass` ended the turn of the reviewer for `ref`: herdr's own did, to one started before it (HEY-550). */
+function isTurnEndedByRestart(pass: Pass, ref: ReviewerRef): boolean {
+  return pass.restart !== "instance" && didStartBeforeHerdr(pass, ref);
 }
 
 /**
- * Whether the reviewer for the head of `ref` in `ctx` was started before herdr, which started at `herdrStartedMs`. Its start is the newest one counted for the head, written once the port says the reviewer started, so one started while
- * herdr restarted is not taken as older than its pane. With none counted (they are kept an hour), it is its look's, written before the start.
+ * Whether the reviewer for the head of `ref` in `ctx` was started before herdr, which started at `herdrStartedMs`. Its start is the later of its look's, written before the start, and the newest one counted for the head, written once the port says
+ * the reviewer started: one started while herdr restarted is not taken as older than its pane, and neither is one whose start was not yet counted when the board was replaced.
  */
 function didStartBeforeHerdr({ ctx, herdrStartedMs }: Pass, ref: ReviewerRef): boolean {
   const key = `${ref.pr}@${ref.head}`;
   const look = ctx.reviewerMemory.looks.get(key);
-  const started = ctx.reviewerMemory.starts.findLast((start) => start.key === key)?.at ?? (look === undefined ? undefined : startOfLook(look));
-  return started !== undefined && herdrStartedMs !== null && started < herdrStartedMs;
+  const counted = ctx.reviewerMemory.starts.findLast((start) => start.key === key)?.at;
+  const looked = look === undefined ? undefined : startOfLook(look);
+  if (herdrStartedMs === null || counted === undefined && looked === undefined) return false;
+  return Math.max(counted ?? 0, looked ?? 0) < herdrStartedMs;
 }

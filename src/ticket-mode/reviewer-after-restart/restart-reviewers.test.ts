@@ -136,6 +136,24 @@ test("HEY-550: a reviewer's start is the newest one counted for its head, so one
   assert.deepEqual(run.reviewed, [other.url], "another head's start says nothing of this one");
 });
 
+test("HEY-550: a look later than every counted start is the reviewer's start, as when the board was replaced before counting it", async () => {
+  const run = await world();
+  const { key } = await startedPull(run, { at: AFTER });
+  run.memory.starts.push({ key, at: BEFORE, restart: false });
+  await run.pass(HERDR);
+  assert.deepEqual(run.reviewed, []);
+});
+
+test("HEY-550: a restored pane that reads working over unseen word that no verdict can be given is left alone, and the word is kept", async () => {
+  const run = await world();
+  const { url, head, key } = await startedPull(run);
+  const blocked = { fault: "environment", command: "pnpm test", reason: "The sandbox is read-only", at: AFTER } as const;
+  run.reviewer.wroteBlock({ pr: url, head }, blocked);
+  await run.pass(HERDR);
+  assert.deepEqual(run.reviewed, []);
+  assert.deepEqual(run.memory.reposts.get(key)?.blocked, blocked);
+});
+
 test("HEY-550: no working reviewer is taken as lost when herdr's start was never read, or nothing says when the reviewer started", async () => {
   const unread = await world();
   await startedPull(unread);

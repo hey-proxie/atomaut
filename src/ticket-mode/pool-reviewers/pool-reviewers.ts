@@ -139,12 +139,12 @@ function reviewPull(look: Readonly<PullLook>): Promise<Readonly<PullReading> | n
 
 /**
  * Keeps the word of the reviewer of the head of `on` that it can give no verdict (HEY-275) when no sweep has seen it yet, and answers whether the head is blocked. For the pass after a restart, which would take that reviewer for a lost one: one still at work may yet
- * give a verdict, and a verdict file written since the reviewer started wins, and is the pass's to post.
+ * give a verdict, unless the pass knows `isTurnLost` (HEY-550): a restored pane reads as working. A verdict file written since the reviewer started wins, and is the pass's to post.
  */
-export async function keepUnseenBlock(on: ReviewedHead): Promise<boolean> {
+export async function keepUnseenBlock(on: ReviewedHead, isTurnLost = false): Promise<boolean> {
   const { ctx: context, reviewer, url, state } = on;
   if (isReviewBlocked(context, url, state.head)) return true;
-  if (await hasWrittenVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
+  if (await hasWrittenVerdictSinceStart(on) || !isTurnLost && await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
   const look = context.reviewerMemory.looks.get(`${url}@${state.head}`);
   return shouldKeepBlock(on, look !== undefined && isReviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
 }

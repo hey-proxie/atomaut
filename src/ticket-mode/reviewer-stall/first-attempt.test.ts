@@ -66,6 +66,10 @@ async function board({ kind = "first review", repost }: BoardSetup = {}) {
   });
   Object.assign(host, { readReviewState: async (...given: Parameters<typeof readReviewState>) => { reads.push(clock.now); return readReviewState(...given); } });
   let looks = 0;
+  const workerStarts = () => {
+    const held = fixture.store.get();
+    fixture.store.set({ ...held, entries: [{ ...held.entries[0], phase: "running" }] });
+  };
   const look = async (output: string, rest: Pane) => {
     clock.now = START + looks * STALL_LOOK_MS;
     looks += 1;
@@ -79,7 +83,7 @@ async function board({ kind = "first review", repost }: BoardSetup = {}) {
   const work = async () => { for (let each = 0; each < WORKING_LOOKS; each += 1) await look(`step ${each}`, {}); };
   const lastLookAt = () => START + (looks - 1) * STALL_LOOK_MS;
   const restarted = () => reviewer.started.length - startedBefore;
-  return { reviewer, ref, url, host, clock, sent, reads, restarted, look, lookAtGonePane, work, lastLookAt };
+  return { workerStarts, reviewer, ref, url, host, clock, sent, reads, restarted, look, lookAtGonePane, work, lastLookAt };
 }
 
 /** Makes the head of `url` one with a block to answer on its `pull` and a re-review under way, as the pool keeps it under `stateDirectory`, with `repost` as its record when given. */
@@ -204,6 +208,15 @@ test("HEY-550: no fresh reviewer is started when the last read finds the reviewe
   assert.equal(await startedAfterLastRead({ output: "more", error: null, idle: true }), 0);
   assert.equal(await startedAfterLastRead({ output: "done", error: "at capacity", idle: true }), 0);
   assert.equal(await startedAfterLastRead({ unread: "the pane could not be read" }), 0);
+});
+
+test("HEY-550: a quiet re-reviewer whose run's worker is working is neither replaced nor closed by the first attempt", async () => {
+  const run = await board({ kind: "re-review" });
+  await run.work();
+  run.workerStarts();
+  run.reviewer.wrote(run.ref, null);
+  for (let each = 0; each < 4; each += 1) await run.look("done", IDLE);
+  assert.deepEqual([run.restarted(), run.reviewer.closed], [0, []]);
 });
 
 test("HEY-550: a re-reviewer heard again at the last read is left alone, not closed", async () => {
