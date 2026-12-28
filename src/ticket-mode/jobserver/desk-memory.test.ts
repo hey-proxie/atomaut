@@ -340,7 +340,7 @@ test("HEY-525: an elastic lease that asks often and does not grow still gives ba
   asked(made.desk, { pid: 2, name: "other", jobs: 8 });
   const ask = { pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: 4, perJobBytes: GB, running: 1 };
   made.desk.share(ask);
-  for (const minutes of [1, 1, 1, 1]) {
+  for (const minutes of [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]) {
     look(made, { bytes: 0.4 * GB, minutes });
     made.desk.share(ask);
   }
