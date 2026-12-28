@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
 import { ticket, clones, review } from "./brief-fixture.ts";
+import { declare } from "../queue/queue-declarations.ts";
 import type { BriefOptions, ClosingSentences } from "./outcome-and-wait-rules.types.ts";
 
 const briefWithClosingKeywords = (keywords?: ClosingSentences) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...(keywords ? { keywords } : {}) });
@@ -90,6 +91,16 @@ test("A11-168: every brief tells the worker to begin a numbered plan's Partial l
   assert.ok(brief.includes("When the plan has numbered steps, the `Partial:` line begins `step <N> of <M>`, and the last step's pull request names the ticket `Closes NBF-1270` and has no `Partial:` line."));
   assert.ok(brief.includes("has no `Partial:` line. When a step takes more than one pull request, each one but the one that finishes it names in its `Partial:` line the last step finished (`step 0 of <M>` before any is) and also has a line `Part-of: step <K> of <M>` naming the step it is part of, so the reviewer judges it against that step."), "HEY-323");
   assert.ok(brief.includes("When the plan has numbered steps, `partial` begins `step <N> of <M>`: the board queues step N + 1 when that pull request merges."));
+});
+
+test("HEY-524: the brief's wording for pull requests that finish a step together is one `declare` reads as finishing it", () => {
+  const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+  assert.ok(brief.includes("When your pull requests finish step <K> together (the last step too), each names the ticket `Refs NBF-1270`, has that `Part-of:` line and a `Partial:` line that reads `step <K-1> of <M>; step <K> finishes when <the other pull requests> have merged`, naming each one by its web address or as `<owner>/<repo>#<n>`, and the board finishes the step once all of them have merged."));
+  const template = /a `Partial:` line that reads `([^`]+)`/.exec(brief)![1];
+  const other = "https://github.com/a11ign/agent-org/pull/2";
+  const remains = template.replace("<K-1>", "1").replaceAll("<K>", "2").replaceAll("<M>", "2").replace("<the other pull requests>", () => other);
+  const read = [{ url: "https://github.com/a11ign/agent-org/pull/1", declaration: { kind: "partial" as const, remains }, partOf: { step: 2, of: 2 } }];
+  assert.equal(declare(read, 2, new Set([other])).kind, "closes");
 });
 
 test("A11-173: rule 6 and the outcome section say partial is build work a later run does, After-merge lines are not partial, and a run's sibling pull requests say Refs with no partial", () => {
