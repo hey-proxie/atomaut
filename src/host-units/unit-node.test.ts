@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// requires: history
 /**
  * HEY-35: A SHIPPED UNIT STARTS `%h/.local/bin/node`, AND ON A HOST WHOSE NODE IS ELSEWHERE NOTHING PUT ONE THERE. Every such unit installed, read current, and failed `203/EXEC`, so the `/tmp`
  * janitor had never run. Both installs link the node they run under, and `host:check` says when a unit's node is not there.

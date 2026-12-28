@@ -1,12 +1,12 @@
 /**
- * Declared requirements (`// requires:`, `History: full`) and duplicate Acceptance sections, and what each does to the report.
+ * The history a test file asks about, the `History: full` declaration, and duplicate Acceptance sections, and what each does to the report.
  */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyCommand, acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { extractAcceptanceSection, unmetCommandRequirements } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { testFileRequirements, unmetRequirements, hasFullHistoryDeclaration, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { hasFullHistoryDeclaration, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, REAL_FILE, HISTORY_FIXTURE } from "./acceptance-commands-fixture.ts";
 
 const NO_HISTORY = { history: false, token: false, fleet: false };
@@ -15,48 +15,6 @@ const WITH_HISTORY = { history: true, token: false, fleet: false };
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
-
-test("#510 testFileRequirements: parses a comma-separated `// requires:` header, trimmed", () => {
-  assert.deepEqual(testFileRequirements("// requires: history, token\nrest of file"), ["history", "token"]);
-});
-
-test("#510 testFileRequirements: absent header is an empty list, not an error", () => {
-  assert.deepEqual(testFileRequirements("no header here at all"), []);
-});
-
-test("#510 testFileRequirements: found ANYWHERE in the file, not windowed to the first few lines -- this "
-  + "repo's own test files carry long doc-comment headers before any `//` line (see HISTORY_FIXTURE)", () => {
-  const text = "/**\n * a long doc comment\n * spanning several lines\n */\n// requires: history\nimport x;";
-  assert.deepEqual(testFileRequirements(text), ["history"]);
-});
-
-test("#510 unmetRequirements: an UNKNOWN requirement word reads as unmet, never silently satisfied -- a "
-  + "typo must never read as \"needs nothing\"", () => {
-  assert.deepEqual(unmetRequirements(["gpu"], WITH_HISTORY), ["gpu"]);
-});
-
-test("#510 unmetRequirements: a satisfied requirement is filtered out", () => {
-  assert.deepEqual(unmetRequirements(["history"], WITH_HISTORY), []);
-});
-
-test("#510 unmetCommandRequirements: the REAL history fixture, against a job with no history, names "
-  + "itself as the declaring file", () => {
-  assert.deepEqual(
-    unmetCommandRequirements(`npx tsx --test ${HISTORY_FIXTURE}`, NO_HISTORY),
-    [{ requirement: "history", files: [HISTORY_FIXTURE] }]);
-});
-
-test("#510 unmetCommandRequirements: the same fixture against a job WITH history has nothing unmet", () => {
-  assert.deepEqual(unmetCommandRequirements(`npx tsx --test ${HISTORY_FIXTURE}`, WITH_HISTORY), []);
-});
-
-test("#510 unmetCommandRequirements: a file with no `// requires:` header at all names nothing", () => {
-  assert.deepEqual(unmetCommandRequirements(`npx tsx --test ${REAL_FILE}`, NO_HISTORY), []);
-});
-
-test("#510 unmetCommandRequirements: a non-`tsx --test` command is never inspected", () => {
-  assert.deepEqual(unmetCommandRequirements("npm run lint", NO_HISTORY), []);
-});
 
 test("#510 classifyCommand: the real history fixture is REFUSED, named, when the job has no history", () => {
   const result = classifyCommand(`npx tsx --test ${HISTORY_FIXTURE}`, { capabilities: NO_HISTORY });
@@ -74,14 +32,6 @@ test("#510 classifyCommand: MUTATION TARGET -- the identical command is runnable
 test("#510 classifyCommand: defaults to FULL_CAPABILITIES when no capabilities are passed, so every "
   + "existing caller/test that never mentions capabilities is unaffected", () => {
   assert.deepEqual(classifyCommand(`npx tsx --test ${HISTORY_FIXTURE}`), { verdict: "runnable" });
-});
-
-test("#510 classifyCommand: a hypothetical `requires: token` is refused the same way, proven at the "
-  + "pure-function layer since no real file in this repo declares it yet", () => {
-  const text = "// requires: token\nrest of file";
-  const unmet = unmetRequirements(testFileRequirements(text), NO_HISTORY);
-  assert.deepEqual(unmet, ["token"], "token is structurally false in every real job -- FULL_CAPABILITIES "
-    + "in a test is the only way this requirement is ever satisfied");
 });
 
 test("#497 hasFullHistoryDeclaration: a bare `History: full` line is recognised", () => {

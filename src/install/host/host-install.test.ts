@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// requires: history
 /**
  * A11-354: THE UPDATE RUNS THE HOST INSTALL FROM THE INSTALLED RELEASE.
  *

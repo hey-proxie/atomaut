@@ -9,7 +9,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { unmetCommandRequirements } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { startFixtureProject, REAL_FILE, spell, writeSyntheticMixedModule, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
 import type { FileNamingSpelling, MaybeReasonedVerdict } from "./named-test-files.types.ts";
 
@@ -62,7 +61,6 @@ test("#2221 THE SAME FILE, THE SAME COMMAND, once the job HAS the capability: no
 
 test("#2221: `--config <file>` names a file that exists and is no test -- it is NOT read as one", () => {
   assert.deepEqual(unmetCommandClosureRequirements(`${RSTEST} --include ${REAL_FILE}`, NO_CAPABILITIES), []);
-  assert.deepEqual(unmetCommandRequirements(`${RSTEST} --include ${REAL_FILE}`, NO_CAPABILITIES), []);
 });
 
 function assertEveryNamedFileReported(directory: string): void {
@@ -103,24 +101,6 @@ test("a test file whose imports reach `gh` RUNS in a job with no login, in every
   const directory = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
   try {
     assertReachingGhIsNotCharged(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertRequiresHeaderChargedForRstest(directory: string): void {
-  const file = join(directory, "needs-history.test.mjs");
-  writeFileSync(file, "// requires: history\nexport {};\n");
-  assert.deepEqual(unmetCommandRequirements(`npx rstest run --include ${file}`, NO_CAPABILITIES),
-    [{ requirement: "history", files: [file] }]);
-  assert.deepEqual(
-    unmetCommandRequirements(`npx rstest run --include ${file}`, { ...NO_CAPABILITIES, history: true }), []);
-}
-
-test("#2221: a header-declared `// requires:` is charged for a named rstest file too", () => {
-  const directory = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
-  try {
-    assertRequiresHeaderChargedForRstest(directory);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

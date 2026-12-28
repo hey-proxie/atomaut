@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the slow-core check reads this declaration only from a line comment
-// slow-core: no-late-end -- its subject is a test run ended at a deadline or by an interrupt, and a run ended late starts more programs
 /** HEY-441: the command on a small checkout whose test files depend on speed, or do not. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,6 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { ENDS_ON_TIME } from "../../../scripts/slow-core/ends-on-time.ts";
 import { runFiles } from "../../../scripts/slow-core/run.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
@@ -84,12 +83,12 @@ test("a file whose count moves with speed and a file that fails only when slow a
   assert.match(output, /::error::src\/starved\.e2e\.test\.ts: passed in the normal run and failed in the run on a slow core/);
 });
 
-test("a steady file is green, and so is one that opts out of the late end its count depends on", () => {
-  const optedOut = `// slow-core: no-late-end -- its subject is how quickly the board is ended\n${COUNTS_ON_SPEED}`;
-  const root = checkoutWith({ "src/steady.e2e.test.ts": STEADY, "src/ends.e2e.test.ts": optedOut });
-  const { status, output } = command(root, ["--files", "src/steady.e2e.test.ts,src/ends.e2e.test.ts"]);
+test("a steady file is green, and so is a listed one whose count depends on when its programs end", () => {
+  const [listed] = Object.keys(ENDS_ON_TIME);
+  const root = checkoutWith({ "src/steady.e2e.test.ts": STEADY, [listed]: COUNTS_ON_SPEED });
+  const { status, output } = command(root, ["--files", `src/steady.e2e.test.ts,${listed}`]);
   assert.equal(status, 0, output);
-  assert.match(output, /::notice::src\/ends\.e2e\.test\.ts: opts out of the late end/);
+  assert.ok(output.includes(`::notice::${listed}: opts out of the late end`), output);
   assert.match(output, /steady\.e2e\.test\.ts -- normal: 1 programs, pass; late end: 1 programs, pass; slow core: 1 programs, pass/);
 });
 

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// requires: history
 /**
  * Import `host-units-project.ts` first: it names the fixture project the tool resolves at import.
  * The tests import `host-units.ts`, which reads git history to say where an orphaned unit came from.

@@ -6,14 +6,14 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { sandboxGitEnvironment } from "../../src/lib/git-environment.ts";
 import { holdSuiteSlot } from "../../src/suite-slots/suite-slot-hold-program.ts";
 import { loadSources } from "../rstest/import-graph.ts";
 import { checkFiles } from "./check.ts";
 import { chooseFiles } from "./choose.ts";
-import { isOptedOut } from "./opt-out.ts";
+import { ENDS_ON_TIME } from "./ends-on-time.ts";
 import { runFiles } from "./run.ts";
 
 const MODULE_FILE = /^(src|plugins|scripts|ui\/src)\/.*\.(ts|tsx|mjs)$/;
@@ -64,7 +64,7 @@ async function check(files: readonly string[]): Promise<number> {
     console.log("slow-core: the change affects no end-to-end test file");
     return 0;
   }
-  const onTime = new Set(files.filter((file) => isOptedOut(file, readFileSync(join(root, file), "utf8"))));
+  const onTime = new Set(files.filter((file) => Object.hasOwn(ENDS_ON_TIME, file)));
   await holdSuiteSlot({ label: `slow-core (${root})` });
   const core = values.core === undefined ? firstAllowedCore() : Number(values.core);
   const isGreen = await checkFiles({ root, files, onTime, core, budgetMs: BUDGET_MS, run: runFiles, say: (line) => console.log(line) });

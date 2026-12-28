@@ -1,6 +1,4 @@
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// STAYS npm: the third runner is npm itself, found through `npmCliScriptCandidates`, and a machine with no corepack has nothing else to run pnpm by.
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { npmCliScriptCandidates } from "../../lib/npm-cli-executable.ts";
@@ -14,6 +12,7 @@ export const COREPACK_FIXES = ["brew install corepack", "npm install -g corepack
 
 /**
  * Run the pinned pnpm with `args` through the first runner that exists, and say which. Throws, naming both fixes, when none does.
+ * The third runner is npm itself, found through `npmCliScriptCandidates`: a machine with no corepack has nothing else to run pnpm by.
  * It asks for an exact version, never the pnpm on PATH or corepack's default, since either can be a version the machine's corepack cannot start.
  * Homebrew's node and Node 25 and later ship no corepack, so with none beside node or on PATH, the npm every machine has runs pnpm instead.
  * @param arguments_ the arguments to pass to pnpm

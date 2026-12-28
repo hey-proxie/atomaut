@@ -1,6 +1,6 @@
 /**
  * The three outcomes RAN, REFUSED and MISSING must never collapse into two.
- * Requirements come from the import closure, because the opt-in `// requires:` header cannot catch a test whose author did not know it needed a capability.
+ * Requirements come from the import closure, because an author may not know that a test needs a capability, and a declaration would then be missing.
  * Test names and fixture strings must not spell a fingerprinted identifier, or the resolver's name followed by `(`, since the closure derivation reads them as code.
  * Fixtures are written by the tests, except `corpus-settled.mjs`, since a tree file can stop asking the question and turn a test red.
  * The classifier refuses `npm run mutate` by design, because in a Refutation section its exit 0 means the guard bites.
