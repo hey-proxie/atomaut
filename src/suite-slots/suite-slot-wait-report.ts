@@ -4,7 +4,10 @@
  * process) both report their wait this way, and `suite-slots.ts` re-exports it.
  */
 import { readFileSync } from "node:fs";
-import { clearWaiting, lockFileOf, recordWaiting } from "./suite-slot-record.ts";
+import { IDLE_MS } from "./idle-holder.ts";
+import { isSameRun } from "./run-of-process.ts";
+import type { RunIdentity } from "./run-of-process.types.ts";
+import { clearWaiting, lockFileOf, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
 import type { WaitReport, WaitReportOptions, WaitingMessageInput, HeldByInput } from "./suite-slot-wait-report.types.ts";
 
 const MS_PER_SECOND = 1000;
@@ -20,16 +23,17 @@ export function waitReport({ slotDir, slots, write, reportMs, now, label = "" }:
   const say = () => {
     if (reportedAt !== null && now() - reportedAt < reportMs) return;
     if (reportedAt === null) recordWaiting({ dir: slotDir, pid: process.pid, began, label, write });
-    write(waitingMessage({ slotDir, slots, waited: now() - began, now: now() }));
+    write(waitingMessage({ slotDir, slots, waited: now() - began, now: now(), waiter: { label, unit: runUnitOfProcess(process.pid) } }));
     reportedAt = now();
   };
   return { say, waited: () => (reportedAt === null ? null : now() - began), taken: () => { if (reportedAt !== null) clearWaiting(slotDir, process.pid); } };
 }
 
-/** What a queued run prints: which of the `slots` in `slotDir` are held, by what, and how long it has waited (`waited`), at the time `now`. */
-function waitingMessage({ slotDir, slots, waited, now }: WaitingMessageInput): string {
-  const held = Array.from({ length: slots }, (_, index) => `  ${describeSlot(slotDir, index, now)}`).join("\n");
-  return `suite-slots: all ${slots} slots for a full test suite on this host are held; waiting for one (waited ${span(waited)}). It is not hung.\n${held}\n`;
+/** What a queued run prints: which of the `slots` in `slotDir` are held, by what, and how long it has waited (`waited`), at the time `now`, to the run `waiter`. */
+function waitingMessage({ slotDir, slots, waited, now, waiter }: WaitingMessageInput): string {
+  const held = Array.from({ length: slots }, (_, index) => `  ${describeSlot(slotDir, index, now)}${ownRunMark(slotDir, index, waiter)}`).join("\n");
+  const idle = `A holder that does nothing for ${IDLE_MS / MS_PER_SECOND / SECONDS_PER_MINUTE} minutes is ended.`;
+  return `suite-slots: all ${slots} slots for a full test suite on this host are held; waiting for one (waited ${span(waited)}). ${idle}\n${held}\n`;
 }
 
 /** `ms` as `4m12s`. */
@@ -47,6 +51,14 @@ export function describeSlot(directory: string, index: number, now: number): str
   const [pid, since, label] = recordOf(directory, index).trim().split("\t", 3);
   if (!label) return `slot ${index}: held (no live record of by whom)`;
   return heldBy({ index, pid, label, age: span(now - Number(since)) });
+}
+
+/** What follows slot `index` of `directory` in what `waiter` is told, when the holder recorded there is of its own run; else nothing. */
+export function ownRunMark(directory: string, index: number, waiter: RunIdentity): string {
+  const [pid, , label] = recordOf(directory, index).trim().split("\t", 3);
+  if (!label) return "";
+  const holder = { label, unit: runUnitOfProcess(Number(pid), waiter.procDirectory) };
+  return isSameRun(waiter, holder) ? ": this is your own run" : "";
 }
 
 /** The text slot `index` of `directory` holds: none is a held slot whose holder has not written one yet (or one held by a plain `flock`), said as such. */

@@ -13,8 +13,8 @@ export type Serving = Readonly<{ onError?: (error: Error) => void; settleMs?: nu
 /** A request kept until the jobserver has settled, which answers it. */
 export type KeptAnswer = () => void;
 
-/** What one connection holds: its leases, but for detached ones, and its requests that wait. */
-export type Held = Readonly<{ leases: Set<string>; pending: Pending[] }>;
+/** What one connection holds: its leases, but for detached ones, its requests that wait, and the processes whose leases it has parked. */
+export type Held = Readonly<{ leases: Set<string>; pending: Pending[]; parked: Set<number> }>;
 
 /** One request being answered: the desk, the gate, the socket, what its connection holds, and the message. */
 export type Call = Readonly<{ desk: Desk; gate: Gate; socket: Socket; held: Held; message: Message }>;

@@ -4,6 +4,7 @@ import { createConnection, type Socket } from "node:net";
 import type { Answer, ShareAnswer, StoppedAnswer } from "./index.types.ts";
 import type { SmallLease } from "./index.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
+import type { ParkedWords } from "./parking.types.ts";
 import type { Budget, BudgetAnswer, Held, JobserverClient, Released } from "./index.types.ts";
 import { readLines, sendLine } from "./lines.ts";
 import type { Message } from "./index.types.ts";
@@ -32,13 +33,19 @@ function clientOf(socket: Socket, send: Send): JobserverClient {
     release: async (lease) => (await send({ op: "release", lease })) as Released,
     hold: async (ask) => (await send({ op: "hold", ...ask })) as Released,
     stopped: async (ask) => (await send({ op: "stopped", ...ask })) as StoppedAnswer,
-    closed, close: () => void socket.end(),
+    ...parkingOf(send), closed, close: () => void socket.end(),
   };
 }
 
-/** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases, those `heldBack` and its `waiting` asks when it names any. PURE. */
-const budgetOf = ({ budget, held, small, heldBack, waiting }: Message): BudgetAnswer =>
-  ({ ...(budget as Budget), ...(held === undefined ? {} : { held: held as Held }), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(heldBack === undefined ? {} : { heldBack: heldBack as HeldBack[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
+/** The calls that park a lease and book it again, sent with `send`. */
+const parkingOf = (send: Send): Pick<JobserverClient, "park" | "resume"> => ({
+  park: async (pid) => (await send({ op: "park", pid })) as Released,
+  resume: async (pid, onWaiting) => (await send({ op: "resume", pid }, onWaiting)) as Answer,
+});
+
+/** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases, those `heldBack` or `parked` and its `waiting` asks when it names any. PURE. */
+const budgetOf = ({ budget, held, small, heldBack, waiting, parked }: Message): BudgetAnswer =>
+  ({ ...(parked === undefined ? {} : { parked: parked as ParkedWords[] }), ...(budget as Budget), ...(held === undefined ? {} : { held: held as Held }), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(heldBack === undefined ? {} : { heldBack: heldBack as HeldBack[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {
