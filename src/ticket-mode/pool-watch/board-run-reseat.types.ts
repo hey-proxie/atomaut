@@ -26,7 +26,7 @@ export type BareRun = Readonly<{
 }>;
 
 /** What the board read of a run's pane since the last restart, in the workspace it read. */
-export type PaneNote = Readonly<{ restart: number; workspace: string | undefined; bare: boolean; done: boolean; said: boolean }>;
+export type PaneNote = Readonly<{ restart: number; workspace: string | undefined; done: boolean; said: boolean }>;
 
 /** What a bare run is started again with, all of it checked before its workspace is closed. */
 export type NewStart = Readonly<{ workspace: string; session: string; launch: BoardRunLaunch }>;

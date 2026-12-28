@@ -6,11 +6,11 @@ import { testEach } from "../../lib/test-each.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
-import { duringBoardStop } from "../pool/board-stop.ts";
+import { duringBoardStop, markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { publishDirectory, publishFolder } from "../pool/pool-paths.ts";
-import { herdrName } from "../pool/pool.ts";
+import { herdrName, type QueueStore as Store } from "../pool/pool.ts";
 import { createdWith, movableReads, MIN, T0 } from "../pool-resume/pool-resume-fixture.ts";
 import { STARTED_AGAIN_PROMPT } from "../pool-resume/resume-prompt.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
@@ -29,6 +29,9 @@ const BARE = { HOME: "/home/agent" };
 const NO_BUS = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." },
   publish: { run: "Post these pull requests: {prs}, then write {dir}/published.json", connectors: ["^mcp__chat__send$"] } };
+
+/** What a run's `--name` starts with, by kind. */
+const NAMED: Record<Kind, string> = { quick: "writer", grill: "writer", verify: "verify", migrate: "migrate", publish: "publish" };
 
 /** The id of a run of `kind`: its digits are the workspace the fake herdr lists the run's agent in until it opens another. */
 const idOf = (kind: Kind): string => (kind === "publish" ? "p9" : "w9");
@@ -78,7 +81,13 @@ function started(given: Given) {
   const starts = (): string[][] => sent("agent", "start").map((arguments_) => arguments_.slice(arguments_.indexOf("--") + 1));
   const creates = (): number => createdWith(made.herdr.calls).length;
   return { ...made, held, setHerdr, hooks, name, dir: directory, folder, run, advance, see, restartBoard, starts, creates,
-    closes: () => sent("workspace", "close").map((arguments_) => arguments_[4]), keys: () => sent("agent", "send-keys").length };
+    closes: () => sent("workspace", "close").map((arguments_) => arguments_[4]), keys: () => sent("agent", "send-keys").length, prompts: () => sent("agent", "prompt").length };
+}
+
+/** A person stops every run of the board's own in `store`. */
+function finish(store: Store): void {
+  const queue = store.get();
+  store.set({ ...queue, writers: queue.writers?.map((run) => ({ ...run, phase: "finished" as const })), publish: queue.publish && { ...queue.publish, phase: "finished" } });
 }
 
 const linesWith = (lines: readonly string[], part: string): number => lines.filter((line) => line.includes(part)).length;
@@ -96,7 +105,8 @@ testEach("HEY-514: a run restored bare and idle with no outcome is started again
     assert.equal(environment!.ATOMAUT_TICKET_HOST, kind === "verify" || kind === "migrate" ? HOST_FILE : undefined);
     const [tail] = made.starts();
     assert.deepEqual(tail!.slice(0, 3), [STARTED_AGAIN_PROMPT, "--resume", `session-${made.name}`]);
-    for (const flag of ["--effort", "--settings", "--add-dir"]) assert.ok(tail!.includes(flag), flag);
+    for (const flag of ["--model", "--effort", "--settings", "--add-dir"]) assert.ok(tail!.includes(flag), flag);
+    assert.equal(tail![tail!.indexOf("--name") + 1], `${NAMED[kind]}-${idOf(kind)}`);
     assert.deepEqual(tail!.slice(-2), ["--disallowedTools", "AskUserQuestion"]);
     assert.equal(linesWith(lines, `${made.name} was started again in w1, not w9`), 1, lines.join(""));
   });
@@ -110,12 +120,12 @@ testEach("HEY-514: a run restored bare onto the resume menu is started again wit
 
 testEach("HEY-514: a bare run that is working is left alone, and started again when it stops with no outcome",
   KINDS.map((kind) => ({ name: `a ${kind} run`, kind })), async ({ kind }) => {
-    const made = started({ kind, status: "working" });
+    const made = started({ kind, status: "working", seenWorking: false });
     const lines = await boardLogOf(async () => {
       await made.advance();
       await made.advance();
     });
-    assert.equal(made.creates(), 0);
+    assert.deepEqual([made.creates(), made.run().seenWorking], [0, true]);
     assert.equal(linesWith(lines, "is working but its pane was restored without its environment"), 1, lines.join(""));
     await made.see("done");
     if (kind === "grill") await made.advance();
@@ -141,6 +151,7 @@ test("HEY-514: a bare run that wrote its outcome ends on it", async () => {
 testEach("HEY-514: a pane that holds either marker is not started again",
   [{ name: "the bus address", env: NO_BUS }, { name: "the run's unit", env: { ATOMAUT_RUN_UNIT: "atomaut-run.scope" } }], async ({ env }) => {
     const made = started({ kind: "grill", env });
+    await made.advance();
     await made.advance();
     assert.deepEqual([made.creates(), made.closes()], [0, []]);
   });
@@ -227,11 +238,104 @@ testEach("HEY-514: a run that cannot be started again keeps its pane, says why o
   if (lose === true) made.herdr.loseSessions();
   const lines = await boardLogOf(async () => {
     await made.advance();
+    assert.equal(made.keys(), 1, "the menu is answered on the pass that keeps the pane");
     await made.advance();
   });
   assert.equal(linesWith(lines, `${made.name} keeps its pane, restored without its environment and flags:`), 1, lines.join(""));
   assert.equal(linesWith(lines, why), 1, lines.join(""));
   assert.deepEqual([made.creates(), made.closes(), made.keys(), made.run().phase], [0, [], 1, "running"]);
+});
+
+test("HEY-514: a check run is started again on a machine that names no tickets.writer", async () => {
+  const made = started({ kind: "verify", tickets: {} });
+  await made.advance();
+  assert.equal(made.creates(), 1);
+});
+
+test("HEY-514: the run's folders are trusted before its old workspace is closed", async () => {
+  const trusted: string[][] = [];
+  const made = started({ kind: "quick", dependencies: { trustDirs: (directories) => { trusted.push([...directories]); } } });
+  await made.advance();
+  assert.deepEqual(trusted[0], [made.folder, made.dir]);
+});
+
+test("HEY-514: a blocked run whose pane cannot be read is not started again", async () => {
+  const made = started({ kind: "quick", status: "blocked", screen: MENU });
+  made.herdr.reading.refusal = "no such pane";
+  await made.advance();
+  assert.deepEqual([made.creates(), made.closes()], [0, []]);
+});
+
+test("HEY-514: the start dialog of the new pane is answered", async () => {
+  const made = started({ kind: "publish" });
+  made.hooks.on.start = () => {
+    made.status.set(made.name, "blocked");
+    made.herdr.screens.set("w1:p1", `Is this a project you created or one you trust?\n${made.folder}`);
+  };
+  await made.advance();
+  assert.ok(made.keys() > 0);
+});
+
+test("HEY-514: what the board kept of the old pane's menu is dropped, so the new pane is not told to carry on", async () => {
+  const made = started({ kind: "quick", env: NO_BUS, screen: MENU });
+  await made.advance();
+  assert.equal(made.keys(), 1);
+  made.setHerdr("2");
+  made.herdr.envs.set(OLD_PANE, BARE);
+  made.herdr.screens.set(OLD_PANE, IDLE_PANE);
+  await made.advance();
+  made.herdr.screens.set("w1:p1", IDLE_PANE);
+  await made.advance();
+  assert.deepEqual([made.creates(), made.prompts()], [1, 0]);
+});
+
+test("HEY-514: a run given another workspace since it was read is read again", async () => {
+  const made = started({ kind: "quick", env: NO_BUS, status: "working" });
+  writeSession(made.root, made.folder, "its-session");
+  await made.advance();
+  const queue = made.store.get();
+  made.store.set({ ...queue, writers: queue.writers!.map((run) => ({ ...run, workspace: "w7", pane: "w7:p1" })) });
+  made.herdr.envs.set("w7:p1", BARE);
+  await made.see("idle");
+  assert.deepEqual(made.closes(), ["w7"]);
+});
+
+testEach("HEY-514: a refused close leaves what the publish run's record says of having worked",
+  [{ name: "it had worked", seenWorking: true, phase: "finished" }, { name: "it had not", seenWorking: false, phase: "running" }], async ({ seenWorking, phase }) => {
+    const made = started({ kind: "publish", seenWorking });
+    made.herdr.closing.refusal = "pane is busy";
+    await made.advance();
+    assert.equal(made.run().phase, phase);
+  });
+
+testEach("HEY-514: a quick look leaves a run that was just started alone, and ends another on its outcome",
+  [{ name: "a new-ticket run", kind: "quick" as const }, { name: "a publish run", kind: "publish" as const }], async ({ kind }) => {
+    const made = started({ kind, status: "done" });
+    writeFileSync(join(made.dir, "outcome.json"), JSON.stringify({ kind: "published", links: ["https://example.invalid/1"] }));
+    writeFileSync(join(made.dir, "published.json"), JSON.stringify({ links: ["https://example.invalid/1"] }));
+    const dependencies = made.deps({ publisher: createFakePublisher() });
+    const context = newPoolContext(made.store, dependencies);
+    context.startedHere.add(made.name);
+    await quickWatch(context);
+    assert.equal(made.run().phase, "running");
+    context.startedHere.clear();
+    await quickWatch(context);
+    assert.notEqual(made.run().phase, "running");
+  });
+
+test("HEY-514: a board that stops while the old workspace closes starts no new one", async () => {
+  const made = started({ kind: "quick" });
+  await takingStopBack(async () => {
+    made.hooks.on.close = markBoardStopping;
+    await made.advance();
+  });
+  assert.deepEqual([made.creates(), made.closes()], [0, ["w9"]]);
+});
+
+test("HEY-514: a run stopped while its environment is read is left as it is", async () => {
+  const made = started({ kind: "quick", dependencies: { paneEnv: () => { finish(made.store); return BARE; } } });
+  await made.advance();
+  assert.deepEqual([made.creates(), made.closes()], [0, []]);
 });
 
 test("HEY-514: a workspace herdr will not close is kept, and its resume menu answered", async () => {
@@ -291,12 +395,10 @@ testEach("HEY-514: a run stopped while it is started again stays stopped, and no
   { name: "a new-ticket run stopped at the close", kind: "quick" as const, at: "close", closes: ["w9"], creates: 0 },
   { name: "a new-ticket run stopped at the start", kind: "quick" as const, at: "start", closes: ["w9", "w1"], creates: 1 },
   { name: "a publish run stopped at the start", kind: "publish" as const, at: "start", closes: ["w9", "w1"], creates: 1 },
+  { name: "a new-ticket run stopped while its menu is read", kind: "quick" as const, at: "read", closes: [], creates: 0 },
 ], async ({ kind, at, closes, creates }) => {
-  const made = started({ kind });
-  made.hooks.on[at] = () => {
-    const queue = made.store.get();
-    made.store.set({ ...queue, writers: queue.writers?.map((run) => ({ ...run, phase: "finished" as const })), publish: queue.publish && { ...queue.publish, phase: "finished" } });
-  };
+  const made = started(at === "read" ? { kind, status: "blocked", screen: MENU } : { kind });
+  made.hooks.on[at] = () => finish(made.store);
   await made.advance();
   await made.advance();
   assert.deepEqual([made.run().phase, made.run().workspace, made.creates(), made.closes()], ["finished", "w9", creates, closes]);

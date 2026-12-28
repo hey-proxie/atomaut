@@ -91,17 +91,17 @@ async function hasOutcome({ dir }: RunPlace): Promise<boolean> {
 async function isPaneBare(context: PoolContext, { place, workspace }: BareRun): Promise<boolean> {
   const restart = boardRunRestartsRead(context);
   const note = mapOf(notes, context).get(place.name);
-  if (note?.restart === restart && note.workspace === workspace) return note.bare && !note.done;
+  if (note?.restart === restart && note.workspace === workspace) return !note.done;
   const held = await readPaneEnvironment(context, place);
   if (held === null) return false;
   const isBare = held[SESSION_BUS_ENV] !== NO_SESSION_BUS && held[RUN_UNIT_ENV] === undefined;
-  mapOf(notes, context).set(place.name, { restart, workspace, bare: isBare, done: !isBare, said: false });
+  mapOf(notes, context).set(place.name, { restart, workspace, done: !isBare, said: false });
   return isBare;
 }
 
 function sayBareAtWork(context: PoolContext, name: string): false {
-  const note = mapOf(notes, context).get(name);
-  if (note === undefined || note.said) return false;
+  const note = mapOf(notes, context).get(name)!;
+  if (note.said) return false;
   log(`${name} is working but its pane was restored without its environment and flags; it is started again when it first stops with no outcome`);
   mapOf(notes, context).set(name, { ...note, said: true });
   return false;
@@ -139,7 +139,7 @@ async function releasing(context: PoolContext, name: string, work: Promise<boole
 
 /** The pool `context` marks the run `name` in `workspace` as dealt with: a run started again, or kept, is not read again until the next restart. */
 function markDone(context: PoolContext, name: string, workspace: string | undefined): void {
-  mapOf(notes, context).set(name, { restart: boardRunRestartsRead(context), workspace, bare: true, done: true, said: true });
+  mapOf(notes, context).set(name, { restart: boardRunRestartsRead(context), workspace, done: true, said: true });
 }
 
 /** What the `run` is started again with by the pool `context`, or why it cannot be: everything a start could refuse is asked before anything is closed. */
