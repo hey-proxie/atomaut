@@ -216,3 +216,14 @@ test("HEY-528: a round that both a filled run's lease and another's serve counts
   world.starts = [{ key: "A11-1046", jobs: 2 }];
   assert.equal(desk.calledRounds(), 1);
 });
+
+test("HEY-528: for an ask short of memory, the cores come from the elastic lease beside a wide one, which frees memory with them", () => {
+  const { desk, world } = madeUpDesk();
+  world.units[3] = UNIT_A;
+  desk.hold({ pid: 1, name: "suite", jobs: 6, memoryBytes: 8 * GB, at: 0, elastic: { startedJobs: 1, perJobBytes: GB, most: 8, least: 1, workers: 8 } });
+  desk.hold({ pid: 3, name: "replay", jobs: 6, memoryBytes: 6 * GB, at: 0, elastic: { startedJobs: 1, perJobBytes: GB } });
+  asked(desk, { pid: 2, name: "large", jobs: 8, minJobs: 8, memoryBytes: 24 * GB, wait: true });
+  const share = desk.share({ pid: 3, name: "replay", at: 0, startedJobs: 1, perJobBytes: GB, running: 6 });
+  assert.ok(share.ok);
+  assert.equal(share.jobs, 2);
+});

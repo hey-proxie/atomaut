@@ -156,3 +156,9 @@ test("HEY-528: a named total larger than the free memory is not cut to it", () =
   const short = lookOf([leaseOf("other", { memoryBytes: GB })], 7 * GB);
   assert.equal(wideSized(waiter as never, short, {}).memoryBytes, 8 * GB);
 });
+
+test("HEY-528: a wide lease grows to its workers on a host whose memory is all booked", () => {
+  const lease = leaseOf("wide", { jobs: 2 });
+  const look = lookOf([lease, leaseOf("other", { jobs: 1, memoryBytes: 40 * GB, elastic: undefined })], 12 * GB);
+  assert.equal(shareNow({ lease, look, owed: 0, settled: true }).jobs, 8);
+});
