@@ -34,6 +34,7 @@ test("HEY-523: it asks again only after a minute, and an answer two minutes old 
   const { context, clock } = poolOf(async () => LIST);
   fleetHeld(context);
   await settle();
+  assert.equal(FLEET_READ_EVERY_MS, 60_000);
   clock.now += FLEET_READ_EVERY_MS - 1;
   fleetHeld(context);
   assert.equal(clock.asked, 1);

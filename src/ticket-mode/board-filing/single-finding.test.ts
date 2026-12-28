@@ -43,6 +43,7 @@ function boardOf(...found: readonly unknown[]) {
     filed: () => tracker.ticketOf("FAKE-1")?.title,
     dropped: () => loadLedger(stateDirectory).dropped ?? {},
     held: () => loadHeld(stateDirectory).map(({ title, why }) => ({ title, why })),
+    severities: () => loadHeld(stateDirectory).map(({ severity }) => severity),
     reasons: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held").map(({ reason }) => reason),
   };
 }
@@ -92,6 +93,7 @@ test("HEY-523: a marked finding whose step has happened is dropped, not held", a
   const board = boardOf(finding({ single: "page", step: { after: "https://github.com/a/b/pull/7", needs: "merged" } }));
   await board.pass();
   assert.deepEqual(board.held(), []);
+  assert.equal(board.filed(), undefined);
   assert.deepEqual(Object.keys(board.dropped()), [ID]);
 });
 
@@ -99,4 +101,10 @@ test("HEY-523: a single that is neither page nor reading is said and read as not
   const read = parseFindings(JSON.stringify([finding({ single: "twice" })]), "X-1");
   assert.equal(read.findings[0]?.single, undefined);
   assert.deepEqual(read.skipped, ["finding 1 of X-1 has a single that is not page or reading: read as not marked"]);
+});
+
+test("HEY-523: a held finding keeps its severity", async () => {
+  const board = boardOf(finding({ single: "page", severity: "defect" }));
+  await board.pass();
+  assert.deepEqual(board.severities(), ["defect"]);
 });

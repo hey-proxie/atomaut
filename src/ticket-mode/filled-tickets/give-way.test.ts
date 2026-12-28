@@ -136,9 +136,41 @@ test("HEY-523: the fleet's leases are asked only when nothing else holds the tic
   assert.equal(answer([], { fleet: unread }), "gives way: the fleet's leases are not read yet");
 });
 
-test("HEY-523: a ticket with a long history is still the fill's: the newest queueing outlives the trim of its log", () => {
-  let queue = queueOf([candidate]);
-  for (let at = 2; at < 2 + RUN_LOG_MAX + 1; at += 1) queue = logEvent(queue, "F-1", { at, body: { kind: "resumed" } });
-  assert.equal(logOf(queue, "F-1").length, RUN_LOG_MAX);
-  assert.equal(isFilledTicket(queue, "F-1"), true);
+/** The times of the log of `F-1` after `resumed` events follow `first`, at 2 and on. */
+function timesAfter(first: readonly RunEvent[], resumed: number): number[] {
+  let queue = { entries: [], runLog: { "F-1": first } } as unknown as Queue;
+  for (let at = 2; at < 2 + resumed; at += 1) queue = logEvent(queue, "F-1", { at, body: { kind: "resumed" } });
+  return logOf(queue, "F-1").map(({ at }) => at);
+}
+
+const timesFrom = (from: number, length: number): number[] => Array.from({ length }, (_, index) => from + index);
+
+testEach("HEY-523: the trim of a long log keeps the newest queueing, once, and drops the oldest of the rest", [
+  { name: "an old one stays first", first: [queuedEvent(BY_FILL)], resumed: RUN_LOG_MAX + 1, times: [1, ...timesFrom(4, RUN_LOG_MAX - 1)] },
+  { name: "a recent one is not repeated", first: [queuedEvent(BY_FILL)], resumed: RUN_LOG_MAX - 1, times: timesFrom(1, RUN_LOG_MAX) },
+  { name: "a log with none is trimmed as before", first: [], resumed: RUN_LOG_MAX + 1, times: timesFrom(3, RUN_LOG_MAX) },
+], ({ first, resumed, times }) => {
+  assert.deepEqual(timesAfter(first, resumed), times);
+});
+
+test("HEY-523: a ticket with no queueing on record is not filled", () => {
+  assert.equal(isFilledTicket({ entries: [] } as unknown as Queue, "F-1"), false);
+});
+
+testEach("HEY-523: what else holds no filled ticket", [
+  { name: "a blocker that is not on the board, which still leaves the ticket queued", other: entryOf("P-1", { blockers: [{ key: "GONE-1", status: "Todo", state: "unstarted" }] }), line: "gives way to P-1, which is queued" },
+  { name: "a finished run whose note still names a fleet job", other: entryOf("P-1", { phase: "finished", working: { waits: [{ kind: "fleetJob", id: "fj-1" }] } }), line: null },
+  { name: "a run that freed its slot and waits in words", other: entryOf("P-1", { phase: "running", working: { slotFreedAt: 1, waitingOn: "a review" } }), line: null },
+], ({ other, line }) => {
+  assert.equal(answer([other]), line);
+});
+
+test("HEY-523: a fleet lease that names another filled ticket holds nothing", () => {
+  const leases = [{ holder: "fleet-jobs:fj-1", kind: "capture", label: "F-2", boxes: 1 }];
+  assert.equal(answer([entryOf("F-2")], { fleet: () => ({ leases }) }), null);
+});
+
+test("HEY-523: the first step after planning gives way", () => {
+  const planned = entryOf("F-1", { ticket: { key: "F-1", priority: 1 }, planned: true });
+  assert.equal(besideAPersons(planned), "gives way to P-1, which is queued");
 });

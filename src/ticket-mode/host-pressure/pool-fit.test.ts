@@ -20,7 +20,8 @@ import { nextStarts } from "../queue-store/queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { HostView } from "./admission.types.ts";
-import { saidWhyIdle } from "../pool-start/start-holds.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { fitHold, saidWhyIdle } from "../pool-start/start-holds.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";
 import { waitFor, waitKept } from "./pool-fit.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
@@ -370,7 +371,32 @@ test("HEY-523: a run that gives way is not held by the host: it is not in heldFo
   run.set("P-1", { sessionWait: "a session holds it" });
   const log = await boardLogOf(() => run.pool.tick());
   assert.equal(run.entry("F-1").fitWait?.givesWay, true);
+  assert.equal(run.entry("F-1").fitWait?.brief, "gives way to P-1, which is queued");
   assert.deepEqual(run.pool.heldForFit(), []);
   assert.doesNotMatch(log.join(""), /the host cannot take now/);
   assert.doesNotMatch(run.pool.figures().runs.holding ?? "", /the host cannot take now/);
+});
+
+test("HEY-523: a host nobody has looked at holds no filled ticket back", async () => {
+  const made = filledBoard();
+  await made.restart({}).tick();
+  assert.equal(made.entry("F-1").phase, "running");
+});
+
+testEach("HEY-523: what the board says of the runs the host cannot take counts those past the eighth", [
+  { name: "eight", runs: 8, tail: /NBF-7 \(needs 4\.0 GB\)$/ },
+  { name: "nine", runs: 9, tail: /; and 1 more$/ },
+], ({ runs, tail }) => {
+  const unfit = new Map(Array.from({ length: runs }, (_, index) => [`NBF-${index}`, { wait: "w", brief: "needs 4.0 GB" }]));
+  assert.match(fitHold(unfit) ?? "", tail);
+});
+
+testEach("HEY-523: a run drives the fleet from the board while it is live and its job wait has not ended", [
+  { name: "a pending job", change: { phase: "running", working: { waits: [{ kind: "fleetJob", id: "fj-1" }] } }, unit: "NBF-1", drives: true },
+  { name: "no job wait", change: { phase: "running", working: { waits: [] } }, unit: "NBF-1", drives: false },
+  { name: "a run the queue does not name", change: {}, unit: "NBF-9", drives: false },
+], ({ change, unit, drives }) => {
+  const made = watched(["NBF-1"], 24);
+  made.store.set({ ...made.store.get(), entries: [{ ...made.entry("NBF-1"), ...change } as Entry] });
+  assert.equal(made.pool.waitsOnFleetJob(runUnitName(unit)), drives);
 });
