@@ -6,8 +6,7 @@
  * seconds, which differ by machine. The count is on where `ATOMAUT_SPAWN_LIMIT=1`, which `ci.yml`'s `suite` sets, and `check:changed` on Linux; each shard judges the files it ran, and writes what it counted to `.rstest/`.
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { describeSpawn } from "../lib/test-runs/spawn-census.ts";
+import { basename, join } from "node:path";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { RUN_ROOT_ENV, testFileOf } from "./private-temporary.ts";
 import { markRunRefused } from "./run-refusal.ts";
@@ -34,6 +33,8 @@ export const SPAWN_LIST_FILE = "spawn-limits.baseline.json";
 export const SPAWN_COUNTS_FILE = join(".rstest", "spawn-counts.json");
 const COMMANDS_NAMED = 4;
 const PERCENT = 100;
+/** The options of `git` whose value is the next word, which is then no subcommand. */
+const GIT_VALUE_OPTIONS = new Set(["-C", "-c"]);
 
 const END_TO_END = /\.e2e\.test\.(?:ts|tsx|mjs)$/;
 
@@ -54,10 +55,15 @@ const nameOrUnknown = (line: string): string => {
   try { return commandOf(line); } catch { return "unknown"; }
 };
 
-function commandOf(line: string): string {
+/**
+ * What a counted line ran: the program by its file name, and for `git` its subcommand too.
+ * @param line the line, `[program, arguments]` as JSON
+ */
+export function commandOf(line: string): string {
   const [program, argv] = JSON.parse(line) as [string, string[]];
-  const { cmd, sub } = describeSpawn(program, argv);
-  return cmd === "git" && sub !== undefined ? `${cmd} ${sub}` : cmd;
+  const command = basename(program);
+  const subcommand = command === "git" ? argv.find((word, at) => !word.startsWith("-") && !GIT_VALUE_OPTIONS.has(argv[at - 1])) : undefined;
+  return subcommand === undefined ? command : `${command} ${subcommand}`;
 }
 
 /** rstest's globalSetup entry, after `private-temporary.ts`, which names the run root; the teardown judges the run, and rstest fails a run whose teardown throws. */

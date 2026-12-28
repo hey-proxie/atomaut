@@ -36,14 +36,20 @@ const moduleApi: Record<string, any> = require("node:module");
 /** The project's checkout, which every declared scope is relative to: the toolchain's copy would fix it at its own install directory, which is not the project once installed. A count of directories up from `src/lib` reaches the home directory in this repository, and comparisons are against real paths, since on macOS `/tmp` is a link to `/private/tmp`. */
 export const REPO_ROOT = fs.realpathSync.native(projectRootOrRefuse(HOME_CHECKOUT, "walk-scope's REPO_ROOT (the project tree a declared scope is relative to)"));
 
-/** One observer per process, not per copy of this module: under rstest a test file and its imports are bundled into two instances, and only the copy preloaded before the bundle installs before a test binds a built-in. So both copies share this state, and the second reuses the first's unwrapped `fs` functions, whose lookups would otherwise be recorded as the guard's reads. */
-// eslint-disable-next-line unicorn/no-global-object-property-assignment, unicorn/no-top-level-side-effects -- the one observer must be shared by every copy of this module, which is what the state on globalThis is for
-const STATE: WalkScopeState = (globalThis as any)[Symbol.for("agent-org.walk-scope")] ??= {
-  observedReads: new Set(), installed: false };
+/** Registered, so a wrapper installed by one copy of this module is recognised by the other. Each wrapper holds the observer's state under it. */
+const OBSERVED = Symbol.for("agent-org.walk-scope: this function records before it calls through");
+
+/** The state of the observer that is installed in this process, read from a wrapper it put in place, or undefined when none is. */
+const installedState: WalkScopeState | undefined = workerThreads.Worker[OBSERVED];
+
+/** One observer per process, not per copy of this module: under rstest a test file and its imports are bundled into two instances, and only the copy preloaded before the bundle installs before a test binds a built-in. So the second copy takes the state of the first, with its unwrapped `fs` functions, whose lookups would otherwise be recorded as the guard's reads. */
+const STATE: WalkScopeState = installedState ?? {
+  observedReads: new Set(),
+  originals: { realpath: fs.realpathSync.native, exists: fs.existsSync, stat: fs.statSync, readFile: fs.readFileSync },
+};
 
 const unbounded = (how: string) => `${WHOLE_REPOSITORY} -- ${how}`;
 
-STATE.originals ??= { realpath: fs.realpathSync.native, exists: fs.existsSync, stat: fs.statSync, readFile: fs.readFileSync };
 /** Captured before install() wraps them, so the observer's own lookups are never counted as the guard's reads; a second copy takes the first copy's. */
 const realpathOriginal = STATE.originals.realpath;
 const existsOriginal = STATE.originals.exists;
@@ -97,14 +103,9 @@ const POPULATION_FREE_GIT = new Set(["rev-parse", "config", "var", "version", "c
  */
 const SHELL_SYNTAX = /[|&;<>()$`\\"'*?[\]{}~!#\n]/;
 
-/**
- * Registered, so a wrapper installed by one copy of this module is recognised by the other.
- */
-const OBSERVED = Symbol.for("agent-org.walk-scope: this function records before it calls through");
-
 /** Is `function_` one of this module's wrappers? The exhaustiveness test asks this of every function it finds. */
 export function isObserved(function_: unknown) {
-  return typeof function_ === "function" && (function_ as any)[OBSERVED] === true;
+  return typeof function_ === "function" && Object.hasOwn(function_, OBSERVED);
 }
 
 /** Each takes the path it reads first; `cp` walks its source, so it lists. */
@@ -133,7 +134,7 @@ function observeWorkers() {
       super(...arguments_);
     }
   };
-  Object.defineProperty(workerThreads.Worker, OBSERVED, { value: true });
+  Object.defineProperty(workerThreads.Worker, OBSERVED, { value: STATE });
 }
 
 /** What a call of each `fs` function reads: a read, a listing, or a glob. */
@@ -176,7 +177,7 @@ function* ownerObservations(owner: Observation[0], { read, list, glob }: Observa
 function observedVersionOf(original: Function, record: CallRecorder, after?: AnswerRecorder): Function {
   const observed = observingWrapper(original, record, after);
   carryOwnProperties(observed, original);
-  Object.defineProperty(observed, OBSERVED, { value: true });
+  Object.defineProperty(observed, OBSERVED, { value: STATE });
   return observed;
 }
 
@@ -403,8 +404,7 @@ function recordSpawn(file: unknown, rest: unknown[]) {
   else if (basename(String(file)) === "git") recordGit(arguments_, options);
   else STATE.observedReads.add(unbounded(`a child process, \`${name}\`, whose reads are not visible here`));
 }
-if (!STATE.installed) {
-  STATE.installed = true;
+if (installedState === undefined) {
   install();
 }
 
