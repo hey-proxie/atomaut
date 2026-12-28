@@ -1,6 +1,5 @@
 import type { Outgoing } from "./cli.types.ts";
-import type { PluginSettings } from "./manifest.types.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
+import type { CatalogPlugin, PluginSettings } from "./manifest.types.ts";
 
 export type Run = Readonly<{ status: number; out: string; err: string }>;
 

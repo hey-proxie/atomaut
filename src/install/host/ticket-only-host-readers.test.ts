@@ -9,7 +9,7 @@
  *  3. `blankRepositoryIn`, `realExec`, `gateRunner` and `runGhTogether` refuse a blank repository before a `gh` starts.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import type { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";

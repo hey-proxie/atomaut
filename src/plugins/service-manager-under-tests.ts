@@ -11,9 +11,7 @@ import { basename, delimiter, join, relative, sep } from "node:path";
 import { privateBase, RUN_ROOT_ENV, testFileOf } from "../test-host/private-temporary.ts";
 import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
 import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
-import type { Call, SudoCommand } from "./service-manager-under-tests.types.ts";
-import type { Environment, ExemptCall } from "./service-manager-under-tests.types.ts";
-import type { Grammar } from "./service-manager-under-tests.types.ts";
+import type { Call, Environment, ExemptCall, Grammar, SudoCommand } from "./service-manager-under-tests.types.ts";
 
 /** The variable a test sets to the prefixes, comma-separated, of the units and labels it makes itself. An entry without `test` in it is ignored, so no shipped name can be opened. */
 export const SERVICE_UNITS_ENV = "ATOMAUT_TEST_SERVICE_UNITS";

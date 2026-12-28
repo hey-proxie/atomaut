@@ -36,7 +36,7 @@ import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
 import { loadReviewerGate, realOriginRun, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import type { IsStopping, ScheduledRun, StopHints, SweepRun } from "./server.types.ts";
 import type { BoardDependencies } from "./server/board-types.types.ts";
-import { createBoard } from "./server/create-board.ts";
+import type { createBoard } from "./server/create-board.ts";
 import { REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 import { makeInstance } from "./server/instance.ts";
 import type { Instance } from "./server/instance.types.ts";
@@ -49,6 +49,7 @@ import { REQUEST_THREAD } from "./thread-messages.ts";
 import { idleBlockerSweep } from "./ticket-picking/idle-blockers.ts";
 import { boardUnroutedWaits } from "./unrouted-waits/board.ts";
 import type { WaitSweep } from "./unrouted-waits/sweep.types.ts";
+
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
 export type { HeldEntryView, QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
 export type { ConfigView, SavedChoice, WritersView } from "./read-routes.ts";

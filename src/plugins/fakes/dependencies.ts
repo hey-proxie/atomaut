@@ -2,11 +2,7 @@
 import "../rows.ts";
 
 import { coreRowsHelpers } from "../code-host-slot.ts";
-import type { ReviewerHelpers } from "../manifest.types.ts";
-import type { PublishingHelpers } from "../manifest.types.ts";
-import type { PluginDependencies } from "../manifest.types.ts";
-import type { MessagingHelpers } from "../manifest.types.ts";
-import type { ExecResult } from "../manifest.types.ts";
+import type { ExecResult, MessagingHelpers, PluginDependencies, PublishingHelpers, ReviewerHelpers } from "../manifest.types.ts";
 import { corePolicy } from "../policy.ts";
 
 const NO_PROGRAM: ExecResult = { status: null, stdout: "", stderr: "no program is injected" };

@@ -1,3 +1,5 @@
+import type * as boardDataModule from "./board-data.ts";
+
 /** A draft that was read and can be judged: the record the writer intends to add, as parsed. */
 export type LoadedDraft = { draft: unknown; };
 
@@ -20,7 +22,7 @@ export type ExistingRecord = { issue: unknown; order: unknown; file: string; };
 export type RecordFileRef = { file: string; };
 
 /** The board sources the draft is added to: the function that collects the board data, and the one that reads the reported records. */
-export type BoardSources = { collectData?: typeof import("./board-data.ts").collect; reportedData?: typeof import("./board-data.ts").reported; };
+export type BoardSources = { collectData?: typeof boardDataModule.collect; reportedData?: typeof boardDataModule.reported; };
 
 /** The board as it would be with the draft in it: its data, and the function that renders the body text for that data. */
 export type BoardWithRender = { data: any; render: (boardData: any) => string; };

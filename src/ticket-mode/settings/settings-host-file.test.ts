@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { clones } from "../settings-view/settings-fixture.ts";
-import { claimantOf, HOST_FILE_ENV, instanceIdOf, parseTicketSettings, readTicketSettings, TicketSettingsRefusal } from "./settings.ts";
+import type { TicketSettingsRefusal } from "./settings.ts";
+import { claimantOf, HOST_FILE_ENV, instanceIdOf, parseTicketSettings, readTicketSettings } from "./settings.ts";
 
 /**
  * The host file read from the default path, with the environment given: the path asked for is ~/.atomaut/host.json, and the three clones are read.

@@ -19,8 +19,7 @@ import type { StoredRun } from "../run-eval/store.types.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { barMain, evaluateTicket, main, type StoreOptions } from "./run-eval.ts";
-import type { EndToEndOverrides, WorldCalls } from "./run-eval.types.ts";
-import type { RunEvalDependencies } from "./run-eval.types.ts";
+import type { EndToEndOverrides, RunEvalDependencies, WorldCalls } from "./run-eval.types.ts";
 
 const git: Git = (arguments_, cwd) => fixtureGit(cwd, ...arguments_);
 const TICKET: Ticket = { key: "A11-1", title: "Fix the thing", description: "It works.", url: "https://linear.app/a11ign/issue/A11-1", branch: "admin/a11-1-fix",

@@ -15,7 +15,7 @@ import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
-import { diagnose } from "./diagnose.ts";
+import type { diagnose } from "./diagnose.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
 import type { Answer, ExecOptions, FailedPluginInstall, GraphqlBody, MergeFlow, PluginsAsOptions, RecordedSeams, RepositoryStacks, RowExpectation } from "./fake-machine-fixture.types.ts";

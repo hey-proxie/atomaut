@@ -5,8 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { EXIT } from "../../trunk/trunk-sweep.ts";
-import { main } from "../../trunk/trunk-sweep.ts";
+import { EXIT, main } from "../../trunk/trunk-sweep.ts";
 import type { CommandError, CommandFailure, CommandRun } from "./trunk-sweep.e2e.types.ts";
 
 afterEach(() => forgetActivation());

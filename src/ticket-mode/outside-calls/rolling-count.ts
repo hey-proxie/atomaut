@@ -1,5 +1,4 @@
-import type { BucketsAt, RollingCount } from "./rolling-count.types.ts";
-import type { CountedBucket, ReadTime } from "./rolling-count.types.ts";
+import type { BucketsAt, CountedBucket, ReadTime, RollingCount } from "./rolling-count.types.ts";
 // @ts-check
 
 /** How long one bucket covers, in ms. A minute a bucket keeps an hour to at most 61 numbers however many events it holds. */

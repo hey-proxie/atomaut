@@ -7,8 +7,7 @@ import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import type { AskedTickets } from "./follow-priority.types.ts";
-import type { TextsRead, TextsReading } from "./follow-priority.types.ts";
+import type { AskedTickets, TextsRead, TextsReading } from "./follow-priority.types.ts";
 import { levelName, priorityRank } from "./order.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
 

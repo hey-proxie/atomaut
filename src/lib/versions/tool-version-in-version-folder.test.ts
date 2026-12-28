@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { temporaryDirectory } from "../temporary-fixture.ts";
+import type * as toolVersionModule from "./tool-version.ts";
 import { versionFolderOf } from "./tool-version.ts";
 
 test("HEY-110: a checkout is not a version folder", () => {
@@ -27,7 +28,7 @@ async function readFrom(folder: string): Promise<[string | null, string]> {
   const library = join(root, "tool", "versions", folder, "src", "lib");
   mkdirSync(join(library, "versions"), { recursive: true });
   for (const name of MODULES) copyFileSync(new URL(`../${name}`, import.meta.url), join(library, name));
-  const copied = (await import(pathToFileURL(join(library, "versions", "tool-version.ts")).href)) as typeof import("./tool-version.ts");
+  const copied = (await import(pathToFileURL(join(library, "versions", "tool-version.ts")).href)) as typeof toolVersionModule;
   return [copied.liveToolVersion(), copied.toolVersionLine()];
 }
 

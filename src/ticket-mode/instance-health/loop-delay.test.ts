@@ -3,8 +3,7 @@ import type { RecordableHistogram } from "node:perf_hooks";
 import { test } from "node:test";
 
 import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor } from "./loop-delay.ts";
-import type { LoopMonitorDependencies } from "./loop-delay.types.ts";
-import type { DelayHistogram, LoopReading, QuietWindow, StubHistogram, ValuesSource } from "./loop-delay.types.ts";
+import type { DelayHistogram, LoopMonitorDependencies, LoopReading, QuietWindow, StubHistogram, ValuesSource } from "./loop-delay.types.ts";
 
 const MS = 1e6;
 

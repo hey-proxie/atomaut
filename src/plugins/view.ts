@@ -5,15 +5,10 @@ import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import { blockOf, type Concern, CONCERN_LABEL, CONCERNS } from "./concerns.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
-import type { Catalog } from "./manifest.types.ts";
+import type { Catalog, CatalogPlugin } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal, fakeRefusal } from "./rules.ts";
-import type { ConcernView } from "./view.types.ts";
-import type { MessagingPlace } from "./view.types.ts";
-import type { MessagingState } from "./view.types.ts";
-import type { PluginState } from "./view.types.ts";
-import type { PluginView } from "./view.types.ts";
+import type { ConcernView, MessagingPlace, MessagingState, PluginState, PluginView } from "./view.types.ts";
 
 
 

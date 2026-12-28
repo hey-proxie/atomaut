@@ -19,8 +19,7 @@ import { readTriage } from "../host-config/triage-declaration.ts";
 import type { UnitsDeclaration } from "../host-config/unit-declaration-reading.types.ts";
 import { testRunStateDirectory as testRunStateDirectory } from "../lib/test-runs/test-run-state.ts";
 import { HOME_CHECKOUT, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import type { CheckoutFields, HomeHostCache, HostConfig } from "./host-config.types.ts";
-import type { AssembledParts, HostConfigPathOptions, HostSpineParts, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
+import type { AssembledParts, CheckoutFields, HomeHostCache, HostConfig, HostConfigPathOptions, HostSpineParts, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
 
 export type { GhDirectories, LeadsWorkspace } from "../host-config/code-host-reading.types.ts";
 export { HostConfigRefusal } from "../host-config/declaration-fields.ts";

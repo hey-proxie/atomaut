@@ -10,8 +10,7 @@ import { outcomeExamples } from "../ticket-source/outcome.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import type { AmendedPlanFolders, CapPlanBriefInput, WhatToDoInput } from "./cap-brief.types.ts";
-import type { CapFacts } from "./cap-brief.types.ts";
+import type { AmendedPlanFolders, CapFacts, CapPlanBriefInput, WhatToDoInput } from "./cap-brief.types.ts";
 import { CAP_DECISION_FILE } from "./cap-files.ts";
 
 /** The words a deciding agent reads on a machine whose tracker takes no plans (A11-495): its decision alone is recorded. */

@@ -2,8 +2,7 @@ import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { CouldHold } from "../jobserver/could-hold.types.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import type { Peaks } from "./peaks.types.ts";
-import type { Sample } from "./sample.types.ts";
-import type { HostSample } from "./sample.types.ts";
+import type { HostSample, Sample } from "./sample.types.ts";
 import type { PressureState } from "./state.types.ts";
 
 /** The host as the jobserver last looked at it, with what it holds and has learnt, and how many runs are live (what `board_status` says holds the tokens; admission reads the runs it is given in {@link UnderWay}). */

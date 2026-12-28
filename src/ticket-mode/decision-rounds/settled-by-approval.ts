@@ -22,8 +22,7 @@ import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import type { RoundRead } from "./settled-by-approval.types.ts";
-import type { Judged, ReadAttempt } from "./settled-by-approval.types.ts";
+import type { Judged, ReadAttempt, RoundRead } from "./settled-by-approval.types.ts";
 
 /**
  * Whether a reviewer briefed with `briefed` was given `decisions`, the recorded entries `records` aside; false when what it was given is not known.

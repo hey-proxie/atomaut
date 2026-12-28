@@ -3,8 +3,7 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { OutcomeRound, OutcomeRun, OutcomeSubject } from "./index.types.ts";
-import type { TranscriptRead } from "./index.types.ts";
+import type { OutcomeRound, OutcomeRun, OutcomeSubject, TranscriptRead } from "./index.types.ts";
 import { outcomeRecordOf } from "./outcome-record.ts";
 import type { RoundEnd, RoundEndInput, RoundEndOf, RunOfInput } from "./round-end.types.ts";
 import { batchShare, inputOutputOf, roundTokens } from "./round-tokens.ts";

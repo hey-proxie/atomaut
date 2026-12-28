@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { readBoardLog } from "../../ticket-mode/board-log/board-log.ts";
-import type { LogDependencies } from "../../ticket-mode/board-log/board-log.types.ts";
-import type { BoardLogLine, BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
+import type { BoardLogLine, BoardLogRead, LogDependencies } from "../../ticket-mode/board-log/board-log.types.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf } from "../board/board-client.ts";
 import { fakeBoard, serveFakeBoard } from "../board/fake-board.test.support.ts";

@@ -7,8 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bookedBytes } from "../jobserver/booking.ts";
 import { COMMANDS_KEPT, expectedPeak, expectedPerJob, isUnknownKind, learntKey, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
-import type { Peak, Peaks } from "./peaks.types.ts";
-import type { KeysOfUnit } from "./peaks.types.ts";
+import type { KeysOfUnit, Peak, Peaks } from "./peaks.types.ts";
 import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
 
 const UNIT = "agent-org-run-HEY_1";

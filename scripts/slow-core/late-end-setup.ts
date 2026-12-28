@@ -3,6 +3,7 @@
  * The program still gets the same signal. Only a signal that ends a program is late: signal 0 only asks whether a process lives, and the others drive a program that goes on. A signal to this process, the error for a process that is gone and `spawnSync` with its kind are as they were.
  * The programs under test do not load this. The real `child_process` is reached through `createRequire`, because rstest gives a bundled `import` a copy.
  */
+import type * as child_processModule from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 
@@ -12,7 +13,7 @@ export const LATE_MS = 1000;
 
 /** Taken before a test can fake the timers. */
 const later = globalThis.setTimeout;
-const childProcess = createRequire(import.meta.url)("node:child_process") as typeof import("node:child_process");
+const childProcess = createRequire(import.meta.url)("node:child_process") as typeof child_processModule;
 
 /** The signals asked for and not yet sent; a process that exits first sends them on its way out, so that no program is left running. */
 const pending = new Set<Send>();

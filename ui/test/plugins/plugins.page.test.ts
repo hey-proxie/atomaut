@@ -14,8 +14,7 @@ import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { modelsConfig, routeSettings } from "../settings/settings-stand.ts";
 import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
-import type { Board, Stands } from "./plugins.page.types.ts";
-import type { ControlHeading, DrawnCheck } from "./plugins.page.types.ts";
+import type { Board, ControlHeading, DrawnCheck, Stands } from "./plugins.page.types.ts";
 import { a11ign, answerOf, BOARD_HOST, failing, NO_CLAUDE, pluginsSettings, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
 import type { PluginsStand } from "./plugins-stand.types.ts";
 

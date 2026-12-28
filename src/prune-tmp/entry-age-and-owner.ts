@@ -1,6 +1,7 @@
 /**
  * What the janitor reads off one entry on disk: its newest write time, whether it is young, and whose it is and which filesystem it is on.
  */
+import type { Stats } from "node:fs";
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -36,7 +37,7 @@ export function newestMtimeMs(path: string): number | "unknown" {
  * @param path the entry to stat
  * @returns import("node:fs").Stats | "unknown"
  */
-function lstatOrUnknown(path: string): import("node:fs").Stats | "unknown" {
+function lstatOrUnknown(path: string): Stats | "unknown" {
   try {
     return lstatSync(path);
   } catch {
@@ -88,7 +89,7 @@ function namesIn(directory: string): string[] | "unknown" {
  * @param path the path to stat
  * @returns import("node:fs").Stats | null | "unknown"
  */
-function statIfPresent(path: string): import("node:fs").Stats | null | "unknown" {
+function statIfPresent(path: string): Stats | null | "unknown" {
   try {
     return statSync(path);
   } catch (error) {

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
+import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { ARMED, entryWith, ETARGET, feedback, finishedRun, GROUPS, HEAD, lost, MIDDLEWARE, noRound, readyPr, removal, removedFrom, seedQueue, URL, watchedWithLog, world } from "./merge-queue-fixture.ts";
 import { answerQueue } from "./pool-merge-queue.ts";

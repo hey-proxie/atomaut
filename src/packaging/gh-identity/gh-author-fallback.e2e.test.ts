@@ -12,8 +12,7 @@ import { parseLine } from "../../gh-ledger/parse-ledger.ts";
 import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
-import { ACCOUNT } from "./gh-author-fallback.test.support.ts";
-import { LEAF, LEDGER_NOW, MINT_401, WRAPPER } from "./gh-author-fallback.test.support.ts";
+import { ACCOUNT, LEAF, LEDGER_NOW, MINT_401, WRAPPER } from "./gh-author-fallback.test.support.ts";
 
 function assertRefused(sandbox: ReturnType<typeof canaryHost>, arguments_: string[]): void {
   const call = sandbox.run({}, ...arguments_);

@@ -1,6 +1,5 @@
 import { type Phase } from "../queue/queue-entries-and-outcomes.ts";
-import type { LeakPattern } from "./pane-redact.types.ts";
-import type { Redaction } from "./pane-redact.types.ts";
+import type { LeakPattern, Redaction } from "./pane-redact.types.ts";
 import type { PaneTail } from "./pool-pane-read.types.ts";
 import type { PanePrompt } from "./safety-prompt.types.ts";
 

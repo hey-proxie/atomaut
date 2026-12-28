@@ -8,7 +8,7 @@ import type { BudgetView } from "../board-routes/budget-route.types.ts";
 import type { PressureRead } from "../board-routes/host-route.types.ts";
 import type { PluginsApi } from "../plugin-settings/plugins-api.ts";
 import type { PluginsSeam } from "../plugin-settings/plugins-api.types.ts";
-import { createPool } from "../pool/pool.ts";
+import type { createPool } from "../pool/pool.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedChoice } from "../queue/queue-rechoose.types.ts";

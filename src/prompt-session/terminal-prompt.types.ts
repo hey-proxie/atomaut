@@ -1,3 +1,4 @@
+import type { OrderClock } from "../ticket-mode/seat-prompt/order-clock.types.ts";
 import type { HerdrCall } from "./index.types.ts";
 
 /** What is said to a seat: the seat's label and the order's text. */
@@ -6,7 +7,7 @@ export type SeatOrder = { label: string; text: string; };
 /** The options of {@link clearThenPrompt}, each one passed on to the window preparation and the delivery. */
 export type ClearThenPromptOptions = {
   sender?: string; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
-  clock?: import("../ticket-mode/seat-prompt/order-clock.types.ts").OrderClock; session?: string;
+  clock?: OrderClock; session?: string;
 };
 
 /** What {@link promptWithContext} did: the window action taken, and the report to print (`null` when the prompt landed). */

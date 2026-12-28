@@ -3,6 +3,9 @@
  */
 import { readFileSync } from "node:fs";
 
+import type * as typescriptModule from "typescript";
+import type { Node, SourceFile } from "typescript";
+
 import { blankComments } from "../../lib/blank-comments.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { importedNamesFor, localImports } from "../../lib/local-import-closure.ts";
@@ -19,7 +22,7 @@ const typescriptCache: TypescriptCache = {};
 /**
  * What `referencedNames` needs of each top-level statement, read off the tree once per parse, since `reachableScope` asks again at every step of its fixpoint. It is keyed on the parsed source, so a changed file can never read an old answer. Import and export declarations are not counted here: they bind or list a name and run nothing.
  */
-const statementFacts: WeakMap<import("typescript").SourceFile, StatementFacts[]> = new WeakMap();
+const statementFacts: WeakMap<SourceFile, StatementFacts[]> = new WeakMap();
 
 
 export function sourceOf(memo: ClosureMemo, file: string): SourceText {
@@ -105,7 +108,7 @@ function parsedSource({ memo, ts, file, codeOnly }: ParsedSourceRequest) {
  * @param source the parsed file
  * @param kept the names reached in the file, or null for the entry, where all of it runs
  */
-function referencedNames(ts: typeof import("typescript"), source: import("typescript").SourceFile, kept: Set<string> | null): Set<string> {
+function referencedNames(ts: typeof typescriptModule, source: SourceFile, kept: Set<string> | null): Set<string> {
   const scanned = topLevelStatements(ts, source).filter((statement) => isScanned(statement, kept));
   return new Set(scanned.flatMap(({ identifiers }) => [...identifiers]));
 }
@@ -116,7 +119,7 @@ function isScanned({ isGuard, functionName, isFunction }: StatementFacts, kept: 
   return !isFunction || (functionName !== null && kept.has(functionName));
 }
 
-function topLevelStatements(ts: typeof import("typescript"), source: import("typescript").SourceFile) {
+function topLevelStatements(ts: typeof typescriptModule, source: SourceFile) {
   const held = statementFacts.get(source);
   if (held !== undefined) return held;
   const facts: StatementFacts[] = [];
@@ -128,7 +131,7 @@ function topLevelStatements(ts: typeof import("typescript"), source: import("typ
   return facts;
 }
 
-function statementFactsOf(ts: typeof import("typescript"), statement: import("typescript").Node, source: import("typescript").SourceFile): StatementFacts {
+function statementFactsOf(ts: typeof typescriptModule, statement: Node, source: SourceFile): StatementFacts {
   const isFunction = ts.isFunctionDeclaration(statement);
   return {
     identifiers: identifiersIn(ts, statement), isGuard: isEntryGuard(ts, statement, source), isFunction,
@@ -136,9 +139,9 @@ function statementFactsOf(ts: typeof import("typescript"), statement: import("ty
   };
 }
 
-function identifiersIn(ts: typeof import("typescript"), statement: import("typescript").Node): string[] {
+function identifiersIn(ts: typeof typescriptModule, statement: Node): string[] {
   const identifiers: string[] = [];
-  const collect = (node: import("typescript").Node) => {
+  const collect = (node: Node) => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
     if (ts.isIdentifier(node)) identifiers.push(node.text);
     ts.forEachChild(node, collect);
@@ -153,7 +156,7 @@ function identifiersIn(ts: typeof import("typescript"), statement: import("types
  * @param node the top-level statement
  * @param source the parsed file
  */
-function isEntryGuard(ts: typeof import("typescript"), node: import("typescript").Node, source: import("typescript").SourceFile) {
+function isEntryGuard(ts: typeof typescriptModule, node: Node, source: SourceFile) {
   return ts.isIfStatement(node) && node.expression.getText(source).includes("import.meta.url");
 }
 
@@ -163,9 +166,9 @@ function isEntryGuard(ts: typeof import("typescript"), node: import("typescript"
  * @param source the parsed file
  * @param text the file's text
  */
-function blankStringContent(ts: typeof import("typescript"), source: import("typescript").SourceFile, text: string): string {
+function blankStringContent(ts: typeof typescriptModule, source: SourceFile, text: string): string {
   const spans: [number, number][] = [];
-  const visit = (node: import("typescript").Node) => {
+  const visit = (node: Node) => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) spans.push([node.getStart(source) + 1, node.getEnd() - 1]);
     else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) spans.push([node.getStart(source) + 1, node.getEnd() - 2]);
     else if (ts.isTemplateTail(node)) spans.push([node.getStart(source) + 1, node.getEnd() - 1]);
@@ -227,13 +230,13 @@ function blankUnkept({ ts, source, codeOnly, kept }: UnkeptBlankRequest): string
   return blankSpans(codeOnly, unkeptBodySpans(ts, source, kept));
 }
 
-function unkeptBodySpans(ts: typeof import("typescript"), source: import("typescript").SourceFile, kept: Set<string>): [number, number][] {
+function unkeptBodySpans(ts: typeof typescriptModule, source: SourceFile, kept: Set<string>): [number, number][] {
   const state: UnkeptScan = { ts, source, kept, bodies: [] };
   ts.forEachChild(source, (node) => visitUnkept(state, node));
   return state.bodies;
 }
 
-function visitUnkept(state: UnkeptScan, node: import("typescript").Node): void {
+function visitUnkept(state: UnkeptScan, node: Node): void {
   const body = (node as NodeWithBody).body;
   if (body && isDeclarationWithBody(state.ts, node)) {
     if (!isReachedDeclaration(state.ts, node, state.kept)) state.bodies.push([node.getStart(state.source), node.getEnd()]);
@@ -246,16 +249,16 @@ function visitUnkept(state: UnkeptScan, node: import("typescript").Node): void {
   state.ts.forEachChild(node, (child) => visitUnkept(state, child));
 }
 
-function isDeclarationWithBody(ts: typeof import("typescript"), node: import("typescript").Node): boolean {
+function isDeclarationWithBody(ts: typeof typescriptModule, node: Node): boolean {
   return ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node)
     || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node);
 }
 
-function isReachedDeclaration(ts: typeof import("typescript"), node: import("typescript").Node, kept: Set<string>): boolean {
+function isReachedDeclaration(ts: typeof typescriptModule, node: Node, kept: Set<string>): boolean {
   return ts.isFunctionDeclaration(node) && node.name !== undefined && kept.has(node.name.text);
 }
 
-function isFunctionOrArrow(ts: typeof import("typescript"), node: import("typescript").Node): boolean {
+function isFunctionOrArrow(ts: typeof typescriptModule, node: Node): boolean {
   return ts.isFunctionExpression(node) || ts.isArrowFunction(node);
 }
 

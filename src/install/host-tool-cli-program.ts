@@ -20,8 +20,7 @@ import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
 import type { JudgedHost, MendableHostTool, ToolCheckIo, ToolCheckOutcome, WrapperPlan } from "./host-tool-cli.types.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "./paths.ts";
 import { DISK_READS, judgeHostTool, linkRefusal } from "./tool-copy/host-tool.ts";
-import { installedToolLink } from "./tool-copy/tool-versions.ts";
-import { toolDirectory as toolDirectory } from "./tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory as toolDirectory } from "./tool-copy/tool-versions.ts";
 
 const OK = 0;
 const NOT_OK = 1;

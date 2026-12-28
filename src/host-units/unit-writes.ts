@@ -10,8 +10,7 @@ import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import type { KeepDependencies } from "./keep-previous.types.ts";
 import { HOST_DATA_ENTRIES, INSTALLED_DIR, namesIn, PROJECT_UNITS_DIR, SHIPPED_DIR, shippedContext, type ShippedDependencies, shippedUnitNames, shippedUnitText, TOOL_ENTRIES, TOOL_FOLDERS } from "./shipped-unit-texts-and-declarations.ts";
 import { shippedUnitsWithoutHostVariable } from "./unit-host-variable.ts";
-import type { UnitsInstallDependencies } from "./unit-install-types.types.ts";
-import type { UnitWrites } from "./unit-install-types.types.ts";
+import type { UnitsInstallDependencies, UnitWrites } from "./unit-install-types.types.ts";
 import type { KeepDependencyInput, LineWriter, PlacedUnit, PlaceUnitDependencies, TmpfilesDependencies, UnclassifiedDependencies, UnitWritesDependencies, WriteAllOptions, WriteAllResult } from "./unit-writes.types.ts";
 
 /** Where `systemd-tmpfiles --user` reads its rules from, and where the `tmp-ageout` pair names the one shipped rule it runs (HEY-478). */

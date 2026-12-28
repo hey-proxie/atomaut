@@ -4,8 +4,7 @@ import { join } from "node:path";
 
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../accounts/account-limit.ts";
 import { withMachineryFlag } from "../org-health.ts";
-import { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";
-import { emptyCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
+import { CANARY_STATE_FILE, emptyCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import type { PauseOptions, Thunk } from "./allowance-fixture.types.ts";
 
 /** A pause that holds for an hour from when the file that imports this loads. */
