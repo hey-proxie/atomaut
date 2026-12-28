@@ -2,11 +2,11 @@
 /** The asks that wait for a lease, as `atomaut budget` lists them (HEY-306), and their words. PURE. */
 import { gigabytes } from "./budget.ts";
 import { holderWords } from "./elastic.ts";
-import type { WaitingAsk } from "./index.types.ts";
+import type { UnusedBooking, WaitingAsk } from "./index.types.ts";
 
 /**
  * An ask that waits: the command `name`, its run `unit` or `service`, the `jobs` and `memoryBytes` it named, the `least` it would start with when that is under `jobs`, when it asked and how long ago, why it
- * waits, the `freeJobs` when it is short of cores, whether cores are `reserved` for it, and `cannotStart`, the whole sentence said of one the runs now live hold off (HEY-395).
+ * waits, the `freeJobs` when it is short of cores, whether cores are `reserved` for it, `cannotStart`, the whole sentence said of one the runs now live hold off (HEY-395), and, when it is short of memory, who holds `unused` memory (HEY-525).
  */
 
 const MS_PER_MINUTE = 60_000;
@@ -31,7 +31,10 @@ export function askedWords({ jobs, memoryBytes }: Pick<WaitingAsk, "jobs" | "mem
 
 /** The line `atomaut budget` lists an `ask` that waits by. PURE. */
 export function waitingLine(ask: WaitingAsk): string {
-  const { name, waitedMs, freeJobs, least, reason, reserved } = ask;
+  const { name, waitedMs, freeJobs, least, reason, reserved, unused = [] } = ask;
   const why = freeJobs === undefined ? reason : `${freeJobs} free${least === undefined ? "" : `, ${least} would do`}`;
-  return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}`;
+  return `waiting: ${name} (${holderWords(ask)}) asked for ${askedWords(ask)} ${minutesWords(waitedMs)} ago: ${why}${reserved === true ? "; cores are kept for it" : ""}${unused.map(unusedWords).join("")}`;
 }
+
+/** What an ask that waits is told of the lease `name`, which booked `bookedBytes` and used no more than `peakBytes`. PURE. */
+const unusedWords = ({ name, bookedBytes, peakBytes }: UnusedBooking): string => `; ${name} has booked ${gigabytes(bookedBytes)} and used at most ${gigabytes(peakBytes)}`;

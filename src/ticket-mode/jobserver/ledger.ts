@@ -53,10 +53,15 @@ export function lentBy(ledger: Ledger): Lent {
   };
 }
 
-/** The reserved memory of the leases of `ledger` that their scopes, among the `scopes` sampled, do not use yet. PURE. */
-function unusedInScopes(ledger: Ledger, { scopes }: HostSample): number {
-  const used = (scope: string): number => scopes.filter((each) => isOfLease(each.scope, scope)).reduce((sum, each) => sum + each.bytes, 0);
-  return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - used(lease.scope))), 0);
+/** The reserved memory of the leases of `ledger` that their scopes, among those of the `sample`, do not use yet. PURE. */
+function unusedInScopes(ledger: Ledger, sample: HostSample): number {
+  return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - (scopeBytes(lease.scope, sample) ?? 0))), 0);
+}
+
+/** What `scope`, with its parts, uses among the `scopes` sampled; null when none of it is seen. PURE. */
+export function scopeBytes(scope: string, { scopes }: Pick<HostSample, "scopes">): number | null {
+  const own = scopes.filter((each) => isOfLease(each.scope, scope));
+  return own.length === 0 ? null : own.reduce((sum, each) => sum + each.bytes, 0);
 }
 
 /** The reserved memory of the leases of `ledger` with no scope of their own that their holders do not use yet in `sample`, each holder's together. PURE. */

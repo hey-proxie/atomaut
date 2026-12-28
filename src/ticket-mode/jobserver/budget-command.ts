@@ -149,22 +149,25 @@ async function namedWait<T>({ leaseWait }: CommandDependencies, ask: LeaseAsk<T>
 /** A share that no cap is said for, as one `acquire` takes. */
 const UNCAPPED: Capping = { isCapped: false };
 
-/** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`) is told: what it may use, and that it is stopped past its cap when it `isCapped`; nothing for one booked at all of it (HEY-446). PURE. */
-const bookedWords = ({ memoryBytes, bookedBytes }: Share, { isCapped }: Capping): string => {
+/** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`), taken for `ask`, is told: what it may use, that it is stopped past its cap when it `isCapped`, and, for one that named no memory and has a scope (`goesBack`), that what it does not use goes back; nothing for one booked at all of it (HEY-446, HEY-525). PURE. */
+const bookedWords = ({ memoryBytes, bookedBytes }: Share, ask: Ask, { isCapped, goesBack }: Capping): string => {
   if (bookedBytes === undefined) return "";
   const stopped = isCapped ? `, stopped past ${gigabytes(capOf(memoryBytes))}` : "";
-  return ` (${gigabytes(memoryBytes)} named; booked at its measured peak${stopped})`;
+  if (ask.memoryBytes !== undefined) return ` (${gigabytes(memoryBytes)} named; booked at its measured peak${stopped})`;
+  const back = goesBack === true ? "; what it does not use goes back" : "";
+  return ` (no --memory named: may use ${gigabytes(memoryBytes)}${stopped}${back})`;
 };
 
 /** What the `share` granted for what `ask` names, `capping` saying whether it is held to a cap: its `jobs` and `memoryBytes`, and when fewer jobs than it declared are granted, how many it asked and either, on a `coreCut`, the cores that were free (HEY-306) or what each job takes, so the command knows the number it may use (HEY-246). PURE. */
 function shareWords(share: Share, ask: Ask, capping: Capping = UNCAPPED): string {
   const { jobs, coreCut } = share;
   const booked = share.bookedBytes ?? share.memoryBytes;
-  const granted = `budget: ${jobs} jobs, ${gigabytes(booked)} for ${ask.name}${bookedWords(share, capping)}`;
+  const granted = `budget: ${jobs} jobs, ${gigabytes(booked)} for ${ask.name}${bookedWords(share, ask, capping)}`;
   if (ask.elastic === true) return `${granted} (elastic: ask again with atomaut budget share --running=<n>)`;
   if (ask.jobs === undefined || jobs >= ask.jobs) return granted;
   if (coreCut === true) return `${granted} (${ask.jobs} asked; ${jobs} core${jobs === 1 ? "" : "s"} free: start at most $${JOBS_ENV})`;
-  return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(booked / jobs)} each: start at most $` + JOBS_ENV + ')';
+  const each = (ask.memoryBytes === undefined ? share.memoryBytes : booked) / jobs;
+  return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(each)} each: start at most $` + JOBS_ENV + ')';
 }
 
 /** `budget release <lease>`, over `dependencies`, with the lease among `words`. A board that does not answer holds no lease any more. */
@@ -246,7 +249,7 @@ async function runShared(dependencies: CommandDependencies, shared: Shared): Pro
   const { ask, scope } = shared;
   const share = await namedWait(dependencies, () => shareOf(dependencies, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true, capsApart: true }));
   if ("refused" in share) return refused(dependencies, share.refused);
-  dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true }) + oneCoreWords(shared.oneProcess));
+  dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true, goesBack: scope !== null }) + oneCoreWords(shared.oneProcess));
   sayUncapped(dependencies, shared);
   return underShare(dependencies, share, shared);
 }

@@ -35,13 +35,14 @@ import type { Lease, Ledger } from "./index.types.ts";
 import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
 import type { QueueWords } from "./index.types.ts";
 import { runCores } from "./run-cores.ts";
-import { capacityOf, isOneJob, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
+import { capacityOf, isOneJob, countShortage, leastOf, PASSED_OVER_MS, roomPast } from "./reservation.ts";
 import { keptWords } from "./waiting.ts";
+import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
 import { answeredAsSettled, bookResumed, parkedShare, Parking, resumingWaiter } from "./parking.ts";
 import type { WaitingAsk } from "./index.types.ts";
 import type { DeskSeams, LeaseFigure, LeaseTest } from "./desk.types.ts";
 import type { Held, Ask, ShareAsk, HoldAsk, HoldAnswer, ShareAnswer, StoppedAsk, StoppedAnswer } from "./index.types.ts";
-import type { Reply, Pending, Patience, Waiter, Reservation } from "./desk.types.ts";
+import type { Reply, Pending, Waiter, Reservation } from "./desk.types.ts";
 
 /** Why an ask that nothing holds back is still listed: it fits, and is given at the next look. */
 const NEXT_LOOK = "waits for the next look at the host";
@@ -154,9 +155,9 @@ export class Desk {
     this.#put(lease);
     const { jobs, reason } = shareNow({ lease, look: this.#look(), owed: this.#owed(), settled: this.#isSettled(), kept: this.#reservation() !== null });
     const resized = resizedTo(lease, Math.max(jobs, ask.running));
-    this.#put(resized);
+    this.#put(restartedWhenGrown(resized, lease, this.#seams.now()));
     this.serve();
-    return { ok: true, jobs, memoryBytes: resized.memoryBytes, reason };
+    return { ok: true, jobs, memoryBytes: capFigure(resized), reason };
   }
 
   /** Learn that the command of the process `pid` was stopped at the cap (`capBytes`) of its `scope`, say so on its run's log, and answer what its next run will be allowed. */
@@ -184,7 +185,7 @@ export class Desk {
     const asker = { pid, unit: this.#seams.unitOf(pid) };
     const has = { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), ...(asked === undefined ? {} : { jobs: asked }), ...(single === true ? { single } : {}) };
     const made = this.#leaseOf({ asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes === undefined ? {} : { allowedBytes }) });
-    return { ...made, at, ...(baselineBytes === undefined ? {} : { baselineBytes }), ...(elastic === undefined ? {} : { elastic, recalled: true as const }) };
+    return { ...made, at, ...(ask.givesBack === true ? { givesBack: true as const } : {}), ...(baselineBytes === undefined ? {} : { baselineBytes }), ...(elastic === undefined ? {} : { elastic, recalled: true as const }) };
   }
 
   /** The lease of the process `ask` names, corrected or made again when the board does not know it as it is; null when that process is gone. */
@@ -208,6 +209,7 @@ export class Desk {
   sweep(): void {
     this.#noteCalm();
     this.#takeBack((lease) => isLapsed(this.#seams, lease, this.#beats.get(lease.id) ?? lease.at));
+    this.#ledger = returnedMemory({ look: this.#look(), now: this.#seams.now() });
     this.serve();
   }
 
@@ -259,7 +261,9 @@ export class Desk {
 
   /** The lease `held` as `ask` says it is: one that `hold` put back knows only what it started with, so it is made again from what its holder runs now. */
   #corrected(held: Lease, ask: ShareAsk): Lease {
-    return held.recalled === true ? { ...this.#madeAgain(ask), id: held.id, baselineBytes: held.baselineBytes } : held;
+    if (held.recalled !== true) return held;
+    const { id, baselineBytes } = held;
+    return { ...this.#madeAgain(ask), id, baselineBytes, ...returnKept(held) };
   }
 
   /** The elastic lease that `ask` names, made from what its holder says. */
@@ -276,7 +280,7 @@ export class Desk {
 
   /** Put `lease` on the ledger. */
   #add(lease: Lease): void {
-    this.#ledger = [...this.#ledger, lease];
+    this.#ledger = [...this.#ledger, lease.givesBack === true ? { ...lease, stepAt: this.#seams.now() } : lease];
     this.#beats.set(lease.id, this.#seams.now());
   }
 
@@ -400,6 +404,7 @@ export class Desk {
       ...this.#namedAsk(waiter), ...(least === null || least === waiter.ask.jobs ? {} : { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
       ...(free === null ? {} : { freeJobs: free }), ...(waiter === kept ? { reserved: true as const } : {}),
       ...(words === null || words.stuck === null ? {} : { cannotStart: words.sentence }),
+      ...unusedWhenShort(short, this.#ledger),
     };
   }
 
@@ -426,7 +431,7 @@ export class Desk {
   /** Put the lease of `waiter`, for what is `wanted`, on the ledger with its `mark`, and tell it. */
   #grant(waiter: Waiter, wanted: Wanted, mark: Pick<Lease, "passed">): void {
     if (waiter.resumes !== undefined) return this.#put(bookResumed(waiter, this.#ledger));
-    const made = { ...this.#leaseOf(waiter, wanted), ...mark };
+    const made = { ...this.#leaseOf(waiter, wanted), ...mark, ...givingBack(waiter.ask) };
     const lease = isElasticAsk(waiter.ask) ? { ...made, elastic: elasticOf(this.#seams.peaks(), waiter.ask, wanted) } : made;
     this.#add(lease);
     waiter.reply({ ok: true, lease });
@@ -479,14 +484,7 @@ export class Desk {
     for (const waiter of this.#waiters) if (waiter !== kept) delete waiter.patience.shortAt;
     if (kept === undefined) return;
     if (!this.#isShortOfMemory(kept)) return void delete kept.patience.shortAt;
-    this.#countShortage(kept.patience);
-  }
-
-  /** Add to `patience` the time since its ask was last seen short of memory, and start its wait anew once that makes {@link MEMORY_KEPT_MS}. */
-  #countShortage(patience: Patience): void {
-    const now = this.#seams.now();
-    const shortMs = patience.shortMs + now - (patience.shortAt ?? now);
-    Object.assign(patience, shortMs < MEMORY_KEPT_MS ? { shortMs, shortAt: now } : { from: now, shortMs: 0, shortAt: undefined });
+    countShortage(kept.patience, this.#seams.now());
   }
 
   /** Whether `waiter` is short of memory for what it would be given now. */

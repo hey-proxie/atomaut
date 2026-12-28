@@ -392,7 +392,7 @@ test("HEY-306: run --min-jobs=4 with 4 cores free starts at once, and the comman
   const { deps, ran, err } = await withFourFree();
   assert.equal(await main(["run", "--name=replay", "--jobs=6", "--min-jobs=4", "--", "make"], deps), 0);
   assert.equal(ran[0]!.env[JOBS_ENV], "4");
-  assert.equal(err[0], "budget: 4 jobs, 4.0 GB for replay (6 asked; 4 cores free: start at most $ATOMAUT_BUDGET_JOBS)");
+  assert.equal(err[0], "budget: 4 jobs, 2.0 GB for replay (no --memory named: may use 4.0 GB, stopped past 6.0 GB; what it does not use goes back) (6 asked; 4 cores free: start at most $ATOMAUT_BUDGET_JOBS)");
 });
 
 test("HEY-306: a --min-jobs that is wrong, has no --jobs or goes with --single or --elastic exits 2, taking nothing", async () => {

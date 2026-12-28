@@ -50,9 +50,9 @@ function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept
   return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service === undefined ? {} : { service }) }];
 }
 
-/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. PURE. */
-function couldHoldOf({ jobs, memoryBytes, asked = Infinity, elastic }: Lease, look: ReadLook): number {
-  const perJob = elastic?.perJobBytes ?? memoryBytes / jobs;
+/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. A booking that `givesBack` says what the command used so far, so one more job is taken to need its share of the `allowedBytes`. PURE. */
+function couldHoldOf({ jobs, memoryBytes, allowedBytes = memoryBytes, givesBack, asked = Infinity, elastic }: Lease, look: ReadLook): number {
+  const perJob = elastic?.perJobBytes ?? (givesBack === true ? allowedBytes : memoryBytes) / jobs;
   const more = Math.max(0, Math.min(coresLeft(look), memoryJobs(look, perJob)));
   return Math.min(jobs + more, asked, elastic?.most ?? Infinity);
 }

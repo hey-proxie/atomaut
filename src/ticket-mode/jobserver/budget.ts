@@ -172,8 +172,13 @@ export function ownToken(asker: Asker, ledger: Ledger, { sample }: Pick<ReadLook
   return ledger.reduce((sum, lease) => sum + lease.jobs, 0) < ceiling ? 1 : 0;
 }
 
+const SHORT_OF_MEMORY = "waits for memory";
+
+/** Whether `reason` says an ask waits for memory. PURE. */
+export const isShortOfMemoryWords = (reason: string): boolean => reason.startsWith(SHORT_OF_MEMORY);
+
 /** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
 export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
   const { memory } = leasable(look);
-  return memoryBytes > memory ? `waits for memory: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free` : null;
+  return memoryBytes > memory ? `${SHORT_OF_MEMORY}: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free` : null;
 }

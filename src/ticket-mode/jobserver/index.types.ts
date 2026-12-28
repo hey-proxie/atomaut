@@ -84,8 +84,8 @@ export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?:
 /** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
 export type ShareAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; running: number; jobs?: number }>;
 
-/** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), and, for one that started on a local estimate, why (`estimated`). */
-export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string }>;
+/** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), for one that started on a local estimate, why (`estimated`), and whether its command named no memory, so what it does not use goes back (`givesBack`, HEY-525). */
+export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string; givesBack?: boolean }>;
 
 /** What `budget run` tells of a command that was stopped at the cap of its scope (HEY-467). */
 export type StoppedAsk = Readonly<{ pid: number; scope: string; peakBytes: number; capBytes: number }>;
@@ -110,7 +110,11 @@ export type Message = Record<string, unknown>;
 /** A lease that holds far less than the host could give, with how long it has been held. */
 export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
 
-export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
+/** A lease on the ledger. `givesBack` marks one whose booking follows what its command uses (HEY-525), `peakBytes` is the most its scopes have held, and `stepAt` is when the minute before a part of its booking goes back began. */
+export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; stepAt?: number; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
+
+/** A lease that has booked far more than it ever used, as an ask that waits for memory is told of it (HEY-525). */
+export type UnusedBooking = Readonly<{ name: string; bookedBytes: number; peakBytes: number }>;
 
 /** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. */
 export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; allowedPerJobBytes?: number; most?: number }>;
@@ -120,7 +124,8 @@ export type Ledger = readonly Lease[];
 /** The whole `sentence` for a queued ask and, when it cannot start while the runs now live are live, the clause that says so (`stuck`). */
 export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
 
-export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string }>;
+export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
+
 
 /** Says that a named wait for a lease is over. */
 export type LeaseAnswered = () => Promise<void>;

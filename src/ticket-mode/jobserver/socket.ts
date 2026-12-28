@@ -286,6 +286,7 @@ const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   single: optional((value) => typeof value === "boolean"),
   elastic: optional(isElasticPart),
   baselineBytes: optional(isBytes),
+  givesBack: optional((value) => typeof value === "boolean"),
   estimated: optional((value) => typeof value === "string" && value.length <= REASON_LIMIT),
 };
 
