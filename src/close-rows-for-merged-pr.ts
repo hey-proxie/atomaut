@@ -47,8 +47,11 @@ const CLOSURE_EFFECTS = (["closeOne", "strip", "settle"] as const);
  * (`close-rows-sweep.ts`'s `closeOnePr`) both settle with these. Measured before this existed: each built its own
  * inline, and dropping `currentStatus` from the sweep's copy left close-rows-sweep, trunk-sweep and close-rows-on-merge
  * at 49 / 0 -- a caller could lose the whole saving silently. `close-rows-on-merge.test.ts` holds both uses.
+ * `moveStatus` looks `moveProjectStatus` up when it is called, because `row-claim-program.ts` imports this file back and may not have loaded yet.
  */
-export const LIVE_SETTLE_DEPS = Object.freeze({ moveStatus: moveProjectStatus, currentStatus: scopedStatus });
+export const LIVE_SETTLE_DEPS = Object.freeze({
+  moveStatus: (...given: Parameters<typeof moveProjectStatus>) => moveProjectStatus(...given), currentStatus: scopedStatus,
+});
 
 /**
  * Closes the rows a merged PR declared, because GitHub does not close them when a bot performs the merge. The reason GitHub skips them is a hypothesis this does not rely on: the close works whether or not it is true.
