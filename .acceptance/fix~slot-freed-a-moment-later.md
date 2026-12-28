@@ -1,4 +1,4 @@
-A test that checks a suite slot was given up allows its lock half a second to go, and still fails when the lock stays.
+A test that checks a suite slot was given up allows its lock half a second to go, and fails when the lock is still there after that. A lock that goes sooner counts as given up.
 
 Acceptance:
 
