@@ -18,7 +18,7 @@ export function unleasedHoldersIn(directory: string, now: number, procDirectory 
 }
 
 /** The holder of `slot`, labelled `label`, whose process `pid` under `procDirectory` took it at `since`, as one with no lease at `now`, or as unread; nothing for one that has a lease. */
-function unleasedHolder({ slot, pid, since, label }: Holder, now: number, procDirectory: string): UnleasedHolder[] {
+export function unleasedHolder({ slot, pid, since, label }: Holder, now: number, procDirectory: string): UnleasedHolder[] {
   const found = { slot, label, heldMs: since === null ? null : now - since };
   const environ = pid === null ? "" : textOf(join(procDirectory, String(pid), "environ"));
   if (environ === "") return [{ ...found, isUnread: true }];

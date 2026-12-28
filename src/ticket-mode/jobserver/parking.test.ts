@@ -148,6 +148,28 @@ function assertWaitsForAll(ask: Partial<Ask>): void {
   assert.equal(made.desk.leases()[0]!.jobs, 8);
 }
 
+test("HEY-546: it waits while the memory that is free does not hold the whole of what it had", () => {
+  const { made, answers, note } = parkedWide({ minJobs: 1 });
+  const free = made.desk.budget(2).memoryBytes;
+  assert.equal(asked(made.desk, { pid: 3, jobs: 1, memoryBytes: free - 3.5 * 1024 ** 3 }).answers[0]!.ok, true);
+  made.desk.resume(1, note);
+  assert.deepEqual(answers.map(({ ok }) => ok), [false]);
+});
+
+test("HEY-546: a least above the jobs the lease began with asks for no more than those", () => {
+  const { made, answers, note } = parkedWide({ minJobs: 10 });
+  made.desk.resume(1, note);
+  assert.match(answers[0]!.ok ? "" : answers[0]!.reason, /asks for 8 jobs, 3 free/);
+});
+
+test("HEY-546: a new ask that is short of its least is still told the jobs it asked for", () => {
+  const made = madeUpDesk();
+  const free = made.desk.budget(2).jobs;
+  asked(made.desk, { pid: 2, jobs: free - 3, memoryBytes: 1024 ** 3 });
+  const answer = asked(made.desk, { pid: 1, jobs: 8, minJobs: 4, memoryBytes: 1024 ** 3 }).answers[0]!;
+  assert.match(answer.ok ? "" : answer.reason, /asks for 8 jobs, 3 free/);
+});
+
 /** A desk whose process 1 parked a wide lease of 8, as `ask` changes it, while process 2 holds all but 3 of the cores then free. */
 function parkedWide(ask: Partial<Ask>) {
   const made = madeUpDesk();
