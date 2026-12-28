@@ -32,6 +32,7 @@ import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
 import type { Lease, SmallLease, WaitingAsk } from "./index.types.ts";
+import { sizedJobs } from "./ledger.ts";
 import { runCores } from "./run-cores.ts";
 import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
@@ -219,7 +220,7 @@ export class Jobserver {
 }
 
 /** The jobs the `lease` holds at most, or what it holds now, or null for none. PURE. */
-const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ?? lease?.jobs ?? null;
+const mostHeld = (lease: Lease | undefined): number | null => (lease === undefined ? null : sizedJobs(lease));
 
 /** What the view adds to a lease that is `small`. PURE. */
 const tooSmall = (small: SmallLease | undefined): SmallView => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });
