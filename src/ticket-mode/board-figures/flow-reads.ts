@@ -38,8 +38,10 @@ export async function flowReadsSettled(context: PoolContext): Promise<void> {
   await Promise.all(keptFor(context).underWay);
 }
 
-/** Resolves once the reads under way now, of every board, have ended (HEY-531): for a test, which must not remove a board's state folder, or let the next test start, while one of them still runs. */
-export const allFlowReadsSettled = (): Promise<unknown> => Promise.all(everyUnderWay);
+/** Resolves once no board has a read under way, one begun during the wait included (HEY-531): for a test, which must not remove a board's state folder, or let the next test start, while one still runs. */
+export async function allFlowReadsSettled(): Promise<void> {
+  while (everyUnderWay.size > 0) await Promise.all(everyUnderWay);
+}
 
 function keptFor(context: PoolContext): FlowKept {
   const kept = KEPT.get(context) ?? { own: null, repositories: [], limits: null, claude: null, deploy: null, begun: new Map(), failing: new Set(), underWay: new Set() };

@@ -14,9 +14,10 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { keepAnswer } from "../retro-figures/kept-answers.ts";
 import { retroEventsPath } from "../retro-figures/record.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
+import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
 import { flowFigures } from "./flow-figures.ts";
 import { answerOf, valuesOf } from "./flow-figures.test.support.ts";
-import { flowReadsOf, flowReadsSettled } from "./flow-reads.ts";
+import { allFlowReadsSettled, flowReadsOf, flowReadsSettled } from "./flow-reads.ts";
 import type { ClockedRead, PartRead, TestClock } from "./flow-figures.types.ts";
 
 const HOUR = 3_600_000;
@@ -213,6 +214,29 @@ test("a file of Claude's that cannot be read any more sends no old figure", asyn
   const lines = await logged(() => read(pool));
   assert.equal(lines.filter((line) => line.includes("Claude's limits could not be read")).length, 1);
   assert.equal(flowReadsOf(pool.context).claude, null);
+});
+
+/** A board whose read of its clone's origin, and so of its stage times, ends only at `end`. The reviewer gate must be loaded, or no origin is asked for. */
+function heldBoard() {
+  const origin = Promise.withResolvers<Awaited<ReturnType<OriginRun>>>();
+  const made = poolFixture({ now: () => NOW, clones: { shop: temporaryDirectory("clone-") } });
+  const context = newPoolContext(made.store, made.deps({ originRun: () => origin.promise }));
+  return { context, end: () => origin.resolve({ status: 0, stdout: "https://github.com/a11ign/shop.git" }) };
+}
+
+test("settling the reads of every board also waits for one begun while it waits", async () => {
+  await loadReviewerGate();
+  const [first, second] = [heldBoard(), heldBoard()];
+  flowReadsOf(first.context);
+  let isSettled = false;
+  const settled = (async () => { await allFlowReadsSettled(); isSettled = true; })();
+  flowReadsOf(second.context);
+  first.end();
+  await flowReadsSettled(first.context);
+  await delay(0);
+  assert.equal(isSettled, false);
+  second.end();
+  await settled;
 });
 
 /** Longer than a fixture takes to remove its folder once a test's body has ended. */
