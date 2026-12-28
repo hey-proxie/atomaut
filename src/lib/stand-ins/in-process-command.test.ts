@@ -123,3 +123,14 @@ test("bytes that are not a runner frame are the command's output: no header, a w
   });
   assert.equal(ran.stdout, chunks.map(String).join(""));
 });
+
+test("a frame with an empty body is the runner's too: the header and a length of nothing", async () => {
+  const frame = frameClaiming(0, "");
+  let output: string | undefined;
+  const passed = await recordingWrites(frame, async () => {
+    const ran = await inProcess(() => void process.stdout.write(frame));
+    output = ran.stdout;
+  });
+  assert.equal(output, "");
+  assert.equal(passed.length, 1);
+});
