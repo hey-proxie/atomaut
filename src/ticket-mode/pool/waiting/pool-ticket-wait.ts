@@ -1,10 +1,8 @@
 // @ts-check
-import { attemptAsync } from "../../../lib/attempt.ts";
-import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
 import { waitCycles } from "../../board-view/wait-cycles.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
-import { isSameKey, recordRelations, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
+import { recordRelations, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
 import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
@@ -12,10 +10,11 @@ import type { TicketWait, Wait } from "../../wait-on/index.types.ts";
 import { waitKey } from "../../wait-on/wait-types.ts";
 import { judgedWait } from "../../wait-on/wait-watch.ts";
 import type { PoolContext } from "../pool-context.types.ts";
-import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
+import { forgetRun, log, runPlace, update } from "../pool-state.ts";
 import { expiredWaitsOf, releaseExpiredWait } from "./ended-ticket-waits.ts";
-import type { BehindBlocker, BlockedTicket, BlockerRelease, UnlistedRead, WaitRelation, WaitSettlePlan } from "./pool-ticket-wait.types.ts";
+import type { BehindBlocker, BlockerRelease, UnlistedRead, WaitSettlePlan } from "./pool-ticket-wait.types.ts";
 import { isWaitCyclesDue, tellWaitCycles } from "./pool-wait-cycles.ts";
+import { blockInTracker } from "./wait-relations.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
 
@@ -183,85 +182,4 @@ function queueBehind(context: PoolContext, run: BehindBlocker): number {
   const deadline = wait.until === undefined ? "" : `, or ${new Date(wait.until).toISOString()} passes`;
   log(`${key}: its worker waits on ${behind}, so its run was closed and queued behind ${behind}; it resumes its own session once ${wait.keys.length === 1 ? "that ticket is" : "those tickets are"} done${deadline}`);
   return at;
-}
-
-/** The tickets of `keys` that the blockers `listed` did not name before the board recorded them (HEY-248): the relation is the board's own. PURE. */
-const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => (listed ?? []).every((blocker) => !isSameKey(blocker.key, waited)));
-
-/**
- * Record in the tracker that each of `keys` blocks ticket `key`, and answer those whose relation the board made itself (HEY-557). A tracker that has `link` says so for each. One without it takes them all at once, and the ones `listed` did not name are the board's.
- * @param context the pool's context
- * @param blocked the ticket that is blocked
- * @param blocked.key its key
- * @param blocked.keys the tickets that block it
- * @param blocked.listed its blockers as last read before the stop
- */
-async function blockInTracker(context: PoolContext, { key, keys, listed }: BlockedTicket): Promise<string[]> {
-  if (context.source.link === undefined) return blockAtOnce(context, { key, keys, listed });
-  const before = await blockersNow(context, key);
-  const made: string[] = [];
-  for (const blocker of keys) if (await isMadeByBoard(context, { blocker, waiter: key }, before)) made.push(blocker);
-  return made;
-}
-
-/**
- * {@link blockInTracker} for a tracker with no `link`: it takes them all at once, and after a refusal only those it lists all the same are claimed.
- * @param context the pool's context
- * @param blocked the ticket that is blocked
- * @param blocked.key its key
- * @param blocked.keys the tickets that block it
- * @param blocked.listed its blockers as last read before the stop
- */
-async function blockAtOnce(context: PoolContext, { key, keys, listed }: BlockedTicket): Promise<string[]> {
-  const unlisted = relationsMadeBy(keys, listed);
-  if (await addBlockers(context, key, keys)) return unlisted;
-  const written = await blockersNow(context, key);
-  return written === null ? [] : unlisted.filter((blocker) => relationsMadeBy([blocker], written).length === 0);
-}
-
-/** The blockers the tracker of `context` lists for `key` now, or null when it cannot say. */
-async function blockersNow(context: PoolContext, key: string): Promise<readonly Blocker[] | null> {
-  const { source } = context;
-  const read = await attemptAsync(async () => (await source.blockers?.([key])) ?? null);
-  return read.ok && read.value !== null ? (read.value.get(key) ?? []) : null;
-}
-
-/**
- * Relate the two in the tracker, and whether that made a relation that was not there. A `link` that throws may still have written it: it is the board's when `before`, read just ahead of it, did not list it, and nothing is claimed when that read failed too, so a person's relation is never removed for the board's.
- * @param context the pool's context
- * @param relation the two tickets
- * @param relation.blocker the ticket that blocks
- * @param relation.waiter the ticket it blocks
- * @param before the waiter's blockers as read before the call, or null when they could not be read
- */
-async function isMadeByBoard(context: PoolContext, { blocker, waiter }: WaitRelation, before: readonly Blocker[] | null): Promise<boolean> {
-  const { source } = context;
-  const linked = await attemptAsync(() => source.link?.(blocker, waiter, "blocks"));
-  if (linked.ok) return linked.value?.added === true;
-  logRefusal(waiter, blocker, linked.error);
-  return before !== null && relationsMadeBy([blocker], before).length > 0;
-}
-
-/** Say that the tracker refused, with `error`, to record that `named` blocks `key`: the stop's own record holds the run all the same. */
-function logRefusal(key: string, named: string, error: unknown): void {
-  log(`${key}: the tracker refused to record that ${named} blocks it (${messageOf(error)}), so the board alone holds it behind ${named}`);
-}
-
-/**
- * Record in the tracker that each of `keys` blocks ticket `key`. A tracker that cannot, or refuses, is said in the log: the stop's own record holds the run behind them all the same.
- * @param context the pool's context
- * @param key the ticket that is blocked
- * @param keys the tickets that block it
- * @returns false when the tracker refused, so some of them may not be written
- */
-async function addBlockers(context: PoolContext, key: string, keys: readonly string[]): Promise<boolean> {
-  const { source } = context;
-  const named = keys.join(", ");
-  if (source.addBlockers === undefined) {
-    log(`${key}: this tracker cannot record that ${named} blocks it, so the board alone holds it behind ${named}`);
-    return false;
-  }
-  const recorded = await attemptAsync(() => source.addBlockers?.(key, keys));
-  if (!recorded.ok) logRefusal(key, named, recorded.error);
-  return recorded.ok;
 }

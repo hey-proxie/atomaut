@@ -1,12 +1,12 @@
 // @ts-check
 /** module: the queued ticket waits that the worker's own deadline ends (HEY-557), and the removal of the relation the board made for them */
-import { attemptAsync } from "../../../lib/attempt.ts";
 import { blockersOf, hasTicketWaitEnded } from "../../board-view/waits-on.ts";
 import { isSameKey, releaseWait } from "../../queue/queue-blocker-wait.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool-context.types.ts";
-import { log, messageOf, update } from "../pool-state.ts";
-import type { ExpiredWait, WaitRelation } from "./pool-ticket-wait.types.ts";
+import { log, update } from "../pool-state.ts";
+import type { ExpiredWait } from "./pool-ticket-wait.types.ts";
+import { wasRemoved } from "./wait-relations.ts";
 
 /**
  * The queued stopped runs whose deadline has passed, a run held back by a cycle round included, each with the tickets it still waits on. A ticket last read as completed, canceled or a duplicate ended its wait by itself, so it is not among them.
@@ -30,7 +30,7 @@ function stillWaited(entry: Entry, keys: readonly string[]): string[] {
 }
 
 /**
- * End a wait whose deadline has passed: the relations the board made for it are removed from the tracker, and the run no longer waits on any of its tickets, whatever their state. The tickets' states are not read, so a tracker that cannot be read does not delay the start.
+ * End a wait whose deadline has passed: the relations the board made for it are removed from the tracker, and the run no longer waits on the tickets `wait` names. Their states are not read first, so a tracker that cannot be read does not delay the start.
  * @param context the pool's context: its clock, queue store and tracker source
  * @param wait the run's key, the tickets it waits on, and those whose relation the board made
  */
@@ -39,21 +39,8 @@ export async function releaseExpiredWait(context: PoolContext, wait: ExpiredWait
   const unremoved: string[] = [];
   const own = keys.filter((waited) => recorded.some((made) => isSameKey(made, waited)));
   for (const blocker of own) {
-    if (!await isRemoved(context, { blocker, waiter: key })) unremoved.push(blocker);
+    if (!await wasRemoved(context, { blocker, waiter: key })) unremoved.push(blocker);
   }
   update(context, (queue) => releaseWait(queue, { key, blockers: keys, by: "deadline", unremoved, now: context.now() }));
   log(`${key}: the deadline its worker gave has passed, so it no longer waits on ${keys.join(", ")}`);
-}
-
-/** Whether the tracker of `context` no longer has the relation that `blocker` blocks `waiter`; when it cannot or will not remove it, the log says so. */
-async function isRemoved(context: PoolContext, { blocker, waiter }: WaitRelation): Promise<boolean> {
-  const { source } = context;
-  const left = `so the relation "${blocker} blocks ${waiter}" is still in the tracker`;
-  if (source.unlink === undefined) {
-    log(`${waiter}: this tracker cannot remove a relation, ${left}`);
-    return false;
-  }
-  const removed = await attemptAsync(() => source.unlink?.(blocker, waiter, "blocks"));
-  if (!removed.ok) log(`${waiter}: the tracker refused to remove a relation (${messageOf(removed.error)}), ${left}`);
-  return removed.ok;
 }

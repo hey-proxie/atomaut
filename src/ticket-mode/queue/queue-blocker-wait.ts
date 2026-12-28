@@ -29,8 +29,8 @@ const doesIncludeKey = (keys: readonly string[] | undefined, key: string): boole
 
 /**
  * The queued stopped run of the ticket `release` names (or the run a cycle round holds back, `cycleRound.before`) no longer waits on the tickets it lists (HEY-248), or on every ticket it waits on when they are null: they leave its `keys` and are recorded in `released` with what ended the wait (`by`) and when (`now`). The record stays, even with
- * no keys left, so the run resumes its own session and is not planned again. A run's blockers are read afresh before it starts. When the tracker still has a relation the board made, its key is also broken on the run's own record (`brokenBlockers`): after a decision that is each
- * released key in `recorded`, since only a decision leaves those relations there, and otherwise each key in `unremoved` (HEY-557). A relation a person had made before the wait keeps its ordinary rules. A run that is not queued and stopped, and a key it does not wait on, are left alone. `queue` is
+ * no keys left, so the run resumes its own session and is not planned again. A run's blockers are read afresh before it starts. A released key whose relation the board made and the tracker still has is also broken on the run's own record (`brokenBlockers`): after a decision that is each
+ * key in `recorded`, since a decision removes no relation, and after a deadline each key in `unremoved` (HEY-557). An `unlink` leaves none. A relation a person had made before the wait keeps its ordinary rules. A run that is not queued and stopped, and a key it does not wait on, are left alone. `queue` is
  * returned itself then. PURE.
  */
 export function releaseWait(queue: Queue, release: Release): Queue {
