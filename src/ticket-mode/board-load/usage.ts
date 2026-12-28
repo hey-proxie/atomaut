@@ -134,6 +134,6 @@ async function cpuOf(seams: UsageSeams): Promise<Usage["cpu"]> {
 export function busyUsec(stat: string): number | null {
   const fields = /^cpu +(.+)$/m.exec(stat)?.[1]?.split(" ").map(Number);
   if (fields === undefined || fields.length < 7) return null;
-  const [user, nice, system, irq, softirq] = [0, 1, 2, 5, 6].map((index) => fields[index]!);
+  const [user, nice, system, irq, softirq] = [0, 1, 2, 5, 6].map((index) => fields[index]);
   return (user + nice + system + irq + softirq) * USEC_PER_TICK;
 }

@@ -24,7 +24,7 @@ test("HEY-467: a command stopped at its 3 GB cap is told 3.6 GB and 5.6 GB, and 
   assert.match(err.at(-1)!, /grew past 3\.0 GB \(2\.0 GB leased and 1\.0 GB of headroom\)\. Run it again without --memory: the next try is given 3\.6 GB and stopped past 5\.6 GB\./);
   assert.equal(world.stopped.length, 1);
   await main(["run", "--name=another", "--", "pnpm", "test"], deps);
-  assert.equal(ran[1]!.env[MEMORY_ENV], String(Math.ceil(3 * GB * 1.2)));
+  assert.equal(ran[1].env[MEMORY_ENV], String(Math.ceil(3 * GB * 1.2)));
 });
 
 test("HEY-467: a kill below the cap raises nothing and logs nothing", async () => {
@@ -44,7 +44,7 @@ test("HEY-467: a board of an earlier release gives the words with no figure", as
 test("HEY-467: an elastic run tells its command what it is, for its share", async () => {
   const { deps, ran } = await command();
   await main(["run", "--elastic", "--name=replay", "--", "make"], deps);
-  assert.match(JSON.parse(ran[0]!.env[SHARE_ENV]!).command, /^\/work:\.:[0-9a-f]{16}$/);
+  assert.match(JSON.parse(ran[0].env[SHARE_ENV]!).command, /^\/work:\.:[0-9a-f]{16}$/);
 });
 
 test("HEY-467: a board that says the host can give no more is quoted", async () => {

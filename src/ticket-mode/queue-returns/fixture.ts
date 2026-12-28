@@ -23,8 +23,8 @@ export async function recordedFailure(): Promise<QueueFailure> {
 
 /** A `gh` that answers the recorded run, its jobs and their annotations, by the `path` it is asked for. */
 async function recordedGh([, path]: string[]): Promise<string> {
-  if (path!.includes("event=merge_group")) return JSON.stringify({ workflow_runs: [RECORDED.run] });
-  const annotated = /check-runs\/(\d+)\//.exec(path!)?.[1];
+  if (path.includes("event=merge_group")) return JSON.stringify({ workflow_runs: [RECORDED.run] });
+  const annotated = /check-runs\/(\d+)\//.exec(path)?.[1];
   return JSON.stringify(annotated === undefined ? RECORDED.jobs : RECORDED.annotations[annotated]);
 }
 

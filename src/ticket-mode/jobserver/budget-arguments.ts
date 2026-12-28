@@ -57,7 +57,7 @@ function amountsOf(commandArguments: readonly string[]): Amounts | string {
 export function parseSize(text: string): number | null {
   const found = /^(\d+(?:\.\d+)?)\s*(?:([KMGT])(?:i?B)?)?$/i.exec(text.trim());
   if (found === null) return null;
-  return Math.round(Number(found[1]) * (found[2] === undefined ? 1 : UNIT_BYTES[found[2].toUpperCase()]!));
+  return Math.round(Number(found[1]) * (found[2] === undefined ? 1 : UNIT_BYTES[found[2].toUpperCase()]));
 }
 
 /** The value of the flag `--name=` among `commandArguments`, for the `name` given, or undefined. PURE. */

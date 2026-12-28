@@ -121,10 +121,10 @@ test("HEY-157: a ticketless pull request with changes requested for 21 minutes g
   const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
-  assert.equal(scene.filed[0]!.title, "fix(a11ign): answer the changes requested on a11ign/a11ign #5782");
-  assert.match(scene.filed[0]!.description, /> Changes requested by a11ign-reviewer\[bot\] at abcdef1:\n>\n> Missing tests\./);
-  assert.match(scene.filed[0]!.description, /## Time budget\n\n45 minutes\./);
-  assert.match(scene.filed[0]!.description, /Ticketless hand-off: https:\/\/github\.com\/a11ign\/a11ign\/pull\/5782@abcdef1234567890/);
+  assert.equal(scene.filed[0].title, "fix(a11ign): answer the changes requested on a11ign/a11ign #5782");
+  assert.match(scene.filed[0].description, /> Changes requested by a11ign-reviewer\[bot\] at abcdef1:\n>\n> Missing tests\./);
+  assert.match(scene.filed[0].description, /## Time budget\n\n45 minutes\./);
+  assert.match(scene.filed[0].description, /Ticketless hand-off: https:\/\/github\.com\/a11ign\/a11ign\/pull\/5782@abcdef1234567890/);
   assert.deepEqual(scene.queued, [{ keys: ["HEY-901"], after: { model: "sonnet", effort: "high", plan: false } }]);
   assert.deepEqual(kinds(stateDirectory), [], "no card while the hand-off stands");
   assert.equal(loadHandOffs(stateDirectory)[`${PULL}@${HEAD}`]?.queued, true);
@@ -138,8 +138,8 @@ test("HEY-157: an approved pull request that conflicts at its head gets one tick
   scene.now += 21 * MIN;
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
-  assert.equal(scene.filed[0]!.title, "fix(a11ign): resolve the merge conflict on a11ign/a11ign #5782");
-  assert.match(scene.filed[0]!.description, /Approved by dana at abcdef1, and it conflicts with `main`/);
+  assert.equal(scene.filed[0].title, "fix(a11ign): resolve the merge conflict on a11ign/a11ign #5782");
+  assert.match(scene.filed[0].description, /Approved by dana at abcdef1, and it conflicts with `main`/);
   assert.equal(scene.queued.length, 1);
   assert.deepEqual(kinds(stateDirectory), []);
 });
@@ -261,7 +261,7 @@ test("HEY-157: a new head while the ticket is on the queue files none; after the
   scene.entries.length = 0;
   await sync(ctx);
   assert.equal(scene.filed.length, 2);
-  assert.match(scene.filed[1]!.description, new RegExp(`${PULL}@${NEXT_HEAD}`));
+  assert.match(scene.filed[1].description, new RegExp(`${PULL}@${NEXT_HEAD}`));
 });
 
 test("HEY-157: once the run finished without naming the pull request, the card names the ticket and nothing is filed again at that head; a ready-pr that names it holds it", async () => {

@@ -127,7 +127,7 @@ test("HEY-294: when the processes or a command line cannot be read, nothing is s
   const unlisted = board({ procs: inTree(), listFails: true });
   const lines = await logged(async () => void (await afterPasses(unlisted)));
   assert.deepEqual(unlisted.stopped, []);
-  assert.match(lines[0]!, /leftover browser scopes were not checked \(no \/proc\); none was stopped/);
+  assert.match(lines[0], /leftover browser scopes were not checked \(no \/proc\); none was stopped/);
   const unread = board({ procs: [...inTree(), proc(300, "/", { group: CHROME })] });
   await logged(async () => void (await afterPasses(unread)));
   assert.deepEqual(unread.stopped, [], "the browser in the worktree is not stopped either");

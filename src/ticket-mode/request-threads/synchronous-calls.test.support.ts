@@ -111,7 +111,7 @@ function isSqlCall({ expression, arguments: given }: ts.CallExpression): boolean
  */
 export function judgeCounts(found: CallCounts, listed: CallCounts, atBase: ReadBase = () => null): CountJudgement {
   const over = Object.keys(found).filter((file) => countIn(found, file) > countIn(listed, file));
-  const unneeded = Object.keys(listed).filter((file) => !(listed[file]! <= countIn(found, file)));
+  const unneeded = Object.keys(listed).filter((file) => !(listed[file] <= countIn(found, file)));
   const base = over.length + unneeded.length > 0 ? atBase() : null;
   const isInherited = (file: string): boolean => base !== null && countIn(base.listed, file) === countIn(listed, file) && countIn(base.found, file) === countIn(found, file);
   return {
@@ -120,4 +120,4 @@ export function judgeCounts(found: CallCounts, listed: CallCounts, atBase: ReadB
   };
 }
 
-const countIn = (counts: CallCounts, file: string): number => (Object.hasOwn(counts, file) ? counts[file]! : 0);
+const countIn = (counts: CallCounts, file: string): number => (Object.hasOwn(counts, file) ? counts[file] : 0);

@@ -121,7 +121,7 @@ testEach("HEY-261: an end the run did not ask for is one event and one message t
   await made.pass();
   assert.deepEqual(made.steps(), [["started", "port 8080, limit 6h"], step]);
   assert.equal(made.prompts().length, 1);
-  assert.match(made.prompts()[0]!, says);
+  assert.match(made.prompts()[0], says);
 });
 
 test("HEY-261: a parked run is not typed into when its process fails, and the event is still logged", async () => {

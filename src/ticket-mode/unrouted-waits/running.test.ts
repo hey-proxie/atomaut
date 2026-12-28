@@ -158,7 +158,7 @@ test("HEY-355: a history git cannot read is unknown, with its reason, and never 
 test("HEY-355: after one git call that did not run, no further commit is asked about", async () => {
   const asked: string[] = [];
   const hung: Git = async (_cwd, commandArguments) => {
-    asked.push(commandArguments[0]!);
+    asked.push(commandArguments[0]);
     return { status: commandArguments[0] === "cat-file" ? null : 0, stdout: "" };
   };
   await commitsHeld(["a".repeat(40), "b".repeat(40)], { toolRoot: "/nowhere/versions/v0.372.3", git: hung });

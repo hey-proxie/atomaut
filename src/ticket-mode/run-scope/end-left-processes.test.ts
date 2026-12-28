@@ -121,7 +121,7 @@ test("HEY-246: SIGKILL follows 10 seconds later for the same pid and start time,
   await endLeftProcesses(made.ctx);
   assert.equal(made.later.length, 1);
   made.procs[1] = proc(201, "/home/me", { started: 99_999 });
-  await made.later[0]!();
+  await made.later[0]();
   assert.deepEqual(made.signals, ["SIGTERM 200", "SIGTERM 201", "SIGKILL 200"]);
 });
 
@@ -142,7 +142,7 @@ test("HEY-246: a run the queue holds as live keeps its worker's processes, and a
   const lines = await logged(async () => { for (let pass = 0; pass < 3; pass += 1) await endLeftProcesses(doubt.ctx); });
   assert.deepEqual(doubt.signals, []);
   assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /^ticket:serve: the processes of finished runs were not checked \(herdr is not answering\); nothing was ended\n$/);
+  assert.match(lines[0], /^ticket:serve: the processes of finished runs were not checked \(herdr is not answering\); nothing was ended\n$/);
 });
 
 test("HEY-246: where no processes can be listed (no /proc) the pass does nothing", async () => {

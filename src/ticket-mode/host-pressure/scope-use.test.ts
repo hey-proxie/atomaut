@@ -11,7 +11,7 @@ const SECOND_USEC = 1_000_000;
 /** The cores a watch gives the one scope at each of `looks`: seconds on the clock, and CPU seconds counted by then, null when unread. */
 function coresOver(looks: readonly (readonly [number, number | null])[]): (number | undefined)[] {
   const watch = scopeWatch();
-  return looks.map(([at, used]) => watch(hostSample({ at: at * 1000, scopes: [scopeSample({ unit: UNIT, scope: "s", bytes: GB, cpuUsec: used === null ? null : used * SECOND_USEC })] })).scopes[0]!.cores);
+  return looks.map(([at, used]) => watch(hostSample({ at: at * 1000, scopes: [scopeSample({ unit: UNIT, scope: "s", bytes: GB, cpuUsec: used === null ? null : used * SECOND_USEC })] })).scopes[0].cores);
 }
 
 test("HEY-446: a scope has no figure until it has been seen twice, then the CPU time it used over the wall time", () => {
@@ -32,7 +32,7 @@ test("HEY-446: a scope that is gone is forgotten", () => {
   const scopes = [scopeSample({ unit: UNIT, scope: "s", bytes: GB, cpuUsec: 0 })];
   watch(hostSample({ at: 0, scopes }));
   watch(hostSample({ at: 5000, scopes: [] }));
-  assert.equal(watch(hostSample({ at: 10_000, scopes })).scopes[0]!.cores, undefined);
+  assert.equal(watch(hostSample({ at: 10_000, scopes })).scopes[0].cores, undefined);
 });
 
 /** The throttled share a watch gives the scope at each of `looks`: seconds on the clock, then its periods and those throttled, or null for a look without the scope. */

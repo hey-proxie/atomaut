@@ -27,7 +27,7 @@ export async function declineOf(reads: PlacementReads, finding: Placed): Promise
 export async function placementOf(reads: PlacementReads, findings: readonly Placed[]): Promise<Placement> {
   const each: Placement[] = [];
   for (const finding of findings) each.push(await placeOne(reads, finding));
-  let line = each[0]!.line;
+  let line = each[0].line;
   for (const placed of each) if (placed.line.length < line.length) line = placed.line;
   return { line, parked: each.every(({ parked }) => parked), exempt: each.some(({ exempt }) => exempt) };
 }

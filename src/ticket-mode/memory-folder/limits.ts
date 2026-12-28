@@ -132,4 +132,4 @@ const isGone = (error: unknown): boolean => (error as NodeJS.ErrnoException).cod
 
 const gigabytes = (bytes: number): string => `${(bytes / RUN_SHARE_BYTES).toFixed(1)} GB`;
 
-const messageOf = (error: unknown): string => (Error.isError(error) ? error.message.split("\n", 1)[0]! : String(error));
+const messageOf = (error: unknown): string => (Error.isError(error) ? error.message.split("\n", 1)[0] : String(error));

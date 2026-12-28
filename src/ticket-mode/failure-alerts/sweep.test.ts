@@ -168,7 +168,7 @@ test("HEY-490: the board thread's holds of the last hour are sent with the count
   loopHoldRecord.watch();
   loopHoldRecord.add({ ms: 4256, running: "spin" });
   await syncFailureAlerts(ctx);
-  const body = store.state.requests[1]!.body;
+  const body = store.state.requests[1].body;
   assert.ok(body.includes(seriesOf("atomaut_loop_holds_last_hour", 1, clock.at)), "the count, by host");
   assert.ok(body.includes(seriesOf("atomaut_loop_hold_longest_ms_last_hour", 4256, clock.at)), "the longest hold, by host");
 });

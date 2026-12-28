@@ -263,10 +263,10 @@ test("HEY-306: the snapshot's queue says what a run's command waits for, and is 
   board.store.set({ ...board.store.get(), entries: board.store.get().entries.map((entry) => ({ ...entry, phase: "running" as const })) });
   thread.queueChanged();
   waits = [{ name: "replay", unit: "agent-org-run-NBF_1", jobs: 6, freeJobs: 4, since: 0, waitedMs: 60_000, reason: "waits for CPU" }];
-  ticks[0]!();
-  ticks[0]!();
-  assert.deepEqual(queuesTold(threads[0]!).map(({ entries }) => entries[0]!.working?.reason), [undefined, "Waiting for 6 jobs, 4 free, for 1 min: replay has not started"]);
-  assert.equal(board.store.get().entries[0]!.working, undefined, "nothing is stored");
+  ticks[0]();
+  ticks[0]();
+  assert.deepEqual(queuesTold(threads[0]).map(({ entries }) => entries[0].working?.reason), [undefined, "Waiting for 6 jobs, 4 free, for 1 min: replay has not started"]);
+  assert.equal(board.store.get().entries[0].working, undefined, "nothing is stored");
 });
 
 test("the exposure is asked for the terminal address once at start and again only when a read used it, never on the snapshot's second", async () => {

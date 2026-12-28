@@ -196,7 +196,7 @@ test("HEY-43: a batch's run is prompted once, and the wake is in the log of each
   await pool.tick();
   const started = made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
   assert.equal(started.length, 1, "one run for the two tickets");
-  const name = String(started[0]![started[0]!.indexOf("start") + 1]);
+  const name = String(started[0][started[0].indexOf("start") + 1]);
   made.status.set(name, "working");
   await pool.tick();
   const file = join(batchDirectory(made.settings, made.entry("NBF-1").batch!), "outcome.json");

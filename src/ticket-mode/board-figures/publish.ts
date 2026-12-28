@@ -63,7 +63,7 @@ async function send(context: PoolContext, metrics: string): Promise<void> {
  * @param context the board
  */
 function readsOf(context: PoolContext): FigureReads {
-  const { load, cores } = context.deps.load?.() ?? { load: loadavg()[0]!, cores: availableParallelism() };
+  const { load, cores } = context.deps.load?.() ?? { load: loadavg()[0], cores: availableParallelism() };
   const isStartShut = isDraining(context) || isRebootHeld(context) || context.fillState.holdReason() === PREFLIGHT_FAILING;
   return { queue: context.store.get(), now: context.now(), load, cores, reviewing: reviewersUnderWay(context), isStartShut,
     host: context.deps.hostView?.(), waits: context.deps.budgetWaits?.() ?? [], earlier: lastNames.get(context) ?? new Map() };

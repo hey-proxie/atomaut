@@ -65,7 +65,7 @@ test("HEY-157: a pull request is handed off to a ticket while it is on the queue
   saveHandOffs(stateDirectory, withKey(seen({}, ID, { kind: "conflict", at: NOW }), ID, { key: "A11-700", at: NOW }));
   assert.equal(isHandedOffTo(context, URL), true);
   assert.equal(isHandedOffTo(context, "https://github.com/a11ign/a11ign/pull/1"), false, "another pull request");
-  entries[0]!.phase = "finished";
+  entries[0].phase = "finished";
   assert.equal(isHandedOffTo(context, URL), false, "the run is over");
   entries.length = 0;
   assert.equal(isHandedOffTo(context, URL), false, "the entry left the queue");

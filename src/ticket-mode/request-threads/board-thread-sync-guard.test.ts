@@ -146,7 +146,7 @@ test("the walk reaches the board's own modules, the shared ones and the plugins,
  * @param listed the counts its baseline lists
  */
 function judgeMemory(files: Readonly<Record<string, string>>, listed: Readonly<Record<string, number>>) {
-  const read = (file: string): string | null => (Object.hasOwn(files, file) ? files[file]! : null);
+  const read = (file: string): string | null => (Object.hasOwn(files, file) ? files[file] : null);
   return judgeCounts(callCounts(walkImports(["src/ticket-mode/server.ts"], { read }).reached, read), listed);
 }
 
@@ -176,7 +176,7 @@ test("a count higher than its module needs, or of a module no longer reached, fa
 
 test("a module with no call is not counted, and a seed with no file is not reached", () => {
   const files: Readonly<Record<string, string>> = { "src/ticket-mode/server.ts": 'import "./quiet.ts";\nimport "./gone.ts";\n', "src/ticket-mode/quiet.ts": "export const quiet = 1;\n" };
-  const read = (file: string): string | null => (Object.hasOwn(files, file) ? files[file]! : null);
+  const read = (file: string): string | null => (Object.hasOwn(files, file) ? files[file] : null);
   const { reached } = walkImports(["src/ticket-mode/server.ts"], { read });
   assert.deepEqual([...reached], ["src/ticket-mode/server.ts", "src/ticket-mode/quiet.ts"]);
   assert.deepEqual(callCounts(reached, read), {});

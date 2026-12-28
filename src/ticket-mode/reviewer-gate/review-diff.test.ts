@@ -118,7 +118,7 @@ test("A11-375: a base the code host rewrote is fetched again over the private ba
   origin.checkout("main");
   commitIn(origin, "soon dropped", ["dropped.ts"]);
   await diffOf(world, head);
-  origin.refs.set("main", origin.commits.get(origin.resolve("main"))!.parents[0]!);
+  origin.refs.set("main", origin.commits.get(origin.resolve("main"))!.parents[0]);
   const { baseTip } = await diffOf(world, head);
   assert.equal(baseTip, origin.resolve("main"));
   assert.equal(clone.resolve(reviewBaseRef(PR)), origin.resolve("main"));

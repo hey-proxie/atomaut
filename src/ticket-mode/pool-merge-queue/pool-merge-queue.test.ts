@@ -229,7 +229,7 @@ test("HEY-545: a run's pull request GitHub could not start a job for is put back
   const { answered, host } = await removedWith(["unstarted"]);
   const answers: Awaited<ReturnType<typeof answered>>[] = [];
   const log = await logOf(async () => { answers.push(await answered(1)); });
-  const first = answers[0]!;
+  const first = answers[0];
   assert.deepEqual([first.feedback, first.conflict, host.stackMerges.requests.length], [null, null, 1]);
   assert.ok(log.includes(`A11-232: a11ign/announcement-emulator #18 at c3f2b457: ${WORDS}; the arm bot was asked to queue it again`), log);
   assert.deepEqual(first.heads[URL], { head: HEAD, step: "rearmed", removals: 0, note: `removed from the merge queue: ${WORDS}; the arm bot was asked to queue it again` });
@@ -241,15 +241,15 @@ test("HEY-545: a head whose first two removals had other causes is still put bac
   const known: QueueHead = { head: HEAD, step: "round", removals: 2, rearms: 2, jobs: ["middleware"], roundStarted: true, roundEnded: true };
   const third = await answered(3, known);
   assert.deepEqual([host.stackMerges.requests.length, third.feedback, host.queues.holds], [1, null, []]);
-  assert.deepEqual([third.heads[URL]!.removals, third.heads[URL]!.rearms], [2, 2], "neither count moved");
+  assert.deepEqual([third.heads[URL].removals, third.heads[URL].rearms], [2, 2], "neither count moved");
   assert.equal(asked(host, "readQueueFailure").length, 1);
 
   const twice = await removedWith(["unstarted", "unstarted"]);
   const first = await twice.answered(1);
   const second = await twice.answered(2, first.heads[URL]);
   assert.deepEqual([twice.host.stackMerges.requests.length, second.feedback, twice.host.checksAndClaims.reruns], [1, null, []]);
-  assert.equal(second.heads[URL]!.note, `removed from the merge queue: ${WORDS}; already put back once at this head, so it is left to you`);
-  assert.equal(second.heads[URL]!.step, "named");
+  assert.equal(second.heads[URL].note, `removed from the merge queue: ${WORDS}; already put back once at this head, so it is left to you`);
+  assert.equal(second.heads[URL].step, "named");
 });
 
 test("HEY-545: the removal the board put back after counts toward no hold of a later real failure", async () => {
@@ -257,7 +257,7 @@ test("HEY-545: the removal the board put back after counts toward no hold of a l
   const first = await answered(1);
   const second = await answered(2, first.heads[URL]);
   assert.match(second.feedback ?? "", /^middleware failed at step /m);
-  assert.equal(second.heads[URL]!.removals, 1);
+  assert.equal(second.heads[URL].removals, 1);
   await answered(3, second.heads[URL]);
   assert.deepEqual(host.queues.holds, [], "two real removals hold nothing");
 });
@@ -285,10 +285,10 @@ test("HEY-545: a run's card drops the note once the pull request is queued again
   const first = await answered(1);
   const read = (over: Partial<PullFeedback>) => answerQueue(ctx, entryWith(first.heads), [{ url: URL, read: { ...removedRead(removal(0)), ...over } }]);
   const queued = await read({ queue: { queued: true, removals: [removal(0)] } });
-  assert.equal(queued.heads[URL]!.note, undefined);
+  assert.equal(queued.heads[URL].note, undefined);
   clock.at += ARM_CONFIRM_MS;
   const still = await read({ armed: false });
-  assert.match(still.heads[URL]!.note ?? "", /; not queued again: the arm bot was asked at .* and it is still out: queue it by hand$/);
+  assert.match(still.heads[URL].note ?? "", /; not queued again: the arm bot was asked at .* and it is still out: queue it by hand$/);
   assert.equal(host.stackMerges.requests.length, 1);
 });
 
@@ -296,21 +296,21 @@ test("HEY-545: a run's card keeps the ask while it may still arm, and a head hel
   const { answered, host, ctx } = await removedWith(["unstarted"]);
   const first = await answered(1);
   const unarmed = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read: { ...removedRead(removal(0)), armed: false } }]);
-  assert.match(unarmed.heads[URL]!.note ?? "", /; the arm bot was asked to queue it again$/);
+  assert.match(unarmed.heads[URL].note ?? "", /; the arm bot was asked to queue it again$/);
   assert.equal(host.stackMerges.requests.length, 1);
   const inRound = await removedWith(["unstarted"]);
   const round = await inRound.answered(1, { head: HEAD, step: "round", removals: 1 });
-  assert.equal(round.heads[URL]!.step, "round");
+  assert.equal(round.heads[URL].step, "round");
   const onHold = await removedWith(["unstarted"]);
   const held = await onHold.answered(1, { head: HEAD, step: "held", removals: 3, held: true });
-  assert.deepEqual([held.heads[URL]!.step, onHold.host.stackMerges.requests.length], ["held", 0]);
-  assert.match(held.heads[URL]!.note ?? "", /not queued again: it is held from the arm bot$/);
+  assert.deepEqual([held.heads[URL].step, onHold.host.stackMerges.requests.length], ["held", 0]);
+  assert.match(held.heads[URL].note ?? "", /not queued again: it is held from the arm bot$/);
 });
 
 test("HEY-545: a head held that the pull request has moved off is the machine's, and a watch with no timeline is left alone", async () => {
   const { answered } = await removedWith(["unstarted"]);
   const released = await answered(1, { head: PUSHED, step: "held", removals: 3, held: true });
-  assert.doesNotMatch(released.heads[URL]!.note ?? "", /the arm bot was asked to queue it again/);
+  assert.doesNotMatch(released.heads[URL].note ?? "", /the arm bot was asked to queue it again/);
   const unread = world();
   const none = await answerQueue(unread.ctx, entryWith(), [{ url: URL, read: feedback(undefined) }]);
   assert.deepEqual([none.heads, asked(unread.host, "readQueueFailure")], [{}, []]);
@@ -318,10 +318,10 @@ test("HEY-545: a head held that the pull request has moved off is the machine's,
 
 test("HEY-545: a round over a run with one unstarted job beside a real one reads no log of the unstarted one", async () => {
   const recorded = await recordedFailure();
-  const mixed = failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }, { name: "suite (3)", step: null, detailsUrl: recorded.jobs[0]!.detailsUrl, unstarted: { cause: null } }]);
+  const mixed = failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }, { name: "suite (3)", step: null, detailsUrl: recorded.jobs[0].detailsUrl, unstarted: { cause: null } }]);
   const on = world({ runs: [mixed] });
   await answerQueue(on.ctx, entryWith(), [{ url: URL, read: removedRead(removal(0)) }]);
   const logs = asked(on.host, "readCheckLog");
   assert.equal(logs.length, 1);
-  assert.ok(!logs[0]!.includes("161742794100"), logs[0]);
+  assert.ok(!logs[0].includes("161742794100"), logs[0]);
 });

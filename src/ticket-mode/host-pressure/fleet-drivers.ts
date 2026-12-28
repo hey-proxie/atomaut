@@ -53,14 +53,14 @@ async function driving(seams: FleetSeams, sample: HostSample): Promise<Set<strin
 export function doesDriveFleet(argv: readonly string[], fleetCommand: readonly string[]): boolean {
   if (argv.some((argument) => FLEET_SCRIPT.test(argument))) return true;
   if (fleetCommand.length === 0) return false;
-  const script = argv.length > 0 && INTERPRETERS.has(basename(argv[0]!)) ? [argv, argv.slice(1)] : [argv];
+  const script = argv.length > 0 && INTERPRETERS.has(basename(argv[0])) ? [argv, argv.slice(1)] : [argv];
   return script.some((candidate) => hasPrefix(candidate, fleetCommand));
 }
 
 /** Whether `argv` begins with the whole of `prefix`, the program of it spelt by its name or by a path to it. PURE. */
 function hasPrefix(argv: readonly string[], prefix: readonly string[]): boolean {
   if (argv.length < prefix.length) return false;
-  return prefix.every((word, at) => argv[at] === word || (at === 0 && basename(argv[at]!) === word));
+  return prefix.every((word, at) => argv[at] === word || (at === 0 && basename(argv[at]) === word));
 }
 
 /** What `read` gives within `ms`, or null when it fails or is late. A late answer is left unused. */

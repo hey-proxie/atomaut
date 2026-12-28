@@ -28,7 +28,7 @@ export function budgetCard(waits: AskWaits | undefined): QueueUpdate {
 /** The line of each run that has a command among `waits`. PURE. */
 function linesOf(waits: readonly WaitingAsk[]): ReadonlyMap<string, Line> {
   const inRuns = groupBy(waits.filter((ask) => ask.unit !== null), (ask) => ask.unit!);
-  return new Map([...inRuns].map(([unit, asks]) => [unit, { text: textOf(asks[0]!, asks.length - 1), since: asks[0]!.since }]));
+  return new Map([...inRuns].map(([unit, asks]) => [unit, { text: textOf(asks[0], asks.length - 1), since: asks[0].since }]));
 }
 
 /** The line for the `first` of a run's commands that wait, and how many `more` do. PURE. */

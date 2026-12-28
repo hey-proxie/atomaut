@@ -54,13 +54,13 @@ test("HEY-434: --min-jobs keeps its least for a known command", async () => {
   const made = await command();
   made.desk.acquire({ pid: 2, name: "other", jobs: 8 }, () => {});
   await main(["run", "--name=x", "--jobs=8", "--min-jobs=2", "--", "tsc"], made.deps);
-  assert.equal(made.ran[0]!.env[JOBS_ENV], "4");
+  assert.equal(made.ran[0].env[JOBS_ENV], "4");
 });
 
 test("HEY-434: --memory alone leaves the reading on, and is the one process's total", async () => {
   const { held, err } = await ranUnder(["--memory=6G", "--", "tsc"]);
   assert.deepEqual(held, [[1, true, false]]);
-  assert.match(err[0]!, /^budget: 1 jobs, 6\.0 GB for x \(tsc runs one process/);
+  assert.match(err[0], /^budget: 1 jobs, 6\.0 GB for x \(tsc runs one process/);
 });
 
 test("HEY-434: run --single with no --memory holds one job, with the board and without it", async () => {
@@ -75,14 +75,14 @@ for (const argv of [["--help"], ["-h"], ["run", "--help"], ["run", "-h"], ["run"
   test(`HEY-434: budget ${argv.join(" ")} prints the usage on stdout, exits 0 and takes no lease`, async () => {
     const { deps, desk, out, err, ran } = await command();
     assert.equal(await main(argv, deps), 0);
-    assert.match(out[0]!, /^usage: atomaut budget/);
+    assert.match(out[0], /^usage: atomaut budget/);
     assert.deepEqual([err, ran, desk.leases()], [[], [], []]);
   });
 }
 
 test("HEY-434: a --help after -- is the command's own", async () => {
   const { code, ran } = await ranUnder(["--", "make", "--help"], { env: { [RUN_UNIT_ENV]: "" } });
-  assert.deepEqual([code, ran[0]!.argv], [0, ["make", "--help"]]);
+  assert.deepEqual([code, ran[0].argv], [0, ["make", "--help"]]);
 });
 
 test("HEY-434: a -h of a command given to run with no -- is not read as a call for help, so nothing reports success", async () => {

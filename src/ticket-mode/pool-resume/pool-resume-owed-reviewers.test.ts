@@ -220,14 +220,14 @@ test("HEY-382: the end of a first look leaves the debt of a second herdr restart
   underRereview(run, first, url);
   run.restartHerdr();
   await passOf(first);
-  await gates[0]!.reached;
+  await gates[0].reached;
   run.moved.now += 1000;
   run.restartHerdr();
   await passOf(first);
-  gates[0]!.release();
-  await gates[1]!.reached;
+  gates[0].release();
+  await gates[1].reached;
   assert.deepEqual(record(first).reviewers, { restart: "herdr", at: 101_000 });
-  gates[1]!.release();
+  gates[1].release();
   await reviewerRestartsOf(first);
   assert.equal(record(first).reviewers, undefined);
 });

@@ -58,11 +58,11 @@ function guardOver(sliceDirectory: string, told: StalledNotice[]): StalledComman
 test("HEY-367: a planted hung child is told once on a real process tree", { skip: process.platform !== "linux" }, async () => {
   const root = plantedRoot();
   await using hung = await hungCommand(join(root, "tasks", "bplanted1.output"));
-  assertToldOnce(await toldOf(root, hung.pids), hung.pids[1]!);
+  assertToldOnce(await toldOf(root, hung.pids), hung.pids[1]);
 });
 
 /** That `told` is the one notice of the planted command, with `child` as its open child. */
 function assertToldOnce(told: readonly StalledNotice[], child: number): void {
   assert.deepEqual(told.map(({ task }) => task), ["bplanted1"]);
-  assert.match(told[0]!.text, new RegExp(String.raw`Still open: node \(pid ${child}\)`));
+  assert.match(told[0].text, new RegExp(String.raw`Still open: node \(pid ${child}\)`));
 }

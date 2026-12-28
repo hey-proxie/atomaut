@@ -124,7 +124,7 @@ function countLabel(groups: Map<string | null, Map<string, number>>, { name, gro
  */
 function firstOfEachChoice(labels: NonNullable<Labelled["labels"]>): NonNullable<Labelled["labels"]> {
   const choices = labels.map(({ name, group }) => labelChoice(group, name));
-  return labels.filter((_, index) => choices.indexOf(choices[index]!) === index);
+  return labels.filter((_, index) => choices.indexOf(choices[index]) === index);
 }
 
 function rowOf({ group, counts, tickets, chosen }: RowSource): LabelRow {

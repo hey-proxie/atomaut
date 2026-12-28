@@ -54,7 +54,7 @@ async function servedDesk() {
 
 /** Have another lease on `desk` take the cores that a parked one gave back, and answer how it ends. */
 function takeCores(desk: Desk): EndLease {
-  const other = asked(desk, { pid: 2, jobs: 12, name: "other" }).answers[0]!;
+  const other = asked(desk, { pid: 2, jobs: 12, name: "other" }).answers[0];
   assert.equal(other.ok, true);
   return () => void desk.release(other.ok ? other.lease.id : "");
 }
