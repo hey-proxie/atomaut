@@ -9,7 +9,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 import { capArguments, scopeEnd } from "../ticket-mode/jobserver/command-cap.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { YIELDING_PROPERTIES } from "../ticket-mode/jobserver/yielding.ts";
-import type { Ended, LimitedEnd, LimitedRun, Limits, ScopedEnd, Stop } from "./index.types.ts";
+import type { Ended, LimitedEnd, LimitedRun, Limits, OnAbort, ScopedEnd, Stop } from "./index.types.ts";
 import { keptOutput } from "./kept-output.ts";
 import { killIfRunning, killTree, treeBytes } from "./process-tree.ts";
 
@@ -76,7 +76,7 @@ async function endOfScoped(run: LimitedRun, name: string): Promise<ScopedEnd> {
 }
 
 /** How `child` ended. The `abort` that waits on `signal` is taken off it then, and also when the command could not start: there is nothing to kill. */
-async function exitUnder(signal: AbortSignal, child: ChildProcess, abort: () => void): Promise<Ended> {
+async function exitUnder(signal: AbortSignal, child: ChildProcess, abort: OnAbort): Promise<Ended> {
   try {
     return await exitOf(child);
   } finally {
