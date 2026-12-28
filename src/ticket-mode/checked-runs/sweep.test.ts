@@ -297,9 +297,25 @@ test("HEY-385: a failed check, or one an agent superseded, keeps the ticket open
   await Promise.all(boards.map((board) => board.sweep()));
   assert.deepEqual(boards.flatMap((board) => board.completed), []);
   const reasons = boards.map((board) => board.items()[0]?.reason ?? "");
-  assert.match(reasons[0]!, /After-merge check A-1#1 is failed: what was seen/);
+  assert.match(reasons[0]!, /After-merge check A-1#1 is failed: what was seen\. Who acts: the managing session/);
   assert.match(reasons[1]!, /After-merge check A-1#1 is failed/);
   assert.match(reasons[2]!, /After-merge check A-1#1 is superseded/);
+});
+
+test("HEY-385: a listed line with no check record yet keeps the ticket open quietly", async () => {
+  const { source, completed } = trackerOf("A-1");
+  const board = boardOver(source, [leftRun({ afterMerge: LISTED })]);
+  await board.sweep();
+  assert.deepEqual([completed, board.items()], [[], []]);
+  assert.doesNotMatch(board.said.join("\n"), /could not read/);
+});
+
+test("HEY-385: checks that cannot be read keep the ticket open and are said", async () => {
+  const board = boardWithCheck(trackerOf("A-1"), { result: "passed" });
+  writeFileSync(afterMergeChecksPath(board.ctx.settings.stateDir), "not json");
+  await board.sweep();
+  assert.deepEqual(board.completed, []);
+  assert.match(board.said.join("\n"), /A-1: the board could not read/);
 });
 
 test("HEY-385: a ticket whose checks are not listed yet, or whose run did not say only they are left, stays open", async () => {
