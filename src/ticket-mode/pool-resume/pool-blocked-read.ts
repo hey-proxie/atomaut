@@ -8,7 +8,8 @@
 
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PaneRead } from "./pool-decline.types.ts";
-import { redactForLog, stripAnsi } from "../pane-screen/pane-redact.ts";
+import { stripAnsi } from "../../lib/text/strip-ansi.ts";
+import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { log } from "../pool/pool-state.ts";
 import { DIALOG_TEXT_CHARS } from "../pane-screen/safety-prompt.ts";
 

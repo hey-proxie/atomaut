@@ -14,9 +14,8 @@ export function stopDuringStart(queue: Queue, key: string, dependencies: Omit<Pa
   let current = queue;
   const store = { get: () => current, set: (next: Queue) => { current = next; } };
   const fakeHerdr = herdr(new Map());
-  let pool: ReturnType<typeof createPool>;
-  const herdrAsync = async (commandArguments: string[]) => { if (commandArguments[2] === "agent" && commandArguments[3] === "start") pool.stop(key); return fakeHerdr.run(commandArguments); };
-  pool = createSettledPool(store, { ...dependencies, herdr: fakeHerdr.run, herdrAsync });
+  const herdrAsync = async (commandArguments: string[]): Promise<string> => { if (commandArguments[2] === "agent" && commandArguments[3] === "start") pool.stop(key); return fakeHerdr.run(commandArguments); };
+  const pool: ReturnType<typeof createPool> = createSettledPool(store, { ...dependencies, herdr: fakeHerdr.run, herdrAsync });
   return { pool, store, fakeHerdr };
 }
 

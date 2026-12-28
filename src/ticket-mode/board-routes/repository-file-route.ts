@@ -22,7 +22,7 @@ const BARE_NAME = /^[\w.-]+$/;
 /** A ref: a branch, a tag or a commit, as the characters a ref of the board's repositories uses. */
 const REF = /^[\w./-]+$/;
 /** A character a path never holds: a backslash, or a control character. */
-const BAD_PATH_CHARACTER = /[\\\u{0}-\u{1f}\u{7f}]/u;
+const BAD_PATH_CHARACTER = /[\\\p{Cc}]/v;
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 /** Whether `part` of a repository's name is only dots (`.`, `..`), which a URL would read as a step up and out of the organisation. PURE. */

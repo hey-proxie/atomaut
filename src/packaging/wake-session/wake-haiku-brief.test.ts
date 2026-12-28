@@ -141,7 +141,7 @@ function runThenRestoreHostConfig<T>(previous: string | undefined, body: HostBod
   try {
     return body();
   } finally {
-    if (previous === undefined) delete process.env[HOST_CONFIG_ENV];
+    if (previous === undefined) Reflect.deleteProperty(process.env, HOST_CONFIG_ENV);
     else process.env[HOST_CONFIG_ENV] = previous;
   }
 }

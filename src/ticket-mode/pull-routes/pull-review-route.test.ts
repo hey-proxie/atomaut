@@ -171,7 +171,7 @@ function reachedDuring(reached: Promise<void>, sweep: Promise<void>, listed: rea
 
 /** A promise, and what settles it. */
 function signal() {
-  const { promise: fired, resolve } = Promise.withResolvers<void>();
+  const { promise: fired, resolve }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { fired, fire: () => resolve() };
 }
 

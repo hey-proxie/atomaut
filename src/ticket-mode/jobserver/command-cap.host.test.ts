@@ -12,9 +12,9 @@ import { attempt } from "../../lib/attempt.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV, withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { JOBS_ENV, RUN_ENV } from "./budget-arguments.ts";
 import { main } from "./budget-command.ts";
 import type { ReadChooser, RecordedStop } from "./command-cap.types.ts";
+import { JOBS_ENV, RUN_ENV } from "./budget-arguments.ts";
 import type { CommandDependencies } from "./index.types.ts";
 import { liveDependencies } from "./budget-host.ts";
 import { capArguments, capOf, raiseCap } from "./command-cap.ts";
@@ -51,8 +51,8 @@ async function cgroupAfter(into: string, bus: string): Promise<string> {
 function runShell(): NodeJS.ProcessEnv {
   writeFileSync(join(directory, "host.json"), JSON.stringify({ stateDir: join(directory, "state") }));
   const environment: NodeJS.ProcessEnv = { ...withSessionBus(process.env), [RUN_UNIT_ENV]: UNIT, ATOMAUT_HOST: join(directory, "host.json"), ATOMAUT_TICKET_HOST: join(directory, "host.json") };
-  delete environment[RUN_ENV];
-  delete environment[JOBS_ENV];
+  Reflect.deleteProperty(environment, RUN_ENV);
+  Reflect.deleteProperty(environment, JOBS_ENV);
   return environment;
 }
 

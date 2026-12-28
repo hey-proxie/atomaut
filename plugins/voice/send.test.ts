@@ -150,7 +150,7 @@ test("a reply with time stamps and links is spoken with neither read aloud", asy
   const written = "**HEY-70** is [ready](https://github.com/x/y/pull/1) since 14:05Z (https://linear.app/a/HEY-70).\nSee www.example.com and `snake_case` at 2026-12-14T09:00:00Z.\nas of 14:06Z";
   await speaking(provider.capabilities, (message: SpokenMessage) => provider.send(message))({ text: written });
   const said = servers.spoken().join(" ");
-  assert.doesNotMatch(said, /http|www|\/\/|\d{1,2}:\d{2}|as of|[*`\[\]]/);
+  assert.doesNotMatch(said, /http|www|\/\/|\d{1,2}:\d{2}|as of|[*`[\]]/);
   assert.match(said, /HEY-70 is ready since/);
   assert.match(said, /snake_case/);
 });

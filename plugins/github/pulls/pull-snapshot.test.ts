@@ -484,7 +484,7 @@ test("HEY-530: a forgotten merged pull request is read anew, a read in flight is
   await bodyOf(1);
   assert.equal(asked.length, 3, "the one read anew is remembered again");
   snapshots.forget("o/r", 1);
-  const holding = Promise.withResolvers<void>();
+  const holding: PromiseWithResolvers<void> = Promise.withResolvers();
   held = holding;
   const inFlight = bodyOf(1);
   await new Promise<void>((resolve) => setImmediate(resolve));

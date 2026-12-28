@@ -128,7 +128,7 @@ function slotDirectoryNamed(directory: string): Restore {
   const before = process.env[SLOT_DIR_ENV];
   process.env[SLOT_DIR_ENV] = directory;
   return () => {
-    if (before === undefined) delete process.env[SLOT_DIR_ENV];
+    if (before === undefined) Reflect.deleteProperty(process.env, SLOT_DIR_ENV);
     else process.env[SLOT_DIR_ENV] = before;
   };
 }

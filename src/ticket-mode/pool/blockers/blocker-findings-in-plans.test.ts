@@ -226,6 +226,20 @@ test("a re-plan that cannot detach the stale plan ends the run crashed, saying s
   assert.ok(world.files.get("NBF-2")!.has(PLAN_NAME("NBF-2")), "the plan is still attached");
 });
 
+test("a re-plan that fails because the network did has the transient retry, and one the tracker refused has its one retry", async () => {
+  const retryAfter = async (failure: Error) => {
+    const world = followed(["NBF-1", "NBF-2"]);
+    attachStamped(world, "NBF-2", { description: FIT });
+    const made = await queuedBehind(world, { source: { ...world.tracker, detachPlan: async () => { throw failure; } } });
+    world.edit("NBF-2", FIT_AND_REPLAY);
+    await freeTheSlot(made);
+    const { count, fallback } = made.entry("NBF-2").crashRetry ?? {};
+    return { count, fallback };
+  };
+  assert.deepEqual(await retryAfter(new TypeError("fetch failed")), { count: 1, fallback: undefined });
+  assert.deepEqual(await retryAfter(new Error("no such plan")), { count: 0, fallback: true });
+});
+
 test("a run an update stopped while it worked is not planned again for a change its worker was told of, and a live worker that is waiting on a dialog is not prompted", async () => {
   const { made } = await editedBehind();
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? { ...storeEntry, stoppedForUpdate: { at: 5, target: "v0.280.0" } } : storeEntry)) });

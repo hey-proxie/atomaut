@@ -69,7 +69,7 @@ function runFixture(name: string, files: Record<string, string>, extraEnvironmen
        globalSetup: [${JSON.stringify(SETUP)}], setupFiles: [${JSON.stringify(FILE_SETUP)}] };`,
   );
   const environment: NodeJS.ProcessEnv = { ...process.env, ...extraEnvironment, [BASE_ENV]: base, RSTEST_NO_AGENT: "1" };
-  delete environment[RUN_ROOT_ENV];
+  Reflect.deleteProperty(environment, RUN_ROOT_ENV);
   const result = spawnSync(RSTEST, ["run", "--config", join(directory, "rstest.config.ts")], { cwd: directory, env: environment, encoding: "utf8" });
   assert.equal(result.error, undefined, `the child rstest did not start: ${result.error?.message}`);
   return { status: result.status, output: `${result.stdout}${result.stderr}`, directory, base, runs: readdirSync(base) };

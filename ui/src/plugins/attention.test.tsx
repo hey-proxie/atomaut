@@ -100,7 +100,7 @@ describe("the Plugins badge on the Settings sub-nav", () => {
 
   it("is hidden while the plugins are still being read, and shows once they are", async () => {
     const inner = pluginsFetch(NOTHING_WRONG, pluginsOf({ answer: () => answerOf({ checks: FAILING }) }));
-    const gate = Promise.withResolvers<void>();
+    const gate: PromiseWithResolvers<void> = Promise.withResolvers();
     const requested: string[] = [];
     const held = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith("/api/plugins")) { requested.push(String(input)); await gate.promise; } return inner(input, init); }, { paths: inner.paths, requests: inner.requests });
     render(<ShellProvider fetchWith={held}><ShellFrame page="models"><h1>The page</h1></ShellFrame></ShellProvider>);
@@ -114,7 +114,7 @@ describe("the Plugins badge on the Settings sub-nav", () => {
 describe("the read behind the badge", () => {
   it("waits for the connections: before they are known it asks nobody, since the instance it is for is not chosen yet", async () => {
     const stand = pluginsFetch(NOTHING_WRONG, pluginsOf({ answer: () => answerOf({ checks: FAILING }) }));
-    const gate = Promise.withResolvers<void>();
+    const gate: PromiseWithResolvers<void> = Promise.withResolvers();
     const held = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input) === "/api/connections") await gate.promise; return stand(input, init); }, { paths: stand.paths, requests: stand.requests });
     const root = rstest.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("the page's own fetch is not the stand-in"));
     render(<ShellProvider fetchWith={held}><ShellFrame page="models"><h1>The page</h1></ShellFrame></ShellProvider>);

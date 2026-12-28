@@ -257,7 +257,7 @@ for (const [why, answer] of PARKED) {
 }
 
 test("HEY-52: no card while the model is asked, one after two minutes, and a later answer is dropped", async () => {
-  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const run = await asked({ hold: () => gate });
   await run.watch();
   assert.ok(run.pool.workNames().includes("NBF-1: the automatic answer to its review"), run.pool.workNames().join("; "));
@@ -287,7 +287,7 @@ const MOVED: readonly (readonly [string, Change])[] = [
 
 for (const [why, change] of MOVED) {
   test(`HEY-52: when ${why} while the model is asked, no answer is recorded`, async () => {
-    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
     const run = await asked({ hold: () => gate });
     await run.watch();
     await change(run);

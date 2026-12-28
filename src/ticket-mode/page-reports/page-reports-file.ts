@@ -58,6 +58,6 @@ function jsonAt(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new Error(`${path} cannot be read as JSON: ${(error as Error).message}`);
+    throw new Error(`${path} cannot be read as JSON: ${(error as Error).message}`, { cause: error });
   }
 }

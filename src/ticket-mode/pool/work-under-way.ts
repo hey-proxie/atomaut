@@ -17,7 +17,7 @@ const UNDER_WAY = new WeakMap<object, Set<WorkRecord>>();
  * @param name what the work is
  * @param work the work under way
  */
-export function underWayStillReported<T>(owner: object, name: string, work: Promise<T>): Promise<T | void> {
+export function underWayStillReported<T>(owner: object, name: string, work: Promise<T>): Promise<T | undefined> {
   return endingWith(underWay(owner, name, work), () => {});
 }
 

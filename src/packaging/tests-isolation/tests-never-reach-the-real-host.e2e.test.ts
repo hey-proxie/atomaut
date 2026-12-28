@@ -59,7 +59,7 @@ function liveShell(label: string) {
     ATOMAUT_HOST: sentinel.host, ATOMAUT_TICKET_HOST: sentinel.host, ATOMAUT_HOME: sentinel.dir,
     HEY74_OUT: out, HEY74_SENTINEL_HOST: sentinel.host, HEY74_SENTINEL_DECLARATION: sentinel.declaration,
   };
-  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "ATOMAUT_TICKET", "NODE_TEST_CONTEXT"]) delete environment[name];
+  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "ATOMAUT_TICKET", "NODE_TEST_CONTEXT"]) Reflect.deleteProperty(environment, name);
   return { dir: directory, temp: temporary, sentinel, out, env: environment };
 }
 

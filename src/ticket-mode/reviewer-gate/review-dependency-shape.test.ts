@@ -88,7 +88,7 @@ function pnpmOnPath(directory: string): void {
 const PNPM_VARIABLES = ["PATH", "npm_execpath"];
 
 function restoreVariable([name, value]: [string, string | undefined]): void {
-  if (value === undefined) delete process.env[name];
+  if (value === undefined) Reflect.deleteProperty(process.env, name);
   else process.env[name] = value;
 }
 

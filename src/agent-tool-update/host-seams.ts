@@ -324,7 +324,7 @@ function versionReading(tool: Tool, read: ReadVersion): string {
   try {
     return read();
   } catch (error) {
-    throw new Error(`${tool}: ${causeOf(error)}`);
+    throw new Error(`${tool}: ${causeOf(error)}`, { cause: error });
   }
 }
 

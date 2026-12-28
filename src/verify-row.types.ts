@@ -55,7 +55,7 @@ export type CreateResult = { child: number } | VerifyFailure;
 /** The instant of a value, in milliseconds, for comparing values by when they happened. */
 export type TimeOf<T> = (value: T) => number;
 /** One step of linking a new verify row; a string names what refused it. */
-export type LinkStep = () => string | null | void;
+export type LinkStep = () => string | null;
 /** The closed build, the verify row to file, the reads and writes the act makes, and the declined items. */
 export type FilePlanOptions = { build: BuildRow; plan: VerifyPlan; effects: VerifyEffects; said: DeclinedSaid; };
 /** The closed build and the reads and writes the act makes. */

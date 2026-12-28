@@ -240,7 +240,7 @@ test("scenario 1: sweeps are a minute apart", async () => {
 });
 
 test("scenario 1: a pass that finds a sweep still out begins none, so the seat is not started twice", async () => {
-  const held = Promise.withResolvers<void>();
+  const held: PromiseWithResolvers<void> = Promise.withResolvers();
   const board = boardSeat({ holding: held.promise });
   keepLiaisonSeat(board.ctx);
   board.advance(LIAISON_EVERY_MS);

@@ -1,9 +1,9 @@
 /** HEY-446: a lease is booked at its measured peak, and allowed what it named */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Peak } from "../host-pressure/peaks.types.ts";
+import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import { cutTo, isTakingLearntTotal } from "./booking.ts";
+import { cutTo, isTakingLearntTotal, nextAllowed } from "./booking.ts";
 import { capOf } from "./command-cap.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Ask, Lease } from "./index.types.ts";
@@ -198,4 +198,13 @@ test("HEY-525: a command nothing is known of is booked at half a gigabyte a job,
   const whole = { jobs: 6, memoryBytes: 6 * GB };
   assert.deepEqual(cutTo({}, { ...ask, capsApart: false }, six), whole);
   assert.deepEqual(cutTo({}, { ...ask, scope: undefined }, six), whole);
+});
+
+test("HEY-541: a fixed lease that gave cores back is told the same next figure after a stop as one that did not, with a learnt total and with none", () => {
+  const fixed: Lease = { id: "lease-1", unit: null, name: "suite", jobs: 12, memoryBytes: 20 * GB, pid: 1, at: 0, baselineBytes: 0 };
+  const gave: Lease = { ...fixed, jobs: 2, elastic: { startedJobs: 12, perJobBytes: GB, most: 2, workers: 12 }, coresUsed: { jobs: 2, wasFixed: true } };
+  const learnt: Peaks[] = [{ "cmd:suite": peaks([20, 6]) }, {}];
+  for (const kept of learnt) {
+    assert.deepEqual(nextAllowed(kept, gave, hostSample(ROOMY)), nextAllowed(kept, fixed, hostSample(ROOMY)));
+  }
 });

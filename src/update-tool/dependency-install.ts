@@ -226,7 +226,7 @@ const describeDrift = (drift: DependencyDrift[]): string => drift.map(({ name, w
 export function dependenciesPendingFinding(drift: DependencyDrift[], { tag, tool }: PendingFindingWhere): PendingFindingUnit {
   return { unit: "package.json", problem: "host-install-pending",
     detail: `release ${tag} declares dependencies the tool's \`node_modules\` (${tool}) does not hold: ${describeDrift(drift)}, so \`update-tool\` HOLDS the checkout where it is and the tick runs the last good version. `
-      + "THE CHECKOUT MAY NOT BE ADVANCED FIRST: that is the tick crash of 2026-10-09. \`update-tool\` installs into a fresh tree and advances on every run, so this stands because that install failed. "
+      + "THE CHECKOUT MAY NOT BE ADVANCED FIRST: that is the tick crash of 2026-10-09. `update-tool` installs into a fresh tree and advances on every run, so this stands because that install failed. "
       + `Run \`${installCommand(tool, tag)}\` to read pnpm's own error, fix its cause (network, registry, disk), then \`git -C ${tool} worktree remove --force ${freshTreeFor(tool, tag)}\` and \`cd ${tool} && node src/update-tool.ts\`, `
       + "which repeats the install, renames the finished node_modules in and advances. This finding clears when node_modules holds what the release declares." };
 }

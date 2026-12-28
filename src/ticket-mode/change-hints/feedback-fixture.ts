@@ -147,6 +147,6 @@ async function heldUntil<Answer>(gate: ReturnType<typeof latch>, reached: Return
 
 /** A promise, and what resolves it. */
 function latch() {
-  const { promise: opened, resolve: open } = Promise.withResolvers<void>();
+  const { promise: opened, resolve: open }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { opened, open };
 }

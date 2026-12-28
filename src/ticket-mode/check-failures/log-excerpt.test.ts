@@ -25,7 +25,8 @@ test("rstest's FAIL lines give the file and test, with the lines that follow as 
   const said = excerpt(stamped(`${ESCAPE}[31m FAIL ${ESCAPE}[0m src/c.test.ts > outer > inner`, "AssertionError: expected 1 to be 2", "    at src/c.test.ts:4:1", "the last reason", " FAIL  src/d.test.ts > other", "Error: nope"));
   assert.match(said, /- src\/c\.test\.ts > outer > inner\n- src\/d\.test\.ts > other\n/);
   assert.match(said, /AssertionError: expected 1 to be 2\n {2}the last reason/);
-  assert.doesNotMatch(said, /\bat src|\u{1b}/u);
+  assert.doesNotMatch(said, /\bat src/u);
+  assert.ok(!said.includes(ESCAPE), "no escape character");
 });
 
 test("a run whose tests all passed, red for what a test file left behind, names that file before anything else", () => {

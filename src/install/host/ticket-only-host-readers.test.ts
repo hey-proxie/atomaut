@@ -99,16 +99,26 @@ test("HEY-149: blankRepositoryIn answers a reason for each way a gh call is aime
 function withGhEnvironment<T>(path: string, ambientRepository: string | undefined, run: Run<T>): T {
   const saved = { path: process.env.PATH, repo: process.env.GH_REPO };
   try {
-    setVariable("PATH", path), setVariable("GH_REPO", ambientRepository);
+    setGhVariables(path, ambientRepository);
     return run();
   } finally {
-    setVariable("PATH", saved.path), setVariable("GH_REPO", saved.repo);
+    setGhVariables(saved.path, saved.repo);
   }
+}
+
+/**
+ * Sets `PATH` and `GH_REPO` in this process's environment.
+ * @param path the value of `PATH`
+ * @param repository the value of `GH_REPO`, or `undefined` for none
+ */
+function setGhVariables(path: string | undefined, repository: string | undefined): void {
+  setVariable("PATH", path);
+  setVariable("GH_REPO", repository);
 }
 
 /** Sets the environment variable `name` to `value` in this process, or removes it when `value` is `undefined`. */
 function setVariable(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  if (value === undefined) Reflect.deleteProperty(process.env, name); else process.env[name] = value;
 }
 
 test("HEY-149: realExec throws the refusal for a blank repository before gh starts, with no gh on PATH", () => {

@@ -66,7 +66,7 @@ export const SHAPE_RULES = {
 /** The expressions of the `memory_kills` transform (HEY-439): the line with which the kernel names the cgroup whose limit was reached, and that of a cgroup break-check held a faulty run in. */
 export const KILL_RULES = {
   namesCgroup: /^oom-kill:constraint=CONSTRAINT_MEMCG,/,
-  stoppedOnPurpose: /,oom_memcg=[^,]*\/(atomaut-break-check-[^\/,]*|[^\/,]*-cmd-\d+-break-check)\.scope,/,
+  stoppedOnPurpose: /,oom_memcg=[^,]*\/(atomaut-break-check-[^/,]*|[^/,]*-cmd-\d+-break-check)\.scope,/,
 } as const;
 
 /** How long after the kernel names a cgroup its kill lines are still of that cgroup, as Vector's `memory_kill_episodes` waits. They follow at once, and the kernel leaves the naming line out when kills come fast, so it is short. */

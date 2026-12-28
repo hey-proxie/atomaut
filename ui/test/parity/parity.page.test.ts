@@ -258,7 +258,7 @@ const isHeres = (request: Request) => new URL(request.url()).pathname === "/c/he
 async function assertDropsLateAnswerThenCapture(context: BrowserContext, screen: (typeof SCREENS)[number]): Promise<void> {
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", JSON.stringify(["Backlog"])));
   await serveInstance(context, { stand: twoInstances() });
-  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  const { promise: released, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   await context.route("**/c/here/api/tickets*", async (route) => {
     await released;
     await route.fallback();

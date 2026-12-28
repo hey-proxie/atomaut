@@ -152,7 +152,7 @@ function serveEnvironment(host: string | null, root: string, options: ServeRunOp
     ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}`,
     NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${PROGRAMS}`.trim(), STARTED_PROGRAMS: options.gh === undefined ? "" : "gh",
   };
-  if (host === null) delete environment[HOST_FILE_ENV];
+  if (host === null) Reflect.deleteProperty(environment, HOST_FILE_ENV);
   else environment[HOST_FILE_ENV] = host;
   return environment;
 }

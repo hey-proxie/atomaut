@@ -15,7 +15,9 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 | `unicorn/import-style` | 2,191 | `node:path` and its like are imported whole. |
 | `@typescript-eslint/no-explicit-any` | 1,732 | Each `any` gets its real type. |
 | `no-duplicate-imports`, `@typescript-eslint/consistent-type-imports` | 488 | Imports of one module are joined, and types are imported as types. |
-| The other rules on the list | 335 | Few reports each, fixed by hand. |
+| `unicorn/no-barrel-files` | 28 files | Each importer names the file that defines what it takes. |
+| `@typescript-eslint/no-require-imports` | 4 | All in `src/ticket-mode/memory-folder/preload.ts`, which is installed as CommonJS and so needs `require`. |
+| `no-regex-spaces` | 34 | ESLint fixes them. |
 | `clean-code/max-files-per-directory` | 29 folders | The files of each folder are grouped into folders of their own. |
 | `clean-code/filename-matches-module` | 21 files | Done with the folders, since both move files. |
 

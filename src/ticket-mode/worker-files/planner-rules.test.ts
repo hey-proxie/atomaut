@@ -119,7 +119,7 @@ test("A11-82: both planner briefs tell the planner the ## Paths section, and a b
 
 function assertPathsSection(brief: string): void {
   assert.ok(brief.includes("Each plan file ends with a `## Paths` section listing every file or directory its work will change"), "the section");
-  assert.ok(brief.includes("`- \`<repo>:<path>\``"), "its bullet form");
+  assert.ok(brief.includes("`- `<repo>:<path>``"), "its bullet form");
   assert.ok(brief.includes("That one section is what the board's overlap wait and `pr:open` both read"));
 }
 
@@ -152,7 +152,7 @@ test("A11-175: both planner briefs tell the planner to give each step of a numbe
 });
 
 function assertStepSectionsKept(brief: string): void {
-  assert.ok(brief.includes("A plan delivered in numbered steps, one pull request each, gives each step a `### Step <N> of <M>: <title>` section that ends with that step's own `- \`<repo>:<path>\`` bullets"));
+  assert.ok(brief.includes("A plan delivered in numbered steps, one pull request each, gives each step a `### Step <N> of <M>: <title>` section that ends with that step's own `- `<repo>:<path>`` bullets"));
   assert.ok(brief.includes("the board holds only the current step's paths and its open pull requests' files, and gives a reviewer that step's section"));
   assert.ok(brief.includes("`## Paths` still lists every path of every step, because a pull request that finishes the ticket is checked against it; a step's pull request is checked against that step's own paths."));
 }

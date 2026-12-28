@@ -66,7 +66,7 @@ const host = () => {
     A11Y_GH_LEDGER: "off", A11Y_GH_READ_CACHE: "off", ...extra });
   const run = (extra: Record<string, string>, input: string, ...commandArguments: string[]) => {
     const environment: Record<string, string> = { HERDR_WORKSPACE_ID: WORKSPACE, CLAUDE_CODE_SESSION_ID: SESSION, ...extra };
-    for (const k of Object.keys(environment)) if (environment[k] === "") delete environment[k];
+    for (const [k, v] of Object.entries(environment)) if (v === "") Reflect.deleteProperty(environment, k);
     const result = spawnSync("sh", [WRAPPER, ...commandArguments], { encoding: "utf8", env: hostEnvironment(environment), input });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };

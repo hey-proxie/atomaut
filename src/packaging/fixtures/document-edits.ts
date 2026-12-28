@@ -16,7 +16,7 @@ export function withFieldAt(document: unknown, path: string, value: unknown): an
 /** A deep copy of `document` without the field at `path`. */
 export function withoutFieldAt(document: unknown, path: string): any {
   const { copy, parent, last } = copyToParent(document, path);
-  delete parent[last];
+  Reflect.deleteProperty(parent, last);
   return copy;
 }
 

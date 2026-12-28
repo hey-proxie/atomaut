@@ -27,7 +27,9 @@ const MICROPHONE_TIMEOUT_MS = 10_000;
 /** How long the doctor listens: the three seconds the ticket calls digital silence. */
 const RECORD_SECONDS = "3";
 /** A recording of nothing but zero bytes: `execAsync` reads the output as UTF-8, where each zero byte is U+0000. */
-const ONLY_ZEROS = /^\u{0}+$/u;
+const ZERO_BYTE = "\u{0}";
+/** Whether `text` is nothing but zero bytes, and at least one. */
+const isOnlyZeros = (text: string): boolean => text !== "" && text.replaceAll(ZERO_BYTE, "") === "";
 const MICROPHONE_SETTINGS = "System Settings › Privacy & Security › Microphone";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
@@ -76,7 +78,7 @@ async function recordingRows(settings: VoiceSettings, dependencies: Pick<PluginD
 async function microphoneRow(device: string, dependencies: Pick<PluginDependencies, "execAsync">): Promise<PluginCheck> {
   const recorded = await dependencies.execAsync("ffmpeg", captureArguments(device, ["-t", RECORD_SECONDS]), { timeoutMs: MICROPHONE_TIMEOUT_MS });
   const isOpened = recorded.status === 0 && recorded.stdout.length > 0;
-  if (isOpened && ONLY_ZEROS.test(recorded.stdout)) {
+  if (isOpened && isOnlyZeros(recorded.stdout)) {
     return failed("voice microphone", `the microphone input :${device} gives only digital silence: macOS has not granted the microphone to the program that runs doctor (your terminal app), or ${NO_SOUND_DEVICE}`,
       `${MICROPHONE_SETTINGS}: turn on your terminal app; if it is on, set inputDevice to a device that sends sound`);
   }

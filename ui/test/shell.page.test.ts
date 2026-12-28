@@ -104,7 +104,7 @@ async function openWithHeldScripts(path: string): Promise<HeldPage> {
  */
 async function holdScripts(context: BrowserContext): Promise<ScriptHold> {
   let held = 0;
-  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  const { promise: released, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   await context.route("**/_astro/*.js", async (route) => {
     held += 1;
     await released;

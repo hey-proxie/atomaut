@@ -93,7 +93,7 @@ async function environmentWith(directory: string, variables: Readonly<Record<str
 }
 
 function restore(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
+  if (value === undefined) Reflect.deleteProperty(process.env, name);
   else process.env[name] = value;
 }
 

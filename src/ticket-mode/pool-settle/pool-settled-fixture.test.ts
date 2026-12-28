@@ -19,9 +19,9 @@ const nothing = (): void => {};
 
 /** A gate a test shuts on one call: the call is made once the test opens it, after `state.after`. */
 function hold(): Gate {
-  const opened = Promise.withResolvers<void>();
-  const reached = Promise.withResolvers<void>();
-  const finished = Promise.withResolvers<void>();
+  const opened: PromiseWithResolvers<void> = Promise.withResolvers();
+  const reached: PromiseWithResolvers<void> = Promise.withResolvers();
+  const finished: PromiseWithResolvers<void> = Promise.withResolvers();
   const state: GateState = { isShut: false, after: nothing };
   const through = async <T>(call: WhileHeld<T>): Promise<T> => {
     if (!state.isShut) return await call();

@@ -45,7 +45,7 @@ function umbrellaEdgeOnto({ number, blocker }: BlockerEdge, body: string) {
 function unnamedDoneWhenRefusal(number: number, doneWhens: number): string {
   return `row-file: REFUSING to file -- \`--blocked-by=${number}\` names a row of ${doneWhens} done-whens and does not say which one this row waits for, so it holds `
     + `until ALL ${doneWhens} are done. Either name it with a line \`Waits-on-done-when: ${number}.<k>\` (k is 1 to ${doneWhens}) in the body, or wait on the CONDITION `
-    + "with a \`Waiting-for:\` line the gate reads (\`published <pkg>@<dist-tag>\`, \`<pkg> latest = next\`, \`tagged <tag>\`, \`closed #n\`, \`merged #n\`).";
+    + "with a `Waiting-for:` line the gate reads (`published <pkg>@<dist-tag>`, `<pkg> latest = next`, `tagged <tag>`, `closed #n`, `merged #n`).";
 }
 
 /**

@@ -40,7 +40,7 @@ function closeOrThrow(repository: string, number: number, gh: Gh): void {
   try {
     gh(closeArguments(repository, number));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -84,7 +84,7 @@ async function closeOrThrowAsync(repository: string, number: number, gh: AsyncGh
   try {
     await gh(closeArguments(repository, number));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -99,7 +99,7 @@ export function commentOnPull(url: string, comment: string, gh: Gh): void {
   try {
     gh(commentArguments(`${pull.owner}/${pull.repo}`, pull.number, comment));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -114,7 +114,7 @@ export async function commentOnPullAsync(url: string, comment: string, gh: Async
   try {
     await gh(commentArguments(`${pull.owner}/${pull.repo}`, pull.number, comment));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 

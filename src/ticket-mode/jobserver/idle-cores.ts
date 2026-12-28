@@ -1,0 +1,178 @@
+// @ts-check
+/**
+ * A command that named no cores gives back the cores it does not use (HEY-541, `docs/adr/0041-cores-a-command-did-not-name-go-back-while-it-runs.md`). PURE.
+ *
+ * THE RULE ONLY SAYS THE MOST A LEASE CAN USE (`elastic.most`). The desk's resizing of wide leases (`wide.ts`, HEY-528) changes its size, and `cpu-limits/` writes the quota. A fixed lease becomes a wide one of its own jobs when it first
+ * gives some back, so its memory stays as it was.
+ *
+ * WHAT IT KEEPS is the most its scope used in {@link IDLE_WINDOW_MS} and a margin. It grows again, a doubling at a time, when it uses nearly all it holds or its quota stops it.
+ *
+ * A LEASE THAT NAMED ITS JOBS KEEPS THEM, and is only said to be mostly idle. Elastic, one-process and break-check leases, those with no scope of their own, and those whose command made scopes of its own are left alone: their use cannot be told, or
+ * their holder sizes them itself.
+ */
+import { SCOPE_WINDOW_MS } from "../host-pressure/scope-use.ts";
+import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
+import { holderLabel } from "./called-back.ts";
+import { isHeld } from "./held-back.ts";
+import type { CoresUsed, IdleCores, LeaseSeen, UseSeen, Watched } from "./idle-cores.types.ts";
+import type { Elastic, Lease, Ledger } from "./index.types.ts";
+import { BREAK_CHECK_LEASE, isPartOfLease } from "./lease-parts.ts";
+
+/** How long a lease's use is watched before cores go back. */
+export const IDLE_WINDOW_MS = 180_000;
+
+const MARGIN_CORES = 1;
+const MARGIN_FACTOR = 1.5;
+/** How far over a whole number of cores a figure is not rounded up: one process with a little work beside it shows as slightly over 1. */
+const ROUNDING_SLACK = 0.25;
+
+/** A scope that uses this much of what its lease holds would use more. */
+const BUSY_SHARE = 0.8;
+
+/** A lease that named its jobs is mostly idle when this share of them, or less, would do. */
+const MOSTLY_IDLE_SHARE = 0.5;
+
+const MS_PER_MINUTE = 60_000;
+
+/** The cores a lease keeps when its scope used at most `used`: that and a margin, never under 1. PURE. */
+export const keptCores = (used: number): number => Math.max(1, Math.ceil(Math.max(used + MARGIN_CORES, used * MARGIN_FACTOR) - ROUNDING_SLACK));
+
+/** The `ledger` after the look at `sample` at the time `now`: each lease's use noted, and the most of those that named no cores brought to what they use, which `log` is told. PURE, but for the log. */
+export function watchedUse({ sample, ledger, now, log }: UseSeen): Lease[] {
+  if ("unavailable" in sample) return [...ledger];
+  let idle = standingIdle(sample);
+  return ledger.map((lease) => {
+    const next = looked(lease, { sample, now, log, idle });
+    idle -= Math.max(0, usableOf(lease) - usableOf(next));
+    return next;
+  });
+}
+
+/** The cores of a host of `cores` that stand idle, by the share `inUse`: none when that is not known. PURE. */
+const standingIdle = ({ cores, inUse }: HostSample): number => (inUse === undefined ? 0 : Math.floor(cores * (1 - inUse)));
+
+/** The most cores a lease can use: the `jobs` it holds, unless its `elastic` record says less. PURE. */
+const usableOf = ({ jobs, elastic }: Lease): number => Math.min(jobs, elastic?.most ?? jobs);
+
+/** Whether a lease's use can be told from its own `scope` and is its own to size: not for a `single` process, one of a break check by its `name`, or an `elastic` one that is not wide. PURE. */
+const isWatchable = ({ single, scope, name, elastic }: Lease): boolean => single !== true && scope !== undefined && name !== BREAK_CHECK_LEASE && (elastic === undefined || elastic.workers !== undefined);
+
+/** `lease` after this look, at what is `seen`. */
+function looked(lease: Lease, seen: LeaseSeen): Lease {
+  if (!isWatchable(lease)) return lease;
+  if (lease.coresUsed?.hasParts === true || hasParts(lease, seen.sample.scopes)) return leftToParts(lease);
+  const cores = lease.parked === undefined ? seen.sample.scopes.find((each) => each.scope === lease.scope)?.cores : undefined;
+  if (cores === undefined) return unfigured(lease);
+  const watched = noted(lease, cores, seen.now);
+  if (lease.asked !== undefined) return rolled(watched, seen.now);
+  return grown(watched, seen) ?? givenBack(watched, seen);
+}
+
+/** Whether the command of the lease whose own scope is `scope` made a scope of its own among `scopes`. PURE. */
+const hasParts = ({ scope }: Lease, scopes: readonly ScopeSample[]): boolean => scopes.some((each) => isPartOfLease(each.scope, scope!));
+
+/** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked waits until it resumes. PURE. */
+function leftToParts(lease: Lease): Lease {
+  const { elastic, jobs, parked, coresUsed } = lease;
+  if (parked !== undefined) return lease;
+  const left = { ...lease, coresUsed: { jobs, hasParts: true as const, ...fixedMarkOf(coresUsed) } };
+  if (elastic === undefined) return left;
+  return { ...left, jobs: Math.max(jobs, coresUsed?.gaveBack?.of ?? jobs), elastic: { ...elastic, most: elastic.workers! } };
+}
+
+/** What says of a `record` that its lease was fixed. PURE. */
+const fixedMarkOf = (record: CoresUsed | undefined): Pick<CoresUsed, "wasFixed"> => (record?.wasFixed === true ? { wasFixed: true } : {});
+
+/** `lease` when its scope has no figure or it is parked: its window begins anew. PURE. */
+function unfigured(lease: Lease): Lease {
+  if (lease.coresUsed === undefined) return lease;
+  return { ...lease, coresUsed: { ...lease.coresUsed, since: undefined, most: undefined } };
+}
+
+/** `lease` with the `cores` its scope uses at `now` noted in the window under way, which begins anew when the lease has changed size. PURE. */
+function noted(lease: Lease, cores: number, now: number): Watched {
+  const record = sized(lease, now);
+  const { since = now, most = 0 } = record;
+  return { lease, cores, record: { ...record, since, most: Math.max(most, cores) } };
+}
+
+/** The record of a lease of `jobs` whose record was `coresUsed`, at `now`: begun anew when its size changed. What it gave back is forgotten once it has all of it again. PURE. */
+function sized({ jobs, coresUsed }: Lease, now: number): CoresUsed {
+  if (coresUsed === undefined) return { jobs };
+  const { gaveBack, ...rest } = coresUsed;
+  const held = gaveBack === undefined || jobs >= gaveBack.of ? {} : { gaveBack };
+  if (coresUsed.jobs === jobs) return { ...rest, ...held };
+  return { jobs, resizedAt: now, ...held, ...fixedMarkOf(coresUsed) };
+}
+
+/** Whether the window that began `since` then is over at `now`. PURE. */
+const isOver = ({ since }: Watched["record"], now: number): boolean => now - since >= IDLE_WINDOW_MS;
+
+/** The `lease` with its `record`, the window closed and a new one begun, at the `cores` used now, when it is over at `now`. PURE. */
+function rolled({ lease, record, cores }: Watched, now: number): Lease {
+  return { ...lease, coresUsed: isOver(record, now) ? { ...record, since: now, most: cores, last: record.most } : record };
+}
+
+/** The lease of `watched` allowed twice as much, up to all its workers, when it has given cores back, holds all it may and would use more, as is `seen`; else null. */
+function grown(watched: Watched, seen: LeaseSeen): Lease | null {
+  const { lease, record, cores } = watched;
+  const { elastic, jobs, name } = lease;
+  if (elastic === undefined || !isWanting(watched, seen)) return null;
+  const most = Math.min(elastic.workers!, elastic.most! * 2);
+  seen.log(`jobserver: ${name} (${holderLabel(lease)}) is busy on its ${jobs} core${jobs === 1 ? "" : "s"}: it may grow to ${most} again`);
+  return { ...lease, elastic: { ...elastic, most }, coresUsed: { ...record, since: seen.now, most: cores } };
+}
+
+/** Whether a lease of `jobs`, by its `elastic` record, holds all it may, which is less than all its workers, and uses nearly all of that (`cores`) or is stopped by the quota of its `scope`, by the `sample`; only once its `record` says its size has stood, at `now`, as long as those figures cover. PURE. */
+function isWanting({ lease: { jobs, scope, elastic }, record, cores }: Watched, { sample, now }: LeaseSeen): boolean {
+  const { most = Infinity, workers = 0 } = elastic!;
+  if (most >= workers || jobs < most || now - (record.resizedAt ?? -Infinity) < SCOPE_WINDOW_MS) return false;
+  return cores >= BUSY_SHARE * jobs || sample.scopes.some((each) => each.scope === scope && isHeld(each));
+}
+
+/** The lease of `watched` when its window is over, by what is `seen`: it may use what it used and a margin, giving back no more than stands idle. */
+function givenBack(watched: Watched, seen: LeaseSeen): Lease {
+  const { lease, record } = watched;
+  const next = rolled(watched, seen.now);
+  if (!isOver(record, seen.now)) return next;
+  const released = Math.min(lease.jobs - keptCores(record.most), seen.idle);
+  return released > 0 ? narrowed(next, released, seen) : next;
+}
+
+/** `lease`, whose window has just closed, able to use `released` cores fewer than it holds, which is said as `seen` says. */
+function narrowed(lease: Lease, released: number, seen: LeaseSeen): Lease {
+  const { jobs, name } = lease;
+  const record = lease.coresUsed!;
+  const used = record.last!;
+  const elastic = { ...(lease.elastic ?? wideOf(lease)), most: jobs - released };
+  const gaveBack = { of: record.gaveBack?.of ?? jobs, used };
+  seen.log(`jobserver: ${name} (${holderLabel(lease)}) gave back ${released} of its ${jobs} cores: ${usedWords(used)} and named no --jobs`);
+  const mark = lease.elastic === undefined ? { wasFixed: true as const } : {};
+  return { ...lease, elastic, mostJobs: lease.mostJobs ?? jobs, coresUsed: { ...record, gaveBack, ...mark } };
+}
+
+/** The `elastic` record of a fixed lease of `jobs` and `memoryBytes` as a wide one: its workers, and what it started with, are its jobs. PURE. */
+const wideOf = ({ jobs, memoryBytes }: Lease): Elastic => ({ startedJobs: jobs, perJobBytes: memoryBytes / jobs, workers: jobs });
+
+/** The leases of `ledger` that gave cores back, and those that named their jobs and are mostly idle. PURE. */
+export const idleLeases = (ledger: Ledger): IdleCores[] => ledger.flatMap(idleLease);
+
+/** The lease `name` of `unit` or `service` as one that holds or uses far fewer cores, as a list of one, or none: by its `jobs`, what it `asked`, whether it is `parked`, and its record `coresUsed`. PURE. */
+function idleLease({ name, unit, service, jobs, asked, parked, coresUsed }: Lease): IdleCores[] {
+  if (parked !== undefined || coresUsed === undefined) return [];
+  const { gaveBack, last } = coresUsed;
+  const who = { name, unit, ...(service === undefined ? {} : { service }) };
+  if (gaveBack !== undefined && jobs < gaveBack.of) return [{ ...who, used: gaveBack.used, cores: gaveBack.of - jobs, of: gaveBack.of }];
+  if (asked === undefined || last === undefined || keptCores(last) > jobs * MOSTLY_IDLE_SHARE) return [];
+  return [{ ...who, used: last, named: asked }];
+}
+
+/** `it used at most 0.9 in 3 min`, of the cores `used`. PURE. */
+const usedWords = (used: number): string => `it used at most ${Math.round(used * 10) / 10} in ${IDLE_WINDOW_MS / MS_PER_MINUTE} min`;
+
+/** The line `atomaut budget` prints for an `idle` lease. PURE. */
+export function idleCoresWords(idle: IdleCores): string {
+  const who = `${idle.name} (${holderLabel(idle)})`;
+  if ("named" in idle) return `${who} named --jobs=${idle.named} and keeps them, but ${usedWords(idle.used).slice("it ".length)}`;
+  return `${who} gave back ${idle.cores} of its ${idle.of} cores: ${usedWords(idle.used)} and named no --jobs`;
+}

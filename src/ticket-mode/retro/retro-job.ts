@@ -73,7 +73,7 @@ function stateIn(path: string): RetroStateFile {
   try {
     return (JSON.parse(readFileSync(path, "utf8")) ?? {}) as RetroStateFile;
   } catch (error) {
-    throw new Error(`${path} cannot be read, so no retro runs until it is repaired or removed: ${(error as Error).message}`);
+    throw new Error(`${path} cannot be read, so no retro runs until it is repaired or removed: ${(error as Error).message}`, { cause: error });
   }
 }
 

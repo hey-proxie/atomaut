@@ -93,7 +93,7 @@ function rerunsOf(init: StateAndCommit): Pick<SweepContext, "recordRerun" | "for
     commit();
   };
   const forgetReruns = (recorded: readonly string[]): void => {
-    for (const each of recorded) delete state.reruns[each];
+    for (const each of recorded) Reflect.deleteProperty(state.reruns, each);
     if (recorded.length > 0) commit();
   };
   return { recordRerun, forgetReruns };
@@ -234,7 +234,7 @@ function forgetGoneFailures(context: SweepContext, repository: string, open: rea
   const { deps, state, commit } = context;
   const gone = goneFailures(state, repository, open);
   for (const key of gone) {
-    delete state.tickets[key];
+    Reflect.deleteProperty(state.tickets, key);
     deps.log(`dependency updates: ${key} retired: its pull request is no longer open`);
   }
   if (gone.length > 0) commit();

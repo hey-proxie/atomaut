@@ -129,7 +129,7 @@ test("a roster herdr will not give delivers nothing and says one line", async ()
 });
 
 test("a second call while a wait runs starts no second wait; one after it has ended does", async () => {
-  const ends = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const ends: PromiseWithResolvers<void>[] = [Promise.withResolvers(), Promise.withResolvers()];
   let herdrCalls = 0;
   const run = harness({ herdr: () => ends[herdrCalls++]!.promise });
   const first = run.drain("liaison", run.queuePath);

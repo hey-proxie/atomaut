@@ -23,7 +23,7 @@ function board(holdMs = 60_000) {
 
 /** A write on `writes` that makes `calls` when it starts and is under way until `end` is called. */
 function held(writes: ReturnType<typeof personWrites>, calls: EndWrite) {
-  const release = Promise.withResolvers<void>();
+  const release: PromiseWithResolvers<void> = Promise.withResolvers();
   const ended = writes.during(WRITE, async () => {
     await calls();
     await release.promise;

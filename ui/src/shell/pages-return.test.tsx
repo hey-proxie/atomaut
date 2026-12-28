@@ -81,7 +81,7 @@ async function heldReturnTo(page: ReturnPage, { path = page.path, again = page.s
  */
 function held(inner: Fetch) {
   const paths: string[] = [];
-  const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+  const { promise: gate, resolve: open }: PromiseWithResolvers<void> = Promise.withResolvers();
   const fetchWith: Fetch = async (input, init) => {
     paths.push(String(input));
     await gate;

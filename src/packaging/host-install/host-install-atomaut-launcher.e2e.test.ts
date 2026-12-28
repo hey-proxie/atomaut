@@ -23,7 +23,7 @@ const NODE_DIR = fileURLToPath(new URL(".", `file://${process.execPath}`));
  */
 function runFromElsewhere(launcher: string, commandArguments: string[]) {
   const environment = { ...sandboxGitEnvironment(), PATH: `${NODE_DIR}:/usr/bin:/bin` } as NodeJS.ProcessEnv;
-  delete environment[HOST_ENV];
+  Reflect.deleteProperty(environment, HOST_ENV);
   const ran = spawnSync(launcher, commandArguments, { cwd: scratch(), env: environment, encoding: "utf8" });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
@@ -70,7 +70,7 @@ if (!program.endsWith("bin.ts")) {
 function resolvedRoot(project: ReturnType<typeof projectWithLinkedWorktree>, argv: string[], environment: Record<string, string> = {}): string {
   const out = join(scratch(), "probe.out");
   const clean = { ...sandboxGitEnvironment(), PATH: `${NODE_DIR}:/usr/bin:/bin`, NODE_OPTIONS: `--import ${project.probe}`, PROBE_OUT: out } as NodeJS.ProcessEnv;
-  delete clean[HOST_ENV];
+  Reflect.deleteProperty(clean, HOST_ENV);
   Object.assign(clean, environment);
   const [command, ...commandArguments] = argv;
   spawnSync(command, commandArguments, { cwd: project.linked, env: clean, encoding: "utf8" });

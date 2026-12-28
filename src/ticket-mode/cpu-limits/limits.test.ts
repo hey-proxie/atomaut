@@ -94,3 +94,7 @@ test("HEY-528: a wide lease's quota is left alone for its first 10 seconds, and 
 test("HEY-528: with cores called back nothing is free, so a lease's scope is held to its cores", () => {
   assert.deepEqual(limits([lease(HOG, 3)], [scope(HOG, 3)], 1), { [HOG]: 3 });
 });
+
+test("HEY-541: a lease that gave its cores back holds its scope to them while another ask waits", () => {
+  assert.equal(limits([{ ...lease(HOG, 2), mostJobs: 12, coresUsed: { jobs: 2, gaveBack: { of: 12, used: 1 } } }], [scope(HOG, 1)], 1)[HOG], 2);
+});

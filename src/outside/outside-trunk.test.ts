@@ -205,7 +205,7 @@ test("7c. NO OWED COMMIT IS DROPPED, AND ONE THAT CANNOT BE ASKED DOES NOT STARV
 const pointStateAt = (path: string): RestoreEnvironment => {
   const saved = process.env[STATE_PATH_ENV];
   process.env[STATE_PATH_ENV] = path;
-  return () => { if (saved === undefined) delete process.env[STATE_PATH_ENV]; else process.env[STATE_PATH_ENV] = saved; };
+  return () => { if (saved === undefined) Reflect.deleteProperty(process.env, STATE_PATH_ENV); else process.env[STATE_PATH_ENV] = saved; };
 };
 
 const assertStateFileRoundTrips = (path: string): void => {

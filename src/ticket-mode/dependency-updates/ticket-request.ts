@@ -34,7 +34,7 @@ export const quotable = (line: string): string => quotableWithin(line, MAX_LINE_
  * @param max the most characters the line keeps
  */
 export function quotableWithin(line: string, max: number): string {
-  const flat = line.replaceAll(/[\u{0}-\u{1F}\u{7F}]+/gu, " ").replaceAll('`', "'").trim();
+  const flat = line.replaceAll(/\p{Cc}+/gu, " ").replaceAll('`', "'").trim();
   return flat.length > max ? `${flat.slice(0, max)}...` : flat;
 }
 

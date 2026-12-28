@@ -121,7 +121,7 @@ function git(cwd: string, ...commandArguments: string[]): string {
 function cleanEnvironment(): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = sandboxGitEnvironment();
   delete environment.NODE_PATH;
-  delete environment[HOST_ENV];
+  Reflect.deleteProperty(environment, HOST_ENV);
   return environment;
 }
 

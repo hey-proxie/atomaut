@@ -38,7 +38,7 @@ const OPEN_LIST_READ = "fake-open-pull-list";
 writeFileSync(join(STATE, SHADOW_COPY_MARKER), "");
 process.env[SHADOW_STATE_DIR_ENV] = STATE;
 after(() => {
-  if (SHADOW_BEFORE === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
+  if (SHADOW_BEFORE === undefined) Reflect.deleteProperty(process.env, SHADOW_STATE_DIR_ENV);
   else process.env[SHADOW_STATE_DIR_ENV] = SHADOW_BEFORE;
 });
 const prOf = (repository: string) => ({ number: repository.length, isDraft: false, headRefOid: "abc", statusCheckRollup: [], author: { login: "x" }, comments: [], labels: [],

@@ -178,8 +178,8 @@ test("HEY-512: two sweeps at once write each run's file once, and every file has
 test("HEY-512: a list that changed while a sweep read is not written over by the older one, and a second sweep writes the newer", async () => {
   const made = mergedBoard(1, [200]);
   const { files, calls } = counted();
-  const reading = Promise.withResolvers<void>();
-  const go = Promise.withResolvers<void>();
+  const reading: PromiseWithResolvers<void> = Promise.withResolvers();
+  const go: PromiseWithResolvers<void> = Promise.withResolvers();
   const first = syncPullMerges(made.ctx, hooked(files, "readFile", () => { reading.resolve(); return go.promise; }));
   await reading.promise;
   addPull(made);

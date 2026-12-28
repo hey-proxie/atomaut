@@ -11,7 +11,7 @@ export const failUnreachable = (refusal: string): Answer<never> => ({ ok: false,
 
 /** A `read` that stays in flight until `release` answers it, counting how many were started. */
 export function held() {
-  const state = { started: 0, release: (_answer: Answer<number[]>) => undefined as void };
+  const state = { started: 0, release: (_answer: Answer<number[]>): void => undefined };
   const read = () => new Promise<Answer<number[]>>((resolve) => { state.started += 1; state.release = resolve; });
   return { read, state };
 }
