@@ -201,7 +201,7 @@ test("HEY-250: a re-review at the new head that ends with no verdict keeps its a
   const answered = run.reviewer.briefs.at(-1)?.rereview;
   assert.ok(answered?.decisions?.length);
 
-  run.reviewer.wrote(run.ref, run.reviewer.verdictFileOf(run.ref));
+  run.reviewer.wrote(run.ref, await run.reviewer.verdictFileOf(run.ref));
   await run.pool.reviewNewHeads();
   assert.deepEqual(run.reviewer.briefs.at(-1)?.rereview, answered, "the prompt");
   await run.pool.reviewNewHeads();

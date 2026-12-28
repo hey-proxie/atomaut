@@ -2,6 +2,7 @@
 /** The asks that wait for a lease, as `atomaut budget` lists them (HEY-306), and their words. PURE. */
 import { gigabytes } from "./budget.ts";
 import { holderWords } from "./elastic.ts";
+import type { Waiter } from "./desk.types.ts";
 import type { UnusedBooking, WaitingAsk } from "./index.types.ts";
 
 /**
@@ -38,3 +39,9 @@ export function waitingLine(ask: WaitingAsk): string {
 
 /** What an ask that waits is told of the lease `name`, which booked `bookedBytes` and used no more than `peakBytes`. PURE. */
 const unusedWords = ({ name, bookedBytes, peakBytes }: UnusedBooking): string => `; ${name} has booked ${gigabytes(bookedBytes)} and used at most ${gigabytes(peakBytes)}`;
+
+/** Who a waiter is by its `asker` and `service`, what its `ask` named, and how long before `now` it asked, by `since`. PURE. */
+export function namedAsk({ ask, asker, since, service }: Waiter, now: number): Omit<WaitingAsk, "reason"> {
+  const { name, jobs, memoryBytes } = ask;
+  return { name, unit: asker.unit, ...(service === null ? {} : { service }), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }), since, waitedMs: now - since };
+}

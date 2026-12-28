@@ -86,10 +86,18 @@ test("HEY-523: a lease of a shell, and a fleet lease that names no ticket on the
 
 testEach("HEY-523: a filled ticket waits for another that is under way", [
   { name: "starting", other: entryOf("F-2", { phase: "starting" }), more: {} },
-  { name: "running with its slot freed", other: entryOf("F-2", { phase: "running", working: { slotFreedAt: 1 } }), more: {} },
+  { name: "running in its slot", other: entryOf("F-2", { phase: "running" }), more: {} },
+  { name: "slot freed, holding a budget lease", other: entryOf("F-2", { phase: "running", working: { slotFreedAt: 1 } }), more: { ledger: [{ ...lease, unit: runUnitName("F-2") }] } },
+  { name: "slot freed, waiting for cores", other: entryOf("F-2", { phase: "running", working: { slotFreedAt: 1 } }), more: { waiting: [{ ...ask, unit: runUnitName("F-2") }] } },
   { name: "admitted in this pass", other: entryOf("F-2"), more: { admitted: new Set(["F-2"]) } },
 ], ({ other, more }) => {
   assert.equal(answer([other], more), "waits for F-2, which the board also queued: one at a time");
+});
+
+test("HEY-523: a filled watcher that only waits for a clock holds no other filled ticket, and a person's queued ticket still does", () => {
+  const watcher = entryOf("F-2", { phase: "running", working: { slotFreedAt: 1, waitingOn: "2027-01-02" } });
+  assert.equal(answer([watcher]), null);
+  assert.equal(answer([watcher, entryOf("P-1")]), "gives way to P-1, which is queued");
 });
 
 test("HEY-523: the other tickets of a filled batch do not hold it", () => {

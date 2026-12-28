@@ -76,9 +76,14 @@ async function standInsIn(directory: string): Promise<string> {
   const standIns = join(directory, "stand-ins");
   const standIn = join(standIns, "systemd-run");
   await mkdir(standIns, { recursive: true });
-  await writeFile(standIn, STAND_IN);
+  await writeOnce(standIn, STAND_IN);
   await chmod(standIn, RUNNABLE);
   return standIns;
+}
+
+/** Write `text` to `path` unless it is there: a further job's folders are made while runs that may read the stand-in are under way. */
+async function writeOnce(path: string, text: string): Promise<void> {
+  await attemptAsync(() => writeFile(path, text, { flag: "wx" }));
 }
 
 /** The sandbox of job `job`: its copy and its folder under `directory` can be written; what the copy links to, as `linked` names it in the checkout at `root`, the corepack cache and the pnpm home can be read, even under `/tmp`. It starts in `folder`. */

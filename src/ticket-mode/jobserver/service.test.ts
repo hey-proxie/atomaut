@@ -10,7 +10,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { shareOf } from "./budget-share.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
-import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B } from "./desk.test.support.ts";
+import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B, until } from "./desk.test.support.ts";
 import type { Alive, Host } from "./service.types.ts";
 import { Jobserver, isProcessLive, serviceOfProcess, unitOfProcess } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
@@ -370,4 +370,31 @@ test("HEY-526: a round that waits for CPU in the queue reaches the desk, which c
   assert.ok(answer.ok);
   const { givingBack } = await client.budget(1);
   assert.deepEqual(givingBack?.map(({ caller, cores }) => [caller, cores]), [["A11-1046", 1]]);
+});
+
+const entryOf = (key: string) => ({ ...ENTRY, ticket: { ...ENTRY.ticket, key } });
+const queuedAs = (mark: object) => [{ at: 1, kind: "queued", ...mark }];
+
+test("HEY-523: the jobserver reads from the board's queue whose asks go last", async () => {
+  const queue = { entries: [entryOf("HEY-1"), entryOf("HEY-2")], runLog: { "HEY-1": queuedAs({ by: "board", reason: "idle-fill" }), "HEY-2": queuedAs({}) } } as unknown as Queue;
+  const stateDirectory = socketStateDirectory();
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: () => ({ queue, clones: [], plans: false }), log: () => {}, seams: seams({ some: 0, scopes: {}, clock: 0 }), unitOf: (pid) => [null, UNIT_A, UNIT_B][pid] ?? null, isAlive: () => true, settleMs: 0 });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const connected = async () => {
+    const client = await connectJobserver(jobserverSocket(stateDirectory));
+    closedAfter(() => client.close());
+    return client;
+  };
+  const [holder, person, filled] = [await connected(), await connected(), await connected()];
+  const wide = { jobs: 4, minJobs: 4, wait: true };
+  const blocker = await holder.acquire({ pid: 3, name: "blocker", jobs: 4 }, () => {});
+  assert.ok(blocker.ok);
+  const asked: string[] = [];
+  void person.acquire({ pid: 2, name: "person", ...wide }, (reason) => { asked.push(reason); }).catch(() => {});
+  await until(() => asked.length > 0);
+  const reasons: string[] = [];
+  void filled.acquire({ pid: 1, name: "filled", jobs: 1, wait: true }, (reason) => { reasons.push(reason); }).catch(() => {});
+  await until(() => reasons.length > 0);
+  assert.match(reasons[0]!, /waits behind person/);
 });

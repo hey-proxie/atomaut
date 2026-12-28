@@ -10,12 +10,12 @@ import type { StartAnswer } from "./reviewer-start-attempts.types.ts";
  */
 export type VerdictCycle = Readonly<{
   port: ReviewerPort; url: string; state: ReviewState; since?: number;
-  posted: (reviews: ReviewState["reviews"]) => boolean; fileOf: () => string | null; brief: () => Promise<ReviewBrief>; handedOver: () => boolean;
+  posted: (reviews: ReviewState["reviews"]) => boolean; fileOf: () => Promise<string | null>; brief: () => Promise<ReviewBrief>; handedOver: () => Promise<boolean>;
   startFresh: (how: FreshStart) => Promise<StartAnswer>;
 }>;
 
 /** What a cycle asks of a fresh start: whether herdr's refusal of it `counts`, and a last look of its own (`stillOwed`). */
-export type FreshStart = Readonly<{ counts: boolean; stillOwed?: () => boolean }>;
+export type FreshStart = Readonly<{ counts: boolean; stillOwed?: () => Promise<boolean> }>;
 
 /** The posted check of a verdict cycle's head: whether a review is posted at it. */
 export type PostedCheck = Readonly<{ posted: boolean }>;

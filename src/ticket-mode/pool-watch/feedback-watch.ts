@@ -71,7 +71,7 @@ async function watchEach(context: PoolContext, scope: string | null): Promise<vo
   for (const read of begun.reads) {
     if (await didWatchReadRun({ context, scope, read, foreign: begun.foreign, recorded, ended })) isQueued = true;
   }
-  flagRecorded(context, recorded, ended);
+  await flagRecorded(context, recorded, ended);
   if (isQueued) void tick(context);
 }
 

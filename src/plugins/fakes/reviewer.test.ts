@@ -53,3 +53,11 @@ test("a reviewer whose calls answer the value, as contract 1.x did, fails the pr
   await assert.rejects(runReviewerConformance(blocking, probe), (error: unknown) => error instanceof ContractError
     && error.failures.map(({ check }) => check).includes("the calls that spawn a program answer a promise"));
 });
+
+test("verdictFileOf may answer its value or a promise of it (contract 2.8), and a promise of anything else fails by name", async () => {
+  const fake = createFakeReviewer();
+  await runReviewerConformance({ ...fake, verdictFileOf: async () => null }, probe);
+  await runReviewerConformance({ ...createFakeReviewer(), verdictFileOf: () => "/tmp/verdict.md" }, probe);
+  const wrong = { ...createFakeReviewer(), verdictFileOf: async () => 7 } as unknown as Reviewer;
+  await assert.rejects(runReviewerConformance(wrong, probe), (error: unknown) => error instanceof ContractError && error.failures[0].check === "verdictFileOf is a path or null");
+});

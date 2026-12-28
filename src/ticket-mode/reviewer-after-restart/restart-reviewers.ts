@@ -119,7 +119,7 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   const key = `${url}@${head}`;
   if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(pass, url, state)) return null;
   const posted = isReviewPostedAt(state.reviews, head);
-  if (posted && !isRereviewCutShort(pass, url, state)) return null;
+  if (posted && !await isRereviewCutShort(pass, url, state)) return null;
   const rereview = posted || isRereviewOfEarlier(pass.ctx, key, state);
   return await isPaneGone(pass, { pr: url, head }) ? { head, rereview, posted } : null;
 }
@@ -140,10 +140,10 @@ function isRereviewOfEarlier(context: PoolContext, key: string, { reviews, head 
 }
 
 /** Whether herdr's restart of `pass` cut short a re-review of the head of `state`, the pull request at `url`: one started after the review it answers and shortly before herdr, with no verdict written since it started (a verdict the door refused is in the checkout). */
-function isRereviewCutShort(pass: Pass, url: string, state: ReviewState): boolean {
+async function isRereviewCutShort(pass: Pass, url: string, state: ReviewState): Promise<boolean> {
   const { head } = state;
   const started = rereviewStartedAt(pass, `${url}@${head}`, state);
-  return started !== null && isWithinRestartReach(pass, started) && !isWrittenSince(pass.reviewer.verdictFileOf({ pr: url, head }), started);
+  return started !== null && isWithinRestartReach(pass, started) && !isWrittenSince(await pass.reviewer.verdictFileOf({ pr: url, head }), started);
 }
 
 /** When the re-review of the head `key` was started, by the pool of `pass`, after the review on `state` that it answers; null when none was. */
@@ -169,7 +169,7 @@ async function didPostWrittenVerdict(pass: Pass, ref: ReviewerRef): Promise<bool
   const { ctx, reviewer, restart, seams } = pass;
   const look = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`);
   const started = look === undefined ? undefined : startOfLook(look);
-  const file = reviewer.verdictFileOf(ref);
+  const file = await reviewer.verdictFileOf(ref);
   if (started === undefined || file === null || !isWrittenSince(file, started)) return false;
   const isPosted = "posted" in await reviewer.repostVerdict(ref, file);
   if (isPosted) seams.log(`${ref.pr}: the reviewer for ${ref.head.slice(0, 8)} lost its pane in the ${restart} restart after it wrote its verdict, which is posted`);

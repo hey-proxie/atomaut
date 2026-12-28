@@ -72,25 +72,26 @@ export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state 
   if (look === undefined || earlierBlock(state.reviews, state.head) === null) return false;
   if (look.refusedOver !== undefined) return true;
   const ref = { pr: url, head: state.head };
-  return await reviewer.settled(ref) !== "working" && wasRefusedNotConvincedSince(reviewer, ref, look.at);
+  return await reviewer.settled(ref) !== "working" && await wasRefusedNotConvincedSince(reviewer, ref, look.at);
 }
 
 /**
  * THE FIRST ATTEMPT at the verdict of a reviewer whose turn is over (HEY-443), made without asking `settled`, whose minutes of confirmation decide when a reviewer is closed. The cycle is the one {@link unpostedOf} would choose, by `on`'s state as
- * just read. A head with a record of its cycle, a hold, a kept question or a refusal over an earlier block is left to the feedback sweep, which owns everything after the first attempt.
+ * just read. The record is read again once the checkout was, since the sweep may have made this attempt meanwhile. A head with a record of its cycle, a hold, a kept question or a refusal over an earlier block is left to the feedback sweep, which owns everything after the first attempt.
  */
 export async function attemptFirstPost(on: ReviewedHead): Promise<void> {
   const { ctx: context, url, state } = on;
   const key = `${url}@${state.head}`;
-  const cycle = isReviewPostedAt(state.reviews, state.head) ? rereviewCycle(on) : startedCycle(on);
-  const repost = context.reviewerReposts.get(key) ?? { attempts: 0 };
-  if (cycle === null || isAwaitingAnswer(context, url, key) || !isStillOwedFirst(repost, cycle)) return;
-  await attemptedVerdict(context, cycle, repost);
+  const cycle = isReviewPostedAt(state.reviews, state.head) ? rereviewCycle(on) : await startedCycle(on);
+  const repostNow = (): Repost => context.reviewerReposts.get(key) ?? { attempts: 0 };
+  if (cycle === null || isAwaitingAnswer(context, url, key) || !await isStillOwedFirst(repostNow(), cycle)) return;
+  const repost = repostNow();
+  if (!isAlreadyTried(repost, cycle)) await attemptedVerdict(context, cycle, repost);
 }
 
 /** Whether the first attempt of `cycle` is still to make: the verdict is not another's to post, and `repost` leaves this reviewer one. A posted verdict has no cycle. */
-function isStillOwedFirst(repost: Repost, cycle: VerdictCycle): boolean {
-  return !isAlreadyTried(repost, cycle) && !cycle.handedOver();
+async function isStillOwedFirst(repost: Repost, cycle: VerdictCycle): Promise<boolean> {
+  return !isAlreadyTried(repost, cycle) && !await cycle.handedOver();
 }
 
 /** Whether `repost` is a hold, a block or a scheduled retry, or records an attempt of this `cycle` on this reviewer: one of a replacement (`fresh`, or counted from none) has had none. PURE. */
@@ -100,13 +101,13 @@ function isAlreadyTried(repost: Repost, cycle: VerdictCycle): boolean {
 }
 
 /** The first review's cycle of a head `on` that was started and is not refused over an earlier block (HEY-250), else null. */
-function startedCycle(on: ReviewedHead): VerdictCycle | null {
+async function startedCycle(on: ReviewedHead): Promise<VerdictCycle | null> {
   const { ctx: context, reviewer, url, state } = on;
   const key = `${url}@${state.head}`;
   if (!context.reviewerStarted.has(key)) return null;
   const look = context.reviewerMemory.looks.get(key);
   const isRefused = look !== undefined && earlierBlock(state.reviews, state.head) !== null
-    && (look.refusedOver !== undefined || wasRefusedNotConvincedSince(reviewer, { pr: url, head: state.head }, look.at));
+    && (look.refusedOver !== undefined || await wasRefusedNotConvincedSince(reviewer, { pr: url, head: state.head }, look.at));
   return isRefused ? null : firstReviewCycle(on);
 }
 
@@ -136,9 +137,9 @@ function firstReviewCycle(on: ReviewedHead): VerdictCycle {
   const [key, ref] = [`${url}@${state.head}`, { pr: url, head: state.head }];
   const { rereview, at = 0 } = context.reviewerMemory.looks.get(key) ?? {};
   return {
-    port, url, state, handedOver: () => false,
+    port, url, state, handedOver: async () => false,
     posted: (reviews) => isReviewPostedAt(reviews, state.head),
-    fileOf: () => (rereview === undefined ? port.verdictFileOf(ref) : fileWrittenSince(port, ref, at)),
+    fileOf: async () => (rereview === undefined ? port.verdictFileOf(ref) : fileWrittenSince(port, ref, at)),
     brief: () => promptAgain(on, rereview),
     startFresh: (how) => startAgain({ ctx: context, port, url, state, ...how, answers: answersToKeptAsk(context, url, key), rereview }),
   };
@@ -243,7 +244,7 @@ async function owedVerdict(context: PoolContext, cycle: VerdictCycle): Promise<s
   const repost = context.reviewerReposts.get(key);
   if (repost?.retryAt !== undefined) return retryVerdict(context, cycle, { reason: repost.reason ?? NOT_ON_PULL, retryAt: repost.retryAt });
   const reason = await verdictGivenUp(context, cycle);
-  if (reason === null || isAwaitingAnswer(context, url, key) || cycle.handedOver()) return null;
+  if (reason === null || isAwaitingAnswer(context, url, key) || await cycle.handedOver()) return null;
   const isPersonAnswered = context.reviewerMemory.looks.get(key)?.asked !== undefined;
   return scheduleRetry(context, { url, key, reason, wait: isPersonAnswered ? 0 : VERDICT_RETRY_MS });
 }
@@ -320,22 +321,24 @@ async function verdictGivenUp(context: PoolContext, cycle: VerdictCycle): Promis
   const ref = { pr: url, head: state.head };
   const repost = context.reviewerReposts.get(`${url}@${state.head}`) ?? { attempts: 0 };
   if (repost.attempts >= MAX_REPOST_ATTEMPTS) return repost.reason ?? NOT_ON_PULL;
-  if (await port.settled(ref) === "working" || cycle.handedOver() || (await isPostedOnFreshRead(context, cycle))) return null;
+  if (await port.settled(ref) === "working" || await cycle.handedOver() || (await isPostedOnFreshRead(context, cycle))) return null;
   return attemptedVerdict(context, cycle, repost);
 }
 
-/** The next attempt of `cycle`, whose record so far is `repost`, for a reviewer known to have ended: the reason the pool `context` gives up, or null. */
+/** The next attempt of `cycle`, whose record so far is `repost`, for a reviewer known to have ended: the reason the pool `context` gives up, or null. A record written while the checkout was read is another look's attempt, so this one is not made. */
 async function attemptedVerdict(context: PoolContext, cycle: VerdictCycle, repost: Repost): Promise<string | null> {
   const ref = { pr: cycle.url, head: cycle.state.head };
-  const file = cycle.fileOf();
-  if (isBlockKept(context, cycle)) return null;
+  const key = `${cycle.url}@${cycle.state.head}`;
+  const before = context.reviewerReposts.get(key);
+  const file = await cycle.fileOf();
+  if (await isBlockKept(context, cycle) || context.reviewerReposts.get(key) !== before) return null;
   if (file === null) return noFileGivenUp(context, { cycle, ref, repost, record: repostRecorderOf(context, cycle) });
   return repostedGivenUp(context, { cycle, ref, file, repost, record: repostRecorderOf(context, cycle) });
 }
 
-function isBlockKept(context: PoolContext, cycle: VerdictCycle): boolean {
+async function isBlockKept(context: PoolContext, cycle: VerdictCycle): Promise<boolean> {
   const on = { ctx: context, reviewer: cycle.port, url: cycle.url, state: cycle.state };
-  return !hasWrittenVerdictSinceStart(on) && shouldKeepBlock(on, ownerOf(cycle));
+  return !await hasWrittenVerdictSinceStart(on) && shouldKeepBlock(on, ownerOf(cycle));
 }
 
 async function isPostedOnFreshRead(context: PoolContext, cycle: VerdictCycle): Promise<boolean> {
@@ -352,9 +355,9 @@ function repostRecorderOf(context: PoolContext, cycle: VerdictCycle): RepostReco
 }
 
 /** Whether the newest reviewer of the head of `on` wrote a verdict file (HEY-275): one left in the reused checkout by the reviewer before it is not its word, so it does not hide why this one gave none. */
-export function hasWrittenVerdictSinceStart(on: ReviewedHead): boolean {
+export async function hasWrittenVerdictSinceStart(on: ReviewedHead): Promise<boolean> {
   const look = on.ctx.reviewerMemory.looks.get(`${on.url}@${on.state.head}`);
-  return fileWrittenSince(on.reviewer, { pr: on.url, head: on.state.head }, look === undefined ? 0 : startOfLook(look)) !== null;
+  return await fileWrittenSince(on.reviewer, { pr: on.url, head: on.state.head }, look === undefined ? 0 : startOfLook(look)) !== null;
 }
 
 /** Keeps, in the pool, what the reviewer of the head of `on` wrote of why it can give no verdict (HEY-275), and answers whether it wrote any. `owner` says which cycle's record it is. */
@@ -451,7 +454,7 @@ async function startFreshReviewer(context: PoolContext, cycle: VerdictCycle, rec
   const { url, state } = cycle;
   const before = context.reviewerReposts.get(`${url}@${state.head}`) ?? { attempts: 1 };
   record({ ...before, fresh: true });
-  const started = await cycle.startFresh({ counts: true, stillOwed: () => cycle.fileOf() === null });
+  const started = await cycle.startFresh({ counts: true, stillOwed: async () => await cycle.fileOf() === null });
   if (started.skipped === "posted") return;
   if (started.skipped !== undefined) record(keepingHold(context.reviewerReposts.get(`${url}@${state.head}`), before));
   else if (started.refusal === null) log(`${url}: the reviewer for ${state.head.slice(0, 8)} ended with no verdict file and its prompt did not bring one, so a fresh reviewer was started`);

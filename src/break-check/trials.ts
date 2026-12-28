@@ -1,5 +1,7 @@
 /** Each fault against the tests that reach its file, the change's own first and then nearest first, until one fails or the time of the whole run ends. It runs nothing itself: `Trials.run` does. */
-import type { Attempt, Broken, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Trials, TrialResults, Turn, Unbroken, Unmade, Ordering, Passing, BatchRun, Verdict, Waiting } from "./index.types.ts";
+import { attemptAsync } from "../lib/attempt.ts";
+import type { Attempt, Broken, Crowded, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Team, Tried, Trials, TrialResults, Turn, Unbroken, Unmade, Ordering, Passing, BatchRun, Verdict, Waiting } from "./index.types.ts";
+import type { Batch, Working } from "./trials.types.ts";
 import { observedOf, verdictOf } from "./verdict.ts";
 
 /** The most test files of one run: the first in order are tried before the rest are loaded. */
@@ -11,6 +13,7 @@ const TIME_FACTOR = 3;
 
 const TIME_ENDED = "the time for the whole run ended";
 const NONE_PASSES = "no test that reaches it passes without the fault";
+const TOO_BUSY = "the host was too busy for its time limit";
 
 /** Why a run that did not end by itself says nothing of a fault. */
 const STOPPED: Readonly<Record<string, string>> = {
@@ -22,12 +25,12 @@ const STOPPED: Readonly<Record<string, string>> = {
 
 /** Try every fault of `trials`, so many at a time as it has jobs, each against the first run of its tests before any against a second. A fault the time does not reach is `not-run`. A whole command whose unbroken run cannot be used ends the trials before any fault is settled. */
 export async function runTrials(trials: Trials): Promise<TrialResults> {
-  const shared: SharedTrials = { ...trials, waiting: trials.faults.map((fault, at) => waitingOf(trials, fault, at)), tried: [], unbroken: new Map(), alreadyFailing: new Set(), problems: new Set() };
+  const crew = new Crew();
+  const onSettled = trials.helpers === undefined ? trials.onSettled : (tried: Tried) => trials.onSettled?.(tried, crew.live());
+  const shared: SharedTrials = { ...trials, onSettled, waiting: trials.faults.map((fault, at) => waitingOf(trials, fault, at)), tried: [], unbroken: new Map(), alreadyFailing: new Set(), problems: new Set() };
   const broken = trials.isWholeCommand ? await brokenCommandOf(shared) : undefined;
   if (broken !== undefined) return { tried: [], alreadyFailing: [], problems: [], broken };
-  const jobs = await Promise.allSettled(Array.from({ length: trials.jobs }, (_, job) => work(shared, job)));
-  const failed = jobs.find((job) => job.status === "rejected");
-  if (failed !== undefined) throw failed.reason;
+  await crew.run(shared);
   const alreadyFailing = [...shared.alreadyFailing].toSorted((a, b) => a.localeCompare(b));
   return { tried: shared.tried, alreadyFailing, problems: [...shared.problems] };
 }
@@ -49,6 +52,75 @@ function waitingOf(trials: Trials, fault: Fault, at: number): Waiting {
   return { at, attempt: { fault, of: tests.length, ran: 0, isSkipped: false, unverdicted }, batches: batchesOf(tests, { file: fault.file, changed }) };
 }
 
+/** The jobs of a trial: the first ones, as many as it asked for, and the further ones that its helpers start while there is room for them. */
+class Crew implements Team {
+  readonly #running = new Map<number, Promise<void>>();
+  readonly #failures: unknown[] = [];
+  #shared: SharedTrials | undefined;
+
+  /** Run the jobs of `shared` until no fault waits and none is under way. An error in one is thrown once the others have ended. */
+  async run(shared: SharedTrials): Promise<void> {
+    this.#shared = shared;
+    for (let job = 0; job < shared.jobs; job++) this.#start(job, work);
+    const leave = shared.helpers?.join(this);
+    while (this.#running.size > 0) await Promise.race(this.#running.values());
+    leave?.();
+    if (this.#failures.length > 0) throw this.#failures[0];
+  }
+
+  live(): number {
+    return this.#running.size;
+  }
+
+  add(): void {
+    if (this.#failures.length > 0) return;
+    let job = this.#shared!.jobs;
+    while (this.#running.has(job)) job++;
+    this.#start(job, workFurther);
+  }
+
+  #start(job: number, working: Working): void {
+    this.#running.set(job, this.#worked(job, working));
+  }
+
+  /** `working` in job `job` to its end, from the next turn on, so that the job counts as under way when it starts. */
+  async #worked(job: number, working: Working): Promise<void> {
+    const nextTurn = Promise.resolve();
+    await nextTurn;
+    const done = await attemptAsync(() => working(this.#shared!, job));
+    if (!done.ok) this.#failures.push(done.error);
+    this.#running.delete(job);
+    this.#refill();
+  }
+
+  /** A further job that ends can leave a fault waiting with a first job gone, which then starts again. */
+  #refill(): void {
+    if (this.#failures.length > 0) return;
+    const gone = Array.from({ length: this.#shared!.jobs }, (_, job) => job).filter((job) => !this.#running.has(job));
+    for (const job of gone.slice(0, this.waiting())) this.#start(job, work);
+  }
+
+  waiting(): number {
+    return this.#shared!.waiting.length;
+  }
+}
+
+/** Run one batch after another in the further job `job` of `shared`, while one is wanted and a fault waits. */
+async function workFurther(shared: SharedTrials, job: number): Promise<void> {
+  const helpers = shared.helpers!;
+  while (helpers.isWanted() && !isLate(shared)) if (!(await workedOne(shared, job))) return;
+}
+
+/** Try one batch in the further job `job` of `shared`; false when its copy cannot be made, it is no longer wanted once that is made, or none waits. The fault is taken only then, so it waits for the others meanwhile. */
+async function workedOne(shared: SharedTrials, job: number): Promise<boolean> {
+  const helpers = shared.helpers!;
+  if (!(await helpers.prepare(job)) || !helpers.isWanted() || isLate(shared)) return false;
+  const next = shared.waiting.shift();
+  if (next === undefined) return false;
+  await step(shared, job, next);
+  return true;
+}
+
 /** Run one batch after another of the faults that wait in `shared`, as job `job`, until none does. */
 async function work(shared: SharedTrials, job: number): Promise<void> {
   for (let next = shared.waiting.shift(); next !== undefined; next = shared.waiting.shift()) await step(shared, job, next);
@@ -57,15 +129,30 @@ async function work(shared: SharedTrials, job: number): Promise<void> {
 /** Try the next batch of `waiting` in job `job` of `shared`: settle its fault, or put it behind the others. */
 async function step(shared: SharedTrials, job: number, waiting: Waiting): Promise<void> {
   const { at, attempt, batches } = waiting;
-  const [files, ...rest] = batches;
+  const files = batches[0];
   const { unrunnable } = attempt.fault;
   if (unrunnable !== undefined) return settle(shared, at, { attempt, outcome: { kind: "not-run", why: unrunnable } });
   if (files === undefined) return settle(shared, at, { attempt, outcome: exhausted(attempt) });
+  await stepWith(shared, { job, files }, waiting);
+}
+
+/** Run `files`, the first batch of `waiting`, in job `job` of `shared`. */
+async function stepWith(shared: SharedTrials, { job, files }: Batch, waiting: Waiting): Promise<void> {
+  const { at, attempt, batches } = waiting;
+  const rest = batches.slice(1);
   const verdict = await tryBatch(shared, { job, fault: attempt.fault }, files);
+  if (verdict.kind === "crowded") return retry(shared, waiting);
   const further = onward(shared, attempt, { files, verdict });
   if ("kind" in further) return settle(shared, at, { attempt, outcome: further });
   if (rest.length === 0) return settle(shared, at, { attempt, outcome: exhausted(further) });
   shared.waiting.push({ at, attempt: further, batches: rest });
+}
+
+/** Put `waiting` of `shared`, whose run the busy host's time limit stopped, behind the others, once; after a second such run its fault is not run. */
+function retry(shared: SharedTrials, waiting: Waiting): void {
+  const { at, attempt, isRetry } = waiting;
+  if (isRetry !== true) return void shared.waiting.push({ ...waiting, isRetry: true });
+  settle(shared, at, { attempt, outcome: settledBy({ kind: "not-run", why: TOO_BUSY }, attempt) });
 }
 
 function settle(shared: SharedTrials, at: number, { attempt, outcome }: Settled): void {
@@ -121,11 +208,12 @@ function settledBy(verdict: Outcome | Unmade, attempt: Attempt): Outcome {
 }
 
 /** What `files` say of `fault`, tried by job `job` with what `shared` holds. */
-async function tryBatch(shared: SharedTrials, { job, fault }: Turn, files: readonly string[]): Promise<Verdict | Outcome | Unmade> {
+async function tryBatch(shared: SharedTrials, { job, fault }: Turn, files: readonly string[]): Promise<Verdict | Outcome | Unmade | Crowded> {
   const unbroken = await unbrokenInTime(shared, job, files);
   if ("why" in unbroken) return { kind: "unusable", why: unbroken.why };
   const timeLimitMs = TIME_FACTOR * unbroken.wallMs;
   const end = await shared.run({ job, files, fault, timeLimitMs, bail: unbroken.observed.failed.size === 0 });
+  if (end.stopped === "time" && end.isCrowded === true) return { kind: "crowded" };
   if (end.stopped === "memory" || end.stopped === "time") return { kind: "limit", limit: end.stopped, limitMs: end.timeLimitMs ?? timeLimitMs };
   if (end.stopped !== null) return { kind: "not-run", why: STOPPED[end.stopped]! };
   return byExit(verdictOf(unbroken.observed, observedOf(end.report)), end);
