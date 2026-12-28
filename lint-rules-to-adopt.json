@@ -1,6 +1,5 @@
 [
   "@typescript-eslint/no-explicit-any",
-  "@typescript-eslint/no-non-null-assertion",
   "clean-code/filename-matches-module",
   "clean-code/max-files-per-directory"
 ]

@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { Page } from "playwright-core";
 
+import { present } from "../../src/lib/present.ts";
 import { captureName } from "../../src/ticket-mode/ui-server/capture.ts";
 import { HERE, PERSONAL, ticketsBoardStand } from "./fixtures.ts";
 import type { InstanceAnswers, Stand } from "./fixtures.types.ts";
@@ -30,9 +31,10 @@ const REFUSAL = "cannot reach personal over SSH: agents: Permission denied (publ
 /** The Tickets board's instance as an SSH connection that can be taken down, beside this machine's. */
 function droppingStand(): DroppingStand {
   const base = ticketsBoardStand();
+  const board = present(base.instances, "the instances of the board").personal;
   const link = { down: false };
-  const personal: InstanceAnswers = { ...base.instances!.personal, get queueFails() { return link.down ? { status: 502, error: REFUSAL } : undefined; } };
-  return { stand: { connections: [HERE, PERSONAL], instances: { personal, here: base.instances!.personal } }, link };
+  const personal: InstanceAnswers = { ...board, get queueFails() { return link.down ? { status: 502, error: REFUSAL } : undefined; } };
+  return { stand: { connections: [HERE, PERSONAL], instances: { personal, here: board } }, link };
 }
 
 /**

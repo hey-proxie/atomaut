@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { IO_FULL_MARK } from "../../ticket-mode/host-pressure/io-full-mark.ts";
 import { IO_SOME_MARK } from "../../ticket-mode/host-pressure/io-some-mark.ts";
@@ -33,11 +34,11 @@ function pressureFile(text: string): string {
 
 /** A disk that reads as each text of `readings` in turn, one for each look, and as the last one from then on. Returns its file, the waits it was asked for, and the wait that moves it on. */
 function disk(readings: readonly string[]) {
-  const pressure = pressureFile(readings[0]!);
+  const pressure = pressureFile(present(readings[0], "a first reading"));
   const waits: number[] = [];
   const wait = async (ms: number): Promise<void> => {
     waits.push(ms);
-    writeFileSync(pressure, readings[Math.min(waits.length, readings.length - 1)]!);
+    writeFileSync(pressure, present(readings[Math.min(waits.length, readings.length - 1)], "a reading for this look"));
   };
   return { pressure, waits, wait };
 }

@@ -8,6 +8,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { queueFileOf } from "../src/install/instance-queue.ts";
+import { present } from "../src/lib/present.ts";
 import { realExecAsync } from "../src/plugins/real-seams.ts";
 import { tokensOfResult } from "../src/run-eval/worker.ts";
 import { outcomesPath, readOutcomes } from "../src/ticket-mode/outcomes/outcome-record.ts";
@@ -49,10 +50,11 @@ const ask = askHeadless(realExecAsync, paths.askIn, READINESS_BOUNDS);
  * @returns the checked ticket, and the tokens its call spent
  */
 async function checked(key: string): Promise<CheckedTicket> {
-  const answer = await ask(readinessPrompt(known.get(key)!));
+  const ticket = present(known.get(key), "the text of the picked ticket");
+  const answer = await ask(readinessPrompt(ticket));
   const tokens = tokensOfResult(answer.stdout) ?? 0;
   const scored = answerOf(answer);
-  const history = histories.get(key)!;
+  const history = present(histories.get(key), "the history of the picked ticket");
   const result: CheckedResult = "failed" in scored ? { ...history, score: null, reasons: [], failed: scored.failed } : { ...history, ...scored };
   return { result, tokens };
 }

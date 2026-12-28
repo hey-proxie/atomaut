@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import type { Page } from "playwright-core";
 
+import { present } from "../../../src/lib/present.ts";
 import type { QueueView } from "../../src/api/types.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import type { Stand } from "../fixtures.types.ts";
@@ -59,7 +60,7 @@ async function openOn(update: object, width: number): Promise<Opened> {
 function instance(update: object) {
   const link = linkOf(update);
   const base = ticketsBoardStand();
-  const answers = base.instances!.personal;
+  const answers = present(base.instances, "the instances of the board").personal;
   const live = { ...answers };
   Object.defineProperties(live, {
     queue: { enumerable: true, get: () => ({ ...answers.queue, update: link.update() }) },
@@ -200,8 +201,7 @@ describe("the four Updating screens, in Chromium", () => {
 
 async function drainingOn(path: string, width: number): Promise<PageInContext> {
   const stand = path === "/runs" ? runsStand() : (withWriter({ stand: ticketsBoardStand() }).stand as Stand);
-  const connection = Object.keys(stand.instances!)[0];
-  const answers = stand.instances![connection];
+  const [[connection, answers]] = Object.entries(present(stand.instances, "the instances of the stand"));
   const queue = { ...answers.queue, update: BREAKING } as unknown as QueueView;
   const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
@@ -247,7 +247,7 @@ async function assertDrainBannerThenCapture(page: Page, { name, path, ready }: D
   expect(await banner.evaluate((element) => { const style = getComputedStyle(element); return [style.backgroundColor, style.borderTopColor, style.color, style.borderTopLeftRadius]; })).toEqual(["rgb(26, 22, 8)", "rgb(90, 74, 26)", "rgb(240, 217, 138)", "8px"]);
   expect(await page.locator(".drain-banner-dot").evaluate((dot) => getComputedStyle(dot).backgroundColor)).toBe("rgb(227, 179, 65)");
   const [bannerBox, headingBox] = await Promise.all([banner.boundingBox(), page.getByRole("heading", { level: 1 }).boundingBox()]);
-  expect(bannerBox!.y).toBeLessThan(headingBox!.y);
+  expect(present(bannerBox, "the box of the drain banner").y).toBeLessThan(present(headingBox, "the box of the page heading").y);
   expect(overflowProblem({ route: `${path} (${name})`, width: screen.width, ...(await fits(page)) })).toBeNull();
   await page.evaluate(async () => { await document.fonts.ready; });
   writeFileSync(join(CAPTURES, `${name}-${screen.width}x${screen.height}.png`), await page.screenshot({ fullPage: true }));

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { PERSONAL } from "../../test/fixtures.ts";
 import type { Stand } from "../../test/fixtures.types.ts";
 import { a11ign, answerOf, BOARD_HOST, failing, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
@@ -7,6 +8,7 @@ import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { card, head, pageOn } from "./plugins-harness.tsx";
 import type { PlaceWords } from "./plugins-states.types.ts";
 
+const around = (element: HTMLElement): HTMLElement => present(element.parentElement, "the element around the text");
 const placeOf = ({ description, where }: PlaceWords) => `${description} ${where}.`;
 const titled = (label: string): string => `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
 const opened = (label: string): void => { if (head(label).getAttribute("aria-expanded") !== "true") fireEvent.click(head(label)); };
@@ -112,7 +114,7 @@ describe("the page when the plugins are read", () => {
     await pageOn();
     fireEvent.click(head("Publisher"));
     const publisher = card("Publisher");
-    expect(within(publisher).getByText("Fix:").parentElement!.textContent).toContain("atomaut plugin install slack --set 'run=<your instruction, naming {prs} and {dir}>' --confirm");
+    expect(around(within(publisher).getByText("Fix:")).textContent).toContain("atomaut plugin install slack --set 'run=<your instruction, naming {prs} and {dir}>' --confirm");
     expect(within(publisher).queryByRole("button", { name: "Install slack" })).toBeNull();
   });
 
@@ -144,7 +146,7 @@ describe("health unknown", () => {
     const plugins = pluginsOf({ answer: () => answerOf({ messaging: TELEGRAM, checks: UNPAIRED }) });
     await pageOn({ stand: sshDown(), plugins });
     const banner = await screen.findByText("Plugin health is unknown.");
-    expect(banner.parentElement!.textContent).toBe("Plugin health is unknown. Can't reach personal, so no check has run. Settings shown are the last the instance sent.");
+    expect(around(banner).textContent).toBe("Plugin health is unknown. Can't reach personal, so no check has run. Settings shown are the last the instance sent.");
     expect(within(card("Tracker")).getByText("Unknown")).toBeTruthy();
     expect(within(card("Messaging")).getByText("Unknown")).toBeTruthy();
     expect(within(card("Tracker")).getByText("Not checked: personal can't be reached.")).toBeTruthy();

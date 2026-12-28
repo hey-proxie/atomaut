@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -66,7 +67,7 @@ const WHAT_REVERSED = `What is happening: bell${BELL} and${RLO} reversed`;
 function hostThatRuns(build: ArgvBuilders) {
   const host = createFakeCodeHost();
   const operations = Object.fromEntries(Object.entries(build).map(([name, argv]) => [name, async (request: any) => JSON.parse(await request.run(argv(request)))]));
-  return { ...host, rows: { ...host.rows!, ...operations } as NonNullable<typeof host.rows> };
+  return { ...host, rows: { ...present(host.rows, "the rows of the fake host"), ...operations } as NonNullable<typeof host.rows> };
 }
 
 /**

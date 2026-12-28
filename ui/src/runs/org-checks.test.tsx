@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
 import type { OrgStand } from "./org-checks.types.ts";
@@ -19,7 +20,7 @@ const standOf = (org?: OrgStand, unreadable?: string) =>
 
 const poolBar = async (): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(".pool-bar")).not.toBeNull());
-  return document.querySelector<HTMLElement>(".pool-bar")!;
+  return present(document.querySelector<HTMLElement>(".pool-bar"), "the bar over the runs");
 };
 
 /** The pool bar's note about the org's checks, once the page has drawn it. */
@@ -28,7 +29,7 @@ async function orgNote(): Promise<HTMLElement> {
   return waitFor(() => {
     const found = [...bar.querySelectorAll<HTMLElement>(".pool-note")].find((each) => /Org checks/.test(each.textContent ?? ""));
     expect(found).toBeDefined();
-    return found!;
+    return present(found, "the org checks note");
   });
 }
 
