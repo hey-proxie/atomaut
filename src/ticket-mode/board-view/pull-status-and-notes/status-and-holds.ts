@@ -11,7 +11,7 @@ import { isCompletedEarly, settledByPulls } from "../pull-settled.ts";
 import { HANDED_BACK, type ViewBlocker, type ViewEntry } from "../view-types-and-filters.ts";
 import type { RunStatus } from "../view-types-and-filters.types.ts";
 import { isStoppedFor, doesNeverFinish, sequencedBlockers, stackBlockersOf, hasTicketWaitEnded, doesWaitEndIn } from "../waits-on.ts";
-import { hasUnread, isBroken, liveWord, partialMergeOf, partialWord, arePullsMerged } from "./blocker-facts.ts";
+import { brokenAt, hasUnread, isBroken, liveWord, partialMergeOf, partialWord, arePullsMerged } from "./blocker-facts.ts";
 import { isStackedOn, stackBaseOf } from "./blocker-stacking.ts";
 import type { StackBase } from "./blocker-stacking.types.ts";
 
@@ -36,10 +36,13 @@ function isDone(blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean {
 export function stackedOn(entry: ViewEntry, entries: readonly ViewEntry[]): StackBase[] {
   if (entry.phase === "finished") return [];
   return stackBlockersOf(entry, entries).flatMap((blocker) => {
-    const base = isDoneFor(entry, blocker, entries) ? null : startingBaseOf(entry, blocker, entries);
+    const base = isDoneFor(entry, blocker, entries) || isFreedByStep(entry, blocker) ? null : startingBaseOf(entry, blocker, entries);
     return base === null ? [] : [base];
   });
 }
+
+/** Whether a merged step of `blocker` freed the run `entry` of it (HEY-530): the run starts on the default branch, which has the step, unless it is stacked already. PURE. */
+const isFreedByStep = (entry: ViewEntry, blocker: ViewBlocker): boolean => brokenAt(entry, blocker)?.by === "step" && !isStackedOn(entry, blocker);
 
 /**
  * What a run starts on for `blocker`, or null when it waits for it: {@link stackBaseOf}, and for a run not stacked on the blocker yet, only when that is the sole blocker still unfinished and the run is

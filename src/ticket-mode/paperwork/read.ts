@@ -10,13 +10,14 @@ import type { PaperworkFacts } from "./misses.types.ts";
 import type { Clone, Commits, PaperworkRead, ReadSeams } from "./read.types.ts";
 
 /**
- * Read one pull request and check its paperwork.
+ * Read one pull request and check its paperwork. A merged one takes no push, so nothing is asked of it (HEY-530).
  * @param url the pull request's address
  * @param seams the outside calls
  */
 export async function readPaperwork(url: string, seams: ReadSeams): Promise<PaperworkRead> {
   const state = await seams.state(url);
   if (state === null) throw new Error("the pull request could not be read");
+  if (state.view.state === "MERGED") return { head: state.head, misses: [], unchecked: [] };
   const facts = await factsOf(url, state, seams);
   return { head: state.head, ...paperworkOf(facts) };
 }

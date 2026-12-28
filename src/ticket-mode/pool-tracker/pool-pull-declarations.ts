@@ -9,8 +9,9 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReadDeclaration } from "../queue/queue-declarations.types.ts";
-import type { MergedBody, BodyRequest } from "./pool-pull-declarations.types.ts";
+import type { MergedBody, MergedDeclared, BodyRequest } from "./pool-pull-declarations.types.ts";
 import type { BodyReads } from "./pool-pull-declarations.types.ts";
+import { finishedByOutcome } from "../queue/queue-part-finished.ts";
 import { isDeclarationUnread } from "../board-view/declaration-wait.ts";
 import { DECLARATION_OVERDUE_MS, mergedSince, recordDeclarationUnread } from "../queue/queue-declaration-unread.ts";
 import { descriptionReadOf } from "./merged-description.ts";
@@ -95,10 +96,18 @@ async function recordDeclarationOf(context: PoolContext, entry: Entry, keywords:
   const readDescription = descriptionReadOf(codeHost);
   const read = readDescription === null ? [] : await readBodies(entry, { context, readDescription, onRefusal });
   if (read === null) return;
-  const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords), partOf: partOfStepOf(body) ?? undefined })), runPullUrls(entry).length, mergedPullSet(entry));
-  update(context, (queue) => recordDeclared(queue, key, { declared, closing: keywords.closing }));
+  const bodies = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords), partOf: partOfStepOf(body) ?? undefined })), runPullUrls(entry).length, mergedPullSet(entry));
+  recordFinished(context, entry, { bodies, closing: keywords.closing });
   const overruled = store.get().entries.find((queueEntry) => queueEntry.ticket.key === key)?.partialOverruled;
   if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);
+}
+
+/** Records on `context` what the merged `bodies` of the run `entry` declare, with the step its outcome says finished, and says so. `closing` is the keyword the card names a close with. */
+function recordFinished(context: PoolContext, entry: Entry, { bodies, closing }: MergedDeclared): void {
+  const key = entry.ticket.key;
+  const { declared, words } = finishedByOutcome(bodies, entry);
+  update(context, (queue) => recordDeclared(queue, key, { declared, closing, isFromOutcome: words !== null }));
+  if (words !== null) log(`${key}: its merged pull requests are a part of a step, and its outcome says "${words}", so the board records the step finished`);
 }
 
 /**
@@ -130,7 +139,7 @@ async function readBodyInto(read: MergedBody[], request: BodyRequest): Promise<b
 
 async function readBody({ entry, url, reads }: BodyRequest): Promise<MergedBody | null> {
   try {
-    return await bodyOf(url, reads.readDescription);
+    return await freshBodyOf(url, reads);
   } catch (error) {
     sayRefused({ entry, url, reads }, error);
     return null;
@@ -142,6 +151,12 @@ function sayRefused({ entry, url, reads }: BodyRequest, error: unknown): void {
   const [why] = messageOf(error).split("\n", 1);
   readMissed(reads.context, { key: `declared ${url}`, service: "github", words: `${entry.ticket.key}: what ${url} declared could not be read, and is asked again at the next refresh: ${why}`, undone: "what merged pull requests declared is not recorded" });
   reads.onRefusal(why);
+}
+
+/** The body of `url` as `readDescription` reads it, fresh from the code host of `context`: a worker can correct it after the merge, and the code host remembers a merged pull request (HEY-530). */
+async function freshBodyOf(url: string, { context, readDescription }: BodyReads): Promise<MergedBody | null> {
+  context.codeHost.refreshPull?.(url);
+  return bodyOf(url, readDescription);
 }
 
 async function bodyOf(url: string, readDescription: DescriptionRead): Promise<MergedBody | null> {

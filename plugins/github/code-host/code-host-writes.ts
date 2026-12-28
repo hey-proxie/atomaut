@@ -19,8 +19,9 @@ import type { HostSeams } from "./code-host-seams.ts";
  * @param seams.ghAsync the runner that does not hold the process still
  * @param seams.writing runs a write and drops what was read of the repositories it touched
  * @param seams.writingAsync the same, for a write that answers a promise
+ * @param seams.snapshots what remembers a merged pull request, which `refreshPull` forgets
  */
-export function pullWritesOf({ ghAsync, writing, writingAsync }: HostSeams) {
+export function pullWritesOf({ ghAsync, writing, writingAsync, snapshots }: HostSeams) {
   return {
     holdFromQueue: (url, on) => writingAsync(repositoriesOf(url), () => (on ? isPullRequestHeldAsync(url, ghAsync) : isPullRequestReleasedAsync(url, ghAsync))),
     sweepRetargets: (sweep) => writingAsync(sweep.urls.flatMap(repositoriesOf), () => sweepRetargetsAsync(sweep, ghAsync)),
@@ -28,8 +29,18 @@ export function pullWritesOf({ ghAsync, writing, writingAsync }: HostSeams) {
     updateBranch: (url, expectedHead) => writingAsync(repositoriesOf(url), () => updateBranchAsync(url, expectedHead, ghAsync)),
     closePull: (url, comment) => writingAsync(repositoriesOf(url), () => closePullAsync(url, comment, ghAsync)),
     commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),
-    refreshPull: (url) => writing(repositoriesOf(url), () => undefined),
+    refreshPull: (url) => writing(repositoriesOf(url), () => forgetMerged(snapshots, url)),
   } satisfies Partial<CodeHost>;
+}
+
+/**
+ * Forgets the remembered read of the pull request at `url`, which a drop of its repository keeps once it has merged or closed.
+ * @param snapshots the snapshots that remember it
+ * @param url the pull request's address
+ */
+function forgetMerged(snapshots: HostSeams["snapshots"], url: string): void {
+  const pull = pullAt(url);
+  if (pull !== null) snapshots.forget(`${pull.owner}/${pull.repo}`, pull.number);
 }
 
 /**
