@@ -227,3 +227,22 @@ test("HEY-549: a label on the line under a `Before merge:` paragraph is its own 
   assert.deepEqual(linesIn("After merge: one", "Before merge: a test"), ["After merge: one Before merge: a test"], "only under it");
   assert.deepEqual(linesIn("Before the merge of a branch,", after), [], "prose that says before merge is not the label");
 });
+
+test("HEY-549: only a real fence hides what follows it", () => {
+  const line = "After merge: x";
+  const closed = [
+    ["```npm test``` passes before."],
+    ["````", "```", "````"],
+    ["```", "~~~", "```"],
+    ["~~~", "```", "~~~~"],
+    ["```ts", "code", "```"],
+    ["- ```", "  code", "  ```"],
+  ];
+  for (const block of closed) assert.deepEqual(linesIn(...block, "", line), [line], block.join(" / "));
+  for (const open of [["```", line], ["```", "```ts", line], ["````", "```", line], ["~~~", "```", line]]) assert.deepEqual(linesIn(...open), [], open.join(" / "));
+});
+
+test("HEY-549: a deeply indented sub-bullet stays in its list after an unindented wrapped line, and is code after a paragraph of its own", () => {
+  assert.deepEqual(linesIn("## After merge", "", "- one", "lazy", "    - two"), ["one", "two"]);
+  assert.deepEqual(linesIn("## After merge", "", "- one", "", "A paragraph.", "", "    - two"), ["one"]);
+});

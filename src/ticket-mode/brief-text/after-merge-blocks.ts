@@ -4,7 +4,6 @@
  * begins with the label. Fenced, quoted and indented code is not read.
  */
 
-import { linesOf } from "../decisions/ticket-decisions.ts";
 import type { Block, Row, RowKind } from "./after-merge-blocks.types.ts";
 import { labelOf } from "./after-merge-label.ts";
 
@@ -16,6 +15,8 @@ const PART_BULLET = /^\s*[-*]\s/;
 const RULE = /^\s*(?:[-*_]\s*){3,}$/;
 const QUOTE = /^\s*>/;
 const FOLD = /^\s*(?:\+\+\+|>>>|<\/?details\b)/i;
+/** A fence's opening line, a list marker before it or not: three or more backticks with none after them, or three or more tildes. */
+const FENCE_OPEN = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}(?=[^`]*$)|~{3,})/;
 const BEFORE_MERGE = /^(?:\*\*)?before[\s-]*merge(?:\*\*)?[:.,]/i;
 const TIME_BUDGET = /^(?:\*\*)?time budget\b[^:]{0,20}:/i;
 /** The indent that makes a line under no list a code block. */
@@ -39,13 +40,37 @@ const isPartHeading = (row: Row): boolean => row.kind === "heading" && AFTER_MER
 function rowsOf(description: string): Row[] {
   let isInList = false;
   let isInQuote = false;
-  return linesOf(description).map(({ text, fenced }) => {
+  const lines = description.split("\n");
+  const isFenced = fencedLines(lines);
+  let above: RowKind = "blank";
+  return lines.map((text, at) => {
+    const fenced = isFenced[at];
     const raw = text.trimEnd();
     const indent = raw.length - raw.trimStart().length;
     const kind = fenced ? "skip" : kindOf(raw, { isInList, isInQuote });
     isInQuote = !fenced && (QUOTE.test(raw) || (isInQuote && kind === "skip"));
-    isInList = kind === "bullet" || (isInList && (kind === "blank" || indent > 0));
+    const isLazy = kind === "text" && above !== "blank";
+    isInList = kind === "bullet" || (isInList && (kind === "blank" || indent > 0 || isLazy));
+    above = kind;
     return { kind, indent, raw, words: (kind === "bullet" ? BULLET.exec(raw)![1] : raw).trim() };
+  });
+}
+
+/**
+ * Whether a code fence holds each of `lines`, its own two lines included. Only the same character, at least as many of it and nothing else, closes a fence, so inline code at a line's start and
+ * a fence shown inside another hide nothing after them. PURE.
+ * @param lines the description's lines
+ */
+function fencedLines(lines: readonly string[]): boolean[] {
+  let open: string | null = null;
+  return lines.map((text) => {
+    if (open === null) {
+      open = FENCE_OPEN.exec(text)?.[1] ?? null;
+      return open !== null;
+    }
+    const closing = text.trim();
+    if (closing.startsWith(open) && closing === closing[0].repeat(closing.length)) open = null;
+    return true;
   });
 }
 
