@@ -1,7 +1,7 @@
 /** HEY-535: the search for a verdict file opens only what can be one, and remembers what it read. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
@@ -169,7 +169,7 @@ test("a retire with no record to remove logs nothing, and one that cannot remove
 
 test("a checkout that is refused writes no record, and a port that keeps no records starts its reviewer", async () => {
   await loadReviewerGate();
-  const port = searching({ tree: temporaryDirectory("verdict-refused-checkout-"), refusal: "no clone" });
+  const port = searching({ tree: temporaryDirectory("verdict-refused-checkout-"), refusal: "no clone", heads: new Map([["reviewer-7", H1]]) });
   assert.deepEqual(await port.port.start({ pr: PR_URL, head: H1 }), { refusal: "no clone" });
   assert.equal(existsSync(port.record), false);
   assert.ok("label" in await startingPort().port.start({ pr: PR_URL, head: "h1" }));
@@ -198,8 +198,9 @@ test("a JSON verdict is written again as Markdown once it is newer, and one whos
   assert.match(readFileSync(`${json}.md`, "utf8"), /more/);
   const blocked = temporaryDirectory("verdict-markdown-blocked-");
   write(join(blocked, "verdict.json"), AS_JSON, AFTER);
-  mkdirSync(join(blocked, "verdict.json.md.tmp", "held"), { recursive: true });
-  await assert.rejects(async () => assert.ok(await searching({ tree: blocked }).find()));
+  chmodSync(blocked, 0o555);
+  assert.equal(await searching({ tree: blocked }).find(), null);
+  chmodSync(blocked, 0o755);
 });
 
 test("a repost of a JSON file, or of a file that is gone, posts nothing", async () => {
@@ -227,4 +228,26 @@ test("a retire removes the record, and does not report an earlier head's verdict
   port.opened.length = 0;
   assert.equal(await port.find(), join(tree, "old-verdict.md"));
   assert.deepEqual(port.opened.map((path) => basename(path)), ["old-verdict.md"], "the retire forgot what the checkout's files said, and the time bound went with the record");
+});
+
+test("the record names the checkout's head, so a board started again keeps it for a start at that head", async () => {
+  await loadReviewerGate();
+  const port = searching({ tree: temporaryDirectory("verdict-record-") });
+  await port.start(H1, AFTER);
+  assert.deepEqual(JSON.parse(readFileSync(port.record, "utf8")), { head: H1 });
+  writeFileSync(port.record, JSON.stringify({ head: H2 }));
+  utimesSync(port.record, AFTER, AFTER);
+  await port.port.start({ pr: PR_URL, head: H2 });
+  assert.equal(statSync(port.record).mtimeMs, AFTER * 1000);
+});
+
+test("a folder with a verdict's name is passed over, and the newer of a Markdown and a JSON verdict is found", async () => {
+  await loadReviewerGate();
+  const tree = temporaryDirectory("verdict-newest-");
+  const port = searching({ tree });
+  mkdirSync(join(tree, "folder.md"));
+  assert.equal(await port.find(), null);
+  write(join(tree, "older.md"), VERDICT, AFTER);
+  write(join(tree, "newer.json"), AS_JSON, AFTER + 5);
+  assert.equal(await port.find(), join(tree, "newer.json.md"));
 });
