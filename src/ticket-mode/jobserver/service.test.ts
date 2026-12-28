@@ -414,3 +414,36 @@ test("HEY-528: a round that cores are called back for waits beside the asks, so 
   await jobserver.tick();
   assert.equal(looks.at(-1)?.waiting, 1);
 });
+
+test("HEY-528: a look says what the leases could hold and how long the line has stood, and hands the limits the time", async () => {
+  const host = { some: 0, scopes: {}, clock: 0, cores: 16 };
+  const stateDirectory = socketStateDirectory();
+  const looks: LimitsLook[] = [];
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: keysOfQueue, log: () => {}, seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 0, limits: async (look) => void looks.push(look) });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  const other = await client.acquire({ pid: 1, name: "other", jobs: 12 }, () => {});
+  const build = await client.acquire({ pid: 1, name: "build", jobs: 8, minJobs: 1 }, () => {});
+  assert.ok(other.ok && build.ok);
+  await client.release(other.lease.id);
+  const tickAt = async (clock: number) => {
+    host.clock = clock;
+    await jobserver.tick();
+    return jobserver.hostView().couldHold;
+  };
+  await tickAt(660_000);
+  const seen = await tickAt(720_000);
+  assert.ok(seen!.cores.fixed > 0, JSON.stringify(seen));
+  assert.deepEqual(seen!.seconds, { wide: 0, fixed: 60 });
+  assert.equal(looks.at(-1)?.now, 720_000);
+});
+
+test("HEY-528: a host that cannot be read says nothing of what its leases could hold", async () => {
+  const { jobserver } = made({ some: 0, scopes: {}, clock: 0, broken: true });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  await jobserver.tick();
+  assert.equal(jobserver.hostView().couldHold, undefined);
+});

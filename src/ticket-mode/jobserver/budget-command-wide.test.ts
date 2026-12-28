@@ -52,7 +52,7 @@ test("HEY-528: --wide starts a script's suite wide", async () => {
 test("HEY-528: another command, an elastic or one-process one, one that asks for all its jobs or none, and a break check, do not start wide", async () => {
   for (const [flags, running] of [[[], ["make"]], [["--elastic"], ["pnpm", "test"]], [["--single"], ["pnpm", "test"]], [["--jobs=1", "--min-jobs=1"], ["pnpm", "test"]], [[], ["atomaut", "break-check"]]] as const) {
     const { started } = await ranOn(flags, running);
-    assert.equal(started!.env[JOBS_ENV], "1", `${flags.join(" ")} ${running.join(" ")}`);
+    assert.deepEqual([started!.env[JOBS_ENV], started!.env[CORES_ENV]], ["1", undefined], `${flags.join(" ")} ${running.join(" ")}`);
   }
 });
 
@@ -78,4 +78,23 @@ test("HEY-528: a board that names no workers, as an older one does, starts the r
   await main(["run", "--name=suite", "--jobs=3", "--", "pnpm", "test"], made.deps);
   assert.deepEqual(quotaOf(made.ran[0]), ["CPUQuota=300%", "CPUWeight=25"]);
   assert.equal(made.ran[0]!.env[JOBS_ENV], "3");
+});
+
+test("HEY-528: the words say how many were asked when memory fits fewer workers, and not when all fit", async () => {
+  const cut = await ranOn(["--jobs=40", "--min-jobs=1"], ["pnpm", "test"]);
+  assert.match(cut.err[0]!, /\(starts \d+ jobs of 40 asked, as many as memory fits; /);
+  const all = await ranOn(["--jobs=6", "--min-jobs=1", "--memory=6G"], ["pnpm", "test"]);
+  assert.match(all.err[0]!, /6\.0 GB for suite.*\(starts 6 jobs; /);
+});
+
+test("HEY-528: --help says --wide and what it is for", async () => {
+  const { deps, out } = await command();
+  await main(["run", "--help"], deps);
+  assert.match(out.join("\n"), /--single \| --elastic \| --wide/);
+  assert.match(out.join("\n"), /--wide is for a test suite that a script or a shell starts/);
+});
+
+test("HEY-528: a clash of --wide says which flags", async () => {
+  const { err } = await ranOn(["--wide", "--single"], ["make"]);
+  assert.match(err.join("\n"), /--wide goes with neither --elastic nor --single/);
 });

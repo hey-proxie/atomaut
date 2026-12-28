@@ -36,3 +36,14 @@ test("HEY-528: the age of a line starts when it appears, is kept while it stands
   assert.deepEqual(seconds(121_000, ["d"]), { wide: 0, fixed: 60 });
   assert.deepEqual(seconds(181_000, ["a"]), { wide: 0, fixed: 0 });
 });
+
+test("HEY-528: a full host, a one-process lease and a lease at its most can take nothing", () => {
+  assert.deepEqual(couldHoldOn([{ ...fixed("e"), jobs: 16 }, wide("a")]), { wide: 0, fixed: 0 });
+  assert.deepEqual(couldHoldOn([{ ...fixed("e"), single: true }]), { wide: 0, fixed: 0 });
+  assert.deepEqual(couldHoldOn([{ ...wide("a"), jobs: 8 }]), { wide: 0, fixed: 0 });
+});
+
+test("HEY-528: the figures of a look say the free cores beside the ages", () => {
+  const seen = new CouldHoldWatch().look({ look: lookOf([wide("a")]), small: [], now: 0 });
+  assert.deepEqual(seen, { cores: { wide: 7, fixed: 0 }, seconds: { wide: 0, fixed: 0 } });
+});

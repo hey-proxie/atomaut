@@ -43,3 +43,19 @@ test("a command under a memory limit lints in one process, and one with no limit
   assert.equal(concurrencyUnder(4 * GIB), "off");
   assert.equal(concurrencyUnder(null), "auto");
 });
+
+test("HEY-528: inside a budget run the jobs are read from its environment", () => {
+  assert.deepEqual(underBudgetOf("6"), ["--pool.maxWorkers=3"]);
+});
+
+/** The arguments for 16 cores and no memory limit while the environment names `jobs`, and put back as it was. */
+function underBudgetOf(jobs: string): string[] {
+  const before = process.env.ATOMAUT_BUDGET_JOBS;
+  try {
+    process.env.ATOMAUT_BUDGET_JOBS = jobs;
+    return workerArguments(null, 16);
+  } finally {
+    if (before === undefined) delete process.env.ATOMAUT_BUDGET_JOBS;
+    else process.env.ATOMAUT_BUDGET_JOBS = before;
+  }
+}
