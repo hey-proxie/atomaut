@@ -170,7 +170,8 @@ const shrunkSince = (resizedAt: number): Lease => ({ ...windowed(fixed(), host()
 
 test("HEY-541: a lease grows 30 s after its size changed, with its window begun anew", () => {
   assert.equal(look(shrunkSince(1000), busy(), 30_999).elastic?.most, 2);
-  const grown = look(shrunkSince(1000), busy(), 31_000);
+  const windowUnderWay = shrunkSince(1000);
+  const grown = look({ ...windowUnderWay, coresUsed: { ...windowUnderWay.coresUsed!, since: 2000, most: 5 } }, busy(), 31_000);
   assert.equal(grown.elastic?.most, 4);
   assert.deepEqual(grown.coresUsed, { jobs: 2, resizedAt: 1000, since: 31_000, most: 2, gaveBack: { of: 12, used: 1 }, wasFixed: true });
 });
@@ -213,4 +214,11 @@ test("HEY-541: a lease never looked at is not listed, and one of a service is na
   const gave = { ...windowed(fixed({ unit: null, service: "x.service" }), host()), jobs: 2 };
   assert.deepEqual(idleLeases([gave]).map(idleCoresWords), ["py-tests (x.service) gave back 10 of its 12 cores: it used at most 1 in 3 min and named no --jobs"]);
   assert.equal(idleLeases([gave])[0]!.service, "x.service");
+});
+
+test("HEY-541: a wide lease that gave nothing back keeps its size once its command made scopes of its own", () => {
+  const part = scopeSample({ unit: UNIT_A, scope: "agent-org-run-HEY_1-cmd-12-break-check.scope", bytes: GB, cores: 4 });
+  const wide = fixed({ elastic: { startedJobs: 1, perJobBytes: GB, workers: 14, most: 12 } });
+  const left = look(wide, host({ over: { scopes: [...host().scopes, part] } }), 0);
+  assert.deepEqual([left.jobs, left.elastic?.most], [12, 14]);
 });

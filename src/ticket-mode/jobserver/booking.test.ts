@@ -203,7 +203,7 @@ test("HEY-525: a command nothing is known of is booked at half a gigabyte a job,
 test("HEY-541: a fixed lease that gave cores back is told the same next figure after a stop as one that did not, with a learnt total and with none", () => {
   const fixed: Lease = { id: "lease-1", unit: null, name: "suite", jobs: 12, memoryBytes: 20 * GB, pid: 1, at: 0, baselineBytes: 0 };
   const gave: Lease = { ...fixed, jobs: 2, elastic: { startedJobs: 12, perJobBytes: GB, most: 2, workers: 12 }, coresUsed: { jobs: 2, wasFixed: true } };
-  const learnt: Peaks[] = [{ "cmd:suite": peaks([20, 12]) }, {}];
+  const learnt: Peaks[] = [{ "cmd:suite": peaks([20, 6]) }, {}];
   for (const kept of learnt) {
     assert.deepEqual(nextAllowed(kept, gave, hostSample(ROOMY)), nextAllowed(kept, fixed, hostSample(ROOMY)));
   }

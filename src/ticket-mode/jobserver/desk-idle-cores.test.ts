@@ -100,6 +100,7 @@ test("HEY-541: a lease held back by its quota grows 2, 4, 8, 12, not before 60 s
 test("HEY-541: a scope that uses nearly all it holds grows too, with no throttled period", () => {
   const made = started();
   looks(made, WINDOW_LOOKS);
+  assert.equal(leaseOf(made.desk).jobs, 2);
   looks(made, 20, () => uses(made.world, { cores: 1.6 }));
   assert.ok(leaseOf(made.desk).jobs > 2);
 });
