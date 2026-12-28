@@ -17,6 +17,11 @@ import { holdNoteOf } from "../merge-holds/person.ts";
 import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
 import { boardHoldOn } from "../merge-holds/store.ts";
 import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
+import { armBotRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
+import { judgeRemoval, keptReturn, returnToQueue } from "../queue-returns/returns.ts";
+import { againWords, ownEjection } from "../queue-returns/unstarted.ts";
+import type { ReturnOutcome } from "../queue-returns/queue-returns.types.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
 import { generatedOf } from "../generated-files/read.ts";
@@ -27,9 +32,8 @@ import { timeOf } from "../../lib/values/time-of.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep } from "./pool-merge-queue.types.ts";
+import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep, UnstartedAnswer } from "./pool-merge-queue.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import { lostLine } from "../outside-calls/outage-lines.ts";
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
 
 
@@ -114,7 +118,7 @@ const isRoundOver = (entry: Entry): boolean => entry.handedBack === undefined &&
 const queuePullOf = (context: PoolContext, entry: Entry, pull: Pull): QueuePull => {
   const unarmedSince = unarmedSinceOf(context, entry, pull);
   const { url } = pull;
-  const read = withoutOwnDequeues(context, pull.read);
+  const read = withoutReturned(context, url, withoutOwnDequeues(context, pull.read));
   return { url, read, now: context.now(), canRearm: canAskArmBot(context), canReadRuns: context.codeHost.readCiRun !== undefined, roundOver: isRoundOver(entry), ...(unarmedSince === undefined ? {} : { unarmedSince }) };
 };
 
@@ -128,6 +132,19 @@ function withoutOwnDequeues(context: PoolContext, read: Pull["read"]): Pull["rea
   if (own === null || read.queue === undefined) return read;
   const removals = read.queue.removals.filter(({ reason, actor }) => reason !== "manual" || actor === null || accountNameOf(actor) !== accountNameOf(own));
   return { ...read, queue: { ...read.queue, removals } };
+}
+
+/**
+ * `read` without the removal the board put the pull request at `url` back after because GitHub could not start its jobs (HEY-545): it counts toward no limit of this head's asks and removals.
+ * @param context the pool's context, with its settings
+ * @param url the address of the pull request
+ * @param read what the board read of the pull request
+ */
+function withoutReturned(context: PoolContext, url: string, read: Pull["read"]): Pull["read"] {
+  if (read.head === null || read.queue === undefined) return read;
+  const after = keptReturn(context, url, read.head)?.returned?.after;
+  if (after === undefined) return read;
+  return { ...read, queue: { ...read.queue, removals: read.queue.removals.filter(({ at }) => at !== after) } };
 }
 
 /**
@@ -201,13 +218,54 @@ function addPullAnswer(gathered: Gathered, url: string, answer: PullAnswer): Gat
 async function answerPull(context: PoolContext, entry: Entry, { pull, kept }: AnswerPullInput): Promise<PullAnswer> {
   const known = kept?.holding === undefined ? kept : kept.holding.before;
   const note = holdNoteOf(context.settings.stateDir, pull.url);
+  const unstarted = await answerUnstarted(context, entry, { pull, kept: known });
   if (note !== null) return { record: heldRecord(pull, note, known) };
+  if (unstarted.answer !== undefined) return unstarted.answer;
   const seen = queuePullOf(context, entry, pull);
   let step = nextQueueStep(entry, seen, { on: "watch", known });
   for (;;) {
     if (step.do === "answer") return { ...briefOf(pull, step.round, generatedOf(context, repositoryOfPull(entry, pull))), record: step.record };
-    step = nextQueueStep(entry, seen, await perform(context, entry, { url: pull.url, step }));
+    step = nextQueueStep(entry, seen, await perform(context, entry, { url: pull.url, step: withRead(step, unstarted.read) }));
   }
+}
+
+/** `step`, with the run already `read` for its removal, so that one removal is read once. */
+function withRead(step: Exclude<QueueStep, { do: "answer" }>, read: UnstartedAnswer["read"]): QueueStepInput["step"] {
+  return (step.do === "read-failure" || step.do === "read-jobs") && read?.at === step.removal.at ? { ...step, failure: read.failure } : step;
+}
+
+/**
+ * Judge the newest removal of `pull` before the machine counts it (HEY-545), and answer it here when GitHub could not start its jobs: it is put back with no round and no rerun, and a second time it is only named. Else `read` is the run that was read, for the machine.
+ * A head held from the arm bot that the pull request has moved off is the machine's to release first.
+ */
+async function answerUnstarted(context: PoolContext, entry: Entry, { pull, kept: known }: AnswerPullInput): Promise<UnstartedAnswer> {
+  const { url, read } = pull;
+  const { head, queue } = read;
+  const removal = queue === undefined || head === null ? null : ownEjection(queue);
+  if (removal === null || (known?.step === "held" && known.head !== head)) return {};
+  const kept = keptReturn(context, url, head!);
+  if (queue!.queued && kept?.at !== removal.at) return {};
+  const judged = await judgeRemoval(context, { url, head: head!, removal }, () => readRemovalFailure(context, url, removal));
+  if (judged.entry?.unstarted === undefined) return judged.failure === undefined ? {} : { read: { at: removal.at, failure: judged.failure } };
+  const atHead = known?.head === head ? known : undefined;
+  const barred = atHead?.step === "held" ? "it is held from the arm bot" : undefined;
+  const outcome = await returnToQueue({ context, url, read, entry: judged.entry, lead: `${entry.ticket.key}:`, ...(barred === undefined ? {} : { barred }) });
+  return { answer: { record: returnedRecord(head!, atHead, outcome) } };
+}
+
+/** The record of a head whose newest removal was for jobs GitHub could not start, by what came of it: the counts of the record `known` stand, since this removal is in none of them. PURE. */
+function returnedRecord(head: string, known: QueueHead | undefined, outcome: ReturnOutcome): QueueHead {
+  const base: QueueHead = known ?? { head, step: "rearmed", removals: 0 };
+  const rest = withoutKeys(base, "note", "refused", "retry", "rearmAskedAt");
+  const step = base.step === "held" || base.step === "round" ? base.step : (outcome.kind === "asked" || outcome.kind === "queued" ? "rearmed" : "named");
+  if (outcome.kind === "queued") return { ...rest, step };
+  return { ...rest, step, note: `removed from the merge queue: ${returnedNote(outcome)}` };
+}
+
+/** What the card says after "removed from the merge queue: ". PURE. */
+function returnedNote(outcome: Exclude<ReturnOutcome, { kind: "queued" }>): string {
+  if (outcome.kind === "again") return againWords(outcome.words);
+  return outcome.kind === "asked" ? `${outcome.words}; the arm bot was asked to queue it again` : `${outcome.words}; not queued again: ${outcome.why}`;
 }
 
 function nextQueueStep(entry: Entry, seen: QueuePull, event: QueueEvent): QueueStep {
@@ -248,8 +306,8 @@ async function perform(context: PoolContext, entry: Entry, { url, step }: QueueS
   }
 }
 
-async function readJobsEvent(context: PoolContext, url: string, step: ReadJobsStep): Promise<QueueEvent> {
-  const failure = await readFailure(context, url, step.removal);
+async function readJobsEvent(context: PoolContext, url: string, step: ReadJobsStep & Readonly<{ failure?: QueueFailure | null }>): Promise<QueueEvent> {
+  const failure = step.failure === undefined ? await readRemovalFailure(context, url, step.removal) : step.failure;
   return { on: "jobs", known: step.known, count: step.count, names: failure === null ? null : jobsToAnswer(failure).map(({ name }) => name) };
 }
 
@@ -322,26 +380,6 @@ async function answeredRun(context: PoolContext, { repository, id }: RunAsked, k
 }
 
 /**
- * The failing `merge_group` run behind a removal, or null when the code host cannot say.
- * @param context the pool's context, with its code host
- * @param url the address of the pull request
- * @param removal the removal the run is behind
- */
-async function readFailure(context: PoolContext, url: string, removal: QueueRemoval): Promise<QueueFailure | null> {
-  if (removal.groupCommit === null || context.codeHost.readQueueFailure === undefined) return null;
-  return readFailureAt(context, url, removal.groupCommit);
-}
-
-async function readFailureAt(context: PoolContext, url: string, groupCommit: string): Promise<QueueFailure | null> {
-  try {
-    return (await context.codeHost.readQueueFailure?.(url, groupCommit)) ?? null;
-  } catch (error) {
-    log(lostLine(`the merge_group run behind the removal of ${url} could not be read: ${messageOf(error)}`));
-    return null;
-  }
-}
-
-/**
  * The jobs a round is about: a roll-up `gate` among them reports other jobs' results and names no cause, so the jobs behind it are named in its place. PURE.
  * @param failure the failing run and its jobs
  */
@@ -359,8 +397,8 @@ function jobsToAnswer(failure: QueueFailure): readonly QueueFailureJob[] {
  * @param step.count the removals for failed checks at the head
  * @param step.prior the record of the round the board made before, if any
  */
-export async function readFailed(context: PoolContext, url: string, { removal, count, prior }: ReadFailureStep): Promise<FailedRead> {
-  const failure = await readFailure(context, url, removal);
+export async function readFailed(context: PoolContext, url: string, { removal, count, prior, failure: known }: ReadFailureStep): Promise<FailedRead> {
+  const failure = known === undefined ? await readRemovalFailure(context, url, removal) : known;
   const jobs: ReadJob[] = [];
   const failedJobs = failure === null ? [] : jobsToAnswer(failure);
   for (const job of failedJobs) jobs.push(await readJob(context, job));
@@ -368,33 +406,16 @@ export async function readFailed(context: PoolContext, url: string, { removal, c
 }
 
 /**
- * One failing job of the merge group with its log read, and its cause: a job that failed while the runner was set up never ran the code, whatever its log says. A code host that cannot ask the arm bot has nothing to do for such a removal that a round
+ * One failing job of the merge group with its log read, and its cause: a job GitHub could not start (contract 5.14) is answered by that mark, and no log of it is read; a job that failed while the runner was set up never ran the code, whatever its log says. A code host that cannot ask the arm bot has nothing to do for such a removal that a round
  * would not do better, so it keeps the causes it knew before A11-295 (a lost runner, a rate limit, a server error, a network error) and a registry error or a failed setup is the code's, as it was.
  * @param context the pool's context, with its code host
  * @param job the failing job of the merge group
  */
 async function readJob(context: PoolContext, job: QueueFailureJob): Promise<ReadJob> {
+  if (job.unstarted !== undefined) return { job, check: { name: job.name, detailsUrl: job.detailsUrl, lines: [], refusals: [], readable: true, infrastructure: "GitHub could not start it" } };
   const isWidened = canAskArmBot(context);
   const check = await readCheck(context, { name: job.name, detailsUrl: job.detailsUrl }, isWidened ? queueCause : infrastructureCause);
   return { job, check: isWidened && check.infrastructure === null && job.step === SET_UP_JOB ? { ...check, infrastructure: "the runner could not set the job up" } : check };
-}
-
-/**
- * Ask the arm bot to arm the pull request. Returns why it could not be asked, or null once it was: a refusal is the board's to say, never a throw. A removal the change did not cause would otherwise sit approved out of the queue, since nothing arms the pull request again.
- * @param context the pool's context, with its code host
- * @param url the address of the pull request
- */
-export async function armBotRefusal(context: PoolContext, url: string): Promise<string | null> {
-  const asked = await attemptAsync(() => requestArmBot(context, url));
-  if (!asked.ok) return messageOf(asked.error);
-  return asked.value;
-}
-
-async function requestArmBot(context: PoolContext, url: string): Promise<string | null> {
-  const request = stackMergeRequestOf(url);
-  if (request === null) return "it is not a GitHub pull request address";
-  await context.codeHost.requestStackMerge?.(request);
-  return null;
 }
 
 /**

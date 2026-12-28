@@ -7,6 +7,7 @@ import { URL, HEAD, PUSHED, GROUPS, RUN_URL, MIDDLEWARE, GATE, STEP, DRIFT, RUNN
 import type { ReasonNamedCase } from "./pool-merge-queue.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import assert from "node:assert/strict";
+import { logOf, recordedFailure, WORDS } from "../queue-returns/fixture.ts";
 
 const removedRead = (...removals: QueueRemoval[]) => feedback(removedFrom(...removals));
 
@@ -209,4 +210,58 @@ test("A11-264: a host that does not say what the queue did, a pull request in th
   const keptThree = await answerQueue(context, entryWith(kept), []);
   assert.deepEqual(keptThree.heads, {}, "a pull request that is no longer open is dropped");
   assert.deepEqual([asked(host, "readQueueFailure"), host.queues.holds], [[], []]);
+});
+
+/** A pool over runs that are, for each merge group in turn, `runs` ("unstarted" for run 52299569802), and the answer to the removals `removals` with the record `known`. */
+async function removedWith(runs: readonly ("unstarted" | "real")[]) {
+  const unstarted = await recordedFailure();
+  const on = world({ runs: runs.map((kind) => (kind === "unstarted" ? unstarted : failure())) });
+  const answered = (count: number, known?: QueueHead) => answerQueue(on.ctx, entryWith(known === undefined ? undefined : { [URL]: known }), [{ url: URL, read: removedRead(...([0, 1, 2] as const).slice(0, count).map((n) => removal(n))) }]);
+  return { ...on, answered };
+}
+
+const logsRead = (host: Parameters<typeof asked>[0]) => asked(host, "readCheckLog");
+
+test("HEY-545: a run's pull request GitHub could not start a job for is put back with no round, no rerun and no log, and counts toward no limit", async () => {
+  const { answered, host } = await removedWith(["unstarted"]);
+  let first!: Awaited<ReturnType<typeof answered>>;
+  const log = await logOf(async () => { first = await answered(1); });
+  assert.deepEqual([first.feedback, first.conflict, host.stackMerges.requests.length], [null, null, 1]);
+  assert.ok(log.includes(`A11-232: a11ign/announcement-emulator #18 at c3f2b457: ${WORDS}; the arm bot was asked to queue it again`), log);
+  assert.deepEqual(first.heads[URL], { head: HEAD, step: "rearmed", removals: 0, note: `removed from the merge queue: ${WORDS}; the arm bot was asked to queue it again` });
+  assert.deepEqual([host.checksAndClaims.reruns, logsRead(host), host.queues.holds], [[], [], []]);
+});
+
+test("HEY-545: a head whose first two removals had other causes is still put back, and a second time for this one is only named", async () => {
+  const { answered, host } = await removedWith(["real", "real", "unstarted"]);
+  const known: QueueHead = { head: HEAD, step: "round", removals: 2, rearms: 2, jobs: ["middleware"], roundStarted: true, roundEnded: true };
+  const third = await answered(3, known);
+  assert.deepEqual([host.stackMerges.requests.length, third.feedback, host.queues.holds], [1, null, []]);
+  assert.deepEqual([third.heads[URL]!.removals, third.heads[URL]!.rearms], [2, 2], "neither count moved");
+  assert.equal(asked(host, "readQueueFailure").length, 1);
+
+  const twice = await removedWith(["unstarted", "unstarted"]);
+  const first = await twice.answered(1);
+  const second = await twice.answered(2, first.heads[URL]);
+  assert.deepEqual([twice.host.stackMerges.requests.length, second.feedback, twice.host.checksAndClaims.reruns], [1, null, []]);
+  assert.equal(second.heads[URL]!.note, `removed from the merge queue: ${WORDS}; already put back once at this head, so it is left to you`);
+  assert.equal(second.heads[URL]!.step, "named");
+});
+
+test("HEY-545: the removal the board put back after counts toward no hold of a later real failure", async () => {
+  const { answered, host } = await removedWith(["unstarted", "real", "real"]);
+  const first = await answered(1);
+  const second = await answered(2, first.heads[URL]);
+  assert.match(second.feedback ?? "", /^middleware failed at step /m);
+  assert.equal(second.heads[URL]!.removals, 1);
+  await answered(3, second.heads[URL]);
+  assert.deepEqual(host.queues.holds, [], "two real removals hold nothing");
+});
+
+test("HEY-545: a real failure is judged once: its run is read once in the pass that answers it", async () => {
+  const { answered, host } = await removedWith(["real"]);
+  const first = await answered(1);
+  assert.match(first.feedback ?? "", /^middleware failed at step /m);
+  assert.equal(asked(host, "readQueueFailure").length, 1);
+  assert.equal(host.stackMerges.requests.length, 0);
 });

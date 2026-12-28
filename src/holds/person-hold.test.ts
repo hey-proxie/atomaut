@@ -54,3 +54,9 @@ test("HEY-305: the card's line says who, what, when and what ends it", () => {
   assert.equal(personHoldLine(holdOf([DRAFTED])!), "Held by DanBeckDev (made a draft at 23:27 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
   assert.equal(personHoldLine(holdOf([DEQUEUED])!), "Held by DanBeckDev (taken out of the merge queue at 23:28 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
 });
+
+test("HEY-545: the arming events the timeline now carries neither hold a pull request nor lift a hold", () => {
+  const arming = ["AutoMergeEnabledEvent", "AutoSquashEnabledEvent", "AutoRebaseEnabledEvent", "AutoMergeDisabledEvent"].map((__typename) => ({ __typename, actor: { login: "DanBeckDev" }, createdAt: "2026-12-22T23:30:00Z" }));
+  assert.equal(holdOf(arming), null);
+  assert.equal(holdOf([...AT_2328, ...arming])?.how, "dequeue");
+});

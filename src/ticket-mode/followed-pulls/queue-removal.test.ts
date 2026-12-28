@@ -16,6 +16,8 @@ import type { KeptPull } from "./index.types.ts";
 import { RETRY_MS } from "./look.ts";
 import { addFollowed, FOLLOWED_FILE, JOBS_UNREAD, loadFollowed } from "./store.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { CAUSE as ACTION_CAUSE, logOf, recordedFailure, RUN_URL as ATOMAUT_RUN, WORDS } from "../queue-returns/fixture.ts";
+import { keepQueueReturn } from "../queue-returns/store.ts";
 
 
 const TEN_MINUTES = 10 * 60_000;
@@ -329,4 +331,61 @@ test("an older followed-pulls file's `failed: null` is jobs that could not be re
   addFollowed(stateDirectory, { url: `${url}3`, since: 2 });
   const written = JSON.parse(readFileSync(join(stateDirectory, FOLLOWED_FILE), "utf8"));
   assert.deepEqual([written[0].look.queue.failed, "failed" in written[1].look.queue], [null, false]);
+});
+
+/** An approved followed pull request whose removals' runs are all the recorded one, in which GitHub could not start `suite (3)`. */
+async function unstarted(): Promise<FollowedRun> {
+  const run = await approved();
+  const failure = await recordedFailure();
+  for (const n of [1, 2]) run.host.queues.failures.set(queueFailureKey(run.url, `group${n}`), failure);
+  return run;
+}
+
+test("HEY-545: a followed pull request GitHub could not start a job for is put back once, the log says why, and no job log is read", async () => {
+  const run = await unstarted();
+  removedBy(run, removal(1));
+  const log = await logOf(() => run.sweep());
+  assert.equal(asks(run), 1);
+  assert.match(log, /followed: a11ign\/nbl-ui-netbox #12 at h1: GitHub could not start suite \(3\): [^\n]*\(https:\/\/github\.com\/hey-proxie\/atomaut\/actions\/runs\/52299569802\); the arm bot was asked to queue it again/);
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${WORDS}; the board queued it once more`]);
+  assert.deepEqual(run.host.calls.filter((call) => call.startsWith("readCheckLog")), []);
+  run.restartPool();
+  await run.sweep();
+  assert.equal(asks(run), 1);
+  assert.equal(run.host.calls.filter((call) => call.startsWith("readQueueFailure")).length, 1);
+  removedBy(run, removal(1), removal(2));
+  await run.sweep();
+  run.restartPool();
+  await run.sweep();
+  assert.equal(asks(run), 1);
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${WORDS}; already put back once at this head, so it is left to you`]);
+  run.pull.queue = { queued: true, removals: [removal(1), removal(2)] };
+  await run.sweep();
+  assert.deepEqual(reasons(run), []);
+});
+
+test("HEY-545: it is put back after an earlier removal at the head that was a real failure, and a held one says why it is not", async () => {
+  const run = await unstarted();
+  run.host.queues.failures.set(queueFailureKey(run.url, "group1"), { runId: 7, runUrl: RUN_URL, jobs: [{ name: "ui", step: "Test", detailsUrl: JOB }] });
+  removedBy(run, removal(1));
+  await run.sweep();
+  removedBy(run, removal(1), removal(2));
+  await run.sweep();
+  assert.equal(asks(run), 2, "the real failure's one requeue, then this one");
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${WORDS}; the board queued it once more`]);
+  const drafted = await unstarted();
+  drafted.pull.record = { holdEvents: [{ __typename: "ConvertToDraftEvent", actor: { login: "someone" }, createdAt: "2026-12-24T14:00:00Z" }] };
+  removedBy(drafted, removal(1));
+  await drafted.sweep();
+  assert.equal(asks(drafted), 0);
+  assert.deepEqual(reasons(drafted), [`was thrown out of the merge queue: ${WORDS}; not queued again: held by someone (made a draft at 2026-12-24T14:00:00Z)`]);
+});
+
+test("HEY-545: a pull request the ticketless sweep put back is not put back again once it is followed", async () => {
+  const run = await unstarted();
+  keepQueueReturn(run.stateDir, run.url, { now: 1000, entry: { head: "h1", at: 101, unstarted: { jobs: ["suite (3)"], cause: ACTION_CAUSE, runUrl: ATOMAUT_RUN }, returned: { at: 900, after: 101 } } });
+  removedBy(run, removal(1), removal(2));
+  await run.sweep();
+  assert.equal(asks(run), 0);
+  assert.deepEqual(reasons(run), [`was thrown out of the merge queue: ${WORDS}; already put back once at this head, so it is left to you`]);
 });

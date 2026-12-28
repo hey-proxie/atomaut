@@ -1,9 +1,13 @@
 // @ts-check
 import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
+import { loadQueueReturns } from "../queue-returns/store.ts";
+import { toldOfReturn } from "../queue-returns/unstarted.ts";
+import type { QueueReturns } from "../queue-returns/queue-returns.types.ts";
+import { attempt } from "../../lib/attempt.ts";
 import { withoutRollUp } from "./queue-jobs.ts";
 import { oldEnough } from "./unchecked-head.ts";
 import type { PullRouteDependencies } from "./index.types.ts";
-import type { UnqueuedRead } from "./unqueued-route.types.ts";
+import type { UnqueuedRead, ToldPull, ToldRepository } from "./unqueued-route.types.ts";
 
 /**
  * `GET /api/pulls/unqueued` (HEY-396): the open pull requests of the board's repositories that are approved and neither armed nor in the merge queue, or whose head has had no check run for over 5 minutes, whoever opened them, with what the queue last did to each. 400 when the code host cannot
@@ -12,15 +16,37 @@ import type { UnqueuedRead } from "./unqueued-route.types.ts";
  * @param deps.codeHost the code host the pull requests are listed through
  * @param deps.repositories the repositories the board works in
  * @param deps.now the clock a head without checks is aged by
+ * @param deps.stateDir the board's state directory, where what was judged of the removals is read (HEY-545)
  */
-export async function unqueuedRoute({ codeHost, repositories, now }: Pick<PullRouteDependencies, "codeHost" | "repositories" | "now">): Promise<[number, unknown]> {
+export async function unqueuedRoute({ codeHost, repositories, now, stateDir }: Pick<PullRouteDependencies, "codeHost" | "repositories" | "now" | "stateDir">): Promise<[number, unknown]> {
   if (codeHost.readApprovedUnqueued === undefined) return [400, { error: "this instance's code host cannot list the approved pull requests that are not queued (its plugin does not implement readApprovedUnqueued, code host contract 5.6)" }];
   const names = await repositories();
   if (names.length === 0) return [503, { error: "the board names no repositories, so none was read" }];
   const read = await codeHost.readApprovedUnqueued(names);
   if (read === null) return [503, { error: "the code host could not be asked which approved pull requests are not queued" }];
   const at = now();
-  return [200, { repositories: read.map((repository) => told(repository, at)) } satisfies UnqueuedRead];
+  const returns = returnsIn(stateDir);
+  return [200, { repositories: read.map((repository) => withUnstarted(told(repository, at), returns)) } satisfies UnqueuedRead];
+}
+
+/** What the board judged of the removals, none when it cannot be read: the list then keeps the code host's own words. */
+function returnsIn(stateDirectory: string | undefined): QueueReturns {
+  if (stateDirectory === undefined) return {};
+  const read = attempt(() => loadQueueReturns(stateDirectory));
+  return read.ok ? read.value : {};
+}
+
+/** `repository` with, on each pull request whose removal was for jobs GitHub could not start, what the board says of it (HEY-545). PURE. */
+function withUnstarted(repository: UnqueuedRepository, returns: QueueReturns): ToldRepository {
+  return { ...repository, pulls: repository.pulls?.map((pull) => saidOf(pull, returns)) ?? null };
+}
+
+/** `pull` with the words of the kept entry that is about this very removal at this very head. PURE. */
+function saidOf(pull: UnqueuedPull, returns: QueueReturns): ToldPull {
+  const kept = returns[pull.url];
+  if (kept === undefined || pull.removal === null || kept.head !== pull.head || kept.at !== Date.parse(pull.removal.at)) return pull;
+  const unstarted = toldOfReturn(kept);
+  return unstarted === null ? pull : { ...pull, unstarted };
 }
 
 /** `repository` as it is told at `now`: a head is unchecked only once old enough, an armed pull request is listed only for that, and the roll-up job is left out. PURE. */

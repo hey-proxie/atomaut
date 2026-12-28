@@ -32,7 +32,7 @@ export type HoldCall = (holdFromQueue: NonNullable<PoolContext["codeHost"]["hold
 export type AnswerPullInput = { pull: Pull; kept: QueueHead | undefined };
 
 /** The address of a pull request and the step the queue asks the board to take for it. */
-export type QueueStepInput = { url: string; step: Exclude<QueueStep, { do: "answer" }> };
+export type QueueStepInput = { url: string; step: Exclude<QueueStep, { do: "answer" }> & Readonly<{ failure?: QueueFailure | null }> };
 
 /** The step that reads the jobs of a failed run. */
 export type ReadJobsStep = Extract<QueueStep, { do: "read-jobs" }>;
@@ -43,8 +43,11 @@ export type FlakesStep = Extract<QueueStep, { do: "record-flakes" }>;
 /** The address of a pull request and the flakes step the queue asks the board to write for it. */
 export type FlakesInput = { url: string; step: FlakesStep };
 
-/** The step that reads why a pull request was removed from the queue. */
-export type ReadFailureStep = Pick<Extract<QueueStep, { do: "read-failure" }>, "removal" | "count" | "prior">;
+/** The step that reads why a pull request was removed from the queue, with the run (`failure`) when it was read already. */
+export type ReadFailureStep = Pick<Extract<QueueStep, { do: "read-failure" }>, "removal" | "count" | "prior"> & Readonly<{ failure?: QueueFailure | null }>;
+
+/** What judging a removal for jobs GitHub could not start came to: the pull request's `answer`, when it is one, or else the run `read` for the removal at `at`, for the machine. */
+export type UnstartedAnswer = Readonly<{ answer?: PullAnswer; read?: Readonly<{ at: number; failure: QueueFailure | null }> }>;
 
 /** What the brief of a removal from the queue is made from: the pull request, why it was removed, the failure read and the history of its rounds. */
 export type FailedBriefInput = { pull: Pull; removal: QueueRemoval; failure: QueueFailure | null; read: Readonly<{ own: readonly ReadJob[]; infrastructure: readonly ReadJob[] }>; history: Readonly<{ rearms: number; willRearm: boolean; earlier?: QueueHead }> };

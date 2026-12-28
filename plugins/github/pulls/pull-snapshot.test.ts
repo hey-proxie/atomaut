@@ -302,7 +302,8 @@ test("A11-365: the query asks for everything the readers read, so no reader need
   const query = calls[0].find((argument) => argument.startsWith("query="))!;
   for (const wanted of ["headRefOid", "reviewDecision", "reviews(last: 50)", "statusCheckRollup", "contexts(first: 100)", "mergeable", "mergeStateStatus", "mergeQueueEntry { state position }", "autoMergeRequest { enabledAt }",
     "itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT]", "on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }",
-    "files(first: 100)", "comments(last: 50)", "reviewThreads(last: 50)", "isResolved comments(last: 20) { nodes { createdAt body url path line", "isCrossRepository", "isDraft", "updatedAt", "baseRef", "RequiredStatusChecksParameters", "requiredStatusChecks", "branchProtectionRule", "merge-bot.yml"]) {
+    "files(first: 100)", "comments(last: 50)", "reviewThreads(last: 50)", "isResolved comments(last: 20) { nodes { createdAt body url path line", "isCrossRepository", "isDraft", "updatedAt", "baseRef", "AUTO_MERGE_ENABLED_EVENT", "AUTO_SQUASH_ENABLED_EVENT", "AUTO_REBASE_ENABLED_EVENT", "AUTO_MERGE_DISABLED_EVENT",
+    "on AutoMergeEnabledEvent { createdAt actor { login } }", "on AutoSquashEnabledEvent { createdAt actor { login } }", "on AutoRebaseEnabledEvent { createdAt actor { login } }", "on AutoMergeDisabledEvent { createdAt actor { login } }", "RequiredStatusChecksParameters", "requiredStatusChecks", "branchProtectionRule", "merge-bot.yml"]) {
     assert.ok(query.includes(wanted), `the query asks ${wanted}`);
   }
   assert.ok(!query.includes("isRequired("), "which checks are required comes from the base, so the query does not repeat the pull request's number for each check");

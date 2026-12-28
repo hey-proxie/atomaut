@@ -9,6 +9,8 @@
  * IT ALSO ANSWERS ONE BLOCK ITSELF (A11-618): an approved, armed pull request that sits BLOCKED behind a cancelled run of its required check has the cancelled run rerun (`cancelled-gate.ts`), as a ticket's pull request does, and a pull request the board
  * stopped rerunning is listed. The reruns it took are kept per pull request and head (`rerun-tries.ts`), dropped with a pull request that is gone or a head that moved, and kept for one whose reading failed.
  *
+ * AND ONE REMOVAL (HEY-545): an approved pull request that was armed when it entered the merge queue, and was taken out because GitHub could not start a job, is put back once for its head (`unstarted-removal.ts`).
+ *
  * A READ THAT FAILED IS A STATED UNKNOWN, NOT A CLEAR: a repository whose list, or a pull request whose state or feedback, could not be read keeps the signal the last sweep wrote for it.
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
@@ -19,6 +21,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { answerCancelledGate } from "./cancelled-gate.ts";
+import { answerUnstartedRemoval } from "./unstarted-removal.ts";
 import { repositoryLead, ticketlessLead, ticketlessSignal } from "./detect.ts";
 import { loadRerunTries, saveRerunTries } from "./rerun-tries.ts";
 import { HandOffs } from "./hand-off-sweep.ts";
@@ -111,11 +114,13 @@ async function readPull(sweep: Sweep, url: string, repository: string): Promise<
   if (heldBy(ctx, url) !== undefined || heldBy(ctx, configuredUrl(repository, url)) !== undefined) return leftAlone(sweep, url);
   const state = await ctx.codeHost.readReviewState(url);
   if (state === null) return unknownReading(sweep, url);
-  if (state.trust !== "inside" || state.view.isDraft === true) return leftAlone(sweep, url);
+  if (state.view.isDraft === true) return leftAlone(sweep, url);
   const feedback = await feedbackOf(ctx.codeHost, url, self);
+  if (state.trust !== "inside") return outsidersReading(sweep, { url, state, feedback });
   if (feedback === "unknown") return unknownReading(sweep, url);
   const answer = await answerRead(sweep, { url, state, feedback });
   if (answer.tries !== undefined) keepTries(sweep, url, answer.tries);
+  await answerUnstartedRemoval(ctx, { url, state, feedback });
   return handedReading(sweep, { url, state, feedback }, answer.stop);
 }
 
@@ -128,6 +133,12 @@ async function handedReading(sweep: Sweep, read: Readonly<PullSnapshot>, stop: G
   if (handed === "unknown") return unseenReading(sweep);
   if (handed === "handed") return { signal: null };
   return { signal: ticketlessSignal({ ...read, stop, ...(handed === "none" ? {} : { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
+}
+
+/** An outside author's pull request, which waits on its author, so no signal comes of it; the merge queue's removal of it is answered all the same (HEY-545). */
+async function outsidersReading(sweep: Sweep, { url, state, feedback }: Readonly<{ url: string; state: PullSnapshot["state"]; feedback: PullFeedback | "unknown" }>): Promise<PullReading> {
+  if (feedback !== "unknown") await answerUnstartedRemoval(sweep.ctx, { url, state, feedback });
+  return leftAlone(sweep, url);
 }
 
 /** What the board does about the cancelled runs of the pull request at `url`, read as `state` and `feedback`: nothing when the two were read at different heads (a push came between them, and the next sweep reads again), or when `sweep` could not read what it kept. */

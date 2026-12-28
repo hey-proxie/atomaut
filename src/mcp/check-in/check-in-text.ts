@@ -4,7 +4,8 @@ import { isUnreadable } from "../../lib/unreadable.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
-import type { UnqueuedPull, UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.types.ts";
+import type { UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.types.ts";
+import type { ToldPull, ToldRepository } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../logs/host-lines.ts";
 import { movedWords, reasonWords, startChecksWords } from "../tickets/queue-words.ts";
@@ -87,7 +88,7 @@ function unqueuedPart({ record, reads }: Said): string[] {
 }
 
 /** `head` with how many `pulls` there are, then a line for each; nothing when there are none. PURE. */
-const headed = (head: string, pulls: readonly UnqueuedPull[]): string[] => (pulls.length === 0 ? [] : [`${head} (${pulls.length}):`, ...pulls.map(unqueuedLine)]);
+const headed = (head: string, pulls: readonly ToldPull[]): string[] => (pulls.length === 0 ? [] : [`${head} (${pulls.length}):`, ...pulls.map(unqueuedLine)]);
 
 /** What of `repositories` was not read: those unread, and those only read in part. PURE. */
 function unreadRepositories(repositories: NonNullable<CheckIn["unqueued"]>): string[] {
@@ -97,17 +98,18 @@ function unreadRepositories(repositories: NonNullable<CheckIn["unqueued"]>): str
 }
 
 /** One approved `pull` as a line: who opened it, what the queue last did to it, whether it is a draft or held, and what starts the checks of a head that has none. PURE. */
-function unqueuedLine(pull: UnqueuedPull): string {
+function unqueuedLine(pull: ToldPull): string {
   const { repository, number, title, author, draft, holds, removal, armed, uncheckedSince } = pull;
   const notes = `${draft ? "; draft" : ""}${holds.length === 0 ? "" : `; held (${holds.join(", ")})`}`;
-  const queue = removal === null ? (armed ? "" : "never in the merge queue") : removalWords(removal);
+  const queue = removal === null ? (armed ? "" : "never in the merge queue") : removalWords(removal, pull.unstarted);
   const unchecked = uncheckedSince === null ? "" : `no check run on the head since ${clockOf(Date.parse(uncheckedSince))}: ${startChecksWords(repository, number)}`;
   return `- ${repository}#${number} "${oneLine(title, 60)}" by ${author}: ${[queue, unchecked].filter((words) => words !== "").join("; ")}${notes}`;
 }
 
-/** What the queue's `removal` was, with the jobs that failed for a failed check. PURE. */
-function removalWords(removal: UnqueuedRemoval): string {
-  return `taken out of the merge queue ${clockOf(Date.parse(removal.at))}: ${reasonWords(removal)}${jobsWords(removal)}${movedWords(removal)}`;
+/** What the queue's `removal` was, with the jobs that failed for a failed check, or what the board says of one for jobs GitHub could not start (`unstarted`). PURE. */
+function removalWords(removal: UnqueuedRemoval, unstarted: string | undefined): string {
+  const what = unstarted ?? `${reasonWords(removal)}${jobsWords(removal)}`;
+  return `taken out of the merge queue ${clockOf(Date.parse(removal.at))}: ${what}${movedWords(removal)}`;
 }
 
 /** The `failedJobs` in brackets: only a removal whose `reason` is a failed check has any to name. PURE. */
